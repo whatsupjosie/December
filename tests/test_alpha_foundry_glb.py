@@ -21,7 +21,7 @@ def test_real_alpha_glb(look):
     assert measured["depth_m"] == pytest.approx(measured["height_m"],rel=.01)
     assert j["asset"]["extras"]["pubcast"]["recipe"] == d
     assert len(j["meshes"])>=5
-    assert len(j["animations"])==8
+    assert len(j["animations"])==12
     face=next(m for m in j["meshes"] if m["name"]=="Expression")
     assert len(face["primitives"][0]["targets"])==6
     assert "vis_open_ah" in face["extras"]["targetNames"]
@@ -56,3 +56,23 @@ def test_foundry_registers_and_serves_real_glb(tmp_path):
         assert fetched.status_code==200
         assert fetched.content==preview.content
         assert any(a["id"]==asset["id"] for a in client.get("/api/avatars/imports").json()["avatars"])
+
+
+def test_gloves_only_visible_during_actions():
+    data,_=forge({})
+    j,b=parse_glb(data)
+    nodes=j["nodes"]
+    hands=[i for i,n in enumerate(nodes) if n["name"] in ("LeftGlove","RightGlove")]
+    assert len(hands)==2
+    for i in hands:
+        assert nodes[i]["scale"]==[0,0,0]
+    for name in ("Wave","Point","Clap","HandshakeOffer"):
+        clip=next(a for a in j["animations"] if a["name"]==name)
+        for ch in clip["channels"]:
+            if ch["target"]["path"]!="scale": continue
+            assert ch["target"]["node"] in hands
+            acc=j["accessors"][clip["samplers"][ch["sampler"]]["output"]]
+            view=j["bufferViews"][acc["bufferView"]]
+            vals=struct.unpack_from("<"+"f"*acc["count"]*3,b,view.get("byteOffset",0)+acc.get("byteOffset",0))
+            assert vals[:3]==vals[-3:]==(0.,0.,0.)
+            assert max(vals)==1.
