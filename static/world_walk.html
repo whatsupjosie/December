@@ -400,7 +400,10 @@ function sizingOf(view, key, noMult) {
   }
   return { camera, scale };
 }
-function heightIn(charId) { return S.demoHeights[charId] || S.world.character_height_in[charId]; }
+function heightIn(charId) {
+  const a=window.PubCastGLB?.info(charId)?.alpha;
+  return S.demoHeights[charId] || a?.diameter || S.world.character_height_in[charId];
+}
 function avatarPx(charId, y, zone, p) {
   const alt = zone ? altitudeAt(zone, p) : null;
   const ppi = ppiFor(sizingOf(S.view), y, alt, zone);
@@ -865,7 +868,7 @@ function walkSpeedPx(p, dirx, diry) {
   const v = S.view, zone = zoneAt(v, p);
   const ppi = ppiFor(sizingOf(v), p[1], zone ? altitudeAt(zone, p) : null, zone) || 1;
   const dl = Math.hypot(dirx, diry) || 1;
-  return WALK_IN_PER_S * ppi * (0.62 + 0.38 * Math.abs(dirx) / dl);          // depth moves look slower than sideways ones
+  return WALK_IN_PER_S * (window.PubCastGLB?.info(S.char)?.alpha?.travel || 1) * ppi * (0.62 + 0.38 * Math.abs(dirx) / dl);          // depth moves look slower than sideways ones
 }
 const walkable = (v, q) => floorContains(v, q) && !blockedAt(v, q);
 /* One step of `len` picture pixels towards direction (dx, dy). If something is in the way it creeps round it: tries
@@ -1283,7 +1286,7 @@ async function loadGlb(url, label) {
   try {
     const r = await G.load(S.char, url, label);
     G.state.lastError = "";
-    setGlbInfo(r.skinned ? "" : "Note: this file is not rigged, so it will glide without animating.");
+    setGlbInfo(r.skinned || r.clips?.length ? "" : "Note: this file has no animation clips.");
     toast(CHAR[S.char].label + " is now " + label);
     return true;
   } catch (e) { G.state.lastError = String(e && e.message || e); setGlbInfo(); toast("That file would not load: " + G.state.lastError); return false; }
@@ -1682,7 +1685,16 @@ window.PubCastWalk = {
     // A demo must not replace a saved avatar or character identity in persistent progress.
     const directHusky = q.get("demo") === "husky";
     const demoCharacter = directHusky ? S.char : null;
-    refreshLibrary().then(() => wearSavedAvatars(demoCharacter));
+    const foundryId=q.get("avatar_id");
+    if(foundryId && !directHusky){
+      await refreshLibrary();
+      const asset=libraryEntry(foundryId);
+      if(!asset)throw Error("The saved Foundry avatar was not found in your library");
+      await glbReady();
+      if(!await loadGlb(asset.url,asset.name))throw Error("The saved Foundry GLB could not be loaded");
+      S.avatarIds[S.char]=asset.id;S.demoAvatars.delete(S.char);delete S.demoHeights[S.char];syncLibrarySelect();
+      wearSavedAvatars(S.char);
+    }else refreshLibrary().then(() => wearSavedAvatars(demoCharacter));
     if (saved && typeof saved.hologram === "boolean") { $("glbHolo").checked = saved.hologram; glbReady().then(G => G.setHologram(saved.hologram)); }
     if (q.get("pads") === "0") { S.show.pads = false; $("shPads").checked = false; }
     if (q.get("refs") === "1") { S.show.refs = true; $("shRefs").checked = true; }
