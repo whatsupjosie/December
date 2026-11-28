@@ -181,7 +181,7 @@ textarea { width: 100%; height: 90px; background: var(--bg); color: var(--ink); 
       <label>Emotion <select id="alphaEvoEmotion"><option>neutral</option><option>joy</option><option>amusement</option><option>grief</option><option>fear</option><option>anger</option><option>surprise</option><option>embarrassment</option></select></label>
       <label>Intensity <input id="alphaEvoIntensity" type="range" min="0" max="1" step=".05" value="1"></label>
       <label>Vocal intent <select id="alphaEvoVocal"><option>silent</option><option>speak</option><option>whisper</option><option>shout</option><option>scream</option><option>cry</option><option>laugh</option><option>gasp</option></select></label>
-      <label>Line <input id="alphaEvoLine" maxlength="2000"></label>
+      <label>Gesture <select id="alphaEvoGesture"><option>none</option><option>wave</option><option>point</option><option>clap</option><option value="handshake">handshake offer</option></select></label><label>Line <input id="alphaEvoLine" maxlength="2000"></label>
       <button id="alphaEvoApply" type="button">Apply EVO expression</button>
       <button id="alphaEvoClear" type="button">Return to idle</button>
       <div id="alphaEvoStatus" class="small dim" role="status"></div>
@@ -1336,12 +1336,12 @@ $("alphaEvoApply").addEventListener("click",async()=>{
   const sequence=++alphaCueSequence, status=$("alphaEvoStatus");
   status.textContent="Requesting EVO direction…";
   try{
-    const r=await fetch("/api/avatars/foundry/alpha/performance",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({session_id:alphaActorSession,event_id:alphaActorSession+"-"+Date.now()+"-"+sequence,avatar_id:S.avatarIds[char],text:$("alphaEvoLine").value,intent:{performer_id:char,emotion:$("alphaEvoEmotion").value,intensity:Number($("alphaEvoIntensity").value),vocal:$("alphaEvoVocal").value}})});
+    const r=await fetch("/api/avatars/foundry/alpha/performance",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({session_id:alphaActorSession,event_id:alphaActorSession+"-"+Date.now()+"-"+sequence,avatar_id:S.avatarIds[char],text:$("alphaEvoLine").value,intent:{performer_id:char,emotion:$("alphaEvoEmotion").value,intensity:Number($("alphaEvoIntensity").value),vocal:$("alphaEvoVocal").value,gesture:$("alphaEvoGesture").value}})});
     if(!r.ok)throw Error("EVO HTTP "+r.status);
     const j=await r.json();
     if(sequence!==alphaCueSequence||S.char!==char||G.info(char)?.sourceUrl!==model.sourceUrl)return;
     if(!G.applyActorPerformance(char,j.performance))throw Error("Avatar rejected the performance packet");
-    status.textContent="Expression applied · EVO revision "+(j.performance.semantic_revision??"none")+" · voice instructions prepared, audio not played.";
+    status.textContent="Expression applied · EVO revision "+(j.performance.semantic_revision??"none")+" · gesture "+G.info(char).gestureOutcome+" · voice instructions prepared, audio not played.";
   }catch(e){if(sequence===alphaCueSequence)status.textContent=e.message;}
 });
 $("alphaEvoClear").addEventListener("click",()=>{++alphaCueSequence;window.PubCastGLB?.clearActorPerformance(S.char);$("alphaEvoStatus").textContent="Idle expression restored.";});
