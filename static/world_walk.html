@@ -161,8 +161,8 @@ textarea { width: 100%; height: 90px; background: var(--bg); color: var(--ink); 
     <label><input type="radio" name="char" value="sir_purfluous"> <span>Purfluous 6'2"</span></label>
 
     <h2>Alpha energy orb</h2>
-    <label><input id="alphaWear" type="checkbox"> Float as Alpha (local preview)</label>
-    <div id="alphaTools" hidden>
+    <label><input id="alphaWear" type="checkbox"> Wear Alpha energy sphere</label>
+    <div id="alphaTools" hidden><div id="alphaBackend" class="small dim" role="status"></div>
       <label>Expression <select id="alphaMood"><option value="auto">Alive / automatic</option><option value="smile">Smile</option><option value="happy">Happy</option><option value="laugh">Laugh</option><option value="surprised">Surprised</option><option value="neutral">Neutral</option><option value="sad">Sad</option><option value="skeptical">Skeptical</option></select></label>
       <label>Color <input id="alphaColor" type="color" value="#ffce21"></label>
       <label>Halo <input id="alphaHalo" type="color" value="#b6cd22"></label>
@@ -231,6 +231,7 @@ textarea { width: 100%; height: 90px; background: var(--bg); color: var(--ink); 
 
 <script type="importmap">{"imports":{"three":"/static/vendor/three-0.160.0/build/three.module.js","three/addons/":"/static/vendor/three-0.160.0/examples/jsm/"}}</script>
 <script type="module" src="/static/world_walk_glb.js"></script>
+<script type="module" src="/static/alpha_orb_3d.js"></script>
 <script src="/static/alpha_orb_renderer.js"></script>
 <script src="/static/world_walk_live.js"></script>
 <script src="/static/world_walk_liarsdice.js"></script>
@@ -662,10 +663,19 @@ function figureList() {
   return list.filter(f => f.H).sort((a, b) => a.p[1] - b.p[1]);
 }
 /* A loaded GLB for this character, drawn at the pixel height the picture's size rule gives. False = use the flat figure. */
-const alphaState={enabled:false,renderer:null,time:0,heading:0,frameDebt:0,dirty:true};
+const alphaState={enabled:false,renderer:null,time:0,heading:0,frameDebt:0,dirty:true,backend:"none"};
 function alphaControls(){return {color:$("alphaColor").value,halo:$("alphaHalo").value,pattern:$("alphaPattern").value,speed:+$("alphaSpeed").value,accessory:$("alphaAccessory").value}}
-function setAlpha(on){alphaState.enabled=!!on;$("alphaWear").checked=!!on;$("alphaTools").hidden=!on;if(on){if(!window.PubCastAlphaOrb){alphaState.enabled=false;$("alphaWear").checked=false;$("alphaTools").hidden=true;toast("Alpha renderer unavailable");return;}if(!alphaState.renderer)alphaState.renderer=PubCastAlphaOrb.create(document.createElement("canvas"),alphaControls());alphaState.dirty=true;alphaState.heading=0;alphaState.time=0;} }
-$("alphaWear").addEventListener("change",e=>setAlpha(e.target.checked));
+function setAlpha(on){alphaState.enabled=!!on;$("alphaWear").checked=!!on;$("alphaTools").hidden=!on;
+ if(on){if(!window.PubCastAlphaOrb){alphaState.enabled=false;$("alphaWear").checked=false;$("alphaTools").hidden=true;toast("Alpha renderer unavailable");return;}
+ if(!alphaState.renderer){try{if(!window.PubCastAlpha3D)throw Error("WebGL module not ready");alphaState.renderer=PubCastAlpha3D.create(document.createElement("canvas"),alphaControls());alphaState.backend="webgl-mesh";}catch(e){alphaState.renderer=PubCastAlphaOrb.create(document.createElement("canvas"),alphaControls());alphaState.backend="canvas-projection";}}
+ alphaState.dirty=true;alphaState.heading=0;alphaState.time=0;
+ }
+ $("alphaBackend").textContent=on?(alphaState.backend==="webgl-mesh"?"3D mesh · animated energy material":"Canvas spherical fallback · WebGL unavailable"):"";
+}
+document.addEventListener("pubcast-alpha-3d-ready",()=>{if(alphaState.enabled&&alphaState.backend!=="webgl-mesh"){alphaState.renderer=null;setAlpha(true);}});
+function alphaSnapshot(){return {enabled:alphaState.enabled,...alphaControls(),mood:$("alphaMood").value,travel:+$("alphaTravel").value,hover:+$("alphaHeight").value,diameter:+$("alphaDiameter").value};}
+function restoreAlpha(a){if(!a||typeof a!=="object")return;for(const [id,k] of [["alphaColor","color"],["alphaHalo","halo"],["alphaPattern","pattern"],["alphaSpeed","speed"],["alphaAccessory","accessory"],["alphaMood","mood"],["alphaTravel","travel"],["alphaHeight","hover"],["alphaDiameter","diameter"]])if(a[k]!==undefined)$(id).value=a[k];setAlpha(a.enabled===true);}
+$("alphaWear").addEventListener("change",e=>{setAlpha(e.target.checked);keepProgress(true);});
 for(const id of ["alphaMood","alphaColor","alphaHalo","alphaPattern","alphaSpeed","alphaAccessory"])$(id).addEventListener("input",()=>{alphaState.dirty=true});
 function drawAlphaFigure(c,fg){
   if(!fg.main||!alphaState.enabled||!alphaState.renderer)return false;
@@ -1668,7 +1678,7 @@ function progressSnapshot() {
   const base = closeup ? S.history[0] : { room: S.room.id, view: S.view.id, pos: S.pos };
   const G = window.PubCastGLB;
   return { room: base.room, view: base.view, pos: [Math.round(base.pos[0] * 100) / 100, Math.round(base.pos[1] * 100) / 100],
-           char: S.char, avatars: Object.assign({}, S.avatarIds), hologram: !!(G && G.state.hologram), tune: S.tune, cans: S.cans };
+           char: S.char, alpha:alphaSnapshot(), avatars: Object.assign({}, S.avatarIds), hologram: !!(G && G.state.hologram), tune: S.tune, cans: S.cans };
 }
 function keepProgress(now) {
   const L = window.PubCastLive; if (!L || document.documentElement.dataset.ready !== "1") return;
@@ -1716,7 +1726,8 @@ window.PubCastWalk = {
     // ?demo=husky is a direct launch of the real bundled GLB on the real room artwork.
     // A demo must not replace a saved avatar or character identity in persistent progress.
     const directHusky = q.get("demo") === "husky";
-    if(q.get("demo")==="alpha")setAlpha(true);
+    if(saved?.alpha)restoreAlpha(saved.alpha);
+    if(q.get("avatar")==="alpha" || q.get("demo")==="alpha")setAlpha(true);
     const demoCharacter = directHusky ? S.char : null;
     refreshLibrary().then(() => wearSavedAvatars(demoCharacter));
     if (saved && typeof saved.hologram === "boolean") { $("glbHolo").checked = saved.hologram; glbReady().then(G => G.setHologram(saved.hologram)); }
