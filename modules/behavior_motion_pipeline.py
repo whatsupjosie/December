@@ -337,10 +337,10 @@ class BehaviorMotionPipeline:
         return cue
 
     def _choose_intent(self, explicit_intent: Optional[BehaviorIntent], now_ms: int) -> BehaviorIntent:
-        if explicit_intent is not None:
-            return explicit_intent
         live = [cue for cue in self.active_cues if cue.active(now_ms)]
         self.active_cues = live
+        if explicit_intent is not None:
+            return BehaviorIntent(explicit_intent)
         if not live:
             return self.state.intent
         strongest = max(live, key=lambda c: c.intensity * c.confidence)
