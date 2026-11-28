@@ -99,6 +99,7 @@ from .semantic_field      import SemanticField
 from .semantic_runtime    import SemanticRuntime
 from .prosody_engine      import ProsodyEngine, SynthesisParams, EmotionalState
 from .prosody_semantic_adapter import ProsodySemanticAdapter
+from .actor_performance import ActorIntent, actor_packet
 from .voice_characters    import get_character_profile
 from .facial_performance  import FacialPerformanceOrchestrator, FacialPerformanceTick
 from .switchblade_governor import SwitchbladeGovernor, SceneState, PriorityVector
@@ -133,6 +134,7 @@ class EVOTick:
 
     # Appended to retain the existing positional EVOTick constructor contract.
     semantic_state:    Optional[SemanticField] = None
+    actor_performance: Optional[dict] = None
 
     def to_pete_shoulder(self) -> dict:
         """
@@ -266,6 +268,7 @@ class EVOOrchestrator:
         audience_frame: Optional[np.ndarray]  = None,
         scene_state: Optional[SceneState]     = None,
         additional_signals: Optional[VDISignals] = None,
+        actor_intent: Optional[ActorIntent] = None,
     ) -> EVOTick:
         """
         Run one complete EVO cycle.
@@ -294,6 +297,9 @@ class EVOOrchestrator:
             )
             emotional_state = facial_tick.performer_state
             vdi_signals     = facial_tick.audience_signals
+
+        if actor_intent is not None:
+            emotional_state = actor_intent.emotional_state()
 
         # Merge any additional signals
         if additional_signals:
@@ -364,6 +370,7 @@ class EVOOrchestrator:
             total_ms         = total_ms,
             timestamp        = time.time(),
             semantic_state   = semantic_state,
+            actor_performance = actor_packet(actor_intent, delivery_state, synthesis_params, semantic_state) if actor_intent is not None else None,
         )
 
         if self._tick_count % 30 == 0:  # Log every ~1 second at 30fps
