@@ -1,0 +1,60 @@
+"""Portable Alpha glove geometry and action clips, authored in the Foundry."""
+import math
+import numpy as np
+
+
+def add_performance_assets(b, root, radius):
+    """Add resting-hidden four-digit gloves with independent finger pivots."""
+    doc = b.doc
+    hands = {}
+    # Baked diffuse shading keeps gloves readable even in an unlit avatar viewer.
+    white = b.mat('Glove porcelain white')
+    def oval(name, axes):
+        t, a = np.meshgrid(np.linspace(0, math.pi, 15), np.linspace(0, 2*math.pi, 25), indexing='ij')
+        n = np.stack((np.sin(t)*np.cos(a), np.cos(t), np.sin(t)*np.sin(a)), -1).reshape(-1, 3)
+        p = n*np.array(axes)*radius
+        shade = np.clip(.81 + .17*(n @ np.array([-.35,.75,.55])), .62, 1.)
+        colors = np.column_stack((shade*.96, shade*.98, shade, np.ones(len(n))))
+        idx=[]
+        for y in range(14):
+            for x in range(24):
+                q=y*25+x; r=q+25; idx.extend((q,q+1,r,q+1,r+1,r))
+        return b.mesh(name,p,idx,white,colors=colors)
+    for side, sign in [('Left',-1),('Right',1)]:
+        palm=oval(side+'Palm',(.19,.19,.105))
+        cuff=oval(side+'Cuff',(.14,.068,.12));doc['nodes'][cuff]['translation']=[0,-.19*radius,0]
+        kids=[palm,cuff]; fingers=[]
+        for i,(x,length) in enumerate([(-.115,.23),(0,.275),(.115,.23),(.207,.15)]):
+            thumb=i==3
+            f=oval(side+('Thumb' if thumb else 'Finger'+str(i+1)),(.069,length*.65,.068))
+            doc['nodes'][f]['translation']=[0,length*.48*radius,0]
+            pivot=len(doc['nodes']);doc['nodes'].append(dict(name=side+'Digit'+str(i),children=[f],translation=[sign*x*radius,(.025 if thumb else .13)*radius,0],rotation=[0,0,-sign*.38 if thumb else 0,math.sqrt(1-.38**2) if thumb else 1]))
+            fingers.append(pivot);kids.append(pivot)
+        hand=len(doc['nodes']);doc['nodes'].append(dict(name=side+'Glove',children=kids,scale=[0,0,0],translation=[0,0,0]))
+        doc['nodes'][root]['children'].append(hand);hands[side]=(hand,fingers,sign)
+    def quat(angle, axis=2):
+        q=[0.,0.,0.,math.cos(angle/2)];q[axis]=math.sin(angle/2);return q
+    # Each clip has anticipation, visible action, release and an exact hidden end.
+    # All hand locations are relative to the real sphere, in its local 3D space.
+    actions={
+        'Wave': [('Right', [(1.0,.12,.38),(1.25,.48,.42),(1.25,.56,.42),(1.25,.48,.42),(1.22,.40,.42),(1.0,.12,.38)], [0,-.35,.45,-.45,.2,0], [0]*6)],
+        'Point': [('Right',[(.8,-.1,.3),(1.25,.1,.36),(1.38,.12,.36),(1.38,.12,.36),(1.2,.1,.36),(.8,-.1,.3)],[0,-1.4,-1.57,-1.57,-1.3,0],[0,.7,1,1,.7,0])],
+        'Clap': [(s,[(k*.95,-.35,.5),(k*.63,-.3,.82),(k*.16,-.3,1.03),(k*.47,-.3,.9),(k*.16,-.3,1.03),(k*.95,-.35,.5)],[0,-k*.8,-k*1.2,-k*.8,-k*1.2,0],[0]*6) for s,k in [('Left',-1),('Right',1)]],
+        'HandshakeOffer': [('Right',[(.8,-.3,.3),(1.2,-.33,.55),(1.48,-.3,.65),(1.48,-.21,.65),(1.48,-.3,.65),(.8,-.3,.3)],[0,-1.2,-1.45,-1.45,-1.45,0],[0,.3,.7,.7,.3,0])],
+    }
+    for name, tracks in actions.items():
+        times=[0,.20,.48,.83,1.13,1.55]
+        samplers=[]; channels=[]; ti=b.acc(np.array(times),'SCALAR',bounds=True)
+        def track(node,path,values,kind):
+            s=len(samplers);samplers.append(dict(input=ti,output=b.acc(np.asarray(values),kind),interpolation='LINEAR'));channels.append(dict(sampler=s,target=dict(node=node,path=path)))
+        for side,positions,angles,curls in tracks:
+            hand,digits,sign=hands[side]
+            track(hand,'scale',[[v]*3 for v in (0,1,1,1,1,0)],'VEC3')
+            track(hand,'translation',np.array(positions)*radius,'VEC3')
+            track(hand,'rotation',[quat(v) for v in angles],'VEC4')
+            for i,node in enumerate(digits):
+                if i==3:continue
+                # Point holds the index extended; other fingers curl.
+                track(node,'rotation',[quat(-v*1.25 if not(name=='Point' and i==0) else 0,0) for v in curls],'VEC4')
+        doc['animations'].append(dict(name=name,samplers=samplers,channels=channels))
+    doc['asset']['extras']['pubcast']['gesture_capabilities']={'hands':'four-digit white gloves','clips':list(actions),'idle_visible':False,'handshake':'offer only; shared contact solver required'}
