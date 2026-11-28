@@ -1,12 +1,12 @@
 /* Avatar Foundry: both preview and final library entry are server-forged GLB assets. */
 import * as THREE from "three";
-import { applyAlphaEnergyLook, createRearRingDriver } from "./alpha_energy_materials.js";
+import { applyAlphaEnergyLook, createRearRingDriver, createLivingEnergyDriver } from "./alpha_energy_materials.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 const $=id=>document.getElementById(id);
 const fields={name:"alphaName",color:"alphaColor",halo:"alphaHalo",pattern:"alphaPattern",eyes:"alphaEyes",mouth:"alphaMouth",accessory:"alphaAccessory",mood:"alphaMood",energy:"alphaEnergy",float_speed:"alphaFloat",travel:"alphaTravel",diameter:"alphaDiameter",hover:"alphaHover"};
 const numeric=new Set(["energy","float_speed","travel","diameter","hover"]);
 const settings=()=>{const d=Object.fromEntries(Object.entries(fields).map(([key,id])=>[key,numeric.has(key)?Number($(id).value):$(id).value]));if($("alphaAutoRing").checked)delete d.halo;return d;};
-let renderer=null,scene=null,camera=null,holder=null,model=null,mixer=null,clips=[],action=null,gestureAction=null,ringDriver=null,serial=0,saved=null,timer=0,controller=null,last=performance.now(),busy=false;
+let renderer=null,scene=null,camera=null,holder=null,model=null,mixer=null,clips=[],action=null,gestureAction=null,ringDriver=null,livingDriver=null,serial=0,saved=null,timer=0,controller=null,last=performance.now(),busy=false;
 const status=(message)=>{$("alphaSaveStatus").textContent=message;};
 const renderStatus=(message)=>{$("alphaRenderState").textContent=message;};
 function setup(){
@@ -34,7 +34,7 @@ function tick(now){
   if(!renderer)return;
   const dt=Math.min(.1,Math.max(0,(now-last)/1000));last=now;
   holder.rotation.y=Number($("alphaTurn").value)*Math.PI/180;
-  if(mixer&&$("alphaAnimate").checked){mixer.update(dt);ringDriver?.step(dt,$("alphaMood").value);}
+  if(mixer&&$("alphaAnimate").checked){mixer.update(dt);livingDriver?.step(dt,now);ringDriver?.step(dt,$("alphaMood").value);}
   camera.position.z=gestureAction?3.85:2.5;
   renderer.render(scene,camera);
 }
@@ -53,6 +53,7 @@ async function mount(bytes,requestSerial){
   const newModel=gltf.scene;
   applyAlphaEnergyLook(newModel,gltf.parser?.json?.asset?.extras?.pubcast);
   ringDriver=createRearRingDriver(newModel,gltf.parser?.json?.asset?.extras?.pubcast);
+  livingDriver=createLivingEnergyDriver(newModel,gltf.parser?.json?.asset?.extras?.pubcast);
   const box=new THREE.Box3().setFromObject(newModel),size=box.getSize(new THREE.Vector3()),ctr=box.getCenter(new THREE.Vector3());
   if(!(size.y>0)){dispose(newModel);throw Error("Generated GLB has no measurable geometry");}
   if(mixer)mixer.stopAllAction();
