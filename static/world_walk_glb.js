@@ -198,7 +198,7 @@ function draw(ctx, character, cx, fy, H, motion) {
   const m = { vx: fin(raw.vx, 0), vy: fin(raw.vy, 0), moving: !!raw.moving, pxScale: fin(raw.pxScale, 1) };
   const dt = Math.min(0.1, Math.max(0, fin(raw.dt, 0)));
   const hr = Math.max(48, Math.min(MAX_PX, Math.round(H * (m.pxScale || 1) * (window.devicePixelRatio || 1))));
-  const half = inst.alpha ? .66 : HALF, aspect = inst.alpha ? 1 : ASPECT;
+  const half = inst.alpha ? (inst.activeGesture?.overlay ? 1.05 : .66) : HALF, aspect = inst.alpha ? 1 : ASPECT;
   const wr = Math.round(hr * 2 * half * aspect);
   const fh = H * 2 * half, fw = fh * aspect;
   const feetAboveBottom = half - .5*Math.cos(PITCH);
@@ -229,7 +229,7 @@ function draw(ctx, character, cx, fy, H, motion) {
       inst.activeGesture = null;
     }
   }
-  const gesturing = !!inst.activeGesture;
+  const gesturing = !!inst.activeGesture && !inst.activeGesture.overlay;
   if (inst.mixer) {
     if (inst.actions.walk) inst.actions.walk.setEffectiveWeight(gesturing ? 0 : (inst.actions.idle ? inst.wWalk : 1));
     if (inst.actions.idle) inst.actions.idle.setEffectiveWeight(gesturing ? 0 : (inst.actions.walk ? 1 - inst.wWalk : 1));
@@ -315,7 +315,7 @@ function playClip(character, pattern) {
   const action = inst.mixer.clipAction(clip);
   action.reset(); action.setLoop(THREE.LoopOnce, 1); action.clampWhenFinished = true;
   action.setEffectiveWeight(1); action.play();
-  inst.activeGesture = {action, elapsed: 0, duration: Math.max(.05, clip.duration)};
+  inst.activeGesture = {action, elapsed: 0, duration: Math.max(.05, clip.duration), overlay: !!inst.alpha && /^(Wave|Point|Clap|HandshakeOffer)$/.test(clip.name)};
   return true;
 }
 function setJaw(character, weight) {
@@ -339,16 +339,25 @@ function applyActorPerformance(character, packet) {
   const physical={brightness:bounded(packet.energy?.brightness,1),tremble:bounded(packet.motion?.tremble,0),
     orienting:bounded(packet.motion?.orienting,0),bracing:bounded(packet.motion?.bracing,0)};
   inst.actorCue={weights,physical,semantic_revision:packet.semantic_revision};inst.actorBlend=0;
+  const requested=packet.requested_gesture || "none";
+  const names={wave:"Wave",point:"Point",clap:"Clap",handshake:"HandshakeOffer"};
+  const event=packet.affect_trajectory?.event_id;
+  if(requested==="none"){if(inst.activeGesture?.overlay){inst.activeGesture.action.stop();inst.activeGesture=null;}inst.gestureOutcome="none";}
+  else if(event && inst.lastGestureEvent===event){inst.gestureOutcome="already_received";}
+  else if(names[requested] && playClip(character,"^"+names[requested]+"$")){
+    inst.lastGestureEvent=event;
+    inst.gestureOutcome=requested==="handshake"?"offer_only":"playing";
+  }else inst.gestureOutcome="unsupported";
   return true;
 }
 function clearActorPerformance(character) {
   const inst=avatars.get(character);if(!inst)return false;
-  inst.actorCue=null;inst.actorBlend=0;return true;
+  inst.actorCue=null;inst.actorBlend=0;if(inst.activeGesture?.overlay){inst.activeGesture.action.stop();inst.activeGesture=null;}inst.gestureOutcome="none";return true;
 }
 function setHologram(on) { state.hologram = !!on; }
 function info(character) {
   const i = avatars.get(character); if (!i) return null;
-  return { alpha: i.alpha, label: i.label, sourceUrl: i.sourceUrl, clips: i.clips, nativeHeight: i.nativeHeight, meshes: i.meshCount, skinned: i.skinned, tris: i.tris, bones: i.bones, proceduralWalk: !!i.gait, hasJaw: !!i.mouth.length, jaw: i.jaw ?? 0 };
+  return { alpha: i.alpha, gestureOutcome: i.gestureOutcome || "none", label: i.label, sourceUrl: i.sourceUrl, clips: i.clips, nativeHeight: i.nativeHeight, meshes: i.meshCount, skinned: i.skinned, tris: i.tris, bones: i.bones, proceduralWalk: !!i.gait, hasJaw: !!i.mouth.length, jaw: i.jaw ?? 0 };
 }
 
 window.PubCastGLB = { load, clear, has, draw, playClip, setJaw, applyActorPerformance, clearActorPerformance, setHologram, info, state };
