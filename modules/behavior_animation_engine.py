@@ -29,22 +29,18 @@ import math
 import random
 import time
 
-try:  # Drop-in when copied beside animation_presets_complete.py or animation_presets.py
-    from animation_presets_complete import (
-        ANIMATION_LIBRARY,
-        AnimationPreset,
-        AnimationCategory,
-        get_animation,
-        get_animations_for_context,
-        get_animations_by_tag,
+# Fail explicitly if the vocabulary is unavailable; an empty silent fallback
+# makes the behavior engine appear healthy while never producing gestures.
+if __package__:
+    from .animation_presets_complete import (
+        ANIMATION_LIBRARY, AnimationPreset, AnimationCategory, get_animation,
+        get_animations_for_context, get_animations_by_tag,
     )
-except Exception:  # pragma: no cover - allows host app to inject library later
-    ANIMATION_LIBRARY = {}
-    AnimationPreset = Any  # type: ignore
-    AnimationCategory = Any  # type: ignore
-    get_animation = None  # type: ignore
-    get_animations_for_context = None  # type: ignore
-    get_animations_by_tag = None  # type: ignore
+else:
+    from animation_presets_complete import (
+        ANIMATION_LIBRARY, AnimationPreset, AnimationCategory, get_animation,
+        get_animations_for_context, get_animations_by_tag,
+    )
 
 
 class BehaviorIntent(str, Enum):
@@ -372,7 +368,7 @@ class BehaviorAnimationSelector:
         if get_animations_for_context:
             for context in contexts:
                 try:
-                    candidates.update(get_animations_for_context(context))
+                    candidates.update({key:self.library[key] for key in get_animations_for_context(context) if key in self.library})
                 except Exception:
                     pass
         if not candidates:
