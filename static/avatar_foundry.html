@@ -67,7 +67,14 @@
     .btn:hover{opacity:0.85}
     .save-status{font-size:0.68rem;color:var(--accent);text-align:center;min-height:1.2em;margin-top:0.4rem;opacity:0;transition:opacity 0.3s}
     .save-status.show{opacity:1}
+      .preset-card{padding:.65rem .6rem 1rem;min-width:0}
+    .preset-orb{width:100%;max-width:156px;height:auto;aspect-ratio:1;background:#0a0b10;border-radius:12px;box-shadow:none;margin:0 auto .45rem}
+    .preview-orb{width:100%;max-width:260px;height:auto;aspect-ratio:1;border-radius:12px;background:#090a0d;box-shadow:none;margin:0 auto .5rem}
+    .preset-orb svg,.preview-orb svg{display:block}
+    .preset-card:focus-visible{outline:2px solid var(--accent)}
+    .art-note{font-size:.68rem;line-height:1.5;color:#9aa4b8;margin:.5rem 0}
   </style>
+  <script src="/static/foundry_filament_art.js"></script>
 </head>
 <body>
 <header>
@@ -88,7 +95,8 @@
     <!-- Live preview -->
     <div class="card" style="text-align:center">
       <h2 style="text-align:left">Live Preview</h2>
-      <div class="preview-orb" id="prevOrb">🎭</div>
+      <div class="preview-orb" id="prevOrb"></div>
+      <p class="art-note">Energy portrait preview · not a rendered 3D mesh</p>
       <div class="preview-name" id="prevName">—</div>
       <div class="preview-sub" id="prevSub">—</div>
     </div>
@@ -118,6 +126,9 @@
         </label>
       </div>
 
+      <label>Expression preview
+        <select id="portraitMood" onchange="updatePreview()"><option value="joy">Joy</option><option value="calm">Calm</option><option value="focus">Focused</option><option value="curious">Curious</option></select>
+      </label>
       <label>Hologram Mode
         <select id="hMode" onchange="updatePreview()">
           <option value="energy">Energy</option>
@@ -154,7 +165,7 @@
 let _state = { preset: 'MANNY', glow_color: '#00e0ff', display_name: '', energy_level: 1.0, hologram_mode: 'energy', visible: true };
 let _presets = [];
 
-const PRESET_EMOJI = { MANNY:'🧑', FELICIA:'👩', TINY:'👶', KAI:'🧒', SPECTRAL:'👻', BISCUIT:'🐕', ROBO:'🤖', ANON:'🟦' };
+
 
 async function loadPresets() {
   try {
@@ -186,24 +197,28 @@ async function loadMe() {
 
 function renderPresets() {
   const grid = document.getElementById('presetGrid');
-  if (!_presets.length) { grid.innerHTML = '<div style="color:var(--muted);font-size:0.75rem;padding:1rem;grid-column:1/-1">No presets available</div>'; return; }
-  grid.innerHTML = _presets.map(p => {
-    const emoji = PRESET_EMOJI[p.preset_id] || '🎭';
-    const color = _state.glow_color || '#00e0ff';
-    const active = p.preset_id === _state.preset ? 'active' : '';
-    return `<div class="preset-card ${active}" onclick="selectPreset('${p.preset_id}',this)">
-      <div class="preset-orb" style="color:${color};background:${color}22">${emoji}</div>
-      <div class="preset-name">${p.name || p.preset_id}</div>
-      <div class="preset-body">${p.body_type || 'humanoid'}</div>
-      <span class="preset-badge">${p.preset_id}</span>
-    </div>`;
-  }).join('');
+  grid.replaceChildren();
+  if (!_presets.length) { grid.textContent = 'No presets available'; return; }
+  for (const p of _presets) {
+    const id = String(p.preset_id || p.id);
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'preset-card' + (id === _state.preset ? ' active' : '');
+    card.setAttribute('aria-pressed', String(id === _state.preset));
+    const orb = document.createElement('div');
+    orb.className = 'preset-orb';
+    PubCastFilamentArt.mount(orb, {preset:id, color:p.glow_color, detail:'thumbnail'});
+    const name = document.createElement('div'); name.className='preset-name'; name.textContent=p.name || id;
+    const body = document.createElement('div'); body.className='preset-body'; body.textContent=p.body_type==='character_glb'?'Cast · portrait illustration':p.body_type || 'humanoid';
+    const badge = document.createElement('span'); badge.className='preset-badge'; badge.textContent=id;
+    card.append(orb,name,body,badge);
+    card.addEventListener('click',()=>selectPreset(id,card));
+    grid.append(card);
+  }
 }
-
 function selectPreset(id, el) {
   _state.preset = id;
-  document.querySelectorAll('.preset-card').forEach(c => c.classList.remove('active'));
-  el.classList.add('active');
+  document.querySelectorAll('.preset-card').forEach(c => {c.classList.toggle('active', c===el);c.setAttribute('aria-pressed',String(c===el));});
   updatePreview();
 }
 
@@ -212,8 +227,7 @@ function applyGlow(hex) {
   document.getElementById('glowCustom').value = hex;
   document.querySelectorAll('.cswatch').forEach(s => s.classList.toggle('active', s.dataset.c === hex));
   updatePreview();
-  // Re-render preset orbs with new glow
-  document.querySelectorAll('.preset-orb').forEach(o => { o.style.color = hex; o.style.background = hex + '22'; });
+  // Catalog art retains each preset's own palette; custom color affects the selected preview.
 }
 
 function pickGlow(el) { applyGlow(el.dataset.c); }
@@ -225,12 +239,9 @@ function toggleVis(el) {
 
 function updatePreview() {
   const preset = _presets.find(p => p.preset_id === _state.preset);
-  const emoji = PRESET_EMOJI[_state.preset] || '🎭';
   const glow = _state.glow_color || '#00e0ff';
   const orb = document.getElementById('prevOrb');
-  orb.textContent = emoji;
-  orb.style.background = glow + '22';
-  orb.style.boxShadow = `0 0 24px ${glow}88`;
+  PubCastFilamentArt.mount(orb,{preset:_state.preset,color:glow,energy:Number(document.getElementById('energy').value),mode:document.getElementById('hMode').value,mood:document.getElementById('portraitMood').value});
   document.getElementById('prevName').textContent = document.getElementById('displayName').value || _state.display_name || 'Unnamed';
   const energy = parseFloat(document.getElementById('energy').value);
   const mode = document.getElementById('hMode').value;
@@ -245,14 +256,16 @@ async function saveAvatar() {
   _state.hologram_mode = document.getElementById('hMode').value;
   _state.visible = document.getElementById('visToggle').classList.contains('on');
   try {
-    await fetch('/api/avatars/me', {
+    const response = await fetch('/api/avatars/me', {
       method: 'POST', headers: {'Content-Type':'application/json'},
       body: JSON.stringify(_state),
     });
+    if (!response.ok) throw new Error('Save returned HTTP '+response.status);
     const st = document.getElementById('saveStatus');
+    st.textContent = '✓ Saved';
     st.classList.add('show');
     setTimeout(() => st.classList.remove('show'), 2000);
-  } catch(e) { console.error('foundry: save failed', e); }
+  } catch(e) { console.error('foundry: save failed', e); const st=document.getElementById('saveStatus');st.textContent='Save failed';st.classList.add('show'); }
 }
 
 loadPresets().then(loadMe);
