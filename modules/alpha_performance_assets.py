@@ -7,19 +7,22 @@ def add_performance_assets(b, root, radius):
     """Add resting-hidden four-digit gloves with independent finger pivots."""
     doc = b.doc
     hands = {}
-    # Baked diffuse shading keeps gloves readable even in an unlit avatar viewer.
-    white = b.mat('Glove porcelain white')
+    # Same translucent energy family as the sphere, with no white material.
+    color=doc['asset']['extras']['pubcast']['recipe']['color']
+    tint=np.array([int(color[k:k+2],16)/255 for k in (1,3,5)])
+    energy=b.mat('Glove energy',alpha=True)
     def oval(name, axes):
         t, a = np.meshgrid(np.linspace(0, math.pi, 15), np.linspace(0, 2*math.pi, 25), indexing='ij')
         n = np.stack((np.sin(t)*np.cos(a), np.cos(t), np.sin(t)*np.sin(a)), -1).reshape(-1, 3)
         p = n*np.array(axes)*radius
-        shade = np.clip(.81 + .17*(n @ np.array([-.35,.75,.55])), .62, 1.)
-        colors = np.column_stack((shade*.96, shade*.98, shade, np.ones(len(n))))
+        strand=(.5+.5*np.sin(a.reshape(-1)*9+t.reshape(-1)*24+2*np.sin(t.reshape(-1)*7)))**5
+        shade=.55+.35*strand
+        colors=np.column_stack((shade[:,None]*tint[None,:],.12+.55*strand))
         idx=[]
         for y in range(14):
             for x in range(24):
                 q=y*25+x; r=q+25; idx.extend((q,q+1,r,q+1,r+1,r))
-        return b.mesh(name,p,idx,white,colors=colors)
+        return b.mesh(name,p,idx,energy,colors=colors)
     for side, sign in [('Left',-1),('Right',1)]:
         palm=oval(side+'Palm',(.19,.19,.105))
         cuff=oval(side+'Cuff',(.14,.068,.12));doc['nodes'][cuff]['translation']=[0,-.19*radius,0]
@@ -57,7 +60,7 @@ def add_performance_assets(b, root, radius):
                 # Point holds the index extended; other fingers curl.
                 track(node,'rotation',[quat(-v*1.25 if not(name=='Point' and i==0) else 0,0) for v in curls],'VEC4')
         doc['animations'].append(dict(name=name,samplers=samplers,channels=channels))
-    doc['asset']['extras']['pubcast']['gesture_capabilities']={'hands':'four-digit white gloves','clips':list(actions),'idle_visible':False,'handshake':'offer only; shared contact solver required'}
+    doc['asset']['extras']['pubcast']['gesture_capabilities']={'hands':'four-digit translucent energy gloves','clips':list(actions),'idle_visible':False,'handshake':'offer only; shared contact solver required'}
 
 
 def add_expression_brows(b, root, radius):
