@@ -148,7 +148,7 @@ async function load(character, url, label, options = {}) {
     const index = mesh.morphTargetDictionary?.vis_open_ah;
     if (Number.isInteger(index) && mesh.morphTargetInfluences) mouth.push({mesh, index, rest: mesh.morphTargetInfluences[index]});
   });
-  const inst = { alpha, mouth, jaw: null, character, sourceUrl: new URL(url, location.href).href, label: label || character, group: norm.wrap, mixer, actions, gait, yaw: 0, wWalk: 0, phase: 0,
+  const inst = { alpha, actorCue:null, actorBlend:0, mouth, jaw: null, character, sourceUrl: new URL(url, location.href).href, label: label || character, group: norm.wrap, mixer, actions, gait, yaw: 0, wWalk: 0, phase: 0,
                  clipAssets: gltf.animations, activeGesture: null, clips: gltf.animations.map(a => a.name), nativeHeight: norm.nativeHeight, meshCount, skinned, normalMaterials, holo,
                  tris, bones: boneSet.size };
   if(options.signal?.aborted){dispose(inst);throw new DOMException("Avatar load cancelled","AbortError");}
@@ -246,6 +246,17 @@ function draw(ctx, character, cx, fy, H, motion) {
     inst.group.position.y = moving ? Math.abs(Math.sin(inst.phase)) * 0.012 : 0;
     inst.group.rotation.z = moving ? Math.sin(inst.phase) * 0.035 : 0;
   }
+  // EVO controls expression separately from the speech-owned jaw and locomotion mixer.
+  if (inst.alpha && inst.actorCue) {
+    inst.actorBlend += (1-inst.actorBlend)*(1-Math.exp(-8*dt));
+    inst.group.traverse(mesh => {
+      if (!mesh.morphTargetDictionary || !mesh.morphTargetInfluences) return;
+      for (const [name,value] of Object.entries(inst.actorCue.weights)) {
+        const index=mesh.morphTargetDictionary[name];
+        if(Number.isInteger(index))mesh.morphTargetInfluences[index]+=(value-mesh.morphTargetInfluences[index])*inst.actorBlend;
+      }
+    });
+  }
   if (inst.jaw !== null) {
     for (const {mesh, index, rest} of inst.mouth) {
       mesh.morphTargetInfluences[index] = rest + (1 - rest) * inst.jaw;
@@ -294,11 +305,29 @@ function setJaw(character, weight) {
   inst.jaw = Math.max(0, Math.min(1, weight));
   return true;
 }
+function applyActorPerformance(character, packet) {
+  const inst=avatars.get(character);
+  if(!inst?.alpha || packet?.version!==1 || packet.performer_id!==character || !packet.weights)return false;
+  const keys=["happy","laugh","surprised","neutral","sad"];
+  const weights={};
+  for(const name of keys){
+    const v=packet.weights[name];
+    if(!Number.isFinite(v)||v<0||v>1)return false;
+    weights[name]=v;
+  }
+  if(Object.values(weights).reduce((a,b)=>a+b,0)>1.001)return false;
+  inst.actorCue={weights,semantic_revision:packet.semantic_revision};inst.actorBlend=0;
+  return true;
+}
+function clearActorPerformance(character) {
+  const inst=avatars.get(character);if(!inst)return false;
+  inst.actorCue=null;inst.actorBlend=0;return true;
+}
 function setHologram(on) { state.hologram = !!on; }
 function info(character) {
   const i = avatars.get(character); if (!i) return null;
   return { alpha: i.alpha, label: i.label, sourceUrl: i.sourceUrl, clips: i.clips, nativeHeight: i.nativeHeight, meshes: i.meshCount, skinned: i.skinned, tris: i.tris, bones: i.bones, proceduralWalk: !!i.gait, hasJaw: !!i.mouth.length, jaw: i.jaw ?? 0 };
 }
 
-window.PubCastGLB = { load, clear, has, draw, playClip, setJaw, setHologram, info, state };
+window.PubCastGLB = { load, clear, has, draw, playClip, setJaw, applyActorPerformance, clearActorPerformance, setHologram, info, state };
 document.dispatchEvent(new Event("pubcast-glb-ready"));
