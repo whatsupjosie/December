@@ -99,7 +99,7 @@ from .semantic_field      import SemanticField
 from .semantic_runtime    import SemanticRuntime
 from .prosody_engine      import ProsodyEngine, SynthesisParams, EmotionalState
 from .prosody_semantic_adapter import ProsodySemanticAdapter
-from .actor_performance import ActorIntent, actor_packet
+from .actor_performance import ActorIntent, actor_packet, apply_vocal_direction
 from .actor_continuity import ActorContinuity
 from .voice_characters    import get_character_profile
 from .facial_performance  import FacialPerformanceOrchestrator, FacialPerformanceTick
@@ -344,6 +344,8 @@ class EVOOrchestrator:
             synthesis_params.pitch_shift_st = max(-3.,min(3.,synthesis_params.pitch_shift_st + character_profile.base_pitch_shift))
             synthesis_params.style_exaggeration = max(synthesis_params.style_exaggeration, character_profile.base_style * actor_intent.intensity)
             synthesis_params.stability = (synthesis_params.stability + character_profile.base_stability)/2
+        if actor_intent is not None:
+            apply_vocal_direction(synthesis_params, actor_intent)
         # Apply character constraints
         if character_profile:
             synthesis_params = self._apply_character_constraints(
