@@ -100,7 +100,7 @@
       '<filter id="'+key+'g" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="'+(quality?5:2)+'"/></filter></defs>'+
       '<circle cx="160" cy="160" r="154" fill="url(#'+key+'b)"/><circle cx="160" cy="160" r="133" fill="none" stroke="'+color+'" stroke-width="9" opacity="'+power+'" filter="url(#'+key+'g)"/>'+
       '<g opacity="'+faint+'">'+ring+'<circle cx="160" cy="160" r="132" fill="none" stroke="'+mid+'" stroke-width="1.2" opacity=".8"/>'+
-      '<g opacity="'+power+'" filter="url(#'+key+'g)">'+face+'</g>'+face+'</g></svg>';
+      '<defs><g id="'+key+'art">'+face+'</g></defs><use href="#'+key+'art" opacity="'+power+'" filter="url(#'+key+'g)"/><use href="#'+key+'art"/></g></svg>';
   }
   function mount(el,options){if(el)el.innerHTML=portrait(options);}
   const api={portrait,mount,designs};
