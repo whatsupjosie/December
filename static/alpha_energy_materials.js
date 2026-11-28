@@ -112,8 +112,12 @@ export function createLivingEnergyDriver(root,meta){
   });
   let lastStamp=null,phase=0,threadPhase=0;
   return {step(dt,stamp){
-    if(!Number.isFinite(dt)||dt<=0)return false;
-    if(Number.isFinite(stamp)&&stamp===lastStamp)return false;
+    if(!Number.isFinite(dt)||dt<=0||(Number.isFinite(stamp)&&stamp===lastStamp)){
+      // A zero-delta camera render may have re-applied the native mixer pose.
+      if(body)body.rotation.y=phase;
+      if(threads)threads.rotation.y=-threadPhase;
+      return false;
+    }
     if(Number.isFinite(stamp))lastStamp=stamp;
     dt=Math.min(.1,dt);
     // Slow continuous circulation independent of the idle/walk animation mixer.
