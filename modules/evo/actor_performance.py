@@ -90,6 +90,10 @@ def actor_packet(intent, delivery, synthesis, semantic, trajectory=None):
             "hands_required":intent.gesture!="none",
             "tears_requested":intent.emotion=="grief" and intent.vocal=="cry",
             "unimplemented":["glove_gesture","tears","nonverbal_audio","energy_motion_binding"]}
+    ring_profiles={"neutral":(.55,.8,1,0),"joy":(.95,1.1,1,.025),"amusement":(1.4,1.2,1,.04),"grief":(.18,.4,.48,-.035),"fear":(2.1,1.15,.85,-.085),"anger":(2.4,1.25,1,.09),"surprise":(1.55,1.15,1,-.03),"embarrassment":(.75,.78,.85,.055)}
+    p=ring_profiles[intent.emotion]
+    baseline=ring_profiles["neutral"]
+    packet["rear_ring"]={k:round(a+(b-a)*i,3) for k,a,b in zip(("swirl_speed","brightness","saturation","hue_shift"),baseline,p)}
     if trajectory is not None:
         packet["affect_trajectory"] = trajectory
         packet["motion"]["orienting"] = trajectory["orienting"]
