@@ -1422,7 +1422,7 @@ window.addEventListener("pubcast:host", e => {
 /* ------------------------------ what the host's roster shows about you ---------- */
 function presenceNow() {
   if (!S.room || !S.view) return null;
-  const G = window.PubCastGLB, gi = G && G.has(S.char) ? G.info(S.char) : null;
+  const G = window.PubCastGLB, gi = alphaState.enabled ? (alphaState.renderer?.stats || null) : G && G.has(S.char) ? G.info(S.char) : null;
   const live = typeof performance !== "undefined" && S.frameAt && performance.now() - S.frameAt < 1500;   // a hidden tab draws nothing: 0 fps
   const t = S.host.timeout;
   return { room: t ? t.room : S.room.id, view: t ? "" : S.view.id, pos: t ? null : [S.pos[0], S.pos[1]], char: S.char,
