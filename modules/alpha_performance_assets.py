@@ -72,23 +72,30 @@ def add_expression_brows(b, root, radius):
     names=['smile','happy','laugh','surprised','neutral','sad','brow_hold']
     def shape(mood):
         pts=[];colors=[];idx=[]
+        rng=np.random.default_rng(813)
         for sign in (-1,1):
-            for strand in range(4):
+            for strand in range(9):
                 start=len(pts)
-                for i in range(41):
-                    u=i/40; x=sign*(.31+.155*(2*u-1))
+                offset=rng.uniform(-.022,.022)
+                phase=rng.uniform(0,math.tau)
+                left=rng.uniform(0,.10);right=rng.uniform(.90,1)
+                width=rng.uniform(.0018,.004)
+                opacity=rng.uniform(.32,.70)
+                for i in range(65):
+                    t=i/64;u=left+(right-left)*t
+                    x=sign*(.31+.155*(2*u-1))
                     arch=math.sin(math.pi*u)
                     y=.51+.05*arch
                     if mood in ('happy','laugh'):y=.46+.045*arch
                     if mood=='surprised':y=.60+.07*arch
                     if mood=='neutral':y=.49+.015*arch
                     if mood=='sad':y=.51-.10*(u-.5)+.025*arch
+                    pressure=(.1+.9*math.sin(math.pi*t)**.4)*(.22+.78*(.5+.5*math.sin(t*119+phase))**.65)
                     for edge in (-1,1):
-                        yy=y+(strand-1.5)*.008+edge*.0045*max(.12,arch)
+                        yy=y+offset+.003*math.sin(t*27+phase)+edge*width*pressure
                         z=math.sqrt(max(.001,1-x*x-yy*yy))*1.012+.008
-                        pts.append((x,yy,z));c=np.clip(tint*(.76+.22*arch)+.12*arch,0,1)
-                        colors.append((*c,.84))
-                for i in range(40):
+                        pts.append((x,yy,z));colors.append((*tint,float(opacity*pressure)))
+                for i in range(64):
                     a=start+i*2;idx.extend((a,a+1,a+2,a+1,a+3,a+2))
         return np.asarray(pts),idx,np.asarray(colors)
     base,idx,colors=shape('smile')
