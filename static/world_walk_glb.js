@@ -148,7 +148,12 @@ async function load(character, url, label, options = {}) {
     const index = mesh.morphTargetDictionary?.vis_open_ah;
     if (Number.isInteger(index) && mesh.morphTargetInfluences) mouth.push({mesh, index, rest: mesh.morphTargetInfluences[index]});
   });
-  const inst = { alpha, actorCue:null, actorBlend:0, mouth, jaw: null, character, sourceUrl: new URL(url, location.href).href, label: label || character, group: norm.wrap, mixer, actions, gait, yaw: 0, wWalk: 0, phase: 0,
+  const energyMaterials=new Map();
+  if(alpha)for(const material of normalMaterials.values())for(const m of [].concat(material)){
+    if(m?.color && /^(Flowing energy|Energy halo|Threads)$/.test(m.name))energyMaterials.set(m,m.color.clone());
+  }
+  const inst = { alpha, energyMaterials, actorCue:null, actorBlend:0, actorClock:0,
+                 actorPhysical:{brightness:1,tremble:0,bracing:0,orienting:0}, mouth, jaw: null, character, sourceUrl: new URL(url, location.href).href, label: label || character, group: norm.wrap, mixer, actions, gait, yaw: 0, wWalk: 0, phase: 0,
                  clipAssets: gltf.animations, activeGesture: null, clips: gltf.animations.map(a => a.name), nativeHeight: norm.nativeHeight, meshCount, skinned, normalMaterials, holo,
                  tris, bones: boneSet.size };
   if(options.signal?.aborted){dispose(inst);throw new DOMException("Avatar load cancelled","AbortError");}
@@ -246,6 +251,20 @@ function draw(ctx, character, cx, fy, H, motion) {
     inst.group.position.y = moving ? Math.abs(Math.sin(inst.phase)) * 0.012 : 0;
     inst.group.rotation.z = moving ? Math.sin(inst.phase) * 0.035 : 0;
   }
+  // Subtle performance offsets and emission modulation live on the real GLB.
+  // No screen overlay, and never animate the timeline twice for Preview/Program.
+  if(inst.alpha){
+    inst.actorClock+=dt;
+    const p=inst.actorPhysical, target=inst.actorCue?.physical || {brightness:1,tremble:0,bracing:0,orienting:0};
+    const k=1-Math.exp(-4*dt);
+    for(const name of Object.keys(p))p[name]+=(target[name]-p[name])*k;
+    inst.group.position.x=.017*p.tremble*Math.sin(inst.actorClock*27);
+    inst.group.position.y+=.023*p.orienting*Math.sin(inst.actorClock*12)-.035*p.bracing;
+    inst.group.rotation.z+=.045*p.tremble*Math.sin(inst.actorClock*19);
+    for(const [material,color] of inst.energyMaterials){
+      material.color.copy(color).multiplyScalar(.45+.55*p.brightness);
+    }
+  }
   // EVO controls expression separately from the speech-owned jaw and locomotion mixer.
   if (inst.alpha && inst.actorCue) {
     inst.actorBlend += (1-inst.actorBlend)*(1-Math.exp(-8*dt));
@@ -316,7 +335,10 @@ function applyActorPerformance(character, packet) {
     weights[name]=v;
   }
   if(Object.values(weights).reduce((a,b)=>a+b,0)>1.001)return false;
-  inst.actorCue={weights,semantic_revision:packet.semantic_revision};inst.actorBlend=0;
+  const bounded=(v,fallback)=>Number.isFinite(v)?Math.max(0,Math.min(1,v)):fallback;
+  const physical={brightness:bounded(packet.energy?.brightness,1),tremble:bounded(packet.motion?.tremble,0),
+    orienting:bounded(packet.motion?.orienting,0),bracing:bounded(packet.motion?.bracing,0)};
+  inst.actorCue={weights,physical,semantic_revision:packet.semantic_revision};inst.actorBlend=0;
   return true;
 }
 function clearActorPerformance(character) {
