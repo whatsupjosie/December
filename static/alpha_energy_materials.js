@@ -110,7 +110,7 @@ export function createLivingEnergyDriver(root,meta){
       material.needsUpdate=true;
     }
   });
-  let lastStamp=null,phase=0;
+  let lastStamp=null,phase=0,threadPhase=0;
   return {step(dt,stamp){
     if(!Number.isFinite(dt)||dt<=0)return false;
     if(Number.isFinite(stamp)&&stamp===lastStamp)return false;
@@ -118,9 +118,10 @@ export function createLivingEnergyDriver(root,meta){
     dt=Math.min(.1,dt);
     // Slow continuous circulation independent of the idle/walk animation mixer.
     phase=(phase+dt*[.26,.48,.63,.18][mode])%(Math.PI*2);
-    clock.value=(clock.value+dt)%3600;
+    threadPhase=(threadPhase+dt*[.26,.48,.63,.18][mode]*.7)%(Math.PI*2);
+    clock.value+=dt;
     if(body)body.rotation.y=phase;
-    if(threads)threads.rotation.y=-phase*.7;
+    if(threads)threads.rotation.y=-threadPhase;
     return true;
   },get time(){return clock.value}};
 }
