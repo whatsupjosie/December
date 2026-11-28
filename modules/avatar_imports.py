@@ -29,7 +29,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 
 from .route_security import current_identity
 
@@ -359,6 +359,34 @@ def create_avatar_import_router(data_dir: Path) -> APIRouter:
         except GLBError as exc:
             raise HTTPException(422, str(exc)) from None
         return {"ok": True, "avatar": entry}
+
+    async def alpha_request(request: Request):
+        from .alpha_foundry import forge
+        from starlette.concurrency import run_in_threadpool
+        raw = await request.body()
+        if len(raw) > 16384:
+            raise HTTPException(413, "Alpha settings are too large")
+        try:
+            settings = json.loads(raw)
+            data, look = await run_in_threadpool(forge, settings)
+        except (ValueError, TypeError, OverflowError) as exc:
+            raise HTTPException(422, str(exc)) from None
+        return data, look
+
+    @router.post("/foundry/alpha/preview")
+    async def alpha_preview(request: Request, identity: Dict[str, Any] = Depends(current_identity)):
+        data, _ = await alpha_request(request)
+        return Response(data, media_type="model/gltf-binary", headers={"Cache-Control":"no-store"})
+
+    @router.post("/foundry/alpha", status_code=201)
+    async def alpha_create(request: Request, identity: Dict[str, Any] = Depends(current_identity)):
+        data, look = await alpha_request(request)
+        try:
+            entry = store.add(data, name=look["name"], height_in=look["diameter"], owner=_owner(identity),
+                              source_format="alpha", source_name="Avatar Foundry")
+        except GLBError as exc:
+            raise HTTPException(422, str(exc)) from None
+        return {"ok": True, "avatar": entry, "look": look}
 
     @router.get("/imports/{avatar_id}/model.glb")
     async def avatar_file(avatar_id: str):
