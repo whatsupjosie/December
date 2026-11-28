@@ -2,6 +2,7 @@
 No image service, external assets, or browser WebGL required to forge.
 """
 from __future__ import annotations
+import colorsys
 import io
 import json
 import math
@@ -24,6 +25,9 @@ def recipe(value):
     if not isinstance(d["name"], str) or not d["name"].strip():
         raise ValueError("Name is required")
     d["name"] = d["name"].strip()[:80]
+    if "color" in value and "halo" not in value and isinstance(d["color"],str) and re.fullmatch(r"#[0-9a-fA-F]{6}",d["color"]):
+        h,s,v=colorsys.rgb_to_hsv(*rgb(d["color"]))
+        d["halo"]="#"+"".join(f"{round(c*255):02x}" for c in colorsys.hsv_to_rgb((h+.5)%1,max(.55,s),max(.75,v)))
     for k in ("color", "halo"):
         if not isinstance(d[k], str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", d[k]):
             raise ValueError(k + " must be a hex color")
@@ -66,7 +70,7 @@ def energy_texture(d, halo=False):
         return png(np.dstack((np.broadcast_to(c,(512,1024,3)),.16+.76*a)))
     lum=np.clip(.045+.73*a*(.65+.30*d["energy"]),0,1)
     col=lum[...,None]*c+(.12*a*a)[...,None]
-    return png(col)
+    return png(np.dstack((col,np.clip(.09+.75*a,0,.80))))
 
 class Builder:
     def __init__(self):
@@ -140,7 +144,7 @@ def face(d,mood):
                 x,y=fn(u,v)
                 p.append(surface(x,y))
                 light=shade(u,v)
-                c.append((*np.clip(gold*light+max(0,light-.65)*.4,0,1),1))
+                c.append((*np.clip(gold*(.75+.25*light),0,1),float(np.clip(.12+.56*light,0,.78))))
         for j in range(rows):
             for i in range(cols):
                 a=start+j*(cols+1)+i;b=a+cols+1
@@ -198,15 +202,38 @@ def accessory(d):
 
 def forge(value):
     d=recipe(value);b=Builder()
-    # Body and halo are true 3D meshes. The diameter includes the halo.
-    radius=d["diameter"]*.0254/2/1.09
+    # Canonical diameter is the overall resting height, including the vertical ring.
+    radius=d["diameter"]*.0254/2/1.36
     p,uv,ix=sphere(1)
-    body=b.mesh("EnergySphere",p*radius,ix,b.mat("Flowing energy",tex=b.tex(energy_texture(d))),uv=uv)
+    body=b.mesh("EnergySphere",p*radius,ix,b.mat("Flowing energy",tex=b.tex(energy_texture(d)),alpha=True),uv=uv)
     children=[body]
-    hmat=b.mat("Energy halo",color=(1,1,1,.15),tex=b.tex(energy_texture(d,True)),alpha=True)
-    for scale in (1.035,1.09):
-        p,uv,ix=sphere(scale,32,64)
-        children.append(b.mesh("HaloShell"+str(scale),p*radius,ix,hmat,uv=uv))
+    # Local +Z is the face; the ring is in XY, behind the entire sphere.
+    # Real narrow ribbons, not spherical shells or an overhead halo.
+    rng_ring=np.random.default_rng(293)
+    rp=[];ri=[];rc=[]
+    for i in range(52):
+        t=np.linspace(0,2*np.pi,193)
+        r=1.265+rng_ring.uniform(-.065,.065)+.014*np.sin(5*t+i)+.009*np.sin(11*t+i*.7)
+        width=.004+rng_ring.uniform(0,.003)
+        start=len(rp)
+        for j,angle in enumerate(t):
+            alpha=.16+.36*(.5+.5*math.sin(angle*3+i))**2
+            for side in (-1,1):
+                rr=r[j]+side*width
+                rp.append((rr*math.cos(angle),rr*math.sin(angle),-1.08+.017*math.sin(angle*4+i)))
+                rc.append((1.,1.,1.,alpha))
+        for j in range(len(t)-1):
+            k=start+2*j;ri.extend((k,k+1,k+2,k+1,k+3,k+2))
+    # Keep local XY bounds symmetric and canonical with an unobtrusive outer strand.
+    t=np.linspace(0,2*np.pi,193);start=len(rp)
+    for angle in t:
+        for r in (1.352,1.36):
+            rp.append((r*math.cos(angle),r*math.sin(angle),-1.08));rc.append((1.,1.,1.,.065))
+    for j in range(len(t)-1):
+        k=start+2*j;ri.extend((k,k+1,k+2,k+1,k+3,k+2))
+    ring=b.mesh("RearEnergyRing",np.array(rp)*radius,ri,b.mat("Rear ring energy",(*rgb(d["halo"]),.75),alpha=True),colors=rc)
+    # Pivot is in the ring plane: rotate around local Z without changing offset.
+    children.append(ring)
     # Offset fine energy strands around the sphere, including rear hemisphere.
     rng=np.random.default_rng(71);p=[];ix=[]
     for i in range(48):
@@ -225,9 +252,9 @@ def forge(value):
     p,idx=accessory(d)
     if len(p):children.append(b.mesh("Accessory",p*radius,idx,b.mat("Accessory",(*rgb(d["color"]),1),alpha=True)))
     root=len(b.doc["nodes"])
-    b.doc["nodes"].append(dict(name="AlphaRoot",children=children,translation=[0,radius*1.09,0]))
+    b.doc["nodes"].append(dict(name="AlphaRoot",children=children,translation=[0,radius*1.36,0]))
     b.doc["scenes"][0]["nodes"]=[root]
-    b.doc["asset"]["extras"]={"pubcast":{"kind":"alpha-orb","version":1,"recipe":d}}
+    b.doc["asset"]["extras"]={"pubcast":{"kind":"alpha-orb","version":1,"recipe":d,"rear_ring":{"node":"RearEnergyRing","plane":"XY","radius_ratio":1.36,"offset_z_ratio":-1.08,"clockwise":True},"eyes":{"pupils":False,"iris":False,"sclera":False},"material_family":"translucent_energy"}}
     b.doc["nodes"][face_node]["weights"]=[float(m==d["mood"]) for m in (*MOODS[1:],"vis_open_ah")]
     animations=[]
     def clip(name,seconds,sequence,bob=True):
@@ -236,14 +263,14 @@ def forge(value):
         sam=[dict(input=b.acc(times,"SCALAR",bounds=True),output=b.acc(weights,"SCALAR"),interpolation="LINEAR")]
         chans=[dict(sampler=0,target=dict(node=face_node,path="weights"))]
         if bob:
-            trans=np.array([[0,radius*1.09+radius*.055*math.sin(2*math.pi*t/seconds[-1]),0] for t in times])
+            trans=np.array([[0,radius*1.36+radius*.055*math.sin(2*math.pi*t/seconds[-1]),0] for t in times])
             sam.append(dict(input=b.acc(times,"SCALAR",bounds=True),output=b.acc(trans,"VEC3"),interpolation="LINEAR"))
             chans.append(dict(sampler=1,target=dict(node=root,path="translation")))
         if name in ("Idle","Walk"):
             # Energy circulates independently of the face, on the actual mesh.
             rot_times=np.linspace(0,seconds[-1],5,dtype=np.float32)
             ti=b.acc(rot_times,"SCALAR",bounds=True)
-            for node,direction in ((body,1),(children[1],-1),(children[2],1),(children[3],-1)):
+            for node,direction in ((body,1),(children[2],-1)):
                 angles=direction*np.linspace(0,2*np.pi,5)
                 rots=np.stack((np.zeros(5),np.sin(angles/2),np.zeros(5),np.cos(angles/2)),axis=-1)
                 si=len(sam);sam.append(dict(input=ti,output=b.acc(rots,"VEC4"),interpolation="LINEAR"))
