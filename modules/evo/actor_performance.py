@@ -43,14 +43,14 @@ class ActorIntent:
             expression_velocity=a*i,breathing_rate_bpm=15+12*a*i,
             breathing_depth=.3+.3*a*i)
 
-def actor_packet(intent, delivery, synthesis, semantic):
+def actor_packet(intent, delivery, synthesis, semantic, trajectory=None):
     i=intent.intensity
     mood=EMOTIONS[intent.emotion][4]
     # Limited to the morphs currently in the Foundry GLB. Additional poses,
     # tears and glove/prop animation are requested capabilities, not present.
     available=("happy","laugh","surprised","neutral","sad")
     weights={key: (i if key==mood else 0.) for key in available}
-    return {"version":1,"performer_id":intent.performer_id,
+    packet = {"version":1,"performer_id":intent.performer_id,
             "semantic_revision":semantic.revision if semantic is not None else None,
             "voice_semantic_revision":synthesis.semantic_revision,
             "intent":asdict(intent),"expression":mood,"weights":weights,
@@ -64,3 +64,11 @@ def actor_packet(intent, delivery, synthesis, semantic):
             "hands_required":intent.gesture!="none",
             "tears_requested":intent.emotion=="grief" and intent.vocal=="cry",
             "unimplemented":["glove_gesture","tears","nonverbal_audio","energy_motion_binding"]}
+    if trajectory is not None:
+        packet["affect_trajectory"] = trajectory
+        packet["motion"]["orienting"] = trajectory["orienting"]
+        packet["motion"]["bracing"] = trajectory["bracing"]
+        packet["motion"]["residual"] = trajectory["previous_residual"]
+        packet["energy"]["leakage"] = trajectory["regulation"]["leakage"]
+        packet["energy"]["strain"] = trajectory["regulation"]["strain"]
+    return packet
