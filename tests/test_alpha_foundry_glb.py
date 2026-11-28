@@ -36,3 +36,23 @@ def test_real_alpha_glb(look):
 def test_invalid_recipe(bad):
     with pytest.raises(ValueError):
         recipe(bad)
+
+def test_foundry_registers_and_serves_real_glb(tmp_path):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from modules.avatar_imports import create_avatar_import_router, current_identity
+    app=FastAPI()
+    app.dependency_overrides[current_identity]=lambda: {"user_id":"alpha-test"}
+    app.include_router(create_avatar_import_router(tmp_path))
+    with TestClient(app) as client:
+        look={"name":"Alpha proof","color":"#ffce21","diameter":24}
+        preview=client.post("/api/avatars/foundry/alpha/preview",json=look)
+        assert preview.status_code==200,preview.text[:200]
+        assert preview.content.startswith(b"glTF")
+        created=client.post("/api/avatars/foundry/alpha",json=look)
+        assert created.status_code==201,created.text
+        asset=created.json()["avatar"]
+        fetched=client.get(asset["url"])
+        assert fetched.status_code==200
+        assert fetched.content==preview.content
+        assert any(a["id"]==asset["id"] for a in client.get("/api/avatars/imports").json()["avatars"])
