@@ -100,6 +100,7 @@ from .semantic_runtime    import SemanticRuntime
 from .prosody_engine      import ProsodyEngine, SynthesisParams, EmotionalState
 from .prosody_semantic_adapter import ProsodySemanticAdapter
 from .actor_performance import ActorIntent, actor_packet
+from .actor_continuity import ActorContinuity
 from .voice_characters    import get_character_profile
 from .facial_performance  import FacialPerformanceOrchestrator, FacialPerformanceTick
 from .switchblade_governor import SwitchbladeGovernor, SceneState, PriorityVector
@@ -204,6 +205,7 @@ class EVOOrchestrator:
         self.semantic_prosody_enabled = semantic_prosody_enabled
         self.prosody_semantic_adapter = ProsodySemanticAdapter(room_weight=semantic_room_weight)
         self.prosody_engine      = ProsodyEngine()
+        self.actor_continuity = ActorContinuity()
         self.facial_orchestrator = FacialPerformanceOrchestrator()
         self.switchblade         = SwitchbladeGovernor()
 
@@ -269,6 +271,9 @@ class EVOOrchestrator:
         scene_state: Optional[SceneState]     = None,
         additional_signals: Optional[VDISignals] = None,
         actor_intent: Optional[ActorIntent] = None,
+        actor_scope: Optional[tuple] = None,
+        actor_event_id: Optional[str] = None,
+        actor_judgment: Optional[Any] = None,
     ) -> EVOTick:
         """
         Run one complete EVO cycle.
@@ -298,8 +303,13 @@ class EVOOrchestrator:
             emotional_state = facial_tick.performer_state
             vdi_signals     = facial_tick.audience_signals
 
+        trajectory = None
         if actor_intent is not None:
             emotional_state = actor_intent.emotional_state()
+            if actor_scope is not None:
+                emotional_state, trajectory = self.actor_continuity.observe(actor_intent, scope=actor_scope, event_id=actor_event_id, judgment=actor_judgment)
+            elif actor_judgment is not None:
+                raise ValueError('Actor judgment requires explicit scope')
 
         # Merge any additional signals
         if additional_signals:
@@ -317,7 +327,7 @@ class EVOOrchestrator:
         consume_semantic = semantic_state is not None and self.semantic_prosody_enabled
         if consume_semantic:
             delivery_state = self.prosody_semantic_adapter.condition(emotional_state, semantic_state)
-        character_profile = get_character_profile(self.active_character)
+        character_profile = get_character_profile('alpha' if actor_intent is not None else self.active_character)
         synthesis_params  = self.prosody_engine.get_synthesis_params(
             vdi_report      = vdi_report,
             emotional_state = delivery_state,
@@ -328,6 +338,12 @@ class EVOOrchestrator:
         if consume_semantic:
             synthesis_params.semantic_revision = semantic_state.revision
 
+        # The explicit Alpha profile is independent of the active Pete voice.
+        if actor_intent is not None and character_profile:
+            synthesis_params.speech_rate = max(.7,min(1.4,synthesis_params.speech_rate * character_profile.base_speech_rate))
+            synthesis_params.pitch_shift_st = max(-3.,min(3.,synthesis_params.pitch_shift_st + character_profile.base_pitch_shift))
+            synthesis_params.style_exaggeration = max(synthesis_params.style_exaggeration, character_profile.base_style * actor_intent.intensity)
+            synthesis_params.stability = (synthesis_params.stability + character_profile.base_stability)/2
         # Apply character constraints
         if character_profile:
             synthesis_params = self._apply_character_constraints(
@@ -370,7 +386,7 @@ class EVOOrchestrator:
             total_ms         = total_ms,
             timestamp        = time.time(),
             semantic_state   = semantic_state,
-            actor_performance = actor_packet(actor_intent, delivery_state, synthesis_params, semantic_state) if actor_intent is not None else None,
+            actor_performance = actor_packet(actor_intent, delivery_state, synthesis_params, semantic_state, trajectory=trajectory) if actor_intent is not None else None,
         )
 
         if self._tick_count % 30 == 0:  # Log every ~1 second at 30fps
