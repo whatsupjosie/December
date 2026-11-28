@@ -294,16 +294,34 @@ def forge(value):
     ring=b.mesh("RearEnergyRing",np.array(rp)*radius,ri,b.mat("Rear ring energy",(*rgb(d["halo"]),.75),alpha=True),colors=rc)
     # Pivot is in the ring plane: rotate around local Z without changing offset.
     children.append(ring)
-    # Offset fine energy strands around the sphere, including rear hemisphere.
-    rng=np.random.default_rng(71);p=[];ix=[]
-    for i in range(48):
-        t=np.linspace(0,2*np.pi,129);a=rng.uniform(0,2*np.pi);tilt=rng.uniform(-.5,.5)
-        rr=1.025+.025*i/48+.009*np.sin(5*t+i)
-        x=np.cos(t)*rr;y=np.sin(t)*rr*np.cos(tilt);z=np.sin(t)*rr*np.sin(tilt)
-        xyz=np.stack((x*np.cos(a)-z*np.sin(a),y,x*np.sin(a)+z*np.cos(a)),axis=-1)
-        start=len(p);p.extend(xyz)
-        for j in range(len(t)-1):ix.extend((start+j,start+j+1))
-    children.append(b.mesh("EnergyThreads",np.array(p)*radius,ix,b.mat("Threads",(*rgb(d["color"]),.33),alpha=True),mode=1))
+    # Hand-drawn surface flow: real curved ribbon strokes of varying lengths,
+    # pressure and thickness. Each follows the sphere, not a flat face plane.
+    rng=np.random.default_rng(71);p=[];ix=[];colors=[]
+    tint=rgb(d["color"])
+    for i in range(104):
+        begin=rng.uniform(0,math.tau);length=rng.uniform(.7,5.5)
+        t=np.linspace(begin,begin+length,129);u=np.linspace(0,1,len(t))
+        yaw=rng.uniform(-.9,.9);tilt=rng.uniform(-.5,.5)
+        base_lat=rng.uniform(-1.40,1.40)
+        lat=base_lat+.055*np.sin(t*3+i)+.018*np.sin(t*11+i*.8)
+        radius_local=1.003+rng.uniform(0,.04)+.008*np.sin(t*5+i)
+        pressure=(.08+.92*np.sin(np.pi*u)**.4)*(.22+.78*(.5+.5*np.sin(t*45+i))**.55)
+        width=rng.uniform(.0018,.0045)
+        start=len(p)
+        for j,angle in enumerate(t):
+            for edge in (-1,1):
+                l=lat[j]+edge*width*pressure[j]
+                q=np.array([math.cos(l)*math.cos(angle),math.sin(l),math.cos(l)*math.sin(angle)])
+                # Tilt the flow diagonally, with small per-strand variation.
+                rot=.59+tilt
+                x,y=q[0]*math.cos(rot)-q[1]*math.sin(rot),q[0]*math.sin(rot)+q[1]*math.cos(rot)
+                z=q[2]
+                xyz=np.array([x*math.cos(yaw)-z*math.sin(yaw),y,x*math.sin(yaw)+z*math.cos(yaw)])
+                p.append(xyz*radius_local[j])
+                colors.append((*tint,float(pressure[j]*rng.uniform(.12,.46))))
+        for j in range(len(t)-1):
+            k=start+j*2;ix.extend((k,k+1,k+2,k+1,k+3,k+2))
+    children.append(b.mesh("EnergyThreads",np.array(p)*radius,ix,b.mat("Threads",alpha=True),colors=colors))
     base,idx,colors=face(d,"smile")
     variants=[face(d,m)[0] for m in (*MOODS[1:],"vis_open_ah")]
     face_node=b.mesh("Expression",base*radius,idx,b.mat("Face filaments",alpha=True),colors=colors,
