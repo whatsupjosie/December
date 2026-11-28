@@ -67,7 +67,26 @@
     .btn:hover{opacity:0.85}
     .save-status{font-size:0.68rem;color:var(--accent);text-align:center;min-height:1.2em;margin-top:0.4rem;opacity:0;transition:opacity 0.3s}
     .save-status.show{opacity:1}
+      .alpha-foundry{grid-column:1/-1;padding:1.2rem}
+    .alpha-heading{display:flex;align-items:center;justify-content:space-between;gap:1rem;margin-bottom:1rem}
+    .alpha-heading h2{font-size:.86rem;margin:0 0 .45rem}.alpha-subtitle{font-size:.75rem;line-height:1.5;color:var(--text)}
+    .alpha-tag{font-size:.65rem;border:1px solid var(--border);border-radius:5px;padding:.4rem;white-space:nowrap}
+    .alpha-layout{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:1.4rem}
+    .alpha-stage{background:#050604;border-radius:8px;overflow:hidden;position:relative;min-width:0}
+    #alphaCanvas{display:block;width:100%;aspect-ratio:1;max-height:470px;object-fit:contain}
+    .alpha-render-state{padding:.55rem;font-size:.7rem;color:#b8bdd0;text-align:center;min-height:2rem}
+    .alpha-preview-tools{display:flex;align-items:center;gap:1rem;padding:.6rem;flex-wrap:wrap}
+    .alpha-preview-tools label{margin:0;flex:1;min-width:70px}.alpha-preview-tools .btn{width:auto}
+    .alpha-controls{min-width:0}.alpha-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 .9rem}
+    .alpha-fields input[type=number]{width:100%;background:var(--s2);border:1px solid var(--border);color:var(--bright);padding:.45rem;border-radius:var(--r)}
+    .alpha-controls .btn{display:block;text-align:center;text-decoration:none;line-height:1.3}
+    .alpha-secondary{background:var(--s2);color:var(--bright);border:1px solid #344252}
+    #alphaSaveStatus{font-size:.72rem;line-height:1.5;min-height:1.4em;margin:.6rem 0;overflow-wrap:anywhere}
+    #alphaSavedActions[hidden]{display:none}
+    @media(max-width:680px){.alpha-layout{grid-template-columns:1fr}.alpha-foundry{padding:.8rem}}
   </style>
+  <script src="/static/reach_auth.js"></script>
+  <script type="importmap">{"imports":{"three":"/static/vendor/three-0.160.0/build/three.module.js","three/addons/":"/static/vendor/three-0.160.0/examples/jsm/"}}</script>
 </head>
 <body>
 <header>
@@ -75,7 +94,46 @@
   <a class="back" href="/">← Hub</a>
 </header>
 <main>
-  <!-- Preset picker -->
+  <!-- The actual Foundry: generate, preview and save a real glTF avatar. -->
+  <section id="alphaFoundry" class="card alpha-foundry">
+    <div class="alpha-heading"><div><h2>Avatar Foundry · Alpha</h2><p class="alpha-subtitle">Forge a living energy sphere. The model you see is the model saved to your avatar library.</p></div><span class="alpha-tag">3D GLB</span></div>
+    <div class="alpha-layout">
+      <div class="alpha-stage">
+        <canvas id="alphaCanvas" aria-label="Actual generated 3D avatar preview"></canvas>
+        <div id="alphaRenderState" role="status" class="alpha-render-state">Preparing the Foundry…</div>
+        <div class="alpha-preview-tools">
+          <label>Turn <input type="range" id="alphaTurn" min="-180" max="180" value="0"></label>
+          <label><input type="checkbox" id="alphaAnimate" checked> Animate</label>
+          <button type="button" id="alphaExpressionPlay" class="btn">Play expression</button>
+        </div>
+      </div>
+      <div class="alpha-controls">
+        <label>Name<input id="alphaName" type="text" value="Alpha" maxlength="80"></label>
+        <div class="alpha-fields">
+          <label>Energy color<input id="alphaColor" type="color" value="#ffce21"></label>
+          <label>Halo color<input id="alphaHalo" type="color" value="#b6cd22"></label>
+          <label>Energy pattern<select id="alphaPattern"><option>ribbon</option><option>vortex</option><option>storm</option><option>orbit</option></select></label>
+          <label>Eyes<select id="alphaEyes"><option>oval</option><option>round</option><option>slim</option></select></label>
+          <label>Mouth<select id="alphaMouth"><option>classic</option><option>small</option><option>wide</option></select></label>
+          <label>Accessory<select id="alphaAccessory"><option>none</option><option>lashes</option><option>glasses</option><option>bow</option></select></label>
+          <label>Expression<select id="alphaMood"><option>smile</option><option>happy</option><option>laugh</option><option>surprised</option><option>neutral</option><option>sad</option></select></label>
+          <label>Energy intensity <input id="alphaEnergy" type="range" min="0" max="2" step=".05" value="1"></label>
+          <label>Float speed <input id="alphaFloat" type="range" min="0" max="2" step=".05" value=".65"></label>
+          <label>Travel speed <input id="alphaTravel" type="range" min=".3" max="2" step=".1" value="1"></label>
+          <label>Diameter (in)<input id="alphaDiameter" type="number" min="12" max="36" value="24"></label>
+          <label>Hover center (in)<input id="alphaHover" type="number" min="20" max="60" value="42"></label>
+        </div>
+        <button id="alphaForge" class="btn" type="button" disabled>Forge &amp; save avatar</button>
+        <button id="alphaRegenerate" class="btn alpha-secondary" type="button" disabled>Regenerate preview</button>
+        <div id="alphaSaveStatus" role="status" aria-live="polite"></div>
+        <div id="alphaSavedActions" hidden>
+          <a id="alphaDownload" class="btn alpha-secondary" download="alpha.glb">Download real GLB</a>
+          <a id="alphaWear" class="btn">Wear in Bella Faux Pas Studio</a>
+        </div>
+      </div>
+    </div>
+  </section>
+  <!-- Existing forms and cast models remain available. -->
   <div>
     <h2>Choose Your Form</h2>
     <div class="preset-grid" id="presetGrid">
@@ -257,5 +315,6 @@ async function saveAvatar() {
 
 loadPresets().then(loadMe);
 </script>
+<script type="module" src="/static/alpha_foundry.js"></script>
 </body>
 </html>
