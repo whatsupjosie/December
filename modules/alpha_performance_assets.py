@@ -58,3 +58,42 @@ def add_performance_assets(b, root, radius):
                 track(node,'rotation',[quat(-v*1.25 if not(name=='Point' and i==0) else 0,0) for v in curls],'VEC4')
         doc['animations'].append(dict(name=name,samplers=samplers,channels=channels))
     doc['asset']['extras']['pubcast']['gesture_capabilities']={'hands':'four-digit white gloves','clips':list(actions),'idle_visible':False,'handshake':'offer only; shared contact solver required'}
+
+
+def add_expression_brows(b, root, radius):
+    """Surface-bound eyebrows share the existing facial emotion clips."""
+    doc=b.doc
+    face=next(i for i,n in enumerate(doc['nodes']) if n['name']=='Expression')
+    color=doc['asset']['extras']['pubcast']['recipe']['color']
+    tint=np.array([int(color[k:k+2],16)/255 for k in (1,3,5)])
+    names=['smile','happy','laugh','surprised','neutral','sad','brow_hold']
+    def shape(mood):
+        pts=[];colors=[];idx=[]
+        for sign in (-1,1):
+            for strand in range(4):
+                start=len(pts)
+                for i in range(41):
+                    u=i/40; x=sign*(.31+.155*(2*u-1))
+                    arch=math.sin(math.pi*u)
+                    y=.51+.05*arch
+                    if mood in ('happy','laugh'):y=.46+.045*arch
+                    if mood=='surprised':y=.60+.07*arch
+                    if mood=='neutral':y=.49+.015*arch
+                    if mood=='sad':y=.51-.10*(u-.5)+.025*arch
+                    for edge in (-1,1):
+                        yy=y+(strand-1.5)*.008+edge*.0045*max(.12,arch)
+                        z=math.sqrt(max(.001,1-x*x-yy*yy))*1.012+.008
+                        pts.append((x,yy,z));c=np.clip(tint*(.76+.22*arch)+.12*arch,0,1)
+                        colors.append((*c,.84))
+                for i in range(40):
+                    a=start+i*2;idx.extend((a,a+1,a+2,a+1,a+3,a+2))
+        return np.asarray(pts),idx,np.asarray(colors)
+    base,idx,colors=shape('smile')
+    targets=[(shape(m if m!='brow_hold' else 'smile')[0]-base)*radius for m in names[1:]]
+    brow=b.mesh('ExpressionBrows',base*radius,idx,b.mat('Brow filaments',alpha=True),colors=colors,targets=targets)
+    doc['meshes'][doc['nodes'][brow]['mesh']]['extras']['targetNames']=names[1:]
+    doc['nodes'][brow]['weights']=list(doc['nodes'][face]['weights'])
+    doc['nodes'][root]['children'].append(brow)
+    for clip in doc['animations']:
+        channels=[c for c in clip['channels'] if c['target']=={'node':face,'path':'weights'}]
+        for c in channels:clip['channels'].append(dict(sampler=c['sampler'],target=dict(node=brow,path='weights')))
