@@ -54,7 +54,7 @@ export function createRearRingDriver(root,meta){
     if(!Number.isFinite(dt)||dt<=0)return;
     const p=profiles[mood]||profiles.neutral;
     const bound=(v,lo,hi,f)=>Number.isFinite(v)?Math.min(hi,Math.max(lo,v)):f;
-    const values=[bound(override?.swirl_speed,0,4,p[0]),bound(override?.brightness,0,1.5,p[1]),bound(override?.saturation,0,1.2,p[2]),bound(override?.hue_shift,-.2,.2,p[3])];
+    const values=[bound(override?.swirl_speed,.08,4,p[0]),bound(override?.brightness,0,1.5,p[1]),bound(override?.saturation,0,1.2,p[2]),bound(override?.hue_shift,-.2,.2,p[3])];
     const k=1-Math.exp(-3*dt);
     Object.keys(current).forEach((key,i)=>{current[key]+=(values[i]-current[key])*k;});
     phase=(phase+dt*current.speed)%(2*Math.PI);
@@ -64,4 +64,63 @@ export function createRearRingDriver(root,meta){
     material.color.multiplyScalar(current.brightness);
     material.opacity=Math.min(.95,opacity*(.35+.65*current.brightness));
   }};
+}
+
+/* Living energy: independent of locomotion, speech, gesture, and camera.
+   All materials share a continuously advancing clock. The stroke silhouette
+   stays attached to its morph; pressure travels through it instead of
+   switching the entire face on and off. */
+export function createLivingEnergyDriver(root,meta){
+  if(meta?.kind!=="alpha-orb" || meta.material_family!=="translucent_energy")return null;
+  const body=root.getObjectByName("EnergySphere");
+  const threads=root.getObjectByName("EnergyThreads");
+  const baseRadius=Math.max(.01,Number(meta.recipe?.diameter||24)*.0254/2/1.36);
+  const clock={value:0},scale={value:1/baseRadius};
+  const mode={ribbon:0,vortex:1,storm:2,orbit:3}[meta.recipe?.pattern]??0;
+  const pattern={value:mode},seen=new Set();
+  const names=new Set(["Flowing energy","Threads","Face filaments","Brow filaments","Glove energy","Rear ring energy"]);
+  root.traverse(mesh=>{
+    if(!mesh.isMesh)return;
+    for(const material of [].concat(mesh.material||[])){
+      if(!material?.isMeshBasicMaterial||!names.has(material.name)||seen.has(material))continue;
+      seen.add(material);
+      const isRing=material.name==="Rear ring energy";
+      const isBody=material.name==="Flowing energy"||material.name==="Threads";
+      const isFace=material.name==="Face filaments"||material.name==="Brow filaments";
+      const prior=material.onBeforeCompile;
+      const key=material.customProgramCacheKey();
+      material.onBeforeCompile=function(shader,renderer){
+        prior.call(this,shader,renderer);
+        shader.uniforms.alphaLivingClock=clock;
+        shader.uniforms.alphaLivingScale=scale;
+        shader.uniforms.alphaLivingPattern=pattern;
+        shader.vertexShader=shader.vertexShader.replace("#include <common>","#include <common>\nvarying vec3 vAlphaStroke; uniform float alphaLivingScale;");
+        // Bind to the rest coordinates so expression morphs cannot cause texture swimming.
+        shader.vertexShader=shader.vertexShader.replace("#include <begin_vertex>","#include <begin_vertex>\nvAlphaStroke=position*alphaLivingScale;");
+        shader.fragmentShader=shader.fragmentShader.replace("#include <common>","#include <common>\nvarying vec3 vAlphaStroke; uniform float alphaLivingClock; uniform float alphaLivingPattern;");
+        const pressure=isRing?
+          "float a=atan(vAlphaStroke.y,vAlphaStroke.x); float q=length(vAlphaStroke.xy); float flow=sin(19.0*a+38.0*q+alphaLivingClock*3.0+1.1*sin(5.0*a));":
+          isBody?
+          "vec3 p=vAlphaStroke; float a=atan(p.x,p.z); float q=p.y+0.27*p.x+0.09*alphaLivingPattern*sin(3.0*a); float flow=sin(29.0*q+7.0*a-alphaLivingClock*2.4+1.4*sin(11.0*q+3.0*a));":
+          "vec3 p=vAlphaStroke; float flow=sin(39.0*p.x+47.0*p.y+11.0*p.z-alphaLivingClock*3.5+1.5*sin(18.0*p.y));";
+        const amount=isFace?".32":".43";
+        shader.fragmentShader=shader.fragmentShader.replace("#include <color_fragment>","#include <color_fragment>\n"+pressure+"\nfloat grain=sin(dot(vAlphaStroke,vec3(113.0,157.0,73.0))+alphaLivingClock*5.1); diffuseColor.a *= 0.90+"+amount+"*flow+0.09*grain; diffuseColor.a=clamp(diffuseColor.a,0.0,0.95);");
+      };
+      material.customProgramCacheKey=()=>key+"|alpha-living-v1|"+material.name;
+      material.needsUpdate=true;
+    }
+  });
+  let lastStamp=null,phase=0;
+  return {step(dt,stamp){
+    if(!Number.isFinite(dt)||dt<=0)return false;
+    if(Number.isFinite(stamp)&&stamp===lastStamp)return false;
+    if(Number.isFinite(stamp))lastStamp=stamp;
+    dt=Math.min(.1,dt);
+    // Slow continuous circulation independent of the idle/walk animation mixer.
+    phase=(phase+dt*[.26,.48,.63,.18][mode])%(Math.PI*2);
+    clock.value=(clock.value+dt)%3600;
+    if(body)body.rotation.y=phase;
+    if(threads)threads.rotation.y=-phase*.7;
+    return true;
+  },get time(){return clock.value}};
 }
