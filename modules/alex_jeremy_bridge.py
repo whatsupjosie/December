@@ -395,6 +395,7 @@ class AlexJeremyBridge:
             subject_id=user_id, session_id=session_id, room_id=room_id
         )
         coordination = judgment.to_dict()
+        judgment_label = self._judgment_label(judgment, data_label)
 
         if judgment.dimensions:
             dynamics = alex._affect_dynamics_by_session.get(session_id)
@@ -409,7 +410,7 @@ class AlexJeremyBridge:
                     message_id=(metadata or {}).get("message_id"),
                     dynamics=alex._last_affect_dynamics,
                 )
-            if alex.affect_choreo_callback is not None:
+            if alex.affect_choreo_callback is not None and not judgment_label.limited and not care_active:
                 try:
                     callback_result = alex.affect_choreo_callback(alex, session_id)
                     if hasattr(callback_result, "__await__"):
@@ -419,7 +420,6 @@ class AlexJeremyBridge:
         # LIMITED content may be processed by the authorised Alex path, but its
         # derived coordination state must not be copied into the bridge's shared
         # packet file. Shared consumers receive only an opaque handling reference.
-        judgment_label = self._judgment_label(judgment, data_label)
         packet["emotional_coordination"] = shared_view(
             coordination, judgment_label, event_id=judgment_label.origin_event_id or str((metadata or {}).get("message_id") or "")
         )
