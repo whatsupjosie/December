@@ -1058,12 +1058,10 @@ async def lifespan(application: FastAPI):
     try:
         alex_core_instance = AlexCore(user_id='default', data_dir=DATA_DIR / 'alex')
         alex_core_instance.eq_monitoring_recorder = eq_monitoring_recorder
-        if choreo_controller is not None:
-            from modules.affect_choreo_bridge import get_bridge as get_affect_choreo_bridge
-            _affect_choreo_bridge = get_affect_choreo_bridge()
-            async def _apply_affect_choreo(alex, session_id):
-                return await _affect_choreo_bridge.apply(alex, choreo_controller, room=session_id or "main", avatar_id="pete")
-            alex_core_instance.affect_choreo_callback = _apply_affect_choreo
+        # Personal Alex readings must not automatically animate the public Pete.
+        # A trusted performer binding is required; Alpha's scoped director cues
+        # use the actual EVO actor path instead.
+        alex_core_instance.affect_choreo_callback = None
         pub_manager_authority = PubManagerAuthorityStore(
             DATA_DIR,
             blackbox_logger=internal_audit_logger,
@@ -3520,7 +3518,9 @@ def _pub_manager_raw_status() -> Dict[str, Any]:
         "alex": {"message": "Alex bridge available" if alex_bridge is not None else "Alex bridge not active", "warning": None if alex_bridge is not None else "Alex bridge not active"},
         "jeremy": {"message": "Jeremy Cricket available" if cricket_keeper is not None else "Jeremy Cricket not active", "warning": None if cricket_keeper is not None else "Jeremy Cricket not active"},
         "evo": {"message": "EVO orchestrator available" if evo_orchestrator is not None else "EVO orchestrator not active", "warning": None if evo_orchestrator is not None else "EVO orchestrator not active"},
-        "eq": {"message": "EQ layer file present" if (Path(__file__).resolve().parent / "modules" / "wired" / "eq_adaptor.py").exists() else "EQ layer file missing", "warning": None if (Path(__file__).resolve().parent / "modules" / "wired" / "eq_adaptor.py").exists() else "EQ layer file missing"},
+        "eq": {"message": "System Alex coordination initialized" if alex_bridge is not None else "System Alex coordination unavailable",
+               "warning": "Legacy EQ/PEQ/CRE-EQ live producers not verified; import or file presence is not runtime proof",
+               "legacy_eq_importable": _HAS_EQ, "system_alex_initialized": alex_bridge is not None},
         "model_slots": _ai_model_slot_status(),
         "voxel_block_kit": _voxel_block_kit_status(),
         "storage": {"message": "data dir present" if DATA_DIR.exists() else "data dir missing", "warning": None if DATA_DIR.exists() else "data dir missing"},
