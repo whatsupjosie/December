@@ -97,3 +97,27 @@ def test_rear_ring_and_translucent_palette():
         m=next(m for m in j["materials"] if m["name"]==name)
         assert m["alphaMode"]=="BLEND"
     assert not any("HaloShell" in n["name"] for n in j["nodes"])
+
+
+def test_sketch_stroke_topology_and_transparency():
+    import numpy as np
+    from modules.alpha_foundry import face, MOODS
+    d=recipe({})
+    p,ix,c=face(d,"smile")
+    assert len(p)>5000
+    assert 0<=c[:,3].min()<.04
+    assert c[:,3].max()<.8
+    assert np.std(c[:,3])>.08
+    assert np.allclose(c[:,:3],c[0,:3])
+    for mood in (*MOODS,"vis_open_ah"):
+        q,j,col=face(d,mood)
+        assert q.shape==p.shape
+        assert j==ix
+        assert np.isfinite(q).all()
+        assert np.array_equal(col,c)
+    raw,_=forge({})
+    j,_=parse_glb(raw)
+    for name in ("RearEnergyRing","EnergyThreads","Expression"):
+        m=next(x for x in j["meshes"] if x["name"]==name)
+        assert m["primitives"][0]["mode"]==4
+        assert "COLOR_0" in m["primitives"][0]["attributes"]
