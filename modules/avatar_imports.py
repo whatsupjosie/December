@@ -393,7 +393,24 @@ def create_avatar_import_router(data_dir: Path) -> APIRouter:
             intent = ActorIntent(**body["intent"])
         except (ValueError, TypeError, KeyError) as exc:
             raise HTTPException(422, "Invalid actor cue") from exc
-        tick = await evo.tick(text=text, actor_intent=intent)
+        # Continuity is scoped to the authenticated director, a studio session,
+        # and a real Foundry asset. A browser cannot submit an Alex judgment.
+        session = body.get("session_id")
+        event_id = body.get("event_id")
+        avatar_id = body.get("avatar_id")
+        if not all(isinstance(x,str) and 0<len(x)<=120 for x in (session,event_id,avatar_id)):
+            raise HTTPException(422,"Studio session, event and avatar id are required")
+        if not _ID_RE.fullmatch(avatar_id):
+            raise HTTPException(422,"Invalid avatar id")
+        entry = store.get(avatar_id)
+        if not entry or entry.get("source_format") != "alpha":
+            raise HTTPException(404,"Saved Alpha avatar not found")
+        try:
+            tick = await evo.tick(text=text, actor_intent=intent,
+                                  actor_scope=(_owner(identity),session,avatar_id),
+                                  actor_event_id=event_id)
+        except ValueError as exc:
+            raise HTTPException(422,str(exc)) from exc
         return {"ok": True, "performance": tick.actor_performance, "ssml": tick.ssml_text}
 
     @router.post("/foundry/alpha/preview")
