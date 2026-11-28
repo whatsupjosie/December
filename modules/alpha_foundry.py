@@ -63,7 +63,7 @@ def energy_texture(d, halo=False):
     c=rgb(d["halo"] if halo else d["color"])
     if halo:
         # A transparent shell, not a billboard ring.
-        return png(np.dstack((np.broadcast_to(c,(512,1024,3)),.025+.30*a)))
+        return png(np.dstack((np.broadcast_to(c,(512,1024,3)),.16+.76*a)))
     lum=np.clip(.045+.73*a*(.65+.30*d["energy"]),0,1)
     col=lum[...,None]*c+(.12*a*a)[...,None]
     return png(col)
@@ -155,7 +155,7 @@ def face(d,mood):
             elif mood=="sad":yy=yy*.72+sign*xx*.22
             elif mood=="neutral":yy*=.85
             return sign*.31+xx,.25+yy
-        grid(8,64,eye,lambda u,v: .55+.30*(.5+.5*math.sin((u*16+v*8)*math.tau))**8+.24*v**7)
+        grid(16,96,eye,lambda u,v: .48+.35*(.5+.5*math.sin((v*math.cos(u*math.tau)-.65*v*math.sin(u*math.tau))*55))**8+.26*v**7)
     w={"classic":.59,"small":.43,"wide":.67}[d["mouth"]]
     for lower in (False,True):
         def mouth(u,v):
@@ -203,20 +203,20 @@ def forge(value):
     p,uv,ix=sphere(1)
     body=b.mesh("EnergySphere",p*radius,ix,b.mat("Flowing energy",tex=b.tex(energy_texture(d))),uv=uv)
     children=[body]
-    hmat=b.mat("Energy halo",tex=b.tex(energy_texture(d,True)),alpha=True)
+    hmat=b.mat("Energy halo",color=(1,1,1,.15),tex=b.tex(energy_texture(d,True)),alpha=True)
     for scale in (1.035,1.09):
         p,uv,ix=sphere(scale,32,64)
-        children.append(b.mesh("HaloShell",p*radius,ix,hmat,uv=uv))
+        children.append(b.mesh("HaloShell"+str(scale),p*radius,ix,hmat,uv=uv))
     # Offset fine energy strands around the sphere, including rear hemisphere.
     rng=np.random.default_rng(71);p=[];ix=[]
-    for i in range(26):
+    for i in range(48):
         t=np.linspace(0,2*np.pi,129);a=rng.uniform(0,2*np.pi);tilt=rng.uniform(-.5,.5)
-        rr=1.025+.012*i/26+.009*np.sin(5*t+i)
+        rr=1.025+.025*i/48+.009*np.sin(5*t+i)
         x=np.cos(t)*rr;y=np.sin(t)*rr*np.cos(tilt);z=np.sin(t)*rr*np.sin(tilt)
         xyz=np.stack((x*np.cos(a)-z*np.sin(a),y,x*np.sin(a)+z*np.cos(a)),axis=-1)
         start=len(p);p.extend(xyz)
         for j in range(len(t)-1):ix.extend((start+j,start+j+1))
-    children.append(b.mesh("EnergyThreads",np.array(p)*radius,ix,b.mat("Threads",(*rgb(d["color"]),.42),alpha=True),mode=1))
+    children.append(b.mesh("EnergyThreads",np.array(p)*radius,ix,b.mat("Threads",(*rgb(d["color"]),.33),alpha=True),mode=1))
     base,idx,colors=face(d,"smile")
     variants=[face(d,m)[0] for m in (*MOODS[1:],"vis_open_ah")]
     face_node=b.mesh("Expression",base*radius,idx,b.mat("Face filaments",alpha=True),colors=colors,
@@ -239,6 +239,15 @@ def forge(value):
             trans=np.array([[0,radius*1.09+radius*.055*math.sin(2*math.pi*t/seconds[-1]),0] for t in times])
             sam.append(dict(input=b.acc(times,"SCALAR",bounds=True),output=b.acc(trans,"VEC3"),interpolation="LINEAR"))
             chans.append(dict(sampler=1,target=dict(node=root,path="translation")))
+        if name in ("Idle","Walk"):
+            # Energy circulates independently of the face, on the actual mesh.
+            rot_times=np.linspace(0,seconds[-1],5,dtype=np.float32)
+            ti=b.acc(rot_times,"SCALAR",bounds=True)
+            for node,direction in ((body,1),(children[1],-1),(children[2],1),(children[3],-1)):
+                angles=direction*np.linspace(0,2*np.pi,5)
+                rots=np.stack((np.zeros(5),np.sin(angles/2),np.zeros(5),np.cos(angles/2)),axis=-1)
+                si=len(sam);sam.append(dict(input=ti,output=b.acc(rots,"VEC4"),interpolation="LINEAR"))
+                chans.append(dict(sampler=si,target=dict(node=node,path="rotation")))
         animations.append(dict(name=name,samplers=sam,channels=chans))
     def weights(m):return [float(m==x) for x in (*MOODS[1:],"vis_open_ah")]
     hold=d["mood"];period=4/max(.15,d["float_speed"])
