@@ -1,0 +1,253 @@
+"""Alpha Foundry: portable, procedural, animated glTF 2.0 avatars.
+No image service, external assets, or browser WebGL required to forge.
+"""
+from __future__ import annotations
+import io
+import json
+import math
+import re
+import struct
+import numpy as np
+from PIL import Image
+
+MOODS = ("smile", "happy", "laugh", "surprised", "neutral", "sad")
+DEFAULT = dict(name="Alpha", color="#ffce21", halo="#b6cd22", pattern="ribbon",
+               eyes="oval", mouth="classic", accessory="none", mood="smile",
+               diameter=24, hover=42, float_speed=.65, travel=1, energy=1)
+def recipe(value):
+    if not isinstance(value, dict):
+        raise ValueError("Alpha settings must be an object")
+    d = dict(DEFAULT)
+    for k in d:
+        if k in value:
+            d[k] = value[k]
+    if not isinstance(d["name"], str) or not d["name"].strip():
+        raise ValueError("Name is required")
+    d["name"] = d["name"].strip()[:80]
+    for k in ("color", "halo"):
+        if not isinstance(d[k], str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", d[k]):
+            raise ValueError(k + " must be a hex color")
+    for k, options in dict(pattern=("ribbon","vortex","storm","orbit"), eyes=("oval","round","slim"),
+                           mouth=("classic","small","wide"), accessory=("none","lashes","glasses","bow"),
+                           mood=MOODS).items():
+        if d[k] not in options:
+            raise ValueError("Invalid " + k)
+    for k, lo, hi in (("diameter",12,36),("hover",20,60),("float_speed",0,2),("travel",.3,2),("energy",0,2)):
+        v = d[k]
+        if isinstance(v,bool) or not isinstance(v,(int,float)) or not math.isfinite(v) or not lo <= v <= hi:
+            raise ValueError(k+" out of range")
+        d[k] = float(v)
+    if d["hover"] < d["diameter"]/2:
+        raise ValueError("Hover center must be above the orb radius")
+    return d
+
+def rgb(h):
+    return np.array([int(h[i:i+2],16)/255 for i in (1,3,5)])
+def png(a):
+    f=io.BytesIO()
+    Image.fromarray(np.uint8(np.clip(a,0,1)*255)).save(f,format="PNG")
+    return f.getvalue()
+
+def energy_texture(d, halo=False):
+    # Latitude-longitude samples represent points on the actual spherical surface.
+    u,v=np.meshgrid(np.linspace(-np.pi,np.pi,1024),np.linspace(0,np.pi,512))
+    x,y,z=np.sin(v)*np.sin(u),np.cos(v),np.sin(v)*np.cos(u)
+    tilt={"ribbon":.58,"vortex":1.55,"storm":2.45,"orbit":.12}[d["pattern"]]
+    q=y*np.cos(.55)+x*np.sin(.55)+.14*tilt*np.sin(u*2+v*3)*np.sin(v)
+    a=np.zeros_like(q)
+    for i in range(13):
+        phase=(q*(65+i*7)+np.sin(u*(2+i%4)+v*(5+i%3)+i)*(.55+i*.11)
+               +.7*np.sin(u*9+v*11+i*.7))
+        a+=np.power(.5+.5*np.sin(phase),18)*(.055+i%3*.018)
+    a=np.clip(a,0,1)
+    c=rgb(d["halo"] if halo else d["color"])
+    if halo:
+        # A transparent shell, not a billboard ring.
+        return png(np.dstack((np.broadcast_to(c,(512,1024,3)),.025+.30*a)))
+    lum=np.clip(.045+.73*a*(.65+.30*d["energy"]),0,1)
+    col=lum[...,None]*c+(.12*a*a)[...,None]
+    return png(col)
+
+class Builder:
+    def __init__(self):
+        self.bin=bytearray()
+        self.doc=dict(asset={"version":"2.0","generator":"PubCast Alpha Foundry"},scene=0,
+                      scenes=[{"nodes":[]}],nodes=[],meshes=[],materials=[],accessors=[],bufferViews=[],
+                      images=[],textures=[],samplers=[{"wrapS":10497,"wrapT":33071}])
+    def view(self,data,target=None):
+        while len(self.bin)%4:self.bin.append(0)
+        i=len(self.doc["bufferViews"]); v=dict(buffer=0,byteOffset=len(self.bin),byteLength=len(data))
+        if target:v["target"]=target
+        self.doc["bufferViews"].append(v);self.bin.extend(data);return i
+    def acc(self,a,kind,indices=False,bounds=False):
+        a=np.asarray(a,dtype="<u4" if indices else "<f4")
+        v=self.view(a.tobytes(),34963 if indices else None)
+        q=dict(bufferView=v,componentType=5125 if indices else 5126,count=len(a),type=kind)
+        if bounds:q.update(min=np.atleast_1d(a.min(axis=0)).tolist(),max=np.atleast_1d(a.max(axis=0)).tolist())
+        i=len(self.doc["accessors"]);self.doc["accessors"].append(q);return i
+    def tex(self,data):
+        i=len(self.doc["images"]);self.doc["images"].append(dict(bufferView=self.view(data),mimeType="image/png"))
+        self.doc["textures"].append(dict(source=i,sampler=0));return i
+    def mat(self,name,color=(1,1,1,1),tex=None,alpha=False):
+        m=dict(name=name,pbrMetallicRoughness=dict(baseColorFactor=list(color),metallicFactor=0,roughnessFactor=1),
+               extensions={"KHR_materials_unlit":{}},doubleSided=alpha)
+        if tex is not None:m["pbrMetallicRoughness"]["baseColorTexture"]={"index":tex}
+        if alpha:m["alphaMode"]="BLEND"
+        self.doc["extensionsUsed"]=["KHR_materials_unlit"]
+        i=len(self.doc["materials"]);self.doc["materials"].append(m);return i
+    def mesh(self,name,p,idx,mat,uv=None,colors=None,targets=None,mode=4):
+        attrs={"POSITION":self.acc(p,"VEC3",bounds=True)}
+        if uv is not None:attrs["TEXCOORD_0"]=self.acc(uv,"VEC2")
+        if colors is not None:attrs["COLOR_0"]=self.acc(colors,"VEC4")
+        prim=dict(attributes=attrs,indices=self.acc(idx,"SCALAR",indices=True),material=mat,mode=mode)
+        mesh=dict(name=name,primitives=[prim])
+        if targets:
+            prim["targets"]=[{"POSITION":self.acc(delta,"VEC3",bounds=True)} for delta in targets]
+            mesh["weights"]=[0.0]*len(targets)
+            mesh["extras"]={"targetNames":list(MOODS[1:])+["vis_open_ah"]}
+        i=len(self.doc["meshes"]);self.doc["meshes"].append(mesh)
+        j=len(self.doc["nodes"]);self.doc["nodes"].append(dict(name=name,mesh=i))
+        return j
+    def finish(self):
+        while len(self.bin)%4:self.bin.append(0)
+        self.doc["buffers"]=[{"byteLength":len(self.bin)}]
+        j=json.dumps(self.doc,separators=(",",":"),allow_nan=False).encode()
+        j+=b" "*((-len(j))%4)
+        return struct.pack("<III",0x46546c67,2,28+len(j)+len(self.bin))+struct.pack("<II",len(j),0x4e4f534a)+j+struct.pack("<II",len(self.bin),0x004e4942)+self.bin
+
+def sphere(r,ny=48,nx=96):
+    v,u=np.meshgrid(np.linspace(0,np.pi,ny+1),np.linspace(-np.pi,np.pi,nx+1),indexing="ij")
+    p=np.stack((np.sin(v)*np.sin(u),np.cos(v),np.sin(v)*np.cos(u)),axis=-1).reshape(-1,3)*r
+    uv=np.stack(((u+np.pi)/(2*np.pi),v/np.pi),axis=-1).reshape(-1,2)
+    ix=[]
+    for y in range(ny):
+        for x in range(nx):
+            a=y*(nx+1)+x;b=a+nx+1
+            ix.extend((a,b,a+1,a+1,b,b+1))
+    return p,uv,ix
+
+def surface(x,y):
+    return (x,y,math.sqrt(max(.004,1-x*x-y*y))*1.004+.006)
+
+def face(d,mood):
+    p=[];ix=[];c=[]
+    gold=rgb(d["color"])
+    def grid(rows,cols,fn,shade):
+        start=len(p)
+        for j in range(rows+1):
+            for i in range(cols+1):
+                u=i/cols;v=j/rows
+                x,y=fn(u,v)
+                p.append(surface(x,y))
+                light=shade(u,v)
+                c.append((*np.clip(gold*light+max(0,light-.65)*.4,0,1),1))
+        for j in range(rows):
+            for i in range(cols):
+                a=start+j*(cols+1)+i;b=a+cols+1
+                ix.extend((a,a+1,b,a+1,b+1,b))
+    ew,eh={"oval":(.118,.186),"round":(.145,.145),"slim":(.084,.19)}[d["eyes"]]
+    for sign in (-1,1):
+        def eye(u,v):
+            t=u*2*np.pi;xx=ew*v*np.cos(t);yy=eh*v*np.sin(t)
+            if mood in ("happy","laugh"):
+                yy=.032*v*np.sin(t)+.075*(1-(xx/ew)**2)
+            elif mood=="surprised":yy*=1.18
+            elif mood=="sad":yy=yy*.72+sign*xx*.22
+            elif mood=="neutral":yy*=.85
+            return sign*.31+xx,.25+yy
+        grid(8,64,eye,lambda u,v: .55+.30*(.5+.5*math.sin((u*16+v*8)*math.tau))**8+.24*v**7)
+    w={"classic":.59,"small":.43,"wide":.67}[d["mouth"]]
+    for lower in (False,True):
+        def mouth(u,v):
+            x=w*(2*u-1);s=math.sin(math.pi*u)
+            if mood=="surprised":
+                x=.11*(2*u-1);y=-.31+(-1 if lower else 1)*.13*s
+            elif mood=="sad":y=-.37+.20*s
+            elif mood=="neutral":y=-.29+.025*s;x*=.65
+            else:
+                y=-.15-.31*s
+                if mood=="happy":y+=(-.105 if lower else .045)*s
+                elif mood=="laugh":y+=(-.25 if lower else .055)*s
+                elif mood=="vis_open_ah":y+=(-.15 if lower else .035)*s
+            y+=(v-.5)*(.05 if mood=="smile" else .038)*(.5+.5*s)
+            return x,y
+        grid(8,96,mouth,lambda u,v:.49+.39*math.sin(math.pi*v)**.6+.16*(.5+.5*math.sin(v*27+u*8))**7)
+    return np.array(p),ix,np.array(c)
+
+def accessory(d):
+    paths=[];gold=rgb(d["color"])
+    if d["accessory"]=="glasses":
+        for s in (-1,1):
+            t=np.linspace(0,2*np.pi,80);paths.append([(s*.31+.19*np.cos(a),.25+.25*np.sin(a)) for a in t])
+        paths.append([(-.12,.26),(0,.3),(.12,.26)])
+    if d["accessory"]=="lashes":
+        for s in (-1,1):
+            for i in range(3):
+                paths.append([(s*(.38+i*.027),.37-i*.025),(s*(.45+i*.027),.46-i*.018)])
+    if d["accessory"]=="bow":
+        for s in (-1,1):
+            t=np.linspace(0,2*np.pi,60);paths.append([(.30+s*.14*(1-np.cos(a)),.66+.075*np.sin(a)) for a in t])
+        t=np.linspace(0,2*np.pi,40);paths.append([(.30+.04*np.cos(a),.66+.04*np.sin(a)) for a in t])
+    p=[];ix=[]
+    for path in paths:
+        start=len(p)
+        for x,y in path:p.extend((surface(x,y-.009),surface(x,y+.009)))
+        for i in range(len(path)-1):
+            a=start+2*i;ix.extend((a,a+1,a+2,a+1,a+3,a+2))
+    return np.array(p),ix
+
+def forge(value):
+    d=recipe(value);b=Builder()
+    # Body and halo are true 3D meshes. The diameter includes the halo.
+    radius=d["diameter"]*.0254/2/1.09
+    p,uv,ix=sphere(1)
+    body=b.mesh("EnergySphere",p*radius,ix,b.mat("Flowing energy",tex=b.tex(energy_texture(d))),uv=uv)
+    children=[body]
+    hmat=b.mat("Energy halo",tex=b.tex(energy_texture(d,True)),alpha=True)
+    for scale in (1.035,1.09):
+        p,uv,ix=sphere(scale,32,64)
+        children.append(b.mesh("HaloShell",p*radius,ix,hmat,uv=uv))
+    # Offset fine energy strands around the sphere, including rear hemisphere.
+    rng=np.random.default_rng(71);p=[];ix=[]
+    for i in range(26):
+        t=np.linspace(0,2*np.pi,129);a=rng.uniform(0,2*np.pi);tilt=rng.uniform(-.5,.5)
+        rr=1.025+.012*i/26+.009*np.sin(5*t+i)
+        x=np.cos(t)*rr;y=np.sin(t)*rr*np.cos(tilt);z=np.sin(t)*rr*np.sin(tilt)
+        xyz=np.stack((x*np.cos(a)-z*np.sin(a),y,x*np.sin(a)+z*np.cos(a)),axis=-1)
+        start=len(p);p.extend(xyz)
+        for j in range(len(t)-1):ix.extend((start+j,start+j+1))
+    children.append(b.mesh("EnergyThreads",np.array(p)*radius,ix,b.mat("Threads",(*rgb(d["color"]),.42),alpha=True),mode=1))
+    base,idx,colors=face(d,"smile")
+    variants=[face(d,m)[0] for m in (*MOODS[1:],"vis_open_ah")]
+    face_node=b.mesh("Expression",base*radius,idx,b.mat("Face filaments",alpha=True),colors=colors,
+                     targets=[(q-base)*radius for q in variants])
+    children.append(face_node)
+    p,idx=accessory(d)
+    if len(p):children.append(b.mesh("Accessory",p*radius,idx,b.mat("Accessory",(*rgb(d["color"]),1),alpha=True)))
+    root=len(b.doc["nodes"])
+    b.doc["nodes"].append(dict(name="AlphaRoot",children=children,translation=[0,radius*1.09,0]))
+    b.doc["scenes"][0]["nodes"]=[root]
+    b.doc["asset"]["extras"]={"pubcast":{"kind":"alpha-orb","version":1,"recipe":d}}
+    b.doc["nodes"][face_node]["weights"]=[float(m==d["mood"]) for m in (*MOODS[1:],"vis_open_ah")]
+    animations=[]
+    def clip(name,seconds,sequence,bob=True):
+        times=np.array(seconds,np.float32);weights=np.array(sequence,np.float32).reshape(-1)
+        n=len(seconds)
+        sam=[dict(input=b.acc(times,"SCALAR",bounds=True),output=b.acc(weights,"SCALAR"),interpolation="LINEAR")]
+        chans=[dict(sampler=0,target=dict(node=face_node,path="weights"))]
+        if bob:
+            trans=np.array([[0,radius*1.09+radius*.055*math.sin(2*math.pi*t/seconds[-1]),0] for t in times])
+            sam.append(dict(input=b.acc(times,"SCALAR",bounds=True),output=b.acc(trans,"VEC3"),interpolation="LINEAR"))
+            chans.append(dict(sampler=1,target=dict(node=root,path="translation")))
+        animations.append(dict(name=name,samplers=sam,channels=chans))
+    def weights(m):return [float(m==x) for x in (*MOODS[1:],"vis_open_ah")]
+    hold=d["mood"];period=4/max(.15,d["float_speed"])
+    # An idle blink and changing expression are native glTF animation tracks.
+    seq=[hold,hold,"happy",hold,hold,"laugh",hold,hold]
+    times=np.array([0,.23,.25,.28,.50,.72,.90,1])*period
+    clip("Idle",times.tolist(),[weights(m) for m in seq],d["float_speed"]>0)
+    clip("Walk",[0,.45,.9,1.35,1.8],[weights("happy"),weights("smile"),weights("happy"),weights("smile"),weights("happy")],d["float_speed"]>0)
+    for m in MOODS:
+        clip(m.title(),[0,.22,1.5,1.8],[weights(hold),weights(m),weights(m),weights(hold)],False)
+    b.doc["animations"]=animations
+    return b.finish(),d
