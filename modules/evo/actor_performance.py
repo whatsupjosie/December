@@ -1,0 +1,66 @@
+"""Actor intent -> EVO delivery and portable Alpha performance instructions.
+
+This is a read-only consumer of EVO's committed semantic revision. Character
+intent is supplied by the director/character agent, never guessed from audience
+sentiment. No speech is synthesized and no physical hand or prop is fabricated
+by this adapter.
+"""
+from dataclasses import dataclass, asdict
+import math
+from .prosody_engine import EmotionalState
+
+EMOTIONS = {
+    "neutral": (.5,.3,.5,.2,"neutral"),
+    "joy": (.95,.65,.7,.2,"happy"),
+    "amusement": (.95,.8,.6,.2,"laugh"),
+    "grief": (.06,.28,.18,.65,"sad"),
+    "fear": (.08,.95,.12,.9,"surprised"),
+    "anger": (.08,.9,.85,.9,"neutral"),
+    "surprise": (.5,.85,.35,.6,"surprised"),
+    "embarrassment": (.22,.68,.22,.6,"sad"),
+}
+VOCALS = ("silent","speak","whisper","shout","scream","cry","laugh","gasp")
+GESTURES = ("none","wave","point","phone","handshake","clap","protect","shrug")
+@dataclass(frozen=True)
+class ActorIntent:
+    performer_id: str
+    emotion: str = "neutral"
+    intensity: float = 1.0
+    vocal: str = "silent"
+    gesture: str = "none"
+    def __post_init__(self):
+        if not isinstance(self.performer_id,str) or not self.performer_id.strip() or len(self.performer_id)>80:
+            raise ValueError("invalid performer id")
+        if self.emotion not in EMOTIONS or self.vocal not in VOCALS or self.gesture not in GESTURES:
+            raise ValueError("unsupported actor intent")
+        if isinstance(self.intensity,bool) or not isinstance(self.intensity,(int,float)) or not math.isfinite(self.intensity) or not 0<=self.intensity<=1:
+            raise ValueError("intensity must be between zero and one")
+    def emotional_state(self):
+        v,a,d,t,_=EMOTIONS[self.emotion]
+        i=self.intensity
+        return EmotionalState(valence=.5+(v-.5)*i,arousal=.3+(a-.3)*i,
+            dominance=.5+(d-.5)*i,tension_score=.2+(t-.2)*i,
+            expression_velocity=a*i,breathing_rate_bpm=15+12*a*i,
+            breathing_depth=.3+.3*a*i)
+
+def actor_packet(intent, delivery, synthesis, semantic):
+    i=intent.intensity
+    mood=EMOTIONS[intent.emotion][4]
+    # Limited to the morphs currently in the Foundry GLB. Additional poses,
+    # tears and glove/prop animation are requested capabilities, not present.
+    available=("happy","laugh","surprised","neutral","sad")
+    weights={key: (i if key==mood else 0.) for key in available}
+    return {"version":1,"performer_id":intent.performer_id,
+            "semantic_revision":semantic.revision if semantic is not None else None,
+            "voice_semantic_revision":synthesis.semantic_revision,
+            "intent":asdict(intent),"expression":mood,"weights":weights,
+            "energy":{"turbulence":round(delivery.arousal*i,3),
+                      "brightness":round(.35+.65*delivery.valence,3),
+                      "tension":round(delivery.tension_score,3)},
+            "motion":{"tremble":round(delivery.tension_score*i,3)},
+            "voice":{"rate":synthesis.speech_rate,"pitch_shift_st":synthesis.pitch_shift_st,
+                     "style":synthesis.style_exaggeration,"mode":intent.vocal},
+            "requested_gesture":intent.gesture,
+            "hands_required":intent.gesture!="none",
+            "tears_requested":intent.emotion=="grief" and intent.vocal=="cry",
+            "unimplemented":["glove_gesture","tears","nonverbal_audio","energy_motion_binding"]}
