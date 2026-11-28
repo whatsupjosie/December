@@ -5,7 +5,7 @@ const $=id=>document.getElementById(id);
 const fields={name:"alphaName",color:"alphaColor",halo:"alphaHalo",pattern:"alphaPattern",eyes:"alphaEyes",mouth:"alphaMouth",accessory:"alphaAccessory",mood:"alphaMood",energy:"alphaEnergy",float_speed:"alphaFloat",travel:"alphaTravel",diameter:"alphaDiameter",hover:"alphaHover"};
 const numeric=new Set(["energy","float_speed","travel","diameter","hover"]);
 const settings=()=>Object.fromEntries(Object.entries(fields).map(([key,id])=>[key,numeric.has(key)?Number($(id).value):$(id).value]));
-let renderer=null,scene=null,camera=null,holder=null,model=null,mixer=null,clips=[],action=null,serial=0,saved=null,timer=0,controller=null,last=performance.now(),busy=false;
+let renderer=null,scene=null,camera=null,holder=null,model=null,mixer=null,clips=[],action=null,gestureAction=null,serial=0,saved=null,timer=0,controller=null,last=performance.now(),busy=false;
 const status=(message)=>{$("alphaSaveStatus").textContent=message;};
 const renderStatus=(message)=>{$("alphaRenderState").textContent=message;};
 function setup(){
@@ -34,6 +34,7 @@ function tick(now){
   const dt=Math.min(.1,Math.max(0,(now-last)/1000));last=now;
   holder.rotation.y=Number($("alphaTurn").value)*Math.PI/180;
   if(mixer&&$("alphaAnimate").checked)mixer.update(dt);
+  camera.position.z=gestureAction?3.85:2.5;
   renderer.render(scene,camera);
 }
 function play(name,once=false){
@@ -55,7 +56,8 @@ async function mount(bytes,requestSerial){
   if(model){holder.remove(model);dispose(model);}
   model=new THREE.Group();const scaled=new THREE.Group();scaled.add(newModel);newModel.position.sub(ctr);scaled.scale.setScalar(1/Math.max(size.x,size.y,size.z));model.add(scaled);holder.add(model);
   clips=gltf.animations;mixer=clips.length?new THREE.AnimationMixer(newModel):null;action=null;
-  if(mixer){mixer.addEventListener("finished",()=>play("Idle"));play("Idle");}
+  gestureAction=null;
+  if(mixer){mixer.addEventListener("finished",e=>{if(e.action===gestureAction){gestureAction.stop();gestureAction=null;}else if(e.action===action)play("Idle");});play("Idle");}
   renderStatus("Actual GLB · "+clips.length+" animation clips · drag the Turn slider to inspect all sides");
   return true;
 }
@@ -103,5 +105,12 @@ for(const id of Object.values(fields))$(id).addEventListener("input",change);
 $("alphaRegenerate").addEventListener("click",()=>{clearTimeout(timer);regenerate();});
 $("alphaForge").addEventListener("click",forge);
 $("alphaExpressionPlay").addEventListener("click",()=>{if(!play($("alphaMood").value,true))renderStatus("Generate a GLB first.");});
+$("alphaGesturePlay").addEventListener("click",()=>{
+  const clip=clips.find(c=>c.name===$("alphaGesture").value);
+  if(!mixer||!clip){renderStatus("This model has no requested gesture.");return;}
+  if(gestureAction)gestureAction.stop();
+  gestureAction=mixer.clipAction(clip).reset().setEffectiveWeight(1);
+  gestureAction.setLoop(THREE.LoopOnce,1);gestureAction.clampWhenFinished=true;gestureAction.play();
+});
 window.__alphaFoundry={settings,regenerate,forge,get saved(){return saved},get model(){return model},get clips(){return clips}};
 setup();setBusy(false);regenerate();
