@@ -177,6 +177,15 @@ textarea { width: 100%; height: 90px; background: var(--bg); color: var(--ink); 
     <div class="small dim" id="glbImportRow" hidden><a href="/static/avatar_import.html" target="_blank" rel="noopener">Import a new avatar&hellip;</a>
       It is sized to its canonical height and kept in your library. A file loaded with "Load a GLB" is only for now.</div>
     <div id="glbInfo" class="small dim"></div>
+    <details id="alphaEvoCue" hidden><summary>EVO actor direction</summary>
+      <label>Emotion <select id="alphaEvoEmotion"><option>neutral</option><option>joy</option><option>amusement</option><option>grief</option><option>fear</option><option>anger</option><option>surprise</option><option>embarrassment</option></select></label>
+      <label>Intensity <input id="alphaEvoIntensity" type="range" min="0" max="1" step=".05" value="1"></label>
+      <label>Vocal intent <select id="alphaEvoVocal"><option>silent</option><option>speak</option><option>whisper</option><option>shout</option><option>scream</option><option>cry</option><option>laugh</option><option>gasp</option></select></label>
+      <label>Line <input id="alphaEvoLine" maxlength="2000"></label>
+      <button id="alphaEvoApply" type="button">Apply EVO expression</button>
+      <button id="alphaEvoClear" type="button">Return to idle</button>
+      <div id="alphaEvoStatus" class="small dim" role="status"></div>
+    </details>
     <div id="progressInfo" class="small dim" role="status" aria-live="polite"></div>
 
     <h2>Show</h2>
@@ -1275,6 +1284,7 @@ function updateReadout() {
 
 /* ------------------------------ 3D avatars -------------------------------- */
 function setGlbInfo(msg) {
+  $("alphaEvoCue").hidden=!window.PubCastGLB?.info(S.char)?.alpha;
   const G = window.PubCastGLB, box = $("glbInfo"); if (!box) return;
   const parts = [];
   if (G) for (const id of CHAR_ORDER) { const i = G.info(id); if (i) parts.push(CHAR[id].label + ": " + i.label + (i.clips.length ? " (" + i.clips.join(", ") + ")" : " (no animations: it sways)")); }
@@ -1318,6 +1328,22 @@ $("glbFile").addEventListener("change", e => {
     if (ok) { delete S.avatarIds[character]; delete S.demoHeights[character]; syncLibrarySelect(); }
   }).finally(() => setTimeout(() => URL.revokeObjectURL(url), 5000)); e.target.value = "";
 });
+let alphaCueSequence=0;
+$("alphaEvoApply").addEventListener("click",async()=>{
+  const char=S.char, G=window.PubCastGLB, model=G?.info(char);
+  if(!model?.alpha)return;
+  const sequence=++alphaCueSequence, status=$("alphaEvoStatus");
+  status.textContent="Requesting EVO direction…";
+  try{
+    const r=await fetch("/api/avatars/foundry/alpha/performance",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text:$("alphaEvoLine").value,intent:{performer_id:char,emotion:$("alphaEvoEmotion").value,intensity:Number($("alphaEvoIntensity").value),vocal:$("alphaEvoVocal").value}})});
+    if(!r.ok)throw Error("EVO HTTP "+r.status);
+    const j=await r.json();
+    if(sequence!==alphaCueSequence||S.char!==char||G.info(char)?.sourceUrl!==model.sourceUrl)return;
+    if(!G.applyActorPerformance(char,j.performance))throw Error("Avatar rejected the performance packet");
+    status.textContent="Expression applied · EVO revision "+(j.performance.semantic_revision??"none")+" · voice instructions prepared, audio not played.";
+  }catch(e){if(sequence===alphaCueSequence)status.textContent=e.message;}
+});
+$("alphaEvoClear").addEventListener("click",()=>{++alphaCueSequence;window.PubCastGLB?.clearActorPerformance(S.char);$("alphaEvoStatus").textContent="Idle expression restored.";});
 $("glbClear").addEventListener("click", () => { const G = window.PubCastGLB; if (G) G.clear(S.char); delete S.avatarIds[S.char]; delete S.demoHeights[S.char]; syncLibrarySelect(); setGlbInfo(); });
 $("glbHolo").addEventListener("change", e => { const G = window.PubCastGLB; if (G) { G.setHologram(e.target.checked); keepProgress(true); } });
 canvas.addEventListener("dragover", e => e.preventDefault());
