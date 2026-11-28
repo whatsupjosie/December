@@ -58,19 +58,24 @@ def energy_texture(d, halo=False):
     x,y,z=np.sin(v)*np.sin(u),np.cos(v),np.sin(v)*np.cos(u)
     tilt={"ribbon":.58,"vortex":1.55,"storm":2.45,"orbit":.12}[d["pattern"]]
     q=y*np.cos(.55)+x*np.sin(.55)+.14*tilt*np.sin(u*2+v*3)*np.sin(v)
+    # Nonuniform drifting strokes and pencil-grain pressure, rather than
+    # uniform sinusoidal stripes. Deterministic so preview/export agree.
+    rng=np.random.default_rng(109)
     a=np.zeros_like(q)
-    for i in range(13):
-        phase=(q*(65+i*7)+np.sin(u*(2+i%4)+v*(5+i%3)+i)*(.55+i*.11)
-               +.7*np.sin(u*9+v*11+i*.7))
-        a+=np.power(.5+.5*np.sin(phase),18)*(.055+i%3*.018)
+    for i in range(34):
+        phase=(q*rng.uniform(45,155)+np.sin(u*(2+i%4)+v*(5+i%3)+i)*rng.uniform(.4,2.2)
+               +.8*np.sin(u*9+v*11+i*.7))
+        mask=(.5+.5*np.sin(u*(2+i%5)+v*(3+i%4)+i))**2
+        grain=.25+.75*(.5+.5*np.sin(u*177+v*189+i))**.7
+        a+=np.power(.5+.5*np.sin(phase),rng.uniform(13,35))*mask*grain*rng.uniform(.05,.19)
     a=np.clip(a,0,1)
     c=rgb(d["halo"] if halo else d["color"])
     if halo:
         # A transparent shell, not a billboard ring.
         return png(np.dstack((np.broadcast_to(c,(512,1024,3)),.16+.76*a)))
-    lum=np.clip(.045+.73*a*(.65+.30*d["energy"]),0,1)
+    lum=np.clip(.12+1.65*a*(.65+.30*d["energy"]),0,1)
     col=lum[...,None]*c+(.12*a*a)[...,None]
-    return png(np.dstack((col,np.clip(.09+.75*a,0,.80))))
+    return png(np.dstack((col,np.clip(.025+1.35*a,0,.78))))
 
 class Builder:
     def __init__(self):
@@ -134,48 +139,93 @@ def surface(x,y):
     return (x,y,math.sqrt(max(.004,1-x*x-y*y))*1.004+.006)
 
 def face(d,mood):
+    """Real tapering, interrupted pencil strokes mapped to the sphere.
+    Stroke topology is invariant across expressions, including the speech morph.
+    No eye discs, pupil, iris or white fill are generated.
+    """
     p=[];ix=[];c=[]
-    gold=rgb(d["color"])
-    def grid(rows,cols,fn,shade):
+    tint=rgb(d["color"])
+    rng=np.random.default_rng(372)
+    def stroke(fn,opacity=.75,width=.004,steps=64):
         start=len(p)
-        for j in range(rows+1):
-            for i in range(cols+1):
-                u=i/cols;v=j/rows
-                x,y=fn(u,v)
-                p.append(surface(x,y))
-                light=shade(u,v)
-                c.append((*np.clip(gold*(.75+.25*light),0,1),float(np.clip(.12+.56*light,0,.78))))
-        for j in range(rows):
-            for i in range(cols):
-                a=start+j*(cols+1)+i;b=a+cols+1
-                ix.extend((a,a+1,b,a+1,b+1,b))
+        phase=rng.uniform(0,math.tau)
+        for j in range(steps+1):
+            u=j/steps
+            x,y=fn(u)
+            x+=.0018*math.sin(u*39+phase)+.0011*math.sin(u*91+phase)
+            y+=.0021*math.sin(u*47+phase)+.0013*math.sin(u*103+phase)
+            dx,dy=fn(min(1,u+.001));ax,ay=fn(max(0,u-.001))
+            vx,vy=dx-ax,dy-ay
+            norm=max(1e-8,math.hypot(vx,vy))
+            envelope=.12+.88*math.sin(math.pi*u)**.35
+            grain=.22+.78*(.5+.5*math.sin(u*223+phase+.8*math.sin(u*79)))**.7
+            w=width*envelope*(.6+.4*grain)
+            for edge in (-1,1):
+                p.append(surface(x-edge*vy/norm*w,y+edge*vx/norm*w))
+                c.append((*tint,float(opacity*envelope*grain)))
+        for j in range(steps):
+            k=start+j*2;ix.extend((k,k+1,k+2,k+1,k+3,k+2))
     ew,eh={"oval":(.118,.186),"round":(.145,.145),"slim":(.084,.19)}[d["eyes"]]
     for sign in (-1,1):
-        def eye(u,v):
-            t=u*2*np.pi;xx=ew*v*np.cos(t);yy=eh*v*np.sin(t)
+        def eye(x,y):
             if mood in ("happy","laugh"):
-                yy=.032*v*np.sin(t)+.075*(1-(xx/ew)**2)
-            elif mood=="surprised":yy*=1.18
-            elif mood=="sad":yy=yy*.72+sign*xx*.22
-            elif mood=="neutral":yy*=.85
-            return sign*.31+xx,.25+yy
-        grid(16,96,eye,lambda u,v: .48+.35*(.5+.5*math.sin((v*math.cos(u*math.tau)-.65*v*math.sin(u*math.tau))*55))**8+.26*v**7)
+                y=y*.17+.075*(1-(x/ew)**2)
+            elif mood=="surprised":y*=1.18
+            elif mood=="sad":y=y*.72+sign*x*.22
+            elif mood=="neutral":y*=.85
+            return sign*.31+x,.25+y
+        # Uneven, partly retraced outline marks instead of a clean ellipse.
+        for k in range(13):
+            scale=rng.uniform(.83,1.08)
+            begin=rng.uniform(-.65,.65)
+            length=rng.uniform(4.7,7.4)
+            phase=rng.uniform(0,math.tau)
+            def contour(u):
+                a=begin+u*length
+                q=scale+.035*math.sin(a*3+phase)+.021*math.sin(a*7+phase)
+                return eye(ew*q*math.cos(a),eh*q*math.sin(a))
+            stroke(contour,rng.uniform(.32,.74),rng.uniform(.0017,.005),80)
+        # Diagonal pencil hatching: open space between visible individual marks.
+        for k in range(31):
+            q=(k-15)/16
+            half=math.sqrt(max(0,1-q*q))*.94
+            bend=rng.uniform(-.08,.08)
+            def hatch(u):
+                v=(2*u-1)*half
+                return eye(ew*(q*.77+v*.64),eh*(v*.77-q*.64+bend*math.sin(math.pi*u)))
+            stroke(hatch,rng.uniform(.22,.60),rng.uniform(.0015,.0038),36)
     w={"classic":.59,"small":.43,"wide":.67}[d["mouth"]]
     for lower in (False,True):
-        def mouth(u,v):
-            x=w*(2*u-1);s=math.sin(math.pi*u)
-            if mood=="surprised":
-                x=.11*(2*u-1);y=-.31+(-1 if lower else 1)*.13*s
-            elif mood=="sad":y=-.37+.20*s
-            elif mood=="neutral":y=-.29+.025*s;x*=.65
-            else:
-                y=-.15-.31*s
-                if mood=="happy":y+=(-.105 if lower else .045)*s
-                elif mood=="laugh":y+=(-.25 if lower else .055)*s
-                elif mood=="vis_open_ah":y+=(-.15 if lower else .035)*s
-            y+=(v-.5)*(.05 if mood=="smile" else .038)*(.5+.5*s)
-            return x,y
-        grid(8,96,mouth,lambda u,v:.49+.39*math.sin(math.pi*v)**.6+.16*(.5+.5*math.sin(v*27+u*8))**7)
+        for k in range(16):
+            offset=rng.uniform(-.027,.027)
+            start=rng.uniform(0,.055);end=rng.uniform(.945,1)
+            phase=rng.uniform(0,math.tau)
+            def mouth(u):
+                u=start+(end-start)*u
+                x=w*(2*u-1);arc=math.sin(math.pi*u)
+                if mood=="surprised":
+                    x=.11*(2*u-1);y=-.31+(-1 if lower else 1)*.13*arc
+                elif mood=="sad":y=-.37+.20*arc
+                elif mood=="neutral":y=-.29+.025*arc;x*=.65
+                else:
+                    y=-.15-.31*arc
+                    if mood=="happy":y+=(-.105 if lower else .045)*arc
+                    elif mood=="laugh":y+=(-.25 if lower else .055)*arc
+                    elif mood=="vis_open_ah":y+=(-.15 if lower else .035)*arc
+                return x,y+offset*(.3+.7*arc)+.005*math.sin(u*17+phase)
+            stroke(mouth,rng.uniform(.28,.72),rng.uniform(.002,.005),96)
+    # Raised, hand-sketched smile corners; collapse into other expressions.
+    for sign in (-1,1):
+        for k in range(6):
+            delta=rng.uniform(-.012,.012)
+            def corner(u):
+                if mood in ("sad","neutral","surprised"):
+                    x=w*(.65 if mood=="neutral" else 1)
+                    if mood=="surprised":x=.11
+                    return sign*x,-.31 if mood=="surprised" else (-.29 if mood=="neutral" else -.37)
+                a=(u-.5)*math.pi
+                return sign*(w+.08*math.sin(a)), -.15+.045*math.cos(a)+delta
+            stroke(corner,.42,.003,30)
     return np.array(p),ix,np.array(c)
 
 def accessory(d):
@@ -211,26 +261,36 @@ def forge(value):
     # Real narrow ribbons, not spherical shells or an overhead halo.
     rng_ring=np.random.default_rng(293)
     rp=[];ri=[];rc=[]
-    for i in range(52):
-        t=np.linspace(0,2*np.pi,193)
-        r=1.265+rng_ring.uniform(-.065,.065)+.014*np.sin(5*t+i)+.009*np.sin(11*t+i*.7)
-        width=.004+rng_ring.uniform(0,.003)
+    # Unequal arcs, overlapping retraces, varied widths and broken pressure.
+    # The brightest marks cluster irregularly rather than drawing a perfect band.
+    for i in range(94):
+        begin=rng_ring.uniform(0,math.tau)
+        length=rng_ring.uniform(1.45,7.25)
+        t=np.linspace(begin,begin+length,193)
+        u=np.linspace(0,1,len(t))
+        phase=rng_ring.uniform(0,math.tau)
+        r=1.255+rng_ring.uniform(-.085,.075)+.024*np.sin(t*3+phase)+.015*np.sin(7*t+i)+.006*np.sin(17*t+phase)
+        r=np.clip(r,1.10,1.356)
+        width=rng_ring.uniform(.0018,.005)
+        pressure=(.12+.88*np.sin(np.pi*u)**.4)*(.24+.76*(.5+.5*np.sin(t*37+phase+.7*np.sin(t*19)))**.65)
         start=len(rp)
         for j,angle in enumerate(t):
-            alpha=.16+.36*(.5+.5*math.sin(angle*3+i))**2
+            alpha=float(pressure[j]*rng_ring.uniform(.22,.68))
             for side in (-1,1):
-                rr=r[j]+side*width
-                rp.append((rr*math.cos(angle),rr*math.sin(angle),-1.08+.017*math.sin(angle*4+i)))
+                rr=min(1.36,r[j]+side*width*pressure[j])
+                rp.append((rr*math.cos(angle),rr*math.sin(angle),-1.08+.022*math.sin(angle*4+i)))
                 rc.append((1.,1.,1.,alpha))
         for j in range(len(t)-1):
             k=start+2*j;ri.extend((k,k+1,k+2,k+1,k+3,k+2))
-    # Keep local XY bounds symmetric and canonical with an unobtrusive outer strand.
-    t=np.linspace(0,2*np.pi,193);start=len(rp)
-    for angle in t:
-        for r in (1.352,1.36):
-            rp.append((r*math.cos(angle),r*math.sin(angle),-1.08));rc.append((1.,1.,1.,.065))
-    for j in range(len(t)-1):
-        k=start+2*j;ri.extend((k,k+1,k+2,k+1,k+3,k+2))
+    # Four short broken wisps establish canonical extrema, not a closed outline.
+    for a in (0,math.pi/2,math.pi,3*math.pi/2):
+        t=np.linspace(a-.15,a+.15,41);start=len(rp)
+        for j,angle in enumerate(t):
+            for r in (1.355,1.36):
+                rp.append((r*math.cos(angle),r*math.sin(angle),-1.08))
+                rc.append((1.,1.,1.,float(.08*math.sin(math.pi*j/40))))
+        for j in range(len(t)-1):
+            k=start+2*j;ri.extend((k,k+1,k+2,k+1,k+3,k+2))
     ring=b.mesh("RearEnergyRing",np.array(rp)*radius,ri,b.mat("Rear ring energy",(*rgb(d["halo"]),.75),alpha=True),colors=rc)
     # Pivot is in the ring plane: rotate around local Z without changing offset.
     children.append(ring)
