@@ -9,7 +9,7 @@
  * Nothing here knows about rooms: the page hands in (character, feet x, feet y, height in picture pixels).
  */
 import * as THREE from "three";
-import { applyAlphaEnergyLook, createRearRingDriver } from "./alpha_energy_materials.js";
+import { applyAlphaEnergyLook, createRearRingDriver, createLivingEnergyDriver } from "./alpha_energy_materials.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
 
@@ -154,7 +154,7 @@ async function load(character, url, label, options = {}) {
   if(alpha)for(const material of normalMaterials.values())for(const m of [].concat(material)){
     if(m?.color && /^(Flowing energy|Energy halo|Threads)$/.test(m.name))energyMaterials.set(m,m.color.clone());
   }
-  const inst = { alpha, ringDriver:createRearRingDriver(root,meta), ringMood:look?.mood || "smile", energyMaterials, actorCue:null, actorBlend:0, actorClock:0,
+  const inst = { alpha, ringDriver:createRearRingDriver(root,meta), livingDriver:createLivingEnergyDriver(root,meta), ringMood:look?.mood || "smile", energyMaterials, actorCue:null, actorBlend:0, actorClock:0,
                  actorPhysical:{brightness:1,tremble:0,bracing:0,orienting:0}, mouth, jaw: null, character, sourceUrl: new URL(url, location.href).href, label: label || character, group: norm.wrap, mixer, actions, gait, yaw: 0, wWalk: 0, phase: 0,
                  clipAssets: gltf.animations, activeGesture: null, clips: gltf.animations.map(a => a.name), nativeHeight: norm.nativeHeight, meshCount, skinned, normalMaterials, holo,
                  tris, bones: boneSet.size };
@@ -257,7 +257,7 @@ function draw(ctx, character, cx, fy, H, motion) {
   // No screen overlay, and never animate the timeline twice for Preview/Program.
   if(inst.alpha){
     inst.actorClock+=dt;
-    inst.ringDriver?.step(dt,inst.actorCue?.emotion || inst.ringMood,inst.actorCue?.rear_ring);
+    if(!inst.livingDriver || inst.livingDriver.step(dt,raw.frameStamp)) inst.ringDriver?.step(dt,inst.actorCue?.emotion || inst.ringMood,inst.actorCue?.rear_ring);
     const p=inst.actorPhysical, target=inst.actorCue?.physical || {brightness:1,tremble:0,bracing:0,orienting:0};
     const k=1-Math.exp(-4*dt);
     for(const name of Object.keys(p))p[name]+=(target[name]-p[name])*k;
