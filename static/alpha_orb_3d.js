@@ -25,9 +25,9 @@ void main(){
  vec2 xy=vec2(q.x,-q.y);float face=0.;float x=abs(xy.x);float ex=x-.31;float ey=xy.y+.25;
  float ew=eyeShape<.5?.12:eyeShape<1.5?.145:.085;
  float eh=(eyeShape> .5 && eyeShape<1.5?.145:.19)*max(eye,.05);
- if(eye<.25){float u=ex/.13;face+=stroke(ey+.09*(1.-u*u))*smoothstep(1.05,.92,abs(u));}
+ if(eye<.25){float u=ex/.13;face+=stroke(ey+.09*(1.-u*u))*(1.-smoothstep(.92,1.05,abs(u)));}
  else {float d=ell(vec2(ex,ey),vec2(ew,eh));face+=stroke(d);face+=step(d,0.)*(.34+.40*fil((ex-ey*.48)*185.+sin(ey*90.),8.));}
- if(abs(brow)>.15){float u=ex/.14;float curve=-.23-.036*(1.-u*u)+brow*.06*u;face+=.74*stroke(ey-curve)*smoothstep(1.03,.88,abs(u));}
+ if(abs(brow)>.15){float u=ex/.14;float curve=-.23-.036*(1.-u*u)+brow*.06*u;face+=.74*stroke(ey-curve)*(1.-smoothstep(.88,1.03,abs(u)));}
  float w=mouthSize<.5?.61:mouthSize<1.5?.42:.69;
  float u=xy.x/w;float arc=.18+mouth*.60*cos(u*1.5707963);
  if(opening>.45&&abs(mouth)<.15){face+=stroke(ell(xy-vec2(0.,.33),vec2(.10,.13)));}
@@ -64,7 +64,7 @@ function create(canvas,input={}){
  let settings=fallback.normalize(input),angle=0,time=0,flow=0,float=0,expr=moods[settings.mood].slice();
  function update(patch){settings=fallback.normalize({...settings,...patch});}
  function frame(dt=0,want=angle){dt=Number.isFinite(dt)?Math.min(.1,Math.max(0,dt)):0;time+=dt;flow+=dt*settings.flow;float+=dt*settings.speed;
- angle+=Math.atan2(Math.sin(want-angle),Math.cos(want-angle))*(1-Math.exp(-9*dt));group.rotation.y=angle;group.position.y=Math.sin(float*1.9)*settings.height/222;
+ want=Number.isFinite(want)?want:angle;angle+=Math.atan2(Math.sin(want-angle),Math.cos(want-angle))*(1-Math.exp(-9*dt));group.rotation.y=angle;group.position.y=Math.sin(float*1.9)*settings.height/222;
  const target=moods[settings.mood];for(let i=0;i<4;i++)expr[i]+=(target[i]-expr[i])*(1-Math.exp(-8*dt));
  const blink=1-.97*Math.pow(Math.sin(time*.62+1),24);uniforms.eye.value=expr[0]*blink;uniforms.mouth.value=expr[1];uniforms.opening.value=expr[2];uniforms.brow.value=expr[3];
  uniforms.ink.value.set(settings.color);uniforms.halo.value.set(settings.halo);uniforms.time.value=flow;uniforms.energy.value=settings.power;
@@ -72,7 +72,7 @@ function create(canvas,input={}){
  renderer.render(scene,camera);
  }
  frame(0);
- return {canvas,update,frame,get look(){return {...settings}},kind:'webgl-mesh',geometry,dispose(){geometry.dispose();material.dispose();auraMat.dispose();renderer.dispose();}};
+ return {canvas,update,frame,get look(){return {...settings}},kind:'webgl-mesh',geometry,stats:{meshes:4,bones:0,tris:geometry.index.count/3*4},dispose(){geometry.dispose();material.dispose();auraMat.dispose();renderer.dispose();}};
 }
 window.PubCastAlpha3D={create};
 document.dispatchEvent(new Event('pubcast-alpha-3d-ready'));
