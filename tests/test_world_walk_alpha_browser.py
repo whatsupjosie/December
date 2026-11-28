@@ -9,6 +9,7 @@ def test_alpha_in_dressing_room_moves_and_preserves_identity(page):
     assert page.evaluate("PubCastWalk.S.key") == "dressing_room/wide"
     assert page.evaluate("PubCastWalk.S.char") == original
     before = page.evaluate("PubCastWalk.S.pos.slice()")
+    page.locator('#alphaWear').blur()
     page.keyboard.down("d")
     page.wait_for_timeout(600)
     page.keyboard.up("d")
@@ -25,3 +26,15 @@ def test_alpha_in_dressing_room_moves_and_preserves_identity(page):
     page.locator("#alphaWear").uncheck()
     assert not page.evaluate("PubCastWalk.alphaState.enabled")
     assert page.evaluate("PubCastWalk.S.char") == original
+
+def test_alpha_3d_geometry_if_webgl_available(page):
+    page.open("dressing_room/wide")
+    page.wait_for_function("!!window.PubCastAlpha3D")
+    page.locator("#alphaWear").check()
+    backend = page.evaluate("PubCastWalk.alphaState.backend")
+    if backend != "webgl-mesh":
+        import pytest
+        pytest.skip("WebGL unavailable in this browser")
+    assert page.evaluate("PubCastWalk.alphaState.renderer.geometry.isBufferGeometry")
+    assert page.evaluate("PubCastWalk.alphaState.renderer.stats.tris > 1000")
+    assert page.evaluate("PubCastWalk.alphaState.renderer.look.mood") in ("smile", "happy")
