@@ -31,7 +31,7 @@ import numpy as np
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse, Response
 
-from .route_security import current_identity
+from .route_security import current_identity, require_role
 
 INCH_M = 0.0254
 MAX_GLB_BYTES = 200 * 1024 * 1024
@@ -372,6 +372,29 @@ def create_avatar_import_router(data_dir: Path) -> APIRouter:
         except (ValueError, TypeError, OverflowError) as exc:
             raise HTTPException(422, str(exc)) from None
         return data, look
+
+    @router.post("/foundry/alpha/performance")
+    async def alpha_performance(request: Request, identity: Dict[str, Any] = Depends(require_role("mod"))):
+        """Explicit actor cue through the real host EVO instance; no parallel engine."""
+        from .evo.actor_performance import ActorIntent
+        evo = getattr(request.app.state, "evo_orchestrator", None)
+        if evo is None:
+            raise HTTPException(503, "EVO is not active")
+        raw = await request.body()
+        if len(raw) > 8192:
+            raise HTTPException(413, "Actor cue too large")
+        try:
+            body = json.loads(raw)
+            if not isinstance(body, dict) or not isinstance(body.get("text", ""), str):
+                raise ValueError("Expected actor intent and text")
+            text = body.get("text", "")
+            if len(text) > 2000:
+                raise ValueError("Text exceeds 2000 characters")
+            intent = ActorIntent(**body["intent"])
+        except (ValueError, TypeError, KeyError) as exc:
+            raise HTTPException(422, "Invalid actor cue") from exc
+        tick = await evo.tick(text=text, actor_intent=intent)
+        return {"ok": True, "performance": tick.actor_performance, "ssml": tick.ssml_text}
 
     @router.post("/foundry/alpha/preview")
     async def alpha_preview(request: Request, identity: Dict[str, Any] = Depends(current_identity)):
