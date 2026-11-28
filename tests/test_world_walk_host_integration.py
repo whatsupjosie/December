@@ -353,3 +353,29 @@ def test_the_studio_starts_in_the_dressing_room_with_no_start_given(host, signed
     page.wait_for_function("window.PubCastLive.state.online === true", timeout=15000)
     page.wait_for_function("window.__wsGot.some(m => m.type === 'room_ack' && m.room === 'dressing')", timeout=10000)
     assert page.problems == []
+
+def test_alpha_real_studio_proof(host, signed_in):
+    page = signed_in
+    _open(page, host + "/walk?avatar=alpha&live=dressing&pads=0")
+    page.wait_for_function("PubCastLive.state.online === true && PubCastWalk.alphaState.backend === 'webgl-mesh'", timeout=20000)
+    assert page.evaluate("PubCastWalk.S.room.id") == "dressing_room"
+    assert page.evaluate("PubCastWalk.alphaState.renderer.geometry.isBufferGeometry")
+    out = ROOT / "alpha-studio-proof"
+    out.mkdir(exist_ok=True)
+    page.wait_for_timeout(1000)
+    page.screenshot(path=str(out / "01-dressing-room.png"))
+    before = page.evaluate("PubCastWalk.S.pos.slice()")
+    page.evaluate("""() => {const W=PubCastWalk; const p=W.S.pos; const v=W.S.view; const candidates=[[80,0],[-80,0],[0,80],[0,-80]]; for(const [x,y] of candidates){const q=[p[0]+x,p[1]+y]; if(W.floorContains(v,q)&&!W.blockedAt(v,q)){const [sx,sy]=W.toScreen(q);window.__alphaClick=[sx,sy];return;}}}""")
+    point=page.evaluate("window.__alphaClick")
+    assert point, "no reachable target near spawn"
+    page.mouse.click(*point)
+    page.wait_for_function("p => Math.hypot(PubCastWalk.S.pos[0]-p[0],PubCastWalk.S.pos[1]-p[1]) > 10",arg=before,timeout=10000)
+    page.select_option("#alphaMood","laugh")
+    page.wait_for_timeout(850)
+    page.screenshot(path=str(out / "02-laughing-and-moving.png"))
+    page.evaluate("PubCastWalk.goTo('green_room','dressing_room')")
+    page.wait_for_function("PubCastWalk.S.room.id==='green_room' && PubCastWalk.alphaState.enabled",timeout=15000)
+    page.wait_for_function("__wsGot.some(m=>m.type==='room_ack'&&m.room==='greenroom')",timeout=15000)
+    page.wait_for_timeout(800)
+    page.screenshot(path=str(out / "03-green-room.png"))
+    assert page.problems == []
