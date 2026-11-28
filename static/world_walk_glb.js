@@ -260,7 +260,7 @@ function draw(ctx, character, cx, fy, H, motion) {
     for(const name of Object.keys(p))p[name]+=(target[name]-p[name])*k;
     inst.group.position.x=.017*p.tremble*Math.sin(inst.actorClock*27);
     inst.group.position.y+=.023*p.orienting*Math.sin(inst.actorClock*12)-.035*p.bracing;
-    inst.group.rotation.z+=.045*p.tremble*Math.sin(inst.actorClock*19);
+    inst.group.rotation.z=.045*p.tremble*Math.sin(inst.actorClock*19);
     for(const [material,color] of inst.energyMaterials){
       material.color.copy(color).multiplyScalar(.45+.55*p.brightness);
     }
