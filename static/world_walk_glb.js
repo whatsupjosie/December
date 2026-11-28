@@ -127,7 +127,13 @@ async function load(character, url, label, options = {}) {
   });
   tris = Math.round(tris);
   const norm = normalise(root);
-  const mixer = skinned && gltf.animations.length ? new THREE.AnimationMixer(norm.wrap) : null;
+  // Foundry-authored portable mesh metadata; ordinary avatars keep their established sizing.
+  const meta = gltf.parser?.json?.asset?.extras?.pubcast;
+  const look = meta?.kind === "alpha-orb" && meta?.version === 1 ? meta.recipe : null;
+  const alpha = look && Number.isFinite(look.diameter) && look.diameter >= 12 && look.diameter <= 36 &&
+    Number.isFinite(look.hover) && look.hover >= 20 && look.hover <= 60 ?
+    {diameter:look.diameter,hover:look.hover,travel:Number.isFinite(look.travel)?Math.max(.3,Math.min(2,look.travel)):1} : null;
+  const mixer = gltf.animations.length ? new THREE.AnimationMixer(norm.wrap) : null;
   const walk = findClip(gltf.animations, /walk/i), idle = findClip(gltf.animations, /idle|stand|breath/i);
   const gait = !walk && !idle ? makeBipedGait(root) : null;
   const actions = {};
@@ -142,7 +148,7 @@ async function load(character, url, label, options = {}) {
     const index = mesh.morphTargetDictionary?.vis_open_ah;
     if (Number.isInteger(index) && mesh.morphTargetInfluences) mouth.push({mesh, index, rest: mesh.morphTargetInfluences[index]});
   });
-  const inst = { mouth, jaw: null, character, sourceUrl: new URL(url, location.href).href, label: label || character, group: norm.wrap, mixer, actions, gait, yaw: 0, wWalk: 0, phase: 0,
+  const inst = { alpha, mouth, jaw: null, character, sourceUrl: new URL(url, location.href).href, label: label || character, group: norm.wrap, mixer, actions, gait, yaw: 0, wWalk: 0, phase: 0,
                  clipAssets: gltf.animations, activeGesture: null, clips: gltf.animations.map(a => a.name), nativeHeight: norm.nativeHeight, meshCount, skinned, normalMaterials, holo,
                  tris, bones: boneSet.size };
   if(options.signal?.aborted){dispose(inst);throw new DOMException("Avatar load cancelled","AbortError");}
@@ -187,15 +193,19 @@ function draw(ctx, character, cx, fy, H, motion) {
   const m = { vx: fin(raw.vx, 0), vy: fin(raw.vy, 0), moving: !!raw.moving, pxScale: fin(raw.pxScale, 1) };
   const dt = Math.min(0.1, Math.max(0, fin(raw.dt, 0)));
   const hr = Math.max(48, Math.min(MAX_PX, Math.round(H * (m.pxScale || 1) * (window.devicePixelRatio || 1))));
-  const wr = Math.round(hr * 2 * HALF * ASPECT);
-  const fh = H * 2 * HALF, fw = fh * ASPECT;
+  const half = inst.alpha ? .66 : HALF, aspect = inst.alpha ? 1 : ASPECT;
+  const wr = Math.round(hr * 2 * half * aspect);
+  const fh = H * 2 * half, fw = fh * aspect;
+  const feetAboveBottom = half - .5*Math.cos(PITCH);
+  if(inst.alpha)fy -= H * (inst.alpha.hover / inst.alpha.diameter - .5);
+  camera.left=-half*aspect;camera.right=half*aspect;camera.top=half;camera.bottom=-half;camera.updateProjectionMatrix();
   const frameKey = `${raw.frameStamp}:${wr}:${hr}:${state.hologram}`;
   // Program and Preview crop the same actor pose in one animation frame. Reuse
   // those exact rendered pixels only on an explicit, matching zero-delta draw.
   // The frame stamp prevents stale poses surviving a failed or missing render.
   if (raw.reuseFrame === true && dt === 0 && Number.isFinite(raw.frameStamp) &&
       inst.frameCopy && inst.frameKey === frameKey) {
-    ctx.drawImage(inst.frameCopy, cx - fw / 2, fy + FEET_ABOVE_BOTTOM * H - fh, fw, fh);
+    ctx.drawImage(inst.frameCopy, cx - fw / 2, fy + feetAboveBottom * H - fh, fw, fh);
     return true;
   }
   // turn to face where it walks: toward the viewer is +z (yaw 0), right is yaw +90 degrees, away is 180
@@ -244,7 +254,7 @@ function draw(ctx, character, cx, fy, H, motion) {
   // look
   inst.group.traverse(o => { if (o.isMesh) o.material = state.hologram ? inst.holo : (inst.normalMaterials.get(o) || o.material); });
 
-  renderer.setPixelRatio(1); renderer.setSize(wr, Math.round(hr * 2 * HALF), false);
+  renderer.setPixelRatio(1); renderer.setSize(wr, Math.round(hr * 2 * half), false);
   scene.add(inst.group);
   renderer.render(scene, camera);
   scene.remove(inst.group);
@@ -257,8 +267,8 @@ function draw(ctx, character, cx, fy, H, motion) {
     copyContext.clearRect(0,0,copy.width,copy.height);
     copyContext.drawImage(renderer.domElement,0,0);
     inst.frameKey = frameKey;
-    ctx.drawImage(copy, cx - fw / 2, fy + FEET_ABOVE_BOTTOM * H - fh, fw, fh);
-  } else ctx.drawImage(renderer.domElement, cx - fw / 2, fy + FEET_ABOVE_BOTTOM * H - fh, fw, fh);
+    ctx.drawImage(copy, cx - fw / 2, fy + feetAboveBottom * H - fh, fw, fh);
+  } else ctx.drawImage(renderer.domElement, cx - fw / 2, fy + feetAboveBottom * H - fh, fw, fh);
   return true;
 }
 
@@ -287,7 +297,7 @@ function setJaw(character, weight) {
 function setHologram(on) { state.hologram = !!on; }
 function info(character) {
   const i = avatars.get(character); if (!i) return null;
-  return { label: i.label, sourceUrl: i.sourceUrl, clips: i.clips, nativeHeight: i.nativeHeight, meshes: i.meshCount, skinned: i.skinned, tris: i.tris, bones: i.bones, proceduralWalk: !!i.gait, hasJaw: !!i.mouth.length, jaw: i.jaw ?? 0 };
+  return { alpha: i.alpha, label: i.label, sourceUrl: i.sourceUrl, clips: i.clips, nativeHeight: i.nativeHeight, meshes: i.meshCount, skinned: i.skinned, tris: i.tris, bones: i.bones, proceduralWalk: !!i.gait, hasJaw: !!i.mouth.length, jaw: i.jaw ?? 0 };
 }
 
 window.PubCastGLB = { load, clear, has, draw, playClip, setJaw, setHologram, info, state };
