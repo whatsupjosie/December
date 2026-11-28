@@ -1329,13 +1329,14 @@ $("glbFile").addEventListener("change", e => {
   }).finally(() => setTimeout(() => URL.revokeObjectURL(url), 5000)); e.target.value = "";
 });
 let alphaCueSequence=0;
+const alphaActorSession=(()=>{const key="pubcast.alpha.actorSession";try{let value=sessionStorage.getItem(key);if(!value){value=crypto.randomUUID();sessionStorage.setItem(key,value);}return value;}catch(e){return String(Date.now())+"-"+Math.random().toString(36).slice(2);}})();
 $("alphaEvoApply").addEventListener("click",async()=>{
   const char=S.char, G=window.PubCastGLB, model=G?.info(char);
   if(!model?.alpha)return;
   const sequence=++alphaCueSequence, status=$("alphaEvoStatus");
   status.textContent="Requesting EVO direction…";
   try{
-    const r=await fetch("/api/avatars/foundry/alpha/performance",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text:$("alphaEvoLine").value,intent:{performer_id:char,emotion:$("alphaEvoEmotion").value,intensity:Number($("alphaEvoIntensity").value),vocal:$("alphaEvoVocal").value}})});
+    const r=await fetch("/api/avatars/foundry/alpha/performance",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({session_id:alphaActorSession,event_id:alphaActorSession+"-"+Date.now()+"-"+sequence,avatar_id:S.avatarIds[char],text:$("alphaEvoLine").value,intent:{performer_id:char,emotion:$("alphaEvoEmotion").value,intensity:Number($("alphaEvoIntensity").value),vocal:$("alphaEvoVocal").value}})});
     if(!r.ok)throw Error("EVO HTTP "+r.status);
     const j=await r.json();
     if(sequence!==alphaCueSequence||S.char!==char||G.info(char)?.sourceUrl!==model.sourceUrl)return;
