@@ -43,6 +43,29 @@ class ActorIntent:
             expression_velocity=a*i,breathing_rate_bpm=15+12*a*i,
             breathing_depth=.3+.3*a*i)
 
+def apply_vocal_direction(params, intent):
+    """Provider-neutral direction; not a promise the selected TTS can sing or scream."""
+    i=intent.intensity
+    def blend(a,b):return a+(b-a)*i
+    shapes={
+        "whisper":(.84,.48,.42,.6),
+        "shout":(1.08,.92,.75,.12),
+        "scream":(1.15,1.,.95,.10),
+        "cry":(.78,.85,.82,.85),
+        "laugh":(1.10,.95,.90,.28),
+        "gasp":(1.05,.9,.7,.35),
+    }
+    if intent.vocal in shapes:
+        rate,pitch_range,style,pause=shapes[intent.vocal]
+        params.speech_rate=max(.7,min(1.4,blend(params.speech_rate,rate)))
+        params.pitch_range=blend(params.pitch_range,pitch_range)
+        params.style_exaggeration=blend(params.style_exaggeration,style)
+        params.pause_after_sentence=blend(params.pause_after_sentence,pause)
+        if intent.vocal in ("cry","laugh","gasp","whisper"):
+            params.breath_audibility=blend(params.breath_audibility,.55)
+            params.breath_mode="emotional"
+    return params
+
 def actor_packet(intent, delivery, synthesis, semantic, trajectory=None):
     i=intent.intensity
     mood=EMOTIONS[intent.emotion][4]
@@ -59,7 +82,10 @@ def actor_packet(intent, delivery, synthesis, semantic, trajectory=None):
                       "tension":round(delivery.tension_score,3)},
             "motion":{"tremble":round(delivery.tension_score*i,3)},
             "voice":{"rate":synthesis.speech_rate,"pitch_shift_st":synthesis.pitch_shift_st,
-                     "style":synthesis.style_exaggeration,"mode":intent.vocal},
+                     "style":synthesis.style_exaggeration,"mode":intent.vocal,
+                     "pitch_range":synthesis.pitch_range,"breath":synthesis.breath_audibility,
+                     "pause_after_sentence":synthesis.pause_after_sentence,
+                     "profile":"alpha","audio_rendered":False},
             "requested_gesture":intent.gesture,
             "hands_required":intent.gesture!="none",
             "tears_requested":intent.emotion=="grief" and intent.vocal=="cry",
