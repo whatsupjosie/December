@@ -259,6 +259,7 @@ def forge(value):
     for m in MOODS:
         clip(m.title(),[0,.22,1.5,1.8],[weights(hold),weights(m),weights(m),weights(hold)],False)
     b.doc["animations"]=animations
-    from .alpha_performance_assets import add_performance_assets
+    from .alpha_performance_assets import add_performance_assets, add_expression_brows
     add_performance_assets(b,root,radius)
+    add_expression_brows(b,root,radius)
     return b.finish(),d
