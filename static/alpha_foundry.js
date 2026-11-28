@@ -1,5 +1,6 @@
 /* Avatar Foundry: both preview and final library entry are server-forged GLB assets. */
 import * as THREE from "three";
+import { applyAlphaEnergyLook } from "./alpha_energy_materials.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 const $=id=>document.getElementById(id);
 const fields={name:"alphaName",color:"alphaColor",halo:"alphaHalo",pattern:"alphaPattern",eyes:"alphaEyes",mouth:"alphaMouth",accessory:"alphaAccessory",mood:"alphaMood",energy:"alphaEnergy",float_speed:"alphaFloat",travel:"alphaTravel",diameter:"alphaDiameter",hover:"alphaHover"};
@@ -50,6 +51,7 @@ async function mount(bytes,requestSerial){
   const gltf=await new GLTFLoader().parseAsync(bytes,location.origin+"/");
   if(requestSerial!==serial){dispose(gltf.scene);return false;}
   const newModel=gltf.scene;
+  applyAlphaEnergyLook(newModel,gltf.parser?.json?.asset?.extras?.pubcast);
   const box=new THREE.Box3().setFromObject(newModel),size=box.getSize(new THREE.Vector3()),ctr=box.getCenter(new THREE.Vector3());
   if(!(size.y>0)){dispose(newModel);throw Error("Generated GLB has no measurable geometry");}
   if(mixer)mixer.stopAllAction();
