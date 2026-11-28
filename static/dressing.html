@@ -127,7 +127,14 @@
 
     /* Bake status */
     .bake-status { font-size: 0.72rem; color: var(--muted); min-height: 1.2em; margin-top: 0.4rem; }
+      .avatar-sphere{width:min(90%,320px);height:auto;aspect-ratio:1;background:none!important;box-shadow:none;border-radius:0}
+    .avatar-sphere::after{display:none}
+    .avatar-sphere svg,.preset-orb svg{display:block}
+    .preset-orb{width:100%;max-width:100px;height:auto;aspect-ratio:1;border-radius:8px;background:#090a0d}
+    .preset-item{height:auto;aspect-ratio:auto;min-height:85px}
+    .mirror-art-note{font-size:.66rem;color:#a3aabc;z-index:1;text-align:center}
   </style>
+  <script src="/static/foundry_filament_art.js"></script>
   <script src="/static/reach_auth.js"></script>
 <script src="/static/program_audio_runtime.js"></script>
 </head>
@@ -143,7 +150,8 @@
     <div class="card">
       <div class="section-title">Mirror</div>
       <div class="mirror">
-        <div class="avatar-sphere" id="mirrorSphere">🎭</div>
+        <div class="avatar-sphere" id="mirrorSphere"></div>
+        <p class="mirror-art-note">Energy portrait illustration · not a 3D mesh preview</p>
         <div class="avatar-name" id="mirrorName">Loading…</div>
         <div class="avatar-badge" id="mirrorBadge"></div>
         <div class="avatar-status" id="mirrorStatus">● Ready</div>
@@ -220,6 +228,7 @@
 
 <script>
 let _state = { display_name:'', avatar_color:'#00e0ff', badge:'' };
+let _portraitPreset = 'MANNY';
 
 async function loadUser() {
   try {
@@ -242,19 +251,24 @@ async function loadPresets() {
     const grid = document.getElementById('presetsGrid');
     const presets = data.presets || data || [];
     if (!presets.length) { grid.innerHTML = '<div style="color:var(--muted);font-size:0.7rem;text-align:center;padding:0.5rem;grid-column:span 4">No presets loaded</div>'; return; }
-    grid.innerHTML = presets.map(p => `
-      <div class="preset-item" data-id="${p.id||p.name}" onclick="selectPreset(this,'${p.id||p.name}')">
-        <div class="preset-orb" style="background:${p.color||'#00e0ff'}"></div>
-        <span>${p.name||p.id}</span>
-      </div>`).join('');
+    grid.replaceChildren();
+    for (const p of presets) {
+      const id=String(p.preset_id || p.id || p.name);
+      const item=document.createElement('button');item.type='button';item.className='preset-item';item.dataset.id=id;
+      item.setAttribute('aria-pressed',String(id===_portraitPreset));
+      item.classList.toggle('active',id===_portraitPreset);
+      const art=document.createElement('div');art.className='preset-orb';
+      PubCastFilamentArt.mount(art,{preset:id,color:p.glow_color,detail:'thumbnail'});
+      const label=document.createElement('span');label.textContent=p.name || id;
+      item.append(art,label);item.addEventListener('click',()=>selectPreset(item,id));grid.append(item);
+    }
   } catch(e) { console.warn('dressing: presets load failed', e); }
 }
 
 function applyColor(hex) {
   _state.avatar_color = hex;
   const sphere = document.getElementById('mirrorSphere');
-  sphere.style.background = hex;
-  sphere.style.setProperty('--accent-glow', hex + '66');
+  PubCastFilamentArt.mount(sphere,{preset:_portraitPreset,color:hex});
   document.getElementById('customColor').value = hex;
   document.querySelectorAll('.color-swatch').forEach(s => {
     s.classList.toggle('active', s.dataset.color === hex);
@@ -287,7 +301,10 @@ async function saveUser() {
 function selectPreset(el, presetId) {
   document.querySelectorAll('.preset-item').forEach(p => p.classList.remove('active'));
   el.classList.add('active');
-  // TODO phase 2: POST preset selection to /api/avatars/me
+  _portraitPreset = presetId;
+  document.querySelectorAll('.preset-item').forEach(p=>p.setAttribute('aria-pressed',String(p===el)));
+  applyColor(_state.avatar_color || '#00e0ff');
+  document.getElementById('mirrorStatus').textContent='Preview only · save preset in Avatar Foundry';
 }
 
 async function bakeAvatar() {
@@ -351,8 +368,11 @@ document.getElementById('badge').addEventListener('input', e => {
   document.getElementById('mirrorBadge').textContent = e.target.value;
 });
 
-loadUser();
-loadPresets();
+async function loadPortraitPreset(){
+  try{const r=await fetch('/api/avatars/me');if(r.ok){const d=await r.json();_portraitPreset=String(d.preset||'MANNY');}}catch(e){console.warn('portrait preset unavailable',e);}
+  await loadUser();updateMirror();await loadPresets();
+}
+loadPortraitPreset();
 </script>
 </body>
 </html>
