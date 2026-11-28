@@ -9,6 +9,7 @@
  * Nothing here knows about rooms: the page hands in (character, feet x, feet y, height in picture pixels).
  */
 import * as THREE from "three";
+import { applyAlphaEnergyLook } from "./alpha_energy_materials.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
 
@@ -129,6 +130,7 @@ async function load(character, url, label, options = {}) {
   const norm = normalise(root);
   // Foundry-authored portable mesh metadata; ordinary avatars keep their established sizing.
   const meta = gltf.parser?.json?.asset?.extras?.pubcast;
+  applyAlphaEnergyLook(root,meta);
   const look = meta?.kind === "alpha-orb" && meta?.version === 1 ? meta.recipe : null;
   const alpha = look && Number.isFinite(look.diameter) && look.diameter >= 12 && look.diameter <= 36 &&
     Number.isFinite(look.hover) && look.hover >= 20 && look.hover <= 60 ?
