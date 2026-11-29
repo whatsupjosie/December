@@ -281,7 +281,14 @@ function draw(ctx, character, cx, fy, H, motion) {
   }
   if (inst.jaw !== null) {
     for (const {mesh, index, rest} of inst.mouth) {
-      mesh.morphTargetInfluences[index] = rest + (1 - rest) * inst.jaw;
+      const weights=mesh.morphTargetInfluences;
+      // Speech and emotion are absolute morphs of the same face, not additive
+      // displacements. Preserve their blend and prevent overextended geometry.
+      const jaw=rest+(1-rest)*inst.jaw;
+      const sum=weights.reduce((n,v,i)=>n+(i===index?0:Math.max(0,v)),0);
+      const scale=sum>1-jaw?(1-jaw)/sum:1;
+      for(let i=0;i<weights.length;i++)if(i!==index)weights[i]*=scale;
+      weights[index]=jaw;
     }
   }
   // look
