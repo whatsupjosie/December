@@ -1,5 +1,7 @@
 # pre-dec studio line, parked (Nov 27, 2026)
 
+**Moved out Nov 29, 2026:** five files were installed in main-assembly with PubPartner (be3f305) and moved to Parts-Live-Archive `pubpartner/from-parts-assembly/pre-dec-studio-line/`, same paths: `claude-studio-line-missing-fixes-2026-11-24/modules/llm_framework.py`, `ollama_provider.py` and `provider_capabilities.py`, and `claude-integrate-strongest-parts-2026-11-24/tests/test_link.py` and `test_companion_mode.py`. Their rows in SOURCES.md still give where each came from.
+
 A collection, not an installable part. Nothing here is wired into main-assembly or switched on. It was parked here because Josie asked on Nov 27: "Can you please push everything that is waiting or in progress to December, the repo, December parts assembly?" She has also said there is no integration until she says, so nothing here goes into main-assembly from this copy.
 
 Every file is an exact copy (same Git blob) of a file at the tip of a branch of github.com/whatsupjosie/pre-dec. Each file keeps its original path under `repos/pre-dec/<branch folder>/`. SOURCES.md lists every file with its blob, mode, branch, commit and original path.

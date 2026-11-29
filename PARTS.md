@@ -15,7 +15,7 @@ Every file here is copied exactly from pre-dec branch `claude/integrate-stronges
 5. **Camera pause rebuild:** patches/camera-pause-rebuild/. A patch, not files; see its README. Waiting on a try on Windows.
 6. **Director Dock restore and Control Room routing:** patches/director-dock/. A patch, not files; see its README. Moved back here from main-assembly on Nov 25 because it was not proven. Waiting on being used in a real browser.
 7. **On-set mini console:** patches/mini-console/. A patch; see its README. Moved back here from main-assembly on Nov 25 because it was not proven. Her words: "the mini console goes in pub world. So the director can operate from inside there if they need to." Waiting on being wired into Pub World and used in a real browser.
-8. **PubPartner connector baseline:** patches/pubpartner-connector-baseline/. A patch; see its README. Moved back here from main-assembly on Nov 25: its connection routes passed, but the connector itself and its screens were never run. Waiting on the MCP SDK and a real browser.
+8. **PubPartner connector baseline:** patches/pubpartner-connector-baseline/. A patch; see its README. Moved back here from main-assembly on Nov 25: its connection routes passed, but the connector itself and its screens were never run. Installed again in main-assembly with PubPartner on Nov 29 (be3f305); with the MCP package installed, the connector and the occupied-port test now pass. Stays listed here until its four screen tests run in a real browser. See main-assembly handoffs/installed/PUBPARTNER_INSTALLED_2026-11-29.md.
 9. **Sir Purfluous:** patches/sir-purfluous/. Two patches; see its README. Her words: "Superfluous right now goes into parts assembly." His tests passed while he was installed.
 
 The next four are collections, not installable parts. They keep each file at its original repo path under a repos/ folder (Drive files under drive/), so they are not laid out at main-assembly paths. Each has a SOURCES.md listing where every file came from. All copied on Nov 25; nothing was deleted anywhere and nothing was taken out of main-assembly.
@@ -27,7 +27,7 @@ The next four are collections, not installable parts. They keep each file at its
 
 PEQ and cre_eq are EQ work, so they are in the alex branch, not here.
 
-14. **PubPartner cartridge continuity:** patches/pubpartner-cartridge-context/. Five original donor blobs, source comparison patch and acceptance gates. Newly harvested from `feat/pubpartner-cartridge-context-2026-11-22`; not installed. See `PRE_DEC_HARVEST_LEDGER.md` for the branch review queue.
+14. **PubPartner cartridge continuity:** installed in main-assembly on Nov 29 (be3f305) as modules/pubpartner_cartridge_context.py, reconciled with December's PubPartner. Moved to Parts-Live-Archive `pubpartner/from-parts-assembly/patches/pubpartner-cartridge-context/`. See main-assembly handoffs/installed/PUBPARTNER_INSTALLED_2026-11-29.md.
 
 ## What these parts still need from other branches
 
@@ -38,7 +38,9 @@ Found by reading the import lines of the Python files here (read by script, not 
 
 ## Beyond-October PubPartner candidates
 
-[November 22 source deltas](patches/pubpartner-nov22/) preserve the calibration, identity checkpoint, existing wiring, cartridge memory wiring and unification work as individual patches with provenance and remaining checks. These branches share source, and some backend paths overlap with the hardening donor. Review each patch against the current assembly before promoting individual changes.
+[November 22 source deltas](patches/pubpartner-nov22/) preserved the calibration, identity checkpoint, existing wiring, cartridge memory wiring and unification work as individual patches with provenance and remaining checks.
+
+Nov 29: all five are in main-assembly with PubPartner (be3f305), in December's newer form. Identity checkpoint, existing wiring, cartridge memory wiring and unification foundation were moved to Parts-Live-Archive `pubpartner/from-parts-assembly/patches/pubpartner-nov22/`. Calibration stays here until its browser test (answer and explicit approval) runs in a real browser; its GitHub Actions workflow was not installed, because tests run on the cloud computer only.
 
 15. **Studio long-take acceptance.** `tools/acceptance/studio_long_take.py` is the exact Beyond-October blob `45d34e44d7516cf60207ca1e8ba3596874141419`, introduced at `884c1cd` on `codex/main-debug-20261119` and retained at `eacde8753402447e3454b07622fb2fcec8dd17e7` on `integration/main-debug-union-trial-2026-11-20`. It checks uninterrupted chunk growth each minute, reopens the take, downloads it and measures decoded packet coverage. December has the short reload/playback browser test and the imported fixtures in tests/test_production25d_browser.py. This harness assumes the default Program recording path and a 1280-pixel playback width. In production proof, reconcile those assumptions against each selected mode and retain the exported WebM alongside its timing measurements. The 30-minute run is deferred.
 
@@ -52,7 +54,7 @@ Primp opens a GLB and paints UV texture layers through `static/primp/app.mjs`. V
 
 Her words: "Can you please push everything that is waiting or in progress to December, the repo, December parts assembly?" Parked only; nothing installed. Full account: handoffs/PARKED_WAITING_WORK_2026-11-27.md.
 
-16. **pre-dec studio line:** pre-dec-studio-line/. A collection. Six unmerged pre-dec branches (studio-line-missing-fixes, eq-foundations, find-what-we-made, integrate-strongest-parts at ec7895a, finish/control-room-engine at 24bac65, finish/control-room-operator at b4ac093), only the files not already in December. See its README.md, SOURCES.md and ALREADY_IN_DECEMBER.tsv.
+16. **pre-dec studio line:** pre-dec-studio-line/. A collection. Six unmerged pre-dec branches (studio-line-missing-fixes, eq-foundations, find-what-we-made, integrate-strongest-parts at ec7895a, finish/control-room-engine at 24bac65, finish/control-room-operator at b4ac093), only the files not already in December. See its README.md, SOURCES.md and ALREADY_IN_DECEMBER.tsv. Nov 29: five of its files were installed in main-assembly with PubPartner and moved to Parts-Live-Archive (listed at the top of its README.md).
 17. **Two near-complete studios, reference only:** studios-reference/. pre-dec `recovery/control-room-beyond-october-2026-11-22` and Beyond-October `gpt/live-studio-setup-2026-11-09`. Which two studios she meant is not confirmed; these are a guess.
 18. **Slate launcher, crew only:** patches/slate-button-crew-only/. A patch against pre-dec studio-assembly 2541c09, with her picks "Performers too" and "Roll call is enough". Waiting on her: whether to install it.
 19. **Avatar from a picture:** patches/avatar-from-picture/. The December branch `claude/avatar-from-image-2026-11-27` (fc91915): its 77 new files under files/ and a diff for the three existing files it changes.
@@ -61,7 +63,9 @@ Her words: "Can you please push everything that is waiting or in progress to Dec
 22. **Plans saved from Claude Docs:** handoffs/claude-docs/. The Pre-Dec merge plan (Nov 24, decisions 2 to 9 still hers) and the Big Zip inventory.
 23. **PubPartner Nov 22 commits on the EQ foundations branch:** patches/pubpartner-nov22-onto-eq/. Beyond-October `6cba39b` and `7fd1fea` rebuilt on pre-dec `claude/eq-foundations-2026-11-23` (pre-dec branch `claude/pubpartner-nov22-onto-eq-2026-11-27`, tip `04c8774`), with the two `pubpartner_core.py` clashes resolved as its README says. Not installed. Waiting on her: which cartridge-memory path to keep (this or item 14).
     Correction (Nov 27): superseded. Both commits were already in December's `pubpartner` branch (`da0f2a9`), which is newer; see the folder README.
+    Nov 29: that `pubpartner` work is now in main-assembly (be3f305). Moved to Parts-Live-Archive `pubpartner/from-parts-assembly/patches/pubpartner-nov22-onto-eq/`.
 24. **EQ and PubPartner, prepped for integration:** December branches `claude/eq-prep-2026-11-27` and `claude/pubpartner-prep-2026-11-27`, not files here. Each runs on its own through `tools/standalone/assemble.py`, with tests; see each branch's STANDALONE.md and handoffs/EQ_PUBPARTNER_PREP_2026-11-27.md. Not installed. Waiting on her: the everyday-wins level, the Memory menu order, folding each into its program branch, and her go to integrate (which also needs item 16's provider files).
+    Nov 29: the PubPartner half is installed in main-assembly (be3f305), with item 16's provider files, at her go. The EQ half is not installed; her go covered PubPartner only.
 
 ## Beyond-October archive and branch review
 
