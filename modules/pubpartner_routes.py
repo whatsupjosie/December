@@ -2,17 +2,21 @@
 from __future__ import annotations
 
 from pathlib import Path
+from zipfile import BadZipFile
+from yaml import YAMLError
 import os
 from contextvars import ContextVar
 from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from . import pubpartner_chatgpt_link as chatgpt_link
 from .pubpartner_rate_limit import RateLimiter
 from fastapi.responses import FileResponse, PlainTextResponse
 
 from .pubpartner_core import PubPartnerSpine
 from .pubpartner_work_notes import WorkNoteNotFound, WorkNotesError
 from .pubpartner_vessel import VesselConflictError
+from .pubpartner_memory_map import build_memory_map
 from .pubpartner_preflight import run_preflight
 from .pubpartner_backup import create_friend_backup, verify_friend_backup
 from .route_security import auth_enforced, current_identity, require_role
@@ -22,13 +26,15 @@ from .local_model_config import default_provider
 _request_spine = ContextVar("pubpartner_request_spine", default=None)
 
 
-async def _bind_host_spine(request: Request):
+async def _bind_host_spine(request: Request, identity: Dict[str, Any] = Depends(current_identity)):
     # Each host owns its runtime; standalone tests may still configure _spine.
     # A second TestClient must never redirect a running host into its test store.
     token = _request_spine.set(getattr(request.app.state, "pubpartner_spine", None))
+    account = chatgpt_link.current_session.set(chatgpt_link.session_id(identity))
     try:
         yield
     finally:
+        chatgpt_link.current_session.reset(account)
         _request_spine.reset(token)
 
 
@@ -178,6 +184,30 @@ async def vessel_status() -> Dict[str, Any]:
     return {"ok": True, "vessel": vessel.status(), "friend": vessel.friend_profile()}
 
 
+@router.get("/memory")
+async def memory_map(
+    request: Request,
+    verify: str = "",
+    identity: Dict[str, Any] = Depends(require_role("owner")),
+) -> Dict[str, Any]:
+    """Where every memory lives and whether it is healthy. Read-only; owner only because it shows server paths and counts for all users.
+
+    ``verify`` is optional and comma separated: vessel, receipts, verbatim, or all.
+    """
+    from starlette.concurrency import run_in_threadpool
+
+    targets = [item.strip() for item in verify.split(",") if item.strip()]
+    try:
+        return await run_in_threadpool(
+            build_memory_map,
+            get_spine().data_dir,
+            runtime=getattr(request.app.state, "memory_runtime", None),
+            verify=targets,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
+
 @router.get("/vessel/memory/claims")
 async def vessel_claims(
     request: Request,
@@ -270,7 +300,10 @@ def _public_provider(value):
 def _turn_kwargs(body: Dict[str, Any], request: Request, identity: Dict[str, Any]) -> Dict[str, Any]:
     body = dict(body)
     if not body.get("provider") and getattr(request.app.state, "pubpartner_spine", None) is not None:
-        body["provider"] = default_provider()
+        try:
+            body["provider"] = default_provider()
+        except ValueError:
+            raise HTTPException(409, "Repair the local launcher or select a provider in Connections.") from None
     if "allow_fallback" in body and not isinstance(body["allow_fallback"], bool):
         raise HTTPException(400, "allow_fallback must be a boolean")
     # v20/2i uses messages[]; the vessel client uses message + history. Both
@@ -291,6 +324,9 @@ def _turn_kwargs(body: Dict[str, Any], request: Request, identity: Dict[str, Any
     message = body.get("message")
     if message is None:
         raise HTTPException(status_code=400, detail="message is required")
+    behaviour = body.get("behaviour")
+    if behaviour is not None and not isinstance(behaviour, dict):
+        raise HTTPException(400, "behaviour must be an object (keyboard, voice and face measurements with consent)")
     if not isinstance(message, str):
         raise HTTPException(status_code=400, detail="message must be a string so exact user text is not silently coerced")
     if not message.strip():
@@ -331,6 +367,9 @@ def _turn_kwargs(body: Dict[str, Any], request: Request, identity: Dict[str, Any
         "history": body.get("history") if isinstance(body.get("history"), list) else None,
         "max_memories": _bounded_int(body.get("max_memories"), default=6, minimum=0, maximum=24, field="max_memories"),
         "prompt_mode": str(body.get("prompt_mode") or "auto")[:40],
+        # Keyboard, voice and face measurements for the EQ observation layer. Each is used only
+        # when its consent flag is true; see modules/eq_observation/features.py.
+        "behaviour": behaviour,
     }
 
 @router.post("/turns")
@@ -353,7 +392,6 @@ async def live_turn(request: Request, identity: Dict[str, Any] = Depends(current
     spine = get_spine()
     if getattr(request.app.state, "pubpartner_spine", None) is not None:
         # Full Reach never defaults a real user to the deterministic test model.
-        body.setdefault("provider", default_provider())
         body.setdefault("allow_fallback", False)
     kwargs = _turn_kwargs(body, request, identity)
     _limit_or_429(kwargs["user_id"])
@@ -501,7 +539,7 @@ async def register_provider_credential(
     scoped_user = _scoped_user_id(request=request, identity=identity, explicit_value=body.get("user_id"))
     _limit_or_429(f"provider-key:{scoped_user}")
     provider = canonical_provider(str(body.get("provider") or ""))
-    allowed = {"openai", "anthropic", "gemini", "mistral", "groq", "opencode_zen"}
+    allowed = {"openai", "anthropic", "gemini", "mistral", "groq", "xai", "opencode_zen"}
     if provider not in allowed:
         raise HTTPException(status_code=400, detail=f"provider must be one of {sorted(allowed)}")
     model = str(body.get("model") or body.get("model_name") or "").strip()[:180]
@@ -530,6 +568,84 @@ async def register_provider_credential(
         "api_key_stored": True,
         "api_key": None,
     }
+
+
+def _owner_connector(request, identity):
+    if not identity.get("authenticated") or identity.get("role") != "owner":
+        raise HTTPException(403, "Sign in as the host owner to manage its connector.")
+    host = getattr(request.app.state, "pubpartner_connector", None)
+    if host is None:
+        raise HTTPException(503, "The connector launcher is unavailable on this host.")
+    return host
+
+
+@router.get("/connector")
+async def connector_status(request: Request, identity: Dict[str, Any] = Depends(current_identity)):
+    return _owner_connector(request, identity).status()
+
+
+@router.put("/connector/cartridge")
+async def select_connector_cartridge(request: Request, identity: Dict[str, Any] = Depends(current_identity)):
+    host = _owner_connector(request, identity)
+    payload = bytearray()
+    async for chunk in request.stream():
+        if len(payload) + len(chunk) > 8 * 1024 * 1024:
+            raise HTTPException(413, "Choose a cartridge under 8 MiB compressed.")
+        payload.extend(chunk)
+    try:
+        return await host.select(payload)
+    except (ValueError, RuntimeError, KeyError, TypeError, AttributeError, OSError,
+            BadZipFile, YAMLError):
+        raise HTTPException(400, "Stop the connector and choose a valid PubPartner cartridge ZIP.") from None
+
+
+@router.post("/connector")
+async def connector_start(request: Request, identity: Dict[str, Any] = Depends(current_identity)):
+    host = _owner_connector(request, identity)
+    body = await _json_dict(request)
+    try:
+        return await host.start(body.get("route"), create=body.get("create") is True)
+    except (ValueError, OSError) as error:
+        raise HTTPException(409, str(error)) from None
+
+
+@router.delete("/connector")
+async def connector_stop(request: Request, identity: Dict[str, Any] = Depends(current_identity)):
+    return await _owner_connector(request, identity).stop()
+
+
+@router.get("/chatgpt/account")
+async def chatgpt_account(identity: Dict[str, Any] = Depends(current_identity)):
+    return chatgpt_link.status(chatgpt_link.session_id(identity))
+
+
+@router.post("/chatgpt/connect")
+async def chatgpt_connect(request: Request, identity: Dict[str, Any] = Depends(current_identity)):
+    try:
+        return await chatgpt_link.begin(identity, host_id=request.app.state.guest_admission.host_id,
+                                        origin=request.headers.get("origin") or str(request.base_url).rstrip("/"))
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(502, "OpenAI sign-in discovery failed.") from None
+
+
+@router.post("/chatgpt/finish")
+async def chatgpt_finish(request: Request, identity: Dict[str, Any] = Depends(current_identity)):
+    try:
+        return await chatgpt_link.finish(identity, await _json_dict(request))
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(502, "OpenAI account verification or model discovery failed. Reconnect to retry.") from None
+
+
+@router.delete("/chatgpt/account")
+async def chatgpt_disconnect(identity: Dict[str, Any] = Depends(current_identity)):
+    session = chatgpt_link.require_session(identity)
+    chatgpt_link.accounts.pop(session, None)
+    chatgpt_link.pending.pop(session, None)
+    return {"ok": True}
 
 
 @router.get("/providers/catalog")
@@ -897,9 +1013,79 @@ async def provider_test(request: Request, identity: Dict[str, Any] = Depends(cur
     }
 
 
+@router.get("/providers/local-discovery")
+async def discover_local_models():
+    from .pubpartner_local_setup import discover
+    return await discover()
+
+
+@router.post("/providers/local-start")
+async def start_local_ollama(request: Request, identity=Depends(current_identity)):
+    _owner_connector(request, identity)
+    try:
+        await request.app.state.pubpartner_local_ollama.start()
+    except (ValueError, OSError) as error:
+        raise HTTPException(409, str(error)) from None
+    return {"ok": True}
+
+
+@router.post("/providers/local-starter")
+async def install_local_starter(request: Request, identity=Depends(current_identity)):
+    import httpx
+    _owner_connector(request, identity)
+    try:
+        await request.app.state.pubpartner_local_ollama.install_starter()
+    except (httpx.HTTPError, ValueError):
+        raise HTTPException(409, "Ollama could not finish the download. Check the connection and retry.") from None
+    return {"ok": True}
+
+
+@router.get("/connector/brief")
+async def preview_cartridge_brief(request: Request, identity=Depends(current_identity)):
+    import asyncio
+    import tempfile
+    from zipfile import ZipFile
+    from fastapi.responses import JSONResponse
+    from pubpartner.cartridge import load_cartridge
+    from pubpartner.prompt_assembler import assemble_prompt
+    host = _owner_connector(request, identity)
+    def read_brief():
+        # Only use the owner-selected, previously validated ZIP.
+        with tempfile.TemporaryDirectory() as directory, ZipFile(host.selected) as archive:
+            archive.extractall(directory)
+            root = Path(directory)
+            entries = list(root.iterdir())
+            if len(entries) == 1 and entries[0].is_dir():
+                root = entries[0]
+            with load_cartridge(root) as cartridge:
+                return assemble_prompt(cartridge).text
+    try:
+        brief = await asyncio.to_thread(read_brief)
+    except FileNotFoundError:
+        raise HTTPException(409, "Choose your cartridge ZIP first.") from None
+    return JSONResponse({"brief": brief}, headers={"Cache-Control":"no-store"})
+
+
+@router.get("/connector/claude-desktop.mcpb")
+async def claude_desktop_extension():
+    from io import BytesIO
+    from zipfile import ZipFile
+    from fastapi.responses import Response
+    folder = Path(__file__).resolve().parents[1] / "pubpartner" / "claude_desktop"
+    data = BytesIO()
+    with ZipFile(data, "w") as bundle:
+        for name in ("server.js", "manifest.json"):
+            bundle.write(folder / name, name)
+    return Response(data.getvalue(), media_type="application/octet-stream",
+                    headers={"Content-Disposition": 'attachment; filename="PubPartner.mcpb"'})
+
+
 @router.get("/providers/local-config")
 async def local_model_defaults():
-    return {"enabled": bool(os.getenv("PUBCAST_LOCAL_MODEL_URL")), "provider": default_provider()}
+    try:
+        return {"enabled": bool(os.getenv("PUBCAST_LOCAL_MODEL_URL")), "provider": default_provider()}
+    except ValueError:
+        return {"enabled": False, "provider": None, "error": "Local launcher settings are incomplete."}
 
 
 # ── Project work notes ──────────────────────────────────────────────────────
@@ -1036,6 +1222,7 @@ async def withdraw_work_note(note_id: str, request: Request, identity: Dict[str,
     body = await _json_dict(request)
     scoped_user = _scoped_user_id(request=request, identity=identity, explicit_value=body.get("user_id"))
     return _work_notes_call(lambda: get_spine().work_notes.withdraw(user_id=scoped_user, note_id=note_id))
+
 
 # Calibration is owned by the existing PubPartner host spine, not a second server.
 from .pubpartner_calibration import CalibrationStore, CalibrationError
@@ -1231,8 +1418,23 @@ async def calibration_moments(request: Request, session_id: str = "pubpartner_li
                 "truncated": len(user_text) > 600 or len(partner_text) > 600,
             })
             if len(moments) >= 30:
-                return {"ok": True, "moments": moments}
-    return {"ok": True, "moments": moments}
+                return {"ok": True, "moments": _with_observation_notes(spine, user_id, moments)}
+    return {"ok": True, "moments": _with_observation_notes(spine, user_id, moments)}
+
+
+def _with_observation_notes(spine: PubPartnerSpine, user_id: str, moments: list) -> list:
+    """Add what the EQ observation layer noticed about each listed moment, if anything.
+
+    Additive: existing keys and order are unchanged; a flagged moment gains "observation"
+    (plain behaviour words and the kind of disagreement). A failure leaves the list as it was."""
+    layer = getattr(spine, "eq_observation", None)
+    if layer is None or not moments:
+        return moments
+    try:
+        notes = layer.moment_notes(user_id=user_id, turn_ids=[m.get("turn_id") for m in moments])
+    except Exception:
+        return moments
+    return [{**m, "observation": notes[m["turn_id"]]} if m.get("turn_id") in notes else m for m in moments]
 
 @router.post("/calibration/interviews/{interview_id}/audio")
 async def calibration_upload_audio(interview_id: str, request: Request,
@@ -1273,6 +1475,106 @@ async def calibration_download_audio(interview_id: str, audio_ref: str, request:
     mime = {".webm": "audio/webm", ".ogg": "audio/ogg",
             ".m4a": "audio/mp4", ".wav": "audio/wav"}[path.suffix]
     return FileResponse(path, media_type=mime, headers={"Cache-Control": "no-store"})
+
+
+# ---- EQ observation layer (shadow): owner-scoped views and the calibration loop ----------------
+# Optional for the same reason as in pubpartner_core: the layer is Alex's EQ work and may not be
+# installed on a host that runs PubPartner. Only a missing package is tolerated.
+try:
+    from .eq_observation import ObservationError
+    from .eq_observation.reliability import VERDICTS as _EQ_VERDICTS
+except ModuleNotFoundError as _eq_import_error:
+    if _eq_import_error.name != f"{__package__}.eq_observation":
+        raise
+
+    class ObservationError(Exception):  # type: ignore[no-redef]
+        """Stands in only so the handlers below can name the error; never raised without the layer."""
+
+    _EQ_VERDICTS = ()
+
+
+def _eq_layer() -> Any:
+    spine = get_spine()
+    layer = getattr(spine, "eq_observation", None)
+    if layer is None:
+        if getattr(spine, "eq_observation_status", "") == "not_installed":
+            raise HTTPException(status_code=404, detail="the EQ observation layer is not installed on this host")
+        raise HTTPException(status_code=404, detail="the EQ observation layer is switched off on this host")
+    return layer
+
+
+@router.get("/eq-observation/summary")
+async def eq_observation_summary(request: Request, identity: Dict[str, Any] = Depends(current_identity)) -> Dict[str, Any]:
+    """The caller's own baseline maturity, trust per witness and scorecards. Numbers only."""
+    user = _scoped_user_id(request=request, identity=identity)
+    return {"ok": True, **_eq_layer().summary(user_id=user)}
+
+
+@router.get("/eq-observation/moments")
+async def eq_observation_moments(request: Request, limit: Optional[int] = None,
+                                 identity: Dict[str, Any] = Depends(current_identity)) -> Dict[str, Any]:
+    """Moments worth asking about in calibration, with evidence refs the interview store accepts."""
+    user = _scoped_user_id(request=request, identity=identity)
+    bounded = _bounded_int(limit, default=3, minimum=1, maximum=10, field="limit")
+    return {"ok": True, "moments": _eq_layer().calibration_moments(user_id=user, limit=bounded)}
+
+
+@router.post("/eq-observation/verdicts")
+async def eq_observation_verdict(request: Request, identity: Dict[str, Any] = Depends(current_identity)) -> Dict[str, Any]:
+    """Record the person's approved account of one moment. Moves trust; one account per moment."""
+    body = await _json_dict(request)
+    user = _scoped_user_id(request=request, identity=identity, explicit_value=body.get("user_id"))
+    turn_id = str(body.get("turn_id") or "").strip()[:120]
+    if not turn_id:
+        raise HTTPException(status_code=400, detail="turn_id is required")
+    if body.get("answer") not in _EQ_VERDICTS:
+        raise HTTPException(status_code=400, detail="answer must be one of " + ", ".join(_EQ_VERDICTS))
+    if body.get("approved") is not True:
+        raise HTTPException(status_code=400, detail="approved must be true: only the person's approved account is recorded")
+    if body.get("calm") not in (True, False, None):
+        raise HTTPException(status_code=400, detail="calm must be true, false or null")
+    try:
+        result = _eq_layer().apply_calibration_verdict(user_id=user, turn_id=turn_id, verdict={
+            "answer": body["answer"], "approved": True, "calm": body.get("calm"),
+            "interview_id": str(body.get("interview_id") or "")[:64]})
+    except LookupError:
+        raise HTTPException(status_code=404, detail="no recorded reading for that turn")
+    except ObservationError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+    return {"ok": True, **result}
+
+
+@router.post("/eq-observation/perception-feedback")
+async def eq_observation_perception_feedback(request: Request,
+                                             identity: Dict[str, Any] = Depends(current_identity)) -> Dict[str, Any]:
+    """How a reply actually came across, from the person or an observer. Scores the perception reader."""
+    body = await _json_dict(request)
+    user = _scoped_user_id(request=request, identity=identity, explicit_value=body.get("user_id"))
+    prediction_id = str(body.get("prediction_id") or "").strip()
+    observed = body.get("observed_reads")
+    if not prediction_id:
+        raise HTTPException(status_code=400, detail="prediction_id is required")
+    if not isinstance(observed, list) or not all(isinstance(r, str) for r in observed):
+        raise HTTPException(status_code=400, detail="observed_reads must be a list of strings")
+    try:
+        summary = _eq_layer().record_perception_feedback(user_id=user, prediction_id=prediction_id,
+                                                         observed_reads=observed)
+    except LookupError:
+        raise HTTPException(status_code=404, detail="no recorded prediction with that id")
+    except ObservationError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+    return {"ok": True, "perception_scorecard": summary}
+
+
+@router.post("/eq-observation/forget")
+async def eq_observation_forget(request: Request, identity: Dict[str, Any] = Depends(current_identity)) -> Dict[str, Any]:
+    """Remove everything the observation layer holds about the caller. Their own data, at their request.
+    Requires {"confirm": "forget"} so it cannot happen by accident."""
+    body = await _json_dict(request)
+    user = _scoped_user_id(request=request, identity=identity, explicit_value=body.get("user_id"))
+    if body.get("confirm") != "forget":
+        raise HTTPException(status_code=400, detail='send {"confirm": "forget"} to remove this data')
+    return {"ok": True, "removed": _eq_layer().forget(user_id=user)}
 
 
 # Searchable private conversation history, reusing the canonical Blackbox Light adapter.

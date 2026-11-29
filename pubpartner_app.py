@@ -14,7 +14,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
@@ -32,9 +32,14 @@ from modules.pub_manager_authority import (
     create_pub_manager_control_router,
 )
 from modules.pubpartner_backup import create_friend_backup
+from modules.hub import Hub
+from modules.chat_rooms import create_chat_router, install_chat_websocket
+from modules.route_security import current_identity
+from modules.writers_room import create_writers_room_router
+from modules.manuscript_intelligence import make_router as create_manuscript_intelligence_router
 from modules.pubpartner_cartridges import create_pubpartner_cartridge_router
 from modules.avatar_imports import create_avatar_import_router
-from modules.pubpartner_vessel import PubPartnerVesselRuntime
+from modules.pubpartner_memory_startup import open_vessel, start_memory, stop_memory
 
 try:
     from modules.byok_manager import BYOKManager
@@ -49,6 +54,8 @@ except ImportError:  # pragma: no cover - optional partial build
 logger = logging.getLogger("pubpartner.app")
 ROOT = Path(__file__).resolve().parent
 STATIC_DIR = ROOT / "static"
+# 2i (the Writer's Room) is a separate program. A PubPartner-only build may not include it.
+TWOI_DIR = ROOT / "2i"
 DATA_DIR = Path(
     os.environ.get("PUBPARTNER_DATA_DIR")
     or os.environ.get("PUBCAST_DATA_DIR")
@@ -126,9 +133,7 @@ async def lifespan(app: FastAPI):
             logger.warning("Jeremy memory unavailable; continuing without it: %s", exc)
             cricket = None
 
-    vessel = PubPartnerVesselRuntime.open_or_create(
-        DATA_DIR / "pubpartner" / "vessels" / "alex.pubpartner"
-    )
+    vessel = open_vessel(DATA_DIR)
     spine = pubpartner_routes.configure_pubpartner_spine(
         data_dir=DATA_DIR,
         alex_bridge=alex_bridge,
@@ -136,6 +141,13 @@ async def lifespan(app: FastAPI):
         vessel_runtime=vessel,
     )
     spine_holder["spine"] = spine
+    # Memory self-check before the first request (stones, vessel copy, memory map); shared with main.py.
+    started = start_memory(spine, vessel, DATA_DIR, jeremy_open=cricket is not None, host="pubpartner_only")
+    app.state.memory_runtime = started["runtime"]
+    app.state.memory_status = started["status"]
+    # Reuse PubCast's chat Hub in a minimal local host; no cameras or stage.
+    chat_hub = Hub(DATA_DIR)
+    app.state.hub = chat_hub
 
     if BYOKManager is not None:
         try:
@@ -148,6 +160,10 @@ async def lifespan(app: FastAPI):
     # Register the object-bound routers once. This happens before lifespan
     # yields, so the control plane is live before the first request is served.
     if not getattr(app.state, "control_plane_routes_registered", False):
+        app.include_router(create_writers_room_router(DATA_DIR))
+        app.include_router(create_manuscript_intelligence_router(DATA_DIR))
+        app.include_router(create_chat_router(chat_hub, current_identity))
+        install_chat_websocket(app, chat_hub, current_identity)
         app.include_router(alex_routes.router)
         app.include_router(create_pub_manager_authority_router(pub_manager, alex_bridge))
         app.include_router(create_pub_manager_control_router(pub_manager, alex_bridge))
@@ -175,6 +191,8 @@ async def lifespan(app: FastAPI):
     try:
         yield
     finally:
+        # Save the vessel's last state before anything is closed. Never raises.
+        stop_memory(vessel, DATA_DIR)
         alex_bridge.shutdown()
         if cricket is not None:
             try:
@@ -216,6 +234,18 @@ app.include_router(create_pubpartner_cartridge_router(DATA_DIR))
 # Existing cartridge editor asks the same avatar import library as PubCast.
 app.include_router(create_avatar_import_router(DATA_DIR))
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+if (TWOI_DIR / "2i-assets").is_dir():
+    app.mount("/2i-assets", StaticFiles(directory=str(TWOI_DIR / "2i-assets")), name="twoi-assets")
+else:
+    # Without this guard the whole app fails to import when 2i is not part of the build.
+    logger.info("2i is not included in this build; /2i pages are off")
+
+
+def _twoi_page(name: str) -> FileResponse:
+    path = TWOI_DIR / name
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="2i is not included in this PubPartner build")
+    return FileResponse(path)
 
 
 @app.get("/", include_in_schema=False)
@@ -226,6 +256,29 @@ async def root() -> RedirectResponse:
 @app.get("/pubpartner", include_in_schema=False)
 async def pubpartner_page() -> FileResponse:
     return FileResponse(STATIC_DIR / "pubpartner.html")
+
+
+@app.get("/2i", include_in_schema=False)
+@app.get("/writers-room", include_in_schema=False)
+@app.get("/2i-v22", include_in_schema=False)
+async def portable_writers_room() -> FileResponse:
+    """Run the same full 2i editor from the Portable host."""
+    return _twoi_page("writers-room-v22.html")
+
+
+@app.get("/2i/chat", include_in_schema=False)
+async def portable_twoi_chat() -> FileResponse:
+    """2i Chat mode uses the existing local World Chat Hub."""
+    return FileResponse(STATIC_DIR / "world_chat.html")
+
+
+@app.get("/2i/chat/archive", include_in_schema=False)
+async def portable_twoi_chat_archive() -> FileResponse:
+    # The archive page ships with the 2i program; a build without it answers 404 rather than 500.
+    path = STATIC_DIR / "twoi_chat_archive.html"
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="the 2i chat archive is not included in this build")
+    return FileResponse(path)
 
 
 @app.get("/api/pubpartner/app-health")

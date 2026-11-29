@@ -71,11 +71,12 @@ async def test_limited_turn_is_not_stored_or_recalled_unless_policy_allows(tmp_p
 
 
 @pytest.mark.asyncio
-async def test_spine_gives_alex_memory_to_private_turns_only(tmp_path):
+@pytest.mark.parametrize("stones", [False, True])
+async def test_spine_gives_alex_memory_to_private_turns_only(tmp_path, stones):
     bridge = AlexJeremyBridge(tmp_path)
     keeper = CricketKeeper(tmp_path / "jeremy")
     await keeper.init()
-    spine = PubPartnerSpine(tmp_path, alex_bridge=bridge, cricket_keeper=keeper)
+    spine = PubPartnerSpine(tmp_path, alex_bridge=bridge, cricket_keeper=keeper, stones_enabled=stones)
     friend = {"friend_id": "alex", "display_name": "Alex"}
     for room in ("phone", "lobby"):
         await spine.create_session(user_id="u", session_id=f"s-{room}", project_id="p", room_id=room)
@@ -85,8 +86,12 @@ async def test_spine_gives_alex_memory_to_private_turns_only(tmp_path):
                                              project_id="p", room_id=room, friend=friend,
                                              provider={"provider": "gpt", "model": "t"})
         srcs = {m["src"] for m in turn["fcp1"]["m"]}
+        remembered = [m for m in turn["fcp1"]["m"] if "zebra crossing report is due thursday" in m["txt"]
+                      and m["src"] in {"alex_memory", "pubpartner_stones"}]
         if room == "phone":
-            assert "alex_memory" in srcs, "private turn must carry Alex's remembered content"
+            # With stepping stones on, the same sentence arrives once, as a stone; Alex's copy is not sent twice.
+            assert len(remembered) == 1, "private turn must carry Alex's remembered content, once"
+            assert ("pubpartner_stones" if stones else "alex_memory") == remembered[0]["src"]
         else:
-            assert "alex_memory" not in srcs, "shared rooms must never receive Alex's private memory"
+            assert not remembered and "alex_memory" not in srcs, "shared rooms must never receive Alex's private memory"
     bridge.shutdown()

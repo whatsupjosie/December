@@ -52,6 +52,16 @@ def render_chat(turn: dict, profile: str = "full") -> tuple[str, str, list[dict]
     for key, label in (("name", "Companion name"), ("role", "Companion role"), ("modes", "Companion mode rules"), ("tone", "Companion tone"), ("cad", "Conversational style"),
                        ("avoid", "Avoid"), ("bound", "Boundaries"), ("law", "Companion principles")):
         add(label, friend.get(key))
+    # The vessel carries Alex's identity below; any other friend's lives in its profile.
+    if not (packet.get("vessel") or {}).get("identity"):
+        add("Companion self-concept", friend.get("identity"))
+    # An authored cartridge character: who they are, how they talk and look. Kept in every
+    # profile, like the rest of the identity. Its memories arrive as ordinary m entries.
+    character = packet.get("cartridge") or {}
+    add("Character", {key: character[key] for key in ("name", "summary", "values", "boundaries", "tendencies")
+                      if character.get(key)})
+    add("Character voice", {k: v for k, v in (character.get("voice") or {}).items() if v})
+    add("Character appearance", {k: v for k, v in (character.get("appearance") or {}).items() if v})
     user = packet.get("u") or {}
     for key in ("roe", "wf", "acc"):
         add("User preferences", user.get(key))

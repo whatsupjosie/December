@@ -217,6 +217,7 @@ def test_the_store_closes_every_database_connection_it_opens(tmp_path):
     import gc
     import warnings
     store = pn.NotesStore(tmp_path / "notes")
+    gc.collect()        # handles left by earlier tests must not be counted against this store
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         store.create("u_sender", "subject", "body", [("u_a", "to")], [], None, [])

@@ -1117,16 +1117,28 @@ async def lifespan(application: FastAPI):
     # The integrated PubPartner uses the existing System Alex/Jeremy owners.
     # It must not launch a second coordination service or a second live route.
     from modules import pubpartner_routes
-    from modules.pubpartner_vessel import PubPartnerVesselRuntime
-    partner_vessel = PubPartnerVesselRuntime.open_or_create(
-        DATA_DIR / "pubpartner" / "vessels" / "alex.pubpartner"
-    )
+    from modules.pubpartner_memory_startup import open_vessel, start_memory, stop_memory
+    partner_vessel = open_vessel(DATA_DIR)
     application.state.pubpartner_vessel = partner_vessel
     application.state.pubpartner_spine = pubpartner_routes.configure_pubpartner_spine(
         data_dir=DATA_DIR, alex_bridge=alex_bridge,
         cricket_keeper=cricket_keeper, vessel_runtime=partner_vessel, scoped_memory=True,
     )
+    # Same memory start-up as the standalone PubPartner host: stepping stones, a vessel
+    # copy if its state is new, and pubpartner/memory_status.json. Never stops the host.
+    _partner_memory = start_memory(
+        application.state.pubpartner_spine, partner_vessel, DATA_DIR,
+        jeremy_open=cricket_keeper is not None, host="pubcast",
+    )
+    application.state.memory_runtime = _partner_memory["runtime"]
+    application.state.memory_status = _partner_memory["status"]
     application.state.pubpartner_spine.provider_dispatcher.runtime_repo_root = Path(__file__).resolve().parent
+    from modules.pubpartner_chatgpt_link import callback_access_filter
+    logging.getLogger("uvicorn.access").addFilter(callback_access_filter)
+    from modules.pubpartner_connector_host import ConnectorHost
+    from modules.pubpartner_local_setup import LocalOllama
+    application.state.pubpartner_local_ollama = LocalOllama()
+    application.state.pubpartner_connector = ConnectorHost(DATA_DIR)
     application.include_router(pubpartner_routes.router)
     from modules.writers_room import create_writers_room_router
     application.include_router(create_writers_room_router(DATA_DIR))
@@ -2008,6 +2020,10 @@ async def lifespan(application: FastAPI):
             await evo_orchestrator.stop()
         except Exception:
             pass
+    await application.state.pubpartner_local_ollama.stop()
+    await application.state.pubpartner_connector.stop()
+    # Save Alex's vessel state before the rest of the host closes. Never raises.
+    stop_memory(application.state.pubpartner_vessel, DATA_DIR)
     if pete_enhanced and hasattr(pete_enhanced, "shutdown_twin_engine_system"):
         try:
             await pete_enhanced.shutdown_twin_engine_system()
