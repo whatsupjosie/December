@@ -58,6 +58,17 @@ Three 634-byte clips, `assets/vod/repeat.webm`, `repeat_1.webm` and `repeat_2.we
 - **EQ observation layer.** Her go covered PubPartner only, and "The EQ stuff stays with Alex." PubPartner runs without it. It can be brought in later from `claude/eq-prep-2026-11-27`.
 - **Code Collector** (not in main-assembly, her words).
 
+## Moved out of parts-assembly (2026-11-29)
+
+Her words: "that session isn't over until a handoff is written, documenting that the piece has been installed, and then the part itself is moved out of part assembly into parts archive." Her go for this move, Nov 29: "Yes, do it."
+
+- **Installed:** December main-assembly be3f305, handoff c961398. main-assembly was not touched by this move; it still stands at c961398.
+- **Moved out of parts-assembly:** December parts-assembly fast-forwarded from ff52ca3 to f18088f. That commit takes 29 files out of parts-assembly (patches/pubpartner-cartridge-context/, patches/pubpartner-nov22-onto-eq/, four folders of patches/pubpartner-nov22/, and five pre-dec studio-line files) and updates PARTS.md and pre-dec-studio-line/README.md to say where they went.
+- **Archived here:** every one of those 29 files is in `pubpartner/from-parts-assembly/` at its parts-assembly path, checked blob by blob against parts-assembly ff52ca3: 29 identical, 0 different. Archive commits 67a77a8 and 3d059a6, merged into this repo's main with this section.
+- **Still in parts-assembly on purpose:** the PubPartner connector baseline (PARTS item 8) and calibration, until their browser tests run in a real browser.
+
+This section is in the archive copy only. The copy in main-assembly was left as it was, since this move does not change main-assembly.
+
 ## Not tested
 
 - **Five browser screens:** the four connection-screen tests in `tests/test_pubpartner_connections.py` (connection screen and saved key, cancelled callback, choosing a local model, late ChatGPT sign-in) and `tests/test_pubpartner_menus_browser.py::test_calibration_answer_and_explicit_approval`. Chromium could not be downloaded on this machine; the download was refused and not worked around. Because of this, the connector baseline and calibration stay listed in parts-assembly until a browser has run them.
