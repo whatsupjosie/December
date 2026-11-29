@@ -6,15 +6,15 @@
     function reset(run){
       if(run.frame!=null)cancelRaf(run.frame);
       run.frame=null;
-      if(run.valid())avatar.setJaw(run.actor,0);
+      if(run.sameAvatar())avatar.setJaw(run.actor,0);
     }
     function stop(){
       if(!current)return;
       const run=current;current=null;reset(run);speech.stop();
     }
-    async function speak(actor,text,voice,valid,onStatus){
+    async function speak(actor,text,voice,valid,onStatus,sameAvatar=valid){
       stop();
-      const run={actor,valid,frame:null};current=run;
+      const run={actor,valid,sameAvatar,frame:null};current=run;
       try{
         const result=await speech.speak(text,{character_id:"alpha",speed:Number.isFinite(voice?.rate)?Math.max(.7,Math.min(1.4,voice.rate)):1,
           onPlayback(handle){
