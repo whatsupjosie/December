@@ -1,0 +1,30 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.env
+data/*.db
+data/emergency_saves/emergency_*/
+data/blackbox/*.bbx
+data/secure/
+rust_crate/target/
+.testdata/
+.test-results.tsv
+node_modules/
+data/avatars/imported/
+
+# scratch outputs written by tools/world_src/gen_placements.py and calib_proof.py
+tools/world_src/occluders_missing.txt
+tools/world_src/proof_sheets/
+
+# Test sandbox output (reports, throwaway environments, captured frames)
+.sandbox/
+artifacts/bella_live/
+
+# PubPartner memory tune-up 2026-11-27: automatic private copies of the live vessel and the memory map.
+# Never commit these (see docs/PUBPARTNER_MEMORY_TUNEUP_2026-11-27.md).
+data/pubpartner/backups/vessel/
+data/pubpartner/memory_status.json
+
+# PubPartner stepping stones (2026-11-28): rebuildable from the verbatim vault; private, never commit.
+data/pubpartner/stones/
