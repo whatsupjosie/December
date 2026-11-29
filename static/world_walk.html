@@ -1351,7 +1351,8 @@ $("alphaEvoApply").addEventListener("click",async()=>{
   const wantsSpeech=vocal!=="silent" && !!line;
   const audio=window.PubcastProgramAudio;
   const canSpeak=wantsSpeech && audio?.allowed();
-  const valid=()=>sequence===alphaCueSequence&&S.char===char&&G.info(char)?.sourceUrl===model.sourceUrl;
+  const sameAvatar=()=>G.info(char)?.sourceUrl===model.sourceUrl;
+  const valid=()=>sequence===alphaCueSequence&&S.char===char&&sameAvatar();
   // Unlock from the actual tap, before the EVO HTTP request.
   let audioReady=null;
   if(canSpeak){try{audio.ensureContext();audioReady=audio.context.resume().then(()=>true,()=>false);}catch(e){audioReady=Promise.resolve(false);}}
@@ -1370,7 +1371,7 @@ $("alphaEvoApply").addEventListener("click",async()=>{
     if(!window.PubcastSpeech||!window.PubcastJouelSpeech)throw Error("Speech runtime not loaded");
     alphaSpeech ||= window.PubcastJouelSpeech.create({speech:window.PubcastSpeech,avatar:G});
     status.textContent="Preparing Jouel dialogue…";
-    const result=await alphaSpeech.speak(char,line,j.performance.voice,valid,message=>{if(valid())status.textContent=message;});
+    const result=await alphaSpeech.speak(char,line,j.performance.voice,valid,message=>{if(valid())status.textContent=message;},sameAvatar);
     if(valid())status.textContent=result.canceled?"Speech stopped.":"Line finished.";
   }catch(e){if(sequence===alphaCueSequence)status.textContent=e.message;}
 });
