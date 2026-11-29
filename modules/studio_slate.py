@@ -193,6 +193,28 @@ class SlateStore:
         return s
 
 
+def floor_crew(slate, identity) -> bool:
+    """Whether this caller gets the floor's slate launcher button.
+
+    Crew and up in PubCast's room roles (the same rank the studio, control room
+    and director rooms require), anyone allowed to open a production, and anyone
+    the active slate itself names: its director, delegated editors and the
+    accounts assigned a department check-in. Performers are reached that way:
+    the director lists them on the roll call ("Cast = account ID"), because
+    sign-in has no performer role. Everyone else still sees the floor
+    whenever the director shows it on every screen; this only decides the button.
+    """
+    from modules.chat_rooms import ROLE_RANK
+    role = str(identity.get('role') or 'guest')
+    if ROLE_RANK.get(role, -1) >= ROLE_RANK['crew'] or role_gte(role, 'mod'):
+        return True
+    if not slate or slate.get('phase') == 'ended':
+        return False
+    user_id = identity.get('user_id')
+    return (user_id == slate.get('director_id') or user_id in slate.get('editors', ())
+            or any(entry.get('user_id') == user_id for entry in slate.get('departments', {}).values()))
+
+
 def create_slate_router(path: Path):
     router = APIRouter()
     store = SlateStore(path)
@@ -209,7 +231,8 @@ def create_slate_router(path: Path):
         return {'slate': s, 'takes': store.recent_takes(s['id']) if s else [],
                 'server_time': time.time(), 'user_id': identity['user_id'],
                 'can_edit': bool(s and (identity['user_id'] == s['director_id'] or identity['user_id'] in s['editors'])),
-                'is_director': bool(s and identity['user_id'] == s['director_id'])}
+                'is_director': bool(s and identity['user_id'] == s['director_id']),
+                'floor_crew': floor_crew(s, identity)}
 
     async def send(peer, message):
         async def write():
@@ -531,6 +554,9 @@ SLATE_EXEMPT_PATHS = frozenset({
     '/foresight-counter', '/static/foresight_counter.html',
     # Guest entry pages, from the Airlock line (codex/studio-integration via portable-2i).
     '/login', '/airlock', '/static/waiting_room.html', '/static/human_visits.html',
+    # Sign-in and the member profile/onboarding page are not studio pages either: the launcher's
+    # fixed bottom-right corner sits on their fixed action bar ("Skip optional details") on a phone.
+    '/static/login.html', '/static/human_profile.html',
 })
 
 

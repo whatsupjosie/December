@@ -127,7 +127,7 @@
   function render(refreshRoster=false) {
     if(!snapshot)return;
     const s=snapshot.slate, editor=snapshot.can_edit, director=snapshot.is_director;
-    launcher.hidden=false;
+    launcher.hidden=!snapshot.floor_crew;
     if(!s||s.phase==='ended'){if(takeRecorder?.active)takeRecorder.stop();root.hidden=true;launcher.textContent='Open production slate';stopMic();return;}
     launcher.textContent='Production slate · '+s.phase;
     if(s.visible)root.hidden=false;

@@ -146,3 +146,32 @@ def test_voice_rejects_malformed_and_cross_origin(floor):
     with pytest.raises(WebSocketDisconnect):
         with c.websocket_connect('/studio/slate/live',headers={**cookie,'origin':'https://hostile.invalid'}):
             pass
+
+
+def test_slate_launcher_is_for_crew_and_the_slate_s_own_people(floor):
+    c,_=floor
+    flag=lambda user,role: c.get('/api/studio/slate',headers=headers(user,role)).json()['floor_crew']
+    # No production open: crew and up, and anyone who may open one.
+    assert [flag('m','viewer'),flag('g','guest'),flag('f','friend')]==[False,False,False]
+    assert [flag('c','crew'),flag('s','security'),flag('d','mod'),flag('a','admin'),flag('o','owner')]==[True]*5
+    post(c,'create');post(c,'delegate',{'editors':['assistant']})
+    post(c,'departments',{'departments':{'Camera':'cam','Cast':'lead'}})
+    # An open production adds the people its slate names, whatever their role,
+    # performers included once the director puts them on the roll call.
+    assert flag('assistant','viewer') and flag('cam','viewer') and flag('lead','viewer')
+    assert not flag('m','viewer')
+    post(c,'end')
+    assert not flag('cam','viewer') and not flag('lead','viewer')
+
+
+def test_sign_in_and_profile_pages_are_served_without_the_floor_overlay(tmp_path):
+    page='<!doctype html><html><head><title>Profile</title></head><body><button id="skip">Skip optional details</button></body></html>'
+    app=FastAPI()
+    app.include_router(create_slate_router(tmp_path/'slates.sqlite3'))
+    app.add_middleware(SlateOverlayMiddleware)
+    for path in ('/login','/static/login.html','/static/human_profile.html','/studio'):
+        app.add_api_route(path,lambda: HTMLResponse(page),methods=['GET'])
+    c=TestClient(app)
+    for path in ('/login','/static/login.html','/static/human_profile.html','/static/human_profile.html?onboarding=1'):
+        assert c.get(path).content==page.encode(),path
+    assert c.get('/studio').text.count('/static/studio_slate.js')==1
