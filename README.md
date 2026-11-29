@@ -20,6 +20,6 @@ Parts are copied here. The originals in the storage repos (pre-dec, Beyond-Octob
 | [camera-fixes](camera-fixes/) | 2026-11-25, main-assembly e98e3e28 | pre-dec `claude/camera-fixes-2026-11-21` 4ad7c0d |
 | [live-sources](live-sources/) | 2026-11-25, main-assembly 2d0edaa1 | pre-dec `claude/live-sources-2026-11-22` f1d634e |
 | [2i-unified](2i-unified/) | 2026-11-25, main-assembly 89012cf7 | pre-dec `integration/2i-unified-2026-11-20` c514284 |
-| [pubpartner](pubpartner/) | 2026-11-29, main-assembly be3f305 (handoff 0905971) | December `claude/pubpartner-recall-stones-2026-11-28` be75c72 and its stack; pre-dec `feat/pubpartner-cartridge-context-2026-11-22` 7b8c7ea; pre-dec studio-line provider files and tests |
+| [pubpartner](pubpartner/) | 2026-11-29, main-assembly be3f305 (handoff c961398) | December `claude/pubpartner-recall-stones-2026-11-28` be75c72 and its stack; pre-dec `feat/pubpartner-cartridge-context-2026-11-22` 7b8c7ea; pre-dec studio-line provider files and tests |
 
 `pubpartner/` also has `from-parts-assembly/`: the parts-assembly folders and files that were moved out of parts-assembly when PubPartner was installed, at their parts-assembly paths.
