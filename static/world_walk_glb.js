@@ -88,14 +88,14 @@ function makeBipedGait(root) {
   return bones.map(b => b ? { bone: b, x: b.rotation.x } : null);
 }
 
-function normalise(root) {
+function normalise(root,alpha=false) {
   root.updateMatrixWorld(true);
   root.traverse(o => { if (o.isSkinnedMesh) o.skeleton.update(); });
   const box = new THREE.Box3().setFromObject(root, true);
   const size = box.getSize(new THREE.Vector3()), ctr = box.getCenter(new THREE.Vector3());
   if (!(size.y > 1e-6)) throw new Error("the model has no height");
   const wrap = new THREE.Group();
-  root.position.set(-ctr.x, -box.min.y, -ctr.z);                      // feet centre at the origin
+  root.position.set(-ctr.x, -box.min.y, alpha?0:-ctr.z);                      // feet centre at the origin
   const scaled = new THREE.Group(); scaled.add(root); scaled.scale.setScalar(1 / size.y);   // height becomes exactly 1
   wrap.add(scaled);
   return { wrap, nativeHeight: size.y, nativeWidth: size.x };
@@ -127,7 +127,7 @@ async function load(character, url, label, options = {}) {
     if (o.isSkinnedMesh && o.skeleton) for (const b of o.skeleton.bones) boneSet.add(b);
   });
   tris = Math.round(tris);
-  const norm = normalise(root);
+  const norm = normalise(root,gltf.parser?.json?.asset?.extras?.pubcast?.kind==="alpha-orb");
   // Foundry-authored portable mesh metadata; ordinary avatars keep their established sizing.
   const meta = gltf.parser?.json?.asset?.extras?.pubcast;
   applyAlphaEnergyLook(root,meta);
@@ -217,7 +217,7 @@ function draw(ctx, character, cx, fy, H, motion) {
   }
   // turn to face where it walks: toward the viewer is +z (yaw 0), right is yaw +90 degrees, away is 180
   const moving = !!m.moving && Math.hypot(m.vx || 0, m.vy || 0) > 1e-3;
-  const target = moving ? Math.atan2(m.vx, m.vy) : 0;
+  const target = moving ? Math.atan2(m.vx, m.vy) : (inst.alpha?inst.yaw:0);
   inst.yaw = angleLerp(inst.yaw, target, TURN_RATE * dt);
   inst.group.rotation.y = inst.yaw;
   // walk / idle cross-fade, or a small bob and lean when the file has no clips
@@ -257,7 +257,7 @@ function draw(ctx, character, cx, fy, H, motion) {
   // No screen overlay, and never animate the timeline twice for Preview/Program.
   if(inst.alpha){
     inst.actorClock+=dt;
-    if(!inst.livingDriver || inst.livingDriver.step(dt,raw.frameStamp)) inst.ringDriver?.step(dt,inst.actorCue?.emotion || inst.ringMood,inst.actorCue?.rear_ring);
+    if(!inst.livingDriver || inst.livingDriver.step(dt,raw.frameStamp,inst.wWalk)) inst.ringDriver?.step(dt,inst.actorCue?.emotion || inst.ringMood,inst.actorCue?.rear_ring,inst.wWalk);
     const p=inst.actorPhysical, target=inst.actorCue?.physical || {brightness:1,tremble:0,bracing:0,orienting:0};
     const k=1-Math.exp(-4*dt);
     for(const name of Object.keys(p))p[name]+=(target[name]-p[name])*k;
@@ -289,6 +289,7 @@ function draw(ctx, character, cx, fy, H, motion) {
 
   renderer.setPixelRatio(1); renderer.setSize(wr, Math.round(hr * 2 * half), false);
   scene.add(inst.group);
+  inst.ringDriver?.orient(camera);
   renderer.render(scene, camera);
   scene.remove(inst.group);
   // place the frame so the feet land exactly on (cx, fy)
