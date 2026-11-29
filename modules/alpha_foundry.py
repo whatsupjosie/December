@@ -332,7 +332,7 @@ def forge(value):
     root=len(b.doc["nodes"])
     b.doc["nodes"].append(dict(name="AlphaRoot",children=children,translation=[0,radius*1.36,0]))
     b.doc["scenes"][0]["nodes"]=[root]
-    b.doc["asset"]["extras"]={"pubcast":{"kind":"alpha-orb","version":1,"recipe":d,"rear_ring":{"node":"RearEnergyRing","plane":"XY","radius_ratio":1.36,"offset_z_ratio":-1.08,"clockwise":True},"eyes":{"pupils":False,"iris":False,"sclera":False},"material_family":"translucent_energy"}}
+    b.doc["asset"]["extras"]={"pubcast":{"kind":"alpha-orb","version":1,"recipe":d,"rear_ring":{"node":"RearEnergyRing","plane":"XY","radius_ratio":1.36,"offset_z_ratio":-1.08,"clockwise":True,"camera_facing":True},"eyes":{"pupils":False,"iris":False,"sclera":False},"material_family":"translucent_energy"}}
     b.doc["nodes"][face_node]["weights"]=[float(m==d["mood"]) for m in (*MOODS[1:],"vis_open_ah")]
     animations=[]
     def clip(name,seconds,sequence,bob=True):
@@ -341,8 +341,10 @@ def forge(value):
         sam=[dict(input=b.acc(times,"SCALAR",bounds=True),output=b.acc(weights,"SCALAR"),interpolation="LINEAR")]
         chans=[dict(sampler=0,target=dict(node=face_node,path="weights"))]
         if bob:
-            trans=np.array([[0,radius*1.36+radius*.055*math.sin(2*math.pi*t/seconds[-1]),0] for t in times])
-            sam.append(dict(input=b.acc(times,"SCALAR",bounds=True),output=b.acc(trans,"VEC3"),interpolation="LINEAR"))
+            bob_times=np.linspace(0,seconds[-1],65,dtype=np.float32)
+            amplitude=.012 if name=="Idle" else .045
+            trans=np.array([[radius*amplitude*.2*math.sin(2*math.pi*t/seconds[-1]),radius*1.36+radius*amplitude*math.sin(2*math.pi*t/seconds[-1]),0] for t in bob_times])
+            sam.append(dict(input=b.acc(bob_times,"SCALAR",bounds=True),output=b.acc(trans,"VEC3"),interpolation="LINEAR"))
             chans.append(dict(sampler=1,target=dict(node=root,path="translation")))
         if name in ("Idle","Walk"):
             # Energy circulates independently of the face, on the actual mesh.
@@ -356,11 +358,11 @@ def forge(value):
         animations.append(dict(name=name,samplers=sam,channels=chans))
     def weights(m):return [float(m==x) for x in (*MOODS[1:],"vis_open_ah")]
     hold=d["mood"];period=4/max(.15,d["float_speed"])
-    # An idle blink and changing expression are native glTF animation tracks.
-    seq=[hold,hold,"happy",hold,hold,"laugh",hold,hold]
+    # Locomotion preserves the selected expression; EVO owns emotional changes.
+    seq=[hold]*8
     times=np.array([0,.23,.25,.28,.50,.72,.90,1])*period
     clip("Idle",times.tolist(),[weights(m) for m in seq],d["float_speed"]>0)
-    clip("Walk",[0,.45,.9,1.35,1.8],[weights("happy"),weights("smile"),weights("happy"),weights("smile"),weights("happy")],d["float_speed"]>0)
+    clip("Walk",[0,.45,.9,1.35,1.8],[weights(hold)]*5,d["float_speed"]>0)
     for m in MOODS:
         clip(m.title(),[0,.22,1.5,1.8],[weights(hold),weights(m),weights(m),weights(hold)],False)
     b.doc["animations"]=animations
