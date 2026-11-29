@@ -62,7 +62,7 @@ async function mount(bytes,requestSerial){
   model=new THREE.Group();const scaled=new THREE.Group();scaled.add(newModel);ctr.z=0;newModel.position.sub(ctr);scaled.scale.setScalar(1/Math.max(size.x,size.y,size.z));model.add(scaled);holder.add(model);
   clips=gltf.animations;mixer=clips.length?new THREE.AnimationMixer(newModel):null;action=null;
   gestureAction=null;
-  if(mixer){mixer.addEventListener("finished",e=>{if(e.action===gestureAction){gestureAction.stop();gestureAction=null;}else if(e.action===action)play("Idle");});play("Idle");}
+  if(mixer){mixer.addEventListener("finished",e=>{if(e.action===gestureAction){gestureAction.stop();gestureAction=null;}else if(e.action===action)play($("alphaMovement").value);});play($("alphaMovement").value);}
   renderStatus("Actual GLB · "+clips.length+" animation clips · drag the Turn slider to inspect all sides");
   return true;
 }
@@ -111,6 +111,7 @@ $("alphaAutoRing").addEventListener("change",()=>{$("alphaHalo").disabled=$("alp
 $("alphaHalo").disabled=$("alphaAutoRing").checked;
 $("alphaRegenerate").addEventListener("click",()=>{clearTimeout(timer);regenerate();});
 $("alphaForge").addEventListener("click",forge);
+$("alphaMovement").addEventListener("change",()=>play($("alphaMovement").value));
 $("alphaExpressionPlay").addEventListener("click",()=>{if(!play($("alphaMood").value,true))renderStatus("Generate a GLB first.");});
 $("alphaGesturePlay").addEventListener("click",()=>{
   const clip=clips.find(c=>c.name===$("alphaGesture").value);
