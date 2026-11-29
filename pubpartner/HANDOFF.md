@@ -1,6 +1,6 @@
 # Installed: PubPartner, from December's model plus the cartridge character piece (2026-11-29)
 
-**Status: installed in main-assembly (be3f305) and proven, except four connection screens and one calibration screen that need a real browser. Copied to Parts-Live-Archive as `pubpartner/`.**
+**Status: installed in main-assembly (be3f305) and proven, except four connection screens and one calibration screen that need a real browser. Copied to Parts-Live-Archive as `pubpartner/`. Update later on Nov 29: those five screens have since been run in a real browser and pass; see "Update: the five browser screens" at the end of this file.**
 
 Her words (Nov 29): "I want you to go through uh, parts assembly and find everything that should go in Pub Partner I want you to troubleshoot and debug each file you find there that's appropriate. And then I want you to go through and try to give each one a tune-up so that they'll more smoothly integrate uh, into Pub Partner. And then I would like you to uh, integrate into main assembly."
 
@@ -65,7 +65,7 @@ Her words: "that session isn't over until a handoff is written, documenting that
 - **Installed:** December main-assembly be3f305, handoff c961398. main-assembly was not touched by this move; it still stands at c961398.
 - **Moved out of parts-assembly:** December parts-assembly fast-forwarded from ff52ca3 to f18088f. That commit takes 29 files out of parts-assembly (patches/pubpartner-cartridge-context/, patches/pubpartner-nov22-onto-eq/, four folders of patches/pubpartner-nov22/, and five pre-dec studio-line files) and updates PARTS.md and pre-dec-studio-line/README.md to say where they went.
 - **Archived here:** every one of those 29 files is in `pubpartner/from-parts-assembly/` at its parts-assembly path, checked blob by blob against parts-assembly ff52ca3: 29 identical, 0 different. Archive commits 67a77a8 and 3d059a6, merged into this repo's main with this section.
-- **Still in parts-assembly on purpose:** the PubPartner connector baseline (PARTS item 8) and calibration, until their browser tests run in a real browser.
+- **Still in parts-assembly on purpose:** the PubPartner connector baseline (PARTS item 8) and calibration, until their browser tests run in a real browser. *Update, later Nov 29: they ran, and both were moved; see "Moved out of parts-assembly, second move" at the end.*
 
 This section is in the archive copy only. The copy in main-assembly was left as it was, since this move does not change main-assembly.
 
@@ -82,3 +82,24 @@ This section is in the archive copy only. The copy in main-assembly was left as 
 ## Noticed, not changed
 
 In `run_turn`, the saved-provider lookup sits outside the Blackbox-witnessed block (noted Nov 27).
+
+## Update: the five browser screens (Nov 29, later the same day)
+
+The five screens listed under "Not tested" ran in real Chromium. Four passed outright; the calibration one passed only after a race in its own test was fixed (below). Chromium could not be downloaded on the machine used for the install, so the test machine's own preinstalled browser was reached instead: Playwright 1.56.0 (the version `requirements-dev.txt` pins) with its browser folder pointing at the preinstalled Chromium through an alias. Nothing was downloaded.
+
+- `tests/test_pubpartner_connections.py::test_connection_screen_and_saved_key`: passed.
+- `...::test_cancelled_callback_keeps_retry_control`: passed.
+- `...::test_choose_detected_local_model_without_typing`: passed.
+- `...::test_late_chatgpt_signin_does_not_redirect_after_switching_provider`: passed.
+- `tests/test_pubpartner_menus_browser.py::test_calibration_answer_and_explicit_approval`: passed in the run above, but that pass was luck of order. Later the same day it failed when run alone, and in the whole suite, on untouched main-assembly (c961398). Cause: the page draws its first question, which clears the answer box, only after it has loaded the archived moments, and the test typed before that. A wait for "Main question 1" was added to the test (4e15ee9); it now passes alone three times and with its file. The page itself was not changed: a person who types faster than that request returns would also lose what they typed, which is hers to decide.
+
+Run together with the rest of those two files: 33 passed, 1 skipped. The skip is `test_workspace_tunnel_creation` ("Optional OpenAI tunnel client unavailable"); it is not one of the five.
+
+This clears the two things that kept the connector baseline (PARTS item 8) and calibration listed in parts-assembly, so both were moved to Parts-Live-Archive under `pubpartner/from-parts-assembly/patches/`.
+
+Still not tested: Windows, PowerShell 5, and a real model's reply.
+
+## Moved out of parts-assembly, second move (2026-11-29, later)
+
+- **Moved here:** the PubPartner connector baseline (`patches/pubpartner-connector-baseline/`, PARTS item 8) and the calibration patches (`patches/pubpartner-nov22/calibration/`), 5 files in all, each copied into `pubpartner/from-parts-assembly/` at its parts-assembly path and compared by SHA-256 before it was removed from parts-assembly.
+- **Why now:** the five browser screens that kept them there ran in real Chromium (section above). The calibration one needed a race in its own test fixed first; that fix is main-assembly commit 4e15ee9. The fix is a test-only change to `tests/test_pubpartner_menus_browser.py`, a test that was already in main-assembly before PubPartner went in; its diff is `UPDATE_2026-11-29.patch` in this folder (it applies to main-assembly c961398).

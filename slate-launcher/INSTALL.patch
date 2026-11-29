@@ -1,0 +1,339 @@
+diff --git a/handoffs/installed/SLATE_LAUNCHER_INSTALLED_2026-11-29.md b/handoffs/installed/SLATE_LAUNCHER_INSTALLED_2026-11-29.md
+new file mode 100644
+index 0000000..f2b7d0a
+--- /dev/null
++++ b/handoffs/installed/SLATE_LAUNCHER_INSTALLED_2026-11-29.md
+@@ -0,0 +1,71 @@
++# Installed: Production-slate launcher, crew only and off sign-in and profile pages (2026-11-29)
++
++**Status: installed in main-assembly (commit 5988457 on `claude/parts-integration-2026-11-29`) and proven in a real browser. Copied to Parts-Live-Archive as `slate-launcher/`.**
++
++## What it is
++
++The studio slate adds a floating "Production slate" button to studio pages. Two behaviours, both her picks of Nov 26:
++
++1. The button is shown to crew and to the people the open slate names, not to every signed-in account. Her words: "Both fixes, and performers too" and, on whether the roll call is enough for performers, "Roll call is enough". Sign-in has no performer role, so performers get the button when the director lists them on the roll call.
++2. The overlay is not added at all to the sign-in page and the member profile/onboarding page.
++
++## Where it came from
++
++The parts-assembly folder `patches/slate-button-crew-only/`, which holds patches written against pre-dec `claude/studio-assembly-2026-11-23` at 2541c09.
++
++- `fix-1-crew-only-launcher.diff` applied to main-assembly exactly as exported.
++- `fix-2-exempt-sign-in-and-profile-pages.diff` and the combined diff did not apply: main-assembly had already extended `SLATE_EXEMPT_PATHS` for the Airlock-line guest pages. Fix-2 was rebased by hand: `/static/login.html` and `/static/human_profile.html` were added to the existing list, and nothing was removed. Its test was carried over as it was.
++
++## What it changed in main-assembly
++
++- `modules/studio_slate.py`: new `floor_crew(slate, identity)`; GET and POST `/api/studio/slate` also return `floor_crew`; two paths added to `SLATE_EXEMPT_PATHS`.
++- `static/studio_slate.js`: one line, `launcher.hidden=!snapshot.floor_crew;`. Checked first that the slate snapshot is only ever set from that API response and that the live socket only says "changed" and triggers a refetch, so no code path can lose the key.
++- `tests/test_studio_slate.py`: two tests carried over (`test_slate_launcher_is_for_crew_and_the_slate_s_own_people`, `test_sign_in_and_profile_pages_are_served_without_the_floor_overlay`).
++- `tests/test_studio_slate_launcher_browser.py`: new, 12 tests in real Chromium against the real host with owner, crew, mod, viewer, guest and friend tokens.
++
++## What was measured before installing
++
++The overlap the original finding described (the launcher sitting on "Skip optional details" on a phone) no longer happens on main-assembly: at 390 px the launcher is at y 784 to 830 and the button at y 726 to 770. So this installs the two behaviours she chose; it does not fix that overlap, because it is already gone. The eight profile and onboarding browser checks the original notes said fail on the studio line (`test_human_profile_onboarding_browser.py`, `test_human_profiles_browser.py`) pass on main-assembly before and after.
++
++## How it was proven (Nov 29, Linux cloud computer, Python 3.13, Playwright 1.56.0, real Chromium)
++
++- Patched: `tests/test_studio_slate.py` and `tests/test_studio_slate_launcher_browser.py`, 22 passed.
++- The same two files on untouched main-assembly (c961398): 9 failed, 13 passed. Failing there: a viewer, a guest and a friend each see the button; `/static/human_profile.html` (with and without `?onboarding=1`) gets the overlay; `/static/login.html` gets the overlay script; and the two carried-over unit tests. So the tests detect the change.
++- One check does not discriminate: `/login` already had no overlay on main-assembly, so that case is a guard and not a proof.
++- The profile and onboarding browser tests still pass (8).
++- Full-suite comparison before and after: see "Whole test suite" at the end of this file.
++
++## Not tested
++
++- Windows and PowerShell 5.
++- A real director's "show on every screen" roll call with several people on several devices.
++- One thing worth knowing: a director's "show on every screen" roll call will not appear on the sign-in and profile pages. That is the stated cost of the exemption.
++
++## Noticed, not changed
++
++On the test host (sign-in not enforced, as in the other browser tests here), a signed-out visit to `/login` or `/static/login.html` keeps navigating between `/login?next=%2Fforesight` and `/foresight`. It was seen in the request trace while building the test and was not investigated, so it is not known whether it also happens when sign-in is enforced. A browser check of the signed-out sign-in page therefore races, and the sign-in test in this install asks the host for the page over HTTP instead.
++
++## Where it plugs in
++
++`SlateOverlayMiddleware` in `main.py` (already mounted) and `/api/studio/slate`.
++
++## Whole test suite
++
++All three installs of 2026-11-29 (Director Dock, slate launcher, studio long-take harness) and the PubPartner calibration test fix are one branch, `claude/parts-integration-2026-11-29`, so they were measured together. Machine: Linux, Python 3.13, 2 CPUs, Playwright 1.56.0 with real Chromium. Command: `python -m pytest -q --timeout=240` over the whole `tests/` folder.
++
++- **Before** (untouched main-assembly c961398): 3553 passed, 5 failed, 14 errors, 11 skipped, 16 subtests passed, 53 minutes. This run shared the machine with my other test runs, so its timing-sensitive results are less reliable.
++- **After** (this branch at 4e15ee9, with these handoffs not yet committed): 3570 passed, 6 failed, 14 errors, 11 skipped, 16 subtests passed, 52 minutes, nothing else running.
++
++What changed between them, by test name (compared from the two junit files):
++- 18 new tests, all passing: 4 in `tests/test_director_dock_browser.py`, 2 added to `tests/test_studio_slate.py`, 12 in `tests/test_studio_slate_launcher_browser.py`.
++- `tests/test_pubpartner_menus_browser.py::test_calibration_answer_and_explicit_approval` failed before and passes after (the test race fixed in 4e15ee9; see `PUBPARTNER_INSTALLED_2026-11-29.md`).
++- Two failures appear only in the after run, both timeouts waiting on a page: `tests/test_2i_format_matrix.py::test_images_display_rotate_and_keep_the_original[gif]` (10 s wait) and `tests/test_clacker_recording_browser.py::test_recorded_clacker_is_separate_silent_in_program_and_aligned_to_video` (15 s wait). Run again on their own afterwards, on an idle machine: the 2i GIF test passes on both the branch and untouched main-assembly; the clacker test fails on both (untouched main-assembly too), although it passed in the before run. So this branch did not cause the clacker failure, and its result depends on timing. The 2i GIF failure was seen once and passed on rerun; I did not find its cause, and I have no evidence it comes from this branch, but I did not prove that it does not.
++
++Failing both before and after, so not from this branch:
++- 14 errors, all `tests/primp_chromium/test_mirror.py`, at setup: "fixture 'page' not found". That folder needs the pytest-playwright plugin, which is not installed in the test environment, so those 14 tests never ran.
++- `tests/test_admitted_guest_recording_browser.py::test_independently_admitted_guests_mix_record_reconnect_and_export` and `tests/test_participant_audio_browser.py::test_two_peers_mix_controls_separate_durable_stems_and_original_server_export`: fail on untouched main-assembly alone too (assertion about source tracks). Not looked into.
++- `tests/test_studio_pete_speech.py::test_pete_speaks_and_returns_to_neutral`: fails on untouched main-assembly alone too. This machine has no `flite`, `espeak` or `espeak-ng`, so this is probably the machine, not the code; not confirmed.
++- `tests/test_capture_engine_safety.py::test_a_paused_stretch_is_not_in_a_live_cameras_file`: failed in both whole-suite runs and passes on its own (a duration check that missed under load; not looked into).
++
++For this part: its 14 tests (2 + 12) are among the 18 new ones; 9 of them fail on untouched main-assembly (see above). The 8 older tests in `tests/test_studio_slate.py` and the 5 in `tests/test_recorded_slate_sync.py` are in the 3570 and none is in the failure lists.
++
+diff --git a/modules/studio_slate.py b/modules/studio_slate.py
+index 8dd9a37..82563be 100644
+--- a/modules/studio_slate.py
++++ b/modules/studio_slate.py
+@@ -193,6 +193,28 @@ class SlateStore:
+         return s
+ 
+ 
++def floor_crew(slate, identity) -> bool:
++    """Whether this caller gets the floor's slate launcher button.
++
++    Crew and up in PubCast's room roles (the same rank the studio, control room
++    and director rooms require), anyone allowed to open a production, and anyone
++    the active slate itself names: its director, delegated editors and the
++    accounts assigned a department check-in. Performers are reached that way:
++    the director lists them on the roll call ("Cast = account ID"), because
++    sign-in has no performer role. Everyone else still sees the floor
++    whenever the director shows it on every screen; this only decides the button.
++    """
++    from modules.chat_rooms import ROLE_RANK
++    role = str(identity.get('role') or 'guest')
++    if ROLE_RANK.get(role, -1) >= ROLE_RANK['crew'] or role_gte(role, 'mod'):
++        return True
++    if not slate or slate.get('phase') == 'ended':
++        return False
++    user_id = identity.get('user_id')
++    return (user_id == slate.get('director_id') or user_id in slate.get('editors', ())
++            or any(entry.get('user_id') == user_id for entry in slate.get('departments', {}).values()))
++
++
+ def create_slate_router(path: Path):
+     router = APIRouter()
+     store = SlateStore(path)
+@@ -209,7 +231,8 @@ def create_slate_router(path: Path):
+         return {'slate': s, 'takes': store.recent_takes(s['id']) if s else [],
+                 'server_time': time.time(), 'user_id': identity['user_id'],
+                 'can_edit': bool(s and (identity['user_id'] == s['director_id'] or identity['user_id'] in s['editors'])),
+-                'is_director': bool(s and identity['user_id'] == s['director_id'])}
++                'is_director': bool(s and identity['user_id'] == s['director_id']),
++                'floor_crew': floor_crew(s, identity)}
+ 
+     async def send(peer, message):
+         async def write():
+@@ -531,6 +554,9 @@ SLATE_EXEMPT_PATHS = frozenset({
+     '/foresight-counter', '/static/foresight_counter.html',
+     # Guest entry pages, from the Airlock line (codex/studio-integration via portable-2i).
+     '/login', '/airlock', '/static/waiting_room.html', '/static/human_visits.html',
++    # Sign-in and the member profile/onboarding page are not studio pages either: the launcher's
++    # fixed bottom-right corner sits on their fixed action bar ("Skip optional details") on a phone.
++    '/static/login.html', '/static/human_profile.html',
+ })
+ 
+ 
+diff --git a/static/studio_slate.js b/static/studio_slate.js
+index 2d0efca..7b93f59 100644
+--- a/static/studio_slate.js
++++ b/static/studio_slate.js
+@@ -127,7 +127,7 @@
+   function render(refreshRoster=false) {
+     if(!snapshot)return;
+     const s=snapshot.slate, editor=snapshot.can_edit, director=snapshot.is_director;
+-    launcher.hidden=false;
++    launcher.hidden=!snapshot.floor_crew;
+     if(!s||s.phase==='ended'){if(takeRecorder?.active)takeRecorder.stop();root.hidden=true;launcher.textContent='Open production slate';stopMic();return;}
+     launcher.textContent='Production slate · '+s.phase;
+     if(s.visible)root.hidden=false;
+diff --git a/tests/test_studio_slate.py b/tests/test_studio_slate.py
+index f6bfdb5..3dbb545 100644
+--- a/tests/test_studio_slate.py
++++ b/tests/test_studio_slate.py
+@@ -146,3 +146,32 @@ def test_voice_rejects_malformed_and_cross_origin(floor):
+     with pytest.raises(WebSocketDisconnect):
+         with c.websocket_connect('/studio/slate/live',headers={**cookie,'origin':'https://hostile.invalid'}):
+             pass
++
++
++def test_slate_launcher_is_for_crew_and_the_slate_s_own_people(floor):
++    c,_=floor
++    flag=lambda user,role: c.get('/api/studio/slate',headers=headers(user,role)).json()['floor_crew']
++    # No production open: crew and up, and anyone who may open one.
++    assert [flag('m','viewer'),flag('g','guest'),flag('f','friend')]==[False,False,False]
++    assert [flag('c','crew'),flag('s','security'),flag('d','mod'),flag('a','admin'),flag('o','owner')]==[True]*5
++    post(c,'create');post(c,'delegate',{'editors':['assistant']})
++    post(c,'departments',{'departments':{'Camera':'cam','Cast':'lead'}})
++    # An open production adds the people its slate names, whatever their role,
++    # performers included once the director puts them on the roll call.
++    assert flag('assistant','viewer') and flag('cam','viewer') and flag('lead','viewer')
++    assert not flag('m','viewer')
++    post(c,'end')
++    assert not flag('cam','viewer') and not flag('lead','viewer')
++
++
++def test_sign_in_and_profile_pages_are_served_without_the_floor_overlay(tmp_path):
++    page='<!doctype html><html><head><title>Profile</title></head><body><button id="skip">Skip optional details</button></body></html>'
++    app=FastAPI()
++    app.include_router(create_slate_router(tmp_path/'slates.sqlite3'))
++    app.add_middleware(SlateOverlayMiddleware)
++    for path in ('/login','/static/login.html','/static/human_profile.html','/studio'):
++        app.add_api_route(path,lambda: HTMLResponse(page),methods=['GET'])
++    c=TestClient(app)
++    for path in ('/login','/static/login.html','/static/human_profile.html','/static/human_profile.html?onboarding=1'):
++        assert c.get(path).content==page.encode(),path
++    assert c.get('/studio').text.count('/static/studio_slate.js')==1
+diff --git a/tests/test_studio_slate_launcher_browser.py b/tests/test_studio_slate_launcher_browser.py
+new file mode 100644
+index 0000000..4e50b8e
+--- /dev/null
++++ b/tests/test_studio_slate_launcher_browser.py
+@@ -0,0 +1,153 @@
++"""The production-slate launcher button in a real browser against the real app.
++
++The studio slate adds a floating "Production slate" button to studio pages. Two rules, both from the owner's picks
++on the slate (Nov 26): the button is for crew and the people the slate itself names, not for every signed-in
++account; and it is not laid over the sign-in page or the member profile/onboarding page, where on a phone its
++fixed corner sits on the page's own fixed action bar.
++
++* crew and the owner see the button on a studio page;
++* a plain viewer and a guest do not;
++* on the sign-in page (signed out, which is the only way it is seen) and on the profile page the overlay is not
++  added at all, even at phone width.
++"""
++from __future__ import annotations
++
++import json
++import os
++import secrets
++import socket
++import subprocess
++import sys
++import time
++from pathlib import Path
++
++import httpx
++import pytest
++
++sync_api = pytest.importorskip("playwright.sync_api")
++ROOT = Path(__file__).resolve().parents[1]
++
++from modules import auth as auth_module  # noqa: E402
++
++
++def _free_port() -> int:
++    with socket.socket() as s:
++        s.bind(("127.0.0.1", 0))
++        return s.getsockname()[1]
++
++
++@pytest.fixture(scope="module")
++def host(tmp_path_factory):
++    data = tmp_path_factory.mktemp("slate_launcher_browser")
++    port = _free_port()
++    env = dict(os.environ, PUBCAST_DATA_DIR=str(data), PYTHONUNBUFFERED="1", PUBCAST_JWT_SECRET=auth_module._SECRET_KEY)
++    env.pop("PUBCAST_ENFORCE_AUTH", None)
++    log = open(data / "host.log", "w", encoding="utf-8")
++    proc = subprocess.Popen([sys.executable, "-m", "uvicorn", "main:app", "--host", "127.0.0.1", "--port", str(port), "--log-level", "warning"],
++                            cwd=str(ROOT), env=env, stdout=log, stderr=subprocess.STDOUT)
++    base = f"http://127.0.0.1:{port}"
++    try:
++        deadline = time.time() + 90
++        while time.time() < deadline:
++            if proc.poll() is not None:
++                log.flush()
++                raise AssertionError("host exited:\n" + (data / "host.log").read_text(encoding="utf-8")[-3000:])
++            try:
++                if httpx.get(base + "/health", timeout=0.5).status_code == 200:
++                    break
++            except httpx.RequestError:
++                pass
++            time.sleep(0.2)
++        else:
++            raise AssertionError("host did not come up")
++        password = secrets.token_urlsafe(20)
++        owner = httpx.post(base + "/api/auth/setup", json={"username": "slate-owner", "password": password, "confirm_password": password}, timeout=10).json()
++        yield base, owner["access_token"]
++    finally:
++        proc.terminate()
++        try:
++            proc.wait(15)
++        except subprocess.TimeoutExpired:
++            proc.kill(); proc.wait(5)
++        log.close()
++
++
++@pytest.fixture(scope="module")
++def browser():
++    with sync_api.sync_playwright() as p:
++        try:
++            b = p.chromium.launch(args=["--no-sandbox"])
++        except Exception as exc:
++            pytest.skip(f"no Chromium available: {exc}")
++        yield b
++        b.close()
++
++
++def _look(browser, base, token, user, role, path, width=1280, height=900):
++    ctx = browser.new_context(viewport={"width": width, "height": height})
++    if token is not None:                    # no token: a signed-out visitor, who is what the sign-in page is for
++        ctx.add_init_script("sessionStorage.setItem('pubcast_token', %s); sessionStorage.setItem('pubcast_user', %s);"
++                            % (json.dumps(token), json.dumps(json.dumps({"username": user, "user_id": user, "role": role}))))
++    page = ctx.new_page()
++    errors = []
++    page.on("pageerror", lambda e: errors.append(str(e)))
++    try:
++        page.goto(base + path)
++        page.wait_for_timeout(2500)          # the overlay asks the host for its answer once the page has loaded
++        return page.evaluate("""() => {
++            const b = document.getElementById('pubcast-slate-open');
++            const box = b && !b.hidden ? b.getBoundingClientRect() : null;
++            return {
++                overlayScript: !!document.querySelector('script[src*="studio_slate"]'),
++                button: !!b,
++                shown: !!(box && box.width > 0 && box.height > 0),
++            };
++        }"""), errors
++    finally:
++        ctx.close()
++
++
++def _token(user, role):
++    return auth_module.create_access_token({"sub": user, "role": role})
++
++
++@pytest.mark.parametrize("user,role", [("slate-owner", "owner"), ("floor-crew", "crew"), ("floor-mod", "mod")])
++def test_crew_and_the_owner_see_the_launcher_on_a_studio_page(host, browser, user, role):
++    base, owner_token = host
++    token = owner_token if role == "owner" else _token(user, role)
++    seen, errors = _look(browser, base, token, user, role, "/control")
++    assert seen["overlayScript"] and seen["button"] and seen["shown"], (role, seen)
++    assert errors == [], errors
++
++
++@pytest.mark.parametrize("user,role", [("just-a-viewer", "viewer"), ("a-guest", "guest"), ("a-friend", "friend")])
++def test_a_plain_viewer_guest_or_friend_does_not_see_the_launcher(host, browser, user, role):
++    base, _ = host
++    seen, errors = _look(browser, base, _token(user, role), user, role, "/control")
++    assert not seen["shown"], (role, seen)
++    assert errors == [], errors
++
++
++@pytest.mark.parametrize("path", ["/static/human_profile.html", "/static/human_profile.html?onboarding=1"])
++def test_the_overlay_is_not_added_to_the_profile_page_even_on_a_phone(host, browser, path):
++    base, owner_token = host
++    seen, errors = _look(browser, base, owner_token, "slate-owner", "owner", path, width=390, height=844)
++    assert not seen["overlayScript"] and not seen["button"], (path, seen)
++    assert errors == [], errors
++
++
++@pytest.mark.parametrize("path", ["/login", "/static/login.html", "/static/human_profile.html"])
++def test_the_host_does_not_add_the_overlay_script_to_sign_in_or_profile_pages(host, path):
++    # What the exemption controls is whether the host injects the slate script, so this asks the host directly.
++    # (Over a browser the signed-out sign-in page keeps navigating, which makes a page check race.)
++    base, _ = host
++    reply = httpx.get(base + path, headers={"accept": "text/html"}, follow_redirects=False, timeout=10)
++    assert reply.status_code == 200, (path, reply.status_code)
++    assert "text/html" in reply.headers.get("content-type", ""), reply.headers
++    assert "studio_slate" not in reply.text, path
++
++
++def test_the_host_still_adds_the_overlay_script_to_a_studio_page(host):
++    base, _ = host
++    reply = httpx.get(base + "/control", headers={"accept": "text/html"}, follow_redirects=False, timeout=10)
++    assert reply.status_code == 200 and "/static/studio_slate.js" in reply.text
