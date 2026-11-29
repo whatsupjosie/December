@@ -140,7 +140,7 @@ SPY = """
 def browser():
     with sync_api.sync_playwright() as p:
         try:
-            b = p.chromium.launch(args=["--no-sandbox"])
+            b = p.chromium.launch(args=["--no-sandbox", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] if os.environ.get("PUBCAST_ALPHA_SOFTWARE_GL") == "1" else ["--no-sandbox"])
         except Exception as exc:  # no browser installed for this Playwright
             pytest.skip(f"no Chromium available: {exc}")
         yield b
@@ -148,13 +148,43 @@ def browser():
 
 
 @pytest.fixture()
-def page(browser):
-    pg = browser.new_page(viewport={"width": 1400, "height": 860})
+def page(browser, request):
+    record = request.node.name == "test_alpha_real_studio_proof"
+    options = {"viewport": {"width": 1400, "height": 860}}
+    if record:
+        out = ROOT / "alpha-studio-proof"
+        out.mkdir(exist_ok=True)
+        options.update(record_video_dir=str(out), record_video_size={"width": 1400, "height": 860})
+    pg = browser.new_page(**options)
     pg.problems = []
     pg.on("pageerror", lambda e: pg.problems.append(str(e)))
     pg.add_init_script(SPY)
-    yield pg
-    pg.close()
+    try:
+        yield pg
+    finally:
+        if record:
+            import json
+            try:
+                (out / "diagnostics.json").write_text(json.dumps({
+                    "url": pg.url.split("?")[0],
+                    "page_errors": pg.problems,
+                    "state": pg.evaluate("""() => ({
+                        ready: document.documentElement.dataset.ready,
+                        error: document.documentElement.dataset.error,
+                        room: window.PubCastWalk?.S.room?.id,
+                        backend: window.PubCastWalk?.alphaState.backend,
+                        webgl2: !!document.createElement("canvas").getContext("webgl2"),
+                        online: window.PubCastLive?.state.online
+                    })""")
+                }, indent=2), encoding="utf-8")
+                pg.screenshot(path=str(out / "last-frame.png"), timeout=5000)
+            finally:
+                video = pg.video
+                pg.context.close()  # Playwright finalizes WebM when the context closes.
+                if video:
+                    video.save_as(str(out / "alpha-studio-walk.webm"))
+        else:
+            pg.close()
 
 
 @pytest.fixture()
@@ -352,4 +382,39 @@ def test_the_studio_starts_in_the_dressing_room_with_no_start_given(host, signed
     assert page.evaluate("window.PubCastWalk.S.world.start") == "dressing_room"
     page.wait_for_function("window.PubCastLive.state.online === true", timeout=15000)
     page.wait_for_function("window.__wsGot.some(m => m.type === 'room_ack' && m.room === 'dressing')", timeout=10000)
+    assert page.problems == []
+
+def test_alpha_real_studio_proof(host, signed_in):
+    page = signed_in
+    _open(page, host + "/walk?avatar=alpha&live=dressing&pads=0")
+    page.wait_for_function("PubCastLive.state.online === true && PubCastWalk.alphaState.backend === 'webgl-mesh'", timeout=20000)
+    assert page.evaluate("PubCastWalk.S.room.id") == "dressing_room"
+    assert page.evaluate("PubCastWalk.alphaState.renderer.geometry.isBufferGeometry")
+    out = ROOT / "alpha-studio-proof"
+    out.mkdir(exist_ok=True)
+    page.wait_for_function("PubCastWalk.alphaState.time > .15")
+    assert page.evaluate("""() => {
+        const c = document.createElement("canvas");
+        c.width = c.height = 64;
+        const ctx = c.getContext("2d");
+        ctx.drawImage(PubCastWalk.alphaState.renderer.canvas,0,0,64,64);
+        const data = ctx.getImageData(0,0,64,64).data;
+        return data.some((v,i) => i % 4 === 3 && v > 32);
+    }"""), "Alpha renderer produced no visible pixels"
+    page.wait_for_timeout(1000)
+    page.screenshot(path=str(out / "01-dressing-room.png"))
+    before = page.evaluate("PubCastWalk.S.pos.slice()")
+    page.evaluate("""() => {const W=PubCastWalk; const p=W.S.pos; const v=W.S.view; const candidates=[[80,0],[-80,0],[0,80],[0,-80]]; for(const [x,y] of candidates){const q=[p[0]+x,p[1]+y]; if(W.floorContains(v,q)&&!W.blockedAt(v,q)&&!W.hitTest(q)){const [sx,sy]=W.toScreen(q);const rect=document.querySelector("#stage canvas").getBoundingClientRect();window.__alphaClick=[sx+rect.left,sy+rect.top];return;}}}""")
+    point=page.evaluate("window.__alphaClick")
+    assert point, "no reachable target near spawn"
+    page.mouse.click(*point)
+    page.wait_for_function("p => Math.hypot(PubCastWalk.S.pos[0]-p[0],PubCastWalk.S.pos[1]-p[1]) > 10",arg=before,timeout=10000)
+    page.select_option("#alphaMood","laugh")
+    page.wait_for_timeout(850)
+    page.screenshot(path=str(out / "02-laughing-and-moving.png"))
+    page.evaluate("PubCastWalk.goTo('green_room','dressing_room')")
+    page.wait_for_function("PubCastWalk.S.room.id==='green_room' && PubCastWalk.alphaState.enabled",timeout=15000)
+    page.wait_for_function("__wsGot.some(m=>m.type==='room_ack'&&m.room==='greenroom')",timeout=15000)
+    page.wait_for_timeout(800)
+    page.screenshot(path=str(out / "03-green-room.png"))
     assert page.problems == []

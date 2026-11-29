@@ -4,6 +4,7 @@
 
 {% block head %}
   <link rel="stylesheet" href="/static/dressing.css" />
+  <style>#filamentPortrait {width:100%;aspect-ratio:1;max-width:360px;position:relative;margin:auto} #filamentPortrait svg{display:block} #avatar-preview #neon-avatar,#avatar-preview #avatar-halo,#avatar-preview #avatar-sphere{display:none} .mirror-footer .preview{width:66px;height:66px;background:transparent!important} .mirror-footer .preview svg{display:block}</style>
 {% endblock %}
 
 {% block body %}
@@ -22,6 +23,7 @@
           <div class="mirror-glow"></div>
           <canvas id="mirror-canvas" width="600" height="600"></canvas>
           <div id="avatar-preview" class="avatar-preview">
+            <div id="filamentPortrait" aria-label="Energy portrait preview, not a rigged model"></div>
             <canvas id="neon-avatar" width="360" height="360"></canvas>
             <div class="halo" id="avatar-halo"></div>
             <div class="sphere" id="avatar-sphere">
@@ -283,5 +285,23 @@
   <div class="scanline"></div>
 
   <script src="/static/avatar.js"></script>
+  <script src="/static/foundry_filament_art.js"></script>
+  <script>
+  (() => {
+    const art=window.PubCastFilamentArt;
+    const look={preset:'MANNY',color:'#ffd84d',mood:'joy',energy:1,mode:'energy'};
+    const preview=document.getElementById('filamentPortrait');
+    const paint=()=>art.mount(preview,look);
+    const choices=[['preset-yellow','MANNY','#ffd84d'],['preset-blue','MAN_SMALL','#40d9ff'],['preset-pink','SHELA','#ff4fe2']];
+    for(const [id,preset,color] of choices){
+      const button=document.getElementById(id);
+      art.mount(button.querySelector('.preview'),{preset,color,detail:'thumbnail'});
+      button.addEventListener('click',()=>{Object.assign(look,{preset,color});paint();});
+    }
+    for(const swatch of document.querySelectorAll('.swatches .swatch')) swatch.addEventListener('click',()=>{look.color=swatch.dataset.color;paint();});
+    for(const button of document.querySelectorAll('.mood-btn')) button.addEventListener('click',()=>{look.mood=button.textContent.trim()==='GROUNDED'?'calm':'joy';look.energy=button.textContent.trim()==='ORBITAL'?2:1;paint();});
+    paint();
+  })();
+  </script>
   <script type="module" src="/static/dressing.js"></script>
 {% endblock %}

@@ -160,6 +160,20 @@ textarea { width: 100%; height: 90px; background: var(--bg); color: var(--ink); 
     <label><input type="radio" name="char" value="repeat"> <span>RePete 5'10"</span></label>
     <label><input type="radio" name="char" value="sir_purfluous"> <span>Purfluous 6'2"</span></label>
 
+    <h2>Alpha energy orb</h2>
+    <label><input id="alphaWear" type="checkbox"> Wear Alpha energy sphere</label>
+    <div id="alphaTools" hidden><div id="alphaBackend" class="small dim" role="status"></div>
+      <label>Expression <select id="alphaMood"><option value="auto">Alive / automatic</option><option value="smile">Smile</option><option value="happy">Happy</option><option value="laugh">Laugh</option><option value="surprised">Surprised</option><option value="neutral">Neutral</option><option value="sad">Sad</option><option value="skeptical">Skeptical</option></select></label>
+      <label>Color <input id="alphaColor" type="color" value="#ffce21"></label>
+      <label>Halo <input id="alphaHalo" type="color" value="#b6cd22"></label>
+      <label>Energy <select id="alphaPattern"><option value="ribbon">Ribbon</option><option value="vortex">Vortex</option><option value="storm">Storm</option><option value="orbit">Orbit</option></select></label>
+      <label>Float speed <input id="alphaSpeed" type="range" min="0" max="2" step=".05" value=".65"></label>
+      <label>Travel speed <input id="alphaTravel" type="range" min=".3" max="2" step=".1" value="1"></label>
+      <label>Hover height (in) <input id="alphaHeight" type="range" min="20" max="60" value="42"></label>
+      <label>Diameter (in) <input id="alphaDiameter" type="range" min="12" max="36" value="24"></label>
+      <label>Accessory <select id="alphaAccessory"><option value="none">None</option><option value="lashes">Lashes</option><option value="glasses">Glasses</option><option value="bow">Bow</option><option value="heart">Heart</option></select></label>
+      <div class="small dim">Click the floor or use WASD/arrow keys. Alpha follows the existing doors, depth and obstacle routing.</div>
+    </div>
     <h2>3D avatar</h2>
     <div class="small dim">Load any rigged GLB for the character selected above. It is sized to the exact height this picture gives that character at that spot, and it turns, walks and idles as you click around. If a file has no animations it sways instead.</div>
     <div class="btnrow">
@@ -217,6 +231,8 @@ textarea { width: 100%; height: 90px; background: var(--bg); color: var(--ink); 
 
 <script type="importmap">{"imports":{"three":"/static/vendor/three-0.160.0/build/three.module.js","three/addons/":"/static/vendor/three-0.160.0/examples/jsm/"}}</script>
 <script type="module" src="/static/world_walk_glb.js"></script>
+<script type="module" src="/static/alpha_orb_3d.js"></script>
+<script src="/static/alpha_orb_renderer.js"></script>
 <script src="/static/world_walk_live.js"></script>
 <script src="/static/world_walk_liarsdice.js"></script>
 <script src="/static/production_notes.js"></script>
@@ -647,6 +663,35 @@ function figureList() {
   return list.filter(f => f.H).sort((a, b) => a.p[1] - b.p[1]);
 }
 /* A loaded GLB for this character, drawn at the pixel height the picture's size rule gives. False = use the flat figure. */
+const alphaState={enabled:false,renderer:null,time:0,heading:0,frameDebt:0,dirty:true,backend:"none"};
+function alphaControls(){return {color:$("alphaColor").value,halo:$("alphaHalo").value,pattern:$("alphaPattern").value,speed:+$("alphaSpeed").value,accessory:$("alphaAccessory").value}}
+function setAlpha(on){alphaState.enabled=!!on;$("alphaWear").checked=!!on;$("alphaTools").hidden=!on;
+ if(on){if(!window.PubCastAlphaOrb){alphaState.enabled=false;$("alphaWear").checked=false;$("alphaTools").hidden=true;toast("Alpha renderer unavailable");return;}
+ if(!alphaState.renderer){try{if(!window.PubCastAlpha3D)throw Error("WebGL module not ready");alphaState.renderer=PubCastAlpha3D.create(document.createElement("canvas"),alphaControls());alphaState.backend="webgl-mesh";}catch(e){alphaState.renderer=PubCastAlphaOrb.create(document.createElement("canvas"),alphaControls());alphaState.backend="canvas-projection";}}
+ alphaState.dirty=true;alphaState.heading=0;alphaState.time=0;
+ }
+ $("alphaBackend").textContent=on?(alphaState.backend==="webgl-mesh"?"3D mesh · animated energy material":"Canvas spherical fallback · WebGL unavailable"):"";
+}
+document.addEventListener("pubcast-alpha-3d-ready",()=>{if(alphaState.enabled&&alphaState.backend!=="webgl-mesh"){alphaState.renderer=null;setAlpha(true);}});
+function alphaSnapshot(){return {enabled:alphaState.enabled,...alphaControls(),mood:$("alphaMood").value,travel:+$("alphaTravel").value,hover:+$("alphaHeight").value,diameter:+$("alphaDiameter").value};}
+function restoreAlpha(a){if(!a||typeof a!=="object")return;for(const [id,k] of [["alphaColor","color"],["alphaHalo","halo"],["alphaPattern","pattern"],["alphaSpeed","speed"],["alphaAccessory","accessory"],["alphaMood","mood"],["alphaTravel","travel"],["alphaHeight","hover"],["alphaDiameter","diameter"]])if(a[k]!==undefined)$(id).value=a[k];setAlpha(a.enabled===true);}
+$("alphaWear").addEventListener("change",e=>{setAlpha(e.target.checked);keepProgress(true);});
+for(const id of ["alphaMood","alphaColor","alphaHalo","alphaPattern","alphaSpeed","alphaAccessory"])$(id).addEventListener("input",()=>{alphaState.dirty=true});
+function drawAlphaFigure(c,fg){
+  if(!fg.main||!alphaState.enabled||!alphaState.renderer)return false;
+  const dt=Math.max(0,Math.min(.1,S.dt||0));alphaState.time+=dt;alphaState.frameDebt+=dt;
+  const ppi=fg.H/heightIn(fg.char);if(!(ppi>0))return false;
+  const diameter=+$("alphaDiameter").value*ppi,hover=+$("alphaHeight").value*ppi;
+  if(S.moving)alphaState.heading=Math.atan2(S.vel[0],S.vel[1]);
+  else alphaState.heading=Math.sin(alphaState.time*.5)*.21;
+  const choice=$("alphaMood").value,cycle=["smile","happy","smile","surprised","laugh","smile","neutral","happy"];
+  const mood=choice==="auto"?(S.moving?"happy":cycle[Math.floor(alphaState.time/2.5)%cycle.length]):choice;
+  const r=alphaState.renderer;
+  if(alphaState.dirty||alphaState.frameDebt>=1/30){r.update({...alphaControls(),mood});r.frame(alphaState.frameDebt,alphaState.heading);alphaState.frameDebt=0;alphaState.dirty=false;}
+  const size=diameter*640/444, x=fg.p[0],fy=fg.p[1];
+  // Subtle floor contact reference; never participates in collision or identity.
+  c.save();c.fillStyle="rgba(5,5,3,.16)";c.beginPath();c.ellipse(x,fy,diameter*.31,Math.max(1,diameter*.075),0,0,Math.PI*2);c.fill();c.drawImage(r.canvas,x-size/2,fy-hover-size/2,size,size);c.restore();return true;
+}
 function drawGlbFigure(c, fg) {
   const G = window.PubCastGLB; if (!G || !G.has(fg.char)) return false;
   const motion = fg.main ? { vx: S.vel[0], vy: S.vel[1], moving: S.moving, dt: S.dt || 0, pxScale: S.fit.s }
@@ -705,7 +750,7 @@ function draw() {
       c.save(); c.strokeStyle = "rgba(255,255,255,.95)"; c.lineWidth = 2 / f.s;
       c.beginPath(); c.ellipse(fg.p[0], fg.p[1], fg.H * 0.19, Math.max(3, fg.H * 0.04), 0, 0, Math.PI * 2); c.stroke(); c.restore();
     }
-    if (!drawGlbFigure(c, fg)) drawFigure(c, fg.p[0], fg.p[1], fg.H, ch.color, ch.sex, { alpha: fg.main ? 1 : 0.85 });
+    if (!drawAlphaFigure(c, fg) && !drawGlbFigure(c, fg)) drawFigure(c, fg.p[0], fg.p[1], fg.H, ch.color, ch.sex, { alpha: fg.main ? 1 : 0.85 });
     for (const o of v.occluders) if (occluderInFront(o, fg.p[1], fg.p[0])) {
       c.save(); polyPath(c, o.points); c.clip(); c.drawImage(S.img, 0, 0, v.w, v.h); if (notes) notes.drawScene(c, S.key, f.s); c.restore();
     }
@@ -865,7 +910,7 @@ function walkSpeedPx(p, dirx, diry) {
   const v = S.view, zone = zoneAt(v, p);
   const ppi = ppiFor(sizingOf(v), p[1], zone ? altitudeAt(zone, p) : null, zone) || 1;
   const dl = Math.hypot(dirx, diry) || 1;
-  return WALK_IN_PER_S * ppi * (0.62 + 0.38 * Math.abs(dirx) / dl);          // depth moves look slower than sideways ones
+  return WALK_IN_PER_S * (alphaState.enabled ? +$("alphaTravel").value : 1) * ppi * (0.62 + 0.38 * Math.abs(dirx) / dl);          // depth moves look slower than sideways ones
 }
 const walkable = (v, q) => floorContains(v, q) && !blockedAt(v, q);
 /* One step of `len` picture pixels towards direction (dx, dy). If something is in the way it creeps round it: tries
@@ -1377,7 +1422,7 @@ window.addEventListener("pubcast:host", e => {
 /* ------------------------------ what the host's roster shows about you ---------- */
 function presenceNow() {
   if (!S.room || !S.view) return null;
-  const G = window.PubCastGLB, gi = G && G.has(S.char) ? G.info(S.char) : null;
+  const G = window.PubCastGLB, gi = alphaState.enabled ? (alphaState.renderer?.stats || null) : G && G.has(S.char) ? G.info(S.char) : null;
   const live = typeof performance !== "undefined" && S.frameAt && performance.now() - S.frameAt < 1500;   // a hidden tab draws nothing: 0 fps
   const t = S.host.timeout;
   return { room: t ? t.room : S.room.id, view: t ? "" : S.view.id, pos: t ? null : [S.pos[0], S.pos[1]], char: S.char,
@@ -1633,7 +1678,7 @@ function progressSnapshot() {
   const base = closeup ? S.history[0] : { room: S.room.id, view: S.view.id, pos: S.pos };
   const G = window.PubCastGLB;
   return { room: base.room, view: base.view, pos: [Math.round(base.pos[0] * 100) / 100, Math.round(base.pos[1] * 100) / 100],
-           char: S.char, avatars: Object.assign({}, S.avatarIds), hologram: !!(G && G.state.hologram), tune: S.tune, cans: S.cans };
+           char: S.char, alpha:alphaSnapshot(), avatars: Object.assign({}, S.avatarIds), hologram: !!(G && G.state.hologram), tune: S.tune, cans: S.cans };
 }
 function keepProgress(now) {
   const L = window.PubCastLive; if (!L || document.documentElement.dataset.ready !== "1") return;
@@ -1654,7 +1699,7 @@ window.PubCastWalk = {
   S, ppiFor, ppiAtSamples, floorRunsAtRow, fitSamples, pointInPolygon, snapToFloor, zoneAt, altitudeAt, axisFraction,
   occluderInFront, objectBaseY, blockedAt, floorContains, distanceToFloor, doorReach, groupDoors, startPosition, setView, goTo,
   avatarPx, figureList, hitTest, toScreen, toPicture, sizingOf, draw, resize, centroid, defaultStart,
-  showHotspotBubble, runLive, hideBubble,
+  showHotspotBubble, runLive, hideBubble, setAlpha, alphaState,
 };
 (async function boot() {
   S.tune = loadTune(); S.cans = loadCans();
@@ -1681,6 +1726,8 @@ window.PubCastWalk = {
     // ?demo=husky is a direct launch of the real bundled GLB on the real room artwork.
     // A demo must not replace a saved avatar or character identity in persistent progress.
     const directHusky = q.get("demo") === "husky";
+    if(saved?.alpha)restoreAlpha(saved.alpha);
+    if(q.get("avatar")==="alpha" || q.get("demo")==="alpha")setAlpha(true);
     const demoCharacter = directHusky ? S.char : null;
     refreshLibrary().then(() => wearSavedAvatars(demoCharacter));
     if (saved && typeof saved.hologram === "boolean") { $("glbHolo").checked = saved.hologram; glbReady().then(G => G.setHologram(saved.hologram)); }

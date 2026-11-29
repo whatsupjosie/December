@@ -71,6 +71,31 @@ def validate(body: Any) -> Dict[str, Any]:
         if not isinstance(body["hologram"], bool):
             raise ValueError("hologram must be true or false")
         out["hologram"] = body["hologram"]
+    if "alpha" in body:
+        alpha = body["alpha"]
+        if not isinstance(alpha, dict) or not isinstance(alpha.get("enabled"), bool):
+            raise ValueError("alpha must have a boolean enabled field")
+        cleaned = {"enabled": alpha["enabled"]}
+        for key in ("color", "halo"):
+            if key in alpha:
+                if not isinstance(alpha[key], str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", alpha[key]):
+                    raise ValueError(f"alpha {key} must be a hex color")
+                cleaned[key] = alpha[key]
+        for key, choices in {
+            "pattern": ("ribbon", "vortex", "storm", "orbit"),
+            "accessory": ("none", "lashes", "glasses", "bow", "heart"),
+            "mood": ("auto", "smile", "happy", "laugh", "surprised", "neutral", "sad", "skeptical"),
+        }.items():
+            if key in alpha:
+                if alpha[key] not in choices:
+                    raise ValueError(f"invalid alpha {key}")
+                cleaned[key] = alpha[key]
+        for key, low, high in (("speed", 0, 2), ("travel", .3, 2), ("hover", 20, 60), ("diameter", 12, 36)):
+            if key in alpha:
+                if not _finite(alpha[key]) or not low <= alpha[key] <= high:
+                    raise ValueError(f"alpha {key} out of range")
+                cleaned[key] = alpha[key]
+        out["alpha"] = cleaned
     for key in ("tune", "cans"):
         v = body.get(key)
         if v is not None:
