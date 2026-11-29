@@ -4,6 +4,10 @@ on:
     paths:
       - 'static/alpha_orb_3d.js'
       - 'static/world_walk.html'
+      - 'static/alpha_orb_renderer.js'
+      - 'tests/test_world_walk_host_integration.py'
+      - 'tests/test_world_walk_alpha_browser.py'
+      - 'tests/test_alpha_studio_progress.py'
       - '.github/workflows/alpha-studio-proof.yml'
   workflow_dispatch:
 permissions:
@@ -12,6 +16,8 @@ jobs:
   real-studio:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      PUBCAST_ALPHA_SOFTWARE_GL: '1'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -20,7 +26,14 @@ jobs:
       - run: |
           python -m pip install -r requirements.txt -r requirements-dev.txt
           python -m playwright install --with-deps chromium
-      - run: python -m pytest -v tests/test_alpha_studio_progress.py tests/test_world_walk_host_integration.py::test_alpha_real_studio_proof --junitxml=alpha-studio-results.xml
+      - name: Record actual studio movement
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p alpha-studio-proof
+          python -m pytest -v -rs tests/test_alpha_studio_progress.py tests/test_world_walk_host_integration.py::test_alpha_real_studio_proof --junitxml=alpha-studio-results.xml 2>&1 | tee alpha-studio-proof/pytest.log
+          test -s alpha-studio-proof/alpha-studio-walk.webm
+          test -s alpha-studio-proof/03-green-room.png
       - uses: actions/upload-artifact@v4
         if: always()
         with:
