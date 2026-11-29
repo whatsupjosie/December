@@ -41,6 +41,7 @@ December's PubPartner was the base, as she said. Everything was copied into main
 - **PubCast host:** `run_reach.py` started; `/pubpartner`, `/static/pubpartner.js` and `/health` answered 200; PubPartner's APIs refused unsigned requests (401); the memory status read ok with host pubcast, EQ not installed and stones ok; it shut down cleanly and wrote a vessel backup. The "pubcast.bridge TCP connection failed" line is the Rust bridge not running, as before this install.
 - **Probes:** `pubpartner_memory_probe`, `restart_probe`, `smoke` and `control_plane_probe` all exit 0.
 - **Whole test suite:** main-assembly before (63f3ef4): 2848 passed, 39 failed, 389 skipped, 113 errors. With PubPartner in: 3017 passed, 44 failed, 390 skipped, 113 errors. Every new failure was either a browser test that needs Chromium or one of the two test fixes below. In both runs, 126 of the failures and errors need Chromium. One test that failed before passes now (`test_frontend_contract_compat::test_no_broken_static_api_refs_after_startup`).
+- **Identity checkpoint under simultaneous turns:** `REPOSITORY_SWEEP.md` in parts-assembly warned that turns sent at the same moment could get the same checkpoint number. Five turns sent at once to one session through the real spine got numbers 1 to 5, the receipt chain stayed valid, and the next turn was number 6. (A one-off check, not a saved test.)
 - The canonical Alex vessel blob 96fa66a728d07d5ff43b0d3d7fc17a466765cec1 is unchanged.
 
 ## Two test fixes
