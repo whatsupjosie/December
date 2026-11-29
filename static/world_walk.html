@@ -182,7 +182,9 @@ textarea { width: 100%; height: 90px; background: var(--bg); color: var(--ink); 
       <label>Intensity <input id="alphaEvoIntensity" type="range" min="0" max="1" step=".05" value="1"></label>
       <label>Vocal intent <select id="alphaEvoVocal"><option>silent</option><option>speak</option><option>whisper</option><option>shout</option><option>scream</option><option>cry</option><option>laugh</option><option>gasp</option></select></label>
       <label>Gesture <select id="alphaEvoGesture"><option>none</option><option>wave</option><option>point</option><option>clap</option><option value="handshake">handshake offer</option></select></label><label>Line <input id="alphaEvoLine" maxlength="2000"></label>
-      <button id="alphaEvoApply" type="button">Apply EVO expression</button>
+      <button id="alphaEvoApply" type="button">Apply EVO / speak line</button>
+      <button id="alphaEvoStop" type="button">Stop speech</button>
+      <div class="small dim">Tap the floor or a doorway to move. Dialogue is available outside the Dressing Room.</div>
       <button id="alphaEvoClear" type="button">Return to idle</button>
       <div id="alphaEvoStatus" class="small dim" role="status"></div>
     </details>
@@ -227,6 +229,8 @@ textarea { width: 100%; height: 90px; background: var(--bg); color: var(--ink); 
 <script type="importmap">{"imports":{"three":"/static/vendor/three-0.160.0/build/three.module.js","three/addons/":"/static/vendor/three-0.160.0/examples/jsm/"}}</script>
 <script type="module" src="/static/world_walk_glb.js"></script>
 <script src="/static/world_walk_live.js"></script>
+<script src="/static/speech_client.js"></script>
+<script src="/static/jouel_speech.js"></script>
 <script src="/static/world_walk_liarsdice.js"></script>
 <script src="/static/production_notes.js"></script>
 <script src="/static/2i_studio_bridge.js"></script>
@@ -1119,7 +1123,7 @@ canvas.addEventListener("pointermove", e => {
 canvas.addEventListener("pointerdown", e => {
   // a focused dropdown or slider would swallow the arrow keys (the dropdown would even flip rooms), so hand focus back to the picture
   const ae = document.activeElement; if (ae && ae !== document.body && /^(SELECT|INPUT|TEXTAREA|BUTTON)$/.test(ae.tagName)) ae.blur();
-  if (!S.view || e.button > 0) return;
+  if (!S.view || e.button > 0 || e.isPrimary === false) return;
   const p = toPicture(e.clientX, e.clientY);
   if (p[0] < 0 || p[1] < 0 || p[0] > S.view.w || p[1] > S.view.h) return;
   hideBubble();
@@ -1150,7 +1154,10 @@ canvas.addEventListener("pointerdown", e => {
   S.pendingDoor = null;
   setTarget(snapToFloor(S.view, p));
 });
-canvas.addEventListener("pointerup", () => { if (S.canDrag) { S.canDrag = null; buildCans(); } });
+function endCanvasPointer(){ if (S.canDrag) { S.canDrag = null; buildCans(); } }
+canvas.addEventListener("pointerup", endCanvasPointer);
+canvas.addEventListener("pointercancel", endCanvasPointer);
+canvas.addEventListener("lostpointercapture", endCanvasPointer);
 const MOVE_KEYS = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "w", "a", "s", "d", "W", "A", "S", "D"]);
 const typing = e => /^(INPUT|SELECT|TEXTAREA)$/.test((e.target && e.target.tagName) || "") && !(e.target.type === "checkbox" || e.target.type === "radio");
 document.addEventListener("pubcast:station", e => { if (e.detail && e.detail.station) { HELD.clear(); S.target = null; S.path = []; } });   // sat down: stop where you are
@@ -1328,23 +1335,45 @@ $("glbFile").addEventListener("change", e => {
     if (ok) { delete S.avatarIds[character]; delete S.demoHeights[character]; syncLibrarySelect(); }
   }).finally(() => setTimeout(() => URL.revokeObjectURL(url), 5000)); e.target.value = "";
 });
-let alphaCueSequence=0;
+let alphaCueSequence=0, alphaSpeech=null;
+function stopAlphaSpeech(){++alphaCueSequence;alphaSpeech?.stop();}
+window.addEventListener("pubcast:room",stopAlphaSpeech);
+window.addEventListener("pagehide",stopAlphaSpeech);
+document.querySelectorAll("input[name=char]").forEach(r=>r.addEventListener("change",stopAlphaSpeech));
+$("alphaEvoStop").addEventListener("click",()=>{stopAlphaSpeech();$("alphaEvoStatus").textContent="Speech stopped.";});
 const alphaActorSession=(()=>{const key="pubcast.alpha.actorSession";try{let value=sessionStorage.getItem(key);if(!value){value=crypto.randomUUID();sessionStorage.setItem(key,value);}return value;}catch(e){return String(Date.now())+"-"+Math.random().toString(36).slice(2);}})();
 $("alphaEvoApply").addEventListener("click",async()=>{
   const char=S.char, G=window.PubCastGLB, model=G?.info(char);
   if(!model?.alpha)return;
-  const sequence=++alphaCueSequence, status=$("alphaEvoStatus");
+  stopAlphaSpeech();
+  const sequence=alphaCueSequence, status=$("alphaEvoStatus"), line=$("alphaEvoLine").value.trim(), vocal=$("alphaEvoVocal").value;
+  const wantsSpeech=vocal!=="silent" && !!line;
+  const audio=window.PubcastProgramAudio;
+  const canSpeak=wantsSpeech && audio?.allowed();
+  const valid=()=>sequence===alphaCueSequence&&S.char===char&&G.info(char)?.sourceUrl===model.sourceUrl;
+  // Unlock from the actual tap, before the EVO HTTP request.
+  let audioReady=null;
+  if(canSpeak){try{audio.ensureContext();audioReady=audio.context.resume().then(()=>true,()=>false);}catch(e){audioReady=Promise.resolve(false);}}
   status.textContent="Requesting EVO direction…";
   try{
-    const r=await fetch("/api/avatars/foundry/alpha/performance",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({session_id:alphaActorSession,event_id:alphaActorSession+"-"+Date.now()+"-"+sequence,avatar_id:S.avatarIds[char],text:$("alphaEvoLine").value,intent:{performer_id:char,emotion:$("alphaEvoEmotion").value,intensity:Number($("alphaEvoIntensity").value),vocal:$("alphaEvoVocal").value,gesture:$("alphaEvoGesture").value}})});
+    const r=await fetch("/api/avatars/foundry/alpha/performance",{method:"POST",headers:{"Content-Type":"application/json",...(window.ReachAuth?.getToken()?{"Authorization":"Bearer "+window.ReachAuth.getToken()}: {})},body:JSON.stringify({session_id:alphaActorSession,event_id:alphaActorSession+"-"+Date.now()+"-"+sequence,avatar_id:S.avatarIds[char],text:line,intent:{performer_id:char,emotion:$("alphaEvoEmotion").value,intensity:Number($("alphaEvoIntensity").value),vocal,gesture:$("alphaEvoGesture").value}})});
     if(!r.ok)throw Error("EVO HTTP "+r.status);
     const j=await r.json();
     if(sequence!==alphaCueSequence||S.char!==char||G.info(char)?.sourceUrl!==model.sourceUrl)return;
     if(!G.applyActorPerformance(char,j.performance))throw Error("Avatar rejected the performance packet");
-    status.textContent="Expression applied · EVO revision "+(j.performance.semantic_revision??"none")+" · gesture "+G.info(char).gestureOutcome+" · voice instructions prepared, audio not played.";
+    status.textContent="Expression applied · EVO revision "+(j.performance.semantic_revision??"none")+" · gesture "+G.info(char).gestureOutcome;
+    if(!wantsSpeech)return;
+    if(!canSpeak){status.textContent+=" · Dialogue unavailable here. Move to the Green Room or studio.";return;}
+    if(!await audioReady)throw Error("Audio could not be unlocked. Tap to try again.");
+    if(!valid())return;
+    if(!window.PubcastSpeech||!window.PubcastJouelSpeech)throw Error("Speech runtime not loaded");
+    alphaSpeech ||= window.PubcastJouelSpeech.create({speech:window.PubcastSpeech,avatar:G});
+    status.textContent="Preparing Jouel dialogue…";
+    const result=await alphaSpeech.speak(char,line,j.performance.voice,valid,message=>{if(valid())status.textContent=message;});
+    if(valid())status.textContent=result.canceled?"Speech stopped.":"Line finished.";
   }catch(e){if(sequence===alphaCueSequence)status.textContent=e.message;}
 });
-$("alphaEvoClear").addEventListener("click",()=>{++alphaCueSequence;window.PubCastGLB?.clearActorPerformance(S.char);$("alphaEvoStatus").textContent="Idle expression restored.";});
+$("alphaEvoClear").addEventListener("click",()=>{stopAlphaSpeech();window.PubCastGLB?.clearActorPerformance(S.char);$("alphaEvoStatus").textContent="Idle expression restored.";});
 $("glbClear").addEventListener("click", () => { const G = window.PubCastGLB; if (G) G.clear(S.char); delete S.avatarIds[S.char]; delete S.demoHeights[S.char]; syncLibrarySelect(); setGlbInfo(); });
 $("glbHolo").addEventListener("change", e => { const G = window.PubCastGLB; if (G) { G.setHologram(e.target.checked); keepProgress(true); } });
 canvas.addEventListener("dragover", e => e.preventDefault());
