@@ -34,8 +34,9 @@ function tick(now){
   if(!renderer)return;
   const dt=Math.min(.1,Math.max(0,(now-last)/1000));last=now;
   holder.rotation.y=Number($("alphaTurn").value)*Math.PI/180;
-  if(mixer&&$("alphaAnimate").checked){mixer.update(dt);livingDriver?.step(dt,now);ringDriver?.step(dt,$("alphaMood").value);}
+  if(mixer&&$("alphaAnimate").checked){mixer.update(dt);const moving=action?.getClip().name==="Walk"?1:0;livingDriver?.step(dt,now,moving);ringDriver?.step(dt,$("alphaMood").value,undefined,moving);}
   camera.position.z=gestureAction?3.85:2.5;
+  ringDriver?.orient(camera);
   renderer.render(scene,camera);
 }
 function play(name,once=false){
@@ -58,7 +59,7 @@ async function mount(bytes,requestSerial){
   if(!(size.y>0)){dispose(newModel);throw Error("Generated GLB has no measurable geometry");}
   if(mixer)mixer.stopAllAction();
   if(model){holder.remove(model);dispose(model);}
-  model=new THREE.Group();const scaled=new THREE.Group();scaled.add(newModel);newModel.position.sub(ctr);scaled.scale.setScalar(1/Math.max(size.x,size.y,size.z));model.add(scaled);holder.add(model);
+  model=new THREE.Group();const scaled=new THREE.Group();scaled.add(newModel);ctr.z=0;newModel.position.sub(ctr);scaled.scale.setScalar(1/Math.max(size.x,size.y,size.z));model.add(scaled);holder.add(model);
   clips=gltf.animations;mixer=clips.length?new THREE.AnimationMixer(newModel):null;action=null;
   gestureAction=null;
   if(mixer){mixer.addEventListener("finished",e=>{if(e.action===gestureAction){gestureAction.stop();gestureAction=null;}else if(e.action===action)play("Idle");});play("Idle");}
@@ -118,5 +119,5 @@ $("alphaGesturePlay").addEventListener("click",()=>{
   gestureAction=mixer.clipAction(clip).reset().setEffectiveWeight(1);
   gestureAction.setLoop(THREE.LoopOnce,1);gestureAction.clampWhenFinished=true;gestureAction.play();
 });
-window.__alphaFoundry={settings,regenerate,forge,get saved(){return saved},get model(){return model},get clips(){return clips}};
+window.__alphaFoundry={settings,regenerate,forge,play,get saved(){return saved},get model(){return model},get clips(){return clips}};
 setup();setBusy(false);regenerate();
