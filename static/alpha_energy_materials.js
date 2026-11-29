@@ -50,14 +50,22 @@ export function createRearRingDriver(root,meta){
     fear:[2.1,1.15,.85,-.085],surprised:[1.55,1.15,1,-.03],surprise:[1.55,1.15,1,-.03],
     anger:[2.4,1.25,1,.09],embarrassment:[.75,.78,.85,.055]};
   let phase=0;
-  return {step(dt,mood,override){
+  const parentQ=new THREE.Quaternion(),cameraQ=new THREE.Quaternion(),spin=new THREE.Quaternion(),axis=new THREE.Vector3(0,0,1);
+  return {orient(camera){
+    if(!camera||!ring.parent)return;
+    ring.parent.getWorldQuaternion(parentQ);
+    camera.getWorldQuaternion(cameraQ);
+    spin.setFromAxisAngle(axis,-phase);
+    ring.quaternion.copy(parentQ.invert()).multiply(cameraQ).multiply(spin);
+  },step(dt,mood,override,activity=0){
     if(!Number.isFinite(dt)||dt<=0)return;
     const p=profiles[mood]||profiles.neutral;
     const bound=(v,lo,hi,f)=>Number.isFinite(v)?Math.min(hi,Math.max(lo,v)):f;
     const values=[bound(override?.swirl_speed,.08,4,p[0]),bound(override?.brightness,0,1.5,p[1]),bound(override?.saturation,0,1.2,p[2]),bound(override?.hue_shift,-.2,.2,p[3])];
     const k=1-Math.exp(-3*dt);
     Object.keys(current).forEach((key,i)=>{current[key]+=(values[i]-current[key])*k;});
-    phase=(phase+dt*current.speed)%(2*Math.PI);
+    const motion=1+2.5*Math.max(0,Math.min(2,Number(activity)||0));
+    phase=(phase+dt*current.speed*motion)%(2*Math.PI);
     ring.rotation.z=-phase; // clockwise when facing local +Z
     base.getHSL(hsl);
     material.color.setHSL((hsl.h+current.hue+1)%1,Math.min(1,hsl.s*current.saturation),hsl.l);
@@ -110,8 +118,8 @@ export function createLivingEnergyDriver(root,meta){
       material.needsUpdate=true;
     }
   });
-  let lastStamp=null,phase=0,threadPhase=0;
-  return {step(dt,stamp){
+  let lastStamp=null,phase=0,threadPhase=0,output=0;
+  return {step(dt,stamp,activity=0){
     if(!Number.isFinite(dt)||dt<=0||(Number.isFinite(stamp)&&stamp===lastStamp)){
       // A zero-delta camera render may have re-applied the native mixer pose.
       if(body)body.rotation.y=phase;
@@ -121,9 +129,11 @@ export function createLivingEnergyDriver(root,meta){
     if(Number.isFinite(stamp))lastStamp=stamp;
     dt=Math.min(.1,dt);
     // Slow continuous circulation independent of the idle/walk animation mixer.
-    phase=(phase+dt*[.26,.48,.63,.18][mode])%(Math.PI*2);
-    threadPhase=(threadPhase+dt*[.26,.48,.63,.18][mode]*.7)%(Math.PI*2);
-    clock.value+=dt;
+    output+=(Math.max(0,Math.min(2,Number(activity)||0))-output)*(1-Math.exp(-3*dt));
+    const speed=.25+.75*output;
+    phase=(phase+dt*[.26,.48,.63,.18][mode]*speed)%(Math.PI*2);
+    threadPhase=(threadPhase+dt*[.26,.48,.63,.18][mode]*.7*speed)%(Math.PI*2);
+    clock.value+=dt*speed;
     if(body)body.rotation.y=phase;
     if(threads)threads.rotation.y=-threadPhase;
     return true;
