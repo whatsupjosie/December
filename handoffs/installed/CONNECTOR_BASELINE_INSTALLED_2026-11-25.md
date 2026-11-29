@@ -2,6 +2,8 @@
 
 **Status: WITHDRAWN (Nov 25, 05:10 UTC). Moved back out of main-assembly by a revert commit, removed from Parts-Live-Archive, and put in parts-assembly. Not proven: 25 connection-route tests passed, but the connector itself was never run (it needs the MCP SDK, not installed) and its four screen tests need a real browser. The text below is the original install note, kept as it was.**
 
+**Update (Nov 29): installed again with PubPartner (be3f305). What it was missing is now done: the MCP package is installed, the connector and occupied-port tests pass, and the four connection-screen tests passed in real Chromium. See `PUBPARTNER_INSTALLED_2026-11-29.md`, section "Update: the five browser screens".**
+
 ## What it is
 
 The local PubPartner connector: shared connection setup, ChatGPT consent and owner-managed MCP transports, a no-key Claude handoff and Claude desktop extension, finding and starting local chat models, safer account switching and consent recovery, cartridge validation, small models kept responsive on CPU, and connection readiness and local recovery repaired. Documented in docs/PUBPARTNER_CONNECTOR.md.

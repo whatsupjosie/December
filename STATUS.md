@@ -19,6 +19,17 @@ Check the release candidate across Studio and Control Room, capture and export, 
 
 Local synthesized speech drives the bundled Pete rig through the Studio's dialogue mixer. Chromium with local Flite has verified rendered mouth movement, signal on the Program mixer, and neutral reset on Stop, normal completion, and production shutdown. This is audio-level mouth movement. Phoneme timing, phoneme-specific shapes, real device checks, and casting through the shared camera pool remain open. The original Studio cast remains the default.
 
+## 2026-11-29: Director Dock, slate launcher and long-take harness installed; PubPartner's browser screens run
+
+Ledgers: `handoffs/installed/DIRECTOR_DOCK_INSTALLED_2026-11-29.md`, `SLATE_LAUNCHER_INSTALLED_2026-11-29.md`, `STUDIO_LONG_TAKE_INSTALLED_2026-11-29.md`, and the "Update: the five browser screens" section of `PUBPARTNER_INSTALLED_2026-11-29.md`. Branch `claude/parts-integration-2026-11-29`. The three parts are copied to Parts-Live-Archive (`director-dock/`, `slate-launcher/`, `studio-long-take/`).
+
+- **Director Dock:** the row of Summon Consoles buttons now sits in the Control Room itself, no longer inside the bot panel. Its buttons are plain buttons that report whether they are pressed, and the editor's keyboard shortcuts no longer fire from them. `tests/test_director_dock_browser.py`: 4 real-browser tests, 3 of which fail without the change.
+- **Slate launcher:** the launcher button shows only for crew and above, people allowed to open a production, and the people the open slate itself names (its director, delegated editors, department check-ins and the roll call, which is how performers are reached), and the slate overlay is no longer put on the sign-in and profile pages. 14 new tests (2 in `tests/test_studio_slate.py`, 12 real-browser and HTTP in `tests/test_studio_slate_launcher_browser.py`); 9 fail without the change.
+- **Studio long-take harness:** `tools/acceptance/studio_long_take.py`, the Beyond-October blob 45d34e44 with a `PUBCAST_LONG_TAKE_MINUTES` setting (default 30) and a fix for a crash in reading ffprobe's output, which had never been caught because the harness had never been run end to end. A 2-minute take passes the whole path. The 30-minute take has not been run.
+- **PubPartner:** the five browser screens that waited on a real browser were run in real Chromium. One test, the calibration screen, had a race of its own (it passed only when earlier tests had warmed the host); the test was fixed (4e15ee9), the page was not changed.
+- **Whole suite:** before 3553 passed, 5 failed, 14 errors; after 3570 passed, 6 failed, 14 errors. By name: 18 new tests pass and the calibration test moved from failing to passing. Two failures appear only after (a 2i GIF test that passed on rerun, and a clacker recording test that also fails on untouched main-assembly). The rest fail the same before and after; the handoffs list each by name.
+- **Not tested:** Windows and PowerShell 5, a real operator session, and the 30-minute take.
+
 ## 2026-11-24: Liar's Dice at the Vortex Bar booth
 
 Ledger: `handoffs/LIARS_DICE_2026-11-24.md`.

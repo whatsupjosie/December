@@ -2,6 +2,8 @@
 
 **Status: WITHDRAWN (Nov 25, 05:08 UTC). Moved back out of main-assembly by a revert commit, removed from Parts-Live-Archive, and put in parts-assembly. It was not proven: it has no tests of its own, and serving its pages is not the same as using them. What would prove it: opening the Control Room and the director switcher in a real browser and using the Director Dock. The text below is the original install note, kept as it was.**
 
+**Update (Nov 29): installed again, this time with real-browser tests. See `DIRECTOR_DOCK_INSTALLED_2026-11-29.md`.**
+
 ## What it is
 
 The Control Room's Director Dock brought back to how it worked in The Prime, plus fixes to how the Control Room finds its files and the order the studio starts up in. Page code only (control.html, control_stations.js, the director switcher, the camera pool controller, the 2.5D production app, the editor sync station).
