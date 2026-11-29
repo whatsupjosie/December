@@ -101,6 +101,10 @@ def test_calibration_answer_and_explicit_approval(reach):
         page.click("[data-menu=memory]")
         page.click("#openCalibrationMenu")
         page.click("#calibrationStart")
+        # start() shows the interview, then loads the archived moments, and only then draws the first question, which
+        # clears the answer box. Typing before that point is wiped and the click on Save answer sends nothing. This
+        # test passed only when an earlier test in the file had already warmed the host. (Found 2026-11-29.)
+        page.wait_for_function("document.getElementById('calibrationProgress').textContent.startsWith('Main question 1')")
         page.fill("#calibrationAnswer", "Please ask about the particular moment.")
         page.click("#calibrationSubmit")
         page.get_by_text("What would doing that well look like in the moment?", exact=True).wait_for()
