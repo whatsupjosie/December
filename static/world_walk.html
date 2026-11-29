@@ -1300,6 +1300,7 @@ function setGlbInfo(msg) {
 async function loadGlb(url, label) {
   const G = window.PubCastGLB;
   if (!G) { toast("The 3D part is still loading, try again in a moment"); return; }
+  stopAlphaSpeech();
   try {
     const r = await G.load(S.char, url, label);
     G.state.lastError = "";
@@ -1336,7 +1337,7 @@ $("glbFile").addEventListener("change", e => {
   }).finally(() => setTimeout(() => URL.revokeObjectURL(url), 5000)); e.target.value = "";
 });
 let alphaCueSequence=0, alphaSpeech=null;
-function stopAlphaSpeech(){++alphaCueSequence;alphaSpeech?.stop();}
+function stopAlphaSpeech(){alphaSpeech?.stop();++alphaCueSequence;}
 window.addEventListener("pubcast:room",stopAlphaSpeech);
 window.addEventListener("pagehide",stopAlphaSpeech);
 document.querySelectorAll("input[name=char]").forEach(r=>r.addEventListener("change",stopAlphaSpeech));
@@ -1374,7 +1375,7 @@ $("alphaEvoApply").addEventListener("click",async()=>{
   }catch(e){if(sequence===alphaCueSequence)status.textContent=e.message;}
 });
 $("alphaEvoClear").addEventListener("click",()=>{stopAlphaSpeech();window.PubCastGLB?.clearActorPerformance(S.char);$("alphaEvoStatus").textContent="Idle expression restored.";});
-$("glbClear").addEventListener("click", () => { const G = window.PubCastGLB; if (G) G.clear(S.char); delete S.avatarIds[S.char]; delete S.demoHeights[S.char]; syncLibrarySelect(); setGlbInfo(); });
+$("glbClear").addEventListener("click", () => { stopAlphaSpeech(); const G = window.PubCastGLB; if (G) G.clear(S.char); delete S.avatarIds[S.char]; delete S.demoHeights[S.char]; syncLibrarySelect(); setGlbInfo(); });
 $("glbHolo").addEventListener("change", e => { const G = window.PubCastGLB; if (G) { G.setHologram(e.target.checked); keepProgress(true); } });
 canvas.addEventListener("dragover", e => e.preventDefault());
 canvas.addEventListener("drop", e => {
@@ -1669,7 +1670,7 @@ async function refreshLibrary() {
 $("glbLibrary").addEventListener("change", async e => {
   const character = S.char;
   const a = libraryEntry(e.target.value);
-  if (!a) { const G = window.PubCastGLB; if (G) G.clear(S.char); delete S.avatarIds[S.char]; delete S.demoHeights[S.char]; setGlbInfo(); keepProgress(true); return; }
+  if (!a) { stopAlphaSpeech(); const G = window.PubCastGLB; if (G) G.clear(S.char); delete S.avatarIds[S.char]; delete S.demoHeights[S.char]; setGlbInfo(); keepProgress(true); return; }
   if (await loadGlb(a.url, a.name)) { S.avatarIds[character] = a.id; S.demoAvatars.delete(character); delete S.demoHeights[character]; keepProgress(true); }
   syncLibrarySelect();
 });
