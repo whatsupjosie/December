@@ -73,7 +73,7 @@ def test_info_explains_the_selected_choice_and_follows_changes(page):
     assert "What it means for you" in text
     assert "does not cover it" in text
     p.select_option("#llmProvider", "local")
-    assert "Local AI on this computer" in card.inner_text()
+    assert "Local AI on this device" in card.inner_text()
     assert "Works offline" in card.inner_text()
 
 

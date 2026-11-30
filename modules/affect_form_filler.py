@@ -14,7 +14,8 @@ Optional by design (CLAUDE.md: no optional model dependency is installed at star
     then has no meaning this turn, which situation_reading records as "meaning: unavailable".
   - Nothing here downloads anything.
 
-Which model: the registry alias in PUBCAST_AFFECT_MODEL (default "llama3.2-3b"), file in models/ or in
+Which model: the registry alias in PUBCAST_AFFECT_MODEL (default "gemma4-e2b", the owner's choice on 2026-11-30;
+set PUBCAST_AFFECT_MODEL=llama3.2-3b, or any registered .gguf alias, to swap it), file in models/ or in
 PUBCAST_MODELS_DIR. The file's SHA-256 must equal the registry's, checked once when the model loads.
 
 Measured 2026-11-30 on a 2-core Linux cloud machine; see tools/alex_eq_testkit/AFFECT_V2_RESULTS_2026-11-30.txt.
@@ -35,7 +36,7 @@ from modules.model_registry import ROOT, ModelRegistryError, get_model
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_ALIAS = "llama3.2-3b"
+DEFAULT_ALIAS = "gemma4-e2b"
 FORM_MAX_TOKENS = 90           # the compact form with two events fits inside this
 _CACHE_LIMIT = 512
 

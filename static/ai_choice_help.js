@@ -120,6 +120,26 @@
       ],
       links: [["https://claude.ai/download", "Get Claude Desktop"]]
     },
+    local: {
+      name: "Local AI on this device",
+      what: "A model that runs on your own device: the built-in on-device model (Gemma 4 E2B by default), or one served by Ollama or LM Studio.",
+      does: "Replies are made on this device. Nothing leaves it.",
+      means: [
+        "Cost: free.",
+        "Private: your words stay on this device.",
+        "Works offline once the model file is on the device.",
+        "Slower and less capable than the big online models. The default needs about 3 GB of free memory (RAM) and 3 GB of storage."
+      ],
+      billing: "free",
+      offline: true,
+      steps: [
+        "Built-in model: put the model file in the program's models folder (it is never downloaded without asking), then start the local model with run_smollm.py --model gemma4-e2b.",
+        "To swap models later, start it with a different name from the model list, for example --model llama3.2-3b. The menu picks up whichever one is running.",
+        "Or, with Ollama or LM Studio: install it, download a model there, and pick that model here.",
+        "Press Check again if the menu does not see it yet."
+      ],
+      links: [["https://huggingface.co/ggml-org/gemma-4-E2B-it-GGUF", "Gemma 4 E2B model files"], ["https://ollama.com/download", "Get Ollama"]]
+    },
     ollama: {
       name: "Local AI on this computer (Ollama)",
       what: "A model that runs on your own computer through the free Ollama app.",
@@ -296,7 +316,7 @@
   };
 
   // Menus in the three programs use a few different names for the same choice.
-  var ALIASES = { claude: "anthropic", local: "ollama" };
+  var ALIASES = { claude: "anthropic" };
 
   var BILLING_LABEL = {
     subscription: "Uses a plan you already pay for",

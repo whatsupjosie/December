@@ -198,3 +198,11 @@ def test_alex_core_uses_v2_only_when_switched_on(monkeypatch, tmp_path):
     a = AffectContextEngine().evaluate("need the report", "u", "s", ts=1000.0)
     b = v2.evaluate("need the report", "u", "s", ts=1000.0)
     assert b.pop("situation")["meaning"] == "unavailable" and a == b
+
+
+def test_the_reader_defaults_to_gemma_e2b_and_swaps_by_setting(monkeypatch):
+    monkeypatch.delenv("PUBCAST_AFFECT_MODEL", raising=False)
+    assert aff.FormFiller().alias == "gemma4-e2b"
+    monkeypatch.setenv("PUBCAST_AFFECT_MODEL", "llama3.2-3b")
+    assert aff.FormFiller().alias == "llama3.2-3b"
+    assert aff.FormFiller(alias="gemma4-e2b-q6").alias == "gemma4-e2b-q6"
