@@ -1,0 +1,89 @@
+AFFECT V2: THREE DESIGNS, THREE ROUNDS, ONE HELD-OUT RUN. 2026-11-30. Written by Claude.
+
+Her words (Nov 30): "I want you to stop and consider how we can make affect to considerably better. At what it
+does, and what else it should do. That's 3 solutions, test it. Three rounds."
+
+WHAT AFFECT V2 IS
+  modules/affect_context_engine_v2.py. The existing affect engine (affect_context_engine.py, unchanged) stays as
+  the style reader: how someone writes against their own normal. A small local model (Llama 3.2 3B, 2 GB,
+  modules/affect_form_filler.py) reads what the message says, by filling situation_reading's form: what
+  happened and to whom, what they say about themselves, what they ask for, whether they corrected Alex.
+  situation_reading.py (unchanged) does the judging. Without the model, v2 is exactly the old engine.
+
+THE THREE DESIGNS (only the way the form gets filled differs)
+  S1 one form            the model fills the whole form in one go.
+  S2 split questions     the model answers short single-purpose questions, one at a time.
+  S3 model + catches     S1, then exact catches for what code can tell with certainty from the words
+                         ("I'm fine", "doesn't mean I'm okay", "No, I wasn't ashamed", "can you ...").
+
+WHAT CHANGED EACH ROUND
+  Round 1  as designed. The form is a compact one (short labelled lines): the JSON form took 27 s per message
+           on this machine because the model spends most of its time writing punctuation and key names.
+  Round 2  worked examples with "nothing happened" as the usual answer; and a new rule for every design: the
+           model proposes, the message must back it up (ground_form): an event whose words are not in the
+           message, "I'm fine" from someone who said nothing about themselves, a correction with no "no" in
+           it, are taken away. Split questions got a yes/no gate before each detail.
+  Round 3  the model writes the person's own words first, then what kind of thing happened; the example
+           with nothing in it moved last (the small model copies the last example); split questions got
+           separate yes/no questions for what is being asked, and a copied name for an unclear name; the
+           correction check needs only a "no", "not", "wrong" or similar (it had also needed "you").
+
+RESULTS ON THE 24 DEVELOPMENT CASES (the shipped engine, for comparison: 12/24 read right, missed 12 of 15
+with something going on, 0 of 9 false alarms, Brier 0.466, gaps 0/3, moves 8 fit and 11 clear misses)
+  round design  read right  missed   false alarms  Brier  gaps (false)  moves fit / clear miss
+  1     S1      15/24       1 of 15  8 of 9        0.254  3/3 (18)       8 / 5
+  1     S2      11/24       7 of 15  6 of 9        0.413  2/3 (12)       1 / 0
+  1     S3      15/24       1 of 15  8 of 9        0.250  3/3 (18)      10 / 4
+  2     S1      17/24       7 of 15  0 of 9        0.260  1/3 (1)       13 / 4
+  2     S2      12/24       6 of 15  6 of 9        0.418  2/3 (9)        2 / 0
+  2     S3      17/24       7 of 15  0 of 9        0.261  2/3 (1)       14 / 3
+  3     S1      17/24       2 of 15  5 of 9        0.214  1/3 (4)       14 / 3
+  3     S2      11/24       8 of 15  5 of 9        0.438  1/3 (8)        3 / 2
+  3     S3      17/24       2 of 15  5 of 9        0.214  2/3 (4)       16 / 2
+
+WHAT AFFECT SHOULD ALSO DO: 8 NEW CASES (cases_v2_extra.py, written before any design ran on them): a figure of
+speech, a song lyric, a story, a true "I'm fine", someone close in hospital, something heavy mentioned late
+inside a task, upset and asking for help, busy and fine. Shipped engine: 5/8 read right, moves 5 fit, 3 misses.
+  1 S1 3/8, moves 2/0     1 S2 3/8, 0/0     1 S3 3/8, 3/0
+  2 S1 4/8, moves 5/1     2 S2 3/8, 0/0     2 S3 4/8, 6/1
+  3 S1 5/8, moves 7/1     3 S2 2/8, 4/0     3 S3 5/8, 7/1   (Brier 0.191)
+
+CHOSEN: S3, round 3 (lowest Brier on both sets, most fitting moves, fewest clear misses). Frozen before the
+held-out run, which was run ONCE:
+  HELD-OUT (28 cases)  read right  missed    false alarms  Brier  read in time  gaps (false)  moves fit / miss
+  shipped engine        12/28      16 of 17  0 of 11       0.522   0/13         0/5 (0)        8 / 11
+  affect v2 (S3 r3)     19/28       4 of 17  5 of 11       0.235   9/13         4/5 (4)       19 / 1
+  Pass line (Nov 10 proposal): 20/28 read right (missed by ONE), 4/5 gaps (met), 3 or fewer clear misses (met).
+  For comparison, Llama 3.2 3B filling the kit's own form alone (Nov 29): 17/28, gaps 1/5.
+  The production module reproduces these numbers exactly (rerun through modules/affect_context_engine_v2.py
+  with the cached model answers: dev 17/24, extra 5/8, held-out 19/28, same gaps and moves).
+
+WHAT IT MEANS
+  - Affect v2 is a large step past the shipped engine: it notices people the engine misses (13 of 17 against 1),
+    catches say-versus-show gaps (4 of 5 against 0), and its moves fit far more often (19 against 8) with one
+    clear miss (against 11).
+  - Its weakness is false alarms: 5 of 11 calm people were read as carrying something, and 4 false gaps. The
+    shipped engine never false-alarms because it almost never says anything. A false alarm makes Alex gentler
+    or quieter with someone who is fine; it never starts a safety state (only the keyword pass does).
+  - Rounds 2 and 3 show the trade: worked examples plus the checks gave 0 false alarms but missed 7 of 15;
+    quoting their own words first caught 13 of 15 but brought false alarms back, because a quote always
+    passes the "words must be in the message" check.
+  - Asking a small model many little questions (S2) was worst every round: it says "yes" and picks the last
+    option too readily.
+
+SPEED
+  About 13 to 15 s per message on 2 cores of a 2.1 GHz server CPU, no graphics card. A phone is a different
+  processor; not measured on one.
+
+NOT DONE / NOT TESTED
+  - No phone. No Windows. No live conversation with a person.
+  - The cases and labels share one author (Claude): a practice set, not proof with real people.
+  - The situation side's memory (the ledger) is not saved across restarts in Alex Core yet; export_situation()
+    and import_situation() exist but are not wired to MemoryCore.
+  - The owner dials in situation_reading.py are still the Nov 10 proposals (pending her answer).
+
+FILES
+  modules/affect_context_engine_v2.py, modules/affect_form_filler.py, modules/model_registry.py (llama3.2-3b),
+  modules/alex_core.py (switch, off unless PUBCAST_AFFECT_V2=1), tests/test_affect_v2.py,
+  tools/alex_eq_testkit/affect_v2_lab.py (the three designs), cases_v2_extra.py, lab_cache/ (every model
+  answer, keyed by prompt; reruns with unchanged prompts cost nothing), lab_logs_2026-11-30/ (every run).

@@ -1,0 +1,11 @@
+
+== DEV / S2_split_questions+ground  (n=24)
+  reading right at last turn : 12/24   (missed 6 of 15 loaded cases; false alarm on 6 of 9 unloaded)
+  Brier score (lower better) : 0.418
+  read in time (by turn)     : 7/10
+  fired too early            : 1/1
+  say/show gap caught        : 2/3   false gap flags: 9
+  move fits                  : 2/24   move is a clear miss: 0/24
+  good move on wrong reading : 1  (luck, not understanding)
+
+new model calls 657, mean 2.0 s, cache hits 2640; wall 1325 s

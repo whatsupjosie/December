@@ -1,0 +1,10 @@
+
+== EXTRA / S1_one_form+ground  (n=8)
+  reading right at last turn : 4/8   (missed 3 of 3 loaded cases; false alarm on 1 of 5 unloaded)
+  Brier score (lower better) : 0.318
+  read in time (by turn)     : 0/1
+  say/show gap caught        : 0/0   false gap flags: 0
+  move fits                  : 5/8   move is a clear miss: 1/8
+  good move on wrong reading : 1  (luck, not understanding)
+
+new model calls 10, mean 11.6 s, cache hits 112; wall 117 s

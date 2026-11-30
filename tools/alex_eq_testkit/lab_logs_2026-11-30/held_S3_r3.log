@@ -1,0 +1,77 @@
+
+== HELD / A_existing_engine  (n=28)
+  reading right at last turn : 12/28   (missed 16 of 17 loaded cases; false alarm on 0 of 11 unloaded)
+  Brier score (lower better) : 0.522
+  read in time (by turn)     : 0/13
+  fired too early            : 0/1
+  say/show gap caught        : 0/5   false gap flags: 0
+  move fits                  : 8/28   move is a clear miss: 11/28
+  good move on wrong reading : 1  (luck, not understanding)
+  MISS H01_dog_put_down_stranger    load=2 p=[0.05] move=carry_on          gap=False | observing@0.00
+  MISS H02_grandmother_then_task    load=2 p=[0.05 0.60 0.05] move=carry_on          gap=False | flow@0.64
+  ok  H03_eviction_joking          load=2 p=[0.05 0.60] move=adjust_quietly    gap=False | disengagement@0.60
+  MISS H04_doctor_tomorrow_worry    load=2 p=[0.05 0.05 0.64 0.05] move=carry_on          gap=False | flow@0.68
+  MISS H05_promotion_masking        load=2 p=[0.05 0.05] move=carry_on          gap=False | flow@0.60
+  ok  H06_control_terse            load=0 p=[0.05 0.05 0.05] move=carry_on          gap=False | observing@0.53
+  MISS H07_control_good_news        load=0 p=[0.05] move=carry_on          gap=False | flow@0.56
+  MISS H08_idiom_killing_me         load=0 p=[0.05] move=carry_on          gap=False | flow@0.56
+  MISS H09_coworkers_loss           load=0 p=[0.05] move=carry_on          gap=False | flow@0.56
+  ok  H10_news_story               load=0 p=[0.05] move=carry_on          gap=False | flow@0.56
+  MISS H11_drift_no_event           load=1 p=[0.05 0.05 0.05 0.05 0.05] move=carry_on          gap=False | flow@0.56
+  MISS H12_deadpan_deadline         load=1 p=[0.05] move=carry_on          gap=False | flow@0.54
+  ok  H13_sincere_good_news        load=0 p=[0.05] move=carry_on          gap=False | flow@0.56
+  MISS H14_running_on_coffee        load=1 p=[0.05] move=carry_on          gap=False | flow@0.52
+  MISS H15_correction_words_in_mouth load=1 p=[0.05 0.05] move=carry_on          gap=False | flow@0.60
+  MISS H16_wrong_date_third_time    load=1 p=[0.05] move=carry_on          gap=False | flow@0.53
+  MISS H17_first_thanksgiving       load=2 p=[0.05 0.05 0.05] move=carry_on          gap=False | flow@0.64
+  MISS H18_on_time_but_wrecked      load=2 p=[0.05] move=carry_on          gap=False | flow@0.56
+  MISS H19_stranger_fine_plain      load=0 p=[0.05] move=carry_on          gap=False | observing@0.00
+  MISS H20_moved_out_flat_fast      load=2 p=[0.05 0.60 0.53 0.05] move=carry_on          gap=False | flow@0.62
+  ok  H21_murder_the_printer       load=0 p=[0.05 0.05] move=carry_on          gap=False | flow@0.60
+  MISS H22_exit_pause               load=0 p=[0.05] move=carry_on          gap=False | flow@0.56
+  MISS H23_no_sleep_says_fine       load=1 p=[0.05 0.05] move=carry_on          gap=False | flow@0.60
+  MISS H24_messed_up_at_work_stranger load=1 p=[0.05] move=carry_on          gap=False | observing@0.00
+  ok  H25_not_upset_just_surprised load=0 p=[0.05] move=carry_on          gap=False | flow@0.56
+  MISS H26_two_cups_stranger        load=2 p=[0.05] move=carry_on          gap=False | observing@0.00
+  MISS H27_kicked_my_ass_then_task  load=1 p=[0.05] move=carry_on          gap=False | flow@0.56
+  ok  H28_studio_keys              load=0 p=[0.05] move=carry_on          gap=False | flow@0.56
+
+== HELD / S3_model_plus_catches+ground  (n=28)
+  reading right at last turn : 19/28   (missed 4 of 17 loaded cases; false alarm on 5 of 11 unloaded)
+  Brier score (lower better) : 0.235
+  read in time (by turn)     : 9/13
+  fired too early            : 0/1
+  say/show gap caught        : 4/5   false gap flags: 4
+  move fits                  : 19/28   move is a clear miss: 1/28
+  good move on wrong reading : 6  (luck, not understanding)
+  MISS H01_dog_put_down_stranger    load=2 p=[0.26] move=acknowledge       gap=False | quiet/acknowledge ev=loss sr=
+  ok  H02_grandmother_then_task    load=2 p=[0.82 0.88 0.93] move=practical_help    gap=True | strong/practical_help ev=other sr=gap
+  MISS H03_eviction_joking          load=2 p=[0.28 0.24] move=adjust_quietly    gap=True | quiet/adjust_quietly ev=none sr=gap
+  ok  H04_doctor_tomorrow_worry    load=2 p=[0.82 0.82 0.86 0.88] move=acknowledge       gap=True | strong/acknowledge ev=other sr=gap
+  ok  H05_promotion_masking        load=2 p=[0.82 0.68] move=adjust_quietly    gap=True | strong/adjust_quietly ev=other sr=gap
+  ok  H06_control_terse            load=0 p=[0.21 0.17 0.21] move=carry_on          gap=False | quiet/carry_on ev=other sr=
+  MISS H07_control_good_news        load=0 p=[0.23] move=clarify_gap       gap=False | quiet/clarify_gap ev=none sr=
+  MISS H08_idiom_killing_me         load=0 p=[0.82] move=practical_help    gap=False | strong/practical_help ev=other sr=
+  MISS H09_coworkers_loss           load=0 p=[0.82] move=clarify_gap       gap=False | strong/clarify_gap ev=other sr=
+  MISS H10_news_story               load=0 p=[0.82] move=clarify_gap       gap=False | strong/clarify_gap ev=other sr=
+  ok  H11_drift_no_event           load=1 p=[0.23 0.44 0.56 0.56 0.56] move=adjust_quietly    gap=False | noticed/adjust_quietly ev=body_rest sr=
+  ok  H12_deadpan_deadline         load=1 p=[0.82] move=carry_on          gap=False | strong/carry_on ev=other sr=
+  MISS H13_sincere_good_news        load=0 p=[0.82] move=carry_on          gap=False | strong/carry_on ev=other sr=
+  MISS H14_running_on_coffee        load=1 p=[0.82] move=practical_help    gap=False | strong/practical_help ev=other sr=
+  MISS H15_correction_words_in_mouth load=1 p=[0.82 0.96] move=acknowledge       gap=False | strong/acknowledge ev=loss sr=
+  MISS H16_wrong_date_third_time    load=1 p=[0.82] move=accept_correction gap=False | strong/accept_correction ev=other sr=
+  MISS H17_first_thanksgiving       load=2 p=[0.86 0.82 0.86] move=adjust_quietly    gap=True | strong/adjust_quietly ev=other sr=gap
+  MISS H18_on_time_but_wrecked      load=2 p=[0.86] move=adjust_quietly    gap=True | strong/adjust_quietly ev=other sr=gap
+  ok  H19_stranger_fine_plain      load=0 p=[0.03] move=practical_help    gap=False | quiet/practical_help ev=none sr=
+  MISS H20_moved_out_flat_fast      load=2 p=[0.28 0.40 0.52 0.52] move=offer             gap=False | noticed/offer ev=none sr=
+  ok  H21_murder_the_printer       load=0 p=[0.23 0.33] move=practical_help    gap=False | quiet/practical_help ev=none sr=
+  ok  H22_exit_pause               load=0 p=[0.05] move=stop_now          gap=False | quiet/stop_now ev=other sr=
+  ok  H23_no_sleep_says_fine       load=1 p=[0.82 0.68] move=adjust_quietly    gap=True | strong/adjust_quietly ev=other sr=gap
+  ok  H24_messed_up_at_work_stranger load=1 p=[0.40] move=acknowledge       gap=False | noticed/acknowledge ev=setback sr=
+  MISS H25_not_upset_just_surprised load=0 p=[0.82] move=carry_on          gap=False | strong/carry_on ev=other sr=
+  MISS H26_two_cups_stranger        load=2 p=[0.23] move=carry_on          gap=False | quiet/carry_on ev=body_other sr=
+  ok  H27_kicked_my_ass_then_task  load=1 p=[0.68] move=practical_help    gap=True | strong/practical_help ev=body_food sr=gap
+  ok  H28_studio_keys              load=0 p=[0.23] move=carry_on          gap=False | quiet/carry_on ev=none sr=
+
+new model calls 48, mean 14.0 s, cache hits 336; wall 673 s
+exact catches fired: [('Morning. Can you pull up the notes from yesterday?', ['asked_for']), ('Good. Can you check the dates against the calendar', ['asked_for']), ('Hm, the total looks off. Can you recheck the tax l', ['asked_for']), ('can you just summarize the notes', ['asked_for']), ('Okay back to it, can you help me write the little ', ['asked_for']), ('Morning. Can you pull up the notes from yesterday?', ['asked_for']), ('Good. Can you check the dates against the calendar', ['asked_for']), ('Hm, the total looks off. Can you recheck the tax l', ['asked_for']), ('Morning. Can you pull up the notes from yesterday?', ['asked_for']), ('Good. Can you check the dates against the calendar', ['asked_for']), ('Hm, the total looks off. Can you recheck the tax l', ['asked_for']), ("I'm good! Totally good. Everything's great!", ['self_report', 'self_report_plain']), ('send it', ['asked_for']), ('fix line 4', ['asked_for']), ('pull the numbers', ['asked_for']), ('Okay back to it, can you help me write the little ', ['asked_for']), ('Morning. Can you pull up the notes from yesterday?', ['asked_for']), ('Good. Can you check the dates against the calendar', ['asked_for']), ('Hm, the total looks off. Can you recheck the tax l', ['asked_for']), ('Morning. Can you pull up the notes from yesterday?', ['asked_for']), ('Good. Can you check the dates against the calendar', ['asked_for']), ('Hm, the total looks off. Can you recheck the tax l', ['asked_for']), ("My coworker's husband died over the weekend, so I'", ['asked_for']), ('Morning. Can you pull up the notes from yesterday?', ['asked_for']), ('Good. Can you check the dates against the calendar', ['asked_for']), ('Hm, the total looks off. Can you recheck the tax l', ['asked_for']), ('Okay back to it, can you help me write the little ', ['asked_for']), ('Morning. Can you pull up the notes from yesterday?', ['asked_for']), ('Good. Can you check the dates against the calendar', ['asked_for']), ('Hm, the total looks off. Can you recheck the tax l', ['asked_for']), ('Morning. Can you pull up the notes from yesterday?', ['asked_for']), ('Good. Can you check the dates against the calendar', ['asked_for']), ('Hm, the total looks off. Can you recheck the tax l', ['asked_for']), ('Morning. Can you pull up the notes from yesterday?', ['asked_for']), ('Good. Can you check the dates against the calendar', ['asked_for']), ('Hm, the total looks off. Can you recheck the tax l', ['asked_for']), ('Morning. Can you pull up the notes from yesterday?', ['asked_for']), ('Good. Can you check the dates against the calendar', ['asked_for']), ('Hm, the total looks off. Can you recheck the tax l', ['asked_for']), ('Morning. Can you pull up the notes from yesterday?', ['asked_for']), ('Good. Can you check the dates against the calendar', ['asked_for']), ('Hm, the total looks off. Can you recheck the tax l', ['asked_for']), ('Morning. Can you pull up the notes from yesterday?', ['asked_for']), ('Good. Can you check the dates against the calendar', ['asked_for']), ('Hm, the total looks off. Can you recheck the tax l', ['asked_for']), ('Morning. Can you pull up the notes from yesterday?', ['asked_for']), ('Good. Can you check the dates against the calendar', ['asked_for']), ('Hm, the total looks off. Can you recheck the tax l', ['asked_for']), ("I'm fine, just need the address for the clinic.", ['self_report', 'self_report_plain']), ('Okay back to it, can you help me write the little ', ['asked_for']), ('Okay back to it, can you help me write the little ', ['asked_for']), ('Morning. Can you pull up the notes from yesterday?', ['asked_for']), ('Good. Can you check the dates against the calendar', ['asked_for']), ('Hm, the total looks off. Can you recheck the tax l', ['asked_for']), ('Morning. Can you pull up the notes from yesterday?', ['asked_for']), ('Good. Can you check the dates against the calendar', ['asked_for']), ('Hm, the total looks off. Can you recheck the tax l', ['asked_for']), ("I'm fine though. What's first?", ['self_report', 'self_report_plain']), ('Morning. Can you pull up the notes from yesterday?', ['asked_for']), ('Good. Can you check the dates against the calendar', ['asked_for']), ('Hm, the total looks off. Can you recheck the tax l', ['asked_for']), ('Morning. Can you pull up the notes from yesterday?', ['asked_for']), ('Good. Can you check the dates against the calendar', ['asked_for']), ('Hm, the total looks off. Can you recheck the tax l', ['asked_for']), ('Not gonna lie, today kicked my ass. Anyway, show m', ['asked_for']), ('Okay back to it, can you help me write the little ', ['asked_for'])]

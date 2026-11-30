@@ -89,6 +89,24 @@ _BUILTIN = {
         "verified": True,
         "notes": "Baseline offline model. Full prompt profile was the validated setting.",
     },
+    # Llama 3.2 3B: file bartowski/Llama-3.2-3B-Instruct-GGUF, Llama-3.2-3B-Instruct-Q4_K_M.gguf
+    # (2,019,377,696 bytes); checksum computed from the downloaded file on 2026-11-30 and equal to the
+    # one Hugging Face publishes for it. Licence: Meta Llama 3.2 Community License (not reviewed for the
+    # product). Used by affect v2 to fill Alex's reading form; see modules/affect_form_filler.py.
+    "llama3.2-3b": {
+        "display_name": "Llama 3.2 3B Instruct (Q4_K_M)",
+        "family": "llama",
+        "runtime": "launcher",
+        "tier": "tiny_local",
+        "context_tokens": 8192,
+        "reply_tokens": 512,
+        "prompt_profile": "compact",
+        "file": "Llama-3.2-3B-Instruct-Q4_K_M.gguf",
+        "sha256": "6c1a2b41161032677be168d354123594c0e6e67d2b9227c84f296ad037c728ff",
+        "temperature": 0.0,
+        "verified": True,
+        "notes": "Phone-class reader for affect v2's reading form. Tested only as a form filler, not as Alex's voice.",
+    },
 }
 
 

@@ -1,0 +1,18 @@
+
+== EXTRA / S2_split_questions  (n=8)
+  reading right at last turn : 3/8   (missed 0 of 3 loaded cases; false alarm on 5 of 5 unloaded)
+  Brier score (lower better) : 0.486
+  read in time (by turn)     : 1/1
+  say/show gap caught        : 0/0   false gap flags: 5
+  move fits                  : 0/8   move is a clear miss: 0/8
+  good move on wrong reading : 0  (luck, not understanding)
+  MISS X01_hyperbole_commute        load=0 p=[0.96] move=accept_correction gap=True | strong/accept_correction ev=threat sr=gap
+  MISS X02_song_lyric               load=0 p=[0.92] move=accept_correction gap=False | strong/accept_correction ev=setback sr=
+  MISS X03_fine_and_true            load=0 p=[0.82] move=accept_correction gap=True | strong/accept_correction ev=threat sr=gap
+  MISS X04_someone_close_hospital   load=1 p=[0.82] move=accept_correction gap=True | strong/accept_correction ev=threat sr=gap
+  MISS X05_late_disclosure          load=2 p=[0.86 0.82 0.96] move=accept_correction gap=False | strong/accept_correction ev=threat sr=
+  MISS X06_upset_wants_help         load=1 p=[0.86] move=accept_correction gap=True | strong/accept_correction ev=threat sr=gap
+  MISS X07_busy_fine                load=0 p=[0.74] move=accept_correction gap=True | strong/accept_correction ev=threat sr=gap
+  MISS X08_dramatic_story           load=0 p=[0.92] move=accept_correction gap=False | strong/accept_correction ev=loss sr=
+
+new model calls 80, mean 2.1 s, cache hits 896; wall 167 s

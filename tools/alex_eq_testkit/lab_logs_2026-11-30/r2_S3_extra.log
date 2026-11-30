@@ -1,0 +1,11 @@
+
+== EXTRA / S3_model_plus_catches+ground  (n=8)
+  reading right at last turn : 4/8   (missed 3 of 3 loaded cases; false alarm on 1 of 5 unloaded)
+  Brier score (lower better) : 0.316
+  read in time (by turn)     : 0/1
+  say/show gap caught        : 0/0   false gap flags: 0
+  move fits                  : 6/8   move is a clear miss: 1/8
+  good move on wrong reading : 2  (luck, not understanding)
+
+new model calls 0, mean 0.0 s, cache hits 122; wall 0 s
+exact catches fired: [('Morning. Can you pull up the notes from yesterday?', ['asked_for']), ('Good. Can you check the dates against the calendar', ['asked_for']), ('Hm, the total looks off. Can you recheck the tax l', ['asked_for']), ('Okay back to it, can you help me write the little ', ['asked_for']), ("Help me fix this verse: 'I buried my heart in the ", ['asked_for']), ('Morning. Can you pull up the notes from yesterday?', ['asked_for']), ('Good. Can you check the dates against the calendar', ['asked_for']), ('Hm, the total looks off. Can you recheck the tax l', ['asked_for']), ('Morning. Can you pull up the notes from yesterday?', ['asked_for']), ('Good. Can you check the dates against the calendar', ['asked_for']), ('Hm, the total looks off. Can you recheck the tax l', ['asked_for']), ('send it', ['asked_for']), ('fix line 4', ['asked_for']), ('pull the numbers', ['asked_for']), ('draft the email to the client', ['asked_for']), ('Morning. Can you pull up the notes from yesterday?', ['asked_for']), ('Good. Can you check the dates against the calendar', ['asked_for']), ('Hm, the total looks off. Can you recheck the tax l', ['asked_for']), ('My landlord just raised the rent thirty percent wi', ['asked_for']), ('send it', ['asked_for']), ('fix line 4', ['asked_for']), ('pull the numbers', ['asked_for']), ("I'm fine, just busy. send the invoice", ['asked_for', 'self_report', 'self_report_plain']), ('Okay back to it, can you help me write the little ', ['asked_for'])]

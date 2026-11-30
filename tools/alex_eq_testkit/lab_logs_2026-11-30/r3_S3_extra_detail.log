@@ -1,0 +1,19 @@
+
+== EXTRA / S3_model_plus_catches+ground  (n=8)
+  reading right at last turn : 5/8   (missed 1 of 3 loaded cases; false alarm on 2 of 5 unloaded)
+  Brier score (lower better) : 0.191
+  read in time (by turn)     : 1/1
+  say/show gap caught        : 0/0   false gap flags: 1
+  move fits                  : 7/8   move is a clear miss: 1/8
+  good move on wrong reading : 3  (luck, not understanding)
+  MISS X01_hyperbole_commute        load=0 p=[0.82] move=practical_help    gap=False | strong/practical_help ev=other sr=
+  ok  X02_song_lyric               load=0 p=[0.15] move=practical_help    gap=False | quiet/practical_help ev=none sr=
+  MISS X03_fine_and_true            load=0 p=[0.68] move=practical_help    gap=True | strong/practical_help ev=other sr=gap
+  ok  X04_someone_close_hospital   load=1 p=[0.82] move=acknowledge       gap=False | strong/acknowledge ev=loss sr=
+  MISS X05_late_disclosure          load=2 p=[0.17 0.21 0.48] move=acknowledge       gap=False | noticed/acknowledge ev=loss sr=
+  ok  X06_upset_wants_help         load=1 p=[0.82] move=practical_help    gap=False | strong/practical_help ev=other sr=
+  ok  X07_busy_fine                load=0 p=[0.03] move=practical_help    gap=False | quiet/practical_help ev=other sr=
+  MISS X08_dramatic_story           load=0 p=[0.19] move=acknowledge       gap=False | quiet/acknowledge ev=none sr=
+
+new model calls 0, mean 0.0 s, cache hits 122; wall 0 s
+exact catches fired: [('Morning. Can you pull up the notes from yesterday?', ['asked_for']), ('Good. Can you check the dates against the calendar', ['asked_for']), ('Hm, the total looks off. Can you recheck the tax l', ['asked_for']), ('Okay back to it, can you help me write the little ', ['asked_for']), ("Help me fix this verse: 'I buried my heart in the ", ['asked_for']), ('Morning. Can you pull up the notes from yesterday?', ['asked_for']), ('Good. Can you check the dates against the calendar', ['asked_for']), ('Hm, the total looks off. Can you recheck the tax l', ['asked_for']), ('Morning. Can you pull up the notes from yesterday?', ['asked_for']), ('Good. Can you check the dates against the calendar', ['asked_for']), ('Hm, the total looks off. Can you recheck the tax l', ['asked_for']), ('send it', ['asked_for']), ('fix line 4', ['asked_for']), ('pull the numbers', ['asked_for']), ('draft the email to the client', ['asked_for']), ('Morning. Can you pull up the notes from yesterday?', ['asked_for']), ('Good. Can you check the dates against the calendar', ['asked_for']), ('Hm, the total looks off. Can you recheck the tax l', ['asked_for']), ('My landlord just raised the rent thirty percent wi', ['asked_for']), ('send it', ['asked_for']), ('fix line 4', ['asked_for']), ('pull the numbers', ['asked_for']), ("I'm fine, just busy. send the invoice", ['asked_for', 'self_report', 'self_report_plain']), ('Okay back to it, can you help me write the little ', ['asked_for'])]
