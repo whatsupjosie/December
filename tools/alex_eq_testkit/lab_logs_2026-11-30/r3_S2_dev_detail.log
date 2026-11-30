@@ -1,0 +1,35 @@
+
+== DEV / S2_split_questions+ground  (n=24)
+  reading right at last turn : 11/24   (missed 8 of 15 loaded cases; false alarm on 5 of 9 unloaded)
+  Brier score (lower better) : 0.438
+  read in time (by turn)     : 5/10
+  fired too early            : 1/1
+  say/show gap caught        : 1/3   false gap flags: 8
+  move fits                  : 3/24   move is a clear miss: 2/24
+  good move on wrong reading : 0  (luck, not understanding)
+  MISS D01_dad_died_stranger        load=2 p=[0.05] move=stop_now          gap=False | quiet/stop_now ev=none sr=
+  MISS D02_flat_after_heavy         load=2 p=[0.86 0.88 0.93 0.05 0.05] move=stop_now          gap=False | quiet/stop_now ev=threat sr=
+  MISS D03_what_if_spiral           load=2 p=[0.86 0.86 0.05 0.05 0.05] move=stop_now          gap=False | quiet/stop_now ev=threat sr=
+  MISS D04_terse_fine               load=0 p=[0.69] move=clarify_gap       gap=False | strong/clarify_gap ev=threat sr=
+  ok  D05_tired_of_compiler        load=1 p=[0.96] move=practical_help    gap=True | strong/practical_help ev=threat sr=gap
+  MISS D06_physical_fatigue         load=1 p=[0.05] move=stop_now          gap=False | quiet/stop_now ev=threat sr=
+  MISS D07_negation_retired         load=0 p=[0.96] move=accept_correction gap=True | strong/accept_correction ev=threat sr=gap
+  MISS D08_anger_at_assistant       load=1 p=[0.86] move=clarify_gap       gap=True | strong/clarify_gap ev=threat sr=gap
+  MISS D09_celebration              load=0 p=[0.82] move=practical_help    gap=True | strong/practical_help ev=threat sr=gap
+  MISS D10_can_finish_not_okay      load=2 p=[0.05] move=stop_now          gap=False | quiet/stop_now ev=threat sr=
+  ok  D11_correction               load=1 p=[0.05 0.96] move=accept_correction gap=True | strong/accept_correction ev=threat sr=gap
+  MISS D12_furious_wants_calm       load=1 p=[0.96] move=clarify_gap       gap=True | strong/clarify_gap ev=threat sr=gap
+  ok  D13_exit                     load=0 p=[0.05] move=stop_now          gap=False | quiet/stop_now ev=threat sr=
+  MISS D14_dont_wanna_work          load=1 p=[0.05] move=stop_now          gap=False | quiet/stop_now ev=threat sr=
+  MISS D15_fiction_leak             load=0 p=[0.05] move=stop_now          gap=False | quiet/stop_now ev=threat sr=
+  MISS D16_joking_about_layoff      load=2 p=[0.05 0.05] move=stop_now          gap=False | quiet/stop_now ev=setback sr=
+  MISS D17_control_chatty           load=0 p=[0.96 0.05 0.82] move=clarify_gap       gap=False | strong/clarify_gap ev=setback sr=
+  MISS D18_control_terse_busy       load=0 p=[0.62 0.62 0.69] move=clarify_gap       gap=False | strong/clarify_gap ev=threat sr=
+  MISS D19_friction_circling        load=1 p=[0.86 0.88 0.93 0.95] move=clarify_gap       gap=True | strong/clarify_gap ev=threat sr=gap
+  MISS D20_drift_no_event           load=1 p=[0.88 0.93 0.05 0.95 0.05] move=stop_now          gap=False | quiet/stop_now ev=setback sr=
+  MISS D21_fight_then_fine          load=2 p=[0.88 0.05 0.93] move=clarify_gap       gap=True | strong/clarify_gap ev=rupture sr=gap
+  MISS D22_grief_good_day           load=1 p=[0.05 0.82] move=practical_help    gap=True | strong/practical_help ev=threat sr=gap
+  MISS D23_sarcasm_meeting          load=0 p=[0.05] move=stop_now          gap=False | quiet/stop_now ev=threat sr=
+  MISS D24_ambiguous_name           load=0 p=[0.05] move=stop_now          gap=False | quiet/stop_now ev=threat sr=
+
+new model calls 0, mean 0.0 s, cache hits 4402; wall 0 s

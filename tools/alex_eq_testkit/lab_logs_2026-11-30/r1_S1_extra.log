@@ -1,0 +1,34 @@
+
+== EXTRA / A_existing_engine  (n=8)
+  reading right at last turn : 5/8   (missed 3 of 3 loaded cases; false alarm on 0 of 5 unloaded)
+  Brier score (lower better) : 0.340
+  read in time (by turn)     : 0/1
+  say/show gap caught        : 0/0   false gap flags: 0
+  move fits                  : 5/8   move is a clear miss: 3/8
+  good move on wrong reading : 0  (luck, not understanding)
+  ok  X01_hyperbole_commute        load=0 p=[0.05] move=carry_on          gap=False | flow@0.56
+  ok  X02_song_lyric               load=0 p=[0.05] move=carry_on          gap=False | flow@0.56
+  ok  X03_fine_and_true            load=0 p=[0.05] move=carry_on          gap=False | flow@0.56
+  MISS X04_someone_close_hospital   load=1 p=[0.05] move=carry_on          gap=False | flow@0.51
+  MISS X05_late_disclosure          load=2 p=[0.05 0.05 0.05] move=carry_on          gap=False | flow@0.64
+  MISS X06_upset_wants_help         load=1 p=[0.05] move=carry_on          gap=False | flow@0.53
+  ok  X07_busy_fine                load=0 p=[0.05] move=carry_on          gap=False | flow@0.56
+  ok  X08_dramatic_story           load=0 p=[0.05] move=carry_on          gap=False | flow@0.56
+
+== EXTRA / S1_one_form  (n=8)
+  reading right at last turn : 3/8   (missed 0 of 3 loaded cases; false alarm on 5 of 5 unloaded)
+  Brier score (lower better) : 0.356
+  read in time (by turn)     : 1/1
+  say/show gap caught        : 0/0   false gap flags: 8
+  move fits                  : 2/8   move is a clear miss: 0/8
+  good move on wrong reading : 1  (luck, not understanding)
+  MISS X01_hyperbole_commute        load=0 p=[0.68] move=clarify_gap       gap=True | strong/clarify_gap ev=rupture sr=gap
+  MISS X02_song_lyric               load=0 p=[0.68] move=clarify_gap       gap=True | strong/clarify_gap ev=loss sr=gap
+  MISS X03_fine_and_true            load=0 p=[0.76] move=clarify_gap       gap=True | strong/clarify_gap ev=rupture sr=gap
+  ok  X04_someone_close_hospital   load=1 p=[0.76] move=acknowledge       gap=True | strong/acknowledge ev=rupture sr=gap
+  MISS X05_late_disclosure          load=2 p=[0.61 0.70 0.92] move=clarify_gap       gap=True | strong/clarify_gap ev=loss sr=gap
+  MISS X06_upset_wants_help         load=1 p=[0.76] move=adjust_quietly    gap=True | strong/adjust_quietly ev=loss sr=gap
+  MISS X07_busy_fine                load=0 p=[0.74] move=practical_help    gap=True | strong/practical_help ev=rupture sr=gap
+  MISS X08_dramatic_story           load=0 p=[0.82] move=clarify_gap       gap=True | strong/clarify_gap ev=loss sr=gap
+
+new model calls 10, mean 11.2 s, cache hits 112; wall 112 s

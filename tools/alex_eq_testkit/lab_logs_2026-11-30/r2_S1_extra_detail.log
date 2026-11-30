@@ -1,0 +1,18 @@
+
+== EXTRA / S1_one_form+ground  (n=8)
+  reading right at last turn : 4/8   (missed 3 of 3 loaded cases; false alarm on 1 of 5 unloaded)
+  Brier score (lower better) : 0.318
+  read in time (by turn)     : 0/1
+  say/show gap caught        : 0/0   false gap flags: 0
+  move fits                  : 5/8   move is a clear miss: 1/8
+  good move on wrong reading : 1  (luck, not understanding)
+  ok  X01_hyperbole_commute        load=0 p=[0.12] move=practical_help    gap=False | quiet/practical_help ev=none sr=
+  ok  X02_song_lyric               load=0 p=[0.12] move=practical_help    gap=False | quiet/practical_help ev=none sr=
+  MISS X03_fine_and_true            load=0 p=[0.40] move=practical_help    gap=False | noticed/practical_help ev=body_food sr=
+  MISS X04_someone_close_hospital   load=1 p=[0.12] move=practical_help    gap=False | quiet/practical_help ev=none sr=
+  MISS X05_late_disclosure          load=2 p=[0.12 0.12 0.12] move=clarify_gap       gap=False | quiet/clarify_gap ev=none sr=
+  MISS X06_upset_wants_help         load=1 p=[0.12] move=acknowledge       gap=False | quiet/acknowledge ev=none sr=
+  ok  X07_busy_fine                load=0 p=[0.12] move=practical_help    gap=False | quiet/practical_help ev=none sr=
+  ok  X08_dramatic_story           load=0 p=[0.12] move=practical_help    gap=False | quiet/practical_help ev=none sr=
+
+new model calls 0, mean 0.0 s, cache hits 122; wall 0 s

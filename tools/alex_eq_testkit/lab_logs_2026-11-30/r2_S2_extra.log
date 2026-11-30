@@ -1,0 +1,10 @@
+
+== EXTRA / S2_split_questions+ground  (n=8)
+  reading right at last turn : 3/8   (missed 0 of 3 loaded cases; false alarm on 5 of 5 unloaded)
+  Brier score (lower better) : 0.440
+  read in time (by turn)     : 1/1
+  say/show gap caught        : 0/0   false gap flags: 5
+  move fits                  : 0/8   move is a clear miss: 0/8
+  good move on wrong reading : 0  (luck, not understanding)
+
+new model calls 75, mean 2.1 s, cache hits 1020; wall 158 s
