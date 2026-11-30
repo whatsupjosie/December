@@ -2,6 +2,8 @@
 
 **Status: WITHDRAWN (Nov 25, 05:13 UTC). Moved out of main-assembly by a revert commit, removed from Parts-Live-Archive, and put in parts-assembly. Her words: "Superfluous right now goes into parts assembly." The text below is the original install note, kept as it was.**
 
+**Update (Nov 29): installed again, on her Nov 29 go to integrate whatever is left. See `SIR_PURFLUOUS_INSTALLED_2026-11-29.md`.**
+
 ## What it is
 
 The rest of the Nov 24 Sir Purfluous work: 160 more cue cards (Sancho rationed, grief answered first), the unclothed-years cards told posh and sideways, defending his craft and wanting his awards with Pete shutting him up, her legend line, sentence frames, Mad Libs and everyday talk, continued stories, and three diagnostics (tools/purfluous_diagnostics.py) with the fixes they found.

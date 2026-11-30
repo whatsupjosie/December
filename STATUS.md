@@ -19,6 +19,18 @@ Check the release candidate across Studio and Control Room, capture and export, 
 
 Local synthesized speech drives the bundled Pete rig through the Studio's dialogue mixer. Chromium with local Flite has verified rendered mouth movement, signal on the Program mixer, and neutral reset on Stop, normal completion, and production shutdown. This is audio-level mouth movement. Phoneme timing, phoneme-specific shapes, real device checks, and casting through the shared camera pool remain open. The original Studio cast remains the default.
 
+## 2026-11-29 (evening): Avatar from a picture, the mini console in Pub World, the EQ half and Sir Purfluous installed; tune-up fixes
+
+Ledger: `handoffs/PARTS_TUNEUP_2026-11-29.md`, with one handoff per install in `handoffs/installed/` (AVATAR_FROM_PICTURE, MINI_CONSOLE, EQ, SIR_PURFLUOUS, all dated 2026-11-29). Branch `claude/parts-tuneup-2026-11-29`. Her words: "integrate whatever is left after ... So long as they're not broken, dangerous, stubborn, and unusual."
+
+- **Avatar from a picture:** `/avatar-from-picture`, the one-picture-to-rigged-avatar builder and its routes. 70 passed, 2 skipped (model files placed by hand).
+- **On-set mini console:** the page the switcher's rail already linked to, and a "Mini console" button in Pub World for a moderator or the owner that opens it over the walker. 14 real-browser tests.
+- **EQ half of item 24:** the hardened EQ engines, PEQ, CRE-EQ and the EQ observation layer (PEQ is not switched on in the host). The 0.4 "everyday wins" level is in (her decision, on her "use your best judgment"). The acute-moment gate now lets a service through when the person asked for one; safety-check questions stay blocked.
+- **Sir Purfluous:** back in (her Nov 25 call was "right now goes into parts assembly"); one commit, baaf8e7, to revert if she meant him to stay out. 441 tests and his diagnostics pass.
+- **Fixed:** calibration no longer loses what is typed while its moments load; the 14 Primp tests skip with a reason instead of erroring when pytest-playwright is missing (in their own environment all 14 pass); two tests no longer leave files in the repo folder.
+- **Found, not fixed:** Pete's 3D model file renders broken (identity bind matrices, inside-out meshes, face missing in renders), so his mouth moves in the numbers but not on screen; Stop on a recording takes about 30 s on this 2-CPU machine. Details in the ledger.
+- **Not tested:** Windows and PowerShell 5, phones, a screen reader, a live model, a real show.
+
 ## 2026-11-29: Director Dock, slate launcher and long-take harness installed; PubPartner's browser screens run
 
 Ledgers: `handoffs/installed/DIRECTOR_DOCK_INSTALLED_2026-11-29.md`, `SLATE_LAUNCHER_INSTALLED_2026-11-29.md`, `STUDIO_LONG_TAKE_INSTALLED_2026-11-29.md`, and the "Update: the five browser screens" section of `PUBPARTNER_INSTALLED_2026-11-29.md`. Branch `claude/parts-integration-2026-11-29`. The three parts are copied to Parts-Live-Archive (`director-dock/`, `slate-launcher/`, `studio-long-take/`).

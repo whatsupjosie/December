@@ -2,6 +2,8 @@
 
 **Status: WITHDRAWN (Nov 25, 05:13 UTC). Moved out of main-assembly by a revert commit, removed from Parts-Live-Archive, and put in parts-assembly. Her words: "Superfluous right now goes into parts assembly." The text below is the original install note, kept as it was.**
 
+**Update (Nov 29): installed again, on her Nov 29 go to integrate whatever is left. See `SIR_PURFLUOUS_INSTALLED_2026-11-29.md`.**
+
 ## What it is
 
 Sir Purfluous as a working character: his character material salvaged from the old scene-director file, the owner canon decisions of Nov 24, the AI Purfluous wired to his whole canon with paced interruptions, one cue-card deck for offline lines and online cues (including her TikTok watch line, where Pete cuts him off by saying his name), and a fix to the EQ card catalog reader so cards match. He runs through the bots system (modules/bots.py), which main.py loads.

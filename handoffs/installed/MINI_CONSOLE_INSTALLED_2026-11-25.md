@@ -2,6 +2,8 @@
 
 **Status: WITHDRAWN (Nov 25, 05:09 UTC). Moved back out of main-assembly by a revert commit, removed from Parts-Live-Archive, and put in parts-assembly. It was not proven: it has no tests of its own, and serving its page is not the same as using it. Her words: "the mini console goes in pub world. So the director can operate from inside there if they need to." It still needs to be wired into Pub World and used in a real browser. The text below is the original install note, kept as it was.**
 
+**Update (Nov 29): installed again, with 14 real-browser tests, and now in Pub World. See `MINI_CONSOLE_INSTALLED_2026-11-29.md`.**
+
 ## What it is
 
 The on-set mini console recovered and wired to the current switcher: a small console page (static/mini_console.html and mini_console.js, with its reference picture) and an "On-set Mini Console" link on the director switcher's rail.
