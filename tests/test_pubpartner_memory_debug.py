@@ -273,7 +273,7 @@ async def test_the_turn_after_a_torn_turn_log_row_is_not_lost(tmp_path, no_ident
     spine = PubPartnerSpine(tmp_path)
     for i in range(3):
         await spine.run_turn(session_id="s", message=f"before the crash {i}", **base)
-    log = next((tmp_path / "pubpartner" / "sessions").glob("*_turns.jsonl"))
+    log = next((tmp_path / "pubpartner" / "sessions").glob("*/*_turns.jsonl"))
     log.write_bytes(log.read_bytes()[:-37])                              # the last row is cut short
     await PubPartnerSpine(tmp_path).run_turn(session_id="s", message="after the crash", **base)
 
@@ -312,7 +312,7 @@ async def test_each_memory_file_is_flushed_to_disk_before_the_turn_returns(tmp_p
     assert ".utf8.tmp" in joined, flushed
     assert ".json.tmp" in joined, flushed
     assert "audit_hash_chain.jsonl" in flushed, flushed
-    assert "u_s.jsonl" in flushed, flushed
+    assert "s.jsonl" in flushed, flushed  # receipts/u/s.jsonl since 2026-11-30
     assert any(name.endswith("_turns.jsonl") for name in flushed), flushed
 
 
@@ -364,7 +364,7 @@ async def test_a_message_holding_a_line_separator_character_keeps_every_log_whol
     assert backup["ok"]
     import zipfile
     names = zipfile.ZipFile(backup["path"]).namelist()
-    assert any(name.endswith("u_s_turns.jsonl") for name in names), "the session's turn log must be in the friend backup"
+    assert any(name.endswith("sessions/u/s_turns.jsonl") for name in names), "the session's turn log must be in the friend backup"
 
 
 # ── a long session must not make every turn slower ───────────────────────────────

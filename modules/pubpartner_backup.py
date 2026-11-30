@@ -11,6 +11,8 @@ import uuid
 import zipfile
 
 from .pubpartner_blackbox_light import PubPartnerBlackboxLight
+from .pubpartner_durable import chain_rows
+from .pubpartner_names import id_stem
 from pathlib import Path
 from typing import Any, Dict, List
 
@@ -46,19 +48,23 @@ def _session_identity(path: Path) -> Dict[str, str]:
         return {}
 
 
-def _receipt_matches(path: Path, *, user_id: str, friend_id: str, root: Path) -> bool:
+def _receipt_matches(path: Path, *, user_id: str, friend_id: str, state: Path) -> bool:
     """Receipts do not carry a friend ID, so only include a chain if its
     exact matching session state belongs to this user and partner.
+
+    A row torn by a crash is skipped (it holds hashes and ids only, and the
+    per-user folder means it can only be this user's); every readable row
+    must name this user.
     """
-    prefix = path.name.removesuffix(".jsonl")
-    state = root / "sessions" / (prefix + ".json")
     scope = _session_identity(state)
     if scope != {"user_id": user_id, "friend_id": friend_id}:
         return False
+    if not path.is_file() or path.is_symlink():
+        return False
     try:
-        rows = [json.loads(line) for line in path.read_text(encoding="utf-8").split("\n") if line.strip()]
+        rows = [row for _n, row in chain_rows(path) if row is not None]
         return bool(rows) and all(row.get("user_id") == user_id for row in rows)
-    except (ValueError, OSError, TypeError):
+    except (OSError, TypeError):
         return False
 
 
@@ -90,7 +96,9 @@ def _session_is_exclusive(path: Path, *, user_id: str, friend_id: str) -> bool:
 
 def _eligible_backup_files(root: Path, *, user_id: str, friend_id: str) -> List[Path]:
     """Choose only precisely attributable owner/partner paths, fail closed."""
-    su, sf = _slug(user_id), _slug(friend_id)
+    su, sf = _slug(user_id), _slug(friend_id)  # profiles, calibration and cartridges keep their own names
+    # Sessions, receipts, the verbatim vault and the relationship ledger use collision-proof names (pubpartner_names).
+    owner, partner = id_stem(user_id), id_stem(friend_id, "friend")
     chosen: List[Path] = []
 
     def include(path: Path) -> None:
@@ -123,7 +131,7 @@ def _eligible_backup_files(root: Path, *, user_id: str, friend_id: str) -> List[
 
     # Slug collisions can put another account's lessons under the same folder.
     # Inspect embedded owner/partner in each record before selecting a file.
-    pair_dir = root / "relationship" / su / sf
+    pair_dir = root / "relationship" / owner / partner
     if pair_dir.is_dir() and not pair_dir.is_symlink():
         lessons = pair_dir / "lessons.json"
         if lessons.is_file() and not lessons.is_symlink():
@@ -140,26 +148,26 @@ def _eligible_backup_files(root: Path, *, user_id: str, friend_id: str) -> List[
         encounters = pair_dir / "encounters.jsonl"
         if encounters.is_file() and not encounters.is_symlink():
             try:
-                rows = [json.loads(line) for line in encounters.read_text(encoding="utf-8").split("\n")
-                        if line.strip()]
+                # A row torn by a crash is skipped: this folder holds only this pair's ledger.
+                rows = [row for _n, row in chain_rows(encounters) if row is not None]
                 if rows and all(isinstance(row, dict) and row.get("user_id") == user_id and
                                 row.get("friend_id") == friend_id for row in rows):
                     include(encounters)
             except (ValueError, OSError, AttributeError, TypeError):
                 pass
 
-    sessions_root = root / "sessions"
+    sessions_root = root / "sessions" / owner
     matching_states = []
-    if sessions_root.is_dir():
-        for state in sessions_root.glob(f"{su}_*.json"):
+    if sessions_root.is_dir() and not sessions_root.is_symlink():
+        for state in sorted(sessions_root.glob("*.json")):
             if not state.is_symlink() and _session_is_exclusive(
                 state, user_id=user_id, friend_id=friend_id
             ):
                 matching_states.append(state)
                 include(state)
                 include(state.with_name(state.stem + "_turns.jsonl"))
-                receipt = root / "receipts" / (state.stem + ".jsonl")
-                if _receipt_matches(receipt, user_id=user_id, friend_id=friend_id, root=root):
+                receipt = root / "receipts" / owner / (state.stem + ".jsonl")
+                if _receipt_matches(receipt, user_id=user_id, friend_id=friend_id, state=state):
                     include(receipt)
 
     # A complete audit hash chain is only valid for a single-partner session.
@@ -168,7 +176,7 @@ def _eligible_backup_files(root: Path, *, user_id: str, friend_id: str) -> List[
         try:
             state_data = json.loads(state.read_text(encoding="utf-8"))
             session_id = str(state_data["session_id"])
-            source_dir = root / "verbatim" / su / _slug(session_id)
+            source_dir = root / "verbatim" / owner / id_stem(session_id)
             if not source_dir.is_dir() or source_dir.is_symlink():
                 continue
             metadata_files = sorted(source_dir.glob("src_*.json"))
@@ -235,7 +243,7 @@ def _eligible_backup_files(root: Path, *, user_id: str, friend_id: str) -> List[
 
 def _scoped_guidance(root: Path, *, user_id: str, friend_id: str) -> bytes:
     """Project the shared owner guidance file, excluding other partners."""
-    path = root / "guidance" / f"{_slug(user_id)}.jsonl"
+    path = root / "guidance" / f"{id_stem(user_id)}.jsonl"
     if not path.is_file() or path.is_symlink():
         return b""
     rows = []
@@ -284,7 +292,7 @@ def create_friend_backup(data_dir: Path | str, *, user_id: str = "anon", friend_
             if guidance:
                 gp = staging / "guidance.jsonl"
                 gp.write_bytes(guidance)
-                extras[f"guidance/{_slug(user_id)}.jsonl"] = gp
+                extras[f"guidance/{id_stem(user_id)}.jsonl"] = gp
 
             light_db = data_dir / "conversation_archive" / "pubpartner_light.sqlite3"
             if light_db.exists():

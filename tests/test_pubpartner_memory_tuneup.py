@@ -27,7 +27,7 @@ from modules.pubpartner_vessel_backup import backup_vessel_if_changed
 ROOT = Path(__file__).resolve().parents[1]
 BASE = dict(user_id="u", friend="alex", provider={"provider": "mock"}, project_id="p", room_id="phone")
 STORE_IDS = ["exact_words", "turn_log", "receipts", "relationship", "vessel", "jeremy", "stones",
-             "alex_core", "archive", "work_notes", "cartridges", "backups"]
+             "alex_core", "archive", "work_notes", "cartridges", "backups", "file_names"]
 
 
 @pytest.fixture(autouse=True)
@@ -79,7 +79,7 @@ async def test_failed_save_keeps_the_reply(tmp_path, monkeypatch, target, stage)
     assert "disk full" in result["save_errors"][0]["error"]
     if stage == "receipt":
         assert result["receipt_chain"]["ok"] is False
-    logs = list(tmp_path.glob("pubpartner/sessions/*_turns.jsonl"))
+    logs = list(tmp_path.glob("pubpartner/sessions/*/*_turns.jsonl"))
     if stage == "turn_log":
         assert not logs or logs[0].read_text(encoding="utf-8") == ""
     else:
@@ -91,7 +91,7 @@ async def test_failed_save_keeps_the_reply(tmp_path, monkeypatch, target, stage)
 def test_turn_log_row_survives_a_value_json_cannot_encode(tmp_path):
     spine = PubPartnerSpine(tmp_path)
     spine._append_turn("u", "s", {"turn_id": "t1", "odd": Path("x"), "fcp1": {}})
-    rows = next(tmp_path.glob("pubpartner/sessions/*_turns.jsonl")).read_text(encoding="utf-8").splitlines()
+    rows = next(tmp_path.glob("pubpartner/sessions/*/*_turns.jsonl")).read_text(encoding="utf-8").splitlines()
     assert json.loads(rows[0])["turn_id"] == "t1"
 
 
@@ -123,7 +123,7 @@ async def test_memory_map_is_read_only(tmp_path):
 @pytest.mark.asyncio
 async def test_memory_map_catches_a_tampered_receipt(tmp_path, capsys):
     await one_turn(PubPartnerSpine(tmp_path))
-    path = next(tmp_path.glob("pubpartner/receipts/*.jsonl"))
+    path = next(tmp_path.glob("pubpartner/receipts/*/*.jsonl"))
     row = json.loads(path.read_text(encoding="utf-8").splitlines()[0])
     row["ts"] = 1.0
     path.write_text(json.dumps(row) + "\n", encoding="utf-8")

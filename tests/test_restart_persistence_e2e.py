@@ -78,7 +78,9 @@ def test_verbatim_original_is_byte_exact_on_disk(data_dir):
 def test_restart_tolerates_truncated_turn_log_and_corrupt_bridge_state(data_dir):
     """Interrupted-write simulation: a half-written JSONL line and a garbage bridge file."""
     run_phase(data_dir, "write")
-    for log in data_dir.glob("pubpartner/sessions/*_turns.jsonl"):
+    logs = list(data_dir.glob("pubpartner/sessions/*/*_turns.jsonl"))
+    assert logs, "the write phase left no turn log to tear"
+    for log in logs:
         with open(log, "ab") as fh:
             fh.write(b'{"turn_id": "turn_cut_off_mid_wri')  # torn write, no newline
     for state in data_dir.glob("alex_bridge/session_*.json"):

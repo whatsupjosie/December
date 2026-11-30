@@ -166,12 +166,14 @@ def _turn_log(data_dir: Path, ctx: Dict[str, Any]) -> Dict[str, Any]:
     _fill_scan(e, *_scan(root))
     turns = 0
     if root.is_dir():
-        for path in root.glob("*_turns.jsonl"):
+        # sessions/<user>/<session>_turns.jsonl since 2026-11-30 (pubpartner_names); files still under an old flat
+        # name are reported by the "file_names" entry.
+        for path in root.glob("*/*_turns.jsonl"):
             try:
                 turns += _count_lines(path)
             except OSError as exc:
-                e["problems"].append(f"{path.name}: {exc}")
-    e["counts"] = {"sessions": sum(1 for p in root.glob("*.json")) if root.is_dir() else 0, "turns": turns}
+                e["problems"].append(f"{_rel(data_dir, path)}: {exc}")
+    e["counts"] = {"sessions": sum(1 for p in root.glob("*/*.json")) if root.is_dir() else 0, "turns": turns}
     return e
 
 
@@ -182,11 +184,11 @@ def _receipts(data_dir: Path, ctx: Dict[str, Any]) -> Dict[str, Any]:
     _fill_scan(e, *_scan(root, suffix=".jsonl"))
     rows = 0
     if root.is_dir():
-        for path in root.glob("*.jsonl"):
+        for path in root.glob("*/*.jsonl"):  # receipts/<user>/<session>.jsonl since 2026-11-30
             try:
                 rows += _count_lines(path)
             except OSError as exc:
-                e["problems"].append(f"{path.name}: {exc}")
+                e["problems"].append(f"{_rel(data_dir, path)}: {exc}")
     e["counts"] = {"receipts": rows}
     return e
 
@@ -371,8 +373,39 @@ def _backups(data_dir: Path, ctx: Dict[str, Any]) -> Dict[str, Any]:
     return e
 
 
+def _file_names(data_dir: Path, ctx: Dict[str, Any]) -> Dict[str, Any]:
+    """What the move to collision-proof file names did, and anything still waiting under an old name.
+
+    Read from ``pubpartner/name_migrations.jsonl`` (written by pubpartner_names.migrate_legacy_names at start). A file
+    left in place is reported only while it is still there, so a file someone has since dealt with drops off.
+    """
+    from .pubpartner_durable import chain_rows
+    from .pubpartner_names import MIGRATION_LOG
+
+    base = data_dir / "pubpartner"
+    log = base / MIGRATION_LOG
+    e = _entry("file_names", "File names", "The one-time move of memory files to names two people can never share (2026-11-30).",
+               "Not a memory store. Lists anything that could not be moved because its contents did not prove whose it is.",
+               log, data_dir)
+    moved = 0
+    waiting: Dict[str, str] = {}
+    if log.is_file():
+        for _n, row in chain_rows(log):
+            if not row:
+                continue
+            if row.get("outcome") == "moved":
+                moved += 1
+            elif row.get("outcome") == "left_in_place" and (base / str(row.get("path") or "")).exists():
+                waiting[str(row.get("path"))] = str(row.get("reason") or "")
+    for path, reason in sorted(waiting.items()):
+        e["problems"].append(f"still under its old name, pubpartner/{path}: {reason}")
+    e["counts"] = {"moved": moved, "waiting": len(waiting)}
+    return e
+
+
 COLLECTORS: Tuple[Callable[[Path, Dict[str, Any]], Dict[str, Any]], ...] = (
     _exact_words, _turn_log, _receipts, _relationship, _vessel, _jeremy, _stones, _alex_core, _archive, _work_notes, _cartridges, _backups,
+    _file_names,
 )
 
 NOTES = (
@@ -388,10 +421,12 @@ NOTES = (
 # --------------------------------------------------------------------------- verification
 
 def _first_row(path: Path) -> Optional[Dict[str, Any]]:
-    with path.open("r", encoding="utf-8") as handle:
-        for line in handle:
-            if line.strip():
-                return json.loads(line)
+    """The first readable row (a row torn by a crash is passed over, as the chains themselves do)."""
+    from .pubpartner_durable import chain_rows
+
+    for _n, row in chain_rows(path):
+        if row is not None:
+            return row
     return None
 
 
@@ -411,7 +446,7 @@ def _verify_chains(data_dir: Path, verify: Set[str]) -> Dict[str, Any]:
         checked = 0
         if root.is_dir():
             store = PubPartnerReceiptStore(data_dir)
-            for path in sorted(root.glob("*.jsonl")):
+            for path in sorted(root.glob("*/*.jsonl")):
                 try:
                     first = _first_row(path)
                     if first is None:
@@ -419,12 +454,12 @@ def _verify_chains(data_dir: Path, verify: Set[str]) -> Dict[str, Any]:
                     user_id, session_id = str(first["user_id"]), str(first["session_id"])
                 except (OSError, ValueError, KeyError, TypeError) as exc:
                     checked += 1
-                    bad.append({"file": path.name, "error": f"first row unreadable: {type(exc).__name__}: {exc}"})
+                    bad.append({"file": _rel(data_dir, path), "error": f"first row unreadable: {type(exc).__name__}: {exc}"})
                     continue
                 check = store.verify(user_id=user_id, session_id=session_id)
                 checked += 1
                 if not check.get("ok"):
-                    bad.append({"file": path.name, "error": check.get("error"), "line": check.get("line")})
+                    bad.append({"file": _rel(data_dir, path), "error": check.get("error"), "line": check.get("line")})
         result["receipts"] = {"ok": not bad, "sessions_checked": checked, "failures": bad}
     if "verbatim" in verify:
         from .pubpartner_core import VerbatimVault
@@ -436,9 +471,24 @@ def _verify_chains(data_dir: Path, verify: Set[str]) -> Dict[str, Any]:
             vault = VerbatimVault(data_dir)
             for audit in sorted(vault_root.glob("*/*/audit_hash_chain.jsonl")):
                 session_dir = audit.parent
-                # Folder names are already safe slugs, so they map back to themselves; this never creates a folder.
-                check = vault.verify_session_audit(user_id=session_dir.parent.name, session_id=session_dir.name)
                 checked += 1
+                # Folder names are collision-proof names, not the ids (pubpartner_names), so the ids come from a
+                # saved message in the folder. Reads only; never creates a folder.
+                records = sorted(session_dir.glob("src_*.json"))
+                if not records:
+                    bad.append({"folder": _rel(data_dir, session_dir), "error": "audit rows but no saved messages"})
+                    continue
+                try:
+                    first = vault.load_file(records[0])
+                except Exception as exc:
+                    bad.append({"folder": _rel(data_dir, session_dir),
+                                "error": f"saved message unreadable: {type(exc).__name__}: {exc}"[:300]})
+                    continue
+                if vault.folder_name(first.user_id, first.session_id) != session_dir.relative_to(vault_root):
+                    bad.append({"folder": _rel(data_dir, session_dir),
+                                "error": "folder name does not match its messages (left under an old name?)"})
+                    continue
+                check = vault.verify_session_audit(user_id=first.user_id, session_id=first.session_id)
                 if not check.get("ok"):
                     bad.append({"folder": _rel(data_dir, session_dir), "error": check.get("error"), "line": check.get("line")})
         result["verbatim"] = {"ok": not bad, "sessions_checked": checked, "failures": bad}

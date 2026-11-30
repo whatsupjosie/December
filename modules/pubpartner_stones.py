@@ -596,7 +596,8 @@ def _sync_one(library: StoneLibrary, vault: Any, user_dir: str, session_dir: str
     """Returns ``(outcome, stones file)``: the outcome to remember, or None to look again next time (a read that failed
     may be a passing fault). The stones file is named only when the message went into one."""
     try:
-        record = vault.load(user_id=user_dir, session_id=session_dir, source_id=record_file.stem)
+        # By file, not by folder name: folder names are collision-proof names (pubpartner_names), not the ids.
+        record = vault.load_file(record_file)
     except Exception:
         counts["unreadable"] += 1
         return None, ""  # the vault refused it (hash mismatch, missing sidecar); never read around that

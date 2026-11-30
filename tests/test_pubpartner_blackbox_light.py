@@ -43,7 +43,7 @@ def test_replay_is_idempotent_but_mismatched_source_rejected(tmp_path):
 def test_backup_excludes_other_user_and_partner_sessions(tmp_path):
     root = tmp_path / "pubpartner"
     for owner, friend in (("alice", "alex"), ("alice", "craig"), ("bob", "alex")):
-        folder = root / "sessions"
+        folder = root / "sessions" / owner  # sessions/<user>/<session>.json since 2026-11-30
         folder.mkdir(parents=True, exist_ok=True)
         name = f"{owner}_{friend}_session"
         (folder / f"{name}.json").write_text(

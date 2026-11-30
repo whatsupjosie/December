@@ -877,6 +877,9 @@ async def lifespan(application: FastAPI):
             finally:
                 application.state._pubcast_lifespan_users -= 1
             return
+        from modules import data_folder_lock
+        rearmed_folder_lock = data_folder_lock.acquire(DATA_DIR, program="PubCast (main.py)")
+        application.state.data_folder_lock = rearmed_folder_lock
         # The app-object boot guard intentionally prevents re-registering routers
         # and re-wrapping ThinkingContext on repeated TestClient/lifespan entries.
         # e-PETE is different: its clean shutdown terminates the owned renderer
@@ -938,6 +941,8 @@ async def lifespan(application: FastAPI):
             yield
         finally:
             application.state._pubcast_lifespan_users = 0
+            # Re-entry holds the data folder again for as long as it runs (the first boot let it go at shutdown).
+            rearmed_folder_lock.release()
             if timeline_player is not None:
                 await timeline_player.stop()
             await _finish_recordings_at_shutdown(application)
@@ -970,6 +975,11 @@ async def lifespan(application: FastAPI):
                 except Exception:
                     logger.debug("Re-entrant SystemMemory shutdown failed", exc_info=True)
         return
+    # Hold the data folder before the first write, so a second PubCast or PubPartner window on the same folder
+    # stops with a plain message instead of forking memory records (modules/data_folder_lock.py). Let go at the
+    # end of shutdown; if the process dies first, the operating system lets it go.
+    from modules import data_folder_lock
+    application.state.data_folder_lock = data_folder_lock.acquire(DATA_DIR, program="PubCast (main.py)")
     application.state._pubcast_booted = True
 
     logger.info("— PubCast AI v5.6 starting —")
@@ -2064,6 +2074,8 @@ async def lifespan(application: FastAPI):
     if blackbox_witness is not None:
         await blackbox_witness.stop_chat_replay()
         blackbox_witness.close()
+    # Last: let the data folder go only after every writer above has stopped.
+    application.state.data_folder_lock.release()
     logger.info("— PubCast AI stopped —")
 
 

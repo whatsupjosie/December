@@ -19,6 +19,15 @@ Check the release candidate across Studio and Control Room, capture and export, 
 
 Local synthesized speech drives the bundled Pete rig through the Studio's dialogue mixer. Chromium with local Flite has verified rendered mouth movement, signal on the Program mixer, and neutral reset on Stop, normal completion, and production shutdown. This is audio-level mouth movement. Phoneme timing, phoneme-specific shapes, real device checks, and casting through the shared camera pool remain open. The original Studio cast remains the default.
 
+## 2026-11-30: PubPartner memory items A, B and C installed
+
+Ledger: `docs/PUBPARTNER_MEMORY_ABC_2026-11-30.md`. Branch `claude/pubpartner-memory-abc-2026-11-30`. Her words: "clearly we should put in the memory items A to D from the debugging path, and we should absolutely put in the stone." D was what the stones fixed (installed Nov 29); the stones-versus-Jeremy weighting stays as it is ("Let's see what happens").
+
+- **A:** one program per data folder (`modules/data_folder_lock.py`). A second PubCast or PubPartner on the same folder stops at start-up and names who holds it; a crash never leaves it locked. `$env:PUBPARTNER_DATA_LOCK = "off"` skips it.
+- **B:** a row torn by a power cut no longer blocks a session or poisons the receipt, verbatim audit or encounter chain; edited or hidden rows still fail.
+- **C:** file names two people can never share (`modules/pubpartner_names.py`); sessions and receipts in a folder per user; old files move at start only when their contents prove whose they are, and anything else is left in place and shown on the memory map.
+- **Not tested:** Windows and PowerShell 5 (the Windows lock and NTFS renames are untested), a real model provider.
+
 ## 2026-11-30: Gemma 4 E2B is the local model; (i) help in every AI menu; affect v2 installed (off by default)
 
 Ledger: `handoffs/AI_MODEL_AND_MENUS_2026-11-30.md`. Branch `claude/lock-in-2026-11-30` (merges `claude/affect-v2-2026-11-30` and `claude/ai-menu-2026-11-30`). Her words: "E2B Q4 it is. Until we find something better" and "make sure that we have the option to switch out the model when we want to, when we're ready, in all cases." Alex's reader defaults to `gemma4-e2b` and swaps with `PUBCAST_AFFECT_MODEL`; affect v2 stays off unless `PUBCAST_AFFECT_V2=1`. Not done yet: the Gemma tuning round, ChatGPT sign-in in 2i and PubCast, the King of the Mountain ladder; see the ledger.

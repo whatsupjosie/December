@@ -49,7 +49,9 @@ from .pubpartner_profiles import PubPartnerProfileStore
 from .pubpartner_guidance import PubPartnerGuidanceStore
 from .pubpartner_blackbox_light import PubPartnerBlackboxLight
 from .pubpartner_tokens import PubPartnerTokenCounter
-from .pubpartner_durable import append_row, tail_lines, write_bytes_durable, write_text_durable
+from .pubpartner_durable import (append_row, chain_rows, last_chain_hash, tail_lines, torn_warning,
+                                 write_bytes_durable, write_text_durable)
+from .pubpartner_names import id_stem, migrate_legacy_names
 from .pubpartner_receipts import PubPartnerReceiptStore
 from .pubpartner_identity_checkpoint import checkpoint as identity_checkpoint
 from .pubpartner_relationship import RelationshipEngine
@@ -253,8 +255,14 @@ class VerbatimVault:
         self.root = Path(data_dir) / "pubpartner" / "verbatim"
         self.root.mkdir(parents=True, exist_ok=True)
 
+    @staticmethod
+    def folder_name(user_id: str, session_id: str) -> Path:
+        """``<user>/<session>`` under the vault, without creating it. Collision-proof (pubpartner_names.id_stem)."""
+        return Path(id_stem(user_id)) / id_stem(session_id)
+
     def _session_dir(self, user_id: str, session_id: str) -> Path:
-        path = self.root / _safe_slug(user_id) / _safe_slug(session_id)
+        # Collision-proof folder names (pubpartner_names.id_stem): two people can never share a folder.
+        path = self.root / self.folder_name(user_id, session_id)
         path.mkdir(parents=True, exist_ok=True)
         return path
 
@@ -268,18 +276,9 @@ class VerbatimVault:
         return self._session_dir(user_id, session_id) / "audit_hash_chain.jsonl"
 
     def _last_audit_hash(self, user_id: str, session_id: str) -> str:
-        audit = self._audit_path(user_id, session_id)
-        if not audit.exists():
-            return "GENESIS"
-        last = "GENESIS"
-        try:
-            for line in audit.read_text(encoding="utf-8").split("\n"):
-                if not line.strip():
-                    continue
-                last = json.loads(line).get("audit_hash") or last
-        except Exception:
-            return "UNREADABLE_AUDIT"
-        return last
+        # A row torn by a crash is passed over, so the next row links to the last one written whole. (Before
+        # 2026-11-30 a torn row put "UNREADABLE_AUDIT" into the next row and broke the chain for good.)
+        return last_chain_hash(self._audit_path(user_id, session_id), "audit_hash")
 
     @staticmethod
     def _audit_hash(payload: Dict[str, Any]) -> str:
@@ -381,15 +380,30 @@ class VerbatimVault:
         return rec
 
     def load(self, *, user_id: str, session_id: str, source_id: str) -> SourceRecord:
-        path = self._record_path(user_id or "anon", session_id or "default", source_id)
+        user_id, session_id = user_id or "anon", session_id or "default"
+        path = self._record_path(user_id, session_id, source_id)
         if not path.exists():
             raise FileNotFoundError(source_id)
+        rec = self.load_file(path)
+        if rec.user_id != user_id or rec.session_id != session_id:
+            # Folder names no longer collide, so this means a record was copied into the wrong folder by hand.
+            raise ValueError(f"verbatim source belongs to another user or session: {source_id}")
+        return rec
+
+    def load_file(self, path: Path) -> SourceRecord:
+        """Load and check one saved message from its record file, wherever its folder is.
+
+        Checks the text against its hash and against the raw-byte file beside it. Callers that walk the vault's
+        folders (stones, the memory map) use this, because a folder name is a name, not the ids themselves.
+        """
+        path = Path(path)
         payload = json.loads(path.read_text(encoding="utf-8"))
         rec = SourceRecord(**payload)
+        source_id = rec.source_id
         raw = rec.text.encode("utf-8")
         if _sha256_text(rec.text) != rec.sha256:
             raise ValueError(f"verbatim source JSON text hash mismatch: {source_id}")
-        raw_path = self._raw_path(rec.user_id, rec.session_id, source_id)
+        raw_path = path.with_suffix(".utf8")
         if rec.sealed and not raw_path.exists():
             raise ValueError(f"verbatim source raw-byte sidecar missing for sealed source: {source_id}")
         if raw_path.exists():
@@ -421,13 +435,13 @@ class VerbatimVault:
         prev = "GENESIS"
         entries = 0
         source_ids: List[str] = []
-        for lineno, line in enumerate(audit.read_text(encoding="utf-8").split("\n"), start=1):
-            if not line.strip():
+        torn: List[int] = []
+        # An unreadable row is a write cut short by a crash; it is skipped only when the rows around it still link
+        # (Josie's decision 2026-11-30, item B). Any readable row that does not link or hash still fails.
+        for lineno, payload in chain_rows(audit):
+            if payload is None:
+                torn.append(lineno)
                 continue
-            try:
-                payload = json.loads(line)
-            except Exception as exc:
-                return {"ok": False, "line": lineno, "error": f"invalid audit json: {exc}"}
             expected = self._audit_hash(payload)
             if payload.get("audit_hash") != expected:
                 return {"ok": False, "line": lineno, "error": "audit hash mismatch"}
@@ -443,7 +457,11 @@ class VerbatimVault:
             prev = str(payload["audit_hash"])
             entries += 1
             source_ids.append(src_id)
-        return {"ok": True, "entries": entries, "last_hash": prev, "source_ids": source_ids}
+        result: Dict[str, Any] = {"ok": True, "entries": entries, "last_hash": prev, "source_ids": source_ids}
+        if torn:
+            result["torn_rows"] = torn
+            result["warning"] = torn_warning(torn)
+        return result
 
 
 @dataclass
@@ -703,6 +721,9 @@ class PubPartnerSpine:
         stones_enabled: bool = True,
     ) -> None:
         self.data_dir = Path(data_dir)
+        # Move any memory file still under an old, collision-prone name to its new name before anything reads or
+        # writes (pubpartner_names). Only files whose contents prove whose they are are moved; nothing is deleted.
+        self.name_migration = migrate_legacy_names(self.data_dir)
         self.vault = VerbatimVault(self.data_dir)
         self.alex_bridge = alex_bridge
         self.cricket_keeper = cricket_keeper
@@ -829,7 +850,12 @@ class PubPartnerSpine:
         self.provider_dispatcher.set_byok_manager(manager)
 
     def _session_path(self, user_id: str, session_id: str) -> Path:
-        return self.session_dir / f"{_safe_slug(user_id or 'anon')}_{_safe_slug(session_id or 'default')}.json"
+        """``sessions/<user>/<session>.json``. One folder per user, names that never collide (pubpartner_names)."""
+        return self.session_dir / id_stem(user_id or "anon") / f"{id_stem(session_id or 'default', 'default')}.json"
+
+    def _turns_path(self, user_id: str, session_id: str) -> Path:
+        """``sessions/<user>/<session>_turns.jsonl``, beside the session's state file."""
+        return self.session_dir / id_stem(user_id or "anon") / f"{id_stem(session_id or 'default', 'default')}_turns.jsonl"
 
     def _read_session_state(self, user_id: str, session_id: str) -> Dict[str, Any]:
         """Load saved PubPartner session defaults, if present.
@@ -1878,7 +1904,7 @@ class PubPartnerSpine:
 
     def export_chats(self, *, user_id: str) -> list[dict]:
         """Resolve transcript text from the owner's sealed sources and matched live replies."""
-        owner_root = self.vault.root / _safe_slug(user_id)
+        owner_root = self.vault.root / id_stem(user_id)
         sessions = {}
         for candidate in sorted(owner_root.glob("*/*.json")):
             metadata = json.loads(candidate.read_text(encoding="utf-8"))
@@ -1886,7 +1912,7 @@ class PubPartnerSpine:
                 sessions.setdefault(metadata["session_id"], set()).add(metadata["source_id"])
         result = []
         for session_id, source_ids in sorted(sessions.items()):
-            path = self.session_dir / f"{_safe_slug(user_id)}_{_safe_slug(session_id)}_turns.jsonl"
+            path = self._turns_path(user_id, session_id)
             if not path.is_file():
                 continue
             turns = []
@@ -1915,7 +1941,7 @@ class PubPartnerSpine:
         return result
 
     def list_turns(self, *, user_id: str, session_id: str, limit: int = 50) -> Dict[str, Any]:
-        path = self.session_dir / f"{_safe_slug(user_id)}_{_safe_slug(session_id)}_turns.jsonl"
+        path = self._turns_path(user_id, session_id)
         rows: List[Dict[str, Any]] = []
         wanted = max(1, min(500, int(limit)))
         if path.exists():
@@ -2077,7 +2103,7 @@ class PubPartnerSpine:
 
     def _turn_log_audiences(self, user_id: str, session_id: str) -> Dict[str, str]:
         """What audience each logged turn of one session had, by source id. Unreadable lines are skipped."""
-        path = self.session_dir / f"{_safe_slug(user_id)}_{_safe_slug(session_id)}_turns.jsonl"
+        path = self._turns_path(user_id, session_id)
         found: Dict[str, str] = {}
         if not path.exists():
             return found
@@ -2228,12 +2254,13 @@ class PubPartnerSpine:
 
     def _write_session_state(self, user_id: str, session_id: str, state: Dict[str, Any]) -> None:
         path = self._session_path(user_id, session_id)
+        path.parent.mkdir(parents=True, exist_ok=True)
         tmp = path.with_suffix(".tmp")
         tmp.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
         tmp.replace(path)
 
     def _append_turn(self, user_id: str, session_id: str, turn: Dict[str, Any]) -> None:
-        path = self.session_dir / f"{_safe_slug(user_id)}_{_safe_slug(session_id)}_turns.jsonl"
+        path = self._turns_path(user_id, session_id)
         path.parent.mkdir(parents=True, exist_ok=True)
         light = dict(turn)
         # Turn logs are pointers/provenance, not another verbatim text store.

@@ -51,6 +51,6 @@ print(f"HISTORY given back after 12 exchanges in one session: {len(h)//2} exchan
 print("HISTORY which turns:", [x['content'][:12] for x in h if x['role']=='user'])
 print("HISTORY in a NEW session of the same person:", spine._saved_private_history(user_id="synthetic", session_id="work2", friend_id="alex"))
 print("HISTORY for a different friend in the same session:", len(spine._saved_private_history(user_id="synthetic", session_id="work1", friend_id="other")))
-log = (spine.session_dir / "synthetic_work1_turns.jsonl")
+log = spine._turns_path("synthetic", "work1")
 row = json.loads(log.read_text().splitlines()[0])
 print("TURN LOG keeps the full reply:", len(row["friend_response"]), "chars | user text in log:", row["fcp1"]["msg"].get("text_status"))

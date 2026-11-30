@@ -28,3 +28,7 @@ data/pubpartner/memory_status.json
 
 # PubPartner stepping stones (2026-11-28): rebuildable from the verbatim vault; private, never commit.
 data/pubpartner/stones/
+
+# Data-folder lock (modules/data_folder_lock.py): runtime only
+data/.data_folder.lock
+data/.data_folder.lock.json

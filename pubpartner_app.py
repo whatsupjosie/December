@@ -40,6 +40,7 @@ from modules.manuscript_intelligence import make_router as create_manuscript_int
 from modules.pubpartner_cartridges import create_pubpartner_cartridge_router
 from modules.avatar_imports import create_avatar_import_router
 from modules.pubpartner_memory_startup import open_vessel, start_memory, stop_memory
+from modules import data_folder_lock
 
 try:
     from modules.byok_manager import BYOKManager
@@ -65,6 +66,24 @@ DATA_DIR = Path(
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    """Hold the data folder for this process, then start the friend layer.
+
+    The hold comes first, before anything is written: a second PubPartner or PubCast window on the same
+    folder stops here with a plain message instead of forking the memory records
+    (modules/data_folder_lock.py). It is let go when this host stops, and by the operating system if the
+    process dies.
+    """
+    hold = data_folder_lock.acquire(DATA_DIR, program="PubPartner (pubpartner_app.py)")
+    app.state.data_folder_lock = hold
+    try:
+        async with _run_friend_layer(app):
+            yield
+    finally:
+        hold.release()
+
+
+@asynccontextmanager
+async def _run_friend_layer(app: FastAPI):
     """Start the friend layer and its non-negotiable authority path."""
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     # userdb resolves its path at import time; keep it aligned when tests or an

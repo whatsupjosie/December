@@ -14,8 +14,10 @@ Nothing here deletes or rewrites existing rows.
 """
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple
 
 
 def _ends_without_newline(path: Path) -> bool:
@@ -66,6 +68,52 @@ def tail_lines(path: Path | str, count: int, *, block_size: int = 65536) -> list
     return rows[-count:]
 
 
+def chain_rows(path: Path | str) -> List[Tuple[int, Optional[Dict[str, Any]]]]:
+    """Every non-blank row of a hash-chained JSONL log as ``(line number, row)``; ``row`` is None if unreadable.
+
+    A row that is not a JSON object is "unreadable". In these logs that is what a write cut short by a crash
+    or power cut leaves behind: ``append_row`` starts the next row on a fresh line, so the cut row stays in the
+    file as one unreadable line between good rows. Callers decide what an unreadable row means; the hash
+    chains (receipts, the verbatim audit, the encounter ledger) skip it only when the good rows on both sides
+    of it still link to each other; a break in that link still fails. Rows end at newline only, like
+    :func:`tail_lines`.
+    """
+    rows: List[Tuple[int, Optional[Dict[str, Any]]]] = []
+    text = Path(path).read_bytes().decode("utf-8", errors="replace")
+    for lineno, line in enumerate(text.split("\n"), start=1):
+        if not line.strip():
+            continue
+        try:
+            row = json.loads(line)
+        except ValueError:
+            row = None
+        rows.append((lineno, row if isinstance(row, dict) else None))
+    return rows
+
+
+def last_chain_hash(path: Path | str, hash_key: str) -> str:
+    """The hash of the last readable row of a chained log, or ``"GENESIS"`` if there is none.
+
+    Torn rows are passed over, so the next row links to the last row that was actually written whole. Before
+    2026-11-30 a torn row made this return a poison value that was then written into the next row, breaking
+    the chain for good and (for receipts) blocking every later turn of that session.
+    """
+    path = Path(path)
+    if not path.exists():
+        return "GENESIS"
+    last = "GENESIS"
+    for _lineno, row in chain_rows(path):
+        if row is not None and row.get(hash_key):
+            last = str(row[hash_key])
+    return last
+
+
+def torn_warning(torn: List[int]) -> str:
+    return (f"{len(torn)} unreadable row(s) skipped (line {', '.join(map(str, torn[:10]))}"
+            f"{', ...' if len(torn) > 10 else ''}): a write cut short by a crash or power cut. "
+            "The rows around them still link to each other, so nothing that was written whole is missing.")
+
+
 def write_bytes_durable(path: Path | str, data: bytes) -> None:
     """Write ``data`` to ``path`` and flush it to disk before returning."""
     with Path(path).open("wb") as handle:
@@ -78,4 +126,4 @@ def write_text_durable(path: Path | str, text: str) -> None:
     write_bytes_durable(path, text.encode("utf-8"))
 
 
-__all__ = ["append_row", "tail_lines", "write_bytes_durable", "write_text_durable"]
+__all__ = ["append_row", "chain_rows", "last_chain_hash", "tail_lines", "torn_warning", "write_bytes_durable", "write_text_durable"]

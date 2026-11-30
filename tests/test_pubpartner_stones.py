@@ -632,7 +632,7 @@ async def test_messages_saved_while_stones_were_off_become_recallable_after_sync
 @pytest.mark.asyncio
 async def test_old_vault_records_without_a_recorded_audience_use_the_turn_log_or_stay_out(tmp_path):
     spine = PubPartnerSpine(tmp_path)
-    log = spine.session_dir / "u_s1_turns.jsonl"
+    log = spine.session_dir / "u" / "s1_turns.jsonl"
     log.parent.mkdir(parents=True, exist_ok=True)
     rows = []
     for text, room, task in [
