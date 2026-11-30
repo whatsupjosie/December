@@ -78,6 +78,14 @@ Same 24 developer cases, same rules (S3 + grounding). Gemma's prompt was **not**
 
 Gemma is calm and careful but under-reads people. The logs are in `tools/alex_eq_testkit/lab_logs_2026-11-30/g_gemma4-e2b_*.log`.
 
+## Installing the model on a computer
+
+`tools/install_local_model.ps1` (PowerShell 5.1 or 7) downloads a registered model into `models\`, resumes after a dropped connection, and only keeps the file if its SHA-256 matches the registry (`tests/test_install_local_model.py` ties the two together). Default `gemma4-e2b`; `-List` shows the others. Tested here in PowerShell 7 on Linux: list, unknown name, already-installed check, and a download cut off at 731 MB that resumed and verified. Not run in Windows PowerShell 5.1.
+
+Where the model is kept: it downloads from its published Hugging Face page (`ggml-org/gemma-4-E2B-it-GGUF`), pinned by checksum. Creating a GitHub release is refused from this session and a 2.8 GB file is over GitHub's limits, so the owner's own copy needs a Hugging Face write token for her account (whatsupjosie).
+
+**The phone.** `run_smollm.py` refuses anything but an x64 Windows or Linux computer ("Bundled runtimes require an x64 Windows/Linux computer, not Android or ARM"). Running the model on an Android phone needs a separate phone runtime; none exists in the repo yet.
+
 ## Not done (in the order agreed)
 
 1. **One prompt-tuning round for Gemma**, aimed at the 10 missed loaded cases, then one held-out run.
