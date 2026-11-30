@@ -39,7 +39,7 @@ Each registered file's sha256 equals the value Hugging Face publishes.
 
 - **Alex's reader** (affect v2, `modules/affect_form_filler.py`) now defaults to `gemma4-e2b`. To swap it, set `PUBCAST_AFFECT_MODEL` to any registered alias; `llama3.2-3b` is the previous reader.
 - **Affect v2 itself** is still off unless `PUBCAST_AFFECT_V2=1` is set. Without it, Alex Core runs the shipped affect engine unchanged.
-- **The local chat model** is whatever `run_smollm.py --model <alias>` starts. Any registered GGUF works; the model server applies the model's own chat template.
+- **The local chat model** is meant to be whatever `run_smollm.py --model <alias>` starts. **Not verified.** `docs/handoff/HANDOFF_FORESIGHT_AND_PROGRAM_ASSEMBLY_2026-10-13.md` says the launcher was only ever tested with stand-in models and no real model was run through it. SmolLM2 itself failed as Alex's reader on Nov 29 (`tools/alex_eq_testkit/LOCAL_MODEL_RESULTS_2026-11-29.txt` on branch `claude/eq-small-model-test-2026-11-29`). Gemma was tested only through llama-cpp-python in the lab, not through the launcher. A real end-to-end chat through the launcher is still to do.
 
 ### AI menu help (`static/ai_choice_help.js`)
 
