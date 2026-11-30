@@ -13,7 +13,8 @@ def _route_match(routes: set[str], ref: str) -> bool:
         return True
     # Static clients sometimes construct a URL from a router base + endpoint.
     # Treat that as a valid base only if real child routes are registered.
-    if ref.endswith('/') or ref in {'/api/foresight/bridge'}:
+    # '/api/avatars/likeness': static/avatar_from_picture.html keeps its router base in one constant (added 2026-11-29).
+    if ref.endswith('/') or ref in {'/api/foresight/bridge', '/api/avatars/likeness'}:
         if any(route.startswith(ref.rstrip('/') + '/') for route in routes):
             return True
     for route in routes:
