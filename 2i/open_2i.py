@@ -12,6 +12,7 @@ APP = Path(__file__).resolve().parent
 STATIC = APP.parent / "static"
 STATIC_FILES = frozenset({
     "2i_studio_bridge.js",
+    "ai_choice_help.js",
     "foresight_files.js",
     "production_notes.js",
     "program_audio_runtime.js",

@@ -1139,6 +1139,7 @@ body[data-twoi-desk="standard"] .solo-textarea { border-radius:0 0 3px 0; }
 </style>
 <script src="/static/program_audio_runtime.js"></script>
 <script src="/static/speech_client.js"></script>
+<script src="/static/ai_choice_help.js"></script>
 </head>
 <body>
 <!-- ═══════════════════════════════════════════════════════════════
@@ -3465,6 +3466,7 @@ function ppForgetGenerated(t) { PP_GEN.delete(ppKey(t)); }
 <script src="2i-assets/typewriter-input.js"></script>
 <script src="2i-assets/studio-desk.js"></script>
 <script src="2i-assets/docx-workspace.js"></script>
+<script>if (window.AIChoiceHelp) AIChoiceHelp.attachAll(["llmProvider", "reachProvider"], { program: "2i" });</script>
 <script src="2i-assets/format-menu.js"></script>
 <script src="2i-assets/rich-surface.js"></script>
 <script src="2i-assets/language.js"></script>

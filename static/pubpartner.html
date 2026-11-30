@@ -337,7 +337,9 @@
       <button type="button" id="calibrationDismiss">Close window</button>
     </div>
   </div>
+  <script src="/static/ai_choice_help.js"></script>
   <script src="/static/pubpartner.js"></script>
   <script src="/static/pubpartner_calibration_ui.js"></script>
+  <script>if (window.AIChoiceHelp) AIChoiceHelp.attachAll(["connectProvider", "provider"], { program: "pubpartner" });</script>
 </body>
 </html>
