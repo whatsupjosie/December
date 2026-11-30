@@ -13,6 +13,25 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 
+try:  # These tests run on pytest-playwright's fixtures (page, context, browser_type_launch_args): see requirements.txt here.
+    import pytest_playwright  # noqa: F401
+    HAVE_PYTEST_PLAYWRIGHT = True
+except ImportError:
+    HAVE_PYTEST_PLAYWRIGHT = False
+
+
+def pytest_collection_modifyitems(config, items):
+    """Without pytest-playwright these tests cannot start at all ("fixture 'page' not found"). Mark them skipped with
+    the reason, instead of 14 setup errors in an ordinary whole-suite run. Run them with this folder's
+    requirements.txt installed (and AXE_CORE_PATH set for the accessibility test). Added 2026-11-29."""
+    if HAVE_PYTEST_PLAYWRIGHT:
+        return
+    here = Path(__file__).resolve().parent
+    skip = pytest.mark.skip(reason="needs pytest-playwright: pip install -r tests/primp_chromium/requirements.txt")
+    for item in items:
+        if here in Path(str(item.fspath)).resolve().parents:
+            item.add_marker(skip)
+
 
 @pytest.fixture(scope='session')
 def browser_type_launch_args(browser_type_launch_args):
