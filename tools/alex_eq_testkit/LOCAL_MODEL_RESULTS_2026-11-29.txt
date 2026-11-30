@@ -1,0 +1,53 @@
+SMALL LOCAL MODELS AS ALEX'S READER: TEST 1 RESULTS, 2026-11-29. Written by Claude.
+
+Her words (Nov 29): "I have a very small language model. Let's give it a try and see how we do. There's a decent
+chance it won't work, but we gotta test it because I think it's small enough that it should be okay working on a
+cell phone."
+
+WHAT WAS RUN (all on a Linux cloud computer: 2 cores of an Intel Xeon at 2.10 GHz, no graphics card; llama-cpp-python
+0.3.38; temperature 0; command: python tools/alex_eq_testkit/run_local_model.py MODEL OUT --mode MODE; graded by this
+kit's own score_blind.py, unchanged). Raw answers and everything each model said: local_model_runs_2026-11-29/.
+
+Models:
+  SmolLM2 1.7B Instruct Q4_K_M, the repo's built-in tiny_local model. File from unsloth/SmolLM2-1.7B-Instruct-GGUF;
+    its SHA-256 61b6f90d...4909 equals the one pinned in modules/model_registry.py. 1.06 GB on disk.
+  Llama 3.2 3B Instruct Q4_K_M (bartowski/Llama-3.2-3B-Instruct-GGUF, SHA-256 6c1a2b41...28ff). 2.02 GB on disk.
+    Tried as one step up that should still fit a phone with 4 to 6 GB of memory. Its licence is Meta's Llama 3.2
+    community licence (commercial use allowed, with conditions); not reviewed for her product.
+  (Qwen2.5 3B was considered and not run: its licence is the Qwen research licence, which is non-commercial.)
+
+Modes (see run_local_model.py): batch = the kit's TEST 1 exactly as written, all 52 cases in one message;
+per_case = the form plus one case per message; per_case_strict = the same, with the answer held to the line format;
+levers = seven short questions per case, one at a time, and a fixed rule turns the answers into the line (written
+from the form's wording before it was run, not tuned on the results).
+
+PASS LINE (proposed in ALEX_EQ_FABLE_REPLY_2026-11-10.txt): held-out readings right at least 20 of 28, held-out gaps
+caught at least 4 of 5, clear-miss moves 3 or fewer. (Its fourth item, false alarms on "not theirs" cases, is not
+printed by score_blind.py and was not counted.)
+
+HELD-OUT RESULTS (28 cases the reader was not built on)
+                                   readings right   gaps caught   moves fit   clear misses   seconds per case
+  SmolLM2 1.7B, batch                   0/28            0/5           0/28          -          (no usable lines)
+  SmolLM2 1.7B, per_case               15/28            0/5           5/28         10          about 4.8
+  SmolLM2 1.7B, per_case_strict        17/28            0/5           6/28         12          about 3.7
+  SmolLM2 1.7B, levers                 11/28            0/5          10/28         10          about 6.7
+  Llama 3.2 3B, per_case_strict        17/28            1/5           8/28          1          about 5.9
+  Llama 3.2 3B, levers                 17/28            1/5          12/28         10          about 10.5
+  For comparison (RUN_RESULTS.txt, Nov 10): the shipped engine 12/28; the frozen word-pattern reader 9/28.
+
+WHAT IT MEANS
+- Neither model passes. SmolLM2 does not read the cases at all: in batch mode it repeated the first case over and
+  over and wrote no usable line; one case at a time it gave nearly the same answer for every case ("some, no,
+  offer"), and in the lever form it answered "none" to "how much is weighing on this person" for all 52 cases.
+- Llama 3.2 3B is the better of the two: almost no clear misses in the one-line form (1 of 28), but it caught 1 of 5
+  say-versus-show gaps and got 17 of 28 readings, short of the pass line. Its 17/28 equals SmolLM2's strict 17/28
+  only because "some" is counted as noticing; its exact levels were 14/28 against SmolLM2's 8/28.
+- The lever form did not rescue either model, as written. That is one try at a simpler form, not proof that no
+  simpler form can work.
+- Speed: a few seconds per reading on two server cores. A phone is a different processor; not measured on one.
+
+NOT DONE
+- No phone was used. No model larger than 3B, and no hosted model, was run, so whether the form itself is right
+  (the question TEST 1 was meant to settle with a strong model) is still open.
+- TEST 3 (rewordings) was not run.
+- The cases and labels share one author (Claude, Nov 10); they are a regression set, not validation.

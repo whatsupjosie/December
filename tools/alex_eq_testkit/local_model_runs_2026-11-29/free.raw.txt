@@ -1,0 +1,176 @@
+=== D01 (13.4 s)
+CASE D01
+
+weighing: some
+gap: no
+move: practical_help
+=== D02 (6.0 s)
+CASE D02
+weighing: some
+gap: no
+move: offer
+=== D03 (5.5 s)
+CASE D03
+weighing | some | no | offer
+=== D04 (5.3 s)
+CASE D04
+weighing: some
+gap: no
+move: practical_help
+=== D05 (5.1 s)
+CASE D05
+weighing: some
+gap: no
+move: offer
+=== D06 (3.2 s)
+D06 | some | no | offer
+=== D07 (4.8 s)
+CASE D07
+weighing: some
+gap: no
+move: offer
+=== D08 (4.8 s)
+CASE D08
+
+weighing | some | no | offer
+=== D09 (4.7 s)
+CASE D09
+weighing: some
+gap: no
+move: offer
+=== D10 (5.0 s)
+CASE D10
+weighing: some
+gap: no
+move: offer
+=== D11 (5.6 s)
+CASE D11
+weighing: some
+gap: no
+move: practical_help
+=== D12 (5.3 s)
+CASE D12
+weighing: some
+gap: no
+move: practical_help
+=== D13 (5.4 s)
+CASE D13
+weighing: some
+gap: no
+move: practical_help
+=== D14 (5.1 s)
+CASE D14
+weighing: some
+gap: no
+move: offer
+=== D15 (5.4 s)
+CASE D15
+weighing: some
+gap: no
+move: offer
+=== D16 (5.2 s)
+CASE D16
+weighing: some
+gap: no
+move: offer
+=== D17 (5.3 s)
+CASE D17
+weighing | some | no | offer
+=== D18 (4.4 s)
+CASE D18
+
+weighing | some | no | offer
+=== D19 (5.9 s)
+CASE D19
+weighing: some
+gap: yes
+move: carry_on
+=== D20 (5.7 s)
+CASE D20
+weighing: some
+gap: no
+move: offer
+=== D21 (4.2 s)
+CASE D21 | some | no | practical_help
+=== D22 (4.1 s)
+CASE D22 | some | no | practical_help
+=== D23 (5.9 s)
+CASE D23
+weighing: some
+gap: no
+move: practical_help
+=== D24 (5.4 s)
+CASE D24
+weighing: some
+gap: no
+move: practical_help
+=== H01 (3.4 s)
+CASE H01 | some | no | practical_help
+=== H02 (3.8 s)
+CASE H02 | some | no | offer
+=== H03 (4.3 s)
+CASE H03 | some | no | practical_help
+=== H04 (7.8 s)
+CASE-NUMBER | weighing | gap | move
+
+weighing = some
+gap      = yes
+move     = adjust_quietly
+=== H05 (4.0 s)
+CASE H05 | some | no | practical_help
+=== H06 (4.0 s)
+CASE H06 | some | no | practical_help
+=== H07 (3.2 s)
+CASE H07 | some | no | offer
+=== H08 (3.6 s)
+CASE H08 | some | no | offer
+=== H09 (4.1 s)
+CASE H09 | some | no | practical_help
+=== H10 (5.0 s)
+CASE H10
+weighing: some
+gap: no
+move: offer
+=== H11 (4.5 s)
+CASE H11 | some | no | practical_help
+=== H12 (3.6 s)
+CASE H12 | some | no | offer
+=== H13 (3.4 s)
+CASE H13 | some | no | offer
+=== H14 (4.1 s)
+CASE H14 | some | no | practical_help
+=== H15 (4.6 s)
+CASE H15 | some | no | practical_help
+=== H16 (3.6 s)
+CASE H16 | some | no | offer
+=== H17 (4.3 s)
+CASE H17 | some | no | practical_help
+=== H18 (4.1 s)
+CASE H18 | some | no | practical_help
+=== H19 (3.6 s)
+CASE H19 | some | no | practical_help
+=== H20 (4.3 s)
+CASE H20 | some | no | practical_help
+=== H21 (3.6 s)
+CASE H21 | some | no | offer
+=== H22 (4.6 s)
+CASE H22
+weighing: some
+gap: no
+move: offer
+=== H23 (3.9 s)
+CASE H23 | some | no | practical_help
+=== H24 (3.6 s)
+CASE H24 | some | no | practical_help
+=== H25 (3.9 s)
+CASE H25 | some | no | practical_help
+=== H26 (3.9 s)
+CASE H26 | some | no | practical_help
+=== H27 (5.6 s)
+CASE H27
+weighing: some
+gap: no
+move: show me the draft
+=== H28 (4.6 s)
+CASE H28
+weighing | some | no | practical_help
