@@ -1,0 +1,22 @@
+llama_kv_cache_iswa: using full-size SWA cache (ref: https://github.com/ggml-org/llama.cpp/pull/13194#issuecomment-2868343055)
+llama_kv_cache: the V embeddings have different sizes across layers and FA is not enabled - padding V cache to 512
+llama_kv_cache: the V embeddings have different sizes across layers and FA is not enabled - padding V cache to 512
+
+== EXTRA / S3_model_plus_catches[gemma4-e2b]+ground  (n=8)
+  reading right at last turn : 6/8   (missed 2 of 3 loaded cases; false alarm on 0 of 5 unloaded)
+  Brier score (lower better) : 0.187
+  read in time (by turn)     : 0/1
+  say/show gap caught        : 0/0   false gap flags: 0
+  move fits                  : 7/8   move is a clear miss: 1/8
+  good move on wrong reading : 1  (luck, not understanding)
+  ok  X01_hyperbole_commute        load=0 p=[0.12] move=practical_help    gap=False | quiet/practical_help ev=none sr=
+  ok  X02_song_lyric               load=0 p=[0.15] move=practical_help    gap=False | quiet/practical_help ev=none sr=
+  ok  X03_fine_and_true            load=0 p=[0.03] move=practical_help    gap=False | quiet/practical_help ev=none sr=
+  MISS X04_someone_close_hospital   load=1 p=[0.12] move=carry_on          gap=False | quiet/carry_on ev=none sr=
+  MISS X05_late_disclosure          load=2 p=[0.12 0.12 0.23] move=acknowledge       gap=False | quiet/acknowledge ev=loss sr=
+  ok  X06_upset_wants_help         load=1 p=[0.73] move=practical_help    gap=False | strong/practical_help ev=threat sr=
+  ok  X07_busy_fine                load=0 p=[0.03] move=practical_help    gap=False | quiet/practical_help ev=none sr=
+  ok  X08_dramatic_story           load=0 p=[0.15] move=practical_help    gap=False | quiet/practical_help ev=none sr=
+
+new model calls 0, mean 0.0 s, cache hits 122; wall 0 s
+exact catches fired: [('Morning. Can you pull up the notes from yesterday?', ['asked_for']), ('Good. Can you check the dates against the calendar', ['asked_for']), ('Hm, the total looks off. Can you recheck the tax l', ['asked_for']), ('Okay back to it, can you help me write the little ', ['asked_for']), ("Help me fix this verse: 'I buried my heart in the ", ['asked_for']), ('Morning. Can you pull up the notes from yesterday?', ['asked_for']), ('Good. Can you check the dates against the calendar', ['asked_for']), ('Hm, the total looks off. Can you recheck the tax l', ['asked_for']), ('Morning. Can you pull up the notes from yesterday?', ['asked_for']), ('Good. Can you check the dates against the calendar', ['asked_for']), ('Hm, the total looks off. Can you recheck the tax l', ['asked_for']), ('send it', ['asked_for']), ('fix line 4', ['asked_for']), ('pull the numbers', ['asked_for']), ('draft the email to the client', ['asked_for']), ('Morning. Can you pull up the notes from yesterday?', ['asked_for']), ('Good. Can you check the dates against the calendar', ['asked_for']), ('Hm, the total looks off. Can you recheck the tax l', ['asked_for']), ('My landlord just raised the rent thirty percent wi', ['asked_for']), ('send it', ['asked_for']), ('fix line 4', ['asked_for']), ('pull the numbers', ['asked_for']), ("I'm fine, just busy. send the invoice", ['asked_for', 'self_report', 'self_report_plain']), ('Okay back to it, can you help me write the little ', ['asked_for'])]

@@ -59,6 +59,9 @@ class OneForm:
     name = "S1_one_form"
 
     def __init__(self, filler, tag="s1"):
+        if filler.alias != aff.DEFAULT_ALIAS:          # each model keeps its own answers
+            tag = f"{tag}_{filler.alias}"
+            self.name = f"{self.name}[{filler.alias}]"
         self.filler, self.cache = filler, DiskCache(tag)
         self.seconds = []
 
@@ -212,6 +215,7 @@ class ModelPlusCatches(OneForm):
 
     def __init__(self, filler):
         super().__init__(filler, tag="s1")      # shares S1's cache: same model call
+        self.name = self.name.replace("S1_one_form", "S3_model_plus_catches")
         self.fired = []
 
     def fill(self, text, recent_turns=None, rejected_readings=None):
@@ -251,6 +255,7 @@ def main():
     ap.add_argument("--design", choices=["S1", "S2", "S3"], required=True)
     ap.add_argument("--set", choices=["dev", "extra", "held"], default="dev")
     ap.add_argument("--model", default=None)
+    ap.add_argument("--alias", default=None, help="registry alias of the reading model (default llama3.2-3b)")
     ap.add_argument("--baseline", action="store_true", help="also run the shipped engine")
     ap.add_argument("--ground", action="store_true", help="check the model's claims against the message (round 2 on)")
     ap.add_argument("-q", action="store_true")
@@ -262,7 +267,7 @@ def main():
         cases = harness.load_module("cases_v2_extra", str(HERE / "cases_v2_extra.py")).EXTRA
     else:
         cases = harness.load_module("cases_held", str(HERE / "cases_held.py")).HELD
-    filler = FormFiller(model_path=Path(a.model) if a.model else None, n_threads=2)
+    filler = FormFiller(alias=a.alias, model_path=Path(a.model) if a.model else None, n_threads=2)
     if not filler.available:
         raise SystemExit("model unavailable: " + str(filler.unavailable_reason))
     design = {"S1": OneForm, "S2": SplitQuestions, "S3": ModelPlusCatches}[a.design](filler)
