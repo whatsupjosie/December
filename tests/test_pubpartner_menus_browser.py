@@ -117,3 +117,29 @@ def test_calibration_answer_and_explicit_approval(reach):
         result = approved.value.json()
         assert result["approved"] and ":question:" in result["evidence_ref"]
         browser.close()
+
+
+def test_calibration_keeps_what_was_typed_while_the_moments_load(reach):
+    """Found 2026-11-29: the first question was drawn only after the archived moments had loaded, and drawing it
+    clears the answer box, so anything typed while that request was in flight was lost. The request is held back
+    here for two seconds and the person types straight away."""
+    base, token = reach
+    with sync_api.sync_playwright() as p:
+        browser = p.chromium.launch(args=["--no-sandbox"])
+        page = browser.new_page(viewport={"width": 360, "height": 800})
+        page.add_init_script("sessionStorage.setItem('pubcast_token', %r); sessionStorage.setItem('pubcast_user', JSON.stringify({username:'josie-check',user_id:'josie-check',role:'owner'}));" % token)
+        # Hold the moments request back inside the page (a Playwright route handler would block the test itself).
+        page.add_init_script("""(() => { const real = window.fetch; window.fetch = function (input, init) {
+            const url = String(input && input.url || input);
+            if (url.includes('/calibration/moments')) return new Promise(r => setTimeout(r, 2000)).then(() => real.call(this, input, init));
+            return real.call(this, input, init); }; })();""")
+        page.goto(base + "/pubpartner")
+        page.click("[data-menu=memory]")
+        page.click("#openCalibrationMenu")
+        page.click("#calibrationStart")
+        page.wait_for_selector("#calibrationAnswer:visible")
+        page.fill("#calibrationAnswer", "Typed before the moments came back.")
+        page.wait_for_function("document.getElementById('calibrationMoment').options.length >= 1 && !document.getElementById('calibrationAnswer').disabled")
+        page.wait_for_timeout(2500)
+        assert page.input_value("#calibrationAnswer") == "Typed before the moments came back."
+        browser.close()

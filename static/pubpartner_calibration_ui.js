@@ -200,9 +200,12 @@
     $('calibrationStatus').textContent = mode === 'user'
       ? 'Helping your partner understand you better.'
       : 'Refining your partner’s behavior and presentation.';
-    await loadMoments();
+    // Draw the first question before the archived moments load, not after: renderQuestion() clears the answer
+    // box, so drawing it after the request wiped anything typed while it was in flight. Loading the moments only
+    // updates the question's wording (selectMoment), and a failure message from it is no longer overwritten.
     renderQuestion();
     say('You can type or dictate. The microphone is optional.');
+    await loadMoments();
   }
   async function event(action, text, question_id) {
     return call('/calibration/interviews/' + state.doc.id + '/events', 'POST', {
