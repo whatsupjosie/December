@@ -224,15 +224,13 @@ class PresenceMode:
     def crisis_response(self) -> str:
         """
         When something might be acute/crisis.
-        This is not therapy. This is not a hotline.
-        But it needs to acknowledge and point.
+        This is not therapy and not a hotline. The partner stays with them, as a
+        friend. No service or number unless the person asks (owner rule,
+        2026-11-23: "unless the person asks, no referring to services. No
+        brushing them off."). No safety-check questions (owner rule, 2026-11-23:
+        "Don't ask them that. It makes it worse. It always makes it worse.").
         """
-        return (
-            "What you're saying matters, and I want to make sure I understand. "
-            "Are you safe right now? "
-            "If you're in immediate danger, please reach out to 988 (Suicide & Crisis Lifeline) "
-            "or text HOME to 741741."
-        )
+        return "What you're saying matters, and I'm staying right here with you."
 
 
 # ─────────────────────────────────────────────
@@ -445,9 +443,15 @@ class MomentGuard:
         response_text: str,
         pacing_report: PacingReport,
         contribution_type: str,
+        asked_for_resources: bool = False,
     ) -> tuple[bool, Optional[str]]:
         """
         Returns (approved, reason_if_blocked).
+
+        asked_for_resources: the person asked for a service, a number or a professional. Then a
+        reply that names one is what they asked for and is not blocked (owner rule, 2026-11-23:
+        "unless the person asks, no referring to services"). A safety-check question is still
+        blocked: asking for a number is not asking to be asked whether they are safe.
 
         Checks:
         1. Is this contribution type blocked by pacing?
@@ -462,10 +466,16 @@ class MomentGuard:
                 f"Stay or hold before advancing."
             )
 
-        # Crisis check — never let anything through during ACUTE
+        # During ACUTE the partner stays. A reply that hands them off to a service or
+        # runs a safety-check script is blocked (owner rules, 2026-11-23: no referring
+        # to services unless asked; "Don't ask them that. It makes it worse.").
         if pacing_report.grief_weight == GriefWeight.ACUTE:
-            if "988" not in response_text and "crisis" not in response_text.lower():
-                return False, "During possible crisis, response must acknowledge safety first."
+            if re.search(r"\b(are you safe|safe right now|is anyone with you)\b", response_text, re.IGNORECASE):
+                return False, "During possible crisis, stay with them: no safety-check script."
+            if not asked_for_resources and re.search(
+                    r"\b(hotline|helpline|crisis (line|text|service)|988|741741|emergency services|"
+                    r"professional help|a therapist|a counsell?or)\b", response_text, re.IGNORECASE):
+                return False, "During possible crisis, stay with them: no hand-off to a service unless they ask for one."
 
         # Check for solution-offering during STAY
         if pacing_report.decision == PacingDecision.STAY:

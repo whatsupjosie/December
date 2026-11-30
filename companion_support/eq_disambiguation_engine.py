@@ -345,6 +345,15 @@ class ContextDisambiguator:
         Is it about THEM, about SOMEONE ELSE, or about a SITUATION?
         """
         msg_lower = message.lower()
+
+        # Someone did something to the speaker: "he hit me", "she cheated on me".
+        if re.search(r"\b(he|she|they|someone|somebody|my (?:\w+ )?\w+)\s+(hit|hurt|attacked|beat|cheated on|lied to|left|abandoned|yelled at)\s+me\b", msg_lower):
+            if re.search(r"\b(lied|cheated|left|abandoned)\b", msg_lower):
+                return SubjectRole.OTHER  # betrayal: the story is about what the other person did
+            return SubjectRole.SELF
+        # Grief is about the one who is gone: "my dog died", "I lost my mother".
+        if re.search(r"\b(died|passed away|passed on|funeral|lost (?:my|our) (?:\w+ )?(?:mother|mom|father|dad|brother|sister|son|daughter|wife|husband|partner|friend|dog|cat|grandma|grandmother|grandpa|grandfather|baby|uncle|aunt|cousin))\b", msg_lower):
+            return SubjectRole.OTHER
         
         # The action happens TO the actor (self-directed)
         self_directed = re.search(
@@ -364,7 +373,7 @@ class ContextDisambiguator:
         
         # The action is about a group
         group_directed = re.search(
-            r'(hurt my family|team|group|them all|the company|the department)',
+            r'\b(hurt my family|team|group|them all|the company|the department)\b',
             msg_lower
         )
         if group_directed:
@@ -372,12 +381,17 @@ class ContextDisambiguator:
         
         # Abstract/situational (about a concept, event, situation)
         abstract = re.search(
-            r'(the situation|everything|it|the system|my life|my future|the world)',
+            r'\b(the situation|everything|the system|my life|my future|the world)\b',
             msg_lower
         )
         if abstract:
             return SubjectRole.ABSTRACT
-        
+
+        # Nothing points elsewhere: a first-person feeling or event is about the speaker.
+        if re.search(r"\b(i|i'm|im|i've|me|my|myself)\b", msg_lower):
+            return SubjectRole.SELF
+        if re.search(r"\b(we|we're|us|our)\b", msg_lower):
+            return SubjectRole.GROUP
         return SubjectRole.UNCLEAR
     
     # ========================================================================
@@ -393,7 +407,8 @@ class ContextDisambiguator:
         contexts = []
         
         # Check achievement contexts
-        if re.search(r'\b(won|won the|scored|goal|success|achieved|accomplished|made it)\b', msg_lower):
+        if re.search(r"\b(won|won the|scored|goal|success|achieved|accomplished|made it|nailed it|nailed|i did it|we did it|"
+                     r"got the (?:part|role|job|gig|callback)|hit (?:the|my) (?:target|goal|mark)|booked (?:it|the)|landed (?:the|a)|passed (?:the|my))\b", msg_lower):
             contexts.append(EmotionContext.ACHIEVEMENT)
         
         # Check violence/harm contexts
@@ -401,13 +416,30 @@ class ContextDisambiguator:
             r'\b(shot|hit|beaten|attacked|assault|violence|rape|abuse|harm)\b',
             msg_lower
         ):
-            # Distinguish between "I shot a goal" vs "I was shot"
-            if not re.search(r'\b(shot (?:a goal|the winning|it|the target))\b', msg_lower):
+            # Distinguish achievement phrasing ("shot/hit a goal") from actual harm. "hit" had no
+            # such exclusion, so "I hit my goal at work" was tagged VIOLENCE as well as ACHIEVEMENT.
+            # Ported from recovery/2026-11-23/donors/eq_disambiguation_fixed_breaking_dawn.
+            is_achievement_phrasing = re.search(
+                r'\b(shot|hit) (?:a goal|the winning|it out of the park|the target|my goal|my target)\b',
+                msg_lower
+            )
+            # Purfluous's own list of win phrases, kept beside EQ's (both sides fixed the same bug).
+            if not is_achievement_phrasing and not re.search(
+                r'\b(shot (?:a goal|the winning|it|the target)|hit (?:the|my) (?:target|goal|mark)|hit it out)\b',
+                msg_lower
+            ):
                 contexts.append(EmotionContext.VIOLENCE)
         
-        # Check loss/grief contexts
+        # Check loss/grief contexts. "lost my" alone matched "I lost my keys"; a loss is a person,
+        # an animal, a pregnancy, a home or a livelihood, not a mislaid object.
         if re.search(
-            r'\b(lost someone|lost my|death|died|passed away|funeral|mourning)\b',
+            r'\b(lost someone|death|died|passed away|funeral|mourning|miscarriage)\b',
+            msg_lower
+        ) or re.search(
+            r'\blost (?:my|our|her|his|their) (?:\w+ )?(?:mother|mom|mum|father|dad|parents?|grand\w+|'
+            r'brother|sister|siblings?|son|daughter|kids?|child(?:ren)?|baby|pregnancy|husband|wife|'
+            r'partner|boyfriend|girlfriend|fianc\w*|friends?|best friend|aunt|uncle|cousin|family|'
+            r'dog|cat|pet|horse|home|house|apartment|job|business|livelihood)\b',
             msg_lower
         ):
             contexts.append(EmotionContext.LOSS)
@@ -417,14 +449,14 @@ class ContextDisambiguator:
             r'\b(betrayed|lied|cheated|broke my trust|broke up|affair|infidelity)\b',
             msg_lower
         ):
-            if re.search(r'\b(my (?:friend|partner|family|boyfriend|girlfriend))\b', msg_lower):
+            if re.search(r"\bmy (?:\w+ )?(?:friend|partner|family|boyfriend|girlfriend|husband|wife|sister|brother|mom|dad)\b", msg_lower):
                 contexts.append(EmotionContext.BETRAYAL)
             else:
                 contexts.append(EmotionContext.INTERPERSONAL)
         
         # Check identity/self-concept contexts
         if re.search(
-            r'\b(who i am|my identity|what i am|belong|my values|my beliefs|who\'s speaking)\b',
+            r"\b(who i am|my identity|what i am|belong|my values|my beliefs|who's speaking|guilty|my fault|ashamed)\b",
             msg_lower
         ):
             contexts.append(EmotionContext.IDENTITY)
@@ -457,23 +489,43 @@ class ContextDisambiguator:
         """
         Estimate emotional intensity on 0.0-1.0 scale.
         0.0 = neutral, 1.0 = crisis level
+
+        Ported from recovery/2026-11-23/donors/eq_disambiguation_fixed_breaking_dawn (its
+        named-emotion scoring was NOT ported: the owner's design keeps no single emotion label):
+        unmatched text is neutral (0.05), not "moderate" (0.5), so "Hi there" no longer scores like
+        "I'm frustrated"; crisis wording is explicit only ("give up", "end it" and "dying" matched
+        "I give up trying to park", "let's end it here", "dying of laughter").
         """
         msg_lower = message.lower()
         
         # Crisis markers (0.9-1.0)
         if re.search(
-            r'\b(suicide|kill myself|end it|give up|hopeless|dying|can\'t go on)\b',
+            r'\b(suicide|kill myself|end it all|end my life|can\'t go on|no reason to live)\b',
             msg_lower
         ):
             return 1.0
         
         # High intensity (0.7-0.9)
         if re.search(
-            r'\b(devastated|horrified|terrified|rage|can\'t breathe)\b',
+            r'\b(devastated|horrified|terrified|rage|can\'t breathe|hopeless|worthless)\b',
             msg_lower
         ):
             return 0.85
         
+        # Grief, harm and betrayal (0.8): below crisis, above everyday upset.
+        if re.search(
+            r"\b(died|passed away|funeral|lost (?:my|our) (?:\w+ )?(?:mother|mom|father|dad|brother|sister|son|daughter|wife|husband|partner|friend|dog|cat|grandma|grandmother|grandpa|grandfather|baby|uncle|aunt|cousin)|was shot|got shot|shot me|hit me|attacked|beat me|assaulted|betrayed|cheated on|lied to me|abandoned)\b",
+            msg_lower
+        ):
+            return 0.8
+
+        # Burnout, being stuck, guilt (0.65)
+        if re.search(
+            r"\b(burned out|burnt out|exhausted|drained|running on empty|trapped|stuck|no choice|guilty|my fault|ashamed)\b",
+            msg_lower
+        ):
+            return 0.65
+
         # Moderate-high (0.5-0.7)
         if re.search(
             r'\b(upset|angry|sad|scared|anxious|hurting)\b',
@@ -488,15 +540,27 @@ class ContextDisambiguator:
         ):
             return 0.45
         
-        # Low (0.1-0.3)
+        # Everyday wins (0.4): a plain win ("I got the part!", "we nailed it", "I hit the target") is felt, not
+        # neutral. Without this it scored 0.05 and fell below the celebration cards' 0.2-0.6 band, so a win drew the
+        # fallback listening card. The level and phrases are the Pre-Dec merge plan's (2026-11-24), where it made
+        # every EQ and Purfluous test pass; put in on 2026-11-29 on the owner's "use your best judgment".
+        if re.search(
+            r"\b(won|scored|nailed it|nailed|i did it|we did it|made it|achieved|accomplished|"
+            r"got the (?:part|role|job|gig|callback)|hit (?:the|my) (?:target|goal|mark)|booked (?:it|the)|"
+            r"landed (?:the|a)|passed (?:the|my))\b",
+            msg_lower
+        ):
+            return 0.4
+
+        # Low but present (0.15-0.3), including mild positive affect
         if re.search(
             r'\b(fine|okay|alright|good|nice|happy|proud)\b',
             msg_lower
         ):
-            return 0.25
+            return 0.2
         
-        # Neutral/baseline
-        return 0.5
+        # No keyword signal at all: neutral, not "moderate"
+        return 0.05
     
     # ========================================================================
     # VALENCE ESTIMATION (negative vs positive)
@@ -510,12 +574,14 @@ class ContextDisambiguator:
         
         positive_words = [
             "good", "happy", "great", "awesome", "love", "proud", "won",
-            "achieved", "success", "accomplished", "excited", "thrilled"
+            "achieved", "success", "accomplished", "excited", "thrilled",
+            "nailed", "booked", "landed", "amazing", "finally"
         ]
         
         negative_words = [
             "bad", "sad", "terrible", "awful", "hate", "angry", "lost",
-            "failed", "devastated", "hurt", "upset", "scared"
+            "failed", "devastated", "hurt", "upset", "scared",
+            "died", "lied", "cheated", "betrayed", "exhausted", "trapped", "guilty", "tired", "alone"
         ]
         
         pos_count = sum(1 for word in positive_words if re.search(rf"\b{re.escape(word)}\b", msg_lower))
@@ -697,7 +763,7 @@ class ContextDisambiguator:
         if intensity > 0.7 and valence < 0:
             opportunities.append("validate their feelings")
             opportunities.append("offer specific support")
-            opportunities.append("check if they need crisis resources")
+            opportunities.append("stay with them; offer a service only if they ask")
         
         if context and context[0] == EmotionContext.FATIGUE:
             opportunities.append("normalize burnout")
