@@ -24,7 +24,9 @@ import pytest
 sync_api = pytest.importorskip("playwright.sync_api")
 
 ROOT = Path(__file__).resolve().parents[1]
-SHOTS = Path(os.environ.get("LIARSDICE_SHOTS", ""))
+# Screenshots only when LIARSDICE_SHOTS names a folder. Path("") is "." (the working folder), which used to pass
+# the check below, so every run wrote 01_bubble.png ... 06_offline.png into the repo folder (found 2026-11-29).
+SHOTS = Path(os.environ["LIARSDICE_SHOTS"]) if os.environ.get("LIARSDICE_SHOTS") else None
 
 
 def _free_port():
@@ -67,7 +69,7 @@ class Host:
 
 
 def shot(page, name):
-    if str(SHOTS) and SHOTS.is_dir():
+    if SHOTS is not None and SHOTS.is_dir():
         page.screenshot(path=str(SHOTS / name))
 
 

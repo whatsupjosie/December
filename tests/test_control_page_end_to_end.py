@@ -32,6 +32,11 @@ def host(tmp_path_factory):
     env = dict(os.environ, PUBCAST_DATA_DIR=str(data), PYTHONUNBUFFERED="1")
     env.pop("PUBCAST_ENFORCE_AUTH", None)
     log = open(data / "host.log", "w", encoding="utf-8")
+    # Uploads with target "vod" land in the real assets/vod (ASSETS_DIR does not follow PUBCAST_DATA_DIR), so this
+    # module removes the clips it added there, and only those, when it is done. Found 2026-11-29: each run left
+    # control-wiring.webm, repeat.webm and repeat_N.webm behind in the working tree.
+    vod = ROOT / "assets" / "vod"
+    vod_before = set(vod.iterdir()) if vod.is_dir() else set()
     proc = subprocess.Popen([sys.executable, "-m", "uvicorn", "main:app", "--host", "127.0.0.1", "--port", str(port), "--log-level", "warning"],
                             cwd=str(ROOT), env=env, stdout=log, stderr=subprocess.STDOUT)
     base = f"http://127.0.0.1:{port}"
@@ -58,6 +63,9 @@ def host(tmp_path_factory):
             proc.wait(15)
         except subprocess.TimeoutExpired:
             proc.kill(); proc.wait(5)
+        for added in (set(vod.iterdir()) if vod.is_dir() else set()) - vod_before:
+            if added.is_file() and added.suffix in {".webm", ".mp4", ".ogv"}:
+                added.unlink()
         log.close()
 
 
