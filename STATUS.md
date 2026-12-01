@@ -19,6 +19,10 @@ Check the release candidate across Studio and Control Room, capture and export, 
 
 Local synthesized speech drives the bundled Pete rig through the Studio's dialogue mixer. Chromium with local Flite has verified rendered mouth movement, signal on the Program mixer, and neutral reset on Stop, normal completion, and production shutdown. This is audio-level mouth movement. Phoneme timing, phoneme-specific shapes, real device checks, and casting through the shared camera pool remain open. The original Studio cast remains the default.
 
+## 2026-11-30: parts finish pass; the renderer builds offline from this repository
+
+Ledger: `handoffs/PARTS_FINISH_2026-11-30.md`. Branch `claude/parts-finish-2026-11-30`. Her words: "I want everything finished installed, except for the one or two items where there's a conflict you need to talk to me about." Installed: the renderer's vendored crates (`rust_crate/vendor/`, `rust_crate/VENDORED.md`). The ledger lists the seven items waiting on her decision and the collections that are not parts.
+
 ## 2026-11-30: PubPartner memory items A, B and C installed
 
 Ledger: `docs/PUBPARTNER_MEMORY_ABC_2026-11-30.md`. Branch `claude/pubpartner-memory-abc-2026-11-30`. Her words: "clearly we should put in the memory items A to D from the debugging path, and we should absolutely put in the stone." D was what the stones fixed (installed Nov 29); the stones-versus-Jeremy weighting stays as it is ("Let's see what happens").
