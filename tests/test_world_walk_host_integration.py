@@ -353,3 +353,36 @@ def test_the_studio_starts_in_the_dressing_room_with_no_start_given(host, signed
     page.wait_for_function("window.PubCastLive.state.online === true", timeout=15000)
     page.wait_for_function("window.__wsGot.some(m => m.type === 'room_ack' && m.room === 'dressing')", timeout=10000)
     assert page.problems == []
+
+
+@pytest.mark.parametrize("avatar_id", ["walking-girl", "walking-girl-face-study"])
+def test_walking_girl_is_chosen_in_the_avatar_foundry_and_worn_in_pub_world(host, signed_in, avatar_id):
+    """Her words (2026-11-30): "from inside Pubcast or inside the Avatar Foundry ... we need to make her selectable."
+    The Foundry's 3D Avatars card lists her from the real library; its "Wear in Pub World" link puts her on the
+    character you walk as, and the choice is saved like any library choice."""
+    page = signed_in
+    page.goto(host + "/static/avatar_foundry.html")
+    item = page.locator(f'#libraryList .library-item[data-avatar="{avatar_id}"]')
+    item.wait_for(timeout=15000)
+    text = item.inner_text()
+    assert "Walking girl" in text and "68 in" in text and "7minutes" in text and "built in" in text.lower()
+    evidence = os.environ.get("PUBCAST_EVIDENCE_DIR")
+    if evidence:
+        Path(evidence).mkdir(parents=True, exist_ok=True)
+        page.locator("#libraryCard").screenshot(path=str(Path(evidence) / f"foundry_{avatar_id}.png"))
+    item.get_by_role("link", name="Wear in Pub World").click()
+    page.wait_for_function("document.documentElement.dataset.ready === '1' && !!window.PubCastLive", timeout=30000)
+    page.wait_for_function("() => { const W = window.PubCastWalk; return !!window.PubCastGLB && PubCastGLB.has(W.S.char); }",
+                           timeout=30000)
+    worn = page.evaluate("() => { const W = window.PubCastWalk; return {char: W.S.char, ids: W.S.avatarIds, info: PubCastGLB.info(W.S.char)}; }")
+    assert worn["ids"][worn["char"]] == avatar_id
+    assert worn["info"]["sourceUrl"].endswith(f"/api/avatars/imports/{avatar_id}/model.glb")
+    assert worn["info"]["bones"] == 25 and "Walk" in worn["info"]["clips"]
+    assert page.locator("#glbLibrary").input_value() == avatar_id
+    if evidence:
+        page.wait_for_timeout(1500)
+        page.screenshot(path=str(Path(evidence) / f"pub_world_wearing_{avatar_id}.png"))
+    page.evaluate("() => window.PubCastLive.flushProgress(true)")
+    saved = page.evaluate("() => window.PubCastLive.loadProgress()")
+    assert saved["avatars"][worn["char"]] == avatar_id
+    assert page.problems == []

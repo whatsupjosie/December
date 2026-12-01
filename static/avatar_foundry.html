@@ -140,6 +140,14 @@
       <div class="save-status" id="saveStatus">✓ Saved</div>
     </div>
 
+    <!-- The 3D avatar library (modules/avatar_imports.py): avatars that ship with PubCast plus everything imported -->
+    <div class="card" id="libraryCard">
+      <h2>3D Avatars</h2>
+      <p style="font-size:0.72rem;color:var(--muted);margin-bottom:0.8rem">Rigged bodies on the PubCast skeleton. Wear one in Pub World, or give one to a PubPartner friend.</p>
+      <div id="libraryList" style="display:flex;flex-direction:column;gap:0.5rem"><div style="color:var(--muted);font-size:0.72rem">Loading the library…</div></div>
+      <a href="/avatar-import" style="display:block;text-align:center;font-size:0.75rem;color:var(--accent);border:1px solid var(--border);border-radius:var(--r);padding:0.5rem;margin-top:0.6rem">→ Import another 3D avatar</a>
+    </div>
+
     <div class="card">
       <h2>Primp</h2>
       <p style="font-size:0.72rem;color:var(--muted);margin-bottom:0.8rem">Open your GLB avatar in the digital mirror to paint and save an editable look.</p>
@@ -267,7 +275,34 @@ async function saveAvatar() {
   } catch(e) { console.error('foundry: save failed', e); }
 }
 
+function esc(value) {
+  return String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+async function loadLibrary() {
+  const list = document.getElementById('libraryList');
+  try {
+    const r = await fetch('/api/avatars/imports', { cache: 'no-store' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const avatars = ((await r.json()).avatars || []).filter(a => a && a.id && a.url);
+    if (!avatars.length) { list.innerHTML = '<div style="color:var(--muted);font-size:0.72rem">No 3D avatars yet.</div>'; return; }
+    list.innerHTML = avatars.map(a => {
+      const clips = (a.measured && a.measured.animations) || [];
+      const credit = a.credit ? `<div style="font-size:0.62rem;color:var(--muted)">“${esc(a.credit.title)}” by ${esc(a.credit.author)}, ${esc(a.credit.license)}</div>` : '';
+      return `<div class="library-item" data-avatar="${esc(a.id)}" style="border:1px solid var(--border);border-radius:var(--r);padding:0.5rem">
+        <div style="font-size:0.8rem">${esc(a.name)}${a.bundled ? ' <span class="preset-badge">built in</span>' : ''}</div>
+        <div style="font-size:0.65rem;color:var(--muted)">${esc(a.canonical_height_in)} in · ${clips.length} animation${clips.length === 1 ? '' : 's'}</div>
+        ${credit}
+        <a class="btn" style="display:block;text-align:center;margin-top:0.4rem;text-decoration:none" href="/world-walk?avatar=${encodeURIComponent(a.id)}">Wear in Pub World</a>
+      </div>`;
+    }).join('');
+  } catch (e) {
+    list.innerHTML = '<div style="color:#f87171;font-size:0.72rem">The avatar library could not be loaded (' + esc(e.message) + ').</div>';
+  }
+}
+
 loadPresets().then(loadMe);
+loadLibrary();
 </script>
 </body>
 </html>

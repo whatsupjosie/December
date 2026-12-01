@@ -167,6 +167,7 @@ textarea { width: 100%; height: 90px; background: var(--bg); color: var(--ink); 
       <button id="glbDemoFemale">MakeHuman female</button>
       <button id="glbDemoMale">MakeHuman male</button>
       <button id="glbDemoHusky">Husky (3 ft)</button>
+      <button id="glbDemoWalkingGirl">Walking girl</button>
       <button id="glbPick">Load a GLB&hellip;</button>
       <button id="glbClear">Back to flat figure</button>
     </div>
@@ -1296,6 +1297,8 @@ const GLB_DEMOS = {
   glbDemoFemale: { url: "/static/world/test_avatars/MakeHuman_Female.glb", label: "MakeHuman female" },
   glbDemoMale: { url: "/static/world/test_avatars/MakeHuman_Male.glb", label: "MakeHuman male" },
   glbDemoHusky: { url: "/static/world/test_avatars/Husky.glb", label: "Husky (3 ft)", height: 36 },
+  // "Walking-girl" by 7minutes (Sketchfab, CC-BY 4.0), re-rigged onto the PubCast skeleton: static/world/test_avatars/CREDITS.md
+  glbDemoWalkingGirl: { url: "/static/world/test_avatars/WalkingGirl.glb", label: "Walking girl" },
 };
 for (const [id, demo] of Object.entries(GLB_DEMOS)) {
   $(id).addEventListener("click", async () => {
@@ -1683,7 +1686,15 @@ window.PubCastWalk = {
     // A demo must not replace a saved avatar or character identity in persistent progress.
     const directHusky = q.get("demo") === "husky";
     const demoCharacter = directHusky ? S.char : null;
-    refreshLibrary().then(() => wearSavedAvatars(demoCharacter));
+    // ?avatar=<library id>, the Avatar Foundry's "Wear in Pub World": the character you walk as puts on that avatar,
+    // saved exactly like choosing it from the 3D avatar library list. An id not in the library changes nothing.
+    const wantAvatar = q.get("avatar");
+    refreshLibrary().then(async () => {
+      if (wantAvatar && !directHusky && libraryEntry(wantAvatar)) {
+        S.avatarIds[S.char] = wantAvatar; S.demoAvatars.delete(S.char); delete S.demoHeights[S.char]; keepProgress(true);
+      }
+      await wearSavedAvatars(demoCharacter);
+    });
     if (saved && typeof saved.hologram === "boolean") { $("glbHolo").checked = saved.hologram; glbReady().then(G => G.setHologram(saved.hologram)); }
     if (q.get("pads") === "0") { S.show.pads = false; $("shPads").checked = false; }
     if (q.get("refs") === "1") { S.show.refs = true; $("shRefs").checked = true; }

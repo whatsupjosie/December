@@ -1,0 +1,11 @@
+# Walking Girl / Face Study installation — 2026-11-30
+
+Main-assembly integration, authorized by owner. Original and preferred facial variant have distinct, read-only built-in library IDs: walking-girl and walking-girl-face-study. Both use the existing library routes and generic selection/save path; no forced default replacement. The Foundry's pre-build lessons and quality checklist remain intact.
+
+Source original: Claude's selectable branch, GLB blob f66958287cefb5c11b0eb8dc1e3f6044281b4576. Derivative: shape lab GLB c94353fa9a4dd06cf545236ab29586b2b6510113. The prior direct binary comparison found 3,343 differing bytes, exclusively in position and normal buffers, with the texture, skin, animations and topology bytes unchanged. Static mesh checks found no flipped triangles. Three sampled Walk poses of the derivative were software-rendered from actual GLB data; see static/character_art/face_study_walking.png. These are not live Pub World screenshots.
+
+Scope: adopt the tested original branch's bundled library, Foundry card, world query selection, and corresponding test changes. Preserve prior main-assembly lesson changes. Do not adopt unrelated Studio default-performer replacement or experimental comic renderer. General re-rig tooling remains on Claude's development branch.
+
+RAN: static source preservation/ID checks and prior direct GLB geometry/skinning checks. WROTE, NOT RUN: expanded library and real host browser tests for both IDs. The sandbox cannot retrieve the full repository into its execution environment (GitHub DNS unavailable); no GitHub Actions used. Full runtime acceptance, touch control, Windows and mobile, actual walk and restart verification remain required. Do not claim that the new integration has been run until these tests execute.
+
+Next verification: run tests/test_avatar_imports.py, tests/test_avatar_from_picture_browser.py, tests/test_world_walk_glb_browser.py, tests/test_world_walk_host_integration.py and tests/test_character_art_lesson.py locally/free sandbox with real PubCast host and Chromium. Select both entries, verify live walking, persistence and screenshots, review failures against baseline. The derivative still has no speech visemes or independent finger articulation. Preserve credit in static/world/test_avatars/CREDITS.md.
