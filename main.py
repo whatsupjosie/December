@@ -1170,6 +1170,23 @@ async def lifespan(application: FastAPI):
     hub.on_chat_callback = communications_chat_callback
     logger.info("[5/12] BotManager ready — %d bots", len(bot_manager.list_configs()))
 
+    # PEQ (Alex's probabilistic EQ) is on unless PUBCAST_PEQ=off. Every person's chat line is observed in the
+    # background (never the bots' own lines); characters receive only the thin care signal as a whisper
+    # (modules/bots.py, modules/character_service.py). Two parts of the donor module are deliberately NOT
+    # switched on: attach_hub_push (it would broadcast a person's care level to every connected client) and the
+    # /api/peq router (tested 2026-12-01: it answers with no login, so anyone could read a person's signal or
+    # write observations about them). Both wait for the owner's word and for an authenticated version.
+    from modules import peq_integration as _peq
+    if _peq.enabled():
+        _bot_uids = lambda: {bot_manager.bot_user_id(cfg.bot_id) for cfg in bot_manager.list_configs()}
+        hub.on_chat_callback = _peq.make_chat_observer(communications_chat_callback, skip_user=lambda uid: uid in _bot_uids())
+        if _peq.start_for_host(Path(__file__).resolve().parent / "modules"):
+            logger.info("PEQ on: observing chat, whispering care posture to characters")
+        else:
+            logger.warning("PEQ started DEGRADED (engine not importable); every signal reads AMBIENT")
+    else:
+        logger.info("PEQ off (PUBCAST_PEQ)")
+
     # Conversation orchestration belongs to RoomConductor / Jeremy Cricket and the Nudge Protocol.
     if _HAS_IRM and IRMController is not None:
         irm_controller = IRMController()

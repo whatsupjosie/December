@@ -39,6 +39,8 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
+import sys
 import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
@@ -96,11 +98,30 @@ def get_broker():
     return _broker
 
 
+def enabled() -> bool:
+    """PEQ is on unless PUBCAST_PEQ is 0, off, false or no (switched on in the host 2026-12-01 at the owner's word)."""
+    return os.environ.get("PUBCAST_PEQ", "").strip().lower() not in {"0", "off", "false", "no"}
+
+
+def start_for_host(modules_dir: Path) -> bool:
+    """Start PEQ for the PubCast host. Returns True only when the real PEQ engine loaded.
+
+    ``peq`` and ``cre_eq`` import each other as top-level packages, so the modules folder must be importable.
+    It goes on the END of sys.path, never the front: nothing else is shadowed, and the two names are only found
+    because no other package has them. If they still cannot be imported the broker runs degraded (every signal
+    AMBIENT with confidence 0) and this returns False; the host starts either way."""
+    folder = str(modules_dir)
+    if folder not in sys.path:
+        sys.path.append(folder)
+    return init_peq(None)
+
+
 # ═══════════════════════════════════════════════════════════════════════════════
 # CHAT HOOK — attach to hub.on_chat_callback
 # ═══════════════════════════════════════════════════════════════════════════════
 
-def make_chat_observer(existing_callback: Optional[Callable] = None) -> Callable:
+def make_chat_observer(existing_callback: Optional[Callable] = None,
+                       skip_user: Optional[Callable[[str], bool]] = None) -> Callable:
     """
     Wrap the existing hub.on_chat_callback to also submit PEQ observations.
 
@@ -115,6 +136,8 @@ def make_chat_observer(existing_callback: Optional[Callable] = None) -> Callable
 
     The original callback is always called first and its result is preserved.
     PEQ observation is submitted in the background — it never blocks the chat.
+    ``skip_user(user_id) -> True`` keeps a speaker out of PEQ (the host passes the bots, so a character's own
+    lines are never read as a person's state).
     """
     async def _observer(payload: Dict[str, Any]) -> Any:
         # 1. Always call the original callback first
@@ -130,7 +153,7 @@ def make_chat_observer(existing_callback: Optional[Callable] = None) -> Callable
             user_id = str(payload.get("user_id") or payload.get("user") or "anon")
             text    = str(payload.get("text") or "")
             room    = str(payload.get("room") or "")
-            if text.strip() and user_id != "anon":
+            if text.strip() and user_id != "anon" and not (skip_user is not None and skip_user(user_id)):
                 asyncio.create_task(_submit_observation(
                     broker, user_id, text, room, source="hub"
                 ))

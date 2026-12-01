@@ -472,7 +472,12 @@ class BotManager:
                             source="conversation",
                             importance=4,
                         )
-                    history = await cricket.enrich_context(payload.get("text", ""), history)
+                    from . import peq_integration
+                    speaker = str(payload.get("user_id") or "")
+                    if peq_integration.enabled() and incoming and speaker and speaker != self.bot_user_id(cfg.bot_id):
+                        history = await peq_integration.peq_enrich(cricket, payload.get("text", ""), history, user_id=speaker)
+                    else:
+                        history = await cricket.enrich_context(payload.get("text", ""), history)
                 except Exception as memory_exc:
                     logger.warning("Jeremy Cricket memory failed for %s: %s", cfg.bot_id, memory_exc)
             hint = payload.get("text") if payload.get("nudge") else None

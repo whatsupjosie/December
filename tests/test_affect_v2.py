@@ -187,11 +187,12 @@ def test_a_compact_answer_becomes_situation_readings_form():
     assert aff.parse_compact("I think they are sad") is None
 
 
-def test_alex_core_uses_v2_only_when_switched_on(monkeypatch, tmp_path):
+def test_alex_core_uses_v2_unless_switched_off(monkeypatch, tmp_path):
+    # 2026-12-01: the owner switched affect v2 on ("Turn them both on"); it was off unless PUBCAST_AFFECT_V2=1 before.
     from modules import alex_core
-    monkeypatch.delenv("PUBCAST_AFFECT_V2", raising=False)
+    monkeypatch.setenv("PUBCAST_AFFECT_V2", "0")
     assert type(alex_core._make_affect_engine()).__name__ == "AffectContextEngine"
-    monkeypatch.setenv("PUBCAST_AFFECT_V2", "1")
+    monkeypatch.delenv("PUBCAST_AFFECT_V2", raising=False)
     monkeypatch.setenv("PUBCAST_MODELS_DIR", str(tmp_path))       # no model file: v2 must act as v1
     v2 = alex_core._make_affect_engine()
     assert type(v2).__name__ == "AffectContextEngineV2"
