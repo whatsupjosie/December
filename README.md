@@ -28,6 +28,7 @@ Parts are copied here. The originals in the storage repos (pre-dec, Beyond-Octob
 | [mini-console](mini-console/) | 2026-11-29, December `claude/parts-tuneup-2026-11-29` c241792 and 956666f (Pub World) | pre-dec `codex/restore-mini-console` 59675d6 via c805cca9; parts-assembly `patches/mini-console/` |
 | [eq](eq/) | 2026-11-29, December `claude/parts-tuneup-2026-11-29` 5bce15a | December `claude/eq-prep-2026-11-27` 41ccde7 (from `alex` 769645a; engines from pre-dec d727f09) |
 | [sir-purfluous](sir-purfluous/) | 2026-11-29, December `claude/parts-tuneup-2026-11-29` baaf8e7 | pre-dec `claude/purfluous-cue-cards-2026-11-24` f762b3e and `claude/purfluous-more-cards-2026-11-24` a959a35; parts-assembly `patches/sir-purfluous/` |
+| [renderer-crates-vendored](renderer-crates-vendored/) | 2026-11-30, December `claude/parts-finish-2026-11-30` 91f8e1a | parts-assembly `rust_crate/vendor/` (item 4), from pre-dec `claude/renderer-crates-vendored-2026-11-24` |
 
 `pubpartner/` also has `from-parts-assembly/`: the parts-assembly folders and files that were moved out of parts-assembly when PubPartner was installed, at their parts-assembly paths. The connector baseline and the calibration patches were moved there later the same day, once their browser tests passed. `pubpartner/UPDATE_2026-11-29.patch` is the one later change to main-assembly for that part: a test-only fix (main-assembly 4e15ee9).
 
