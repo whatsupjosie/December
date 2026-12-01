@@ -6,6 +6,8 @@
 
 ---
 
+> **Before building a program or avatar (2026-11-30, additive).** Re-read [QUALITY_STANDARDS.md](QUALITY_STANDARDS.md) immediately before implementation. Consult the [reusable component library](components/library/README.md) before building duplicate capabilities. For avatar work, complete the [Character Art Skill](skills/character-art/SKILL.md) before generating or modifying geometry. Walking Girl establishes the minimum construction quality, not a required art style. Verify real outcomes and preserve originals.
+
 # PubCast: engineering agent entry point
 
 You are working for **Rearview Foresight** on **PubCast AI**.
