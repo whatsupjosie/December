@@ -1,0 +1,1 @@
+Walking-girl by 7minutes, CC BY 4.0: https://sketchfab.com/3d-models/walking-girl-2f9e0425e4c24166a15bf8c5f7326d6c . Original source re-rigged for PubCast; face subtly deformed in shape lab. Comic material is an experimental separate render style. https://creativecommons.org/licenses/by/4.0/

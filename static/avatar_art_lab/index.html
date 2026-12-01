@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Avatar art lab — comic study</title>
+<style>body{margin:0;background:#20222a;color:#f5f2ec;font:15px system-ui}header{padding:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}button,select{padding:9px;color:inherit;background:#393e48;border:1px solid #777;border-radius:5px}canvas{display:block;width:100%;height:calc(100dvh - 145px)}footer{padding:8px 12px;font-size:12px}#status{padding:0 12px}</style>
+<script type="importmap">{"imports":{"three":"/static/vendor/three-0.160.0/build/three.module.js","three/addons/":"/static/vendor/three-0.160.0/examples/jsm/"}}</script></head>
+<body><header><strong>Avatar art lab</strong><select id="style"><option value="comic">Comic ink</option><option value="original">Original material</option></select><select id="clip" aria-label="Animation"></select><button id="rotate">Rotate</button><button id="close">Face / full body</button></header><div id="status">Loading actual rigged model…</div><main id="view"></main><footer>Walking-girl by 7minutes, CC BY 4.0. PubCast rig, subtle facial study and experimental cel material. Not a new Foundry default.</footer>
+<script type="module">
+import * as THREE from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+const $=id=>document.getElementById(id);
+const renderer=new THREE.WebGLRenderer({antialias:true,alpha:false});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2)); renderer.outputColorSpace=THREE.SRGBColorSpace;
+$('view').appendChild(renderer.domElement);
+const scene=new THREE.Scene();scene.background=new THREE.Color(0xe2d7c5);
+const camera=new THREE.PerspectiveCamera(33,1,.01,30);camera.position.set(2.5,1.3,3.5);
+const controls=new OrbitControls(camera,renderer.domElement);controls.target.set(0,.9,0);controls.enableDamping=true;controls.update();
+scene.add(new THREE.AmbientLight(0xffffff,.42));const key=new THREE.DirectionalLight(0xfff1e0,2.1);key.position.set(-3,5,4);scene.add(key);
+const gradient=new THREE.DataTexture(new Uint8Array([65,142,230,255]),4,1,THREE.RedFormat);
+gradient.minFilter=gradient.magFilter=THREE.NearestFilter;gradient.generateMipmaps=false;gradient.needsUpdate=true;
+const clock=new THREE.Clock();let mixer,action,clips=[],meshes=[],close=false;
+function setStyle(){for(const {mesh,original,toon,ink} of meshes){const use=$('style').value==='comic';mesh.material=use?toon:original;ink.visible=use}}
+function setClip(){if(!mixer)return;action?.stop();action=mixer.clipAction(clips[Number($('clip').value)]);action.reset().play()}
+$('style').onchange=setStyle;$('clip').onchange=setClip;$('rotate').onclick=()=>{controls.autoRotate=!controls.autoRotate};
+$('close').onclick=()=>{close=!close;controls.target.set(0,close?1.58:.9,0);camera.position.set(close?.28:2.5,close?1.64:1.3,close?.63:3.5);controls.update()};
+try{
+ const gltf=await new GLTFLoader().loadAsync('/static/avatar_art_lab/WalkingGirl_FaceStudy.glb');
+ const model=gltf.scene;scene.add(model);const originals=[];model.traverse(o=>{if(o.isSkinnedMesh)originals.push(o)});
+ if(!originals.length)throw Error('No skinned meshes found');
+ for(const mesh of originals){
+   const original=mesh.material;if(Array.isArray(original))throw Error('Multiple materials not supported in this study');
+   const toon=new THREE.MeshToonMaterial({map:original.map,color:original.color,gradientMap:gradient,alphaTest:original.alphaTest,side:original.side});
+   // Inverted hull: expand the existing surface along its authored normals, then render its back faces.
+   // Clone shares the live skeleton and bind matrices, so the line art moves with the character.
+   const geo=mesh.geometry.clone(),p=geo.attributes.position,n=geo.attributes.normal;
+   for(let i=0;i<p.count;i++)p.setXYZ(i,p.getX(i)+n.getX(i)*.002,p.getY(i)+n.getY(i)*.002,p.getZ(i)+n.getZ(i)*.002);
+   p.needsUpdate=true;geo.computeBoundingSphere();
+   const ink=new THREE.SkinnedMesh(geo,new THREE.MeshBasicMaterial({color:0x201922,map:original.map,alphaTest:original.alphaTest,side:THREE.BackSide}));
+   ink.bindMode=mesh.bindMode;ink.bind(mesh.skeleton,mesh.bindMatrix);ink.bindMatrixInverse.copy(mesh.bindMatrixInverse);ink.frustumCulled=false;
+   ink.position.copy(mesh.position);ink.quaternion.copy(mesh.quaternion);ink.scale.copy(mesh.scale);mesh.parent.add(ink);
+   meshes.push({mesh,original,toon,ink});
+ }
+ clips=gltf.animations;mixer=new THREE.AnimationMixer(model);
+ clips.forEach((c,i)=>{const opt=document.createElement('option');opt.value=i;opt.textContent=c.name;$('clip').appendChild(opt)});
+ if(clips.length)setClip();setStyle();$('status').textContent='Loaded '+originals.length+' skinned mesh(es) · '+clips.length+' animation clips';
+}catch(e){$('status').textContent='Load failed: '+e.message;console.error(e)}
+function render(){const c=renderer.domElement,w=c.clientWidth,h=c.clientHeight;if(w&&h&&(c.width!==Math.floor(w*renderer.getPixelRatio())||c.height!==Math.floor(h*renderer.getPixelRatio()))){renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}mixer?.update(Math.min(clock.getDelta(),.1));controls.update();renderer.render(scene,camera)}
+renderer.setAnimationLoop(render);
+</script></body></html>
