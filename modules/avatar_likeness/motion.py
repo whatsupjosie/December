@@ -40,6 +40,7 @@ def q_mul(a: Quat, b: Quat) -> Quat:
 
 X, Y, Z = (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)
 ARM_DOWN_DEG = 78.0           # arms hang a little away from the body so they clear the torso shell
+STANCE_ABDUCT_DEG = 2.4       # relaxed standing: each leg turned this far out from the hip, so the feet are about a hip width apart
 
 
 @dataclass
@@ -136,6 +137,168 @@ def make_idle(rest: Dict[str, np.ndarray], local: Dict[str, np.ndarray], joints:
     for j in rot:
         rot[j][-1] = rot[j][0]
     return Clip("Idle", float(times[-1]), times, rot, {})
+
+
+def _q_conj(q: Quat) -> Quat:
+    return np.array([-q[0], -q[1], -q[2], q[3]])
+
+
+def make_relaxed_idle(rest: Dict[str, np.ndarray], local: Dict[str, np.ndarray], joints: List[str],
+                      drawn: Optional[Dict[str, Quat]] = None) -> Clip:
+    """A relaxed standing idle for a person, 6 seconds, looping: ``Idle`` for characters that should stand like one.
+
+    ``make_idle`` is a stiff sway around a T-pose-derived stance (legs dead straight and together, arms held a little
+    away from the body, elbows nearly straight), which reads as a mannequin. This one stands the way people do:
+
+    * contrapposto: the weight rolls slowly from one leg to the other (the whole loop is one slow shift each way). The
+      standing leg is straight, the free leg's knee goes soft, the pelvis rolls a couple of degrees and the shoulders
+      roll the other way;
+    * the feet stay where they are: each thigh cancels the pelvis's roll and each foot is turned back flat, so
+      nothing slides or tilts, and the hips never move off their rest height;
+    * feet about a hip width apart, not together and not planted wide;
+    * breathing: the chest and collarbones rise and settle every three seconds, and the arms ride on it;
+    * arms hang in front of the hips with softly bent elbows and palms toward the thighs, not held out;
+    * the head drifts a few degrees and the neck follows a little.
+
+    Every angle is small on purpose; the loop closes exactly (first frame equals last). ``drawn`` is accepted so it can
+    stand in for ``make_idle`` and is used only as the arms' starting pose when a picture's own arm pose is given."""
+    period, fps = 6.0, 12
+    n = int(period * fps)
+    times = np.arange(n + 1) / float(fps)
+    ident = np.array([0.0, 0.0, 0.0, 1.0])
+    base = {j: ident.copy() for j in joints}
+    base["UpperArm_L"] = q_axis(Z, -76.0)            # +X toward -Y: 14 degrees off vertical, clear of the hips
+    base["UpperArm_R"] = q_axis(Z, +76.0)
+    if drawn is not None:
+        for j in ("UpperArm_L", "UpperArm_R", "LowerArm_L", "LowerArm_R"):
+            if j in drawn:
+                base[j] = np.asarray(drawn[j], float)
+    rot = {j: np.tile(base[j], (n + 1, 1)) for j in joints}
+
+    def smooth(x: float) -> float:                   # 0..1 with zero slope at both ends
+        x = min(1.0, max(0.0, x))
+        return x * x * (3 - 2 * x)
+
+    for k in range(n + 1):
+        ph = 2 * math.pi * (k % n) / n               # one full loop
+        sway = math.sin(ph)                          # + : weight on her left leg (+X)
+        breath = math.sin(2 * ph - 0.4)              # every 3 s
+        drift = math.sin(ph + 1.1)
+        # pelvis: roll toward the standing leg's side up, a little yaw
+        roll = 2.8 * sway
+        r_pelvis = q_mul(q_axis(Y, 1.4 * math.sin(ph + 0.5)), q_axis(Z, roll))
+        rot["Pelvis"][k] = r_pelvis
+        # spine: shoulders roll the other way, a quiet counter-yaw, and breathing
+        rot["Spine_01"][k] = q_mul(q_axis(Z, -0.55 * roll), q_axis(X, 0.3 * breath))
+        rot["Spine_02"][k] = q_mul(q_axis(Y, -0.8 * math.sin(ph + 0.5)), q_mul(q_axis(Z, -0.5 * roll), q_axis(X, -0.7 * breath)))
+        rot["Spine_03"][k] = q_mul(q_axis(Z, -0.35 * roll), q_axis(X, -0.9 * breath))
+        rot["Neck_01"][k] = q_mul(q_axis(Y, 1.4 * drift), q_axis(Z, 0.5 * roll))
+        rot["Head"][k] = q_mul(q_axis(Y, 2.6 * drift), q_mul(q_axis(X, 0.9 * math.sin(ph * 2 + 0.3)), q_axis(Z, 0.8 * math.sin(ph + 2.0) + 0.4 * roll)))
+        # collarbones rise with each breath
+        rot["Clavicle_L"][k] = q_axis(Z, 0.9 * breath - 0.4 * roll)
+        rot["Clavicle_R"][k] = q_axis(Z, -0.9 * breath + 0.4 * roll)
+        # arms: forward of the hips, soft elbows, palms toward the thighs; they ride the breath and the shift
+        for side, sg, w in (("L", 1.0, sway), ("R", -1.0, -sway)):
+            fwd = -4.5 - 1.2 * breath - 0.8 * w      # swing forward of the body (about the side-to-side axis)
+            rot[f"UpperArm_{side}"][k] = q_mul(q_axis(X, fwd), q_mul(q_axis(Z, -sg * 0.6 * breath), base[f"UpperArm_{side}"]))
+            rot[f"LowerArm_{side}"][k] = q_mul(q_axis(Y, -sg * (20.0 + 1.5 * breath)), base[f"LowerArm_{side}"])
+            rot[f"Hand_{side}"][k] = q_mul(q_axis(Y, -sg * 6.0), q_axis(X, sg * 4.0))
+        # legs: hip-width stance; the weighted leg is straight, the free leg's knee goes soft
+        for side, sg, w in (("L", 1.0, sway), ("R", -1.0, -sway)):    # w > 0: her weight is on this leg
+            flex = 9.0 * smooth(max(0.0, -w) * 1.6)  # degrees at the knee: only the unloaded leg softens
+            thigh_world = q_mul(q_axis(Z, sg * STANCE_ABDUCT_DEG), q_axis(X, -0.45 * flex))     # feet a hip width apart; free thigh forward
+            calf_flex = q_axis(X, flex)               # knee: the shin swings back
+            rot[f"Thigh_{side}"][k] = q_mul(_q_conj(r_pelvis), thigh_world)
+            rot[f"Calf_{side}"][k] = calf_flex
+            rot[f"Foot_{side}"][k] = _q_conj(q_mul(thigh_world, calf_flex))       # the sole stays flat
+    for j in rot:
+        rot[j][-1] = rot[j][0]
+    return Clip("Idle", float(times[-1]), times, rot, {})
+
+
+def neutral_stance() -> Dict[str, Quat]:
+    """Local rotations of the pelvis and legs for standing still like a person: legs straight, a hip width apart, soles
+    flat on the floor. The same stance ``make_relaxed_idle`` rocks around."""
+    ident = np.array([0.0, 0.0, 0.0, 1.0])
+    out: Dict[str, Quat] = {"Pelvis": ident}
+    for side, sg in (("L", 1.0), ("R", -1.0)):
+        thigh = q_axis(Z, sg * STANCE_ABDUCT_DEG)
+        out[f"Thigh_{side}"], out[f"Calf_{side}"], out[f"Foot_{side}"] = thigh, ident.copy(), _q_conj(thigh)
+    return out
+
+
+def stand_relaxed(clip: Clip, local: Dict[str, np.ndarray]) -> Clip:
+    """Give a clip in which the character stands in place the relaxed stance's lower body, keeping everything above.
+
+    Recorded idles of a game mannequin stand with the feet wide and the knees bowed out, which on a woman reads as
+    squatting. This swaps the pelvis and legs for ``neutral_stance`` (feet planted, hips at their rest height) and
+    changes ``Spine_01`` so the spine and everything above it keeps exactly the world orientation the recording gave.
+    Only for clips that do not move the legs (talking, folding arms, nodding); a walk or a lunge is left alone."""
+    n = len(clip.times)
+    stance = neutral_stance()
+    pelvis_old, spine_old = clip.rotations["Pelvis"], clip.rotations["Spine_01"]
+    clip.rotations["Spine_01"] = np.array([q_mul(_q_conj(stance["Pelvis"]), q_mul(pelvis_old[k], spine_old[k])) for k in range(n)])
+    for j, q in stance.items():
+        clip.rotations[j] = np.tile(q, (n, 1))
+    clip.translations["Pelvis"] = np.tile(np.asarray(local["Pelvis"], float), (n, 1))
+    return clip
+
+
+def _q_rotate(q: Quat, v: np.ndarray) -> np.ndarray:
+    u, w = q[:3], q[3]
+    return v + 2 * np.cross(u, np.cross(u, v) + w * v)
+
+
+FOOT_JOINTS = ("Foot_L", "Ball_L", "Toe_L", "Foot_R", "Ball_R", "Toe_R")
+
+
+def foot_heights(clip: Clip, local: Dict[str, np.ndarray]) -> np.ndarray:
+    """Height above the floor of the lowest foot joint in every frame, by forward kinematics on this skeleton.
+
+    ``local`` is ``skeleton.local_translations(rest)``; the clip's own translations (the pelvis, normally) replace it."""
+    from .skeleton import PARENT   # imported here: skeleton does not import this module, and the name stays out of the public surface
+    n = len(clip.times)
+    out = np.full(n, np.inf)
+    for joint in FOOT_JOINTS:
+        chain, j = [], joint
+        while j is not None:
+            chain.append(j)
+            j = PARENT[j]
+        chain.reverse()
+        for k in range(n):
+            pos, rot = np.zeros(3), np.array([0.0, 0.0, 0.0, 1.0])
+            for node in chain:
+                t = clip.translations[node][k] if node in clip.translations else local[node]
+                pos = pos + _q_rotate(rot, np.asarray(t, float))
+                if node in clip.rotations:
+                    rot = q_mul(rot, clip.rotations[node][k])
+            out[k] = min(out[k], pos[1])
+    return out
+
+
+def plant_feet(clip: Clip, local: Dict[str, np.ndarray]) -> Clip:
+    """Move a clip up or down as a whole so its lowest foot joint touches the height her standing feet have.
+
+    Retargeting by joint orientation keeps the recorded pose but not the recorded height above the floor (measured: the
+    retargeted crouches left her feet about 6 cm up; the cause was not established). One vertical shift of the pelvis (the same for every frame, so
+    the motion is untouched) puts the lowest foot of the whole clip at the standing level; during the clip a lifted foot
+    stays lifted. Only for clips where the feet are the floor contact (a crouch); a kneel has the knee as contact too and
+    cannot be fixed by one shift."""
+    from .skeleton import PARENT
+    rest_foot = float(sum(local[j][1] for j in _chain_to_root("Foot_L", PARENT)))
+    shift = rest_foot - float(foot_heights(clip, local).min())
+    pel = np.array(clip.translations["Pelvis"], float)
+    pel[:, 1] += shift
+    clip.translations["Pelvis"] = pel
+    return clip
+
+
+def _chain_to_root(joint: str, parent: Dict[str, Optional[str]]) -> List[str]:
+    out, j = [], joint
+    while j is not None:
+        out.append(j)
+        j = parent[j]
+    return out
 
 
 def default_clips(rest: Dict[str, np.ndarray], local: Dict[str, np.ndarray], joints: List[str], drawn: Optional[Dict[str, Quat]] = None) -> List[Clip]:
