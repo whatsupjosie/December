@@ -44,7 +44,11 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 #hostBanner .hb-title { font-weight: 600; font-size: 15px; margin-bottom: 4px; }
 #hostBanner .hb-text { white-space: pre-line; font-size: 14px; }
 #hostBanner .hb-time { margin-top: 6px; color: var(--dim); font-size: 12px; }
-#doorstep { position: absolute; inset: 0; z-index: 19; background: rgba(5,6,10,.93); color: #eceef6; display: flex; align-items: center; justify-content: center; padding: 24px; }
+/* opaque: someone outside the door sees nothing of the rooms inside */
+#doorstep { position: absolute; inset: 0; z-index: 19; background: #07080c; color: #eceef6; display: flex; align-items: center; justify-content: center; padding: 24px; }
+#doorstep button { background: #1d2030; color: #eceef6; border-color: #4a5070; min-height: 40px; padding: 8px 16px; }
+#doorstep button:hover:not(:disabled) { border-color: #e6d7b0; }
+#doorstep #dsKnock { background: #e6d7b0; color: #1a1408; border-color: #e6d7b0; font-weight: 600; }
 #doorstep[hidden] { display: none; }
 #doorstep .sc-box { max-width: 560px; text-align: center; }
 #doorstep .sc-title { font-size: 22px; font-weight: 600; margin-bottom: 14px; }
