@@ -55,6 +55,25 @@ asked for (her words quoted), what was built, what was verified, and what is not
 - Screenshots: `handoffs/two_player_2026-11-30/` (visitor at the door, Josie hears the knock, each sees the other,
   Jeremy on the host line).
 
+## Whole suite (2026-12-01)
+
+Every test file under `tests/` was run (six chunks in parallel; `tests/primp_chromium` skipped because it needs the
+pytest-playwright plugin, which breaks the asyncio tests here and was uninstalled). Results:
+
+- Failing on this branch AND on `dc84a53` before it (not caused by this work, left alone):
+  `test_capture_engine_safety::test_a_paused_stretch_is_not_in_a_live_cameras_file` (the camera pause rebuild that is
+  waiting on Josie's decision), `test_admitted_guest_recording_browser::test_independently_admitted_guests_mix_record_reconnect_and_export`,
+  `test_studio_pete_speech::test_pete_speaks_and_returns_to_neutral`,
+  `test_participant_audio_browser::test_two_peers_mix_controls_separate_durable_stems_and_original_server_export`.
+- Failed only under the parallel load and passed when rerun alone: `test_04_websockets::test_ws_room_chat_message`,
+  `test_segmented_capture_and_preservation`, `test_timeline_playback_controls`, `test_foresight_frames` (2),
+  `test_reconstruction_e2e`, `test_recording_modes_e2e`, `test_recording_pipeline_e2e`.
+- Fixed here: `test_dependency_and_entrypoint_authority::test_active_tree_contains_no_source_backup_artifacts` failed
+  on the `Cargo.toml.orig` files that `cargo vendor` keeps in `rust_crate/vendor` (they are listed in each crate's
+  `.cargo-checksum.json`; deleting them breaks the offline renderer build). The test now exempts exactly those.
+- `tests/world_chat_integration/test_pubworld_socket_authority.py` also failed on `dc84a53` (the ban check crash fixed
+  above); it passes now.
+
 ## Not done / not verified
 
 - The dog program (follow, sit, stay, speak, fetch, treat, play dead, emoji barks) is next. Presence already carries a

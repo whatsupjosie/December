@@ -25,9 +25,17 @@ def test_canonical_requirements_cover_core_unguarded_runtime_imports():
     assert 'posix_ipc>=1.1.1; sys_platform != "win32"' in text
 
 
+def _vendored_by_cargo(path):
+    """`cargo vendor` keeps each crate's original manifest as Cargo.toml.orig and lists it in .cargo-checksum.json;
+    deleting it breaks the offline renderer build (rust_crate/VENDORED.md). It is third-party source, not a backup."""
+    return (path.name == "Cargo.toml.orig" and "vendor" in path.relative_to(ROOT).parts
+            and (path.parent / ".cargo-checksum.json").is_file())
+
+
 def test_active_tree_contains_no_source_backup_artifacts():
     patterns = ("*.bak", "*.orig", "*.old", "*.backup", "*.pre_*", "*~")
     found = []
     for pattern in patterns:
-        found.extend(path.relative_to(ROOT).as_posix() for path in ROOT.rglob(pattern) if path.is_file())
+        found.extend(path.relative_to(ROOT).as_posix() for path in ROOT.rglob(pattern)
+                     if path.is_file() and not _vendored_by_cargo(path))
     assert not sorted(set(found)), "stale source backups belong in handoff/archive evidence, not the active build"
