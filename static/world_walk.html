@@ -1686,7 +1686,15 @@ window.PubCastWalk = {
     // A demo must not replace a saved avatar or character identity in persistent progress.
     const directHusky = q.get("demo") === "husky";
     const demoCharacter = directHusky ? S.char : null;
-    refreshLibrary().then(() => wearSavedAvatars(demoCharacter));
+    // ?avatar=<library id>, the Avatar Foundry's "Wear in Pub World": the character you walk as puts on that avatar,
+    // saved exactly like choosing it from the 3D avatar library list. An id not in the library changes nothing.
+    const wantAvatar = q.get("avatar");
+    refreshLibrary().then(async () => {
+      if (wantAvatar && !directHusky && libraryEntry(wantAvatar)) {
+        S.avatarIds[S.char] = wantAvatar; S.demoAvatars.delete(S.char); delete S.demoHeights[S.char]; keepProgress(true);
+      }
+      await wearSavedAvatars(demoCharacter);
+    });
     if (saved && typeof saved.hologram === "boolean") { $("glbHolo").checked = saved.hologram; glbReady().then(G => G.setHologram(saved.hologram)); }
     if (q.get("pads") === "0") { S.show.pads = false; $("shPads").checked = false; }
     if (q.get("refs") === "1") { S.show.refs = true; $("shRefs").checked = true; }

@@ -73,3 +73,32 @@ wanted one that looked not ugly."
 - **Not run:** Windows, a phone, a real show.
 - **Look:** her outfit (blonde ponytail, bra top, shorts, thigh holsters, fingerless gloves) is close to Lara Croft's
   classic look. Fine for in-house use. For public work, a change of hair colour or outfit would keep her clear of it.
+
+## Update, same evening: she is selectable inside PubCast
+
+Her words: "from inside Pubcast or inside the Avatar Foundry, somewhere inside Pubcast, under Avatar or whatever, we need
+to make her selectable."
+
+- **The avatar library now holds the avatars that ship with PubCast** (`modules/avatar_imports.py`, `BUNDLED_AVATARS`).
+  Walking girl is listed first for everyone. Every picker that reads the library therefore offers her: Pub World's
+  "Your saved avatars", a PubPartner cartridge friend's avatar, the Bella Faux Pas Studio, the asset manifest, and the
+  Foundry card below.
+  - She is served from `static/world/test_avatars/WalkingGirl.glb` through the library's own URL
+    (`/api/avatars/imports/walking-girl/model.glb`).
+  - She is measured and height-checked like any import. A shipped file that is missing or fails its check is left out
+    and logged, never shown broken.
+  - She is read-only: deleting her answers 403, even for a moderator.
+- **Avatar Foundry** (`static/avatar_foundry.html`): a new "3D Avatars" card lists the library. Each entry shows name,
+  height, animation count, a "built in" badge and the credit. Its "Wear in Pub World" button opens
+  `/world-walk?avatar=<id>`.
+- **Pub World** (`static/world_walk.html`): `?avatar=<library id>` puts that avatar on the character you walk as. It is
+  saved exactly like a choice from the library list. An id that isn't in the library changes nothing.
+- **Tests:** `tests/test_avatar_imports.py` covers that she is listed, served byte-for-byte and can't be deleted, and
+  that a bad shipped file is left out. `tests/test_world_walk_host_integration.py` (real PubCast host, real Chromium)
+  goes from the Foundry card through "Wear in Pub World" into the walker: she's loaded on the character, the library
+  select shows her, and the choice is in the saved progress. Three existing library tests now look past the built-in
+  entry. The avatar library, cartridge, Bella Faux Pas, saves, picture-avatar and world-walk tests ran together:
+  112 passed.
+- **Screenshots:** `handoffs/walking_girl_2026-11-30/foundry_3d_avatars.png` and `pub_world_wearing_walking_girl.png`.
+- **How Pub World works today:** an avatar is worn by a character (you walk as Pete, RePete or Purfluous), at that
+  character's height. Wearing her as Pete draws her at Pete's 5'8".

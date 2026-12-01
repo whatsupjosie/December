@@ -187,17 +187,21 @@ def test_import_list_download_and_manifest_pack(client):
     avatar = r.json()["avatar"]
     assert avatar["canonical_height_in"] == 68 and avatar["source_format"] == "fbx"
     assert avatar["measured"]["height_m"] == pytest.approx(68 * AI.INCH_M)
-    assert [a["id"] for a in client.get("/api/avatars/imports").json()["avatars"]] == [avatar["id"]]
+    # the library also lists the avatars that ship with PubCast (bundled), first; this import follows them
+    listed = client.get("/api/avatars/imports").json()["avatars"]
+    assert [a["id"] for a in listed if not a.get("bundled")] == [avatar["id"]]
+    assert [a["id"] for a in listed if a.get("bundled")] == [b["id"] for b in AI.BUNDLED_AVATARS]
     got = client.get(avatar["url"])
     assert got.status_code == 200 and got.content == data and got.headers["content-type"] == "model/gltf-binary"
     pack = client.store.manifest_pack()
-    assert pack["pack_id"] == "imported" and pack["assets"][0]["canonical_height_m"] == pytest.approx(1.7272)
+    mine = [a for a in pack["assets"] if a["id"] == avatar["id"]]
+    assert pack["pack_id"] == "imported" and mine[0]["canonical_height_m"] == pytest.approx(1.7272)
 
 
 def test_godzilla_upload_is_refused_and_nothing_is_stored(client):
     r = post(client, standing_glb(68 * 30), height_in=68)
     assert r.status_code == 422 and "canonical height" in r.json()["detail"]
-    assert client.get("/api/avatars/imports").json()["avatars"] == []
+    assert [a for a in client.get("/api/avatars/imports").json()["avatars"] if not a.get("bundled")] == []
     assert not list((client.data_dir / "avatars" / "imported").glob("*.glb"))
 
 
@@ -262,3 +266,47 @@ def test_main_app_serves_page_routes_and_merges_imported_pack():
     assert {"/avatar-import", "/api/avatars/imports", "/api/avatars/canonical-heights"} <= paths
     assert main.BodySizeLimitMiddleware.limit_for("/api/avatars/imports") >= 200 * 1024 * 1024
     assert main.BodySizeLimitMiddleware.limit_for("/api/avatars/me") == 1_048_576
+
+
+# ── avatars that ship with PubCast (2026-11-30) ────────────────────────────
+
+def test_walking_girl_ships_in_the_library_and_cannot_be_deleted(tmp_path, monkeypatch):
+    """Her words: "from inside Pubcast or inside the Avatar Foundry ... we need to make her selectable." Every picker
+    reads this library, so a shipped avatar is listed for everyone, served from the repository, and read-only."""
+    from modules.auth import create_access_token
+    monkeypatch.setenv("PUBCAST_ENFORCE_AUTH", "1")
+    app = FastAPI()
+    router = AI.create_avatar_import_router(tmp_path)
+    app.include_router(router)
+    mod = {"Authorization": "Bearer " + create_access_token({"sub": "mod", "role": "mod"})}
+    shipped = Path(__file__).resolve().parents[1] / "static" / "world" / "test_avatars" / "WalkingGirl.glb"
+    with TestClient(app) as c:
+        listed = c.get("/api/avatars/imports").json()["avatars"]
+        girl = next(a for a in listed if a["id"] == "walking-girl")
+        assert listed[0]["id"] == "walking-girl"
+        assert girl["bundled"] is True and girl["name"] == "Walking girl" and girl["owner"] == AI.BUNDLED_OWNER
+        assert girl["canonical_height_in"] == 68 and girl["measured"]["joints"] == 25 and girl["measured"]["skinned"]
+        assert {"Idle", "Walk", "Mocap_Wave"} <= set(girl["measured"]["animations"])
+        assert girl["credit"]["author"] == "7minutes" and girl["credit"]["license"] == "CC-BY-4.0"
+        got = c.get(girl["url"])
+        assert got.status_code == 200 and got.content == shipped.read_bytes()
+        assert c.delete("/api/avatars/imports/walking-girl", headers=mod).status_code == 403
+        assert c.get(girl["url"]).status_code == 200 and shipped.is_file()
+        assert any(a["id"] == "walking-girl" for a in router.store.manifest_pack()["assets"])
+    with pytest.raises(PermissionError):
+        router.store.remove("walking-girl")
+    # nothing about her was written into the data folder: she is not an import
+    index = tmp_path / "avatars" / "imported" / "index.json"
+    assert not index.exists() or "walking-girl" not in index.read_text(encoding="utf-8")
+
+
+def test_a_shipped_avatar_that_fails_its_height_check_is_left_out_not_shown_broken(tmp_path, monkeypatch):
+    bad = tmp_path / "short.glb"
+    bad.write_bytes(standing_glb(40))
+    monkeypatch.setattr(AI, "BUNDLED_AVATARS", ({"id": "short-one", "name": "Short", "height_in": 68.0, "file": bad,
+                                                 "credit": {}, "about": ""},))
+    AI._bundled_cache.clear()
+    try:
+        assert AI.AvatarImportStore(tmp_path / "data").list() == []
+    finally:
+        AI._bundled_cache.clear()

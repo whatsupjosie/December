@@ -17,6 +17,7 @@ anything imported stay in proportion instead of filling the screen.
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import struct
@@ -34,6 +35,8 @@ from fastapi.responses import FileResponse
 from .route_security import current_identity
 
 INCH_M = 0.0254
+BUNDLED_OWNER = "pubcast"
+logger = logging.getLogger("pubcast.avatar_imports")
 MAX_GLB_BYTES = 200 * 1024 * 1024
 MIN_HEIGHT_IN = 6.0          # a small pet or prop character
 MAX_HEIGHT_IN = 240.0        # 20 ft: tall creatures allowed, nothing city-sized
@@ -60,6 +63,67 @@ DEFAULT_HEIGHTS: Dict[str, Any] = {
 
 class GLBError(ValueError):
     """The file is not a well-formed, measurable glTF 2.0 binary."""
+
+
+# Avatars that ship with PubCast. They appear in the avatar library beside everything imported, so every picker that
+# reads the library (Pub World's "3D avatar" library, a PubPartner cartridge's avatar, the Bella Faux Pas Studio,
+# the Avatar Foundry) can choose them. They are read-only: nobody can delete or overwrite them through the API.
+# Each is measured from its file and checked against its canonical height like any import; a file that is missing or
+# fails the check is left out of the list and logged, never shown broken.
+_REPO = Path(__file__).resolve().parents[1]
+BUNDLED_AVATARS: Tuple[Dict[str, Any], ...] = (
+    {
+        "id": "walking-girl", "name": "Walking girl", "height_in": 68.0,
+        "file": _REPO / "static" / "world" / "test_avatars" / "WalkingGirl.glb",
+        "credit": {"title": "Walking-girl", "author": "7minutes", "license": "CC-BY-4.0",
+                   "url": "https://sketchfab.com/3d-models/walking-girl-2f9e0425e4c24166a15bf8c5f7326d6c",
+                   "notes": "static/world/test_avatars/CREDITS.md"},
+        "about": "Re-rigged onto the PubCast skeleton (tools/avatars/rerig_model.py): PubCast Idle and Walk plus mocap clips.",
+    },
+)
+_bundled_cache: Dict[str, Tuple[float, Optional[Dict[str, Any]]]] = {}
+_bundled_lock = threading.Lock()
+
+
+def bundled_entries() -> List[Dict[str, Any]]:
+    """The shipped avatars as library entries (measured once per file change)."""
+    out: List[Dict[str, Any]] = []
+    for spec in BUNDLED_AVATARS:
+        path: Path = spec["file"]
+        try:
+            mtime = path.stat().st_mtime
+        except OSError:
+            logger.error("Bundled avatar %s is missing: %s", spec["id"], path)
+            continue
+        with _bundled_lock:
+            cached = _bundled_cache.get(spec["id"])
+            if cached is None or cached[0] != mtime:
+                try:
+                    data = path.read_bytes()
+                    measurement = measure_glb(data)
+                    check_canonical_height(measurement, spec["height_in"])
+                    entry: Optional[Dict[str, Any]] = {
+                        "id": spec["id"], "name": spec["name"], "character_id": "",
+                        "canonical_height_in": round(float(spec["height_in"]), 2),
+                        "canonical_height_m": round(spec["height_in"] * INCH_M, 4),
+                        "measured": measurement, "bytes": len(data), "source_format": "glb",
+                        "source_name": path.name, "owner": BUNDLED_OWNER, "imported_at": mtime,
+                        "url": f"/api/avatars/imports/{spec['id']}/model.glb",
+                        "bundled": True, "credit": dict(spec["credit"]), "about": spec["about"],
+                    }
+                except (OSError, GLBError) as exc:
+                    logger.error("Bundled avatar %s left out of the library: %s", spec["id"], exc)
+                    entry = None
+                cached = (mtime, entry)
+                _bundled_cache[spec["id"]] = cached
+        if cached[1] is not None:
+            out.append(json.loads(json.dumps(cached[1])))
+    return out
+
+
+def bundled_path(avatar_id: str) -> Optional[Path]:
+    spec = next((s for s in BUNDLED_AVATARS if s["id"] == avatar_id), None)
+    return spec["file"] if spec else None
 
 
 # ── GLB parsing and measurement ────────────────────────────────────────────
@@ -243,8 +307,10 @@ class AvatarImportStore:
             raise
 
     def list(self) -> List[Dict[str, Any]]:
+        """The whole library: the avatars that ship with PubCast first, then everything imported."""
         with self._lock:
-            return self._read()
+            imported = self._read()
+        return bundled_entries() + imported
 
     def get(self, avatar_id: str) -> Optional[Dict[str, Any]]:
         return next((e for e in self.list() if e["id"] == avatar_id), None)
@@ -295,6 +361,8 @@ class AvatarImportStore:
         return entry
 
     def remove(self, avatar_id: str) -> bool:
+        if bundled_path(avatar_id) is not None:
+            raise PermissionError(f"{avatar_id} ships with PubCast and cannot be deleted")
         with self._lock:
             entries = self._read()
             kept = [e for e in entries if e["id"] != avatar_id]
@@ -362,6 +430,11 @@ def create_avatar_import_router(data_dir: Path) -> APIRouter:
 
     @router.get("/imports/{avatar_id}/model.glb")
     async def avatar_file(avatar_id: str):
+        shipped = bundled_path(avatar_id)
+        if shipped is not None:
+            if not any(e["id"] == avatar_id for e in bundled_entries()):
+                raise HTTPException(404, "avatar not found")
+            return FileResponse(shipped, media_type="model/gltf-binary")
         try:
             path = store.path_for(avatar_id)
         except ValueError:
@@ -375,6 +448,8 @@ def create_avatar_import_router(data_dir: Path) -> APIRouter:
         entry = store.get(avatar_id) if _ID_RE.match(avatar_id) else None
         if entry is None:
             raise HTTPException(404, "avatar not found")
+        if entry.get("bundled"):
+            raise HTTPException(403, f"{entry['name']} ships with PubCast and cannot be deleted")
         from .auth import role_gte
         if entry["owner"] != _owner(identity) and not role_gte(identity.get("role", "guest"), "mod"):
             raise HTTPException(403, "only the importer or a moderator can delete this avatar")
@@ -385,6 +460,6 @@ def create_avatar_import_router(data_dir: Path) -> APIRouter:
 
 
 __all__ = [
-    "AvatarImportStore", "GLBError", "create_avatar_import_router", "measure_glb", "parse_glb",
+    "AvatarImportStore", "BUNDLED_AVATARS", "bundled_entries", "GLBError", "create_avatar_import_router", "measure_glb", "parse_glb",
     "check_canonical_height", "DEFAULT_HEIGHTS", "INCH_M",
 ]

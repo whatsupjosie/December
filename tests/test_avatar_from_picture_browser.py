@@ -212,7 +212,8 @@ def test_from_a_picture_to_a_saved_avatar_and_back_after_a_restart(reach):
             page.click("#saveBtn")
             page.wait_for_selector("#saved .good", timeout=60000)
             assert "Saved to the library" in page.locator("#saved").inner_text()
-            library = httpx.get(host.base + "/api/avatars/imports", trust_env=False, timeout=20).json()["avatars"]
+            library = [a for a in httpx.get(host.base + "/api/avatars/imports", trust_env=False, timeout=20).json()["avatars"]
+                       if not a.get("bundled")]                    # the avatars that ship with PubCast are listed too
             assert len(library) == 1 and library[0]["measured"]["height_m"] == pytest.approx(67 * 0.0254, rel=0.03)
             saved_blob = httpx.get(host.base + library[0]["url"], trust_env=False, timeout=60).content
             assert "Mocap_run" in gltf_io.read_skeleton(saved_blob)["clips"]
@@ -243,7 +244,8 @@ def test_from_a_picture_to_a_saved_avatar_and_back_after_a_restart(reach):
             page.wait_for_function("(window.avatarFromPicture.state.shown || '').endsWith(':1')", timeout=120000)
             assert page.evaluate("window.avatarFromPicture.state.draft.landmarks.source.elbow_L") == "silhouette"
             assert len(page.evaluate("window.avatarFromPicture.state.draft.versions")) == 3
-            library = httpx.get(host.base + "/api/avatars/imports", trust_env=False, timeout=20).json()["avatars"]
+            library = [a for a in httpx.get(host.base + "/api/avatars/imports", trust_env=False, timeout=20).json()["avatars"]
+                       if not a.get("bundled")]
             assert len(library) == 1                                                              # the saved avatar survived too
             assert errors == [], errors
         finally:
