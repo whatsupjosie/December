@@ -44,6 +44,27 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 #hostBanner .hb-title { font-weight: 600; font-size: 15px; margin-bottom: 4px; }
 #hostBanner .hb-text { white-space: pre-line; font-size: 14px; }
 #hostBanner .hb-time { margin-top: 6px; color: var(--dim); font-size: 12px; }
+#doorstep { position: absolute; inset: 0; z-index: 19; background: rgba(5,6,10,.93); color: #eceef6; display: flex; align-items: center; justify-content: center; padding: 24px; }
+#doorstep[hidden] { display: none; }
+#doorstep .sc-box { max-width: 560px; text-align: center; }
+#doorstep .sc-title { font-size: 22px; font-weight: 600; margin-bottom: 14px; }
+#doorstep .sc-text { white-space: pre-line; font-size: 16px; line-height: 1.5; }
+#doorstep .btnrow { justify-content: center; margin-top: 18px; }
+#doorstep .sc-time { margin-top: 14px; color: #a3a8bd; min-height: 1.4em; white-space: pre-line; }
+#doorstep figure { margin: 18px auto 0; max-width: 460px; }
+#doorstep blockquote { margin: 0; font-style: italic; font-size: 16px; line-height: 1.5; color: #e6d7b0; }
+#doorstep figcaption { margin-top: 6px; font-size: 13px; color: #a3a8bd; }
+#doorstep figcaption::before { content: "\2014  "; }
+#knocks .knock-all { align-self: flex-end; }
+.knock-card .kc-note { display: flex; gap: 6px; margin-top: 6px; }
+.knock-card .kc-note[hidden] { display: none; }
+.knock-card .kc-note input { flex: 1; min-width: 0; }
+#knocks { position: absolute; z-index: 18; right: 12px; top: 52px; display: flex; flex-direction: column; gap: 8px; max-width: min(340px, 92%); }
+.knock-card { background: var(--panel); color: var(--ink); border: 2px solid var(--accent); border-radius: 14px; padding: 10px 12px; box-shadow: 0 10px 32px rgba(0,0,0,.5); }
+.knock-card .kc-text { font-size: 14px; }
+.knock-card .btnrow { margin-top: 8px; }
+#doorPanel fieldset { border: 1px solid var(--line); border-radius: 8px; margin: 8px 0 0; padding: 8px 10px 10px; }
+#doorPanel .dp-person { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 3px 0; }
 #screen { position: absolute; inset: 0; z-index: 20; background: #05060a; color: #eceef6; display: flex; align-items: center; justify-content: center; padding: 24px; }
 #screen[hidden] { display: none; }
 #screen .sc-box { max-width: 640px; text-align: center; }
@@ -118,9 +139,31 @@ textarea { width: 100%; height: 90px; background: var(--bg); color: var(--ink); 
     <div id="toast" role="status"></div>
     <div id="hostBanner" hidden role="alert" aria-live="assertive"><div class="hb-title"></div><div class="hb-text"></div><div class="hb-time"></div></div>
     <div id="screen" hidden role="alertdialog" aria-modal="true" aria-labelledby="screenTitle" aria-describedby="screenText"><div class="sc-box"><div class="sc-title" id="screenTitle"></div><div class="sc-text" id="screenText"></div><div class="sc-time" id="screenTime"></div></div></div>
+    <div id="doorstep" hidden role="dialog" aria-modal="true" aria-labelledby="dsTitle" aria-describedby="dsText"><div class="sc-box">
+      <div class="sc-title" id="dsTitle">Waiting room</div>
+      <div class="sc-text" id="dsText">This PubCast is invite only. You can knock and ask the host to let you in.</div>
+      <figure id="dsHost" hidden><blockquote id="dsLine"></blockquote><figcaption id="dsWho">Sir Purfluous</figcaption></figure>
+      <div class="btnrow"><button id="dsKnock" type="button">Knock</button><button id="dsAsk" type="button">Ask to speak with the host</button></div>
+      <div class="sc-time" id="dsStatus" role="status" aria-live="polite"></div>
+    </div></div>
+    <div id="knocks" aria-live="assertive" aria-label="People at the door"></div>
     <div id="fade"></div>
   </div>
   <aside id="panel">
+    <section id="doorPanel" hidden aria-label="Doors">
+      <h2>Doors</h2>
+      <div class="small dim">Who may come in. Locked by default: people you invite walk in, anyone else knocks and you answer.</div>
+      <label class="col">Door <select id="dpDoor" aria-label="Which door"></select></label>
+      <label class="col">What visitors can do <select id="dpMode" aria-label="What visitors can do at this door" aria-describedby="dpModeHelp"></select></label>
+      <div id="dpModeHelp" class="small dim"></div>
+      <fieldset><legend>Invited (walk straight in)</legend>
+        <div id="dpInvited" class="small"></div>
+        <div class="btnrow"><input id="dpInvite" placeholder="Account name" maxlength="80" aria-label="Account name to invite"><button id="dpInviteBtn" type="button">Invite</button></div>
+      </fieldset>
+      <label class="col">Visitors arrive at <select id="dpArrival" aria-label="Where visitors arrive"></select></label>
+      <div id="dpStatus" class="small" role="status" aria-live="polite"></div>
+      <div class="small"><a href="/host-line" target="_blank" rel="noopener">Open the host line</a>: Jeremy posts every knock there too.</div>
+    </section>
     <section id="hostPanel" hidden aria-label="Host controls">
       <h2>Host</h2>
       <div id="hpEmpty" class="small dim">Nobody is on the walker right now.</div>
@@ -376,7 +419,12 @@ const S = {
   avatarIds: {},            // character -> avatar id in the library, so the choice is kept with your progress
   demoAvatars: new Set(),   // characters temporarily showing a bundled preview
   demoHeights: {},           // temporary demo-only height override; never saved as character height or library identity
+  demoIds: {},              // character -> the library id of the bundled preview it shows, so other players see the same body
   library: [],
+  peers: new Map(),         // the other players in this picture: user key -> {user, name, char, avatar, pos, dp, vx, vy, moving, pet, at}
+  doors: null,              // this person's doors from the host (null: no host, or not signed in: the page is single-player)
+  moveSentAt: 0, moveWas: false,
+  knockFor: null,           // the door this page is knocking on: "_place" or a room id
 };
 const CAN_IN = 4.83, CAN_W_IN = 2.6;     // a 12 oz can: height and diameter in inches
 const CANS_KEY = "pubcast_world_walk_cans_v1";
@@ -403,6 +451,12 @@ function sizingOf(view, key, noMult) {
   return { camera, scale };
 }
 function heightIn(charId) { return S.demoHeights[charId] || S.world.character_height_in[charId]; }
+/* Pixels tall that `inches` is when standing at p in this picture (null where the picture has no size rule). */
+function pxForInches(inches, p, zone) {
+  const alt = zone ? altitudeAt(zone, p) : null;
+  const ppi = ppiFor(sizingOf(S.view), p[1], alt, zone);
+  return ppi === null || !(inches > 0) ? null : inches * ppi;
+}
 function avatarPx(charId, y, zone, p) {
   const alt = zone ? altitudeAt(zone, p) : null;
   const ppi = ppiFor(sizingOf(S.view), y, alt, zone);
@@ -495,12 +549,14 @@ function startPosition(view, fromRoomId) {
 async function setView(roomId, viewId, opts) {
   opts = opts || {};
   const room = S.rooms[roomId]; if (!room) return false;
+  if (!opts.force && !doorOpen(roomId) && !(S.room && S.room.id === roomId)) { askToKnock(roomId, S.room && S.room.id); if (S.key) $("viewSel").value = S.key; return false; }
   const view = room.views.find(v => v.id === viewId) || room.views[0];
   if (!view) return false;
   const fade = $("fade"); if (!opts.instant) fade.classList.add("on");
   let img;
   try { img = await loadImage(view.image); }
   catch (e) { fade.classList.remove("on"); toast("Could not load that picture"); return false; }
+  if (!S.room || S.room.id !== room.id || !S.view || S.view.id !== view.id) clearPeers();
   S.room = room; S.view = view; S.key = keyOf(room.id, view.id); S.img = img;
   S.target = null; S.path = []; HELD.clear(); S.pendingDoor = null; hideBubble(); S.canArm = null; S.canSel = -1; S.canDrag = null;
   S.pos = startPosition(view, opts.from) || [0, 0];
@@ -646,15 +702,23 @@ function figureList() {
     const zone = zoneAt(v, r.p);
     list.push({ char: r.char, p: r.p, H: avatarPx(r.char, r.p[1], zone, r.p), main: false });
   }
+  if (v.zones.length) for (const pr of S.peers.values()) {
+    if (!pr.dp) continue;
+    list.push({ char: CHAR[pr.char] ? pr.char : "pete", glb: "peer:" + pr.key, p: pr.dp, H: pxForInches(peerInches(pr.avatar, pr.char), pr.dp, zoneAt(v, pr.dp)),
+                main: false, peer: pr, tag: pr.name, motion: { vx: pr.vx, vy: pr.vy, moving: pr.moving } });
+    if (pr.pet && pr.petDp) list.push({ char: "pete", glb: "pet:" + pr.key, p: pr.petDp, H: pxForInches(peerInches(pr.pet.avatar, ""), pr.petDp, zoneAt(v, pr.petDp)),
+                                        main: false, peer: pr, pet: true, tag: pr.pet.name, motion: { vx: pr.pet.vx, vy: pr.pet.vy, moving: pr.pet.moving } });
+  }
   return list.filter(f => f.H).sort((a, b) => a.p[1] - b.p[1]);
 }
 /* A loaded GLB for this character, drawn at the pixel height the picture's size rule gives. False = use the flat figure. */
 function drawGlbFigure(c, fg) {
-  const G = window.PubCastGLB; if (!G || !G.has(fg.char)) return false;
+  const G = window.PubCastGLB, key = fg.glb || fg.char; if (!G || !G.has(key)) return false;
   const motion = fg.main ? { vx: S.vel[0], vy: S.vel[1], moving: S.moving, dt: S.dt || 0, pxScale: S.fit.s }
-                         : { vx: 0, vy: 1, moving: false, dt: S.dt || 0, pxScale: S.fit.s };
-  try { return G.draw(c, fg.char, fg.p[0], fg.p[1], fg.H, motion); }
-  catch (e) { G.state.lastError = String(e && e.message || e); G.clear(fg.char); setGlbInfo(); return false; }
+               : fg.motion ? Object.assign({ dt: S.dt || 0, pxScale: S.fit.s }, fg.motion)
+               : { vx: 0, vy: 1, moving: false, dt: S.dt || 0, pxScale: S.fit.s };
+  try { return G.draw(c, key, fg.p[0], fg.p[1], fg.H, motion); }
+  catch (e) { G.state.lastError = String(e && e.message || e); G.clear(key); setGlbInfo(); return false; }
 }
 function draw() {
   const c = ctx, f = S.fit, dpr = f.dpr || 1;
@@ -707,7 +771,7 @@ function draw() {
       c.save(); c.strokeStyle = "rgba(255,255,255,.95)"; c.lineWidth = 2 / f.s;
       c.beginPath(); c.ellipse(fg.p[0], fg.p[1], fg.H * 0.19, Math.max(3, fg.H * 0.04), 0, 0, Math.PI * 2); c.stroke(); c.restore();
     }
-    if (!drawGlbFigure(c, fg)) drawFigure(c, fg.p[0], fg.p[1], fg.H, ch.color, ch.sex, { alpha: fg.main ? 1 : 0.85 });
+    if (!drawGlbFigure(c, fg) && !fg.pet) drawFigure(c, fg.p[0], fg.p[1], fg.H, ch.color, ch.sex, { alpha: fg.main || fg.peer ? 1 : 0.85 });
     for (const o of v.occluders) if (occluderInFront(o, fg.p[1], fg.p[0])) {
       c.save(); polyPath(c, o.points); c.clip(); c.drawImage(S.img, 0, 0, v.w, v.h); if (notes) notes.drawScene(c, S.key, f.s); c.restore();
     }
@@ -849,7 +913,12 @@ function drawLabels(c) {
       pillText(c, h.label, Math.min(Math.max(sx, 50), S.fit.cw - 50), Math.min(sy + 22, S.fit.ch - 12), "#06202e", "rgba(150,215,255,.92)");
     }
   }
+  for (const fg of figureList()) if (fg.peer && fg.tag) {        // the other players' names, over their heads
+    const [sx, sy] = toScreen(fg.p), top = sy - fg.H * S.fit.s * (fg.pet ? 1.05 : 1.02);
+    pillText(c, fg.tag, Math.min(Math.max(sx, 60), S.fit.cw - 60), Math.max(top - 12, 14), "#fff", fg.pet ? "rgba(40,42,60,.75)" : "rgba(30,90,120,.88)");
+  }
   if (S.show.refs) for (const fg of figureList()) {
+    if (fg.peer) continue;
     const [sx, sy] = toScreen(fg.p), inch = heightIn(fg.char);
     const text = (fg.main ? "You: " : "") + CHAR[fg.char].label + " " + Math.floor(inch / 12) + "'" + (inch % 12) + "\" \u00b7 " + Math.round(fg.H) + " px";
     pillText(c, text, Math.min(Math.max(sx, 80), S.fit.cw - 80), Math.min(sy + 22 * 1, S.fit.ch - 12), "#fff", "rgba(18,19,26,.85)");
@@ -939,7 +1008,7 @@ function nearestWalkable(v, p, maxR) {
 const atStation = () => !!(window.PubCastKeymap && window.PubCastKeymap.isOpen && window.PubCastKeymap.isOpen());
 /* The host can also take the avatar (possession) or put this person in the disciplinary waiting room (timeout): then their own keys and clicks do not walk either. */
 S.host = { possessed: false, until: 0, timeout: null, banned: false };
-const inputLocked = () => atStation() || S.host.possessed || !!S.host.timeout || S.host.banned || !!(window.PubCastLiarsDice && window.PubCastLiarsDice.isOpen()) || !!(window.PubCastMiniConsole && window.PubCastMiniConsole.isOpen());
+const inputLocked = () => atStation() || (S.doors && S.doors.place !== "in") || S.host.possessed || !!S.host.timeout || S.host.banned || !!(window.PubCastLiarsDice && window.PubCastLiarsDice.isOpen()) || !!(window.PubCastMiniConsole && window.PubCastMiniConsole.isOpen());
 function setTarget(pt, byHost) {
   if (pt && !byHost && inputLocked()) return;
   S.stall = null;
@@ -1006,6 +1075,7 @@ function frame(t) {
       checkDoors();
       if (!S.target && S.pendingDoor) { const g = S.pendingDoor; S.pendingDoor = null; if (!S.bubbleFor) showDoorBubble(g); }
     }
+    stepPeers(dt); sendMove();
     draw(); updateReadout();
   }
   requestAnimationFrame(frame);
@@ -1285,6 +1355,7 @@ async function loadGlb(url, label) {
   try {
     const r = await G.load(S.char, url, label);
     G.state.lastError = "";
+    setTimeout(announceMe, 0);                          // the other players see the new body now, not at the next report
     setGlbInfo(r.skinned ? "" : "Note: this file is not rigged, so it will glide without animating.");
     toast(CHAR[S.char].label + " is now " + label);
     return true;
@@ -1296,15 +1367,16 @@ const GLB_DEMOS = {
   glbMannequin: { url: "/static/world/test_avatars/Xbot.glb", label: "test mannequin" },
   glbDemoFemale: { url: "/static/world/test_avatars/MakeHuman_Female.glb", label: "MakeHuman female" },
   glbDemoMale: { url: "/static/world/test_avatars/MakeHuman_Male.glb", label: "MakeHuman male" },
-  glbDemoHusky: { url: "/static/world/test_avatars/Husky.glb", label: "Husky (3 ft)", height: 36 },
+  glbDemoHusky: { url: "/static/world/test_avatars/Husky.glb", label: "Husky (3 ft)", height: 36, libraryId: "husky" },
   // "Walking-girl" by 7minutes (Sketchfab, CC-BY 4.0), re-rigged onto the PubCast skeleton: static/world/test_avatars/CREDITS.md
-  glbDemoWalkingGirl: { url: "/static/world/test_avatars/WalkingGirl.glb", label: "Walking girl" },
+  glbDemoWalkingGirl: { url: "/static/world/test_avatars/WalkingGirl.glb", label: "Walking girl", libraryId: "walking-girl" },
 };
 for (const [id, demo] of Object.entries(GLB_DEMOS)) {
   $(id).addEventListener("click", async () => {
     const character = S.char;
     if (await loadGlb(demo.url, demo.label)) {
       S.demoAvatars.add(character);
+      S.demoIds[character] = demo.libraryId || "";
       if (demo.height) S.demoHeights[character] = demo.height;
       else delete S.demoHeights[character];
       syncLibrarySelect();
@@ -1384,10 +1456,329 @@ function presenceNow() {
   const G = window.PubCastGLB, gi = G && G.has(S.char) ? G.info(S.char) : null;
   const live = typeof performance !== "undefined" && S.frameAt && performance.now() - S.frameAt < 1500;   // a hidden tab draws nothing: 0 fps
   const t = S.host.timeout;
-  return { room: t ? t.room : S.room.id, view: t ? "" : S.view.id, pos: t ? null : [S.pos[0], S.pos[1]], char: S.char,
-           fps: live && S.fps ? Math.round(S.fps * 10) / 10 : 0,
-           meshes: gi ? gi.meshes : 0, bones: gi ? (gi.bones || 0) : 0, tris: gi ? (gi.tris || 0) : 0 };
+  return Object.assign(whereNow(), t ? { room: t.room, view: "", pos: null } : {},
+                       { fps: live && S.fps ? Math.round(S.fps * 10) / 10 : 0,
+                         meshes: gi ? gi.meshes : 0, bones: gi ? (gi.bones || 0) : 0, tris: gi ? (gi.tris || 0) : 0 });
 }
+/* What the other players are told about you: where you stand, which way you walk, and the body you wear. Outside the
+   door (not yet let in) you are nowhere. */
+function whereNow() {
+  const outside = S.doors && S.doors.place !== "in";
+  const out = { room: outside ? "" : S.room.id, view: outside ? "" : S.view.id, pos: outside || !S.view.zones.length ? null : [S.pos[0], S.pos[1]],
+                char: S.char, avatar: myAvatarId(), vx: S.vel[0], vy: S.vel[1], moving: !!S.moving };
+  const pet = window.PubCastPet && window.PubCastPet.presence ? window.PubCastPet.presence() : null;
+  if (pet && !outside) out.pet = pet;
+  return out;
+}
+function announceMe() { const L = window.PubCastLive; if (L && S.doors) L.sendPresence(); }
+function myAvatarId() {
+  const G = window.PubCastGLB;
+  if (!G || !G.has(S.char)) return "";
+  if (S.demoAvatars.has(S.char)) return S.demoIds[S.char] || "";
+  const id = S.avatarIds[S.char];
+  return id && libraryEntry(id) ? id : "";
+}
+/* While you walk, the others are told several times a second (and once more when you stop). */
+function sendMove() {
+  const L = window.PubCastLive; if (!L || !S.doors || !S.room || !S.view) return;
+  const now = performance.now(), moving = !!S.moving || !!(window.PubCastPet && window.PubCastPet.busy && window.PubCastPet.busy());
+  if (!moving && !S.moveWas) return;
+  if (moving && now - S.moveSentAt < 100) return;
+  S.moveSentAt = now; S.moveWas = moving;
+  L.move(whereNow());
+}
+
+/* ------------------------------ the other players ---------- */
+/* Each one is drawn in their own avatar from the library at their own height: a person at the height of the character
+   they walk as, anything else (the Husky) at its own canonical height. Between updates they glide to where they were
+   last reported, so a few updates a second look like walking. Not heard from for 15 s: gone. */
+const PEER_SILENT_MS = 15000;
+function peerInches(avatarId, char) {
+  const e = avatarId ? libraryEntry(avatarId) : null;
+  if (e && e.body && e.body !== "human" && e.canonical_height_in) return e.canonical_height_in;
+  if (!char) return e && e.canonical_height_in ? e.canonical_height_in : 36;
+  return S.world.character_height_in[char] || 66;
+}
+function peerKey(u) { return String(u || "").toLowerCase(); }
+function upsertPeer(m) {
+  if (!S.room || !S.view || m.room !== S.room.id || m.view !== S.view.id || !Array.isArray(m.pos)) { dropPeer(m.user); return; }
+  const k = peerKey(m.user); let pr = S.peers.get(k);
+  if (!pr) { pr = { key: k, dp: m.pos.slice(), petDp: null, glbFor: null, petFor: null }; S.peers.set(k, pr); }
+  Object.assign(pr, { user: m.user, name: m.name || m.user, char: m.char, avatar: m.avatar || "", pos: m.pos.slice(),
+                      vx: +m.vx || 0, vy: +m.vy || 0, moving: !!m.moving, pet: m.pet || null, at: performance.now() });
+  if (pr.pet && !pr.petDp) pr.petDp = pr.pet.pos.slice();
+  if (!pr.pet) pr.petDp = null;
+  wearPeer(pr);
+}
+function dropPeer(user) {
+  const k = peerKey(user), pr = S.peers.get(k); if (!pr) return;
+  S.peers.delete(k);
+  const G = window.PubCastGLB; if (G) { G.clear("peer:" + k); G.clear("pet:" + k); }
+}
+function clearPeers() { for (const k of [...S.peers.keys()]) dropPeer(k); }
+async function wearPeer(pr) {
+  const G = window.PubCastGLB; if (!G) return;
+  const want = [["peer:" + pr.key, pr.avatar, "glbFor"], ["pet:" + pr.key, pr.pet ? pr.pet.avatar : "", "petFor"]];
+  for (const [key, id, slot] of want) {
+    if (pr[slot] === id) continue;
+    pr[slot] = id;
+    const e = id ? libraryEntry(id) : null;
+    if (!e) { G.clear(key); continue; }
+    try { await G.load(key, e.url, e.name); } catch (err) { G.clear(key); }
+    if (S.peers.get(pr.key) !== pr || pr[slot] !== id) G.clear(key);        // left, or changed avatar, while it loaded
+  }
+}
+function stepPeers(dt) {
+  const now = performance.now(), k = 1 - Math.exp(-10 * dt);
+  for (const pr of [...S.peers.values()]) {
+    if (now - pr.at > PEER_SILENT_MS) { dropPeer(pr.user); continue; }
+    pr.dp = [pr.dp[0] + (pr.pos[0] - pr.dp[0]) * k, pr.dp[1] + (pr.pos[1] - pr.dp[1]) * k];
+    if (pr.pet && pr.petDp) pr.petDp = [pr.petDp[0] + (pr.pet.pos[0] - pr.petDp[0]) * k, pr.petDp[1] + (pr.pet.pos[1] - pr.petDp[1]) * k];
+  }
+}
+
+/* ------------------------------ the doors: knocking, being let in ---------- */
+/* The host decides who may come in (modules/pubworld_doors.py). The page asks; the host also refuses to show anyone in a
+   room whose door is not open to them, so this is the courtesy, not the lock. */
+function doorOpen(roomId) { return !S.doors || S.doors.host || (S.doors.place === "in" && (S.doors.rooms[roomId] || "in") === "in"); }
+function roomLabel(id) { return id === "_place" ? "the way in" : (S.rooms[id] ? S.rooms[id].name : id); }
+/* Outside the way in, a visitor waits in the waiting room, where Sir Purfluous keeps them company with his own lines
+   (data/bots/sir_purfluous_waiting_room.json, read as written) for each moment: arriving, waiting, let in, held back. */
+async function purfluous(state) {
+  try {
+    const r = await fetch("/api/governance/waiting-room/host?state=" + encodeURIComponent(state), { cache: "no-store" });
+    if (!r.ok) throw new Error(String(r.status));
+    const j = await r.json();
+    if (!j.line) throw new Error("no line");
+    $("dsLine").textContent = j.line; $("dsWho").textContent = j.display_name || "Sir Purfluous"; $("dsHost").hidden = false;
+  } catch (e) { $("dsHost").hidden = true; }
+}
+function showDoorstep(status) {
+  const d = $("doorstep"), arriving = d.hidden;
+  if (status !== undefined) $("dsStatus").textContent = status;
+  d.hidden = false; stopWhereYouStand(); hideBubble(); clearPeers();
+  if (arriving) purfluous("arrival");
+}
+function hideDoorstep() { $("doorstep").hidden = true; $("dsStatus").textContent = ""; }
+function knock(door) {
+  const L = window.PubCastLive; if (!L) return;
+  S.knockFor = door;
+  if (!L.knock(door)) { knockSays(door, "Not connected to the host right now. Try again in a moment."); return; }
+  knockSays(door, "Knocking\u2026");
+}
+function askHost() {
+  const L = window.PubCastLive;
+  if (!L || !L.askHost()) { toast("Not connected to the host right now. Try again in a moment.", 4200); return; }
+}
+function knockSays(door, text) {
+  if (door === "_place" || !$("doorstep").hidden) $("dsStatus").textContent = text; else toast(text, 4200);
+}
+function waitText(s) { s = Math.max(1, Math.round(+s || 0)); return s >= 90 ? Math.ceil(s / 60) + " minutes" : s + " seconds"; }
+function askToKnock(roomId, fromRoomId) {
+  const room = S.rooms[roomId];
+  showBubble("The door to " + (room ? room.name : roomId) + " is closed", "You can knock and ask to come in.",
+             [makeButton("Knock", () => { hideBubble(); S.knockFrom = fromRoomId || (S.room && S.room.id); knock(roomId); }), makeButton("Stay here", () => hideBubble())],
+             S.pendingDoorAt || (S.view && S.view.zones.length ? S.pos : null));
+}
+/* Where to stand when a door closes on you (or you are first let in): where visitors arrive, else any open room. */
+function openRoom() {
+  const want = S.doors && S.doors.arrival;
+  if (want && doorOpen(want) && S.rooms[want] && S.rooms[want].views.length) return want;
+  const r = S.world.rooms.find(r => r.views.length && !r.locked && doorOpen(r.id));
+  return r ? r.id : null;
+}
+function applyDoors(d) {
+  S.doors = d;
+  $("doorPanel").hidden = !d.host;
+  if (d.host) DoorPanel.load();
+  if (!S.room || !S.world) return;                    // the page is still starting: it applies the doors once it stands somewhere
+  if (d.place !== "in") { showDoorstep(); return; }
+  const wasOutside = !$("doorstep").hidden;
+  hideDoorstep();
+  // a visitor never starts in the owner's private spawn: once in, they stand where visitors arrive
+  const placing = !d.host && !S.placed && S.room.id === S.world.start;
+  S.placed = true;
+  if (!doorOpen(S.room.id) || placing) {
+    const to = openRoom();
+    if (to && to !== S.room.id) { if (!placing && !wasOutside) toast("That room\u2019s door is closed to you now", 3600); S.history = []; setView(to, null, { force: true }); }
+  }
+  if (wasOutside) toast("You\u2019re in", 3000);
+  if (window.PubCastLive) window.PubCastLive.sendPresence();
+}
+window.addEventListener("pubcast:world", e => {
+  const m = e.detail || {};
+  switch (m.type) {
+    case "doors": applyDoors(m); break;
+    case "door_closed": applyDoors(Object.assign({}, m, { type: "doors" })); break;
+    case "peers":
+      if (S.room && m.room === S.room.id && S.view && m.view === S.view.id) { clearPeers(); for (const p of m.peers || []) upsertPeer(Object.assign({ room: m.room, view: m.view }, p)); }
+      break;
+    case "peer": upsertPeer(m); break;
+    case "peer_left": dropPeer(m.user); break;
+    case "knock_result": {
+      const door = m.door || S.knockFor || "_place", label = roomLabel(door);
+      const say = {
+        waiting: "Knocking\u2026 waiting for someone to answer.",
+        in: door === "_place" ? "You\u2019re in." : "You\u2019re in: " + label + ".",
+        refused: "Not this time.",
+        no_answer: "Nobody is answering right now.",
+        wait: "You can knock again in " + waitText(m.retry_in) + ".",
+        // (a host's note with a no is added below, as the host wrote it)
+        sign_in: "Sign in to knock.",
+        no_door: "There is no door there.",
+      }[m.result] || "";
+      knockSays(door, m.result === "refused" && m.note ? say + "\nThe host says: " + m.note : say);
+      if (door === "_place" && !$("doorstep").hidden) {
+        const moment = { waiting: "pending", refused: "denied", wait: "denied", in: "approved" }[m.result];
+        if (moment) purfluous(moment);
+      }
+      if (m.result === "in" && door !== "_place" && S.rooms[door]) {
+        S.doors.rooms[door] = "in";
+        if (S.knockFor === door) { S.knockFor = null; goTo(door, S.knockFrom); }
+      }
+      break;
+    }
+    case "door_knock": KnockCards.add(m); break;
+    case "host_asked": KnockCards.asked(m); break;
+    case "ask_host_result": {
+      const say = { told: "The host has been told you would like a word.", already: "The host was told a moment ago. Give them a minute.",
+                    no_answer: "Nobody is answering right now.", sign_in: "Sign in to ask for the host." }[m.result] || "";
+      if (!$("doorstep").hidden) $("dsStatus").textContent = say; else toast(say, 4200);
+      break;
+    }
+    case "door_knock_done": KnockCards.done(m); break;
+  }
+});
+$("dsKnock").addEventListener("click", () => knock("_place"));
+$("dsAsk").addEventListener("click", askHost);
+
+/* The host's side: "<name> is at the door requesting to enter. Let them in?" Never in chat; only on hosts' pages. */
+const KnockCards = (() => {
+  const box = $("knocks"), cards = new Map();
+  let allBtn = null;
+  function syncAll() {
+    const waiting = [...cards.values()].filter(c => c.dataset.kind === "knock" && !c.dataset.done).length;
+    if (waiting >= 2 && !allBtn) {
+      allBtn = makeButton("Let everyone in", async () => {
+        allBtn.disabled = true;
+        try { await fetch("/api/pubworld/doors/answer-all", { method: "POST", cache: "no-store" }); } catch (e) { /* each card says what happened */ }
+        if (allBtn) allBtn.disabled = false;
+      });
+      allBtn.className = "knock-all"; box.prepend(allBtn);
+    } else if (waiting < 2 && allBtn) { allBtn.remove(); allBtn = null; }
+  }
+  async function answer(id, letIn, card, note) {
+    for (const b of card.querySelectorAll("button")) b.disabled = true;
+    let res = null;
+    try { res = await fetch("/api/pubworld/doors/answer", { method: "POST", cache: "no-store", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ knock_id: id, let_in: letIn, note: note || "" }) }); }
+    catch (e) { res = null; }
+    if (!res || !res.ok) {
+      card.querySelector(".kc-out").textContent = res && res.status === 409 ? "Someone already answered, or they left." : "The host could not be reached.";
+      setTimeout(() => drop(id), 3000);
+    }
+  }
+  function drop(id) { const c = cards.get(id); if (c) { c.remove(); cards.delete(id); } syncAll(); }
+  function add(k) {
+    if (cards.has(k.id)) return;
+    const card = document.createElement("div"); card.className = "knock-card"; card.setAttribute("role", "alertdialog");
+    const t = document.createElement("div"); t.className = "kc-text";
+    t.textContent = (k.name || k.user) + (k.door === "_place" ? " is at the door requesting to enter." : " is at the door of " + (k.label || k.door) + " requesting to enter.") + " Let them in?";
+    const row = document.createElement("div"); row.className = "btnrow";
+    const noteRow = document.createElement("div"); noteRow.className = "kc-note"; noteRow.hidden = true;
+    const note = document.createElement("input"); note.maxLength = 200; note.placeholder = "A kind note for them (optional)"; note.setAttribute("aria-label", "A note for " + (k.name || k.user));
+    noteRow.append(note, makeButton("Send", () => answer(k.id, false, card, note.value.trim())));
+    row.append(makeButton("Yes, let them in", () => answer(k.id, true, card)),
+               makeButton("No", () => answer(k.id, false, card)),
+               makeButton("No, with a note", () => { noteRow.hidden = false; note.focus(); }));
+    note.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); answer(k.id, false, card, note.value.trim()); } });
+    const out = document.createElement("div"); out.className = "kc-out small dim";
+    card.dataset.kind = "knock";
+    card.append(t, row, noteRow, out); box.appendChild(card); cards.set(k.id, card); syncAll();
+  }
+  /* Someone would like a word with the host: shown until the host closes it. */
+  function asked(m) {
+    const id = "ask:" + String(m.user).toLowerCase(); if (cards.has(id)) return;
+    const card = document.createElement("div"); card.className = "knock-card"; card.setAttribute("role", "status");
+    const t = document.createElement("div"); t.className = "kc-text"; t.textContent = (m.name || m.user) + " would like to speak with you.";
+    const row = document.createElement("div"); row.className = "btnrow";
+    const line = document.createElement("a"); line.href = "/host-line"; line.target = "_blank"; line.rel = "noopener"; line.textContent = "Open the host line";
+    row.append(makeButton("OK", () => drop(id)), line);
+    card.append(t, row); box.appendChild(card); cards.set(id, card);
+  }
+  function done(m) {
+    const c = cards.get(m.id); if (!c) return;
+    const words = { in: "Let in", refused: "Turned away", no_answer: "Nobody answered in time", left: "They left the door" }[m.outcome] || "Answered";
+    c.querySelector(".kc-out").textContent = words + (m.by ? " by " + m.by : "") + ".";
+    for (const b of c.querySelectorAll("button")) b.disabled = true;
+    c.dataset.done = "1"; syncAll();
+    setTimeout(() => drop(m.id), 2500);
+  }
+  return { add, done, asked, cards };
+})();
+window.PubCastKnocks = KnockCards;
+
+/* The host's door settings: one door at a time (the way in, or a room), what visitors can do there, and who is invited. */
+const DoorPanel = (() => {
+  const P = { data: null, door: "_place", busy: false };
+  const MODE_TEXT = { place: "Same as the way in", knock: "Knock", dnd: "Do not disturb", open: "Open house" };
+  const MODE_HELP = { place: "This room follows the way in: anyone let into the place walks in.",
+                      knock: "Locked. Invited people walk in; anyone else knocks and a host answers.",
+                      dnd: "Invited people only. Nobody else's knock is heard; outside it just looks closed.",
+                      open: "Anyone who reaches the door walks in." };
+  const status = t => { $("dpStatus").textContent = t || ""; };
+  async function call(method, path, body) {
+    let res;
+    try { res = await fetch(path, { method, cache: "no-store", headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined }); }
+    catch (e) { status("The host could not be reached."); return null; }
+    let j = null; try { j = await res.json(); } catch (e) { j = null; }
+    if (!res.ok) { status(res.status === 403 ? "Only an admin or the owner can change what a door does." : (j && typeof j.detail === "string" ? j.detail : "The host answered " + res.status + ".")); return null; }
+    return j;
+  }
+  function doorOf(id) { return id === "_place" ? P.data.place : P.data.rooms.find(r => r.id === id); }
+  function render() {
+    const d = P.data; if (!d) return;
+    const sel = $("dpDoor"); sel.textContent = "";
+    sel.appendChild(new Option("The way in (the whole place)", "_place"));
+    for (const r of d.rooms) sel.appendChild(new Option(r.label + "  \u00b7 " + MODE_TEXT[r.mode].toLowerCase(), r.id));
+    if (!doorOf(P.door)) P.door = "_place";
+    sel.value = P.door;
+    const door = doorOf(P.door), mode = $("dpMode"); mode.textContent = "";
+    for (const m of P.door === "_place" ? ["knock", "dnd", "open"] : ["place", "knock", "dnd", "open"]) mode.appendChild(new Option(MODE_TEXT[m], m));
+    mode.value = door.mode;
+    $("dpModeHelp").textContent = MODE_HELP[door.mode] || "";
+    const list = $("dpInvited"); list.textContent = "";
+    if (!door.invited.length) { const e = document.createElement("div"); e.className = "dim"; e.textContent = "Nobody yet."; list.appendChild(e); }
+    for (const u of door.invited) {
+      const row = document.createElement("div"); row.className = "dp-person";
+      const n = document.createElement("span"); n.textContent = u;
+      row.append(n, makeButton("Remove", () => invite(u, false)));
+      list.appendChild(row);
+    }
+    const arr = $("dpArrival"); arr.textContent = "";
+    for (const r of d.rooms) if (S.rooms[r.id] && S.rooms[r.id].views.length && !S.rooms[r.id].locked) arr.appendChild(new Option(r.label, r.id));
+    arr.value = d.arrival;
+  }
+  async function load() { const j = await call("GET", "/api/pubworld/doors"); if (j) { P.data = j; render(); } }
+  async function invite(user, on) {
+    const j = await call("POST", "/api/pubworld/doors/invite", { door: P.door, user_id: user, invited: on });
+    if (j) { P.data = j; render(); status(on ? user + " is invited: they walk straight in." : user + " is no longer invited."); }
+  }
+  $("dpDoor").addEventListener("change", e => { P.door = e.target.value; render(); status(""); });
+  $("dpMode").addEventListener("change", async e => {
+    const j = await call("POST", "/api/pubworld/doors/mode", { door: P.door, mode: e.target.value });
+    if (j) { P.data = j; status("Saved: " + roomLabel(P.door) + " is now " + MODE_TEXT[e.target.value].toLowerCase() + "."); }
+    render();
+  });
+  $("dpArrival").addEventListener("change", async e => {
+    const j = await call("POST", "/api/pubworld/doors/arrival", { room: e.target.value });
+    if (j) { P.data = j; status("Visitors now arrive at " + roomLabel(e.target.value) + "."); }
+    render();
+  });
+  $("dpInviteBtn").addEventListener("click", () => { const u = $("dpInvite").value.trim(); if (u) { $("dpInvite").value = ""; invite(u, true); } });
+  $("dpInvite").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); $("dpInviteBtn").click(); } });
+  return { load, state: P };
+})();
+window.PubCastDoorPanel = DoorPanel;
 
 /* ------------------------------ the host's own panel: who is here, their record, and what the host can do ---------- */
 /* Shown only when the host answers GET /api/host/state for this session (a moderator or above). Every action is the host's
@@ -1685,7 +2076,8 @@ window.PubCastWalk = {
     // with no ?live= or ?view=, start where the world says (the dressing room), else the first room that has a picture
     const home = S.world.rooms.find(r => r.id === S.world.start && r.views.length && !r.locked) || S.world.rooms.find(r => r.views.length);
     const first = byLive ? [byLive.id, null] : k && k.includes("/") ? k.split("/") : resume ? [resume.room, resume.view || null] : [home.id, null];
-    await setView(first[0], first[1], { instant: true });
+    await setView(first[0], first[1], { instant: true, force: true });
+    if (S.doors) applyDoors(S.doors);                  // the doors arrived while the page was starting
     if(q.get('notes')==='1'&&window.PubCastNotes)PubCastNotes.open();
     if (resume && Array.isArray(resume.pos) && S.view.id === (resume.view || S.view.id) && S.view.zones.length && walkable(S.view, resume.pos)) S.pos = resume.pos.slice();
     // ?demo=husky is a direct launch of the real bundled GLB on the real room artwork.

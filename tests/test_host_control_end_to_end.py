@@ -214,6 +214,8 @@ sync_api = pytest.importorskip("playwright.sync_api")
 def test_the_walker_shows_the_notice_locks_the_person_follows_the_host_and_hands_control_back(host):
     base, port, data = host
     token = tok("walker-mira", "guest")
+    # the doors are locked by default (modules/pubworld_doors.py, 2026-11-30): the owner invites this guest first
+    assert api(base, "POST", "/api/pubworld/doors/invite", json={"door": "_place", "user_id": "walker-mira", "invited": True}).status_code == 200
     with sync_api.sync_playwright() as p:
         try:
             browser = p.chromium.launch(args=["--no-sandbox"])
@@ -406,6 +408,8 @@ def test_the_owner_runs_the_walker_from_the_host_panel_and_a_guest_never_sees_it
             errors = []
             owner_ctx = browser.new_context(viewport={"width": 1400, "height": 900}); _session(owner_ctx, "panel-owner", "owner")
             guest_ctx = browser.new_context(viewport={"width": 1100, "height": 800}); _session(guest_ctx, "panel-nia", "guest")
+            # the doors are locked by default (modules/pubworld_doors.py, 2026-11-30): the owner invites this guest first
+            assert api(base, "POST", "/api/pubworld/doors/invite", json={"door": "_place", "user_id": "panel-nia", "invited": True}).status_code == 200
             A = owner_ctx.new_page(); B = guest_ctx.new_page()
             for pg in (A, B):
                 pg.on("pageerror", lambda e: errors.append(str(e)))
@@ -453,7 +457,11 @@ def test_the_owner_runs_the_walker_from_the_host_panel_and_a_guest_never_sees_it
             assert NOTICE in B.locator("#hostBanner").inner_text()
             A.wait_for_function("/under your control/.test(document.getElementById('hpRoster').textContent)", timeout=8000)
 
-            # "walk them where I click": the owner clicks the floor of the same picture and the guest walks there, the owner does not
+            # "walk them where I click": the owner clicks the floor of the same picture and the guest walks there, the owner does not.
+            # A visitor now arrives where visitors arrive (the monument), not in the owner's dressing room, so the owner goes there.
+            where = B.evaluate("[window.PubCastWalk.S.room.id, window.PubCastWalk.S.view.id]")
+            A.evaluate("(rv) => window.PubCastWalk.setView(rv[0], rv[1], {force: true, instant: true})", where)
+            A.wait_for_function("(rv) => window.PubCastWalk.S.room.id === rv[0] && window.PubCastWalk.S.view.id === rv[1]", arg=where, timeout=10000)
             hold = A.evaluate("window.PubCastWalk.S.pos.slice()")
             b0 = B.evaluate("window.PubCastWalk.S.pos.slice()")
             goal = A.evaluate("(p) => window.PubCastWalk.snapToFloor(window.PubCastWalk.S.view, [p[0] + 140, p[1]])", b0)

@@ -9,3 +9,11 @@
 .world-chat-widget button{font:inherit;cursor:pointer;border:1px solid #bfa36e;border-radius:6px;padding:5px 10px;background:#382b1c;color:#f8e8bf}
 .world-chat-widget button:disabled{opacity:.5;cursor:wait}
 .world-chat-widget .world-entry[data-self="true"]{border-color:#6c9c7f}
+/* Jeremy's system lines (the host line): set apart from people, with the hosts' buttons beside them. */
+.world-chat-widget .world-entry[data-system="true"]{border-color:#7f8fbf;background:rgba(90,105,160,.16)}
+.world-chat-widget .world-entry[data-system="true"] strong{color:#a9b8ec}
+.world-chat-widget .world-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px;white-space:normal}
+.world-chat-widget .world-action-out{font-size:12px;opacity:.85}
+.world-chat-widget .world-action-note{display:flex;gap:5px;flex-basis:100%}
+.world-chat-widget .world-action-note[hidden]{display:none}
+.world-chat-widget .world-action-note input{flex:1;min-width:0;font:inherit;border-radius:6px;padding:5px 7px;background:rgba(0,0,0,.2);color:inherit;border:1px solid rgba(180,170,145,.35)}

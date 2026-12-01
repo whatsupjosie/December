@@ -112,6 +112,11 @@
       case "banned": stopped = true; clearTimeout(reconnectTimer); setOnline(false); global.dispatchEvent(new CustomEvent("pubcast:host", { detail: msg })); break;
       // The host measures the round trip to this page by sending an id and timing the answer (shown on the host's roster).
       case "rtt_ping": send({ type: "rtt_pong", id: msg.id }); break;
+      // The other players and the doors (main.py, modules/pubworld_doors.py): who is standing in this picture, who left
+      // it, which doors are open to this person, knocks and their answers. The walker listens for "pubcast:world".
+      case "peer": case "peers": case "peer_left": case "doors": case "door_closed":
+      case "knock_result": case "door_knock": case "door_knock_done": case "ask_host_result": case "host_asked":
+        global.dispatchEvent(new CustomEvent("pubcast:world", { detail: msg })); break;
       default: break;                                         // pong, room_ack, hotspot_result: nothing to do
     }
   }
@@ -337,7 +342,14 @@
     } catch (e) { return []; }
   }
 
+  /* Knock on a door: "_place" (the way in) or a room id. The answer comes back as a "knock_result" event. */
+  function knock(door) { return send({ type: "knock", door: String(door || "") }); }
+  /* Where this walker is right now, between presence reports, so the other players see it walk smoothly. */
+  /* "I'd like to speak with you": Jeremy tells the hosts on the host line. The answer comes back as "ask_host_result". */
+  function askHost() { return send({ type: "ask_host" }); }
+  function move(p) { return p && typeof p === "object" ? send(Object.assign({}, p, { type: "player_move" })) : false; }
+
   global.PubCastLive = { state, actionFor, use, call, describe, enterView, start, stop, ACTION_BY_ID,
-                         loadProgress, saveProgress, flushProgress, avatarLibrary, setPresence, sendPresence };
+                         loadProgress, saveProgress, flushProgress, avatarLibrary, setPresence, sendPresence, knock, move, askHost };
   start();
 })(window);

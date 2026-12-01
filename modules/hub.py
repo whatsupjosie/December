@@ -475,6 +475,22 @@ class Hub:
         payload["duplicate"] = False
         return payload
 
+    async def post_system_message(self, room: str, text: str, *, author: str = "Jeremy", author_id: str = "jeremy",
+                                  actions: List[Dict[str, Any]] | None = None, ref: str = "") -> Dict[str, Any]:
+        """A line from the system itself (Jeremy) into a room: kept in the room's log and sent to everyone in it like any
+        chat line, marked ``system`` so pages can tell it from people. It never reaches the AI chat callback, so no bot
+        answers Jeremy. ``actions`` are buttons a host page may offer beside it (see static/world_chat_widget.js)."""
+        payload: Dict[str, Any] = {"message_id": uuid.uuid4().hex, "t": time.time(), "room": room, "user": author,
+                                   "user_id": author_id, "text": text, "system": True}
+        if actions:
+            payload["actions"] = actions
+        if ref:
+            payload["ref"] = ref
+        await asyncio.to_thread(ChatCommitStore._append_durable, self._log_path(room), payload)
+        await asyncio.to_thread(self._witness_chat, payload)
+        await self._broadcast(room, {"type": "chat", "payload": payload})
+        return payload
+
     def invalidate_user_cache(self, user_id: str) -> None:
         """No-op cache invalidation hook (extended in future presence layer)."""
         self.user_display_name.pop(user_id, None)

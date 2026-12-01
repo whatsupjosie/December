@@ -1,4 +1,6 @@
-/* One shared PubCast world room; never touches 2i documents or private chats. */
+/* One shared PubCast chat room (the world room unless the widget names another with data-room, e.g. the hosts'
+   "hostline"); never touches 2i documents or private chats. Jeremy's system lines may carry buttons for the hosts
+   (letting a visitor in); those post only to the door routes, and the server checks the role again. */
 (() => {
   'use strict';
   const identity = () => (window.ReachAuth && window.ReachAuth.getUser()) || {};
@@ -12,7 +14,11 @@
     }
     return response.json();
   };
+  const ACTION_PATHS = /^\/api\/pubworld\/doors\/(answer|answer-all)$/;
   function attach(root) {
+    const ROOM = /^[a-z0-9][a-z0-9_-]{0,63}$/.test(root.dataset.room || '') ? root.dataset.room : 'world';
+    const LABEL = root.dataset.roomLabel || 'World room';
+    const drafts = new Map();                       // message id -> {open, note}: a host's half-written note survives a refresh
     const log = root.querySelector('[data-world-messages]');
     const status = root.querySelector('[data-world-status]');
     const form = root.querySelector('[data-world-form]');
@@ -24,12 +30,13 @@
       if (inflight || !visible() || document.hidden) return;
       inflight = true;
       try {
-        const room = await fetchRoom('/api/chat/rooms/world?limit=100');
+        const room = await fetchRoom(`/api/chat/rooms/${ROOM}?limit=100`);
         const entries = Array.isArray(room.recent_messages) ? room.recent_messages : [];
         const snapshot = JSON.stringify(entries);
         if (snapshot !== previous) {
           const pinned = log.scrollHeight - log.scrollTop - log.clientHeight < 56;
           const items = document.createDocumentFragment();
+          const settled = new Set(entries.filter(m => m.system && m.ref && !m.actions).map(m => m.ref));
           for (const message of entries) {
             const entry = document.createElement('article');
             entry.className = 'world-entry';
@@ -39,6 +46,10 @@
             const text = document.createElement('span');
             text.textContent = String(message.text ?? '');
             entry.append(who, text);
+            if (message.system === true) {
+              entry.dataset.system = 'true';
+              if (Array.isArray(message.actions)) entry.append(actionsFor(message, settled.has(message.ref)));
+            }
             items.append(entry);
           }
           log.replaceChildren(items);
@@ -46,14 +57,66 @@
           if (pinned) log.scrollTop = log.scrollHeight;
         }
         const connected = socket && socket.readyState === WebSocket.OPEN;
-        status.textContent = `World room · ${entries.length} recent messages · ${connected ? 'live' : 'reconnecting / refresh'}`;
-      } catch (error) { status.textContent = `World Chat unavailable: ${error.message}`; }
+        status.textContent = `${LABEL} · ${entries.length} recent messages · ${connected ? 'live' : 'reconnecting / refresh'}`;
+      } catch (error) { status.textContent = `${LABEL} unavailable: ${error.message}`; }
       finally { inflight = false; }
+    }
+    /* Buttons beside one of Jeremy's lines. A "note" action ("No") first opens a short note for the visitor. */
+    function actionsFor(message, done) {
+      const row = document.createElement('div');
+      row.className = 'world-actions';
+      const out = document.createElement('span');
+      out.className = 'world-action-out';
+      out.setAttribute('role', 'status');
+      if (done) { out.textContent = 'Answered.'; row.append(out); return row; }
+      const draft = drafts.get(message.message_id) || {open: false, note: ''};
+      const go = async (action, extra) => {
+        for (const b of row.querySelectorAll('button')) b.disabled = true;
+        try {
+          const response = await fetch(action.post, {method: 'POST', cache: 'no-store',
+            headers: {'Content-Type': 'application/json', 'Accept': 'application/json'},
+            body: JSON.stringify(Object.assign({}, action.body || {}, extra || {}))});
+          if (response.ok) { out.textContent = 'Done.'; drafts.delete(message.message_id); return; }
+          out.textContent = response.status === 409 ? 'Already answered, or they left.'
+                          : response.status === 403 ? 'Only a host can answer.' : `The host answered ${response.status}.`;
+        } catch (error) { out.textContent = `Not sent: ${error.message}`; }
+        for (const b of row.querySelectorAll('button')) b.disabled = false;
+      };
+      let noteBox = null, noteInput = null;
+      for (const action of message.actions) {
+        if (!action || typeof action.post !== 'string' || !ACTION_PATHS.test(action.post)) continue;
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = String(action.label || 'OK');
+        if (action.note) {
+          button.addEventListener('click', () => { draft.open = true; drafts.set(message.message_id, draft); noteBox.hidden = false; noteInput.focus(); });
+          noteBox = document.createElement('div');
+          noteBox.className = 'world-action-note';
+          noteBox.hidden = !draft.open;
+          noteInput = document.createElement('input');
+          noteInput.maxLength = 200;
+          noteInput.placeholder = 'A kind note for them (optional)';
+          noteInput.setAttribute('aria-label', 'A note for the visitor');
+          noteInput.value = draft.note;
+          noteInput.addEventListener('input', () => { draft.note = noteInput.value; drafts.set(message.message_id, draft); });
+          const sendNo = document.createElement('button');
+          sendNo.type = 'button';
+          sendNo.textContent = 'Send';
+          sendNo.addEventListener('click', () => go(action, {note: noteInput.value.trim()}));
+          noteBox.append(noteInput, sendNo);
+        } else {
+          button.addEventListener('click', () => go(action));
+        }
+        row.append(button);
+      }
+      row.append(out);
+      if (noteBox) row.append(noteBox);
+      return row;
     }
     function ensureSocket() {
       if (!visible() || document.hidden || socket || typeof WebSocket !== 'function') return;
       try {
-        const path = '/ws/chat/world?client_id=' + encodeURIComponent(clientName());
+        const path = `/ws/chat/${ROOM}?client_id=` + encodeURIComponent(clientName());
         const href = window.ReachAuth ? window.ReachAuth.websocketURL(path) : (() => {
           const url = new URL(path, location.href);
           url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -78,16 +141,16 @@
     if (download) download.addEventListener('click', async () => {
       download.disabled = true;
       try {
-        const response = await fetch('/api/chat/rooms/world/export', {cache:'no-store'});
+        const response = await fetch(`/api/chat/rooms/${ROOM}/export`, {cache:'no-store'});
         if (!response.ok) throw new Error(`Room log HTTP ${response.status}`);
         const blob = await response.blob();
         const objectURL = URL.createObjectURL(blob);
         const link = document.createElement('a');
         link.href = objectURL;
-        link.download = 'PubCast_World_Chat_full_log.jsonl';
+        link.download = ROOM === 'world' ? 'PubCast_World_Chat_full_log.jsonl' : `PubCast_${ROOM}_full_log.jsonl`;
         document.body.append(link); link.click(); link.remove();
         setTimeout(() => URL.revokeObjectURL(objectURL), 1000);
-        status.textContent = 'Full world-room log downloaded.';
+        status.textContent = `Full ${LABEL.toLowerCase()} log downloaded.`;
       } catch (error) { status.textContent = `Room log export failed: ${error.message}`; }
       finally { download.disabled = false; }
     });
@@ -112,7 +175,7 @@
       }
       sending = true; send.disabled = true;
       try {
-        const receipt = await fetchRoom('/api/chat/rooms/world/send', {method:'POST', headers:{'Content-Type':'application/json', 'X-Client-Id':clientName()},
+        const receipt = await fetchRoom(`/api/chat/rooms/${ROOM}/send`, {method:'POST', headers:{'Content-Type':'application/json', 'X-Client-Id':clientName()},
           body:JSON.stringify({text:exact, client_message_id:pendingSend.id})});
         // An acknowledged retry is NOT a second message. Only clear text once
         // the server confirms that the original UUID was actually committed.

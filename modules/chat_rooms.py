@@ -49,6 +49,9 @@ ROOM_REGISTRY: Dict[str, Dict[str, Any]] = {
     "teleprompter":{"display": "Teleprompter",   "tier": "backstage", "min_role": "crew",     "desc": "Script feed."},
     "waitingroom": {"display": "Waiting Room",   "tier": "secure",    "min_role": "security", "desc": "Admission queue."},
     "governance":  {"display": "Governance",     "tier": "secure",    "min_role": "security", "desc": "Bans, mutes, freeze log."},
+    # Josie, 2026-11-30: the official background chat for the host. Jeremy announces who is at the door and who would
+    # like a word; guests, actors and even the crew never see it.
+    "hostline":    {"display": "Host Line",      "tier": "secure",    "min_role": "mod",      "desc": "Jeremy tells the hosts who is at the door and who would like a word."},
 }
 
 VALID_ROLES: Set[str] = set(ROLE_RANK.keys())

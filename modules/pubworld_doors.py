@@ -48,6 +48,7 @@ KNOCK_TTL = 120.0                  # an unanswered knock is given up after two m
 COOLDOWN_BASE = 60.0
 COOLDOWN_MAX = 900.0
 INVITED_MAX = 500
+NOTE_MAX = 200                     # a host's note with a no
 _ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.@~-]{0,79}")
 _ROOM = re.compile(r"[a-z0-9_]{1,64}")
 
@@ -164,8 +165,11 @@ class PubWorldDoors:
     def view_for(self, user: str, role: Optional[str]) -> Dict[str, Any]:
         """What one walker's page is told: whether they are inside, where visitors arrive, and each room's door for them."""
         with self._lock:
-            return {"type": "doors", "host": is_host(role), "place": self.place_status(user, role), "arrival": self.arrival,
-                    "rooms": {r: self.room_status(user, role, r) for r in self.rooms}}
+            # a door nobody outside can knock on (do not disturb) looks like any other closed door from outside: the knock
+            # gets "nobody is answering", so whoever is outside never learns there is a private party
+            shown = (lambda st: STATUS_KNOCK if st == STATUS_CLOSED else st)
+            return {"type": "doors", "host": is_host(role), "place": shown(self.place_status(user, role)), "arrival": self.arrival,
+                    "rooms": {r: shown(self.room_status(user, role, r)) for r in self.rooms}}
 
     # ---- knocking ---------------------------------------------------------------------------------------------
     def knock(self, user: str, name: str, role: Optional[str], door: str, hosts_listening: bool) -> Dict[str, Any]:
@@ -194,7 +198,9 @@ class PubWorldDoors:
             self.knocks[kn["id"]] = kn
             return {"result": "waiting", "door": door, "knock": dict(kn)}
 
-    def answer(self, knock_id: str, by: str, let_in: bool) -> Dict[str, Any]:
+    def answer(self, knock_id: str, by: str, let_in: bool, note: str = "") -> Dict[str, Any]:
+        """Yes or no to one knock. A no may carry a short note for the visitor (a kind reason, never shown to anyone else)."""
+        note = " ".join(str(note or "").split())[:NOTE_MAX]
         with self._lock:
             kn = self.knocks.pop(knock_id, None)
             if kn is None:
@@ -206,7 +212,12 @@ class PubWorldDoors:
                 count, _ = self.refusals.get((kn["key"], kn["door"]), (0, 0.0))
                 wait = min(COOLDOWN_MAX, COOLDOWN_BASE * (2 ** count))
                 self.refusals[(kn["key"], kn["door"])] = (count + 1, self.clock() + wait)
-            return dict(kn, by=by, let_in=bool(let_in))
+            return dict(kn, by=by, let_in=bool(let_in), note="" if let_in else note)
+
+    def answer_all(self, by: str) -> List[Dict[str, Any]]:
+        """Let everyone who is knocking in (a premiere, a party)."""
+        with self._lock:
+            return [self.answer(kid, by, True) for kid in list(self.knocks)]
 
     def expire(self) -> List[Dict[str, Any]]:
         with self._lock:
@@ -351,12 +362,22 @@ def create_doors_router(doors: PubWorldDoors, on_change: Callable[[str, Dict[str
         body = await body_of(request)
         if not isinstance(body.get("let_in"), bool):
             raise HTTPException(400, "let_in must be true or false")
+        note = body.get("note", "")
+        if not isinstance(note, str):
+            raise HTTPException(400, "note must be text")
         try:
-            kn = doors.answer(str(body.get("knock_id") or ""), actor(identity), body["let_in"])
+            kn = doors.answer(str(body.get("knock_id") or ""), actor(identity), body["let_in"], note)
         except KeyError:
             raise HTTPException(409, "that knock was already answered or has gone") from None
         await on_change("answer", kn)
         return {"ok": True, "knock": {k: v for k, v in kn.items() if k != "key"}}
+
+    @router.post("/answer-all")
+    async def answer_all(identity: Dict[str, Any] = Depends(require_role(HOST_ROLE))):
+        done = doors.answer_all(actor(identity))
+        for kn in done:
+            await on_change("answer", kn)
+        return {"ok": True, "let_in": [kn["user"] for kn in done]}
 
     return router
 

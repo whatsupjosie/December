@@ -2964,6 +2964,11 @@ async def page_world(request: Request):          return _page("world.html", requ
 @app.get("/world-walk",      include_in_schema=False)
 async def page_world_walk(request: Request):     return _page("world_walk.html", request)
 
+# The hosts' background chat (modules/chat_rooms.py "hostline"): Jeremy announces knocks and requests to speak. The page
+# itself is plain; the room's API and socket refuse anyone below moderator.
+@app.get("/host-line",       include_in_schema=False)
+async def page_host_line(request: Request):      return _page("host_line.html", request)
+
 @app.get("/stage",           include_in_schema=False)
 async def page_stage(request: Request):          return _page("stage.html", request)
 
@@ -4602,6 +4607,7 @@ pubworld_doors = PubWorldDoors(DATA_DIR, _door_rooms, arrival="monument" if "mon
 _door_log: Optional[Any] = None                       # the host's tracker log (modules/host_control.py), set with the host router
 _knock_sweeper: Optional["asyncio.Task[None]"] = None
 _walker_spots: Dict[str, Tuple[str, str]] = {}        # person -> the (room, view) the other players were last shown them in
+_asked_host: Dict[str, float] = {}                    # person -> when they last asked to speak with the host
 
 
 def _door_note(person: str, kind: str, text: str) -> None:
@@ -4662,13 +4668,40 @@ async def _send_doors(users: Optional[List[str]] = None) -> None:
         await pubworld_private.send([u], pubworld_doors.view_for(u, pubworld_private.role(u)))
 
 
+HOST_LINE = "hostline"                                # modules/chat_rooms.py: the hosts' background chat
+
+
+async def _jeremy(text: str, actions: Optional[List[Dict[str, Any]]] = None, ref: str = "") -> None:
+    """Jeremy announces something on the host line (never in a room guests, actors or crew can open)."""
+    if hub is None:
+        return
+    try:
+        await hub.post_system_message(HOST_LINE, text, actions=actions, ref=ref)
+    except Exception:
+        logger.exception("Jeremy could not post to the host line")
+
+
+def _knock_words(kn: Dict[str, Any]) -> str:
+    where = "" if kn["door"] == "_place" else f" of {kn['label']}"
+    return f"{kn['name']} is at the door{where} requesting to enter. Shall we let them in?"
+
+
 async def _knock_over(kn: Dict[str, Any], outcome: str, by: str = "") -> None:
     """A knock has ended (let in, refused, unanswered, or the visitor left): tell the visitor and every host."""
     if outcome != "left":
-        await pubworld_private.send([kn["user"]], {"type": "knock_result", "result": outcome, "door": kn["door"], "label": kn["label"]})
+        result = {"type": "knock_result", "result": outcome, "door": kn["door"], "label": kn["label"]}
+        if outcome == "refused" and kn.get("note"):
+            result["note"] = kn["note"]                 # the host's note goes to the visitor alone
+        await pubworld_private.send([kn["user"]], result)
     await pubworld_private.send(_door_hosts(), {"type": "door_knock_done", "id": kn["id"], "outcome": outcome, "by": by})
     if outcome == "in":
         await _send_doors([kn["user"]])
+    said = {"in": f"{kn['name']} is in" + (f", let in by {by}." if by else "."),
+            "refused": f"{kn['name']} was turned away" + (f" by {by}" if by else "") + (" with a note." if kn.get("note") else "."),
+            "no_answer": f"Nobody answered {kn['name']} in time; they were told nobody is answering.",
+            "left": f"{kn['name']} left the door."}.get(outcome)
+    if said:
+        await _jeremy(said, ref=kn["id"])
     _door_note(kn["user"], "door", f"knocked at {kn['label']}: {outcome}" + (f" by {by}" if by else ""))
 
 
@@ -4715,6 +4748,8 @@ async def _walker_verified(ws: WebSocket, user: str, role: Optional[str]) -> Non
 
 async def _walker_banned(ws: WebSocket, user_id: str) -> bool:
     """A banned person may not stay on the walker: tell them (with the reason the host gave) and close the socket."""
+    if governance is None:                                # no ban store running (an app built without its startup), as
+        return False                                      # every other socket here treats it: `if governance and user_id`
     banned, reason = governance.is_banned(user_id)
     if not banned:
         return False
@@ -4885,9 +4920,31 @@ async def pubworld_ws(ws: WebSocket, client_id: str):
                 if out["result"] == "in":
                     await ws.send_text(json.dumps(pubworld_doors.view_for(actor_id, role)))
                 elif out["result"] == "waiting" and not out.get("repeat"):
-                    await pubworld_private.send(_door_hosts(), _public_knock(out["knock"]))
-                    _door_note(actor_id, "door", f"knocked at {out['knock']['label']}")
+                    kn = out["knock"]
+                    await pubworld_private.send(_door_hosts(), _public_knock(kn))
+                    answer = "/api/pubworld/doors/answer"
+                    await _jeremy(_knock_words(kn), ref=kn["id"], actions=[
+                        {"label": "Let them in", "post": answer, "body": {"knock_id": kn["id"], "let_in": True}},
+                        {"label": "No", "post": answer, "body": {"knock_id": kn["id"], "let_in": False}, "note": True}])
+                    _door_note(actor_id, "door", f"knocked at {kn['label']}")
                     _start_knock_sweeper()
+            elif msg_type == "ask_host":
+                # "I'd like to speak with you": Jeremy tells the hosts; once a minute at most per person
+                if not verified:
+                    await ws.send_text(json.dumps({"type": "ask_host_result", "result": "sign_in"}))
+                    continue
+                key = actor_id.casefold()
+                if time.monotonic() - _asked_host.get(key, -1e9) < 60.0:
+                    await ws.send_text(json.dumps({"type": "ask_host_result", "result": "already"}))
+                    continue
+                _asked_host[key] = time.monotonic()
+                heard = bool(_door_hosts()) and pubworld_doors.place_status(actor_id, role) != "closed"
+                if heard:
+                    await _jeremy(f"{pubworld_private.name_of(actor_id)} would like to speak with you.")
+                    await pubworld_private.send(_door_hosts(), {"type": "host_asked", "user": actor_id, "name": pubworld_private.name_of(actor_id)})
+                    _door_note(actor_id, "door", "asked to speak with the host")
+                # do not disturb, or nobody home: the same answer as a knock, so a private party is never revealed
+                await ws.send_text(json.dumps({"type": "ask_host_result", "result": "told" if heard else "no_answer"}))
     except WebSocketDisconnect:
         pass
     except Exception as exc:

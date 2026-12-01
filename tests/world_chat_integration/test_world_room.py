@@ -99,8 +99,10 @@ def test_ui_shared_api_and_deliberate_collab_commit():
     writer=(ROOT/'2i/index.html').read_text()
     world=(ROOT/'static/world_chat_widget.js').read_text()
     assert "url:'/static/world_chat.html'" in foresight
-    assert '/api/chat/rooms/world?limit=100' in world
-    assert '/api/chat/rooms/world/send' in world
+    # the widget opens the world room unless a page names another room (the hosts' line uses data-room="hostline")
+    assert "? root.dataset.room : 'world'" in world
+    assert '/api/chat/rooms/${ROOM}?limit=100' in world
+    assert '/api/chat/rooms/${ROOM}/send' in world
     assert 'data-world-chat' in writer and 'Your PubPartner' in writer
     assert "if (coWriting && buffer.some(line => line.trim()))" in writer
     assert 'if (coWriting && buffer.length) approveBuffer();' not in writer

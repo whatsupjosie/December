@@ -51,6 +51,7 @@ def test_a_room_with_its_own_door_still_needs_the_way_in_first(tmp_path):
     assert d.room_status("visitor", "guest", "vortex_bar") == "in"
     d.set_mode("dressing_room", "dnd")
     assert d.room_status("visitor", "guest", "dressing_room") == "closed"
+    assert d.view_for("visitor", "guest")["rooms"]["dressing_room"] == "knock"     # from outside it looks like any closed door
     d.set_invited("dressing_room", "visitor", True)
     assert d.room_status("visitor", "guest", "dressing_room") == "in"
 

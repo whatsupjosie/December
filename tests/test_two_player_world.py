@@ -204,7 +204,7 @@ def test_no_makes_them_wait_and_do_not_disturb_is_never_heard(host):
         r = api(base, "POST", "/api/pubworld/doors/invite", "josie", "owner", json={"door": "_place", "user_id": "wren", "invited": True})
         assert r.status_code == 200 and r.json()["place"]["invited"] == ["wren"]
         assert (await wren.wait(lambda m: m["type"] == "doors" and m["place"] == "in"))["rooms"]["vortex_bar"] == "in"
-        assert (await vic.wait(lambda m: m["type"] == "doors"))["place"] == "closed"
+        assert (await vic.wait(lambda m: m["type"] == "doors"))["place"] == "knock"      # a private party looks like any closed door
 
         # an open house lets anyone walk in, and the settings survive on disk
         assert api(base, "POST", "/api/pubworld/doors/mode", "josie", "owner", json={"door": "_place", "mode": "open"}).status_code == 200
@@ -239,3 +239,226 @@ def test_a_visitor_who_leaves_takes_their_knock_with_them_and_a_new_host_page_se
             await w.ws.close()
 
     asyncio.run(run())
+
+
+
+def host_line(base, who="josie", role="owner"):
+    r = api(base, "GET", "/api/chat/rooms/hostline?limit=200", who, role)
+    assert r.status_code == 200, r.text
+    return r.json()["recent_messages"]
+
+
+def test_jeremy_tells_the_hosts_on_the_host_line_and_nobody_else_can_read_it(host):
+    base, port, data = host
+
+    async def run():
+        josie = await Walker.open(port, "josie-4", "josie", "owner")
+        kit = await Walker.open(port, "kit-page", "kit", "guest")
+        await kit.send(type="knock", door="_place")
+        knock = await josie.wait(lambda m: m["type"] == "door_knock" and m["user"] == "kit")
+        line = next(m for m in host_line(base) if m.get("ref") == knock["id"] and m.get("actions"))
+        assert line["user"] == "Jeremy" and line["system"] is True
+        assert line["text"] == "kit is at the door requesting to enter. Shall we let them in?"
+        assert [a["label"] for a in line["actions"]] == ["Let them in", "No"]
+        assert line["actions"][0] == {"label": "Let them in", "post": "/api/pubworld/doors/answer", "body": {"knock_id": knock["id"], "let_in": True}}
+        for role in ("guest", "crew", "security"):                       # guests, actors, crew (and security) never see it
+            assert api(base, "GET", "/api/chat/rooms/hostline", "x", role).status_code == 403
+        assert api(base, "GET", "/api/chat/rooms/hostline", "mo", "mod").status_code == 200
+
+        # the host's button in Jeremy's line answers the knock; a no can carry a kind note, for the visitor alone
+        act = line["actions"][1]
+        r = api(base, "POST", act["post"], "josie", "owner", json=dict(act["body"], note="  Private  party tonight, come Friday! "))
+        assert r.status_code == 200
+        told = await kit.wait(lambda m: m["type"] == "knock_result" and m["result"] == "refused")
+        assert told["note"] == "Private party tonight, come Friday!"
+        done = await josie.wait(lambda m: m["type"] == "door_knock_done")
+        assert "note" not in done
+        after = [m["text"] for m in host_line(base) if m.get("ref") == knock["id"]]
+        assert after[-1] == "kit was turned away by josie with a note."
+        assert not any("Friday" in m["text"] for m in host_line(base))          # the note is never posted anywhere
+
+        # "I'd like to speak with you": Jeremy says so, once a minute at most
+        await kit.send(type="ask_host")
+        assert (await kit.wait(lambda m: m["type"] == "ask_host_result"))["result"] == "told"
+        assert (await josie.wait(lambda m: m["type"] == "host_asked"))["name"] == "kit"
+        assert host_line(base)[-1]["text"] == "kit would like to speak with you."
+        await kit.send(type="ask_host")
+        assert (await kit.wait(lambda m: m["type"] == "ask_host_result"))["result"] == "already"
+        for w in (josie, kit):
+            await w.ws.close()
+
+    asyncio.run(run())
+
+
+def test_let_everyone_in_and_a_do_not_disturb_host_is_never_asked(host):
+    base, port, data = host
+
+    async def run():
+        josie = await Walker.open(port, "josie-5", "josie", "owner")
+        crowd = [await Walker.open(port, f"fan{i}-page", f"fan{i}", "guest") for i in range(3)]
+        for w in crowd:
+            await w.send(type="knock", door="_place")
+        for i in range(3):
+            await josie.wait(lambda m, i=i: m["type"] == "door_knock" and m["user"] == f"fan{i}")
+        assert api(base, "POST", "/api/pubworld/doors/answer-all", "fan0", "guest").status_code == 403
+        r = api(base, "POST", "/api/pubworld/doors/answer-all", "mo", "mod")
+        assert r.status_code == 200 and sorted(r.json()["let_in"]) == ["fan0", "fan1", "fan2"]
+        for w in crowd:
+            assert (await w.wait(lambda m: m["type"] == "doors" and m["place"] == "in"))["place"] == "in"
+
+        assert api(base, "POST", "/api/pubworld/doors/mode", "josie", "owner", json={"door": "_place", "mode": "dnd"}).status_code == 200
+        shy = await Walker.open(port, "shy-page", "shy", "guest")
+        before = len(host_line(base))
+        await shy.send(type="ask_host")
+        assert (await shy.wait(lambda m: m["type"] == "ask_host_result"))["result"] == "no_answer"
+        await josie.none(lambda m: m["type"] == "host_asked")
+        assert len(host_line(base)) == before
+        api(base, "POST", "/api/pubworld/doors/mode", "josie", "owner", json={"door": "_place", "mode": "knock"})
+        for w in [josie, shy] + crowd:
+            await w.ws.close()
+
+    asyncio.run(run())
+
+
+def test_sir_purfluous_speaks_his_own_lines_in_the_waiting_room(host):
+    base, port, data = host
+    profile = json.loads((ROOT / "data" / "bots" / "sir_purfluous_waiting_room.json").read_text(encoding="utf-8"))
+    for state in ("arrival", "pending", "approved", "denied"):
+        r = httpx.get(base + "/api/governance/waiting-room/host", params={"state": state}, timeout=10)
+        assert r.status_code == 200 and r.json()["line"] in profile["state_lines"][state]
+
+sync_api = pytest.importorskip("playwright.sync_api")
+
+
+def _signed_in(browser, user, role):
+    ctx = browser.new_context(viewport={"width": 1400, "height": 860})
+    ctx.add_init_script("sessionStorage.setItem('pubcast_token', %s); sessionStorage.setItem('pubcast_user', JSON.stringify({username:%s,user_id:%s,role:%s}));"
+                        % (json.dumps(tok(user, role)), json.dumps(user), json.dumps(user), json.dumps(role)))
+    page = ctx.new_page()
+    page.errors = []
+    page.on("pageerror", lambda e: page.errors.append(str(e)))
+    return ctx, page
+
+
+def test_two_browsers_the_visitor_knocks_josie_lets_her_in_and_each_sees_the_other(host):
+    base, port, data = host
+    shots = ROOT / "handoffs" / "two_player_2026-11-30"
+    shots.mkdir(parents=True, exist_ok=True)
+    with sync_api.sync_playwright() as p:
+        try:
+            browser = p.chromium.launch(args=["--no-sandbox", "--use-gl=swiftshader", "--enable-unsafe-swiftshader"])
+        except Exception as exc:
+            pytest.skip(f"no Chromium available: {exc}")
+        try:
+            jctx, josie = _signed_in(browser, "josie", "owner")
+            # Josie walks as the Walking girl, from the library
+            josie.goto(base + "/walk?view=vortex_bar/main&avatar=walking-girl")
+            josie.wait_for_function("document.documentElement.dataset.ready === '1' && window.PubCastWalk.S.doors && window.PubCastWalk.S.doors.host === true", timeout=40000)
+            josie.wait_for_function("window.PubCastGLB && window.PubCastGLB.has(window.PubCastWalk.S.char)", timeout=40000)
+            assert josie.locator("#doorPanel").is_visible() and josie.locator("#doorstep").is_hidden()
+
+            vctx, vee = _signed_in(browser, "vee", "guest")
+            vee.goto(base + "/walk?view=vortex_bar/main")
+            vee.wait_for_function("document.documentElement.dataset.ready === '1' && window.PubCastWalk.S.doors", timeout=40000)
+            vee.wait_for_function("!document.getElementById('doorstep').hidden", timeout=10000)
+            assert "invite only" in vee.locator("#doorstep").inner_text()
+            vee.screenshot(path=str(shots / "1_visitor_at_the_door.png"))
+            # outside, her keys do nothing and Josie's page shows nobody
+            held = vee.evaluate("window.PubCastWalk.S.pos.slice()")
+            vee.keyboard.down("ArrowDown"); vee.wait_for_timeout(500); vee.keyboard.up("ArrowDown")
+            assert vee.evaluate("window.PubCastWalk.S.pos.slice()") == held
+            assert josie.evaluate("window.PubCastWalk.S.peers.size") == 0
+
+            vee.click("#dsKnock")
+            vee.wait_for_function("/waiting for someone to answer/.test(document.getElementById('dsStatus').textContent)", timeout=8000)
+            card = josie.locator(".knock-card")
+            card.wait_for(timeout=8000)
+            assert card.inner_text().startswith("vee is at the door requesting to enter. Let them in?")
+            josie.screenshot(path=str(shots / "2_josie_hears_the_knock.png"))
+            card.get_by_role("button", name="Yes, let them in").click()
+
+            # in: the doorstep lifts, she stands where visitors arrive... unless the link asked for a room that is open to her
+            vee.wait_for_function("document.getElementById('doorstep').hidden && window.PubCastWalk.S.doors.place === 'in'", timeout=10000)
+            assert vee.evaluate("window.PubCastWalk.S.room.id") != "dressing_room"
+            # Vee puts on the Husky from the bundled previews; both walk into the Vortex Bar's main picture
+            vee.click("#glbDemoHusky")
+            vee.wait_for_function("window.PubCastGLB && window.PubCastGLB.has(window.PubCastWalk.S.char)", timeout=40000)
+            for pg in (josie, vee):
+                pg.evaluate("window.PubCastWalk.setView('vortex_bar', 'main', {force: true})")
+            josie.wait_for_function("window.PubCastWalk.S.peers.has('vee') && window.PubCastWalk.S.peers.get('vee').avatar === 'husky'", timeout=15000)
+            vee.wait_for_function("window.PubCastWalk.S.peers.has('josie')", timeout=15000)
+            seen = josie.evaluate("(() => { const p = window.PubCastWalk.S.peers.get('vee'); return {avatar: p.avatar, name: p.name}; })()")
+            assert seen == {"avatar": "husky", "name": "vee"}
+            assert vee.evaluate("window.PubCastWalk.S.peers.get('josie').avatar") == "walking-girl"
+            # each draws the other in that avatar (a loaded 3D body), at the right size for where they stand
+            josie.wait_for_function("window.PubCastGLB.has('peer:vee')", timeout=40000)
+            vee.wait_for_function("window.PubCastGLB.has('peer:josie')", timeout=40000)
+            fig = josie.evaluate("(() => { const f = window.PubCastWalk.figureList().find(f => f.peer && !f.pet); return f && {glb: f.glb, H: f.H, tag: f.tag}; })()")
+            assert fig and fig["glb"] == "peer:vee" and fig["tag"] == "vee" and fig["H"] > 20
+
+            # Vee walks; Josie's page follows her smoothly to where she stopped
+            start = josie.evaluate("window.PubCastWalk.S.peers.get('vee').pos.slice()")
+            vee.keyboard.down("ArrowLeft"); vee.wait_for_timeout(1200); vee.keyboard.up("ArrowLeft"); vee.wait_for_timeout(400)
+            there = vee.evaluate("window.PubCastWalk.S.pos.slice()")
+            assert there != start
+            josie.wait_for_function("(t) => { const p = window.PubCastWalk.S.peers.get('vee'); return p && Math.hypot(p.dp[0] - t[0], p.dp[1] - t[1]) < 3; }", arg=there, timeout=10000)
+            josie.wait_for_timeout(300)
+            josie.screenshot(path=str(shots / "3_josie_sees_vee_as_the_husky.png"))
+            vee.screenshot(path=str(shots / "4_vee_sees_josie_as_the_walking_girl.png"))
+
+            # Josie makes the way in an open house from her door panel
+            josie.select_option("#dpMode", "open")
+            josie.wait_for_function("/open house/.test(document.getElementById('dpStatus').textContent)", timeout=8000)
+            assert json.loads((data / "pubworld" / "doors.json").read_text(encoding="utf-8"))["place"]["mode"] == "open"
+
+            # Vee closes her page: she is gone from Josie's picture
+            vctx.close()
+            josie.wait_for_function("!window.PubCastWalk.S.peers.has('vee')", timeout=10000)
+            josie.select_option("#dpMode", "knock")
+            josie.wait_for_function("/is now knock/.test(document.getElementById('dpStatus').textContent)", timeout=8000)
+            assert josie.errors == [] and vee.errors == []
+            jctx.close()
+        finally:
+            browser.close()
+
+
+def test_two_browsers_the_host_line_page_lets_a_visitor_in_and_the_waiting_room_says_so(host):
+    base, port, data = host
+    shots = ROOT / "handoffs" / "two_player_2026-11-30"
+    with sync_api.sync_playwright() as p:
+        try:
+            browser = p.chromium.launch(args=["--no-sandbox"])
+        except Exception as exc:
+            pytest.skip(f"no Chromium available: {exc}")
+        try:
+            jctx, line = _signed_in(browser, "josie", "owner")
+            line.goto(base + "/host-line")
+            line.wait_for_function("/Host line .* live/.test(document.querySelector('[data-world-status]').textContent)", timeout=20000)
+            # an actor (crew) cannot open it
+            cctx, crew = _signed_in(browser, "cam", "crew")
+            crew.goto(base + "/host-line")
+            crew.wait_for_function("/Host line unavailable/.test(document.querySelector('[data-world-status]').textContent)", timeout=20000)
+
+            wctx, walk = _signed_in(browser, "josie", "owner")          # Josie's walker page, so a host is listening
+            walk.goto(base + "/walk")
+            walk.wait_for_function("window.PubCastWalk && window.PubCastWalk.S.doors && window.PubCastWalk.S.doors.host", timeout=40000)
+
+            gctx, guest = _signed_in(browser, "gus", "guest")
+            guest.goto(base + "/walk")
+            guest.wait_for_function("!document.getElementById('doorstep').hidden && !document.getElementById('dsHost').hidden", timeout=40000)
+            assert guest.locator("#dsWho").inner_text() == "Sir Purfluous"
+            guest.click("#dsKnock")
+            guest.wait_for_function("/waiting for someone to answer/.test(document.getElementById('dsStatus').textContent)", timeout=8000)
+
+            entry = line.locator(".world-entry[data-system='true']", has_text="gus is at the door requesting to enter")
+            entry.wait_for(timeout=10000)
+            line.screenshot(path=str(shots / "5_jeremy_on_the_host_line.png"))
+            entry.get_by_role("button", name="Let them in").click()
+            guest.wait_for_function("document.getElementById('doorstep').hidden && window.PubCastWalk.S.doors.place === 'in'", timeout=10000)
+            line.locator(".world-entry[data-system='true']", has_text="gus is in, let in by josie.").wait_for(timeout=10000)
+            line.wait_for_function("[...document.querySelectorAll('.world-action-out')].some(e => e.textContent === 'Answered.')", timeout=10000)
+            assert line.errors == [] and guest.errors == [] and walk.errors == []
+            for c in (jctx, cctx, wctx, gctx):
+                c.close()
+        finally:
+            browser.close()

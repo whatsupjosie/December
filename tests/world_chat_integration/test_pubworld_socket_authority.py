@@ -45,6 +45,7 @@ def test_pubworld_requires_in_band_identity_and_rejects_path_tricks(world_app):
         socket.send_json({'type':'auth','token':token('guest')})
         assert socket.receive_json()['type'] == 'auth_ok'
         assert socket.receive_json()['type'] == 'welcome'
+        assert socket.receive_json()['type'] == 'doors'          # a proven walker is told its doors (modules/pubworld_doors.py)
         socket.send_json(['not', 'an', 'event'])
         assert socket.receive_json()['type'] == 'error'
         socket.send_json({'type':'ping'})
@@ -56,6 +57,7 @@ def test_pubworld_client_id_collision_is_rejected_without_evicting_original(worl
         first.send_json({'type':'auth','token':token('first')})
         assert first.receive_json()['type']=='auth_ok'
         assert first.receive_json()['type']=='welcome'
+        assert first.receive_json()['type']=='doors'            # a proven walker is told its doors (modules/pubworld_doors.py)
         with pytest.raises(WebSocketDisconnect) as collision:
             with world_app.websocket_connect('/pubworld/ws/pw_unique') as second:
                 second.send_json({'type':'auth','token':token('second')})
