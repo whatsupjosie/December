@@ -207,6 +207,22 @@ textarea { width: 100%; height: 90px; background: var(--bg); color: var(--ink); 
     <label><input type="radio" name="char" value="repeat"> <span>RePete 5'10"</span></label>
     <label><input type="radio" name="char" value="sir_purfluous"> <span>Purfluous 6'2"</span></label>
 
+    <section id="petPanel" aria-label="Your dog">
+      <h2>Your dog</h2>
+      <div class="small dim">The Husky follows you around and does what you ask. Everyone in the same picture sees it.</div>
+      <div class="btnrow"><button id="petBring" type="button" aria-pressed="false">Bring your dog</button></div>
+      <div class="btnrow" role="group" aria-label="Commands">
+        <button type="button" data-pet-cmd="come" disabled>Here</button>
+        <button type="button" data-pet-cmd="sit" disabled>Sit</button>
+        <button type="button" data-pet-cmd="stay" disabled>Stay</button>
+        <button type="button" data-pet-cmd="speak" disabled>Speak</button>
+        <button type="button" data-pet-cmd="fetch" disabled>Fetch</button>
+        <button type="button" data-pet-cmd="treat" disabled>Treat</button>
+        <button type="button" data-pet-cmd="dead" disabled>Play dead</button>
+      </div>
+      <div id="petStatus" class="small" role="status" aria-live="polite"></div>
+    </section>
+
     <h2>3D avatar</h2>
     <div class="small dim">Load any rigged GLB for the character selected above. It is sized to the exact height this picture gives that character at that spot, and it turns, walks and idles as you click around. If a file has no animations it sways instead.</div>
     <div class="btnrow">
@@ -266,6 +282,7 @@ textarea { width: 100%; height: 90px; background: var(--bg); color: var(--ink); 
 <script type="importmap">{"imports":{"three":"/static/vendor/three-0.160.0/build/three.module.js","three/addons/":"/static/vendor/three-0.160.0/examples/jsm/"}}</script>
 <script type="module" src="/static/world_walk_glb.js"></script>
 <script src="/static/world_walk_live.js"></script>
+<script src="/static/world_pet.js"></script>
 <script src="/static/world_walk_liarsdice.js"></script>
 <script src="/static/world_walk_miniconsole.js"></script>
 <script src="/static/production_notes.js"></script>
@@ -706,12 +723,18 @@ function figureList() {
     const zone = zoneAt(v, r.p);
     list.push({ char: r.char, p: r.p, H: avatarPx(r.char, r.p[1], zone, r.p), main: false });
   }
+  const myDog = window.PubCastPet && v.zones.length ? window.PubCastPet.figure() : null;
+  if (myDog) list.push(myDog);
   if (v.zones.length) for (const pr of S.peers.values()) {
     if (!pr.dp) continue;
     list.push({ char: CHAR[pr.char] ? pr.char : "pete", glb: "peer:" + pr.key, p: pr.dp, H: pxForInches(peerInches(pr.avatar, pr.char), pr.dp, zoneAt(v, pr.dp)),
                 main: false, peer: pr, tag: pr.name, motion: { vx: pr.vx, vy: pr.vy, moving: pr.moving } });
-    if (pr.pet && pr.petDp) list.push({ char: "pete", glb: "pet:" + pr.key, p: pr.petDp, H: pxForInches(peerInches(pr.pet.avatar, ""), pr.petDp, zoneAt(v, pr.petDp)),
-                                        main: false, peer: pr, pet: true, tag: pr.pet.name, motion: { vx: pr.pet.vx, vy: pr.pet.vy, moving: pr.pet.moving } });
+    if (pr.pet && pr.petDp) {
+      if (window.PubCastPet) window.PubCastPet.remote("pet:" + pr.key, pr.pet, "peer:" + pr.key);
+      list.push({ char: "pete", glb: "pet:" + pr.key, p: pr.petDp, H: pxForInches(peerInches(pr.pet.avatar, ""), pr.petDp, zoneAt(v, pr.petDp)),
+                  main: false, peer: pr, pet: true, tag: pr.pet.name,
+                  motion: { vx: pr.pet.vx, vy: pr.pet.vy, moving: pr.pet.moving, run: !!pr.pet.run, face: [pr.pet.vx, pr.pet.vy] } });
+    }
   }
   return list.filter(f => f.H).sort((a, b) => a.p[1] - b.p[1]);
 }
@@ -921,8 +944,9 @@ function drawLabels(c) {
     const [sx, sy] = toScreen(fg.p), top = sy - fg.H * S.fit.s * (fg.pet ? 1.05 : 1.02);
     pillText(c, fg.tag, Math.min(Math.max(sx, 60), S.fit.cw - 60), Math.max(top - 12, 14), "#fff", fg.pet ? "rgba(40,42,60,.75)" : "rgba(30,90,120,.88)");
   }
+  if (window.PubCastPet) window.PubCastPet.overlay(c);     // the dogs' balls, treats and barks
   if (S.show.refs) for (const fg of figureList()) {
-    if (fg.peer) continue;
+    if (fg.peer || fg.pet) continue;
     const [sx, sy] = toScreen(fg.p), inch = heightIn(fg.char);
     const text = (fg.main ? "You: " : "") + CHAR[fg.char].label + " " + Math.floor(inch / 12) + "'" + (inch % 12) + "\" \u00b7 " + Math.round(fg.H) + " px";
     pillText(c, text, Math.min(Math.max(sx, 80), S.fit.cw - 80), Math.min(sy + 22 * 1, S.fit.ch - 12), "#fff", "rgba(18,19,26,.85)");
@@ -1079,6 +1103,7 @@ function frame(t) {
       checkDoors();
       if (!S.target && S.pendingDoor) { const g = S.pendingDoor; S.pendingDoor = null; if (!S.bubbleFor) showDoorBubble(g); }
     }
+    if (window.PubCastPet) window.PubCastPet.step(dt);
     stepPeers(dt); sendMove();
     draw(); updateReadout();
   }
@@ -2058,6 +2083,7 @@ window.addEventListener("pubcast:live-status", e => {
 window.PubCastWalk = {
   S, ppiFor, ppiAtSamples, floorRunsAtRow, fitSamples, pointInPolygon, snapToFloor, zoneAt, altitudeAt, axisFraction,
   occluderInFront, objectBaseY, blockedAt, floorContains, distanceToFloor, doorReach, groupDoors, startPosition, setView, goTo,
+  findPath, nearestWalkable, walkable, pxForInches,
   avatarPx, figureList, hitTest, toScreen, toPicture, sizingOf, draw, resize, centroid, defaultStart,
   showHotspotBubble, runLive, hideBubble,
 };

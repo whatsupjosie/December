@@ -141,8 +141,8 @@ def test_other_players_learn_only_the_public_part_of_a_walker():
     pub = p.public(p.record("josie"))
     assert pub == {"user": "Josie", "name": "Josie Curtsey", "room": "vortex_bar", "view": "main", "pos": [10.0, 20.0], "char": "pete",
                    "avatar": "walking-girl", "vx": 1.0, "vy": 0.0, "moving": True,
-                   "pet": {"avatar": "husky", "name": "Rex", "pos": [12.0, 22.0], "vx": 0.0, "vy": 0.0, "moving": False,
-                           "act": "sit", "mood": "happy", "ball": None, "seq": 0}}
+                   "pet": {"avatar": "husky", "name": "Rex", "pos": [12.0, 22.0], "vx": 0.0, "vy": 0.0, "moving": False, "run": False,
+                           "act": "sit", "mood": "happy", "words": "", "ball": None, "bh": 0.0, "cue": "", "seq": 0}}
     assert "fps" not in pub and "rtt_ms" not in pub and "tris" not in pub
 
 
@@ -167,3 +167,18 @@ def test_a_quick_move_keeps_the_hosts_measurements_and_reports_where_it_was():
     old = p.update_move("a", {"room": "bar", "view": "main", "pos": [5, 6], "moving": True, "vx": 3, "vy": 4})
     assert old["pos"] == [1.0, 1.0] and p.record("a")["fps"] == 30 and p.record("a")["pos"] == [5.0, 6.0]
     assert p.update_move("nobody", {"pos": [1, 1]}) is None and p.update_move("a", {"pos": "x"}) is None
+
+
+def test_a_dog_s_bubble_carries_only_its_own_barks_never_a_message():
+    p = PubWorldPrivate()
+    p.register("a", FakeSocket())
+    pet = {"avatar": "husky", "pos": [1, 1], "act": "speak", "mood": "happy", "words": "Woof! Woof!", "cue": "throw", "ball": [2, 2], "bh": 30, "run": True}
+    p.update_presence("a", {"room": "bar", "view": "main", "pos": [1, 1], "pet": pet})
+    kept = p.record("a")["pet"]
+    assert kept["words"] == "Woof! Woof!" and kept["cue"] == "throw" and kept["bh"] == 30.0 and kept["run"] is True
+    p.update_presence("a", {"room": "bar", "view": "main", "pos": [1, 1],
+                            "pet": dict(pet, words="meet me at 5th and Main", act="hack", mood="angry", cue="<script>", bh=9999)})
+    kept = p.record("a")["pet"]
+    assert kept["words"] == "" and kept["act"] == "idle" and kept["mood"] == "" and kept["cue"] == "" and kept["bh"] == 0.0
+    p.update_presence("a", {"room": "bar", "view": "main", "pos": [1, 1], "pet": dict(pet, ball=None, bh=40)})
+    assert p.record("a")["pet"]["bh"] == 0.0                                    # no ball, no ball height

@@ -24,8 +24,12 @@ def _finite(v: Any, lo: float, hi: float) -> Optional[float]:
 
 
 _LIBRARY_ID = re.compile(r"[A-Za-z0-9._~-]{1,80}")
-PET_ACTS = ("follow", "sit", "stay", "speak", "fetch", "return", "treat", "eat", "dead", "play", "zoomies", "nap", "idle", "wander")
-PET_MOODS = ("happy", "sad", "confused", "love", "")
+# the dog program (static/world_pet.js): what it can be doing, its bark faces, and the only words its bubble may carry
+# (a fixed list, so a pet can never be used to pass messages around the chat and its moderation)
+PET_ACTS = ("follow", "stay", "sit", "speak", "fetch", "return", "treat", "eat", "dead", "up", "idle")
+PET_MOODS = ("happy", "sad", "confused", "")
+PET_WORDS = ("", "Woof!", "Woof! Woof!", "Woof?", "Woo\u2026", "nom nom nom")
+PET_CUES = ("", "throw", "treat")
 PEER_MAX_AGE = 15.0
 
 
@@ -52,7 +56,10 @@ def _pet(v: Any) -> Optional[Dict[str, Any]]:
     ball = _pos(v.get("ball"))
     return {"avatar": _avatar(v.get("avatar")), "name": str(v.get("name") or "")[:24], "pos": pos,
             "vx": _finite(v.get("vx"), -1e4, 1e4) or 0.0, "vy": _finite(v.get("vy"), -1e4, 1e4) or 0.0,
-            "moving": v.get("moving") is True, "act": act, "mood": mood, "ball": ball,
+            "moving": v.get("moving") is True, "run": v.get("run") is True, "act": act, "mood": mood,
+            "words": v.get("words") if v.get("words") in PET_WORDS else "", "ball": ball,
+            "bh": (_finite(v.get("bh"), 0, 240) or 0.0) if ball else 0.0,
+            "cue": v.get("cue") if v.get("cue") in PET_CUES else "",
             "seq": int(v["seq"]) if isinstance(v.get("seq"), int) and 0 <= v["seq"] < 2 ** 31 else 0}
 
 
@@ -200,4 +207,4 @@ class PubWorldPrivate:
         return delivered
 
 
-__all__ = ["PubWorldPrivate", "PET_ACTS", "PET_MOODS"]
+__all__ = ["PubWorldPrivate", "PET_ACTS", "PET_MOODS", "PET_WORDS", "PET_CUES"]
