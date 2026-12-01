@@ -131,9 +131,18 @@ def test_models_it_cannot_handle_are_refused_with_the_reason():
         rerig.rerig(SOURCE.read_bytes(), height_m=40.0)
 
 
-def test_the_shipped_file_is_what_the_tool_builds_today(built):
+@pytest.fixture(scope="module")
+def built_as_shipped():
+    """What ``tools/avatars/rerig_model.py ... --quaternius --relaxed-idle`` builds (how WalkingGirl.glb is made)."""
+    from modules.avatar_likeness import motion_library
+    return rerig.rerig(SOURCE.read_bytes(), height_m=68 * rerig.INCH_M, name="walking_girl", credit=CREDIT,
+                       motion_sources=[XBOT.read_bytes(), MAKEHUMAN.read_bytes()] + motion_library.motion_sources(),
+                       relaxed_idle=True)
+
+
+def test_the_shipped_file_is_what_the_tool_builds_today(built_as_shipped):
     shipped = SHIPPED.read_bytes()
-    assert gltf_io.read_skeleton(shipped) == gltf_io.read_skeleton(built.glb)
-    a, b = gltf_io.read_mesh(shipped), gltf_io.read_mesh(built.glb)
+    assert gltf_io.read_skeleton(shipped) == gltf_io.read_skeleton(built_as_shipped.glb)
+    a, b = gltf_io.read_mesh(shipped), gltf_io.read_mesh(built_as_shipped.glb)
     assert np.allclose(a["POSITION"], b["POSITION"], atol=1e-6) and np.array_equal(a["JOINTS_0"], b["JOINTS_0"])
     assert (SHIPPED.parent / "CREDITS.md").read_text(encoding="utf-8").count("7minutes") >= 1

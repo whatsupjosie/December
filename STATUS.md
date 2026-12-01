@@ -19,6 +19,10 @@ Check the release candidate across Studio and Control Room, capture and export, 
 
 Local synthesized speech drives the bundled Pete rig through the Studio's dialogue mixer. Chromium with local Flite has verified rendered mouth movement, signal on the Program mixer, and neutral reset on Stop, normal completion, and production shutdown. This is audio-level mouth movement. Phoneme timing, phoneme-specific shapes, real device checks, and casting through the shared camera pool remain open. The original Studio cast remains the default.
 
+## 2026-12-01: Walking girl has a relaxed standing idle and 22 more animations
+
+Ledger: `handoffs/installed/WALKING_GIRL_ANIMATIONS_2026-12-01.md`. Branch `claude/walking-girl-animations-2026-12-01`. Her words: "We need to equip Josie there with a lot more animation, including idle standing. She looks like she's trying to take a poop standing up." `Idle` is now a relaxed stance (weight shifts leg to leg, soft knees and elbows, breathing, feet flat, hip-width apart) instead of the stiff straight-legged sway; 22 clips from Quaternius's CC0 Universal Animation Library are added (talking, folded arms, phone, yes/no, sitting down/idle/talking/up, three walks, jog, sprint, dance, pick up, jump, carry, drink, throw). Her Face Study variant gets the same clips with its own face untouched. Mesh, skin and texture are unchanged. Tested: Python, retarget and file checks, real-Chromium load and playback. Not tested: Windows/PowerShell 5, a real GPU, any picker UI (none exists yet; the walker and Studio still choose "Walk", "Idle" and the first gesture by name).
+
 ## 2026-11-30: parts finish pass; the renderer builds offline from this repository
 
 Ledger: `handoffs/PARTS_FINISH_2026-11-30.md`. Branch `claude/parts-finish-2026-11-30`. Her words: "I want everything finished installed, except for the one or two items where there's a conflict you need to talk to me about." Installed: the renderer's vendored crates (`rust_crate/vendor/`, `rust_crate/VENDORED.md`). The ledger lists the seven items waiting on her decision and the collections that are not parts.

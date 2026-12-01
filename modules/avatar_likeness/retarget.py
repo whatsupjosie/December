@@ -11,8 +11,11 @@ its own parent's frame. Rotation is what moves; limb lengths belong to the targe
 to a 1.8 m mannequin's reach. Hip height is the one translation carried over, scaled by the ratio of pelvis heights;
 sideways and forward travel are dropped because the Studio moves the avatar across the floor itself.
 
-Source rig: any glTF whose skin uses Mixamo names (``mixamorig:Hips`` ...) with a world-aligned rest, such as the
-repository's ``static/world/test_avatars/Xbot.glb``. ``MIXAMO_MAP`` is the only table to extend for another naming.
+Source rig: any glTF humanoid whose skin uses one of the namings in ``NAMINGS``: Mixamo (``mixamorig:Hips`` ..., the
+repository's ``static/world/test_avatars/Xbot.glb``), Unreal-style (``pelvis``, ``upperarm_l`` ..., Quaternius's
+Universal Animation Library 2) or Rigify deform bones (``DEF-hips``, ``DEF-upper_arm.L`` ..., Universal Animation
+Library 1). The naming is recognised from the file. It must stand Y-up facing +Z once its own root transforms are
+applied (all three do); a source resting in an A-pose is corrected by ``source_rest_offsets``.
 
 Limits stated plainly: no foot planting (feet can slide when proportions differ), no collision between limbs and the
 body shell, and finger motion is not carried because the avatar has no finger bones.
@@ -37,6 +40,42 @@ MIXAMO_MAP: Dict[str, str] = {
 }
 
 
+# canonical joint -> source bone, and for each joint the source bone its own bone points at (its rest direction)
+NAMINGS: Dict[str, Dict[str, Dict[str, str]]] = {
+    "mixamo": {
+        "bones": {j: "mixamorig:" + m for j, m in MIXAMO_MAP.items()},
+        "child": {"Pelvis": "Spine", "Spine_01": "Spine1", "Spine_02": "Spine2", "Spine_03": "Neck", "Neck_01": "Head",
+                  "Clavicle_L": "LeftArm", "UpperArm_L": "LeftForeArm", "LowerArm_L": "LeftHand", "Hand_L": "LeftHandMiddle1",
+                  "Clavicle_R": "RightArm", "UpperArm_R": "RightForeArm", "LowerArm_R": "RightHand", "Hand_R": "RightHandMiddle1",
+                  "Thigh_L": "LeftLeg", "Calf_L": "LeftFoot", "Thigh_R": "RightLeg", "Calf_R": "RightFoot"},
+    },
+    "unreal": {
+        "bones": {"Pelvis": "pelvis", "Spine_01": "spine_01", "Spine_02": "spine_02", "Spine_03": "spine_03", "Neck_01": "neck_01",
+                  "Head": "Head", "Clavicle_L": "clavicle_l", "UpperArm_L": "upperarm_l", "LowerArm_L": "lowerarm_l", "Hand_L": "hand_l",
+                  "Clavicle_R": "clavicle_r", "UpperArm_R": "upperarm_r", "LowerArm_R": "lowerarm_r", "Hand_R": "hand_r",
+                  "Thigh_L": "thigh_l", "Calf_L": "calf_l", "Foot_L": "foot_l", "Ball_L": "ball_l",
+                  "Thigh_R": "thigh_r", "Calf_R": "calf_r", "Foot_R": "foot_r", "Ball_R": "ball_r"},
+        "child": {"Pelvis": "spine_01", "Spine_01": "spine_02", "Spine_02": "spine_03", "Spine_03": "neck_01", "Neck_01": "Head",
+                  "Clavicle_L": "upperarm_l", "UpperArm_L": "lowerarm_l", "LowerArm_L": "hand_l", "Hand_L": "middle_01_l",
+                  "Clavicle_R": "upperarm_r", "UpperArm_R": "lowerarm_r", "LowerArm_R": "hand_r", "Hand_R": "middle_01_r",
+                  "Thigh_L": "calf_l", "Calf_L": "foot_l", "Thigh_R": "calf_r", "Calf_R": "foot_r"},
+    },
+    "rigify": {
+        "bones": {"Pelvis": "DEF-hips", "Spine_01": "DEF-spine.001", "Spine_02": "DEF-spine.002", "Spine_03": "DEF-spine.003",
+                  "Neck_01": "DEF-neck", "Head": "DEF-head", "Clavicle_L": "DEF-shoulder.L", "UpperArm_L": "DEF-upper_arm.L",
+                  "LowerArm_L": "DEF-forearm.L", "Hand_L": "DEF-hand.L", "Clavicle_R": "DEF-shoulder.R", "UpperArm_R": "DEF-upper_arm.R",
+                  "LowerArm_R": "DEF-forearm.R", "Hand_R": "DEF-hand.R", "Thigh_L": "DEF-thigh.L", "Calf_L": "DEF-shin.L",
+                  "Foot_L": "DEF-foot.L", "Ball_L": "DEF-toe.L", "Thigh_R": "DEF-thigh.R", "Calf_R": "DEF-shin.R",
+                  "Foot_R": "DEF-foot.R", "Ball_R": "DEF-toe.R"},
+        "child": {"Pelvis": "DEF-spine.001", "Spine_01": "DEF-spine.002", "Spine_02": "DEF-spine.003", "Spine_03": "DEF-neck",
+                  "Neck_01": "DEF-head", "Clavicle_L": "DEF-upper_arm.L", "UpperArm_L": "DEF-forearm.L", "LowerArm_L": "DEF-hand.L",
+                  "Hand_L": "DEF-f_middle.01.L", "Clavicle_R": "DEF-upper_arm.R", "UpperArm_R": "DEF-forearm.R",
+                  "LowerArm_R": "DEF-hand.R", "Hand_R": "DEF-f_middle.01.R", "Thigh_L": "DEF-shin.L", "Calf_L": "DEF-foot.L",
+                  "Thigh_R": "DEF-shin.R", "Calf_R": "DEF-foot.R"},
+    },
+}
+
+
 def q_conj(q: np.ndarray) -> np.ndarray:
     return np.array([-q[0], -q[1], -q[2], q[3]])
 
@@ -55,11 +94,20 @@ def slerp(a: np.ndarray, b: np.ndarray, t: float) -> np.ndarray:
 class SourceRig:
     """A glTF skin with its animations, evaluated by forward kinematics."""
 
-    def __init__(self, glb: bytes, prefix: str = "mixamorig:"):
+    def __init__(self, glb: bytes, prefix: Optional[str] = None):
         self.doc, self.bin = gltf_io.read_glb(glb)
         self.nodes = self.doc["nodes"]
         self.by_name = {n.get("name", ""): i for i, n in enumerate(self.nodes)}
-        self.prefix = prefix
+        # which naming the skin uses; an explicit Mixamo prefix (the old argument) still means Mixamo with that prefix
+        if prefix is not None or "mixamorig:Hips" in self.by_name or "mixamorigHips" in self.by_name:
+            self.naming = "mixamo"
+            self.prefix = prefix if prefix is not None else ("mixamorig:" if "mixamorig:Hips" in self.by_name else "mixamorig")
+        elif "pelvis" in self.by_name and "upperarm_l" in self.by_name:
+            self.naming, self.prefix = "unreal", ""
+        elif "DEF-hips" in self.by_name and "DEF-upper_arm.L" in self.by_name:
+            self.naming, self.prefix = "rigify", ""
+        else:
+            self.naming, self.prefix = "mixamo", "mixamorig:"
         self.parent: Dict[int, int] = {}
         for i, n in enumerate(self.nodes):
             for c in n.get("children", []):
@@ -69,7 +117,39 @@ class SourceRig:
         self.rest_pos = {i: np.array(n.get("translation", [0, 0, 0]), float) for i, n in enumerate(self.nodes)}
 
     def index(self, short: str) -> Optional[int]:
-        return self.by_name.get(self.prefix + short)
+        """A Mixamo bone by its short name (``Hips``); for other namings, the bone of that exact name."""
+        return self.by_name.get(self.prefix + short) if self.naming == "mixamo" else self.by_name.get(short)
+
+    def joint(self, canonical: str) -> Optional[int]:
+        """The source bone that plays the canonical joint (``Pelvis``, ``UpperArm_L`` ...), or None."""
+        if self.naming == "mixamo":
+            m = MIXAMO_MAP.get(canonical)
+            return self.index(m) if m else None
+        name = NAMINGS[self.naming]["bones"].get(canonical)
+        return self.by_name.get(name) if name else None
+
+    def child_of(self, canonical: str) -> Optional[int]:
+        """The source bone the canonical joint's bone points at in its rest pose."""
+        kid = NAMINGS[self.naming]["child"].get(canonical)
+        if kid is None:
+            return None
+        return self.index(kid) if self.naming == "mixamo" else self.by_name.get(kid)
+
+    def rest_world(self) -> Tuple[Dict[int, np.ndarray], Dict[int, np.ndarray], Dict[int, np.ndarray]]:
+        """World rotation, position and scale of every node in the rest pose (each node's own transform applied)."""
+        rot: Dict[int, np.ndarray] = {}
+        pos: Dict[int, np.ndarray] = {}
+        scl: Dict[int, np.ndarray] = {}
+        for i in self._order():
+            p = self.parent.get(i)
+            own = np.array(self.nodes[i].get("scale", [1, 1, 1]), float)
+            if p is None:
+                rot[i], pos[i], scl[i] = self.rest_rot[i], self.rest_pos[i].copy(), own
+            else:
+                rot[i] = q_mul(rot[p], self.rest_rot[i])
+                pos[i] = pos[p] + _rotate(rot[p], self.rest_pos[i] * scl[p])
+                scl[i] = scl[p] * own
+        return rot, pos, scl
 
     def _order(self) -> List[int]:
         out: List[int] = []
@@ -128,9 +208,21 @@ class SourceRig:
                 p = self.parent.get(i)
                 world[i][k] = q_mul(world[p][k], q) if p is not None else q
         delta = {i: np.array([q_mul(w, q_conj(rest_world[i])) for w in world[i]]) for i in range(len(self.nodes))}
-        hips = self.index("Hips")
-        hips_pos = np.array([sample(pos[hips], t, False) for t in times]) if hips in pos else None
+        hips = self.joint("Pelvis")
+        # the hips' own track, as sampled: in the parent's space (see ``hips_world`` for the world-space version)
+        hips_pos = np.array([sample(pos[hips], t, False) for t in times]) if hips is not None and hips in pos else None
         return times, world, delta, hips_pos
+
+    def hips_world(self, local: np.ndarray) -> np.ndarray:
+        """A hips track sampled in the parent's space, carried into world space through the parent's rest transform.
+
+        Needed for a source whose root turns or scales its children (the Quaternius libraries rest under a -90 degree
+        root); for a Mixamo source the parent only scales, so the plain track and this differ by a constant factor."""
+        wrot, wpos, wscl = self.rest_world()
+        p = self.parent.get(self.joint("Pelvis"))
+        if p is None:
+            return np.asarray(local, float)
+        return np.array([wpos[p] + _rotate(wrot[p], v * wscl[p]) for v in local])
 
 
 def source_rest_offsets(source: SourceRig) -> Dict[str, np.ndarray]:
@@ -143,23 +235,10 @@ def source_rest_offsets(source: SourceRig) -> Dict[str, np.ndarray]:
     Mixamo convention, which both bundled sources follow).
     """
     from .skeleton import REST_DIR
-    world_rot: Dict[int, np.ndarray] = {}
-    world_pos: Dict[int, np.ndarray] = {}
-    for i in source._order():
-        p = source.parent.get(i)
-        scale = np.array(source.nodes[p].get("scale", [1, 1, 1]), float) if p is not None else np.ones(3)
-        if p is None:
-            world_rot[i], world_pos[i] = source.rest_rot[i], source.rest_pos[i].copy()
-        else:
-            world_rot[i] = q_mul(world_rot[p], source.rest_rot[i])
-            world_pos[i] = world_pos[p] + _rotate(world_rot[p], source.rest_pos[i] * scale)
-    child = {"Pelvis": "Spine", "Spine_01": "Spine1", "Spine_02": "Spine2", "Spine_03": "Neck", "Neck_01": "Head",
-             "Clavicle_L": "LeftArm", "UpperArm_L": "LeftForeArm", "LowerArm_L": "LeftHand", "Hand_L": "LeftHandMiddle1",
-             "Clavicle_R": "RightArm", "UpperArm_R": "RightForeArm", "LowerArm_R": "RightHand", "Hand_R": "RightHandMiddle1",
-             "Thigh_L": "LeftLeg", "Calf_L": "LeftFoot", "Thigh_R": "RightLeg", "Calf_R": "RightFoot"}
+    _, world_pos, _ = source.rest_world()
     out: Dict[str, np.ndarray] = {}
-    for joint, kid in child.items():
-        a, b = source.index(MIXAMO_MAP[joint]), source.index(kid)
+    for joint in NAMINGS[source.naming]["child"]:
+        a, b = source.joint(joint), source.child_of(joint)
         if a is None or b is None:
             continue
         d = world_pos[b] - world_pos[a]
@@ -187,7 +266,7 @@ def _arc_quat(a: np.ndarray, b: np.ndarray) -> np.ndarray:
 
 def retarget_clip(source: SourceRig, clip: str, rest: Dict[str, np.ndarray], local: Dict[str, np.ndarray],
                   name: Optional[str] = None, in_place: bool = True,
-                  rest_offsets: Optional[Dict[str, np.ndarray]] = None) -> Clip:
+                  rest_offsets: Optional[Dict[str, np.ndarray]] = None, hips_from_rest: bool = False) -> Clip:
     """Retarget one source clip onto a skeleton given by its T-pose joint positions (``rig.Rigged.rest`` / ``.local``).
 
     ``rest_offsets`` (from ``source_rest_offsets``) is for a source that does not rest in a T-pose; leave it out for
@@ -198,7 +277,7 @@ def retarget_clip(source: SourceRig, clip: str, rest: Dict[str, np.ndarray], loc
     rotations: Dict[str, np.ndarray] = {}
     ident = np.tile(np.array([0.0, 0.0, 0.0, 1.0]), (n, 1))
     for joint, parent in BONES:
-        src = source.index(MIXAMO_MAP[joint]) if joint in MIXAMO_MAP else None
+        src = source.joint(joint)
         # a joint with no counterpart in the source (Root, Toe) keeps its parent's orientation
         w = np.array(delta[src]) if src is not None else (target_world[parent] if parent else ident)
         if src is not None and rest_offsets and joint in rest_offsets:
@@ -210,11 +289,21 @@ def retarget_clip(source: SourceRig, clip: str, rest: Dict[str, np.ndarray], loc
         rotations[joint] = np.array([q_mul(q_conj(pw[k]), w[k]) for k in range(n)])
         rotations[joint] /= np.linalg.norm(rotations[joint], axis=1, keepdims=True)
     translations: Dict[str, np.ndarray] = {}
-    hips = source.index("Hips")
+    hips = source.joint("Pelvis")
     if hips_pos is not None:
-        ratio = float(rest["Pelvis"][1]) / max(1e-6, float(source.rest_pos[hips][1]))
         base = local["Pelvis"].copy()
-        d = (hips_pos - hips_pos[0]) * ratio
+        if source.naming == "mixamo" and not hips_from_rest:
+            # what every clip made so far used, kept exactly: the first frame sits at the target's standing hip height
+            ratio = float(rest["Pelvis"][1]) / max(1e-6, float(source.rest_pos[hips][1]))
+            d = (hips_pos - hips_pos[0]) * ratio
+        else:
+            # in world space, scaled by the ratio of standing hip heights. ``hips_from_rest`` measures from where the
+            # source's hips stand at rest instead of from the first frame, so a soft-kneed idle keeps its feet on the
+            # floor and a clip that starts seated or crouched keeps its hips down.
+            world = source.hips_world(hips_pos)
+            rest_hips = source.rest_world()[1][hips]
+            ratio = float(rest["Pelvis"][1]) / max(1e-6, float(rest_hips[1]))
+            d = (world - (rest_hips if hips_from_rest else world[0])[None, :]) * ratio
         if in_place:
             d[:, 0] = 0.0
             d[:, 2] = 0.0

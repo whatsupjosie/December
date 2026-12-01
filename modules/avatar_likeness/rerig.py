@@ -73,6 +73,29 @@ def short_name(node_name: str) -> str:
 
 
 @dataclass
+class MotionSource:
+    """A recorded animation file and which of its clips to take, for ``rerig(motion_sources=...)``.
+
+    A bare ``bytes`` in that list means ``MotionSource(data)``: every clip, as ``Mocap_<name>``, as before.
+
+    ``clips`` maps a clip of the file to the name it gets on the avatar (None takes every clip as ``Mocap_<name>``).
+    ``replace_defaults`` lets a mapped name that is one of our own procedural clips (``Idle``) take that clip's place,
+    in the same position, instead of being skipped; the walker and the Studio pick ``Idle`` by name. ``hips_from_rest``
+    measures hip height from the source's standing pose (see ``retarget.retarget_clip``). ``offset_joints`` limits the
+    A-pose correction to those canonical joints (None: every joint the source differs on). ``stand_clips`` names result
+    clips in which the character stands in place; they get ``motion.stand_relaxed``'s planted, hip-width legs in place of
+    the recording's wide stance. ``credit`` goes into the file
+    next to the model's own credit, with the clip names it supplied."""
+    data: bytes
+    clips: Optional[Dict[str, str]] = None
+    replace_defaults: bool = False
+    hips_from_rest: bool = False
+    offset_joints: Optional[Tuple[str, ...]] = None
+    stand_clips: Tuple[str, ...] = ()
+    credit: Optional[Dict[str, str]] = None
+
+
+@dataclass
 class Rerigged:
     glb: bytes
     height_m: float
@@ -249,11 +272,16 @@ def _arc(a: np.ndarray, b: np.ndarray) -> np.ndarray:
 # -------------------------------------------------------------------------------------------------------- the build
 
 def rerig(glb: bytes, *, height_m: float, name: str = "avatar", credit: Optional[Dict[str, Any]] = None,
-          motion_sources: Optional[List[bytes]] = None, lit: bool = True) -> Rerigged:
+          motion_sources: Optional[List[Any]] = None, lit: bool = True, relaxed_idle: bool = False) -> Rerigged:
     """Put a Mixamo-rigged GLB on the PubCast skeleton. ``height_m`` is the standing height to scale to.
 
-    ``motion_sources``: recorded Mixamo-named GLBs whose clips are retargeted onto the result as ``Mocap_<name>``.
-    T-pose and A-pose sources both work (``retarget.source_rest_offsets``). A clip name seen twice keeps the first."""
+    ``motion_sources``: recorded GLBs whose clips are retargeted onto the result, as ``bytes`` (every clip as
+    ``Mocap_<name>``) or as a ``MotionSource`` (chosen clips under chosen names). Mixamo, Unreal-style and Rigify bone
+    names are understood (``retarget.NAMINGS``); T-pose and A-pose sources both work (``retarget.source_rest_offsets``).
+    A clip name seen twice keeps the first, unless the ``MotionSource`` says its clip replaces a default one.
+
+    ``relaxed_idle``: use ``motion.make_relaxed_idle`` (weight shift, soft knees and elbows, breathing) as ``Idle`` instead
+    of the stiff T-pose-derived ``motion.make_idle``."""
     if not (0.15 <= height_m <= 6.1):
         raise RerigError("height must be between 0.15 m and 6.1 m")
     src = _read(glb)
@@ -392,21 +420,44 @@ def rerig(glb: bytes, *, height_m: float, name: str = "avatar", credit: Optional
         ibm[index[n], :3, 3] = -rest[n]
 
     clips = motion.default_clips(rest, local, list(NAMES))
+    if relaxed_idle:
+        clips[[c.name for c in clips].index("Idle")] = motion.make_relaxed_idle(rest, local, list(NAMES))
     taken = {c.name for c in clips}
-    for data in motion_sources or []:
-        source = retarget.SourceRig(data)
+    defaults = {c.name for c in clips}
+    motion_credits: List[Dict[str, Any]] = []
+    for item in motion_sources or []:
+        ms = item if isinstance(item, MotionSource) else MotionSource(item)
+        source = retarget.SourceRig(ms.data)
         offsets = retarget.source_rest_offsets(source)
-        for clip in sorted(source.clips):
-            clip_name = "Mocap_" + re.sub(r"[^A-Za-z0-9_]+", "_", clip)
-            if clip_name in taken:
+        if ms.offset_joints is not None:
+            offsets = {j: q for j, q in offsets.items() if j in ms.offset_joints}
+        wanted = ms.clips if ms.clips is not None else {c: "Mocap_" + re.sub(r"[^A-Za-z0-9_]+", "_", c) for c in sorted(source.clips)}
+        supplied: List[str] = []
+        for clip, clip_name in wanted.items():
+            if clip not in source.clips:
+                raise RerigError(f"the motion source has no clip named {clip!r}")
+            if clip_name in taken and not (ms.replace_defaults and clip_name in defaults):
                 continue
+            made = retarget.retarget_clip(source, clip, rest, local, name=clip_name, rest_offsets=offsets,
+                                          hips_from_rest=ms.hips_from_rest)
+            if clip_name in ms.stand_clips:
+                made = motion.stand_relaxed(made, local)
+            if clip_name in defaults:
+                clips[[c.name for c in clips].index(clip_name)] = made
+                defaults.discard(clip_name)
+            else:
+                clips.append(made)
             taken.add(clip_name)
-            clips.append(retarget.retarget_clip(source, clip, rest, local, name=clip_name, rest_offsets=offsets))
+            supplied.append(clip_name)
+        if ms.credit and supplied:
+            motion_credits.append({**ms.credit, "clips": supplied})
 
     measured = float(baked[:, 1].max() - baked[:, 1].min())
     record = {"kind": "rerigged_model", "clips": [c.name for c in clips], "skeleton": "PubCast canonical (modules/avatar_likeness/skeleton.py)",
               "height_m": round(measured, 4), "source_credit": src["credit"], "credit": dict(credit or {}),
               "folded_joints": len(folded), "converter": "modules/avatar_likeness/rerig.py"}
+    if motion_credits:
+        record["motion_credits"] = motion_credits
     out = gltf_io.write_glb(baked.astype(np.float32), src["uv"].astype(np.float32), src["faces"].astype(np.int64),
                             top.astype(np.uint16), tw.astype(np.float32), local, ibm, src["atlas"], clips, record,
                             name=name, unlit=not lit, extras_key=EXTRAS_KEY, wrap_repeat=src["wrap_repeat"])
@@ -415,4 +466,4 @@ def rerig(glb: bytes, *, height_m: float, name: str = "avatar", credit: Optional
                     report={"scale": s, "axes_rows_left_up_forward": M.round(4).tolist(), "floor_shift_m": round(shift, 4)})
 
 
-__all__ = ["rerig", "Rerigged", "RerigError", "short_name", "EXTRAS_KEY"]
+__all__ = ["rerig", "Rerigged", "MotionSource", "RerigError", "short_name", "EXTRAS_KEY"]

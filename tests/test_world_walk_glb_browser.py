@@ -149,3 +149,37 @@ def test_husky_walks_across_green_room_and_enters_writers_room(page):
     assert page.evaluate("window.PubCastWalk.S.demoHeights.pete") == 36
     assert page.evaluate("window.PubCastWalk.floorContains(window.PubCastWalk.S.view, window.PubCastWalk.S.pos)")
     assert page.problems == []
+
+
+FRAME = """async ({H, clip, dt}) => {
+  const G = window.PubCastGLB;
+  const c = document.createElement('canvas'); c.width = 600; c.height = 700; const x = c.getContext('2d');
+  G.draw(x, 'pete', 300, 600, H, {vx: 0, vy: 1, moving: false, dt, pxScale: 1});
+  const d = x.getImageData(0, 0, 600, 700).data; let top = 1e9, bot = -1, sum = 0;
+  for (let j = 0; j < 700; j++) for (let i = 0; i < 600; i++) { const a = d[(j * 600 + i) * 4 + 3]; if (a > 40) { top = Math.min(top, j); bot = Math.max(bot, j); sum += d[(j * 600 + i) * 4] + 3 * d[(j * 600 + i) * 4 + 1]; } }
+  return {top, bot, sum};
+}"""
+
+
+def test_walking_girl_has_her_new_animations_and_they_really_play(page):
+    """Josie, 2026-12-01: "equip Josie there with a lot more animation, including idle standing." Real WebGL, real file."""
+    page.click("#glbDemoWalkingGirl")
+    page.wait_for_function("window.PubCastGLB.has('pete')", timeout=30000)
+    info = page.evaluate("window.PubCastGLB.info('pete')")
+    for name in ("Idle", "Walk", "Mocap_Wave", "Talking", "Arms_Folded", "Dance", "Sit_Idle", "Sit_Down", "Jog", "Throw"):
+        assert name in info["clips"], name
+    assert len(info["clips"]) == 32 and info["proceduralWalk"] is False
+    H = 400
+    standing = page.evaluate(FRAME, {"H": H, "clip": None, "dt": 0.016})
+    assert standing["bot"] - standing["top"] == pytest.approx(H, rel=0.04)
+    # a gesture clip plays: the picture changes from frame to frame while she keeps standing on the same feet row
+    assert page.evaluate("window.PubCastGLB.playClip('pete', '^Dance$')") is True
+    frames = [page.evaluate(FRAME, {"H": H, "clip": "Dance", "dt": 0.25}) for _ in range(4)]
+    assert len({f["sum"] for f in frames}) >= 3
+    assert all(abs(f["bot"] - 600) <= 10 for f in frames)
+    # sitting really lowers her in the picture; and a clip she does not have is refused, not invented
+    assert page.evaluate("window.PubCastGLB.playClip('pete', '^Sit_Idle$')") is True
+    seated = page.evaluate(FRAME, {"H": H, "clip": "Sit_Idle", "dt": 0.25})
+    assert seated["bot"] - seated["top"] < 0.85 * H
+    assert page.evaluate("window.PubCastGLB.playClip('pete', '^No_Such_Clip$')") is False
+    assert page.problems == []

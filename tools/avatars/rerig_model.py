@@ -5,6 +5,11 @@ PowerShell 5, from the repository folder:
     python tools\\avatars\\rerig_model.py path\\to\\model.glb static\\world\\test_avatars\\Name.glb --height-in 68 `
         --title "Model title" --author "Author" --url "https://..." --license "CC-BY-4.0"
 
+Add ``--quaternius`` to also take the curated clips of Quaternius's CC0 Universal Animation Library (a natural standing
+Talking, sitting, walks, jog, dance and more; the list is in
+``modules/avatar_likeness/motion_library.py``). Add ``--relaxed-idle`` for a natural standing ``Idle`` in place of the
+stiff procedural one.
+
 The result plays in the world walker and the Studio like any PubCast avatar. Credit for the original goes into the file
 (asset.extras.pubcast_rerig) and is printed. See modules/avatar_likeness/rerig.py for the method and its limits.
 """
@@ -18,7 +23,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from modules.avatar_likeness import rerig  # noqa: E402
+from modules.avatar_likeness import motion_library, rerig  # noqa: E402
 
 MOTION = [ROOT / "static" / "world" / "test_avatars" / "Xbot.glb", ROOT / "static" / "world" / "test_avatars" / "MakeHuman_Female.glb"]
 
@@ -34,12 +39,17 @@ def main(argv=None) -> int:
     ap.add_argument("--url", default="")
     ap.add_argument("--license", default="")
     ap.add_argument("--no-mocap", action="store_true", help="only our Idle and Walk, no retargeted mocap clips")
+    ap.add_argument("--relaxed-idle", action="store_true", help="Idle is the relaxed standing idle (weight shift, soft elbows and knees, breathing)")
+    ap.add_argument("--quaternius", action="store_true",
+                    help="also take the curated Quaternius Universal Animation Library clips (natural Idle, Talking, Sit_*, Walk_*, Dance ...)")
     a = ap.parse_args(argv)
     credit = {k: v for k, v in (("title", a.title), ("author", a.author), ("url", a.url), ("license", a.license)) if v}
     motion = [] if a.no_mocap else [p.read_bytes() for p in MOTION if p.is_file()]
+    if a.quaternius:
+        motion += motion_library.motion_sources()
     try:
         out = rerig.rerig(a.source.read_bytes(), height_m=a.height_in * rerig.INCH_M, name=a.name or a.output.stem,
-                          credit=credit, motion_sources=motion)
+                          credit=credit, motion_sources=motion, relaxed_idle=a.relaxed_idle)
     except rerig.RerigError as exc:
         print(f"Cannot re-rig {a.source.name}: {exc}", file=sys.stderr)
         return 2
