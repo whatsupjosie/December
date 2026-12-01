@@ -39,7 +39,7 @@ import re
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException, Request, Depends
 from fastapi.middleware.cors import CORSMiddleware
@@ -1332,6 +1332,9 @@ async def lifespan(application: FastAPI):
     pubworld_private.on_room_change = host_router.host.on_room_change
     pubworld_private.pending_for = host_router.host.pending_for
     application.include_router(host_router)
+    global _door_log
+    _door_log = host_router.host.log                      # knocks and door changes go in the tracker log beside the host's actions
+    application.include_router(create_doors_router(pubworld_doors, _doors_changed))
     # Production notes (the sticky notes) and the PubCast profile they belong to. Spots come from the studio's own file.
     application.include_router(create_production_notes_router(DATA_DIR, STATIC_DIR / "world" / "note_spots.json"))
     logger.info("[7/12] Governance ready — bans, freeze, consent, waiting room")
@@ -4590,6 +4593,126 @@ async def set_preview_camera(source_id: str, identity: Dict[str, Any] = Depends(
 _pubworld_clients: dict[str, WebSocket] = {}
 pubworld_private = PubWorldPrivate()      # walker sockets whose owner is verified, for private host notices
 
+# — The doors of this PubCast place (modules/pubworld_doors.py): who may come in, knocking, and the host's answer —
+from modules.pubworld_doors import (PubWorldDoors, create_doors_router, rooms_from_world,  # noqa: E402
+                                    is_host as _door_host)
+_door_rooms, _door_start = rooms_from_world(STATIC_DIR / "world" / "world.json")
+# visitors arrive at the front of the place, not in the owner's private spawn (the dressing room)
+pubworld_doors = PubWorldDoors(DATA_DIR, _door_rooms, arrival="monument" if "monument" in _door_rooms else _door_start)
+_door_log: Optional[Any] = None                       # the host's tracker log (modules/host_control.py), set with the host router
+_knock_sweeper: Optional["asyncio.Task[None]"] = None
+_walker_spots: Dict[str, Tuple[str, str]] = {}        # person -> the (room, view) the other players were last shown them in
+
+
+def _door_note(person: str, kind: str, text: str) -> None:
+    if _door_log is not None:
+        try:
+            _door_log.add(person, kind, text)
+        except Exception:
+            logger.exception("door log failed")
+
+
+def _walker_placed(user: str, rec: Optional[Dict[str, Any]]) -> bool:
+    """Standing somewhere other players may see: in a room, at a spot, and allowed through that room's door."""
+    return bool(rec and rec.get("room") and rec.get("pos") is not None
+                and pubworld_doors.may_be_in(user, pubworld_private.role(user), rec["room"]))
+
+
+def _walker_viewers(user: str, room: str, view: str) -> List[str]:
+    return [u for u in pubworld_private.neighbours(user, room, view) if _walker_placed(u, pubworld_private.record(u))]
+
+
+async def _relay_walker(user: str, old: Optional[Dict[str, Any]], ws: WebSocket) -> bool:
+    """Tell the other players in the same picture where this walker is now, and who leaves or joins whose picture.
+    Returns True when the walker reported a room whose door is not open to them (nothing was relayed)."""
+    if old is None:
+        return False
+    rec = pubworld_private.record(user)
+    if rec is None:
+        return False
+    placed = _walker_placed(user, rec)
+    spot_now = (rec["room"], rec["view"]) if placed else None
+    spot_was = _walker_spots.get(user.casefold())
+    if spot_now:
+        _walker_spots[user.casefold()] = spot_now
+    else:
+        _walker_spots.pop(user.casefold(), None)
+    if spot_was and spot_was != spot_now:
+        await pubworld_private.send(_walker_viewers(user, *spot_was), {"type": "peer_left", "user": user})
+    if not placed:
+        return bool(rec.get("room")) and rec.get("pos") is not None and rec["room"] in pubworld_doors.rooms
+    if spot_was != spot_now:                              # just arrived in this picture: who is already here
+        peers = [pubworld_private.public(pubworld_private.record(u)) for u in _walker_viewers(user, *spot_now)]
+        await ws.send_text(json.dumps({"type": "peers", "room": spot_now[0], "view": spot_now[1], "peers": peers}))
+    await pubworld_private.send(_walker_viewers(user, *spot_now), dict(pubworld_private.public(rec), type="peer"))
+    return False
+
+
+def _door_hosts() -> List[str]:
+    return [u for u in pubworld_private.people() if _door_host(pubworld_private.role(u))]
+
+
+def _public_knock(kn: Dict[str, Any]) -> Dict[str, Any]:
+    return {"type": "door_knock", "id": kn["id"], "user": kn["user"], "name": kn["name"], "door": kn["door"],
+            "label": kn["label"], "at": kn["at"]}
+
+
+async def _send_doors(users: Optional[List[str]] = None) -> None:
+    for u in (pubworld_private.people() if users is None else users):
+        await pubworld_private.send([u], pubworld_doors.view_for(u, pubworld_private.role(u)))
+
+
+async def _knock_over(kn: Dict[str, Any], outcome: str, by: str = "") -> None:
+    """A knock has ended (let in, refused, unanswered, or the visitor left): tell the visitor and every host."""
+    if outcome != "left":
+        await pubworld_private.send([kn["user"]], {"type": "knock_result", "result": outcome, "door": kn["door"], "label": kn["label"]})
+    await pubworld_private.send(_door_hosts(), {"type": "door_knock_done", "id": kn["id"], "outcome": outcome, "by": by})
+    if outcome == "in":
+        await _send_doors([kn["user"]])
+    _door_note(kn["user"], "door", f"knocked at {kn['label']}: {outcome}" + (f" by {by}" if by else ""))
+
+
+async def _sweep_knocks() -> None:
+    while pubworld_doors.pending():
+        await asyncio.sleep(5.0)
+        for kn in pubworld_doors.expire():
+            await _knock_over(kn, "no_answer")
+
+
+def _start_knock_sweeper() -> None:
+    global _knock_sweeper
+    if _knock_sweeper is None or _knock_sweeper.done():
+        _knock_sweeper = asyncio.get_running_loop().create_task(_sweep_knocks())
+
+
+async def _doors_changed(kind: str, detail: Dict[str, Any]) -> None:
+    """After the host changes a door or answers a knock: every walker learns its doors again, and anyone now outside a
+    room they are standing in stops being shown to the others there."""
+    if kind == "answer":
+        await _knock_over(detail, "in" if detail.get("let_in") else "refused", str(detail.get("by") or ""))
+        return
+    await _send_doors()
+    for u in pubworld_private.people():
+        spot = _walker_spots.get(u.casefold())
+        if spot and not _walker_placed(u, pubworld_private.record(u)):
+            _walker_spots.pop(u.casefold(), None)
+            await pubworld_private.send(_walker_viewers(u, *spot), {"type": "peer_left", "user": u})
+    _door_note(str(detail.get("by") or "host"), "doors", f"{kind}: " + json.dumps({k: v for k, v in detail.items() if k != "by"}))
+
+
+async def _walker_verified(ws: WebSocket, user: str, role: Optional[str]) -> None:
+    """A walker has proved who they are: their name for the other players, their doors, and (a host) the knocks waiting."""
+    pubworld_private.register(user, ws, role)
+    try:
+        prof = await userdb.get_profile_by_username(user)
+    except Exception:
+        prof = None
+    pubworld_private.set_name(user, (prof or {}).get("display_name") or user)
+    await ws.send_text(json.dumps(pubworld_doors.view_for(user, role)))
+    if _door_host(role):
+        for kn in pubworld_doors.pending():
+            await ws.send_text(json.dumps(_public_knock(kn)))
+
 async def _walker_banned(ws: WebSocket, user_id: str) -> bool:
     """A banned person may not stay on the walker: tell them (with the reason the host gave) and close the socket."""
     banned, reason = governance.is_banned(user_id)
@@ -4628,7 +4751,10 @@ async def pubworld_ws(ws: WebSocket, client_id: str):
     await ws.accept()
     actor_id = client_id
     verified = False                                      # becomes true only when a valid token has proved who this is
+    role: Optional[str] = None                            # the role the proving token carries
     probe, probe_id = None, 0                             # the host's own round-trip timing: (id, sent at)
+    move_budget, move_at = 10.0, time.monotonic()         # quick position updates: bursts of 10, then 25 a second at most
+    told_closed = 0.0                                     # when this page was last told the room it reports is not open to it
 
     if auth_enforced():
         try:
@@ -4648,6 +4774,7 @@ async def pubworld_ws(ws: WebSocket, client_id: str):
             await ws.close(code=4401)
             return
         actor_id = str(payload.get("sub") or "").strip()
+        role = str(payload.get("role") or "guest")
         if not actor_id:
             await ws.send_text(json.dumps({"type": "auth_error", "message": "Invalid token identity"}))
             await ws.close(code=4401)
@@ -4661,13 +4788,14 @@ async def pubworld_ws(ws: WebSocket, client_id: str):
         return
     _pubworld_clients[client_id] = ws
     if auth_enforced():                                   # the handshake above proved who this is
-        pubworld_private.register(actor_id, ws); verified = True
+        verified = True
 
     welcome_payload: dict = {"type": "welcome", "payload": {}}
     if hub:
         welcome_payload["payload"]["production_state"] = hub.get_production_state()
     await ws.send_text(json.dumps(welcome_payload))
     if verified:
+        await _walker_verified(ws, actor_id, role)
         await _replay_host_state(ws, actor_id)
 
     try:
@@ -4692,10 +4820,12 @@ async def pubworld_ws(ws: WebSocket, client_id: str):
                 if proven and (not verified or proven.casefold() == actor_id.casefold()):     # once proved, a socket cannot become someone else
                     actor_id = proven
                     newly = not verified
-                    pubworld_private.register(actor_id, ws); verified = True
+                    role = str((proof or {}).get("role") or "guest")
+                    verified = True
                     if await _walker_banned(ws, actor_id):
                         break
                     await ws.send_text(json.dumps({"type": "auth_ok", "user_id": actor_id}))
+                    await _walker_verified(ws, actor_id, role)
                     if newly:
                         await _replay_host_state(ws, actor_id)
                     continue
@@ -4703,8 +4833,11 @@ async def pubworld_ws(ws: WebSocket, client_id: str):
             elif msg_type == "ping":
                 await ws.send_text(json.dumps({"type": "pong"}))
             elif msg_type == "presence" and verified:
-                # where this verified walker is and how it is doing; the host's roster is built from these
-                pubworld_private.update_presence(actor_id, data)
+                # where this verified walker is and how it is doing; the host's roster is built from these, and the
+                # other players in the same picture are told where this one is
+                if await _relay_walker(actor_id, pubworld_private.update_presence(actor_id, data), ws) and time.monotonic() - told_closed > 5.0:
+                    told_closed = time.monotonic()
+                    await ws.send_text(json.dumps(dict(pubworld_doors.view_for(actor_id, role), type="door_closed", room=str(data.get("room") or ""))))
                 if probe is None or time.monotonic() - probe[1] > 5.0:
                     probe_id += 1; probe = (probe_id, time.monotonic())
                     await ws.send_text(json.dumps({"type": "rtt_ping", "id": probe_id}))
@@ -4727,8 +4860,34 @@ async def pubworld_ws(ws: WebSocket, client_id: str):
                         await ws.send_text(json.dumps({"type": "hotspot_result", "status": "error", "message": str(exc)}))
                 else:
                     await ws.send_text(json.dumps({"type": "hotspot_result", "status": "unknown_action", "action": action}))
-            elif msg_type == "player_move":
-                pass
+            elif msg_type == "player_move" and verified:
+                # several a second while walking, so the other players see smooth movement between presence reports
+                now_m = time.monotonic()
+                move_budget, move_at = min(10.0, move_budget + (now_m - move_at) * 25.0), now_m
+                if move_budget >= 1.0:
+                    move_budget -= 1.0
+                    if await _relay_walker(actor_id, pubworld_private.update_move(actor_id, data), ws) and time.monotonic() - told_closed > 5.0:
+                        told_closed = time.monotonic()
+                        await ws.send_text(json.dumps(dict(pubworld_doors.view_for(actor_id, role), type="door_closed", room=str(data.get("room") or ""))))
+            elif msg_type == "knock":
+                door = data.get("door")
+                if not verified:
+                    await ws.send_text(json.dumps({"type": "knock_result", "result": "sign_in", "door": door if isinstance(door, str) else ""}))
+                    continue
+                if not isinstance(door, str) or (door != "_place" and door not in pubworld_doors.rooms):
+                    await ws.send_text(json.dumps({"type": "knock_result", "result": "no_door", "door": ""}))
+                    continue
+                out = pubworld_doors.knock(actor_id, pubworld_private.name_of(actor_id), role, door, bool(_door_hosts()))
+                reply = {"type": "knock_result", "result": out["result"], "door": out["door"]}
+                if "retry_in" in out:
+                    reply["retry_in"] = out["retry_in"]
+                await ws.send_text(json.dumps(reply))
+                if out["result"] == "in":
+                    await ws.send_text(json.dumps(pubworld_doors.view_for(actor_id, role)))
+                elif out["result"] == "waiting" and not out.get("repeat"):
+                    await pubworld_private.send(_door_hosts(), _public_knock(out["knock"]))
+                    _door_note(actor_id, "door", f"knocked at {out['knock']['label']}")
+                    _start_knock_sweeper()
     except WebSocketDisconnect:
         pass
     except Exception as exc:
@@ -4737,6 +4896,15 @@ async def pubworld_ws(ws: WebSocket, client_id: str):
         pubworld_private.unregister(ws)
         if _pubworld_clients.get(client_id) is ws:
             _pubworld_clients.pop(client_id, None)
+        if verified and not pubworld_private.connected(actor_id):     # their last page closed: gone from every picture and door
+            try:
+                spot = _walker_spots.pop(actor_id.casefold(), None)
+                if spot:
+                    await pubworld_private.send(_walker_viewers(actor_id, *spot), {"type": "peer_left", "user": actor_id})
+                for kn in pubworld_doors.withdraw(actor_id):
+                    await _knock_over(kn, "left")
+            except Exception:
+                logger.exception("walker leave notice failed")
 
 
 # — Unity bridge WebSocket —

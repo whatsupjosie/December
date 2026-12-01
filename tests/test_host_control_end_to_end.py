@@ -85,6 +85,8 @@ async def walker(port, client_id, token):
     assert first["type"] == "auth_ok" and first["user_id"], first
     welcome = json.loads(await asyncio.wait_for(ws.recv(), 5))
     assert welcome["type"] == "welcome"
+    doors = json.loads(await asyncio.wait_for(ws.recv(), 5))       # a proven walker is told its doors (modules/pubworld_doors.py)
+    assert doors["type"] == "doors", doors
     return ws
 
 
