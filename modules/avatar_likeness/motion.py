@@ -244,5 +244,62 @@ def stand_relaxed(clip: Clip, local: Dict[str, np.ndarray]) -> Clip:
     return clip
 
 
+def _q_rotate(q: Quat, v: np.ndarray) -> np.ndarray:
+    u, w = q[:3], q[3]
+    return v + 2 * np.cross(u, np.cross(u, v) + w * v)
+
+
+FOOT_JOINTS = ("Foot_L", "Ball_L", "Toe_L", "Foot_R", "Ball_R", "Toe_R")
+
+
+def foot_heights(clip: Clip, local: Dict[str, np.ndarray]) -> np.ndarray:
+    """Height above the floor of the lowest foot joint in every frame, by forward kinematics on this skeleton.
+
+    ``local`` is ``skeleton.local_translations(rest)``; the clip's own translations (the pelvis, normally) replace it."""
+    from .skeleton import PARENT   # imported here: skeleton does not import this module, and the name stays out of the public surface
+    n = len(clip.times)
+    out = np.full(n, np.inf)
+    for joint in FOOT_JOINTS:
+        chain, j = [], joint
+        while j is not None:
+            chain.append(j)
+            j = PARENT[j]
+        chain.reverse()
+        for k in range(n):
+            pos, rot = np.zeros(3), np.array([0.0, 0.0, 0.0, 1.0])
+            for node in chain:
+                t = clip.translations[node][k] if node in clip.translations else local[node]
+                pos = pos + _q_rotate(rot, np.asarray(t, float))
+                if node in clip.rotations:
+                    rot = q_mul(rot, clip.rotations[node][k])
+            out[k] = min(out[k], pos[1])
+    return out
+
+
+def plant_feet(clip: Clip, local: Dict[str, np.ndarray]) -> Clip:
+    """Move a clip up or down as a whole so its lowest foot joint touches the height her standing feet have.
+
+    Retargeting by joint orientation keeps the recorded pose but not the recorded height above the floor (measured: the
+    retargeted crouches left her feet about 6 cm up; the cause was not established). One vertical shift of the pelvis (the same for every frame, so
+    the motion is untouched) puts the lowest foot of the whole clip at the standing level; during the clip a lifted foot
+    stays lifted. Only for clips where the feet are the floor contact (a crouch); a kneel has the knee as contact too and
+    cannot be fixed by one shift."""
+    from .skeleton import PARENT
+    rest_foot = float(sum(local[j][1] for j in _chain_to_root("Foot_L", PARENT)))
+    shift = rest_foot - float(foot_heights(clip, local).min())
+    pel = np.array(clip.translations["Pelvis"], float)
+    pel[:, 1] += shift
+    clip.translations["Pelvis"] = pel
+    return clip
+
+
+def _chain_to_root(joint: str, parent: Dict[str, Optional[str]]) -> List[str]:
+    out, j = [], joint
+    while j is not None:
+        out.append(j)
+        j = parent[j]
+    return out
+
+
 def default_clips(rest: Dict[str, np.ndarray], local: Dict[str, np.ndarray], joints: List[str], drawn: Optional[Dict[str, Quat]] = None) -> List[Clip]:
     return [make_idle(rest, local, joints, drawn), make_walk(rest, local, joints, drawn)]

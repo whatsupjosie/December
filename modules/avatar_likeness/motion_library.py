@@ -29,6 +29,11 @@ Method notes, each checked by rendering the source mannequin and the result side
   bent, head forward), which on her reads as squatting. ``Idle`` is ``motion.make_relaxed_idle``, written for her skeleton
   (``rerig.rerig(relaxed_idle=True)``), and the library's standing clips keep their upper body but stand on that idle's
   planted legs (``STAND_CLIPS``, ``motion.stand_relaxed``).
+* Looked at and left out on purpose (2026-12-01, second pass; each rendered against its source): ``Hit_Knockback`` is a
+  fall onto the back, not a stagger; ``Push_Loop`` leans on a wall PubCast does not draw; ``Chest_Open`` bends over a
+  chest PubCast does not draw; ``Fixing_Kneeling`` retargets with its knee on the floor (knee joint at 0.00 m) while the
+  rear toe is 0.05 m below it and the front foot is 0.05 m above her standing level, which one vertical shift cannot
+  fix (that would need leg IK). The rest of the packs are combat, swimming, farming, driving, zombies and spells.
 * Hip height is measured from the standing pose (``hips_from_rest``), so a soft-kneed idle keeps its feet on the floor
   and the sitting clips keep the hips at seat height.
 """
@@ -60,6 +65,10 @@ CLIPS_1: Dict[str, str] = {
     "Jump_Start": "Jump_Start",
     "Jump_Loop": "Jump_Loop",
     "Jump_Land": "Jump_Land",
+    "Hit_Chest": "React_Flinch",
+    "Hit_Head": "React_Flinch_Head",
+    "Crouch_Idle_Loop": "Crouch_Idle",
+    "Crouch_Fwd_Loop": "Crouch_Walk",
 }
 CLIPS_2: Dict[str, str] = {
     "Idle_FoldArms_Loop": "Arms_Folded",
@@ -72,7 +81,9 @@ CLIPS_2: Dict[str, str] = {
 }
 
 # clips in which she stands in place: they get the planted, hip-width legs of ``motion.neutral_stance`` (see the notes)
-STAND_CLIPS = ("Talking", "Arms_Folded", "Talking_Phone", "Yes", "No", "Consume", "Interact")
+PLANT_CLIPS = ("Crouch_Idle", "Crouch_Walk")   # feet are the floor contact; shifted so the lowest foot touches her standing level
+STAND_CLIPS = ("Talking", "Arms_Folded", "Talking_Phone", "Yes", "No", "Consume", "Interact",
+               "React_Flinch", "React_Flinch_Head")
 
 # the joints whose rest direction really differs between a source in an A-pose and our T-pose (see the notes)
 LIMBS = ("UpperArm_L", "UpperArm_R", "LowerArm_L", "LowerArm_R", "Hand_L", "Hand_R",
@@ -87,9 +98,9 @@ CREDIT_2 = {"title": "Universal Animation Library 2 [Standard]", "author": "Quat
 def motion_sources() -> List[MotionSource]:
     """The two libraries as ``rerig.MotionSource`` entries, ready for ``rerig.rerig(motion_sources=...)``."""
     return [MotionSource(LIBRARY_1.read_bytes(), clips=dict(CLIPS_1), replace_defaults=True, hips_from_rest=True,
-                         offset_joints=LIMBS, stand_clips=STAND_CLIPS, credit=dict(CREDIT_1)),
+                         offset_joints=LIMBS, stand_clips=STAND_CLIPS, plant_clips=PLANT_CLIPS, credit=dict(CREDIT_1)),
             MotionSource(LIBRARY_2.read_bytes(), clips=dict(CLIPS_2), replace_defaults=True, hips_from_rest=True,
-                         offset_joints=LIMBS, stand_clips=STAND_CLIPS, credit=dict(CREDIT_2))]
+                         offset_joints=LIMBS, stand_clips=STAND_CLIPS, plant_clips=PLANT_CLIPS, credit=dict(CREDIT_2))]
 
 
 def clip_names() -> List[str]:

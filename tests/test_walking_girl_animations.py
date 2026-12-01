@@ -34,7 +34,7 @@ DOWN = np.array([0.0, -1.0, 0.0])
 OLD_CLIPS = ["Idle", "Walk", "Mocap_agree", "Mocap_headShake", "Mocap_idle", "Mocap_run", "Mocap_sad_pose",
              "Mocap_sneak_pose", "Mocap_walk", "Mocap_Wave"]
 LOOPS = ["Idle", "Talking", "Walk_Formal", "Walk_Casual", "Jog", "Sprint", "Sit_Idle", "Sit_Talking", "Dance",
-         "Arms_Folded", "Talking_Phone", "No", "Walk_Carry", "Jump_Loop"]
+         "Arms_Folded", "Talking_Phone", "No", "Walk_Carry", "Jump_Loop", "Crouch_Idle", "Crouch_Walk"]
 
 
 @pytest.fixture(scope="module")
@@ -100,7 +100,7 @@ def test_she_has_the_old_clips_first_then_the_library_clips_in_order(clips):
     names = list(clips)
     assert names[:len(OLD_CLIPS)] == OLD_CLIPS
     assert names[len(OLD_CLIPS):] == motion_library.clip_names()
-    assert len(names) == 32 and len(set(names)) == 32
+    assert len(names) == 36 and len(set(names)) == 36
     assert "Idle_Loop" not in motion_library.CLIPS_1       # her Idle is not the library's athletic stance
 
 
@@ -202,6 +202,27 @@ def test_sitting_lowers_the_hips_and_standing_does_not(clips):
     assert float(clips["Sit_Up"].translations["Pelvis"][0, 1]) < float(clips["Sit_Up"].translations["Pelvis"][-1, 1])
 
 
+def test_reactions_are_short_one_shots_and_crouching_lowers_the_hips(clips):
+    standing = float(clips["Walk"].translations["Pelvis"][:, 1].max())
+    for name in ("React_Flinch", "React_Flinch_Head"):
+        assert clips[name].duration < 0.5                                   # a flinch, not a loop (recorded 0.33 s and 0.43 s)
+    for name in ("Crouch_Idle", "Crouch_Walk"):
+        assert float(clips[name].translations["Pelvis"][:, 1].max()) < 0.65 * standing, name
+    for name in ("Hit_Knockback", "Push_Loop", "Chest_Open", "Fixing_Kneeling"):   # looked at, rendered, and left out (see motion_library notes)
+        assert name not in motion_library.CLIPS_1 and name not in motion_library.CLIPS_2
+
+
+def test_crouch_clips_have_their_lowest_foot_on_her_standing_level_and_keep_their_motion(clips):
+    joints = gltf_io.read_skeleton(SHIPPED.read_bytes())["joints"]
+    rest = {j: np.array(v["translation"], float) for j, v in joints.items()}          # her local joint translations, from the file
+    standing = float(sum(rest[j][1] for j in ("Root", "Pelvis", "Thigh_L", "Calf_L", "Foot_L")))   # height of her standing foot joint
+    assert abs(float(motion.foot_heights(clips["Idle"], rest).min()) - standing) < 1e-3          # her own standing feet
+    for name in motion_library.PLANT_CLIPS:
+        low = motion.foot_heights(clips[name], rest)
+        assert abs(float(low.min()) - standing) < 1e-4, name                  # touches the standing level, not below it
+        assert float(low.max()) - standing < 0.08, name                       # a lifted foot lifts a few centimetres, no more (measured 0.003 for Crouch_Idle and 0.030 for Crouch_Walk)
+
+
 def test_each_library_clip_is_credited_in_the_file():
     doc, _ = gltf_io.read_glb(SHIPPED.read_bytes())
     credits = doc["asset"]["extras"][rerig.EXTRAS_KEY]["motion_credits"]
@@ -256,7 +277,7 @@ def test_face_study_has_the_same_animations_and_exactly_its_own_face():
     assert 100 < moved < 400                                                 # and it is still the edited face (226 vertices)
     assert np.array_equal(gltf_io.read_atlas(variant), gltf_io.read_atlas(before))
     got, want = {c.name: c for c in gltf_io.read_clips(variant)}, {c.name: c for c in gltf_io.read_clips(original)}
-    assert list(got) == list(want) and len(got) == 32
+    assert list(got) == list(want) and len(got) == 36
     for name in want:
         assert all(np.array_equal(got[name].rotations[j], want[name].rotations[j]) for j in want[name].rotations), name
 

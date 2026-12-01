@@ -84,7 +84,9 @@ class MotionSource:
     measures hip height from the source's standing pose (see ``retarget.retarget_clip``). ``offset_joints`` limits the
     A-pose correction to those canonical joints (None: every joint the source differs on). ``stand_clips`` names result
     clips in which the character stands in place; they get ``motion.stand_relaxed``'s planted, hip-width legs in place of
-    the recording's wide stance. ``credit`` goes into the file
+    the recording's wide stance. ``plant_clips`` names result clips whose feet are the floor contact (a crouch); each is
+    shifted vertically as a whole so its lowest foot touches the height her standing feet have (``motion.plant_feet``).
+    ``credit`` goes into the file
     next to the model's own credit, with the clip names it supplied."""
     data: bytes
     clips: Optional[Dict[str, str]] = None
@@ -92,6 +94,7 @@ class MotionSource:
     hips_from_rest: bool = False
     offset_joints: Optional[Tuple[str, ...]] = None
     stand_clips: Tuple[str, ...] = ()
+    plant_clips: Tuple[str, ...] = ()
     credit: Optional[Dict[str, str]] = None
 
 
@@ -442,6 +445,8 @@ def rerig(glb: bytes, *, height_m: float, name: str = "avatar", credit: Optional
                                           hips_from_rest=ms.hips_from_rest)
             if clip_name in ms.stand_clips:
                 made = motion.stand_relaxed(made, local)
+            if clip_name in ms.plant_clips:
+                made = motion.plant_feet(made, local)
             if clip_name in defaults:
                 clips[[c.name for c in clips].index(clip_name)] = made
                 defaults.discard(clip_name)

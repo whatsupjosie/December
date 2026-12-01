@@ -166,9 +166,9 @@ def test_walking_girl_has_her_new_animations_and_they_really_play(page):
     page.click("#glbDemoWalkingGirl")
     page.wait_for_function("window.PubCastGLB.has('pete')", timeout=30000)
     info = page.evaluate("window.PubCastGLB.info('pete')")
-    for name in ("Idle", "Walk", "Mocap_Wave", "Talking", "Arms_Folded", "Dance", "Sit_Idle", "Sit_Down", "Jog", "Throw"):
+    for name in ("Idle", "Walk", "Mocap_Wave", "Talking", "Arms_Folded", "Dance", "Sit_Idle", "Sit_Down", "Jog", "Throw", "React_Flinch", "Crouch_Idle", "Crouch_Walk"):
         assert name in info["clips"], name
-    assert len(info["clips"]) == 32 and info["proceduralWalk"] is False
+    assert len(info["clips"]) == 36 and info["proceduralWalk"] is False
     H = 400
     standing = page.evaluate(FRAME, {"H": H, "clip": None, "dt": 0.016})
     assert standing["bot"] - standing["top"] == pytest.approx(H, rel=0.04)
