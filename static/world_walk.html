@@ -167,6 +167,7 @@ textarea { width: 100%; height: 90px; background: var(--bg); color: var(--ink); 
       <button id="glbDemoFemale">MakeHuman female</button>
       <button id="glbDemoMale">MakeHuman male</button>
       <button id="glbDemoHusky">Husky (3 ft)</button>
+      <button id="glbDemoWalkingGirl">Walking girl</button>
       <button id="glbPick">Load a GLB&hellip;</button>
       <button id="glbClear">Back to flat figure</button>
     </div>
@@ -1296,6 +1297,8 @@ const GLB_DEMOS = {
   glbDemoFemale: { url: "/static/world/test_avatars/MakeHuman_Female.glb", label: "MakeHuman female" },
   glbDemoMale: { url: "/static/world/test_avatars/MakeHuman_Male.glb", label: "MakeHuman male" },
   glbDemoHusky: { url: "/static/world/test_avatars/Husky.glb", label: "Husky (3 ft)", height: 36 },
+  // "Walking-girl" by 7minutes (Sketchfab, CC-BY 4.0), re-rigged onto the PubCast skeleton: static/world/test_avatars/CREDITS.md
+  glbDemoWalkingGirl: { url: "/static/world/test_avatars/WalkingGirl.glb", label: "Walking girl" },
 };
 for (const [id, demo] of Object.entries(GLB_DEMOS)) {
   $(id).addEventListener("click", async () => {

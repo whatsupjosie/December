@@ -105,6 +105,7 @@ def test_a_broken_file_is_refused_and_the_flat_figure_stays(page):
     ("glbDemoFemale", "MakeHuman female", "Wave"),
     ("glbDemoMale", "MakeHuman male", "Wave"),
     ("glbDemoHusky", "Husky (3 ft)", "Walk"),
+    ("glbDemoWalkingGirl", "Walking girl", "Walk"),
 ])
 def test_bundled_demo_bodies_load_in_the_real_walker(page, button, label, expected_clip):
     page.click("#" + button)
@@ -113,7 +114,8 @@ def test_bundled_demo_bodies_load_in_the_real_walker(page, button, label, expect
     assert info["label"] == label
     assert info["skinned"] > 0 and info["bones"] > 0 and info["tris"] > 0
     assert any(expected_clip.lower() in name.lower() for name in info["clips"])
-    assert info["proceduralWalk"] is (button != "glbDemoHusky")
+    # files with their own Walk clip (the Husky, and Walking girl from the PubCast skeleton) need no procedural gait
+    assert info["proceduralWalk"] is (button not in ("glbDemoHusky", "glbDemoWalkingGirl"))
     if button == "glbDemoHusky":
         page.wait_for_function("window.PubCastWalk.S.demoHeights.pete === 36")
         height = page.evaluate("""() => {

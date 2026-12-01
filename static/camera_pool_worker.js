@@ -60,7 +60,7 @@ async function prepare(scene,ticket){
   for(const p of scene.performers){
    const id="pool-"+ticket+"-"+p.id;
    created.push(id);
-   await work.operation(signal=>PubCastGLB.load(id,"./world/test_avatars/MakeHuman_"+(p.avatar==="female"?"Female":"Male")+".glb",p.slot,{signal}),10000,ticket);
+   await work.operation(signal=>PubCastGLB.load(id,"./world/test_avatars/"+(p.avatar==="female"?"WalkingGirl":"MakeHuman_Male")+".glb",p.slot,{signal}),10000,ticket);
    if(!live(ticket)||!tasks().length||!state?.scene||signature(state.scene)!==wanted)throw PubCastPoolAsync.cancelled();
    actors.set(p.id,id);
   }

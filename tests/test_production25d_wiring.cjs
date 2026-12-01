@@ -28,6 +28,6 @@ test("local recording and persistence are real browser API paths, not placeholde
  assert.match(renderer,/glb\.draw\(/);
 });
 test("3D fixture paths exist",()=>{
- for(const file of ["MakeHuman_Female.glb","MakeHuman_Male.glb"])assert.ok(fs.existsSync(path.join(root,"world/test_avatars",file)),file+" missing");
+ for(const file of ["WalkingGirl.glb","MakeHuman_Female.glb","MakeHuman_Male.glb"])assert.ok(fs.existsSync(path.join(root,"world/test_avatars",file)),file+" missing");
 });
 test("Control Room has an entry to 2.5D console",()=>assert.match(read("control_room.html"),/production25d\.html/));

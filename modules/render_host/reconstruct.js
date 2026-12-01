@@ -11,7 +11,7 @@
 "use strict";
 const Core = window.PubCast25D, Renderer = window.PubCast25DRenderer;
 const W = Renderer.W, H = Renderer.H;
-const AVATARS = {female: "/static/world/test_avatars/MakeHuman_Female.glb", male: "/static/world/test_avatars/MakeHuman_Male.glb"};
+const AVATARS = {female: "/static/world/test_avatars/WalkingGirl.glb", male: "/static/world/test_avatars/MakeHuman_Male.glb"};
 const out = document.getElementById("out");
 const outCtx = out.getContext("2d", {alpha: false});
 const world = document.createElement("canvas"); world.width = W; world.height = H;

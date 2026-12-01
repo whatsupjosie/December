@@ -845,7 +845,7 @@ async function loadActors(){
   if(generation!==state.avatarGeneration)break;
   if(bridge.has(p.id)){loaded.push(p.id);state.loadedActorIds.add(p.id);continue;}
   try{
-    const file=p.avatar==="female"?"MakeHuman_Female.glb":"MakeHuman_Male.glb";
+    const file=p.avatar==="female"?"WalkingGirl.glb":"MakeHuman_Male.glb";
     const info=await bridge.load(p.id,"./world/test_avatars/"+file,p.slot);
     if(generation!==state.avatarGeneration){bridge.clear(p.id);break;}
     state.loadedActorIds.add(p.id);
@@ -1091,7 +1091,7 @@ async function init(){
   if(framingOverrides.size)throw Error("Reset adjusted camera presets before creating a distributed camera pool");
   if(state.voxelProp||Object.values(state.assets).some(Boolean))throw Error("Pooled camera jobs require the bundled set assets. This set is rendered locally.");
   for(const p of state.performers){
-   const expected=new URL("./world/test_avatars/MakeHuman_"+(p.avatar==="female"?"Female":"Male")+".glb",location.href).href;
+   const expected=new URL("./world/test_avatars/"+(p.avatar==="female"?"WalkingGirl":"MakeHuman_Male")+".glb",location.href).href;
    if(state.avatarBridge?.info?.(p.id)?.sourceUrl!==expected)throw Error("Shared camera previews currently require the bundled performers to finish loading");
   }
   return {package:state.pkg.id,performers:state.performers.map(p=>({id:p.id,slot:p.slot,avatar:p.avatar,

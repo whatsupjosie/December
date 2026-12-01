@@ -77,7 +77,11 @@ def _png(rgba: np.ndarray) -> bytes:
 
 def write_glb(pos: np.ndarray, uv: np.ndarray, faces: np.ndarray, joints: np.ndarray, weights: np.ndarray,
               local: Dict[str, np.ndarray], ibm: np.ndarray, atlas_rgba: np.ndarray, clips: List[Clip],
-              recipe: Dict[str, Any], name: str = "avatar", unlit: bool = True) -> bytes:
+              recipe: Dict[str, Any], name: str = "avatar", unlit: bool = True,
+              extras_key: str = RECIPE_KEY, wrap_repeat: bool = False) -> bytes:
+    """``extras_key`` names where ``recipe`` goes in ``asset.extras``: picture-built avatars use RECIPE_KEY (their
+    rebuild recipe); a re-rigged model uses its own key so it is never mistaken for a rebuildable likeness.
+    ``wrap_repeat`` keeps a model's own tiling texture coordinates (an atlas built here never tiles)."""
     b = _Buf()
     normals = _vertex_normals(pos, faces)
     attrs = {"POSITION": b.accessor(pos.astype(np.float32), FLOAT, "VEC3", ARRAY, minmax=True),
@@ -122,13 +126,14 @@ def write_glb(pos: np.ndarray, uv: np.ndarray, faces: np.ndarray, joints: np.nda
         animations.append({"name": clip.name, "samplers": samplers, "channels": channels})
 
     doc: Dict[str, Any] = {
-        "asset": {"version": "2.0", "generator": "PubCast avatar_likeness", "extras": {RECIPE_KEY: recipe}},
+        "asset": {"version": "2.0", "generator": "PubCast avatar_likeness", "extras": {extras_key: recipe}},
         "scene": 0, "scenes": [{"name": name, "nodes": [0, mesh_node]}], "nodes": nodes,
         "meshes": [{"name": f"{name}_mesh", "primitives": [{"attributes": attrs, "indices": idx, "material": 0, "mode": 4}]}],
         "skins": [{"name": f"{name}_skin", "joints": list(range(len(NAMES))), "skeleton": 0, "inverseBindMatrices": ibm_acc}],
         "materials": [material],
         "textures": [{"source": 0, "sampler": 0}],
-        "samplers": [{"magFilter": 9729, "minFilter": 9987, "wrapS": 33071, "wrapT": 33071}],
+        "samplers": [{"magFilter": 9729, "minFilter": 9987, "wrapS": 10497 if wrap_repeat else 33071,
+                      "wrapT": 10497 if wrap_repeat else 33071}],
         "images": [{"name": "atlas", "mimeType": "image/png", "bufferView": img_view}],
         "accessors": b.accessors, "bufferViews": b.views, "buffers": [{"byteLength": len(b.data)}],
     }
