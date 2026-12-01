@@ -115,12 +115,20 @@ def junit_summary(path):
 def inventory(out):
     # Git inventory, not a proof of dynamic reachability. Do not treat an
     # unreferenced name as permission to delete a source or an archive.
-    tracked = subprocess.check_output(["git", "ls-files", "-z"], cwd=ROOT)
-    paths = [p.decode("utf-8", "surrogateescape") for p in tracked.split(b"\0") if p]
+    tracked = subprocess.check_output(["git", "ls-files", "--stage", "-z"], cwd=ROOT)
+    records = []
+    for entry in tracked.split(b"\0"):
+        if not entry:
+            continue
+        header, filename = entry.split(b"\t", 1)
+        mode, blob, stage = header.decode("ascii").split()
+        records.append((filename.decode("utf-8", "surrogateescape"), mode, blob, stage))
     with (out / "source-inventory.csv").open("w", newline="", encoding="utf-8", errors="backslashreplace") as f:
         writer = csv.writer(f)
-        writer.writerow(["path", "classification", "review_status"])
-        for path in paths:
+        writer.writerow(["path", "git_mode", "git_object", "index_stage", "classification",
+                         "entry_point_or_caller", "retention_purpose", "test_or_trace_evidence",
+                         "decision", "review_status"])
+        for path, mode, blob, stage in records:
             low = path.lower()
             first = low.split("/")[0]
             if first in {"recovery", "handoffs", "evidence", "saved-workflows-inactive"}:
@@ -132,8 +140,9 @@ def inventory(out):
                 kind = "runtime/source candidate"
             else:
                 kind = "asset/config/document/other"
-            writer.writerow([path, kind, "unreviewed; confirm actual caller or retention purpose"])
-    return len(paths)
+            writer.writerow([path, mode, blob, stage, kind, "", "", "", "",
+                             "unreviewed; confirm actual caller or retention purpose"])
+    return len(records)
 
 def terminate_tree(proc):
     if os.name == "nt":
@@ -182,6 +191,15 @@ def run_stage(out, name, argv, *, cwd=ROOT, seconds=1800, env=None, xml=None):
                     result["status"] = "PASS_WITH_SKIPS"
         except (OSError, ET.ParseError) as e:
             result.update(status="BLOCKED", error="Unreadable JUnit evidence: " + str(e))
+    if not xml and result["status"] == "PASS":
+        # TAP and Jest expose skipped test counts. Legacy standalone scripts may
+        # have no test-count protocol; a zero exit is supporting evidence only.
+        output = log.read_text(encoding="utf-8", errors="replace")
+        skipped = re.search(r"(?mi)^#\s*skipped?\s+[1-9]\d*\b|\b[1-9]\d* skipped\b|#\s*SKIP\b", output)
+        if skipped:
+            result["status"] = "PASS_WITH_SKIPS"
+        elif not re.search(r"(?mi)^#\s*tests\s+[1-9]\d*\b|^Tests:\s+.*[1-9]\d* passed\b", output):
+            result["status"] = "PASS_EXIT_ONLY_REVIEW_REQUIRED"
     result["duration_seconds"] = round(time.monotonic() - started, 3)
     result["finished_utc"] = now()
     print(result["status"], name, result["duration_seconds"], "s", flush=True)
@@ -246,7 +264,13 @@ def main():
     out.mkdir(parents=True, exist_ok=False)
     report = {"revision": revision, "design_baseline": BASELINE, "profile": args.profile,
               "started_utc": now(), "python": sys.version, "platform": sys.platform,
-              "dirty_checkout": bool(dirty), "stages": [], "manual_gates": [
+              "dirty_checkout": bool(dirty),
+              "prerequisites": {"node": shutil.which("node"), "npm": shutil.which("npm"),
+                                "ffmpeg": shutil.which("ffmpeg"), "ffprobe": shutil.which("ffprobe"),
+                                "pytest": importlib.util.find_spec("pytest") is not None,
+                                "playwright": importlib.util.find_spec("playwright") is not None,
+                                "pytest_playwright": importlib.util.find_spec("pytest_playwright") is not None},
+              "stages": [], "manual_gates": [
                   "physical camera/microphone and real multi-device guest",
                   "Windows native application packaging and phone touch usability",
                   "three recording modes over production-length take with export/reconstruction",
@@ -303,7 +327,7 @@ def main():
     # A manifest hashes the collected evidence; it is not a release signature.
     with (out / "evidence-sha256.txt").open("w", encoding="utf-8") as f:
         for p in sorted(out.rglob("*")):
-            if p.is_file() and p.name != "evidence-sha256.txt":
+            if p.is_file() and not p.is_symlink() and p.name != "evidence-sha256.txt":
                 h = hashlib.sha256()
                 with p.open("rb") as stream:
                     for chunk in iter(lambda: stream.read(1024 * 1024), b""):
