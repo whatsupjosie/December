@@ -2,6 +2,9 @@
 
 **Experimental; not a Foundry feature.** Study, reproduce, render, inspect, revise. Never substitute primitives for a finished anatomical surface.
 
+## Required learning sequence
+Read [Lesson 01](LESSON_01.md), study its real topology and comparison images, and apply the [Foundry transfer notes](FOUNDRY_TRANSFER.md). Add independent examples to [EXAMPLES.md](EXAMPLES.md) after evidence and review. Walking Girl is the quality floor, not the final style. No Blender dependency is required for native implementations; no Foundry production changes until validation.
+
 ## Tutorial sources
 - Blender Studio, Julien Kaspar, Stylized Character Workflow: https://studio.blender.org/training/stylized-character-workflow/ (course outline includes facial retopology, edge flow and articulation; full lessons not retrieved).
 - Kevin Grawlich, Blender For Comics! 3D Line Art & Shadows: https://www.grawlich.art/blog/blender-for-comics-3d-line-art-shadows (read the accessible tutorial). Adapt its constant ramp and line-art principle to Three.js using a nearest-filter gradient and an inverted hull rather than Blender's EEVEE nodes/Grease Pencil. This is a runtime approximation, not an identical Blender render.
@@ -22,5 +25,5 @@ Motion data: Idle 4 s, Walk 1.232 s, Mocap_walk .967 s, Mocap_run .7 s; walk cal
 7. Only integrate into Foundry after repeatable generation, browser/mobile/Windows testing, user visual approval and regression checks.
 
 ## First experiment
-Static asset: static/avatar_art_lab/WalkingGirl_FaceStudy.glb, derivative of original, same topology, rig, UV and atlas. Existing eye geometry and nearby skin scaled subtly with smooth falloff (4.5% horizontal, 8.5% vertical maximum coefficient); lips 3.5% horizontal, 7% vertical and up to .65 mm projection. 226 vertices changed; max displacement .86 mm. Zero flipped triangles; minimum original/deformed triangle-normal dot .996810; triangle area ratios .915732–1.130014. Texture, weights, joints, indices, and animation bytes left unchanged. These geometry checks were run in the tool session; no browser render or visual acceptance yet.
+Static asset: static/avatar_art_lab/WalkingGirl_FaceStudy.glb, derivative of original, same topology, rig, UV and atlas. Existing eye geometry and nearby skin scaled subtly with smooth falloff (4.5% horizontal, 8.5% vertical maximum coefficient); lips 3.5% horizontal, 7% vertical and up to .65 mm projection. 226 vertices changed; max displacement .86 mm. Zero flipped triangles; minimum original/deformed triangle-normal dot .996810; triangle area ratios .915732–1.130014. Texture, weights, joints, indices, and animation bytes left unchanged. These geometry checks were run in the tool session; static still comparison subsequently preferred by user (modified face only); browser and motion acceptance remain pending.
 Open /static/avatar_art_lab/index.html on a PubCast host for original vs comic shading, rotate, facial close-up and animation selection. The comic appearance is a renderer material, not embedded in the GLB. The avatar is still a derivative of Walking Girl, not an independently sculpted new person. No skin recolor, separate clothing or new body topology implemented.
