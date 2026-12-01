@@ -329,3 +329,25 @@ def test_face_study_is_a_separate_protected_bundled_avatar(client):
     with pytest.raises(PermissionError):
         client.store.remove("walking-girl-face-study")
     assert client.get(variant["url"]).status_code == 200
+
+
+def test_the_husky_ships_in_the_library_on_its_own_skeleton_at_36_inches(client):
+    """The library copy only adds a root node that stands it at 36 inches: the binary chunk (mesh, 49-bone skin and all
+    12 animations) is byte-for-byte the Quaternius original."""
+    listed = client.get("/api/avatars/imports").json()["avatars"]
+    dog = next(a for a in listed if a["id"] == "husky")
+    assert dog["bundled"] and dog["body"] == "quadruped" and dog["canonical_height_in"] == 36
+    assert dog["measured"]["joints"] == 49 and abs(dog["measured"]["height_m"] - 36 * AI.INCH_M) < 1e-3
+    assert {"AnimalArmature|Walk", "AnimalArmature|Gallop", "AnimalArmature|Idle"} <= set(dog["measured"]["animations"])
+    assert dog["credit"]["author"] == "Quaternius" and dog["credit"]["license"] == "CC0-1.0"
+    assert all(a.get("body") == "human" for a in listed if a.get("bundled") and a["id"] != "husky")
+    served = client.get(dog["url"]).content
+    original = (Path(__file__).resolve().parents[1] / "static" / "world" / "test_avatars" / "Husky.glb").read_bytes()
+
+    def binary_chunk(glb: bytes) -> bytes:
+        length = struct.unpack_from("<I", glb, 12)[0]
+        return glb[20 + length:]
+
+    assert binary_chunk(served) == binary_chunk(original)
+    with pytest.raises(PermissionError):
+        client.store.remove("husky")

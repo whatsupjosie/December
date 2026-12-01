@@ -1597,6 +1597,12 @@ window.PubCastHostPanel = HostPanel;
 
 /* ------------------------------ your progress (kept on the host) ---------- */
 function libraryEntry(id) { return S.library.find(a => a.id === id) || null; }
+/* A library avatar that is not a person (the Husky's "body" is "quadruped") is drawn at its own canonical height;
+   a person is drawn at the height of the character wearing it, as before. Not saved: it follows from the library. */
+function libraryHeight(character, entry) {
+  if (entry && entry.body && entry.body !== "human" && entry.canonical_height_in) S.demoHeights[character] = entry.canonical_height_in;
+  else delete S.demoHeights[character];
+}
 function syncLibrarySelect() {
   const sel = $("glbLibrary"); if (!sel) return;
   sel.textContent = "";
@@ -1615,7 +1621,7 @@ $("glbLibrary").addEventListener("change", async e => {
   const character = S.char;
   const a = libraryEntry(e.target.value);
   if (!a) { const G = window.PubCastGLB; if (G) G.clear(S.char); delete S.avatarIds[S.char]; delete S.demoHeights[S.char]; setGlbInfo(); keepProgress(true); return; }
-  if (await loadGlb(a.url, a.name)) { S.avatarIds[character] = a.id; S.demoAvatars.delete(character); delete S.demoHeights[character]; keepProgress(true); }
+  if (await loadGlb(a.url, a.name)) { S.avatarIds[character] = a.id; S.demoAvatars.delete(character); libraryHeight(character, a); keepProgress(true); }
   syncLibrarySelect();
 });
 /* wait for the 3D part (a module that loads on its own) before putting saved avatars on */
@@ -1627,7 +1633,7 @@ async function wearSavedAvatars(demoCharacter) {
   const G = await glbReady();
   for (const [ch, id] of Object.entries(S.avatarIds)) {
     const a = libraryEntry(id); if (!a || !CHAR[ch] || ch === demoCharacter) continue;
-    try { await G.load(ch, a.url, a.name); } catch (e) { G.state.lastError = String(e && e.message || e); }
+    try { await G.load(ch, a.url, a.name); libraryHeight(ch, a); } catch (e) { G.state.lastError = String(e && e.message || e); }
   }
   setGlbInfo(); syncLibrarySelect();
 }
@@ -1691,7 +1697,7 @@ window.PubCastWalk = {
     const wantAvatar = q.get("avatar");
     refreshLibrary().then(async () => {
       if (wantAvatar && !directHusky && libraryEntry(wantAvatar)) {
-        S.avatarIds[S.char] = wantAvatar; S.demoAvatars.delete(S.char); delete S.demoHeights[S.char]; keepProgress(true);
+        S.avatarIds[S.char] = wantAvatar; S.demoAvatars.delete(S.char); keepProgress(true);
       }
       await wearSavedAvatars(demoCharacter);
     });

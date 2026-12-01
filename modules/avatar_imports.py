@@ -88,6 +88,18 @@ BUNDLED_AVATARS: Tuple[Dict[str, Any], ...] = (
                    "notes": "static/world/test_avatars/CREDITS.md"},
         "about": "User-preferred subtle eye and lip variation. Original texture, PubCast skeleton and 10 animation clips retained. Experimental variant; live runtime acceptance pending.",
     },
+    {
+        # Her words (2026-11-30): "find the dog ... Make that an avatar too. Put it in the library. It already has its
+        # own skeleton." The Quaternius Husky keeps its own four-legged skeleton and its 12 clips; this copy only
+        # stands it at 36 inches (tools/avatars/scale_glb_to_height.py) so the library's height check accepts it.
+        # "body" tells pickers it is not a person, so Pub World draws it at its own height, not the character's.
+        "id": "husky", "name": "Husky", "height_in": 36.0, "body": "quadruped",
+        "file": _REPO / "static" / "world" / "test_avatars" / "Husky_36in.glb",
+        "credit": {"title": "Husky (Ultimate Animated Animal Pack)", "author": "Quaternius", "license": "CC0-1.0",
+                   "url": "https://quaternius.com/packs/ultimateanimatedanimals.html",
+                   "notes": "static/world/test_avatars/CREDITS.md"},
+        "about": "Its own four-legged skeleton (49 bones) and 12 clips: Walk, Gallop, Idle, Attack, Eating and more. No bark audio.",
+    },
 )
 _bundled_cache: Dict[str, Tuple[float, Optional[Dict[str, Any]]]] = {}
 _bundled_lock = threading.Lock()
@@ -118,6 +130,7 @@ def bundled_entries() -> List[Dict[str, Any]]:
                         "source_name": path.name, "owner": BUNDLED_OWNER, "imported_at": mtime,
                         "url": f"/api/avatars/imports/{spec['id']}/model.glb",
                         "bundled": True, "credit": dict(spec["credit"]), "about": spec["about"],
+                        "body": spec.get("body", "human"),
                     }
                 except (OSError, GLBError) as exc:
                     logger.error("Bundled avatar %s left out of the library: %s", spec["id"], exc)

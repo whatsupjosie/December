@@ -6,7 +6,7 @@ face-study variant (`handoffs/installed/WALKING_GIRL_FACE_STUDY_2026-11-30.md`).
 general re-rig tool (`modules/avatar_likeness/rerig.py`, `tools/avatars/rerig_model.py`), the A-pose retarget fix and its
 tests. **Not merged, waiting on her decision:** the Studio female-performer swap described below. 9dff254 deliberately left
 it out ("Do not adopt unrelated Studio default-performer replacement"), and that disagrees with the earlier swap, so it
-stays on `claude/walking-girl-selectable-2026-11-30` until she says which she wants. The face-study handoff's "WROTE, NOT
+stays on `claude/walking-girl-selectable-2026-11-30` until she says which she wants. **Decided at 20:22: her words "go ahead and keep it for now. At some point we'll update that file and make it better"; the Studio swap is merged.** The face-study handoff's "WROTE, NOT
 RUN" tests were run here on 9dff254: avatar imports, avatar from a picture, the GLB walker, Pub World host integration
 and the character-art lesson, 65 passed.
 
@@ -110,3 +110,31 @@ to make her selectable."
 - **Screenshots:** `handoffs/walking_girl_2026-11-30/foundry_3d_avatars.png` and `pub_world_wearing_walking_girl.png`.
 - **How Pub World works today:** an avatar is worn by a character (you walk as Pete, RePete or Purfluous), at that
   character's height. Wearing her as Pete draws her at Pete's 5'8".
+
+
+## Update, 20:22: the Husky is a library avatar too
+
+Her words: "can you find the dog? The 3D GLD dog? Make that an avatar too. Put it in the library. It already has its own
+skeleton, so it's already rigged to run. If it has bark audio, then it's perfect."
+
+- The dog is the Quaternius Husky (CC0), already in `static/world/test_avatars/Husky.glb`. It keeps its own 49-bone
+  four-legged skeleton and all 12 clips: Walk, Gallop, Gallop_Jump, Idle, Idle_2, Idle_2_HeadLow, two hit reactions,
+  Jump_ToIdle, Eating, Attack and Death. No re-rig was needed or done.
+- `tools/avatars/scale_glb_to_height.py` (new, general) stands any GLB at a given height. It adds one root node and
+  leaves the binary data byte-for-byte; the raw Husky measures 3.2 m. Output: `static/world/test_avatars/Husky_36in.glb`.
+- `modules/avatar_imports.py`: a "husky" built-in library entry (36 in, `"body": "quadruped"`). Every shipped entry now
+  says its body ("human" for the others).
+- `static/world_walk.html`: a library avatar whose body is not "human" is drawn at its own canonical height. Before, it
+  was drawn at the wearing character's height, which would have made the dog 5'8". This also holds after a reload. A
+  person is still drawn at the character's height, as before.
+- **Bark audio:** none exists. Nothing in the repository, and the only Drive match for bark, woof, dog, husky or howl is
+  `BarkDoor.cs`, a script, not a sound.
+- **Tests:**
+  - `tests/test_avatar_imports.py`: the library entry, its clips and credit, that its binary chunk equals the original,
+    and that it is read-only.
+  - `tests/test_world_walk_host_integration.py`, real host and Chromium: the Foundry card shows "Husky · 36 in · 12
+    animations · Quaternius", "Wear in Pub World" puts it on Pete at 36 in (not 68) with its own 49 bones, it comes back
+    at 36 in after a reload, and choosing a person afterwards returns to the character's height.
+  - Run together with the Studio swap, every library picker, the Studio and the camera pool: 150 passed. Node wiring:
+    5 passed.
+- Screenshot: `handoffs/walking_girl_2026-11-30/pub_world_wearing_husky.png`.

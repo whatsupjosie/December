@@ -15,3 +15,11 @@ the changes are noted. Wherever she appears in published or shared work, credit 
 
 ## WalkingGirl_FaceStudy.glb
 Derivative of the above re-rigged Walking Girl by 7minutes (CC BY 4.0). PubCast changed eye and lip vertex positions and corresponding normals; topology, texture atlas, UVs, weights, rig and animation data retained. Original source: https://sketchfab.com/3d-models/walking-girl-2f9e0425e4c24166a15bf8c5f7326d6c . License: https://creativecommons.org/licenses/by/4.0/ . The original and derivative ship separately; the derivative is not a new default performer.
+
+## Husky_36in.glb
+
+- Original: Husky from the Ultimate Animated Animal Pack by Quaternius, https://quaternius.com/packs/ultimateanimatedanimals.html
+  (the same file as `Husky.glb` and `tests/fixtures/avatars/husky.glb`; see `tests/fixtures/avatars/README.md`).
+- Licence: CC0 1.0 (public domain). No credit is required; it is given anyway.
+- Change made: one root node added that stands it at 36 inches with its feet on the floor
+  (`tools/avatars/scale_glb_to_height.py`). Mesh, skeleton (49 bones), skin and all 12 animations are the original bytes.

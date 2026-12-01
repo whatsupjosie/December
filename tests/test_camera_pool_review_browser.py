@@ -94,7 +94,7 @@ def test_stopping_pending_glb_load_discards_the_late_asset(pool_server, producti
     scene = {"package": "news", "performers": [{"id": "review-actor", "slot": "anchor", "avatar": "female", "position": [.5, .8]}]}
     host_ctx, host, sid, sources, headers = make_pool(pool_server, production_browser, scene=scene)
     script = """const native=window.fetch;window.fetch=async(...args)=>{const response=await native(...args);
-      if(String(args[0]).includes('MakeHuman_Female.glb'))return new Promise(resolve=>{window.assetHeld=true;window.releaseAsset=()=>resolve(response);});return response;};"""
+      if(String(args[0]).includes('WalkingGirl.glb'))return new Promise(resolve=>{window.assetHeld=true;window.releaseAsset=()=>resolve(response);});return response;};"""
     ctx, page = worker_page(pool_server, production_browser, sid, script=script)
     try:
         join_and_assign(page, pool_server[2], sid, headers, sources[1])

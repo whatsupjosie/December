@@ -386,3 +386,41 @@ def test_walking_girl_is_chosen_in_the_avatar_foundry_and_worn_in_pub_world(host
     saved = page.evaluate("() => window.PubCastLive.loadProgress()")
     assert saved["avatars"][worn["char"]] == avatar_id
     assert page.problems == []
+
+
+def test_the_husky_is_worn_from_the_library_at_its_own_three_feet_and_keeps_its_own_skeleton(host, signed_in):
+    """Her words (2026-11-30): "find the dog ... Make that an avatar too. Put it in the library. It already has its own
+    skeleton, so it's already rigged to run." A dog worn by Pete is drawn 36 inches tall, not at Pete's 68, and that
+    holds after a reload, because the size comes from the library entry, not from anything saved in the browser."""
+    page = signed_in
+    page.goto(host + "/static/avatar_foundry.html")
+    item = page.locator('#libraryList .library-item[data-avatar="husky"]')
+    item.wait_for(timeout=15000)
+    text = item.inner_text()
+    assert "Husky" in text and "36 in" in text and "12 animations" in text and "Quaternius" in text
+    item.get_by_role("link", name="Wear in Pub World").click()
+    page.wait_for_function("document.documentElement.dataset.ready === '1' && !!window.PubCastLive", timeout=30000)
+    probe = """() => { const W = window.PubCastWalk; const G = window.PubCastGLB;
+      return G && G.has(W.S.char) && W.S.demoHeights[W.S.char] === 36
+        ? {char: W.S.char, id: W.S.avatarIds[W.S.char], info: G.info(W.S.char), drawn: W.S.demoHeights[W.S.char],
+           characterHeight: W.S.world.character_height_in[W.S.char]} : null; }"""
+    page.wait_for_function(probe, timeout=30000)
+    worn = page.evaluate(probe)
+    assert worn["id"] == "husky" and worn["drawn"] == 36 and worn["characterHeight"] > 60
+    assert worn["info"]["sourceUrl"].endswith("/api/avatars/imports/husky/model.glb")
+    assert worn["info"]["bones"] == 49
+    assert {"AnimalArmature|Walk", "AnimalArmature|Gallop", "AnimalArmature|Idle"} <= set(worn["info"]["clips"])
+    page.evaluate("() => window.PubCastLive.flushProgress(true)")
+    evidence = os.environ.get("PUBCAST_EVIDENCE_DIR")
+    if evidence:
+        Path(evidence).mkdir(parents=True, exist_ok=True)
+        page.wait_for_timeout(1500)
+        page.screenshot(path=str(Path(evidence) / "pub_world_wearing_husky.png"))
+    # back in later: the saved choice comes back, drawn at the dog's own height again
+    page.goto(host + "/walk")
+    page.wait_for_function(probe, timeout=30000)
+    assert page.evaluate(probe)["drawn"] == 36
+    # choosing a person for the same character goes back to the character's own height
+    page.select_option("#glbLibrary", "walking-girl")
+    page.wait_for_function("() => { const W = window.PubCastWalk; return W.S.avatarIds[W.S.char] === 'walking-girl' && !(W.S.char in W.S.demoHeights); }", timeout=30000)
+    assert page.problems == []

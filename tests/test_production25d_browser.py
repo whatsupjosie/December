@@ -144,6 +144,41 @@ def test_each_genre_loads_actual_glb_actors_and_distinct_camera_pixels(studio, g
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 
+def test_the_studio_actress_is_walking_girl_on_the_pubcast_skeleton_and_the_gesture_button_moves_her(studio):
+    """Josie, 2026-11-30: the Studio's woman should be one that "looked not ugly", rigged with our skeleton and playing
+    our animations. The first performer of every package is the female one; she is Walking girl, re-rigged by
+    modules/avatar_likeness/rerig.py, and the real Gesture button plays her retargeted Wave."""
+    page, _ = studio
+    wait_for_actors(page)
+    first = page.evaluate("""() => {
+      const id = PubCast25DStudio.state().package, p = PubCast25D.PACKAGES[id].performers[0];
+      return {actor: 'p25d-' + id + '-' + p.id, value: p.id, info: PubCastGLB.info('p25d-' + id + '-' + p.id)};
+    }""")
+    info = first["info"]
+    assert info["sourceUrl"].endswith("/world/test_avatars/WalkingGirl.glb"), info["sourceUrl"]
+    assert {"Idle", "Walk", "Mocap_Wave"} <= set(info["clips"]) and info["bones"] == 25 and info["skinned"] > 0
+    page.select_option("#performer", first["actor"])
+    page.click("#gesture")
+    page.wait_for_function("document.body.innerText.includes('CUE animation')", timeout=10000)
+    assert "No matching real gesture animation" not in page.evaluate("document.body.innerText")
+    # The gesture is real rig motion: two copies of her drawn through the same time steps, one asked for the
+    # Studio's gesture and one left idling, end on different pixels.
+    result = page.evaluate("""async () => {
+      const g = PubCastGLB, url = './world/test_avatars/WalkingGirl.glb';
+      await g.load('gesture-a', url, 'A'); await g.load('gesture-b', url, 'B');
+      const frame = id => { const c = document.createElement('canvas'); c.width = c.height = 400;
+        const ctx = c.getContext('2d'); for (let i = 0; i < 12; i++) g.draw(ctx, id, 200, 380, 340, {moving:false, dt: i ? .1 : 0});
+        return ctx.getImageData(0, 0, 400, 400).data; };
+      const played = g.playClip('gesture-a', 'wave|gesture|talk|cheer|nod|react|point|look|greet');
+      const a = frame('gesture-a'), b = frame('gesture-b');
+      let changed = 0; for (let i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) > 20) changed++;
+      g.clear('gesture-a'); g.clear('gesture-b');
+      return {played, changed};
+    }""")
+    assert result["played"] and result["changed"] > 100, result
+    assert page.problems == []
+
+
 def test_makehuman_wave_advances_actual_rig_pixels(studio):
     page, _ = studio
     wait_for_actors(page)
