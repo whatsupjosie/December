@@ -182,7 +182,11 @@ async def _speak_serialized(manager, hub, *, cfg, store, thread, bot_id, message
         keeper = getattr(manager, '_cricket_keeper', None)
         cricket = await keeper.get('private_' + thread) if keeper else None
         if cricket is not None:
-            history = await cricket.enrich_context(clean, history)
+            from . import peq_integration
+            if peq_integration.enabled():
+                history = await peq_integration.peq_enrich(cricket, clean, history, user_id=str(user_id))
+            else:
+                history = await cricket.enrich_context(clean, history)
         reply = await manager._call_provider(cfg, manager._build_prompt(cfg, history))
     except RuntimeError as exc:
         raise HTTPException(503, str(exc)) from exc

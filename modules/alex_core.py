@@ -489,14 +489,15 @@ except ImportError:
 # does not need — and should not hold — its own copy.
 #
 # Affect v2 (modules/affect_context_engine_v2.py) is a drop-in for the same engine that adds a reading of
-# what the person said, filled by a small local model. It is OFF unless PUBCAST_AFFECT_V2=1, because each
-# message then waits for the model (about 14 s on two laptop-class cores, measured 2026-11-30). Without the
-# model file it behaves exactly like the engine above. Added 2026-11-30; see
+# what the person said, filled by a small local model. It is ON unless PUBCAST_AFFECT_V2 is 0, off, false or no
+# (switched on 2026-12-01 at the owner's word; it was off by default from 2026-11-30). Each message then waits
+# for the model (about 14 s on two laptop-class cores, measured 2026-11-30). Without the model file, or without
+# llama-cpp-python, it behaves exactly like the engine above and nothing is downloaded. See
 # tools/alex_eq_testkit/AFFECT_V2_RESULTS_2026-11-30.txt.
 def _make_affect_engine():
     if not _HAS_AFFECT_ENGINE:
         return None
-    if os.getenv("PUBCAST_AFFECT_V2", "").strip() == "1":
+    if os.getenv("PUBCAST_AFFECT_V2", "").strip().lower() not in {"0", "off", "false", "no"}:
         try:
             from .affect_context_engine_v2 import AffectContextEngineV2
             return AffectContextEngineV2()
