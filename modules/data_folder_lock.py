@@ -30,6 +30,7 @@ keep Josie's program from opening; it is not meant for everyday use.
 """
 from __future__ import annotations
 
+import errno
 import json
 import logging
 import os
@@ -82,6 +83,8 @@ def _key(folder: Path) -> str:
     return os.path.normcase(os.path.realpath(str(folder)))
 
 
+_HELD_ELSEWHERE = {errno.EAGAIN, errno.EACCES, getattr(errno, "EDEADLOCK", errno.EDEADLK), errno.EDEADLK}
+
 if sys.platform == "win32":  # pragma: no cover - exercised on Windows only
     import msvcrt
 
@@ -90,8 +93,12 @@ if sys.platform == "win32":  # pragma: no cover - exercised on Windows only
         try:
             msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
             return True
-        except OSError:
-            return False
+        except OSError as exc:
+            # msvcrt reports a byte held by another process as EACCES (or EDEADLOCK). Anything else is a real fault,
+            # not "in use", and must be seen as itself.
+            if exc.errno in _HELD_ELSEWHERE:
+                return False
+            raise
 
     def _unlock(fd: int) -> None:
         os.lseek(fd, 0, os.SEEK_SET)
@@ -103,12 +110,9 @@ else:
         try:
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
             return True
-        except BlockingIOError:
-            return False
         except OSError as exc:
-            # EAGAIN/EACCES mean "held by someone else"; anything else is a real fault and must be seen.
-            import errno
-            if exc.errno in (errno.EAGAIN, errno.EACCES):
+            # EWOULDBLOCK/EAGAIN/EACCES mean "held by someone else"; anything else is a real fault and must be seen.
+            if exc.errno in _HELD_ELSEWHERE or exc.errno == errno.EWOULDBLOCK:
                 return False
             raise
 

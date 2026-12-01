@@ -134,4 +134,21 @@ Labels follow QUALITY_STANDARDS.md: RAN means run here with the output read.
 
 ## Whole test suite
 
-Written once both runs finish; see the next section of this file.
+RAN on this branch (17602b7, Linux, 2 CPUs, real Chromium): 3,902 passed, 4 failed, 14 errors, 13 skipped, in 55 minutes.
+Every one of the 18 was then re-run on the old code (7723ded):
+
+- 14 errors, `tests/primp_chromium/test_mirror.py`: the same 14 errors on the old code ("fixture 'page' not found"; the
+  pytest-playwright plugin is not installed on this machine, and installing it breaks hundreds of asyncio tests).
+- 3 failures (`test_admitted_guest_recording_browser.py`, `test_participant_audio_browser.py`,
+  `test_studio_pete_speech.py`): fail the same way on the old code. These are the known slow-stop recording tests and
+  Pete's broken model from the Nov 29 tune-up.
+- 1 failure, `test_clacker_recording_browser.py`: it waits 15 seconds for a recording to stop, the same slow stop as above.
+  Run alone, it passed once on the old code, then failed twice on the old code and three times on this branch, every time
+  at that same wait. It is the known slow-stop timing on this machine, not this change.
+
+## Windows lock, emulated
+
+Not a Windows run. With `sys.platform` set to `win32` and a stand-in `msvcrt` built on POSIX byte-range locks, the Windows code
+path took the hold, refused a second process with the message, and let go on release while its process was still alive.
+A stand-in that raises an unrelated error (bad file handle) is now reported as that error, not as "folder in use": only
+EACCES/EDEADLOCK (what Windows gives for a byte another process holds) count as "in use".
