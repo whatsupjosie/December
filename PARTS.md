@@ -43,7 +43,7 @@ Found by reading the import lines of the Python files here (read by script, not 
 
 ## Beyond-October PubPartner candidates
 
-[November 22 source deltas](patches/pubpartner-nov22/) preserved the calibration, identity checkpoint, existing wiring, cartridge memory wiring and unification work as individual patches with provenance and remaining checks.
+[November 22 source deltas](https://github.com/whatsupjosie/Parts-Live-Archive/tree/3dc6f87a5d7f8396d85b936f6d65b91d5ad30485/pubpartner/from-parts-assembly/patches/pubpartner-nov22) preserved the calibration, identity checkpoint, existing wiring, cartridge memory wiring and unification work as individual patches with provenance and remaining checks.
 
 Nov 29: all five are in main-assembly with PubPartner (be3f305), in December's newer form. Identity checkpoint, existing wiring, cartridge memory wiring and unification foundation were moved to Parts-Live-Archive `pubpartner/from-parts-assembly/patches/pubpartner-nov22/`. Calibration's browser test (answer and explicit approval) passes in real Chromium as of Nov 29, once a race in the test itself was fixed in main-assembly (4e15ee9; before that it failed alone on untouched main-assembly), so it was moved too, to `pubpartner/from-parts-assembly/patches/pubpartner-nov22/calibration/`; its GitHub Actions workflow was not installed, because tests run on the cloud computer only.
 
