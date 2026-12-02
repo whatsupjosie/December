@@ -18,6 +18,11 @@ Every AI working in this repository (Claude, GPT, Codex, Fable, any other) follo
 5. When you get it wrong, say so plainly, fix it, and write the correction into the notes so the next AI
    does not repeat it.
 
+6. Nothing stays only in an AI's sandbox or workspace. Owner, 2026-12-02: "none of it stays here. All of it
+   gets transferred to the repo. All of the work, all of the code, all of the conversation, all of it. Well, as
+   far as the code goes, let's just do the final version." Push the final code, the results and a session
+   record (docs/sessions/) before ending, and say where each lives.
+
 ## What breaking this cost on 2026-12-02 alone
 Each was already in her design; none was a flaw in it.
 - PEQ's reading never reached Alex. Her design always had it feeding Alex. An AI's report said it did; the
