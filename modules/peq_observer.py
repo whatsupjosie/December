@@ -8,7 +8,16 @@ side notes and do its own tasks for its own role. This module is PEQ's side of t
 
 WHAT IT WATCHES (read-only; it never writes to these files)
   data/logs/<room>.jsonl                   every room's saved chat (hub.py)
-  data/pub_partner_chat/<session>_<user>   every PubPartner/Alex chat (pub_partner_chat.py)
+  data/pub_partner_chat/<session>_<user>   the Alex/Jeremy chat route (pub_partner_chat.py)
+  data/pubpartner/sessions/<user>/<session>_turns.jsonl
+                                           the PubPartner page itself (pubpartner_core.py). Its turn log
+                                           holds a pointer and SHA-256, not the words; the exact words are
+                                           read from data/pubpartner/verbatim/<user>/<session>/<source>.utf8
+                                           and used only when their SHA-256 matches. (Added 2026-12-02: a
+                                           live run with Alex found PEQ had never seen the PubPartner page,
+                                           because only the two sources above were watched.)
+  A line that reaches two of these (the Alex/Jeremy route also goes through the PubPartner core,
+  which writes the turn log) is read once.
 
 WHAT IT DOES FOR ITS OWN ROLE
   * Reads each new line from a person as it is saved and gives PEQ the line, the
@@ -51,6 +60,12 @@ logger = logging.getLogger("pubcast.peq_observer")
 
 ROOM_LOGS = "logs"
 ALEX_CHAT = "pub_partner_chat"
+PAGE_SESSIONS = ("pubpartner", "sessions")    # <user>/<session>_turns.jsonl
+PAGE_VERBATIM = ("pubpartner", "verbatim")    # <user>/<session>/<source_id>.utf8
+TURNS_SUFFIX = "_turns.jsonl"
+SAME_LINE_SECONDS = 60.0  # the same person's same words from two sources within this window are one line
+_SOURCE_ID = re.compile(r"^[A-Za-z0-9_.-]{1,120}$")
+_SHA256 = re.compile(r"^[0-9a-f]{64}$")
 NOTES_ROOT = ("peq", "people")
 
 # Reading limits: a corrupt or hostile file can never make the watcher read without bound.
@@ -148,7 +163,7 @@ class Turn:
     subject_id: str
     text: str
     t: float
-    source: str       # "room_log" | "pub_partner"
+    source: str       # "room_log" | "pub_partner" | "pubpartner_page"
     room: str
 
 
@@ -178,6 +193,8 @@ class PEQObserver:
         self.backfill_lines = max(0, int(backfill_lines))
         self._tails: Dict[Path, _Tail] = {}
         self._people: Dict[str, _Person] = {}
+        # (person, sha256 of the words) -> (time, source): so a line saved by two routes is read once.
+        self._seen: Dict[tuple, tuple] = {}
         self._task: Optional[asyncio.Task] = None
         self._stop = asyncio.Event()
         self._started = False
@@ -327,7 +344,52 @@ class PEQObserver:
                 found.extend(sorted((self.data_dir / folder).glob("*.jsonl")))
             except OSError:
                 continue
+        try:
+            found.extend(sorted(self.data_dir.joinpath(*PAGE_SESSIONS).glob("*/*" + TURNS_SUFFIX)))
+        except OSError:
+            pass
         return found
+
+    def _is_page_log(self, path: Path) -> bool:
+        return path.name.endswith(TURNS_SUFFIX) and path.parent.parent == self.data_dir.joinpath(*PAGE_SESSIONS)
+
+    def _page_words(self, path: Path, source: Any) -> Optional[str]:
+        """The person's exact words for one PubPartner page turn, from the verbatim vault, or None.
+
+        Used only when the stored bytes match the SHA-256 the turn log recorded. The vault's "kind" label is
+        NOT used to decide: on 2026-12-02 the core filed ordinary lines sent as messages ("let me think about
+        it", "class was rough today") as code or lyrics. A pasted text longer than a chat line is passed over,
+        as it is everywhere else this watcher reads."""
+        if not isinstance(source, dict):
+            return None
+        source_id = str(source.get("id") or "")
+        expected = str(source.get("raw_sha256") or source.get("sha256") or "").lower()
+        if not _SOURCE_ID.fullmatch(source_id) or not _SHA256.fullmatch(expected):
+            return None
+        session_folder = path.name[: -len(TURNS_SUFFIX)]
+        raw_path = self.data_dir.joinpath(*PAGE_VERBATIM, path.parent.name, session_folder, source_id + ".utf8")
+        try:
+            with raw_path.open("rb") as handle:
+                data = handle.read(MAX_TEXT_CHARS * 4 + 1)
+        except OSError:
+            return None
+        if len(data) > MAX_TEXT_CHARS * 4:
+            return None                                   # a pasted document, not a chat line
+        if hashlib.sha256(data).hexdigest() != expected:
+            self.skipped_lines += 1
+            return None
+        text = data.decode("utf-8", errors="replace")
+        return text if len(text) <= MAX_TEXT_CHARS else None
+
+    def _already_read(self, turn: "Turn") -> bool:
+        """True when the same person's same words arrived from a different source moments ago."""
+        key = (turn.subject_id, hashlib.sha256(turn.text.encode("utf-8")).hexdigest())
+        previous = self._seen.get(key)
+        self._seen[key] = (turn.t, turn.source)
+        if len(self._seen) > 4096:                        # keep it small: drop the oldest half
+            for old in sorted(self._seen, key=lambda k: self._seen[k][0])[:2048]:
+                self._seen.pop(old, None)
+        return bool(previous and previous[1] != turn.source and abs(previous[0] - turn.t) <= SAME_LINE_SECONDS)
 
     def _prime(self) -> None:
         """Go back in the chat: build history and each person's usual. Assesses nothing."""
@@ -359,7 +421,7 @@ class PEQObserver:
         if start > 0:
             lines = lines[1:]           # the first piece may start mid-line
         turns = [t for t in (self._parse(path, raw) for raw in lines[-self.backfill_lines:]) if t is not None]
-        return turns
+        return [t for t in turns if not self._already_read(t)]
 
     def _read_new(self) -> List[Turn]:
         turns: List[Turn] = []
@@ -390,7 +452,7 @@ class PEQObserver:
                 if turn is not None:
                     turns.append(turn)
         turns.sort(key=lambda t: t.t)
-        return turns
+        return [t for t in turns if not self._already_read(t)]
 
     def _parse(self, path: Path, raw: bytes) -> Optional[Turn]:
         raw = raw.strip()
@@ -404,9 +466,23 @@ class PEQObserver:
         if not isinstance(entry, dict):
             self.skipped_lines += 1
             return None
-        kind = path.parent.name
+        kind = "page" if self._is_page_log(path) else path.parent.name
         try:
-            if kind == ROOM_LOGS:
+            if kind == "page":
+                # The PubPartner page: one row per turn the person sent. Its words come from the vault.
+                bridge = entry.get("alex_bridge") if isinstance(entry.get("alex_bridge"), dict) else {}
+                fcp = entry.get("fcp1") if isinstance(entry.get("fcp1"), dict) else {}
+                person = fcp.get("u") if isinstance(fcp.get("u"), dict) else {}
+                uid = str(bridge.get("user_id") or person.get("id") or path.parent.name)
+                receipt = entry.get("receipt") if isinstance(entry.get("receipt"), dict) else {}
+                stamp = receipt.get("ts")
+                if stamp is None:
+                    match = re.match(r"^turn_(\d{10,16})_", str(entry.get("turn_id") or ""))
+                    stamp = int(match.group(1)) / 1000.0 if match else time.time()
+                t = float(stamp)
+                text = self._page_words(path, entry.get("source"))
+                room, source = "pubpartner", "pubpartner_page"
+            elif kind == ROOM_LOGS:
                 if entry.get("system"):
                     return None
                 uid, text, t = str(entry.get("user_id") or ""), entry.get("text"), float(entry.get("t") or time.time())
