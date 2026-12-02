@@ -1710,6 +1710,7 @@
   aiChoice = window.AIChoiceUI ? AIChoiceUI.create({
     api, userId: () => ids().user_id, apply: applyAIChoice,
     say: (text) => msg('sys', text),
+    host: () => $('messages'),
     chooseYourself: () => { if (typeof openConnections === 'function') openConnections(); else focusPanel('setup'); },
   }) : null;
 
