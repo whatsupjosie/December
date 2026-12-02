@@ -1,3 +1,5 @@
+> **Owner's design is the spec (2026-12-02):** read [docs/OWNER_DESIGN_IS_THE_SPEC.md](docs/OWNER_DESIGN_IS_THE_SPEC.md) before anything else. Her own words, not summaries, decide what gets built; "done" means verified through the real page, the real model and the prompt it actually receives.
+
 > **Read first:** [ABOUT.md](ABOUT.md), [QUALITY_STANDARDS.md](QUALITY_STANDARDS.md) and [ENGINEERING_HANDOFF_BEYOND_OCTOBER.md](ENGINEERING_HANDOFF_BEYOND_OCTOBER.md). Then the protocol below. Work on a branch; `main` changes only with the owner's authorization.
 
 ---
