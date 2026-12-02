@@ -58,15 +58,18 @@ class Clock:
         return self.now
 
 
-def service(tmp_path, dispatcher, *, internet=True, local=(), clock=None):
+def service(tmp_path, dispatcher, *, internet=True, local=(), clock=None, launcher=None):
     async def net():
         return internet
 
     async def discover():
         return [dict(item) for item in local]
 
+    async def find_launcher():
+        return dict(launcher) if launcher else None
+
     return AIChoiceService(tmp_path, dispatcher, internet_check=net, discover_local=discover,
-                           clock=clock or Clock(), internet_cache_seconds=0)
+                           discover_launcher=find_launcher, clock=clock or Clock(), internet_cache_seconds=0)
 
 
 def run(coro):
@@ -415,3 +418,35 @@ def test_silent_adapters_now_report_their_http_code():
         httpx.AsyncClient = original
     assert text == "" and adapter.last_error == "HTTP 429"
     assert classify_failure("provider returned no usable text (" + adapter.last_error + ")") == "limit"
+
+
+def test_ok_finds_the_running_launcher_model(tmp_path):
+    # Found live 2026-12-02: the launcher's Gemma was running but OK said no AI was available.
+    report = run(service(tmp_path, FakeDispatcher(), launcher=LAUNCHER).pick_best("u1"))
+    assert report["picked"]["provider"] == "openai_compatible" and report["picked"]["model"] == "gemma4-e2b"
+    assert report["label"] == "Local AI on this device (gemma4-e2b)"
+
+
+def test_launcher_check_asks_the_real_server_with_its_key(monkeypatch):
+    import httpx
+    from modules import ai_choice
+    monkeypatch.setenv("PUBCAST_LOCAL_MODEL_URL", "http://127.0.0.1:8081/v1")
+    monkeypatch.setenv("PUBCAST_LOCAL_MODEL_KEY", "k-123")
+    monkeypatch.setenv("PUBCAST_LOCAL_MODEL_ALIAS", "gemma4-e2b")
+    seen = {}
+
+    class Client:
+        def __init__(self, *a, **k): pass
+        async def __aenter__(self): return self
+        async def __aexit__(self, *e): return False
+        async def get(self, url, headers=None):
+            seen["url"], seen["auth"] = url, headers.get("Authorization")
+            return type("R", (), {"status_code": seen.get("status", 200)})()
+
+    monkeypatch.setattr(httpx, "AsyncClient", Client)
+    found = run(ai_choice._launcher_option())
+    assert found["model"] == "gemma4-e2b" and seen == {"url": "http://127.0.0.1:8081/v1/models", "auth": "Bearer k-123"}
+    seen["status"] = 401
+    assert run(ai_choice._launcher_option()) is None
+    monkeypatch.delenv("PUBCAST_LOCAL_MODEL_URL")
+    assert run(ai_choice._launcher_option()) is None
