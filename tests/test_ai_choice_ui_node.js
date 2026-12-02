@@ -39,16 +39,21 @@ const { chromium } = require("playwright");
 
   // 1. Nothing chosen: the notice appears with OK first.
   await page.evaluate(() => window.choice.check());
-  const notice = page.locator("dialog.aicu-dialog");
+  const notice = page.locator("section.aicu-card");
   await notice.waitFor();
   assert.match(await notice.innerText(), /No AI is selected/);
   const buttons = await notice.locator("button").allInnerTexts();
   assert.deepStrictEqual(buttons, ["OK, pick the best available", "I'll choose myself"]);
-  assert.ok(await notice.evaluate((el) => el.open), "the notice is open as a modal");
+  // It is a card in the page, not a pop-up: the rest of the page stays clickable.
+  assert.strictEqual(await page.locator("dialog").count(), 0);
+  await page.evaluate(() => { const b = document.createElement("button"); b.id = "behind"; b.textContent = "behind";
+    b.onclick = () => { window.behindClicked = true; }; document.body.prepend(b); });
+  await page.click("#behind", { timeout: 3000 });
+  assert.strictEqual(await page.evaluate(() => window.behindClicked), true);
 
   // 2. OK: the server's pick is applied to the page and named, in the dialog and the conversation.
   await notice.locator("button", { hasText: "OK, pick the best available" }).click();
-  const report = page.locator("dialog.aicu-dialog");
+  const report = page.locator("section.aicu-card");
   await page.waitForFunction(() => window.applied.length === 1);
   await report.waitFor();
   assert.match(await report.innerText(), /Picked ChatGPT account \(gpt-5\)/);
@@ -57,7 +62,7 @@ const { chromium } = require("playwright");
   const best = await page.evaluate(() => window.calls.find((c) => c[0].indexOf("/best") >= 0));
   assert.strictEqual(best[1], "POST");
   await report.locator("button", { hasText: "OK" }).first().click();
-  assert.strictEqual(await page.locator("dialog.aicu-dialog").count(), 0, "the report closes");
+  assert.strictEqual(await page.locator("section.aicu-card").count(), 0, "the report card closes");
 
   // 3. A turn that switched AIs: its message appears in the conversation.
   const shown = await page.evaluate(() => window.choice.noteTurn({ provider_switch: {
@@ -67,7 +72,7 @@ const { chromium } = require("playwright");
 
   // 4. The notice shows once per page, not on every turn.
   await page.evaluate(() => window.choice.noteTurn({ ai_choice: { needs_choice: true, notice: "again" } }));
-  assert.strictEqual(await page.locator("dialog.aicu-dialog").count(), 0);
+  assert.strictEqual(await page.locator("section.aicu-card").count(), 0);
 
   // 5. A saved choice is put into the page's menus on start, with no notice.
   await page.evaluate(() => {
@@ -78,7 +83,7 @@ const { chromium } = require("playwright");
   });
   await page.evaluate(() => window.choice2.check());
   assert.deepStrictEqual(await page.evaluate(() => window.applied), [{ provider: "gemini", model: "gemini-flash", credential_model_id: "g1" }]);
-  assert.strictEqual(await page.locator("dialog.aicu-dialog").count(), 0);
+  assert.strictEqual(await page.locator("section.aicu-card").count(), 0);
 
   // 6. A pick in the page's own menu is saved once, after the menu settles.
   await page.evaluate(() => {

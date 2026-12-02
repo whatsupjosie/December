@@ -12,7 +12,10 @@
  *     apply: async (config) => {},             // put a chosen provider into the page's own menus
  *     say: (text) => {},                       // show a line in the conversation
  *     chooseYourself: () => {},                // open the page's own AI menu
+ *     host: () => element,                     // where the notice card goes (e.g. the conversation)
  *   });
+ * The notice is a card inside the page, not a pop-up: it never blocks the rest of the program,
+ * so the person can still open the menus (including the one to choose an AI themselves).
  *   await choice.check();                      // on start: shows the notice when nothing is chosen
  *   choice.saveUserChoice(config);             // when the person picks an AI in the page's menu
  *   choice.noteTurn(response);                 // after each turn: shows a switch message, if any
@@ -40,13 +43,14 @@
   // ── browser part ──────────────────────────────────────────────────────────────────────────
   var STYLE_ID = "ai-choice-ui-style";
   var CSS =
-    ".aicu-dialog{max-width:min(92vw,30em);padding:1em 1.1em;border:1px solid rgba(200,170,110,.6);border-radius:10px;" +
-    "background:#17120b;color:#efe6d2;font:15px/1.5 system-ui,sans-serif}" +
-    ".aicu-dialog::backdrop{background:rgba(0,0,0,.55)}" +
-    ".aicu-dialog h3{margin:0 0 .4em;font-size:1.05em;color:#e8c77c}" +
-    ".aicu-dialog p{margin:.4em 0}" +
-    ".aicu-actions{display:flex;flex-wrap:wrap;gap:.5em;margin-top:.8em}" +
-    ".aicu-actions button{padding:.45em .9em;border-radius:7px;border:1px solid rgba(232,199,124,.6);" +
+    ".aicu-card{margin:.6em 0;padding:.8em .95em;border:1px solid rgba(200,170,110,.6);border-radius:10px;" +
+    "background:#17120b;color:#efe6d2;font:14px/1.5 system-ui,sans-serif}" +
+    ".aicu-card.aicu-floating{position:fixed;left:50%;bottom:1.2em;transform:translateX(-50%);max-width:min(92vw,30em);" +
+    "z-index:50;box-shadow:0 6px 24px rgba(0,0,0,.45)}" +
+    ".aicu-card h3{margin:0 0 .35em;font-size:1em;color:#e8c77c}" +
+    ".aicu-card p{margin:.35em 0}" +
+    ".aicu-actions{display:flex;flex-wrap:wrap;gap:.5em;margin-top:.7em}" +
+    ".aicu-actions button{padding:.4em .85em;border-radius:7px;border:1px solid rgba(232,199,124,.6);" +
     "background:transparent;color:inherit;font:inherit;cursor:pointer}" +
     ".aicu-actions button.aicu-primary{background:#e8c77c;color:#1b140a;border-color:#e8c77c;font-weight:600}" +
     ".aicu-actions button:focus-visible{outline:2px solid #f0d48a;outline-offset:2px}";
@@ -59,13 +63,13 @@
     (doc.head || doc.documentElement).appendChild(style);
   }
 
-  function dialog(doc, title, lines, buttons) {
+  function card(doc, host, title, lines, buttons) {
     ensureStyle(doc);
-    var box = doc.createElement("dialog");
-    box.className = "aicu-dialog";
-    box.setAttribute("aria-labelledby", "aicu-title");
+    var box = doc.createElement("section");
+    box.className = "aicu-card";
+    box.setAttribute("role", "region");
+    box.setAttribute("aria-label", title);
     var heading = doc.createElement("h3");
-    heading.id = "aicu-title";
     heading.textContent = title;
     box.appendChild(heading);
     lines.forEach(function (line) {
@@ -82,18 +86,16 @@
       button.textContent = spec.text;
       if (index === 0) { button.className = "aicu-primary"; }
       button.addEventListener("click", function () {
-        box.close();
         box.remove();
         if (spec.run) { spec.run(); }
       });
       row.appendChild(button);
     });
     box.appendChild(row);
-    box.addEventListener("cancel", function () { box.remove(); });
-    doc.body.appendChild(box);
-    if (typeof box.showModal === "function") { box.showModal(); } else { box.setAttribute("open", ""); }
-    var first = box.querySelector("button");
-    if (first) { first.focus(); }
+    var place = host && host.appendChild ? host : null;
+    if (!place) { box.classList.add("aicu-floating"); place = doc.body; }
+    place.appendChild(box);
+    if (place.scrollHeight) { place.scrollTop = place.scrollHeight; }
     return box;
   }
 
@@ -104,7 +106,15 @@
     var apply = options.apply || function () {};
     var say = options.say || function () {};
     var chooseYourself = options.chooseYourself || function () {};
+    var host = options.host || function () { return null; };
     var noticeShown = false;
+    var current = null;
+
+    function show(title, lines, buttons) {
+      if (current) { current.remove(); }
+      current = card(doc, host(), title, lines, buttons);
+      return current;
+    }
     var saveTimer = null;
 
     function query() {
@@ -115,7 +125,7 @@
     function showNotice(text) {
       if (noticeShown) { return; }
       noticeShown = true;
-      dialog(doc, "Choose an AI", [text], [
+      show("Choose an AI", [text], [
         { text: "OK, pick the best available", run: pickBest },
         { text: "I'll choose myself", run: chooseYourself }
       ]);
@@ -132,7 +142,7 @@
       if (report.picked) { await apply(report.picked); }
       var message = pickMessage(report);
       say(message);
-      dialog(doc, report.picked ? "AI picked" : "No AI available", [message],
+      show(report.picked ? "AI picked" : "No AI available", [message],
         report.picked ? [{ text: "OK" }, { text: "Choose a different one", run: chooseYourself }]
                       : [{ text: "Open AI settings", run: chooseYourself }, { text: "Close" }]);
       return report;
