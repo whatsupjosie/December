@@ -389,16 +389,6 @@ function renderHealth(h) {
     }
   }).catch(()=>{});
 
-  fetch('/api/byok/models',{headers:{'x-user-id':'host'}}).then(r=>r.json()).then(d=>{
-    const el = document.querySelector('[data-hc="byok"]');
-    if(el){
-      const n=(d.models||[]).length;
-      el.querySelector('.hc-value').textContent = n;
-      el.querySelector('.hc-value').className='hc-value '+(n>0?'ok':'muted');
-      el.querySelector('.hc-sub').textContent = n>0?'keys registered':'no keys yet';
-    }
-  }).catch(()=>{});
-
   const grid = document.getElementById('health-grid');
   grid.innerHTML = cards.map((c,i)=>`
     <div class="health-card ${c.cls}" ${i===4?'data-hc="rust"':i===5?'data-hc="byok"':''}>
@@ -407,6 +397,24 @@ function renderHealth(h) {
       <div class="hc-sub">${c.sub}</div>
     </div>
   `).join('');
+
+  const modelCard = grid.querySelector('[data-hc="byok"]');
+  const modelCount = modelCard.querySelector('.hc-value');
+  const modelStatus = modelCard.querySelector('.hc-sub');
+  fetch('/api/byok/models').then(response => {
+    if (!response.ok) throw new Error('Model list request failed');
+    return response.json();
+  }).then(models => {
+    if (!Array.isArray(models)) throw new Error('Invalid model list');
+    const count = models.length;
+    modelCount.textContent = count;
+    modelCount.className = 'hc-value ' + (count ? 'ok' : 'muted');
+    modelStatus.textContent = count === 1 ? 'model registered'
+      : count > 1 ? 'models registered' : 'no models registered';
+  }).catch(() => {
+    modelCount.className = 'hc-value warn';
+    modelStatus.textContent = 'model list unavailable';
+  });
 }
 
 function renderProviders(prov) {
