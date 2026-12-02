@@ -280,12 +280,13 @@ def test_slow_rendering_cannot_block_later_open_requests_indefinitely(page):
 
 def test_focus_autosaves_without_an_explicit_save_call(page):
     page.evaluate("openTray('keyboard',{id:'keyboard'});openTray('bpm',{id:'bpm'})")
-    page.wait_for_timeout(450)
+    page.wait_for_function(
+        "JSON.parse(localStorage.getItem('workspace-test') || '{}').selected === 'bpm'"
+    )
     page.locator('[data-content-type="keyboard"] > button').click()
-    page.wait_for_timeout(450)
-    assert (
-        page.evaluate("JSON.parse(localStorage.getItem('workspace-test')).selected")
-        == "keyboard"
+    assert page.evaluate("counter.selected.id") == "keyboard"
+    page.wait_for_function(
+        "JSON.parse(localStorage.getItem('workspace-test') || '{}').selected === 'keyboard'"
     )
     page.reload(wait_until="domcontentloaded")
     page.wait_for_function("window.counter")
