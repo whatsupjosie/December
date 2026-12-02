@@ -194,18 +194,20 @@ def test_the_spiral_is_redrawn_when_the_page_changes_size(served):
     page = served(1366, 768)
     page.evaluate("twoiSetPresentation('notebook')")
     page.wait_for_selector("#spineCanvas", state="visible")
-    fit = """() => {
+    fit = """(previousHeight) => {
         const c = document.getElementById('spineCanvas'), r = c.getBoundingClientRect();
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        return [c.width, Math.round(r.width * dpr), c.height, Math.round(r.height * dpr)];
+        return Math.abs(c.width - Math.round(r.width * dpr)) <= 1
+            && Math.abs(c.height - Math.round(r.height * dpr)) <= 1
+            && (previousHeight === null || Math.abs(c.height - previousHeight) > 1);
     }"""
-    width, want_width, height, want_height = page.evaluate(fit)
-    assert abs(width - want_width) <= 1 and abs(height - want_height) <= 1
-    page.click("#modeBadge")                      # Collab changes the page without resizing the window
+    # Visibility can precede the ResizeObserver's backing-buffer update.
+    page.wait_for_function(fit, arg=None)
+    original_height = page.locator("#spineCanvas").evaluate("canvas => canvas.height")
+    page.click("#modeBadge")
     page.click("#sidebarToggle")
-    page.wait_for_timeout(200)
-    width, want_width, height, want_height = page.evaluate(fit)
-    assert abs(width - want_width) <= 1 and abs(height - want_height) <= 1, (width, want_width, height, want_height)
+    page.set_viewport_size({"width": 1200, "height": 660})
+    page.wait_for_function(fit, arg=original_height)
     page.context.close()
 
 
