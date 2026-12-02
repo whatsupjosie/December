@@ -20,6 +20,31 @@ def studio(tmp_path):
     return st
 
 
+
+def test_failed_object_save_preserves_the_previous_source(studio, tmp_path, monkeypatch):
+    original = studio.get_object("filler_cream_fixture")
+    source = tmp_path / "objects" / "filler_cream_fixture.json"
+    before = source.read_bytes()
+    replacement = build_fixture_object()
+    replacement.name = "Revised café prop"
+
+    def fail_replace(_source, _destination):
+        raise OSError("object publication interrupted")
+
+    with monkeypatch.context() as patch:
+        patch.setattr("modules.persistence.os.replace", fail_replace)
+        with pytest.raises(OSError, match="object publication interrupted"):
+            studio.save_object(replacement)
+
+    assert source.read_bytes() == before
+    assert studio.get_object(original.object_id) is original
+    assert VoxelStudio(tmp_path).get_object(original.object_id).name == original.name
+    assert list(source.parent.iterdir()) == [source]
+
+    studio.save_object(replacement)
+    assert VoxelStudio(tmp_path).get_object(original.object_id).name == replacement.name
+
+
 def test_bake_without_cream_is_unchanged(studio):
     obj = studio.get_object("filler_cream_fixture")
     path = studio.bake_object(obj.object_id)

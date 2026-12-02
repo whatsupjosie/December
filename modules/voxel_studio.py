@@ -62,6 +62,8 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 
+from .persistence import write_json
+
 logger = logging.getLogger("pubcast.voxel_studio")
 
 
@@ -940,16 +942,16 @@ class VoxelStudio:
     def _load_objects(self) -> None:
         for p in self._obj_dir.glob("*.json"):
             try:
-                obj = VoxelObject.from_dict(json.loads(p.read_text()))
+                obj = VoxelObject.from_dict(json.loads(p.read_text(encoding="utf-8")))
                 self._objects[obj.object_id] = obj
             except Exception as exc:
                 logger.warning("Could not load object %s: %s", p.name, exc)
 
     def save_object(self, obj: VoxelObject) -> Path:
         """Persist a VoxelObject to disk.  Returns the path written."""
-        self._objects[obj.object_id] = obj
         path = self._obj_dir / f"{obj.object_id}.json"
-        path.write_text(json.dumps(obj.to_dict(), indent=2))
+        write_json(path, obj.to_dict())
+        self._objects[obj.object_id] = obj
         logger.info("Saved object '%s' → %s", obj.name, path.name)
         return path
 

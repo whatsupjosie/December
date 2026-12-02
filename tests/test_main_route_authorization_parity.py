@@ -228,6 +228,29 @@ def test_main_visual_patch_approve_requires_mod_and_persists_when_approved(tmp_p
         assert (tmp_path / "pubworld" / "props").exists()
         assert (tmp_path / "pubworld" / "voxel_sets" / "route_tail_chair_patch.json").exists()
 
+        mod_headers = {"Authorization": f"Bearer {_token('moddy', 'mod')}"}
+        draft = client.post(
+            "/api/pubworld/props", headers=mod_headers,
+            json={"label": "Unapproved draft", "voxels": [[0, 0, 0]], "visual_patch_approved": True},
+        )
+        assert draft.is_success
+        approved_id = data["prop"]["prop_id"]
+        draft_id = draft.json()["prop"]["prop_id"]
+        placement_route = "/api/studio25d/voxel-props"
+        assets = client.get(placement_route + "/assets", headers=mod_headers)
+        assert assets.is_success
+        assert [prop["prop_id"] for prop in assets.json()["props"]] == [approved_id]
+
+        pose = {"x": 0.55, "y": 0.62, "size": 0.2, "angle": 25}
+        denied = client.put(placement_route + "/news", headers=mod_headers,
+                            json={"placement": dict(pose, prop_id=draft_id)})
+        assert denied.status_code == 422
+        placed = client.put(placement_route + "/news", headers=mod_headers,
+                            json={"placement": dict(pose, prop_id=approved_id)})
+        assert placed.is_success
+        assert placed.json()["placement"]["block_count"] > 0
+        assert client.get(placement_route + "/news", headers=mod_headers).json() == placed.json()
+
 class _BotConfigStub:
     name = "Test Bot"
 
