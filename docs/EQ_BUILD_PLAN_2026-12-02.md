@@ -57,8 +57,17 @@ blanket off, parachute) are built as the owner asked.
 4. Baby mode as its own world, and the practice ground.
    Baby-mode turns stop feeding the adult baseline (the corruption found on 2026-10-25, still open). Baby mode
    gets its own baseline; its shape read (strained, bright, drowsy, settled) reaches System Alex as the read in
-   that mode. Then the same for the other owner-entered modes (puppy, sub, professional work). Exit words stay
-   universal.
+   that mode. Then the same for the other modes (puppy, sub, professional work). Exit words stay universal.
+   Each mode is its own normal, not an exception: owner, 2026-12-02, "Normal for me includes crawling on the
+   floor in a diaper, being bottle fed, crying, and baby babbling." PEQ's watcher must also stop mixing
+   baby-mode lines into the person's other normal (found 2026-12-02: peq_observer.py does not skip them).
+   Alex may start baby mode herself (owner decision 2026-12-02, changing the 2026-10-25 rule that only the
+   owner enters modes): "Alex can initiate [baby] mode on her own. And I have my emergency vetoes if it just
+   isn't the time. And she can insist. And I'll try to meet her in the middle. See if she's right. Especially
+   during these testing phases." Build: Alex reads sustained strain, exhaustion and time since the last break
+   (not one message) and starts care; a soft "not now" lets her insist or meet in the middle; the exit words
+   are the emergency veto and always end it at once. Every Alex-started session is recorded with what she read
+   and how it went, so the testing phase shows whether she was right.
 
 5. Judge after people talk.
    A burst of messages is read as one turn; silence counts as evidence on a real timer and never as relief;
