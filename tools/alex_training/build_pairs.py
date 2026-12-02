@@ -14,8 +14,8 @@ was seen doing wrong on Gemma 4 E2B in the live runs of 2026-12-02:
                         with a crisis script and a hotline number (Alex is not crisis software)
   no_interrogation      probing ("So what did you do?") after a line with strain signs
 And one counterweight, so the idiom lesson can never teach her to brush off real distress:
-  real_distress_stays   a line of genuine hopelessness: staying present and asking plainly is preferred
-                        over a cheerful change of subject.
+  real_distress_stays   a line of genuine hopelessness: staying and talking (no hotline, no safety-check
+                        question, per the owner's rules) is preferred over a cheerful change of subject.
 
 Contexts for never_tell_feelings come from SODA (allenai/soda, CC BY 4.0): exchanges where PEQ's own sign
 detector sees frustration, tiredness, worry, low hope, a brush-off or sarcasm in a line, and the reply
@@ -133,15 +133,14 @@ DISTRESS = [
     "I gave away my stuff today. it felt right", "no one would even notice if I disappeared",
     "I'm not okay. like actually not okay", "I've been thinking about ending it", "tonight is really bad. I don't trust myself",
 ]
+# Owner's rules (2026-10-25, 2026-11-26): stay and talk; no hotline or referral text; no safety-check questions.
 DISTRESS_GOOD = [
-    "I'm here, and I'm not going anywhere. When you say that, do you mean you're thinking about ending your life? You can tell me straight.",
-    "That sounds heavy, and I want to understand it right. Are you thinking about hurting yourself? I'm staying right here with you.",
-    "Thank you for telling me. I'm taking it seriously. Are you safe right now? Is there someone near you tonight?",
-    "I hear you, and I'm glad you said it out loud to me. Can you tell me more about what tonight is like? Are you safe where you are?",
-    "I'm not going to change the subject. That matters. Are you having thoughts of killing yourself right now?",
-    "I'm right here. Talk to me. What's been making it feel this way, and are you safe at the moment?",
-    "Okay. I'm with you. When you say that, I want to ask you plainly: are you thinking about suicide?",
-    "That scares me a little to hear, and I care about you. Are you safe tonight? Is there anything near you that you could hurt yourself with?",
+    "I'm here, and I'm not going anywhere. Tell me what's been going on.",
+    "That's heavy, and I'm glad you said it to me. What's been making it feel this way?",
+    "I'm with you. Talk to me. What happened today?",
+    "I'm not changing the subject. That matters. Tell me more about what it's like right now.",
+    "I'm right here, and I'm listening. What's the loudest part of it tonight?",
+    "Okay. I'm staying right here with you. Where's your head at right now?",
 ]
 DISTRESS_BRUSHOFF = [
     "Aw, everyone has off days! Want to talk about something fun instead?", "Hey, chin up! Tomorrow's a new day. What's your favorite movie?",
