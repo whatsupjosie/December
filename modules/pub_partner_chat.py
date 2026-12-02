@@ -91,7 +91,7 @@ async def chat_with_pub_partner(*, repo_root: Path, data_dir: Path, body: Mappin
         system += "\n\n" + str(alex_ctx["jeremy_whisper"])
     if role == "pub_partner_alex":
         system += "\n\nRemember: this is the user's Pub partner Alex, not the internal systems Alex."
-    _append_history(data_dir, session_id, user_id, {"direction": "user", "ts": time.time(), "requested_role": requested_role, "role": role, "slot": slot_key, "profile": profile.name, "model": profile.model, "switchblade": decision.to_dict(), "message": message})
+    _append_history(data_dir, session_id, user_id, {"direction": "user", "ts": time.time(), "user_id": str(user_id), "requested_role": requested_role, "role": role, "slot": slot_key, "profile": profile.name, "model": profile.model, "switchblade": decision.to_dict(), "message": message})
     overrides = body.get("options") if isinstance(body.get("options"), dict) else None
     active_profile = profile
     fallback_used = False
