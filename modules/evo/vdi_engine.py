@@ -92,6 +92,11 @@ class VDISignals:
     # ── Meta ──────────────────────────────────────────────────────────────────
     timestamp: float = field(default_factory=time.time)
 
+    # ── Chat (from modules/vdi_chat_input.py) ─────────────────────────────────
+    # 0.0–1.0 chat VDI, or None when nobody has chatted lately. None leaves the
+    # calculation exactly as it was before chat existed.
+    chat_score: Optional[float] = None
+
 
 # ─────────────────────────────────────────────────────────────────────────────
 # VDI REPORT — output of one VDI calculation cycle
@@ -120,6 +125,10 @@ class VDIReport:
     silence_pressure: float     = 0.0   # Dramatic silence score for Jeremy Cricket
 
     timestamp:        float     = field(default_factory=time.time)
+
+    # Set only when chat was blended into this report; otherwise None and 0.0.
+    chat_score:       Optional[float] = None
+    chat_weight:      float     = 0.0
 
     def to_switchblade_vector(self) -> dict:
         """
@@ -159,9 +168,13 @@ class VDIEngine:
         self,
         smoothing_window: int = 5,
         mode_hysteresis:  float = 0.05,
+        chat_weight:      float = 0.0,
     ):
         self.smoothing_window = smoothing_window
         self.mode_hysteresis  = mode_hysteresis
+        # Share of the raw score taken from chat when a chat score is present.
+        # 0.0 (the default) ignores chat entirely.
+        self.chat_weight      = chat_weight
 
         self._score_history:   List[float]    = []
         self._current_report:  Optional[VDIReport] = None
@@ -188,6 +201,13 @@ class VDIEngine:
             performer_score * 0.15
         )
 
+        # Chat, when present, takes its weight share of the raw score
+        chat_used  = signals.chat_score is not None and self.chat_weight > 0.0
+        chat_score = 0.0
+        if chat_used:
+            chat_score = max(0.0, min(1.0, float(signals.chat_score)))
+            raw_score  = raw_score * (1.0 - self.chat_weight) + chat_score * self.chat_weight
+
         # Temporal smoothing
         self._score_history.append(raw_score)
         if len(self._score_history) > self.smoothing_window:
@@ -204,6 +224,8 @@ class VDIEngine:
             "session":   session_score,
             "performer": performer_score,
         }
+        if chat_used:
+            component_scores["chat"] = chat_score
         dominant = max(component_scores, key=lambda k: abs(component_scores[k] - 0.5))
 
         # Render intensity: identity moments get 1.0, content_clear gets 0.3
@@ -225,6 +247,8 @@ class VDIEngine:
             identity_moment  = (mode == VoiceMode.IDENTITY),
             silence_pressure = round(silence_pressure, 4),
             timestamp        = signals.timestamp,
+            chat_score       = round(chat_score, 4) if chat_used else None,
+            chat_weight      = self.chat_weight if chat_used else 0.0,
         )
 
         self._current_report = report

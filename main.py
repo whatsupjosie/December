@@ -1187,6 +1187,14 @@ async def lifespan(application: FastAPI):
     else:
         logger.info("PEQ off (PUBCAST_PEQ)")
 
+    from modules import vdi_chat_input as _vdichat
+    if _vdichat.enabled():
+        _vdi_bot_uids = lambda: {bot_manager.bot_user_id(cfg.bot_id) for cfg in bot_manager.list_configs()}
+        hub.on_chat_callback = _vdichat.make_chat_observer(hub.on_chat_callback, skip_user=lambda uid: uid in _vdi_bot_uids())
+        logger.info("VDI chat input on: people's chat feeds the VDI at weight %.2f", _vdichat.weight())
+    else:
+        logger.info("VDI chat input off (PUBCAST_VDI_CHAT)")
+
     # Conversation orchestration belongs to RoomConductor / Jeremy Cricket and the Nudge Protocol.
     if _HAS_IRM and IRMController is not None:
         irm_controller = IRMController()
@@ -1606,6 +1614,8 @@ async def lifespan(application: FastAPI):
             # Start the owned worker. Render/camera attachments remain explicit;
             # construction alone must not be reported as an active runtime.
             await evo_orchestrator.start(engine_node=None, camera_manager=None)
+            if _vdichat.enabled():
+                evo_orchestrator.attach_chat_input(_vdichat.get_input(), _vdichat.weight())
             application.state.evo_orchestrator = evo_orchestrator
             logger.info("[11/12] EVO worker started; render/camera attachments are not configured")
         except Exception as exc:
