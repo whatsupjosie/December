@@ -63,6 +63,9 @@ class BotLLMAdapter(ABC):
     """
 
     provider_name: str = "base"
+    # The last failure an adapter swallowed (for example "HTTP 429"), for adapters that end a failed
+    # stream quietly instead of raising. Empty when there was none.
+    last_error: str = ""
 
     def is_available(self) -> bool:
         """Return True if this adapter has what it needs to make calls."""

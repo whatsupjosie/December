@@ -1134,6 +1134,7 @@ async def lifespan(application: FastAPI):
     application.state.pubpartner_spine = pubpartner_routes.configure_pubpartner_spine(
         data_dir=DATA_DIR, alex_bridge=alex_bridge,
         cricket_keeper=cricket_keeper, vessel_runtime=partner_vessel, scoped_memory=True,
+        ai_choice=True,
     )
     # Same memory start-up as the standalone PubPartner host: stepping stones, a vessel
     # copy if its state is new, and pubpartner/memory_status.json. Never stops the host.

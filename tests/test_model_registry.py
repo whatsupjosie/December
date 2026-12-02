@@ -85,7 +85,10 @@ def test_bad_alias_refused(tmp_path):
 
 def test_launcher_model_follows_env(tmp_path, monkeypatch):
     monkeypatch.setenv("PUBCAST_MODEL_REGISTRY", str(write_registry(tmp_path, {"standin-large": GEMMA_STANDIN})))
-    assert mr.launcher_model().alias == "smollm2"
+    monkeypatch.delenv("PUBCAST_LOCAL_MODEL_ALIAS", raising=False)
+    monkeypatch.delenv("PUBCAST_DEFAULT_MODEL", raising=False)
+    # With no launcher alias set, the default is the one chosen in modules/default_model.py.
+    assert mr.launcher_model().alias == "gemma4-e2b"
     monkeypatch.setenv("PUBCAST_LOCAL_MODEL_ALIAS", "standin-large")
     assert mr.launcher_model().context_tokens == 32768
     monkeypatch.setenv("PUBCAST_LOCAL_MODEL_ALIAS", "nope")

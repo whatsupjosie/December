@@ -137,6 +137,37 @@ async def chat_with_pub_partner(*, repo_root: Path, data_dir: Path, body: Mappin
     return response
 
 
+# Slots that share the one AI. background_math keeps its own profile: the launcher serves one
+# request at a time, so slower background work should not queue in front of a live conversation.
+LAUNCHER_SLOTS = ("alex", "jeremy")
+
+
+def _launcher_provider_for_slot(slot_key: str):
+    """The launcher's provider choice for this slot, or None when the launcher is not running."""
+    if slot_key not in LAUNCHER_SLOTS:
+        return None
+    from .local_model_config import configured_url, default_provider
+    try:
+        if not configured_url():
+            return None
+        return default_provider()
+    except ValueError:
+        return None
+
+
+def _shared_provider_for_slot(slot_key: str, data_dir, user_id: str):
+    """The AI that serves Alex and Jeremy: the user's own choice first (modules/ai_choice.py), then the
+    local launcher when it runs. None means the slot's own runtime profile answers, as before."""
+    if slot_key not in LAUNCHER_SLOTS:
+        return None, None
+    from .ai_choice import AIChoiceStore, public_config
+    chosen = public_config(AIChoiceStore(data_dir).get(user_id).get("choice"))
+    if chosen:
+        return chosen, "choice"
+    launcher = _launcher_provider_for_slot(slot_key)
+    return (launcher, "launcher") if launcher else (None, None)
+
+
 async def _chat_through_spine(*, repo_root, data_dir, body, spine, blackbox_witness):
     message = str(body.get('message') or '')
     if not message.strip() or len(message) > 10000:
@@ -152,21 +183,37 @@ async def _chat_through_spine(*, repo_root, data_dir, body, spine, blackbox_witn
     friend = None if role == 'pub_partner_alex' else {
         'id': role, 'name': role.replace('_', ' ').title(),
         'role': [SYSTEM_PROMPTS.get(role, SYSTEM_PROMPTS['pub_partner_alex'])]}
+    # Alex and Jeremy are one AI: the user's chosen AI when there is one, else the local launcher when
+    # it runs (modules/default_model.py) -- the same AI that 2i and the PubPartner turns use. Without
+    # either, and for the background worker slot, the slot's own runtime profile answers as before.
+    shared_provider, shared_source = _shared_provider_for_slot(
+        slot_key, getattr(spine, 'data_dir', None) or data_dir, user_id)
+    if shared_provider is not None:
+        provider_choice = dict(shared_provider)
+        if isinstance(body.get('options'), dict):
+            provider_choice['options'] = body['options']
+        served_by = {'profile': shared_source + ':' + str(shared_provider.get('model') or shared_provider.get('provider')),
+                     'backend': 'launcher' if shared_source == 'launcher' else str(shared_provider.get('provider')),
+                     'model': shared_provider.get('model')}
+    else:
+        provider_choice = {'provider': 'runtime_profile', 'profile': profile.name,
+                           'fallback_profile': slot.get('fallback_profile'), 'model': profile.model,
+                           'options': body.get('options') if isinstance(body.get('options'), dict) else None}
+        served_by = {'profile': profile.name, 'backend': profile.backend, 'model': profile.model}
     result = await spine.run_turn(user_id=user_id, session_id=session_id,
         message=message, room_id='pubpartner', friend=friend,
         content_kind=str(body.get('content_kind') or 'message'),
-        provider={'provider': 'runtime_profile', 'profile': profile.name,
-                  'fallback_profile': slot.get('fallback_profile'), 'model': profile.model,
-                  'options': body.get('options') if isinstance(body.get('options'), dict) else None},
+        provider=provider_choice,
         allow_fallback=False)
     provider = result.get('provider_result') or {}
     usage = provider.get('usage') or {}
     response = {'ok': bool(provider.get('ok')), 'requested_role': role_requested, 'role': role,
-        'slot': slot_key, 'switchblade': decision.to_dict(), 'profile': usage.get('profile', profile.name),
-        'profile_enabled': profile.enabled, 'backend': usage.get('backend', profile.backend),
-        'model': provider.get('model', profile.model),
+        'slot': slot_key, 'switchblade': decision.to_dict(), 'profile': usage.get('profile', served_by['profile']),
+        'profile_enabled': profile.enabled, 'backend': usage.get('backend', served_by['backend']),
+        'model': provider.get('model', served_by['model']),
         'reply': result.get('friend_response', '') if provider.get('ok') else '',
         'error': provider.get('error', ''), 'fallback_used': usage.get('fallback_used', False),
+        'provider_switch': result.get('provider_switch'),
         'slot_status': slot, 'alex_bridge': result.get('alex_bridge'),
         'jeremy_whisper': result.get('jeremy_whisper', ''),
         'receipt': result.get('receipt'), 'canonical_pipeline': True}

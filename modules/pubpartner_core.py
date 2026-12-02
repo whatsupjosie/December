@@ -736,6 +736,9 @@ class PubPartnerSpine:
         self.session_dir = self.data_dir / "pubpartner" / "sessions"
         self.session_dir.mkdir(parents=True, exist_ok=True)
         self.provider_dispatcher = PubPartnerProviderDispatcher()
+        # The user's AI choice and switching after a usage limit (modules/ai_choice.py). The host
+        # turns it on; left as None, every turn dispatches exactly as before.
+        self.ai_choice = None
         self.blackbox_witness = None
         self.voice_restorer = AlexPersonalizationEngine()
         self.profiles = PubPartnerProfileStore(self.data_dir)
@@ -1375,7 +1378,13 @@ class PubPartnerSpine:
             response_number = int(receipt_state["entries"]) + 1
             turn["identity_checkpoint"] = await identity_checkpoint(turn, response_number)
             failure_stage = 'provider_dispatch'
-            provider_result = await self.provider_dispatcher.dispatch(turn, dispatch_config)
+            provider_switch: Optional[Dict[str, Any]] = None
+            # A provider diagnostic tests exactly the AI asked for, so it never switches.
+            if self.ai_choice is not None and (task or {}).get("mode") != "provider_diagnostic":
+                provider_result, provider_switch = await self.ai_choice.dispatch(
+                    user_id or "anon", turn, dispatch_config, self.provider_dispatcher)
+            else:
+                provider_result = await self.provider_dispatcher.dispatch(turn, dispatch_config)
             provider_fallback: Optional[Dict[str, Any]] = None
             if allow_fallback and not provider_result.ok and provider_result.provider not in {"offline", "mock"}:
                 provider_fallback = provider_result.as_dict()
@@ -1444,6 +1453,9 @@ class PubPartnerSpine:
             "live_loop": True,
             "provider_result": provider_result.as_dict(),
             "provider_fallback": provider_fallback,
+            # Set when the chosen AI hit a limit (or had no key, no internet, no answer) and another
+            # AI answered, or none could. Its message is written for the person to read.
+            "provider_switch": provider_switch,
             "knowledge_result": knowledge_result.as_dict(),
             "raw_response": provider_result.raw_response,
             "friend_response": voice.friend_response,
