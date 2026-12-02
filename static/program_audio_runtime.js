@@ -383,8 +383,11 @@
       } catch (error) {runtime.lastError = error.message;}
       finally {polling = false; if (!closed) global.setTimeout(commands, 1000);}
     }
-    if (global.document?.readyState === 'loading') global.document.addEventListener('DOMContentLoaded', commands);
-    else commands();
+    // The standalone 2i launcher serves assets but has no Program command feed.
+    if (/^https?:$/.test(global.location.protocol) && global.location.pathname !== '/standalone') {
+      if (global.document?.readyState === 'loading') global.document.addEventListener('DOMContentLoaded', commands);
+      else commands();
+    }
     global.addEventListener('pagehide', () => {closed = true; runtime.stopAll();});
     global.addEventListener('pubcast:room', event => runtime.setRoom(event.detail.room));
     global.addEventListener('pubcast:server-event', event => {

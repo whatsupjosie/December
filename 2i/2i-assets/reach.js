@@ -67,7 +67,9 @@ function hostLocalProvider(config) {
 }
 
 let recoveryTimer, serverTimer;
-const networked = location.protocol === 'http:' || location.protocol === 'https:';
+// open_2i.py serves /standalone over loopback without the Reach API.
+const networked = (location.protocol === 'http:' || location.protocol === 'https:')
+  && location.pathname !== '/standalone';
 // File-tray text fields must stay locked until their own source and save
 // session have loaded. Ordinary Reach startup is never file-tray readiness.
 if(reachFileMode){
