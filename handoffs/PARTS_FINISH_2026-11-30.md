@@ -44,3 +44,7 @@ Not installable as they stand: they are gathered material for later work, not fi
 (item 10), Pete and RePete (11), the story bible (12), avatars and motion capture (13, "the next thing we work on"),
 the pre-dec studio line (16: six unmerged branches, about 900 files; finishing the control-room engine and operator branches
 is a project of its own and overlaps the running studio), the two reference studios (17) and the saved plans (22).
+
+## Addendum, 2026-12-01 (the text above is unchanged)
+
+Item 5 in the list above (PubPartner Nov 22 commits) was out of date when I wrote it: the parts list already recorded that both commits were inside December's `pubpartner` branch, which main-assembly used as its base. On 2026-12-01 she decided to keep the installed memory path and leave item 23 archived. Item 2 (VDI engine): on 2026-12-01 the chat engine was added as an extra input to the installed VDI rather than replacing it, and the "0 active users" count was reproduced (it counts only people with session records). Both are written up in `handoffs/decisions/DECISION_2026-12-01_VDI_CHAT_AND_NOV22_MEMORY.md`.
