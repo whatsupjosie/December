@@ -198,6 +198,33 @@ def test_studio_progress_and_avatar_come_back_after_pubcast_restarts(tmp_path):
                         break
                     assert time.monotonic() < deadline, progress
                     page.wait_for_timeout(200)
+                page.wait_for_function("!PubCastLive.state.progressPending")
+                before_retry = page.evaluate("PubCastLive.state.progressRevision")
+                writes = []
+
+                def refuse_first_progress_write(route):
+                    if route.request.method != "PUT":
+                        route.continue_()
+                        return
+                    writes.append(route.request.post_data_json["progress"]["hologram"])
+                    if len(writes) == 1:
+                        route.fulfill(status=503)
+                    else:
+                        route.continue_()
+
+                page.route("**/api/studio/progress", refuse_first_progress_write)
+                page.evaluate("""() => {
+                    const control = document.getElementById('glbHolo');
+                    for (const checked of [false, true]) {
+                        control.checked = checked;
+                        control.dispatchEvent(new Event('change'));
+                    }
+                }""")
+                page.wait_for_function(
+                    "previous => PubCastLive.state.progressRevision > previous && !PubCastLive.state.progressPending",
+                    arg=before_retry, timeout=15000,
+                )
+                assert writes == [False, True]
                 assert page.problems == []
                 ctx.close()
             finally:
