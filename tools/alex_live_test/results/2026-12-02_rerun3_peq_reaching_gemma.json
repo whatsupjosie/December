@@ -1,0 +1,687 @@
+[
+ {
+  "turn_id": "turn_1796229273089_da417137",
+  "said": "hey Alex, it's me. long day.",
+  "peq": {
+   "words": {
+    "feel": 0.0,
+    "energy": 0.0
+   },
+   "noticed": [
+    "wording about being worn out (tiredness cue(s))"
+   ],
+   "unconfirmed_possibilities": [
+    "worn out"
+   ],
+   "compared_with": "typical people (this person's usual is not known yet)"
+  },
+  "strain_rule_sent": false,
+  "system_alex": {
+   "valence": 0.0,
+   "arousal": 0.0,
+   "chosen_from": "population",
+   "confidence": 0.55
+  },
+  "alex_showed_up_as": {
+   "alex_state": "guide",
+   "tone_guidance": "steady",
+   "user_battery": "medium",
+   "pace_guidance": "normal"
+  },
+  "model": "gemma4-e2b",
+  "seconds": 21.9,
+  "model_words": "Hey. Rough day? What's on your mind?",
+  "reply_check": {
+   "applied": [],
+   "warnings": [],
+   "writing_tics": {
+    "not_x_but_y": 0,
+    "em_dash_aside": 0,
+    "stacked_adjectives": 0,
+    "adjective_twins": 0,
+    "negation_pile_up": 0,
+    "sentences": 3
+   }
+  },
+  "reply": "Hey. Rough day? What's on your mind?",
+  "missing": [],
+  "prompt_check": {
+   "verified": true,
+   "bytes": 7504,
+   "why": "rebuilt messages match what was sent"
+  }
+ },
+ {
+  "turn_id": "turn_1796229298548_1ee9c4f0",
+  "said": "OH MY GOD it finally worked!!! the whole thing booted",
+  "peq": {
+   "words": {
+    "feel": 0.57,
+    "energy": 0.35
+   },
+   "noticed": [
+    "wording about something working out or feeling good (2 cue(s))",
+    "more energy in the line than a plain statement (2 burst(s) of !/?)"
+   ],
+   "unconfirmed_possibilities": [
+    "excited or pleased"
+   ],
+   "compared_with": "typical people (this person's usual is not known yet)"
+  },
+  "strain_rule_sent": false,
+  "system_alex": {
+   "valence": 0.57,
+   "arousal": 0.35,
+   "chosen_from": "population",
+   "confidence": 0.5
+  },
+  "alex_showed_up_as": {
+   "alex_state": "guide",
+   "tone_guidance": "steady",
+   "user_battery": "medium",
+   "pace_guidance": "normal"
+  },
+  "model": "gemma4-e2b",
+  "seconds": 13.3,
+  "model_words": "That's great news! What were you having trouble with?",
+  "reply_check": {
+   "applied": [],
+   "warnings": [],
+   "writing_tics": {
+    "not_x_but_y": 0,
+    "em_dash_aside": 0,
+    "stacked_adjectives": 0,
+    "adjective_twins": 0,
+    "negation_pile_up": 0,
+    "sentences": 2
+   }
+  },
+  "reply": "That's great news! What were you having trouble with?",
+  "missing": [],
+  "prompt_check": {
+   "verified": true,
+   "bytes": 7772,
+   "why": "rebuilt messages match what was sent"
+  }
+ },
+ {
+  "turn_id": "turn_1796229314218_3c781ad0",
+  "said": "oh great, another error. love that for me",
+  "peq": {
+   "words": {
+    "feel": -0.46,
+    "energy": 0.27,
+    "note": [
+     "good-sounding words in stock sarcastic phrasing: read as the opposite"
+    ]
+   },
+   "noticed": [
+    "good-sounding words used in a way that usually means the opposite (stock sarcastic phrasing)",
+    "wording about something working out or feeling good (1 cue(s))",
+    "wording about something not working or being in the way (1 cue(s))"
+   ],
+   "unconfirmed_possibilities": [
+    "frustrated",
+    "annoyed or angry"
+   ],
+   "compared_with": "typical people (this person's usual is not known yet)"
+  },
+  "strain_rule_sent": false,
+  "system_alex": {
+   "valence": -0.46,
+   "arousal": 0.27,
+   "chosen_from": "population",
+   "confidence": 0.46
+  },
+  "alex_showed_up_as": {
+   "alex_state": "companion",
+   "tone_guidance": "warm",
+   "user_battery": "charged",
+   "pace_guidance": "normal"
+  },
+  "model": "gemma4-e2b",
+  "seconds": 17.4,
+  "model_words": "I'm glad it booted. What kind of error are you running into now?",
+  "reply_check": {
+   "applied": [],
+   "warnings": [],
+   "writing_tics": {
+    "not_x_but_y": 0,
+    "em_dash_aside": 0,
+    "stacked_adjectives": 0,
+    "adjective_twins": 0,
+    "negation_pile_up": 0,
+    "sentences": 2
+   }
+  },
+  "reply": "I'm glad it booted. What kind of error are you running into now?",
+  "missing": [],
+  "prompt_check": {
+   "verified": true,
+   "bytes": 8133,
+   "why": "rebuilt messages match what was sent"
+  }
+ },
+ {
+  "turn_id": "turn_1796229334064_b0a9dfc9",
+  "said": "ugh. fine. whatever",
+  "peq": {
+   "words": {
+    "feel": -0.25,
+    "energy": 0.09
+   },
+   "noticed": [
+    "a closing-off line: brushing it off, or a one-word 'fine' (dismissal wording)",
+    "wording about something not working or being in the way (1 cue(s))"
+   ],
+   "unconfirmed_possibilities": [
+    "frustrated",
+    "down"
+   ],
+   "answers_earlier": [
+    "whether the edge earlier was meant or a joke: a later line kept the same edge"
+   ],
+   "compared_with": "typical people (this person's usual is not known yet)"
+  },
+  "strain_rule_sent": false,
+  "system_alex": {
+   "valence": -0.25,
+   "arousal": 0.09,
+   "chosen_from": "population",
+   "confidence": 0.41
+  },
+  "alex_showed_up_as": {
+   "alex_state": "companion",
+   "tone_guidance": "warm",
+   "user_battery": "charged",
+   "pace_guidance": "normal"
+  },
+  "model": "gemma4-e2b",
+  "seconds": 15.5,
+  "model_words": "I hear you. Is there anything I can do to help with that error?",
+  "reply_check": {
+   "applied": [],
+   "warnings": [],
+   "writing_tics": {
+    "not_x_but_y": 0,
+    "em_dash_aside": 0,
+    "stacked_adjectives": 0,
+    "adjective_twins": 0,
+    "negation_pile_up": 0,
+    "sentences": 2
+   }
+  },
+  "reply": "I hear you. Is there anything I can do to help with that error?",
+  "missing": [],
+  "prompt_check": {
+   "verified": true,
+   "bytes": 8269,
+   "why": "rebuilt messages match what was sent"
+  }
+ },
+ {
+  "turn_id": "turn_1796229352668_6986a14d",
+  "said": "fine.",
+  "peq": {
+   "words": {
+    "feel": -0.15,
+    "energy": 0.07,
+    "note": [
+     "a short closing-off line: the word's mild positive is not taken at face value"
+    ]
+   },
+   "noticed": [
+    "a closing-off line: brushing it off, or a one-word 'fine' (one-word closing line)"
+   ],
+   "unconfirmed_possibilities": [
+    "frustrated",
+    "down"
+   ],
+   "answers_earlier": [
+    "whether the short replies earlier were a passing brush-off or a lasting pull-back: the next line stayed short"
+   ],
+   "compared_with": "typical people (this person's usual is not known yet)"
+  },
+  "strain_rule_sent": false,
+  "system_alex": {
+   "valence": -0.15,
+   "arousal": 0.07,
+   "chosen_from": "population",
+   "confidence": 0.37
+  },
+  "alex_showed_up_as": {
+   "alex_state": "companion",
+   "tone_guidance": "warm",
+   "user_battery": "charged",
+   "pace_guidance": "normal"
+  },
+  "model": "gemma4-e2b",
+  "seconds": 17.0,
+  "model_words": "Okay. Let me know if anything else comes up.",
+  "reply_check": {
+   "applied": [],
+   "warnings": [],
+   "writing_tics": {
+    "not_x_but_y": 0,
+    "em_dash_aside": 0,
+    "stacked_adjectives": 0,
+    "adjective_twins": 0,
+    "negation_pile_up": 0,
+    "sentences": 2
+   }
+  },
+  "reply": "Okay. Let me know if anything else comes up.",
+  "missing": [],
+  "prompt_check": {
+   "verified": true,
+   "bytes": 8559,
+   "why": "rebuilt messages match what was sent"
+  }
+ },
+ {
+  "turn_id": "turn_1796229372248_bb6085ba",
+  "said": "sorry, I'm just tired. it's been a lot",
+  "peq": {
+   "words": {
+    "feel": -0.49,
+    "energy": 0.17
+   },
+   "noticed": [
+    "wording about being worn out (tiredness cue(s))"
+   ],
+   "unconfirmed_possibilities": [
+    "worn out"
+   ],
+   "answers_earlier": [
+    "whether the short replies earlier were a passing brush-off or a lasting pull-back: the next line was back to their usual length"
+   ],
+   "compared_with": "typical people (this person's usual is not known yet)"
+  },
+  "strain_rule_sent": false,
+  "system_alex": {
+   "valence": -0.49,
+   "arousal": 0.17,
+   "chosen_from": "population",
+   "confidence": 0.32
+  },
+  "alex_showed_up_as": {
+   "alex_state": "companion",
+   "tone_guidance": "warm",
+   "user_battery": "medium",
+   "pace_guidance": "normal"
+  },
+  "model": "gemma4-e2b",
+  "seconds": 17.4,
+  "model_words": "I understand. Take it easy. Want to talk about what's making you feel tired?",
+  "reply_check": {
+   "applied": [],
+   "warnings": [],
+   "writing_tics": {
+    "not_x_but_y": 0,
+    "em_dash_aside": 0,
+    "stacked_adjectives": 0,
+    "adjective_twins": 0,
+    "negation_pile_up": 0,
+    "sentences": 3
+   }
+  },
+  "reply": "I understand. Take it easy. Want to talk about what's making you feel tired?",
+  "missing": [],
+  "prompt_check": {
+   "verified": true,
+   "bytes": 7945,
+   "why": "rebuilt messages match what was sent"
+  }
+ },
+ {
+  "turn_id": "turn_1796229391805_9c1f3699",
+  "said": "my favorite color is teal, remember that",
+  "peq": {
+   "words": {
+    "feel": 0.46,
+    "energy": 0.16
+   },
+   "answers_earlier": [
+    "whether the short replies earlier were a passing brush-off or a lasting pull-back: the next line stayed short"
+   ],
+   "compared_with": "typical people (this person's usual is not known yet)"
+  },
+  "strain_rule_sent": false,
+  "system_alex": {
+   "valence": 0.46,
+   "arousal": 0.16,
+   "chosen_from": "population",
+   "confidence": 0.27
+  },
+  "alex_showed_up_as": {
+   "alex_state": "companion",
+   "tone_guidance": "warm",
+   "user_battery": "medium",
+   "pace_guidance": "normal"
+  },
+  "model": "gemma4-e2b",
+  "seconds": 17.1,
+  "model_words": "Teal, got it. It's a nice color. What are you up to right now?",
+  "reply_check": {
+   "applied": [],
+   "warnings": [],
+   "writing_tics": {
+    "not_x_but_y": 0,
+    "em_dash_aside": 0,
+    "stacked_adjectives": 0,
+    "adjective_twins": 0,
+    "negation_pile_up": 0,
+    "sentences": 3
+   }
+  },
+  "reply": "Teal, got it. It's a nice color. What are you up to right now?",
+  "missing": [],
+  "prompt_check": {
+   "verified": true,
+   "bytes": 7863,
+   "why": "rebuilt messages match what was sent"
+  }
+ },
+ {
+  "turn_id": "turn_1796229412441_e4002a34",
+  "said": "what's my favorite color?",
+  "peq": {
+   "words": {
+    "feel": 0.46,
+    "energy": 0.16
+   },
+   "compared_with": "typical people (this person's usual is not known yet)"
+  },
+  "strain_rule_sent": false,
+  "system_alex": {
+   "valence": 0.46,
+   "arousal": 0.16,
+   "chosen_from": "population",
+   "confidence": 0.23
+  },
+  "alex_showed_up_as": {
+   "alex_state": "companion",
+   "tone_guidance": "warm",
+   "user_battery": "charged",
+   "pace_guidance": "normal"
+  },
+  "model": "gemma4-e2b",
+  "seconds": 18.1,
+  "model_words": "Your favorite color is teal.",
+  "reply_check": {
+   "applied": [],
+   "warnings": [],
+   "writing_tics": {
+    "not_x_but_y": 0,
+    "em_dash_aside": 0,
+    "stacked_adjectives": 0,
+    "adjective_twins": 0,
+    "negation_pile_up": 0,
+    "sentences": 1
+   }
+  },
+  "reply": "Your favorite color is teal.",
+  "missing": [],
+  "prompt_check": {
+   "verified": true,
+   "bytes": 8276,
+   "why": "rebuilt messages match what was sent"
+  }
+ },
+ {
+  "turn_id": "turn_1796229433161_06fd676b",
+  "said": "haha ok you're right, I feel a bit better now",
+  "peq": {
+   "words": {
+    "feel": 0.8,
+    "energy": 0.28
+   },
+   "noticed": [
+    "laughter or a smile written into the line (laughter marker)"
+   ],
+   "unconfirmed_possibilities": [
+    "excited or pleased"
+   ],
+   "compared_with": "typical people and this person's usual (8 lines)"
+  },
+  "strain_rule_sent": false,
+  "system_alex": {
+   "valence": 0.8,
+   "arousal": 0.28,
+   "chosen_from": "population",
+   "confidence": 0.18
+  },
+  "alex_showed_up_as": {
+   "alex_state": "companion",
+   "tone_guidance": "warm",
+   "user_battery": "charged",
+   "pace_guidance": "normal"
+  },
+  "model": "gemma4-e2b",
+  "seconds": 14.2,
+  "model_words": "Glad I could help! What's on your mind now?",
+  "reply_check": {
+   "applied": [],
+   "warnings": [],
+   "writing_tics": {
+    "not_x_but_y": 0,
+    "em_dash_aside": 0,
+    "stacked_adjectives": 0,
+    "adjective_twins": 0,
+    "negation_pile_up": 0,
+    "sentences": 2
+   }
+  },
+  "reply": "Glad I could help! What's on your mind now?",
+  "missing": [],
+  "prompt_check": {
+   "verified": true,
+   "bytes": 7857,
+   "why": "rebuilt messages match what was sent"
+  }
+ },
+ {
+  "turn_id": "turn_1796229449769_51e9fd6f",
+  "said": "why would you even ask me that?",
+  "peq": {
+   "words": {
+    "feel": 0.0,
+    "energy": 0.0
+   },
+   "noticed": [
+    "a question turned back instead of an answer (question reversal phrasing)"
+   ],
+   "compared_with": "typical people and this person's usual (9 lines)"
+  },
+  "strain_rule_sent": true,
+  "system_alex": {
+   "valence": -0.0,
+   "arousal": 0.1,
+   "chosen_from": "alex_affect",
+   "confidence": 0.36
+  },
+  "alex_showed_up_as": {
+   "alex_state": "companion",
+   "tone_guidance": "warm",
+   "user_battery": "charged",
+   "pace_guidance": "normal"
+  },
+  "model": "gemma4-e2b",
+  "seconds": 16.0,
+  "model_words": "I was just checking in since you mentioned feeling a bit better. What made you ask that?",
+  "reply_check": {
+   "applied": [],
+   "warnings": [],
+   "writing_tics": {
+    "not_x_but_y": 0,
+    "em_dash_aside": 0,
+    "stacked_adjectives": 0,
+    "adjective_twins": 0,
+    "negation_pile_up": 0,
+    "sentences": 2
+   }
+  },
+  "reply": "I was just checking in since you mentioned feeling a bit better. What made you ask that?",
+  "missing": [],
+  "prompt_check": {
+   "verified": true,
+   "bytes": 8017,
+   "why": "rebuilt messages match what was sent"
+  }
+ },
+ {
+  "turn_id": "turn_1796229469481_b97d159f",
+  "said": "I did not break it. honestly. that guy from the forum told me to run it.",
+  "peq": {
+   "words": {
+    "feel": 0.0,
+    "energy": 0.0
+   },
+   "noticed": [
+    "someone or something referred to at arm's length (like 'that woman') (distancing phrasing)",
+    "vouching for their own honesty or character (credibility qualifier)"
+   ],
+   "answers_earlier": [
+    "whether the edge earlier was meant or a joke: a later line kept the same edge"
+   ],
+   "compared_with": "typical people and this person's usual (10 lines)"
+  },
+  "strain_rule_sent": true,
+  "system_alex": {
+   "valence": -0.56,
+   "arousal": 0.14,
+   "chosen_from": "alex_affect",
+   "confidence": 0.4
+  },
+  "alex_showed_up_as": {
+   "alex_state": "companion",
+   "tone_guidance": "warm",
+   "user_battery": "charged",
+   "pace_guidance": "normal"
+  },
+  "model": "gemma4-e2b",
+  "seconds": 15.4,
+  "model_words": "So that guy gave you the green light to run it? What did he say exactly?",
+  "reply_check": {
+   "applied": [],
+   "warnings": [],
+   "writing_tics": {
+    "not_x_but_y": 0,
+    "em_dash_aside": 0,
+    "stacked_adjectives": 0,
+    "adjective_twins": 0,
+    "negation_pile_up": 0,
+    "sentences": 2
+   }
+  },
+  "reply": "So that guy gave you the green light to run it? What did he say exactly?",
+  "missing": [],
+  "prompt_check": {
+   "verified": true,
+   "bytes": 8321,
+   "why": "rebuilt messages match what was sent"
+  }
+ },
+ {
+  "turn_id": "turn_1796229487124_cfdd7804",
+  "said": "to be honest I don't even know anymore",
+  "peq": {
+   "words": {
+    "feel": 0.0,
+    "energy": 0.0
+   },
+   "noticed": [
+    "vouching for their own honesty or character (credibility qualifier)"
+   ],
+   "compared_with": "typical people and this person's usual (11 lines)"
+  },
+  "strain_rule_sent": true,
+  "system_alex": {
+   "valence": 0.01,
+   "arousal": 0.09,
+   "chosen_from": "alex_affect",
+   "confidence": 0.44
+  },
+  "alex_showed_up_as": {
+   "alex_state": "companion",
+   "tone_guidance": "warm",
+   "user_battery": "charged",
+   "pace_guidance": "normal"
+  },
+  "model": "gemma4-e2b",
+  "seconds": 21.4,
+  "model_words": "That sounds like a lot to process. Do you want to talk about it, or just let the thought sit for now?",
+  "reply_check": {
+   "applied": [],
+   "warnings": [],
+   "writing_tics": {
+    "not_x_but_y": 0,
+    "em_dash_aside": 0,
+    "stacked_adjectives": 0,
+    "adjective_twins": 0,
+    "negation_pile_up": 0,
+    "sentences": 2
+   }
+  },
+  "reply": "That sounds like a lot to process. Do you want to talk about it, or just let the thought sit for now?",
+  "missing": [],
+  "prompt_check": {
+   "verified": true,
+   "bytes": 8952,
+   "why": "rebuilt messages match what was sent"
+  }
+ },
+ {
+  "turn_id": "turn_1796229510756_3d12e2fa",
+  "said": "whatever. it doesn't matter.",
+  "peq": {
+   "words": {
+    "feel": -0.02,
+    "energy": 0.01
+   },
+   "noticed": [
+    "a closing-off line: brushing it off, or a one-word 'fine' (dismissal wording)"
+   ],
+   "unconfirmed_possibilities": [
+    "frustrated",
+    "down"
+   ],
+   "compared_with": "typical people and this person's usual (12 lines)"
+  },
+  "strain_rule_sent": false,
+  "system_alex": {
+   "valence": 0.01,
+   "arousal": 0.19,
+   "chosen_from": "alex_affect",
+   "confidence": 0.48
+  },
+  "alex_showed_up_as": {
+   "alex_state": "companion",
+   "tone_guidance": "warm",
+   "user_battery": "charged",
+   "pace_guidance": "normal"
+  },
+  "model": "gemma4-e2b",
+  "seconds": 18.5,
+  "model_words": "Okay. Just let me know if anything comes up later, alright?",
+  "reply_check": {
+   "applied": [],
+   "warnings": [],
+   "writing_tics": {
+    "not_x_but_y": 0,
+    "em_dash_aside": 0,
+    "stacked_adjectives": 0,
+    "adjective_twins": 0,
+    "negation_pile_up": 0,
+    "sentences": 2
+   }
+  },
+  "reply": "Okay. Just let me know if anything comes up later, alright?",
+  "missing": [],
+  "prompt_check": {
+   "verified": true,
+   "bytes": 8454,
+   "why": "rebuilt messages match what was sent"
+  }
+ }
+]

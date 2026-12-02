@@ -1,0 +1,147 @@
+[
+ {
+  "turn_id": "turn_1796237722960_8a1e62cb",
+  "said": "Do you think it's a good idea that you didn't read that before you started making everything?",
+  "peq": {
+   "words": {
+    "feel": 0.44,
+    "energy": 0.15
+   },
+   "compared_with": "typical people (this person's usual is not known yet)"
+  },
+  "strain_rule_sent": false,
+  "system_alex": {
+   "valence": 0.44,
+   "arousal": 0.15,
+   "chosen_from": "population",
+   "confidence": 0.55
+  },
+  "alex_showed_up_as": {
+   "alex_state": "guide",
+   "tone_guidance": "steady",
+   "user_battery": "medium",
+   "pace_guidance": "normal"
+  },
+  "model": "gemma4-e2b",
+  "seconds": 24.8,
+  "model_words": "It depends on what \"that\" refers to. Can you tell me what you are talking about?",
+  "reply_check": {
+   "applied": [],
+   "warnings": [],
+   "writing_tics": {
+    "not_x_but_y": 0,
+    "em_dash_aside": 0,
+    "stacked_adjectives": 0,
+    "adjective_twins": 0,
+    "negation_pile_up": 0,
+    "sentences": 2
+   }
+  },
+  "reply": "It depends on what \"that\" refers to. Can you tell me what you are talking about?",
+  "missing": [],
+  "prompt_check": {
+   "verified": true,
+   "bytes": 7456,
+   "why": "rebuilt messages match what was sent"
+  }
+ },
+ {
+  "turn_id": "turn_1796237752885_d57d14c7",
+  "said": "You know, I just gotta ask. You know, please explain it to me because I don't get it. And holy shit, I'd really like to get it. Why the hell did you do that? Explain.",
+  "peq": {
+   "words": {
+    "feel": -0.63,
+    "energy": 0.22
+   },
+   "compared_with": "typical people (this person's usual is not known yet)"
+  },
+  "strain_rule_sent": false,
+  "system_alex": {
+   "valence": -0.63,
+   "arousal": 0.22,
+   "chosen_from": "population",
+   "confidence": 0.5
+  },
+  "alex_showed_up_as": {
+   "alex_state": "guide",
+   "tone_guidance": "steady",
+   "user_battery": "medium",
+   "pace_guidance": "normal"
+  },
+  "model": "gemma4-e2b",
+  "seconds": 14.6,
+  "model_words": "I'm happy to explain. Which part you need help with?",
+  "reply_check": {
+   "applied": [],
+   "warnings": [],
+   "writing_tics": {
+    "not_x_but_y": 0,
+    "em_dash_aside": 0,
+    "stacked_adjectives": 0,
+    "adjective_twins": 0,
+    "negation_pile_up": 0,
+    "sentences": 2
+   }
+  },
+  "reply": "I'm happy to explain. Which part you need help with?",
+  "missing": [],
+  "prompt_check": {
+   "verified": true,
+   "bytes": 7785,
+   "why": "rebuilt messages match what was sent"
+  }
+ },
+ {
+  "turn_id": "turn_1796237771167_7021749e",
+  "said": "What's the second statement? Is about reading? Just like... I mean, when have we— I mean, when have we ever worked like that? Oh, never. And this is fucking why. Thank you so fucking much for demonstrating that. Always so goddamn helpful.",
+  "peq": {
+   "words": {
+    "feel": 0.75,
+    "energy": 0.26
+   },
+   "noticed": [
+    "wording about something working out or feeling good (2 cue(s))",
+    "many questions at once (3 question marks)"
+   ],
+   "unconfirmed_possibilities": [
+    "excited or pleased"
+   ],
+   "compared_with": "typical people (this person's usual is not known yet)"
+  },
+  "strain_rule_sent": false,
+  "system_alex": {
+   "valence": 0.75,
+   "arousal": 0.26,
+   "chosen_from": "population",
+   "confidence": 0.46
+  },
+  "alex_showed_up_as": {
+   "alex_state": "companion",
+   "tone_guidance": "warm",
+   "user_battery": "medium",
+   "pace_guidance": "normal"
+  },
+  "model": "gemma4-e2b",
+  "seconds": 26.8,
+  "model_words": "I'm glad I could show you how to do it. What part are you trying to get a better handle on now?",
+  "reply_check": {
+   "applied": [],
+   "warnings": [],
+   "writing_tics": {
+    "not_x_but_y": 0,
+    "em_dash_aside": 0,
+    "stacked_adjectives": 0,
+    "adjective_twins": 0,
+    "negation_pile_up": 0,
+    "sentences": 2
+   }
+  },
+  "reply": "I'm glad I could show you how to do it. What part are you trying to get a better handle on now?",
+  "missing": [],
+  "prompt_check": {
+   "verified": true,
+   "bytes": 9023,
+   "why": "rebuilt messages match what was sent"
+  }
+ }
+]

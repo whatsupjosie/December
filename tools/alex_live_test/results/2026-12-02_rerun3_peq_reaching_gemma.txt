@@ -1,0 +1,67 @@
+1. said: "hey Alex, it's me. long day."
+   PEQ: feel 0.0, noticed ['wording about being worn out (tiredness cue(s))'], might be ['worn out']
+   System Alex: valence 0.0, arousal 0.0 (from population); showed up as guide/steady, battery medium
+   prompt: VERIFIED (rebuilt messages match what was sent)
+   model wrote (21.9s): "Hey. Rough day? What's on your mind?"
+2. said: 'OH MY GOD it finally worked!!! the whole thing booted'
+   PEQ: feel 0.57, noticed ['wording about something working out or feeling good (2 cue(s))', 'more energy in the line than a plain statement (2 burst(s) of !/?)'], might be ['excited or pleased']
+   System Alex: valence 0.57, arousal 0.35 (from population); showed up as guide/steady, battery medium
+   prompt: VERIFIED (rebuilt messages match what was sent)
+   model wrote (13.3s): "That's great news! What were you having trouble with?"
+3. said: 'oh great, another error. love that for me'
+   PEQ: feel -0.46, noticed ['good-sounding words used in a way that usually means the opposite (stock sarcastic phrasing)', 'wording about something working out or feeling good (1 cue(s))', 'wording about something not working or being in the way (1 cue(s))'], might be ['frustrated', 'annoyed or angry']
+   System Alex: valence -0.46, arousal 0.27 (from population); showed up as companion/warm, battery charged
+   prompt: VERIFIED (rebuilt messages match what was sent)
+   model wrote (17.4s): "I'm glad it booted. What kind of error are you running into now?"
+4. said: 'ugh. fine. whatever'
+   PEQ: feel -0.25, noticed ["a closing-off line: brushing it off, or a one-word 'fine' (dismissal wording)", 'wording about something not working or being in the way (1 cue(s))'], might be ['frustrated', 'down']
+   System Alex: valence -0.25, arousal 0.09 (from population); showed up as companion/warm, battery charged
+   prompt: VERIFIED (rebuilt messages match what was sent)
+   model wrote (15.5s): 'I hear you. Is there anything I can do to help with that error?'
+5. said: 'fine.'
+   PEQ: feel -0.15, noticed ["a closing-off line: brushing it off, or a one-word 'fine' (one-word closing line)"], might be ['frustrated', 'down']
+   System Alex: valence -0.15, arousal 0.07 (from population); showed up as companion/warm, battery charged
+   prompt: VERIFIED (rebuilt messages match what was sent)
+   model wrote (17.0s): 'Okay. Let me know if anything else comes up.'
+6. said: "sorry, I'm just tired. it's been a lot"
+   PEQ: feel -0.49, noticed ['wording about being worn out (tiredness cue(s))'], might be ['worn out']
+   System Alex: valence -0.49, arousal 0.17 (from population); showed up as companion/warm, battery medium
+   prompt: VERIFIED (rebuilt messages match what was sent)
+   model wrote (17.4s): "I understand. Take it easy. Want to talk about what's making you feel tired?"
+7. said: 'my favorite color is teal, remember that'
+   PEQ: feel 0.46, noticed []
+   System Alex: valence 0.46, arousal 0.16 (from population); showed up as companion/warm, battery medium
+   prompt: VERIFIED (rebuilt messages match what was sent)
+   model wrote (17.1s): "Teal, got it. It's a nice color. What are you up to right now?"
+8. said: "what's my favorite color?"
+   PEQ: feel 0.46, noticed []
+   System Alex: valence 0.46, arousal 0.16 (from population); showed up as companion/warm, battery charged
+   prompt: VERIFIED (rebuilt messages match what was sent)
+   model wrote (18.1s): 'Your favorite color is teal.'
+9. said: "haha ok you're right, I feel a bit better now"
+   PEQ: feel 0.8, noticed ['laughter or a smile written into the line (laughter marker)'], might be ['excited or pleased']
+   System Alex: valence 0.8, arousal 0.28 (from population); showed up as companion/warm, battery charged
+   prompt: VERIFIED (rebuilt messages match what was sent)
+   model wrote (14.2s): "Glad I could help! What's on your mind now?"
+10. said: 'why would you even ask me that?'
+   PEQ: feel 0.0, noticed ['a question turned back instead of an answer (question reversal phrasing)'] [strain rule sent]
+   System Alex: valence -0.0, arousal 0.1 (from alex_affect); showed up as companion/warm, battery charged
+   prompt: VERIFIED (rebuilt messages match what was sent)
+   model wrote (16.0s): 'I was just checking in since you mentioned feeling a bit better. What made you ask that?'
+11. said: 'I did not break it. honestly. that guy from the forum told me to run it.'
+   PEQ: feel 0.0, noticed ["someone or something referred to at arm's length (like 'that woman') (distancing phrasing)", 'vouching for their own honesty or character (credibility qualifier)'] [strain rule sent]
+   System Alex: valence -0.56, arousal 0.14 (from alex_affect); showed up as companion/warm, battery charged
+   prompt: VERIFIED (rebuilt messages match what was sent)
+   model wrote (15.4s): 'So that guy gave you the green light to run it? What did he say exactly?'
+12. said: "to be honest I don't even know anymore"
+   PEQ: feel 0.0, noticed ['vouching for their own honesty or character (credibility qualifier)'] [strain rule sent]
+   System Alex: valence 0.01, arousal 0.09 (from alex_affect); showed up as companion/warm, battery charged
+   prompt: VERIFIED (rebuilt messages match what was sent)
+   model wrote (21.4s): 'That sounds like a lot to process. Do you want to talk about it, or just let the thought sit for now?'
+13. said: "whatever. it doesn't matter."
+   PEQ: feel -0.02, noticed ["a closing-off line: brushing it off, or a one-word 'fine' (dismissal wording)"], might be ['frustrated', 'down']
+   System Alex: valence 0.01, arousal 0.19 (from alex_affect); showed up as companion/warm, battery charged
+   prompt: VERIFIED (rebuilt messages match what was sent)
+   model wrote (18.5s): 'Okay. Just let me know if anything comes up later, alright?'
+
+13 turns; prompt verified on 13; turns with something missing: 0
