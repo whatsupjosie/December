@@ -154,13 +154,31 @@ class SystemAlexAdjudicator:
     SOURCE_PRIORITY = {
         "participant_self_report": 100, "alex_affect": 90, "meaning": 80,
         "context": 75, "eq": 70, "jeremy_eq": 65, "conversation": 60,
-        "peq": 30, "cre_eq": 30,
+        "population": 50, "peq": 30, "cre_eq": 30,
     }
+
+    @staticmethod
+    def latest_per_source(signals: Iterable[EmotionSignal]) -> list[EmotionSignal]:
+        """Each witness's newest reading only.
+
+        Added 2026-12-02 after a live run: a reading of one line ("ugh. fine. whatever") stayed the
+        strongest evidence, and so the judgment, for the next five lines, including
+        "haha ok you're right, I feel a bit better now", because the newer readings of the same witness
+        were less confident. A witness's newer reading is about the newer line; its older reading no longer
+        describes what is in front of System Alex. How a mood carries across lines is Affect Dynamics'
+        job, downstream of this judgment.
+        """
+        newest: Dict[str, EmotionSignal] = {}
+        for signal in signals:
+            held = newest.get(signal.source)
+            if held is None or signal.observed_at >= held.observed_at:
+                newest[signal.source] = signal
+        return list(newest.values())
 
     def adjudicate(self, bundle: EmotionalEvidenceBundle) -> SystemAlexJudgment:
         now = bundle.generated_at
         by_dimension: Dict[str, list[tuple[EmotionSignal, float]]] = {}
-        for signal in bundle.signals:
+        for signal in self.latest_per_source(bundle.signals):
             age_ratio = max(0.0, min(1.0, (now - signal.observed_at) / signal.expires_after))
             credibility = signal.confidence * (1.0 - age_ratio * 0.65)
             if signal.clinical_hypothesis:
@@ -230,7 +248,7 @@ class EmotionalOrchestrator:
     JUDGMENT_SCHEMA = SystemAlexAdjudicator.JUDGMENT_SCHEMA
     REGISTERED_SOURCES = frozenset({
         "alex_affect", "eq", "jeremy_eq", "conversation", "peq", "cre_eq",
-        "participant_self_report", "meaning", "context",
+        "participant_self_report", "meaning", "context", "population",
     })
     def __init__(self, *, clock: Callable[[], float] = time.time, max_signals: int = 96,
                  adjudicator: Optional[SystemAlexAdjudicator] = None) -> None:

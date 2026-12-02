@@ -694,7 +694,7 @@ class FCP1Packet:
             "intervention_style", "care_priority", "fragility_level", "do_not_touch",
             "response_guidelines", "anchor_message", "analysis_source",
             "private_memory_context_withheld", "emotional_coordination",
-            "system_alex_guidance", "care_routine", "alex_signals_suppressed",
+            "system_alex_guidance", "care_routine", "alex_signals_suppressed", "peq_reading",
         ]
         return {k: self.alex_packet.get(k) for k in keys if k in self.alex_packet}
 
@@ -1135,6 +1135,20 @@ class PubPartnerSpine:
                             importance=6, source="alex_memory"))
                 except Exception:
                     pass  # recall is an enrichment; it must never break the turn
+
+        # PEQ's reading of this very line reaches Alex as quiet context (owner, 2026-12-02: "that's how
+        # Alex was supposed to work the entire friggin' time"). Private turns only, like the EQ shadow
+        # below; never in care mode, where the line Alex sees is masked. modules/peq_live_reading.py.
+        if (turn_audience == "private" and len(message) <= 4000
+                and (alex_packet or {}).get("alex_signals_suppressed") != "care_mode_masked_input"):
+            try:
+                from .peq_live_reading import read_line as _peq_read_line
+                peq_reading = _peq_read_line(data_dir=self.data_dir, subject_id=user_id, text=message,
+                                             history=history or [])
+                if peq_reading:
+                    alex_packet = {**(alex_packet or {}), "peq_reading": peq_reading}
+            except Exception:
+                logging.getLogger(__name__).exception("PEQ live reading failed; Alex answers without it")
 
 
         # User-owned guidance is private relationship material. Reuse the same

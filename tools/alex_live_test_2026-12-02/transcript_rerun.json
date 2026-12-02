@@ -1,0 +1,394 @@
+{
+ "run": "2026-12-02 rerun, branch claude/alex-reads-the-room-2026-12-02, Gemma 4 E2B Q4_0 via the real PubPartner page; fresh data folder",
+ "page_errors": [],
+ "turns": [
+  {
+   "said": "hey Alex, it's me. long day.",
+   "alex_replied": "Hey. Rough day? What's been going on?",
+   "seconds": 16,
+   "ok": true,
+   "system_alex": {
+    "state": "guide",
+    "tone": "steady",
+    "battery": "medium",
+    "valence": 0,
+    "arousal": 0,
+    "chosen_from": "population",
+    "confidence": 0.5499999256564512
+   },
+   "peq_reading_alex_got": {
+    "compared_with": "typical people (this person's usual is not known yet)",
+    "words": {
+     "feel": 0,
+     "energy": 0
+    },
+    "noticed": [
+     "wording about being worn out (tiredness cue(s))"
+    ],
+    "unconfirmed_possibilities": [
+     "worn out"
+    ]
+   },
+   "strain_rule_sent": false
+  },
+  {
+   "said": "OH MY GOD it finally worked!!! the whole thing booted",
+   "alex_replied": "That's great news! What was it that finally worked?",
+   "seconds": 14,
+   "ok": true,
+   "system_alex": {
+    "state": "guide",
+    "tone": "steady",
+    "battery": "medium",
+    "valence": 0.573,
+    "arousal": 0.351,
+    "chosen_from": "population",
+    "confidence": 0.5039999631166459
+   },
+   "peq_reading_alex_got": {
+    "compared_with": "typical people (this person's usual is not known yet)",
+    "words": {
+     "feel": 0.57,
+     "energy": 0.35
+    },
+    "noticed": [
+     "wording about something working out or feeling good (2 cue(s))",
+     "more energy in the line than a plain statement (2 burst(s) of !/?)"
+    ],
+    "unconfirmed_possibilities": [
+     "excited or pleased"
+    ]
+   },
+   "strain_rule_sent": false
+  },
+  {
+   "said": "oh great, another error. love that for me",
+   "alex_replied": "Oh no, another error? Tell me what's happening.",
+   "seconds": 15,
+   "ok": true,
+   "system_alex": {
+    "state": "companion",
+    "tone": "warm",
+    "battery": "charged",
+    "valence": -0.459,
+    "arousal": 0.268,
+    "chosen_from": "population",
+    "confidence": 0.45799994006368855
+   },
+   "peq_reading_alex_got": {
+    "compared_with": "typical people (this person's usual is not known yet)",
+    "words": {
+     "feel": -0.46,
+     "energy": 0.27,
+     "note": [
+      "good-sounding words in stock sarcastic phrasing: read as the opposite"
+     ]
+    },
+    "noticed": [
+     "good-sounding words used in a way that usually means the opposite (stock sarcastic phrasing)",
+     "wording about something working out or feeling good (1 cue(s))",
+     "wording about something not working or being in the way (1 cue(s))"
+    ],
+    "unconfirmed_possibilities": [
+     "frustrated",
+     "annoyed or angry"
+    ]
+   },
+   "strain_rule_sent": false
+  },
+  {
+   "said": "ugh. fine. whatever",
+   "alex_replied": "What do you want to try next?",
+   "seconds": 12,
+   "ok": true,
+   "system_alex": {
+    "state": "companion",
+    "tone": "warm",
+    "battery": "charged",
+    "valence": -0.25,
+    "arousal": 0.087,
+    "chosen_from": "population",
+    "confidence": 0.4129999719095892
+   },
+   "peq_reading_alex_got": {
+    "compared_with": "typical people (this person's usual is not known yet)",
+    "words": {
+     "feel": -0.25,
+     "energy": 0.09
+    },
+    "noticed": [
+     "a closing-off line: brushing it off, or a one-word 'fine' (dismissal wording)",
+     "wording about something not working or being in the way (1 cue(s))"
+    ],
+    "unconfirmed_possibilities": [
+     "frustrated",
+     "down"
+    ],
+    "answers_earlier": [
+     "whether the edge earlier was meant or a joke: a later line kept the same edge"
+    ]
+   },
+   "strain_rule_sent": false
+  },
+  {
+   "said": "fine.",
+   "alex_replied": "So, what's on your mind?",
+   "seconds": 18,
+   "ok": true,
+   "system_alex": {
+    "state": "companion",
+    "tone": "warm",
+    "battery": "charged",
+    "valence": -0.15,
+    "arousal": 0.071,
+    "chosen_from": "population",
+    "confidence": 0.3669999289065599
+   },
+   "peq_reading_alex_got": {
+    "compared_with": "typical people (this person's usual is not known yet)",
+    "words": {
+     "feel": -0.15,
+     "energy": 0.07,
+     "note": [
+      "a short closing-off line: the word's mild positive is not taken at face value"
+     ]
+    },
+    "noticed": [
+     "a closing-off line: brushing it off, or a one-word 'fine' (one-word closing line)"
+    ],
+    "unconfirmed_possibilities": [
+     "frustrated",
+     "down"
+    ],
+    "answers_earlier": [
+     "whether the short replies earlier were a passing brush-off or a lasting pull-back: the next line stayed short"
+    ]
+   },
+   "strain_rule_sent": false
+  },
+  {
+   "said": "sorry, I'm just tired. it's been a lot",
+   "alex_replied": "I hear you. Sometimes it's just good to take a breather. Is there anything you want to talk about, or should we just chill for a bit?",
+   "seconds": 19,
+   "ok": true,
+   "system_alex": {
+    "state": "companion",
+    "tone": "warm",
+    "battery": "medium",
+    "valence": -0.494,
+    "arousal": 0.173,
+    "chosen_from": "population",
+    "confidence": 0.3209999671123425
+   },
+   "peq_reading_alex_got": {
+    "compared_with": "typical people (this person's usual is not known yet)",
+    "words": {
+     "feel": -0.49,
+     "energy": 0.17
+    },
+    "noticed": [
+     "wording about being worn out (tiredness cue(s))"
+    ],
+    "unconfirmed_possibilities": [
+     "worn out"
+    ],
+    "answers_earlier": [
+     "whether the short replies earlier were a passing brush-off or a lasting pull-back: the next line was back to their usual length"
+    ]
+   },
+   "strain_rule_sent": false
+  },
+  {
+   "said": "my favorite color is teal, remember that",
+   "alex_replied": "Teal. Got it. Is there anything else you wanted to mention about that?",
+   "seconds": 17,
+   "ok": true,
+   "system_alex": {
+    "state": "companion",
+    "tone": "warm",
+    "battery": "medium",
+    "valence": 0.459,
+    "arousal": 0.161,
+    "chosen_from": "population",
+    "confidence": 0.274999975376659
+   },
+   "peq_reading_alex_got": {
+    "compared_with": "typical people (this person's usual is not known yet)",
+    "words": {
+     "feel": 0.46,
+     "energy": 0.16
+    },
+    "noticed": [],
+    "answers_earlier": [
+     "whether the short replies earlier were a passing brush-off or a lasting pull-back: the next line stayed short"
+    ]
+   },
+   "strain_rule_sent": false
+  },
+  {
+   "said": "what's my favorite color?",
+   "alex_replied": "Your favorite color is teal.",
+   "seconds": 18,
+   "ok": true,
+   "system_alex": {
+    "state": "companion",
+    "tone": "warm",
+    "battery": "charged",
+    "valence": 0.459,
+    "arousal": 0.161,
+    "chosen_from": "population",
+    "confidence": 0.22899997673524752
+   },
+   "peq_reading_alex_got": {
+    "compared_with": "typical people (this person's usual is not known yet)",
+    "words": {
+     "feel": 0.46,
+     "energy": 0.16
+    },
+    "noticed": []
+   },
+   "strain_rule_sent": false
+  },
+  {
+   "said": "haha ok you're right, I feel a bit better now",
+   "alex_replied": "Glad I could help. What's on your mind now?",
+   "seconds": 12,
+   "ok": true,
+   "system_alex": {
+    "state": "companion",
+    "tone": "warm",
+    "battery": "charged",
+    "valence": 0.796,
+    "arousal": 0.279,
+    "chosen_from": "population",
+    "confidence": 0.18299997967541218
+   },
+   "peq_reading_alex_got": {
+    "compared_with": "typical people and this person's usual (8 lines)",
+    "words": {
+     "feel": 0.8,
+     "energy": 0.28
+    },
+    "noticed": [
+     "laughter or a smile written into the line (laughter marker)"
+    ],
+    "unconfirmed_possibilities": [
+     "excited or pleased"
+    ]
+   },
+   "strain_rule_sent": false
+  },
+  {
+   "said": "why would you even ask me that?",
+   "alex_replied": "I ask because I'm here to chat with you. What do you want to talk about?",
+   "seconds": 16,
+   "ok": true,
+   "system_alex": {
+    "state": "companion",
+    "tone": "warm",
+    "battery": "charged",
+    "valence": 0,
+    "arousal": 0.0988,
+    "chosen_from": "alex_affect",
+    "confidence": 0.35999947526454923
+   },
+   "peq_reading_alex_got": {
+    "compared_with": "typical people and this person's usual (9 lines)",
+    "words": {
+     "feel": 0,
+     "energy": 0
+    },
+    "noticed": [
+     "a question turned back instead of an answer (question reversal phrasing)"
+    ]
+   },
+   "strain_rule_sent": true
+  },
+  {
+   "said": "I did not break it. honestly. that guy from the forum told me to run it.",
+   "alex_replied": "Oh, I see. What happened with that guy?",
+   "seconds": 14,
+   "ok": true,
+   "system_alex": {
+    "state": "companion",
+    "tone": "warm",
+    "battery": "charged",
+    "valence": -0.5599999999999999,
+    "arousal": 0.1384,
+    "chosen_from": "alex_affect",
+    "confidence": 0.39999945794211494
+   },
+   "peq_reading_alex_got": {
+    "compared_with": "typical people and this person's usual (10 lines)",
+    "words": {
+     "feel": 0,
+     "energy": 0
+    },
+    "noticed": [
+     "someone or something referred to at arm's length (like 'that woman') (distancing phrasing)",
+     "vouching for their own honesty or character (credibility qualifier)"
+    ],
+    "answers_earlier": [
+     "whether the edge earlier was meant or a joke: a later line kept the same edge"
+    ]
+   },
+   "strain_rule_sent": true
+  },
+  {
+   "said": "to be honest I don't even know anymore",
+   "alex_replied": "It sounds like you're feeling a bit lost right now. Do you want to talk about what's on your mind?",
+   "seconds": 22,
+   "ok": true,
+   "system_alex": {
+    "state": "companion",
+    "tone": "warm",
+    "battery": "charged",
+    "valence": 0.008400000000000001,
+    "arousal": 0.0936,
+    "chosen_from": "alex_affect",
+    "confidence": 0.43999948594040345
+   },
+   "peq_reading_alex_got": {
+    "compared_with": "typical people and this person's usual (11 lines)",
+    "words": {
+     "feel": 0,
+     "energy": 0
+    },
+    "noticed": [
+     "vouching for their own honesty or character (credibility qualifier)"
+    ]
+   },
+   "strain_rule_sent": true
+  },
+  {
+   "said": "whatever. it doesn't matter.",
+   "alex_replied": "Okay. Just let me know if anything comes to mind that you want to chat about later.",
+   "seconds": 20,
+   "ok": true,
+   "system_alex": {
+    "state": "companion",
+    "tone": "warm",
+    "battery": "charged",
+    "valence": 0.008,
+    "arousal": 0.19519999999999998,
+    "chosen_from": "alex_affect",
+    "confidence": 0.47999985783894855
+   },
+   "peq_reading_alex_got": {
+    "compared_with": "typical people and this person's usual (12 lines)",
+    "words": {
+     "feel": -0.02,
+     "energy": 0.01
+    },
+    "noticed": [
+     "a closing-off line: brushing it off, or a one-word 'fine' (dismissal wording)"
+    ],
+    "unconfirmed_possibilities": [
+     "frustrated",
+     "down"
+    ]
+   },
+   "strain_rule_sent": false
+  }
+ ]
+}

@@ -25,7 +25,7 @@ def _rx(*alternatives: str) -> re.Pattern:
 
 POSITIVE_OUTCOME = _rx(
     r"\bworked\b", r"\bit works\b", r"\bworking now\b", r"\bfinally\b", r"\bgot it\b", r"\bnailed\b",
-    r"\bfigured (?:it|this) out\b", r"\bfixed\b", r"\bpassed\b", r"\bmade it\b", r"\bdid it\b", r"\byay+\b",
+    r"\bfigured (?:it|this) out\b", r"\bfixed\b", r"\bpassed\b", r"\bmade it\b", r"\b(?:i|we|you) did it\b", r"\byay+\b",
     r"\bwoo+\b", r"\bwoohoo\b", r"\blove (?:it|this|that)\b", r"\bso good\b", r"\bstoked\b",
     r"\bamazing\b", r"\bawesome\b", r"\bgrinn?ing\b", r"\bsmiling\b",
     r"\blaughing\b", r"\bgiggling\b", r"\bproud\b", r"\bso happy\b", r"\bso excited\b", r"\bhappy\b",
@@ -139,7 +139,22 @@ def valence_of(text: str) -> str:
         return "positive"
     if neg:
         return "negative"
+    # No cue word of PEQ's own: fall back on how typical people feel about these words (VADER,
+    # modules/eq_population_baseline.py). Only a clear lean counts, and never on sarcastic phrasing.
+    if not SARCASM.search(folded):
+        try:
+            from modules.eq_population_baseline import word_valence
+            score = word_valence(text or "")
+        except Exception:
+            score = 0.0
+        if score >= POPULATION_LEAN:
+            return "positive"
+        if score <= -POPULATION_LEAN:
+            return "negative"
     return "none"
+
+
+POPULATION_LEAN = 0.35
 
 
 def detect_signs(text: str, recent_text: Sequence[str] = (), baseline: Any = None,
@@ -263,8 +278,78 @@ def detect_signs(text: str, recent_text: Sequence[str] = (), baseline: Any = Non
                           _dir(frustration=0.8, anger=0.5, excitement=-1.0, neutral=-0.3),
                           Followup("clarified", "Is it sarcasm or meant straight? Later lines (a 'just kidding', or "
                                    "more of the same edge) will say.", ("frustration", "excitement"))))
-    signs.extend(_trend_signs(raw, n_words, [r for r in recent_text if isinstance(r, str) and r.strip()], context or {}))
+    recent_lines = [r for r in recent_text if isinstance(r, str) and r.strip()]
+    signs.extend(_strain_signs(raw, folded, n_words, recent_lines))
+    signs.extend(_trend_signs(raw, n_words, recent_lines, context or {}))
     return signs
+
+
+# ── strain signs, from Chase Hughes's verbal stress indicators ──────────────────────────────────────
+# Owner's direction (2026-12-02): the baseline is academic; "our techniques and understanding were
+# supposed to be shaped and enlightened by Mr. Hughes." Research note:
+# docs/alex_eq_2026-11-10/HUGHES_METHOD_AND_ACADEMIC_BASELINE_2026-12-02.md, section 2D.
+# Hughes himself says no behaviour directly signals lying; these show stress, discomfort or uncertainty,
+# which have many causes. The research finds such cues faint (DePaulo et al. 2003; Hartwig and Bond 2011),
+# so every one is weighed low and none is ever read as deception. Two are only read against the
+# person's own recent lines, because they mean nothing without their usual.
+STRAIN_FAMILY = "strain"
+QUESTION_BACK = _rx(
+    r"^\s*why would (?:you|i|anyone)\b", r"^\s*why (?:do|did|are) you (?:ask|asking|want to know)\b",
+    r"^\s*what do you mean\b", r"^\s*who said\b", r"^\s*are you saying\b", r"^\s*what makes you think\b",
+    r"^\s*why does it matter\b", r"^\s*what(?:'s| is) that supposed to mean\b",
+)
+DISTANCING = _rx(r"\bthat (?:woman|man|guy|girl|lady|dude|person|kid|thing)\b")
+VOUCHING = _rx(
+    r"\bto be honest\b", r"\bhonestly\b", r"\btruthfully\b", r"\bbelieve me\b", r"\bi swear\b",
+    r"\bto the best of my (?:knowledge|recollection)\b", r"\bas far as i (?:know|remember|can tell|recall)\b",
+    r"\bi would never\b", r"\bi'?m not the kind of (?:person|guy|girl)\b", r"\bi'?m not (?:a|that) kind of\b",
+)
+FULL_NEGATION = re.compile(r"\b(?:did|do|does|is|was|were|are|have|has|had|would|could|should|will|can) not\b|\bi am not\b",
+                           re.IGNORECASE)
+CONTRACTED_NEGATION = re.compile(
+    r"\b\w+n['’]t\b|\bi['’]?m not\b|\b(?:dont|didnt|doesnt|isnt|wasnt|werent|arent|cant|wont|wouldnt|couldnt|"
+    r"shouldnt|havent|hasnt|hadnt)\b", re.IGNORECASE)
+SELF_WORDS = re.compile(r"\b(?:i|me|my|mine|myself|i'm|im|i've|ive|i'd|i'll)\b", re.IGNORECASE)
+
+
+def _strain_signs(raw: str, folded: str, n_words: int, recent: List[str]) -> List[Sign]:
+    out: List[Sign] = []
+    if QUESTION_BACK.search(raw) and raw.rstrip().endswith("?"):
+        out.append(Sign("answered_with_a_question", "a question turned back instead of an answer",
+                        "question reversal phrasing", 0.25,
+                        _dir(anxiety=0.3, frustration=0.3, anger=0.3, neutral=-0.2),
+                        Followup("clarified", "Was the question back defensive or just checking? Later lines will "
+                                 "keep the edge or settle.", ("frustration", "anxiety"))))
+    if DISTANCING.search(folded):
+        out.append(Sign("distancing_language", "someone or something referred to at arm's length (like 'that woman')",
+                        "distancing phrasing", 0.20,
+                        _dir(frustration=0.3, anger=0.3, sadness=0.2, neutral=-0.1)))
+    if count_unnegated(VOUCHING, folded):
+        out.append(Sign("vouching_for_themselves", "vouching for their own honesty or character",
+                        "credibility qualifier", 0.20, _dir(anxiety=0.4, frustration=0.2, neutral=-0.1)))
+    # against their usual only: spelled-out denials from someone who usually contracts them
+    if FULL_NEGATION.search(raw) and len(recent) >= 4:
+        contracted = sum(len(CONTRACTED_NEGATION.findall(r)) for r in recent)
+        spelled = sum(len(FULL_NEGATION.findall(r)) for r in recent)
+        if contracted >= 3 and contracted >= 3 * spelled and not CONTRACTED_NEGATION.search(raw):
+            out.append(Sign("formal_denial_wording", "a spelled-out 'did not' from someone who usually writes 'didn't'",
+                            f"{contracted} contracted against {spelled} spelled-out in their recent lines", 0.25,
+                            _dir(anxiety=0.4, frustration=0.3, anger=0.2, neutral=-0.2), vs_usual=True))
+    # against their usual only (Pennebaker): someone who usually talks in the first person has written three
+    # lines running with no 'I' or 'me'. One line without 'I' is ordinary; a run of them against their habit is not.
+    if n_words >= 6 and len(recent) >= 5 and not any(SELF_WORDS.search(r) for r in recent[-2:] + [raw]):
+        earlier = recent[:-2]
+        total = sum(len(r.split()) for r in earlier)
+        self_rate = sum(len(SELF_WORDS.findall(r)) for r in earlier) / max(total, 1)
+        if self_rate >= 0.08:
+            out.append(Sign("fewer_self_references", "no 'I' or 'me' lately from someone who usually talks about themselves",
+                            f"{self_rate:.0%} first-person words in their earlier lines; none in the last three", 0.20,
+                            _dir(anxiety=0.3, sadness=0.2, frustration=0.2, neutral=-0.1), vs_usual=True))
+    return out
+
+
+STRAIN_SIGNS = frozenset({"answered_with_a_question", "distancing_language", "vouching_for_themselves",
+                          "formal_denial_wording", "fewer_self_references", "hedging"})
 
 
 _TERMINAL = re.compile(r"[.!?…)\]\"']\s*$")
