@@ -2,10 +2,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from fastapi import FastAPI
 from starlette.testclient import TestClient
 
 import main
 from modules import auth as auth_module
+from modules.studio25d_voxel_props import create_voxel_placement_router
 
 
 def _token(user_id: str, role: str) -> str:
@@ -236,7 +238,10 @@ def test_main_visual_patch_approve_requires_mod_and_persists_when_approved(tmp_p
         assert draft.is_success
         approved_id = data["prop"]["prop_id"]
         draft_id = draft.json()["prop"]["prop_id"]
-        placement_route = "/api/studio25d/voxel-props"
+    placement_app = FastAPI()
+    placement_app.include_router(create_voxel_placement_router(tmp_path))
+    placement_route = "/api/studio25d/voxel-props"
+    with TestClient(placement_app) as client:
         assets = client.get(placement_route + "/assets", headers=mod_headers)
         assert assets.is_success
         assert [prop["prop_id"] for prop in assets.json()["props"]] == [approved_id]
@@ -250,6 +255,7 @@ def test_main_visual_patch_approve_requires_mod_and_persists_when_approved(tmp_p
         assert placed.is_success
         assert placed.json()["placement"]["block_count"] > 0
         assert client.get(placement_route + "/news", headers=mod_headers).json() == placed.json()
+
 
 class _BotConfigStub:
     name = "Test Bot"
@@ -274,31 +280,32 @@ class _HubSpeakStub:
 def test_main_bot_speak_requires_mod_when_auth_enforced(monkeypatch):
     monkeypatch.setenv("PUBCAST_ENFORCE_AUTH", "1")
     with TestClient(main.app) as client:
-        manager = _BotManagerSpeakStub()
-        hub = _HubSpeakStub()
-        monkeypatch.setattr(main, "bot_manager", manager)
-        monkeypatch.setattr(main, "hub", hub)
+        with monkeypatch.context() as patch:
+            manager = _BotManagerSpeakStub()
+            hub = _HubSpeakStub()
+            patch.setattr(main, "bot_manager", manager)
+            patch.setattr(main, "hub", hub)
 
-        missing = client.post(
-            "/api/bots/test-bot/speak",
-            json={"room": "studio", "text": "line"},
-        )
-        assert missing.status_code == 401
+            missing = client.post(
+                "/api/bots/test-bot/speak",
+                json={"room": "studio", "text": "line"},
+            )
+            assert missing.status_code == 401
 
-        guest = client.post(
-            "/api/bots/test-bot/speak",
-            json={"room": "studio", "text": "line"},
-            headers={"Authorization": f"Bearer {_token('guesty', 'guest')}"},
-        )
-        assert guest.status_code == 403
+            guest = client.post(
+                "/api/bots/test-bot/speak",
+                json={"room": "studio", "text": "line"},
+                headers={"Authorization": f"Bearer {_token('guesty', 'guest')}"},
+            )
+            assert guest.status_code == 403
 
-        mod = client.post(
-            "/api/bots/test-bot/speak",
-            json={"room": "studio", "text": "line"},
-            headers={"Authorization": f"Bearer {_token('moddy', 'mod')}"},
-        )
-        assert mod.status_code == 200
-        assert hub.messages == [("studio", "bot-test-bot", "line")]
+            mod = client.post(
+                "/api/bots/test-bot/speak",
+                json={"room": "studio", "text": "line"},
+                headers={"Authorization": f"Bearer {_token('moddy', 'mod')}"},
+            )
+            assert mod.status_code == 200
+            assert hub.messages == [("studio", "bot-test-bot", "line")]
 
 
 def test_governance_audit_requires_mod_when_auth_enforced(monkeypatch):
