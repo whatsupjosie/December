@@ -157,6 +157,10 @@ class PEQObservation:
     explicit_report: Optional[str] = None
     profile_facts: Dict[str, Any] = field(default_factory=dict)
     stakes: float = 0.5
+    # The person's own usual, e.g. {"capitalization_ratio": 0.03, "punctuation_intensity": 0.0}. Only the
+    # fields of cre_eq.models.Baseline are used; anything else, or any non-finite number, is dropped.
+    # Empty means "no usual yet", and PEQ then compares nothing against it.
+    baseline: Dict[str, float] = field(default_factory=dict)
 
     _PRIVATE_PREFIXES = ("private_", "vault_", "sanctuary_", "therapy_")
 
@@ -268,7 +272,7 @@ class PEQBroker:
         Runs in a thread executor — PEQ is synchronous.
         All conversion happens here; nothing internal escapes to the async layer.
         """
-        from cre_eq.models import ObservationPacket
+        from cre_eq.models import Baseline, ObservationPacket
 
         packet = ObservationPacket(
             subject_id=obs.subject_id,
@@ -280,9 +284,28 @@ class PEQBroker:
             vision=dict(obs.vision),
             explicit_report=obs.explicit_report,
             context=dict(obs.context),
+            baseline=self._baseline_from(obs.baseline, Baseline),
             profile_facts=obs.sanitized_profile_facts(),
         )
         return self._peq.assess(packet, stakes=obs.stakes)
+
+    @staticmethod
+    def _baseline_from(values: Dict[str, float], baseline_type):
+        """A cre_eq Baseline from the caller's numbers, or None when there is nothing usable."""
+        import dataclasses
+        import math
+        allowed = {f.name for f in dataclasses.fields(baseline_type) if f.name != "notes"}
+        clean: Dict[str, float] = {}
+        for key, value in (values or {}).items():
+            if key not in allowed or isinstance(value, bool):
+                continue
+            try:
+                number = float(value)
+            except (TypeError, ValueError, OverflowError):
+                continue
+            if math.isfinite(number):
+                clean[key] = number
+        return baseline_type(**clean) if clean else None
 
     @staticmethod
     def _to_signal(subject_id: str, result) -> PEQSignal:

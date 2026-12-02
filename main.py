@@ -1179,8 +1179,15 @@ async def lifespan(application: FastAPI):
     from modules import peq_integration as _peq
     if _peq.enabled():
         _bot_uids = lambda: {bot_manager.bot_user_id(cfg.bot_id) for cfg in bot_manager.list_configs()}
-        hub.on_chat_callback = _peq.make_chat_observer(communications_chat_callback, skip_user=lambda uid: uid in _bot_uids())
-        if _peq.start_for_host(Path(__file__).resolve().parent / "modules"):
+        _peq_engine_loaded = _peq.start_for_host(Path(__file__).resolve().parent / "modules")
+        if _peq.observer_enabled():
+            # 2026-12-01, owner's design: PEQ watches the chat; nothing hands it chat. It reads the saved room chat
+            # and PubPartner chat itself (modules/peq_observer.py), so every chat path is covered, it can go back
+            # through earlier lines, and it keeps its own notes. PUBCAST_PEQ_OBSERVER=off puts back the older hook.
+            application.state.peq_observer = _peq.start_observer(DATA_DIR, skip_user=lambda uid: uid in _bot_uids())
+        else:
+            hub.on_chat_callback = _peq.make_chat_observer(communications_chat_callback, skip_user=lambda uid: uid in _bot_uids())
+        if _peq_engine_loaded:
             logger.info("PEQ on: observing chat, whispering care posture to characters")
         else:
             logger.warning("PEQ started DEGRADED (engine not importable); every signal reads AMBIENT")
@@ -2047,6 +2054,9 @@ async def lifespan(application: FastAPI):
     if timeline_player is not None:
         await timeline_player.stop()
     await _finish_recordings_at_shutdown(application)
+    _peq_watcher = getattr(application.state, "peq_observer", None)
+    if _peq_watcher is not None:
+        await _peq_watcher.stop()
     for _speech in (stt_engine, tts_engine):
         if _speech is not None:
             await _speech.close()

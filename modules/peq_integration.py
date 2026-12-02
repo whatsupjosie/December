@@ -117,7 +117,30 @@ def start_for_host(modules_dir: Path) -> bool:
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# CHAT HOOK — attach to hub.on_chat_callback
+# CHAT OBSERVER — PEQ watches the saved chat; nothing hands it chat
+# ═══════════════════════════════════════════════════════════════════════════════
+
+def observer_enabled() -> bool:
+    """The watcher is on unless PUBCAST_PEQ_OBSERVER is 0, off, false or no (then the older chat hook is used)."""
+    from modules.peq_observer import enabled as _observer_enabled
+    return _observer_enabled()
+
+
+def start_observer(data_dir: Any, skip_user: Optional[Callable[[str], bool]] = None):
+    """Start PEQ's chat watcher. Needs a running event loop and an initialised broker; returns the observer, or None."""
+    broker = get_broker()
+    if broker is None:
+        logger.warning("PEQ observer not started: the PEQ broker is not initialised")
+        return None
+    from modules.peq_observer import PEQObserver
+    observer = PEQObserver(Path(data_dir), broker, skip_user=skip_user)
+    observer.start()
+    logger.info("PEQ observer watching the saved room chat and PubPartner chat")
+    return observer
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# CHAT HOOK — attach to hub.on_chat_callback (older route, used when the observer is off)
 # ═══════════════════════════════════════════════════════════════════════════════
 
 def make_chat_observer(existing_callback: Optional[Callable] = None,
