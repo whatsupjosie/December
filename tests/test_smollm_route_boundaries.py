@@ -32,9 +32,14 @@ def test_provider_diagnostic_cannot_select_server_env_secret(monkeypatch):
 
 
 def test_legacy_live_turn_route_defaults_to_real_provider_without_fallback(monkeypatch):
+    from modules.default_model import default_alias
+    monkeypatch.delenv('PUBCAST_LOCAL_MODEL_ALIAS',raising=False)
+    monkeypatch.delenv('PUBCAST_DEFAULT_MODEL',raising=False)
     c,seen=client(monkeypatch)
     c.post('/api/pubpartner/turns',json={'message':'hi','generate_response':True})
-    assert seen[0]['provider']['model']=='smollm2'
+    # The route follows the one default chosen in modules/default_model.py (Gemma 4 E2B at Q4).
+    assert default_alias()=='gemma4-e2b'
+    assert seen[0]['provider']['model']==default_alias()
     assert seen[0]['allow_fallback'] is False
 
 

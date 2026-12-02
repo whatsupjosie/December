@@ -56,7 +56,10 @@ def configure_pubpartner_spine(
     cricket_keeper: Any = None,
     vessel_runtime: Any = None,
     scoped_memory: bool = False,
+    ai_choice: bool = False,
 ) -> PubPartnerSpine:
+    """Build the spine. ai_choice=True turns on the user's AI choice and switching after a usage
+    limit (modules/ai_choice.py); both real hosts (main.py, pubpartner_app.py) turn it on."""
     global _spine
     _spine = PubPartnerSpine(
         data_dir,
@@ -65,6 +68,9 @@ def configure_pubpartner_spine(
         vessel_runtime=vessel_runtime,
         scoped_memory=scoped_memory,
     )
+    if ai_choice:
+        from .ai_choice import AIChoiceService
+        _spine.ai_choice = AIChoiceService(_spine.data_dir, _spine.provider_dispatcher)
     return _spine
 
 
@@ -297,11 +303,32 @@ def _public_provider(value):
     return value if isinstance(value, str) else None
 
 
+def _ai_choice(*, required: bool = True):
+    """The shared AI choice service (modules/ai_choice.py), started on first use if the host has not.
+
+    Switching on a usage limit runs only where the host turned it on (spine.ai_choice). Elsewhere the
+    choice can still be read and saved. A stand-in spine without a data folder has nowhere to keep a
+    choice: then None, or 503 when the caller needs it."""
+    spine = get_spine()
+    service = getattr(spine, "ai_choice", None) or getattr(spine, "_ai_choice_settings", None)
+    if service is None and getattr(spine, "data_dir", None) is not None:
+        from .ai_choice import AIChoiceService
+        service = AIChoiceService(spine.data_dir, getattr(spine, "provider_dispatcher", None))
+        spine._ai_choice_settings = service
+    if service is None and required:
+        raise HTTPException(503, "AI choice is unavailable on this host.")
+    return service
+
+
 def _turn_kwargs(body: Dict[str, Any], request: Request, identity: Dict[str, Any]) -> Dict[str, Any]:
     body = dict(body)
     if not body.get("provider") and getattr(request.app.state, "pubpartner_spine", None) is not None:
+        # The user's own AI choice comes first; without one, the local launcher default as before.
+        scoped = _scoped_user_id(request=request, identity=identity, explicit_value=body.get("user_id"))
+        service = _ai_choice(required=False)
+        chosen = service.chosen_config(scoped) if service is not None else None
         try:
-            body["provider"] = default_provider()
+            body["provider"] = chosen or default_provider()
         except ValueError:
             raise HTTPException(409, "Repair the local launcher or select a provider in Connections.") from None
     if "allow_fallback" in body and not isinstance(body["allow_fallback"], bool):
@@ -401,6 +428,10 @@ async def live_turn(request: Request, identity: Dict[str, Any] = Depends(current
     )
     # Keep the legacy reply key while retaining vessel/provider receipts.
     result["reply"] = result.get("friend_response", "")
+    service = _ai_choice(required=False)
+    choice_state = service.state(kwargs["user_id"]) if service is not None else None
+    if choice_state and choice_state["needs_choice"]:
+        result["ai_choice"] = {"needs_choice": True, "notice": choice_state["notice"]}
     friend_id = (result.get("fcp1", {}).get("f") or {}).get("id", "friend")
     result["role"] = "pub_partner_" + friend_id
     result["ok"] = bool((result.get("provider_result") or {}).get("ok"))
@@ -1086,6 +1117,53 @@ async def local_model_defaults():
         return {"enabled": bool(os.getenv("PUBCAST_LOCAL_MODEL_URL")), "provider": default_provider()}
     except ValueError:
         return {"enabled": False, "provider": None, "error": "Local launcher settings are incomplete."}
+
+
+# ── Which AI answers ─────────────────────────────────────────────────────────
+# The user's choice, the notice when there is none, OK picks the best available
+# and says which, and switching when the chosen AI hits a usage limit. Shared by
+# PubPartner, 2i and the manuscript tools; see modules/ai_choice.py.
+
+@router.get("/ai-choice")
+async def get_ai_choice(request: Request, user_id: Optional[str] = None,
+                        identity: Dict[str, Any] = Depends(current_identity)) -> Dict[str, Any]:
+    scoped = _scoped_user_id(request=request, identity=identity, explicit_value=user_id)
+    return {"ok": True, **_ai_choice().state(scoped)}
+
+
+@router.get("/ai-choice/options")
+async def get_ai_options(request: Request, user_id: Optional[str] = None,
+                         identity: Dict[str, Any] = Depends(current_identity)) -> Dict[str, Any]:
+    scoped = _scoped_user_id(request=request, identity=identity, explicit_value=user_id)
+    return {"ok": True, **(await _ai_choice().options(scoped))}
+
+
+@router.post("/ai-choice")
+async def save_ai_choice(request: Request, identity: Dict[str, Any] = Depends(current_identity)) -> Dict[str, Any]:
+    body = await _json_dict(request)
+    scoped = _scoped_user_id(request=request, identity=identity, explicit_value=body.get("user_id"))
+    service = _ai_choice()
+    if "auto_switch" in body:
+        if not isinstance(body["auto_switch"], bool):
+            raise HTTPException(400, "auto_switch must be true or false")
+        service.set_auto_switch(scoped, body["auto_switch"])
+    if "provider" in body:
+        provider = _public_provider(body.get("provider"))
+        if not provider or not isinstance(provider, (dict, str)):
+            raise HTTPException(400, "provider must name the AI to use")
+        try:
+            service.set_choice(scoped, provider, chosen_by="user")
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from None
+    return {"ok": True, **service.state(scoped)}
+
+
+@router.post("/ai-choice/best")
+async def pick_best_ai(request: Request, identity: Dict[str, Any] = Depends(current_identity)) -> Dict[str, Any]:
+    body = await _json_dict(request)
+    scoped = _scoped_user_id(request=request, identity=identity, explicit_value=body.get("user_id"))
+    _limit_or_429(f"ai-choice:{scoped}")
+    return {"ok": True, **(await _ai_choice().pick_best(scoped))}
 
 
 # ── Project work notes ──────────────────────────────────────────────────────

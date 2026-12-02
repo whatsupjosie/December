@@ -472,6 +472,7 @@ class MistralBotAdapter(BotLLMAdapter):
         api_key = self._key()
         if not api_key:
             return
+        self.last_error = ""
         resolved_model = model or "ministral-8b-latest"
         messages: List[Dict[str, str]] = []
         if system:
@@ -495,6 +496,8 @@ class MistralBotAdapter(BotLLMAdapter):
                     if resp.status_code != 200:
                         body = await resp.aread()
                         logger.warning("MistralBotAdapter HTTP %s: %s", resp.status_code, body[:200])
+                        # Kept so a usage limit (HTTP 429) can be told apart from other failures.
+                        self.last_error = f"HTTP {resp.status_code}"
                         return
                     async for line in resp.aiter_lines():
                         if not line.startswith("data: "):
@@ -514,6 +517,7 @@ class MistralBotAdapter(BotLLMAdapter):
                             continue
         except Exception as exc:
             logger.warning("MistralBotAdapter stream error: %s", exc)
+            self.last_error = type(exc).__name__
 
 
 # ── Groq adapter ──────────────────────────────────────────────────────────────
@@ -546,6 +550,7 @@ class GroqBotAdapter(BotLLMAdapter):
         api_key = self._key()
         if not api_key:
             return
+        self.last_error = ""
         resolved_model = model or "llama-3.1-8b-instant"
         messages: List[Dict[str, str]] = []
         if system:
@@ -569,6 +574,8 @@ class GroqBotAdapter(BotLLMAdapter):
                     if resp.status_code != 200:
                         body = await resp.aread()
                         logger.warning("GroqBotAdapter HTTP %s: %s", resp.status_code, body[:200])
+                        # Kept so a usage limit (HTTP 429) can be told apart from other failures.
+                        self.last_error = f"HTTP {resp.status_code}"
                         return
                     async for line in resp.aiter_lines():
                         if not line.startswith("data: "):
@@ -588,6 +595,7 @@ class GroqBotAdapter(BotLLMAdapter):
                             continue
         except Exception as exc:
             logger.warning("GroqBotAdapter stream error: %s", exc)
+            self.last_error = type(exc).__name__
 
 
 # ── OpenCode Zen adapter ──────────────────────────────────────────────────────
@@ -623,6 +631,7 @@ class OpenCodeZenBotAdapter(BotLLMAdapter):
         api_key = self._key()
         if not api_key:
             return
+        self.last_error = ""
         resolved_model = model or "big-pickle"
         messages: List[Dict[str, str]] = []
         if system:
@@ -652,6 +661,8 @@ class OpenCodeZenBotAdapter(BotLLMAdapter):
                     if resp.status_code != 200:
                         body = await resp.aread()
                         logger.warning("OpenCodeZenBotAdapter HTTP %s: %s", resp.status_code, body[:200])
+                        # Kept so a usage limit (HTTP 429) can be told apart from other failures.
+                        self.last_error = f"HTTP {resp.status_code}"
                         return
                     async for line in resp.aiter_lines():
                         if not line.startswith("data: "):
@@ -671,6 +682,7 @@ class OpenCodeZenBotAdapter(BotLLMAdapter):
                             continue
         except Exception as exc:
             logger.warning("OpenCodeZenBotAdapter stream error: %s", exc)
+            self.last_error = type(exc).__name__
 
 
 # ── Register new adapters ─────────────────────────────────────────────────────

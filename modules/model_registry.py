@@ -238,8 +238,11 @@ def get_model(alias: str, registry: Optional[Dict[str, ModelSpec]] = None) -> Mo
 
 
 def launcher_alias() -> str:
-    """The model the local launcher was started with (set by run_smollm.py)."""
-    return os.getenv("PUBCAST_LOCAL_MODEL_ALIAS", "").strip().lower() or "smollm2"
+    """The model the local launcher was started with (set by run_smollm.py).
+
+    When the launcher did not say, the default is the one chosen in modules/default_model.py."""
+    from .default_model import default_alias
+    return os.getenv("PUBCAST_LOCAL_MODEL_ALIAS", "").strip().lower() or default_alias()
 
 
 def launcher_model() -> ModelSpec:

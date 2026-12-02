@@ -20,6 +20,8 @@
   let turnPending = false;
   let startupPromise = null;
   let localProvider = null;
+  let aiChoice = null;            // static/ai_choice_ui.js, created at the bottom of this file
+  let applyingAIChoice = false;   // true while a saved choice is put into the menus, so it isn't re-saved
   let activeTurnController = null;
   let chatEpoch = 0;
 
@@ -69,7 +71,8 @@
     try { data = JSON.parse(text); } catch { data = { raw: text }; }
     if (!res.ok) {
       if (res.status === 401 && authState.enforced && !url.startsWith('/api/' + 'auth/')) showAuthGate('login');
-      const error = new Error(data.detail || data.provider_result?.error || res.statusText);
+      // When the chosen AI hit a limit and no other could answer, say that in plain words.
+      const error = new Error(data.detail || data.provider_switch?.message || data.provider_result?.error || res.statusText);
       error.status = res.status;
       throw error;
     }
@@ -195,6 +198,8 @@
         refreshCartridges();
         refreshZenCredentials(false);
         refreshProviderCredentials(false);
+        // The person's saved AI choice wins over the launcher default above; with none, the notice.
+        if (aiChoice) aiChoice.check();
         return true;
       } catch (error) {
         toast('Provider setup failed; sending is paused. Retry Send after checking the server. ' + error.message);
@@ -896,6 +901,7 @@
         throw new Error('No live reply: ' + (response.provider_result?.error || 'the selected model did not answer. Your message and Alex’s memory remain saved.'));
       }
       last = response;
+      if (aiChoice) aiChoice.noteTurn(response);
       if (['mock', 'echo', 'offline'].includes(last.provider_result?.provider)) {
         msg('sys', 'Diagnostic response (not a real AI): ' + last.friend_response);
       } else {
@@ -1341,7 +1347,7 @@
   $('showReceipts').addEventListener('click', showReceipts);
   $('showFcp1').addEventListener('click', () => setDebug(last || 'No turn yet.'));
   $('providerTest').addEventListener('click', providerTest);
-    ['provider','modelName','providerHost','providerCredential'].forEach(id => { const el = $(id); if (el) el.addEventListener('change', async () => { sessionOpened = false; if (id === 'provider') await refreshProviderCredentials(false); refreshStatus(); }); });
+    ['provider','modelName','providerHost','providerCredential'].forEach(id => { const el = $(id); if (el) el.addEventListener('change', async () => { sessionOpened = false; if (id === 'provider') await refreshProviderCredentials(false); refreshStatus(); if (aiChoice && !applyingAIChoice) aiChoice.saveUserChoice(providerConfig()); }); });
   $('saveProviderKey').addEventListener('click', saveProviderKey);
   $('saveGuidance').addEventListener('click', saveGuidance);
   const refreshRelationshipBtn = $('refreshRelationship'); if (refreshRelationshipBtn) refreshRelationshipBtn.addEventListener('click', () => refreshRelationship(true));
@@ -1684,6 +1690,28 @@
     } catch (e) { if (sequence === lookupNumber) $('connectionStatus').textContent = e.message; }
     finally { action.disabled = false; }
   };
+
+  // Which AI answers (static/ai_choice_ui.js, modules/ai_choice.py): the saved choice is put into
+  // the Friend Setup menus; a pick made there is saved; switch messages appear in the conversation.
+  async function applyAIChoice(cfg) {
+    if (!cfg || !cfg.provider || !$('provider')) return;
+    applyingAIChoice = true;
+    try {
+      $('provider').value = cfg.provider;
+      sessionOpened = false;
+      $('modelName').value = cfg.model || '';
+      const address = cfg.provider === 'ollama' ? (cfg.host || cfg.base_url) : cfg.provider === 'openai_compatible' ? cfg.base_url : '';
+      if (address) $('providerHost').value = address;
+      await refreshProviderCredentials(false);
+      if (cfg.credential_model_id && $('providerCredential')) $('providerCredential').value = cfg.credential_model_id;
+      $('providerLabel').textContent = cfg.provider + (cfg.model ? ' · ' + cfg.model : '');
+    } finally { applyingAIChoice = false; }
+  }
+  aiChoice = window.AIChoiceUI ? AIChoiceUI.create({
+    api, userId: () => ids().user_id, apply: applyAIChoice,
+    say: (text) => msg('sys', text),
+    chooseYourself: () => { if (typeof openConnections === 'function') openConnections(); else focusPanel('setup'); },
+  }) : null;
 
   WorkspaceRuntime.initDefaults();
   decorateTrays();

@@ -1,9 +1,10 @@
 """Launch a local CPU model and the existing authenticated Reach host.
 
 The model is chosen by alias from the model registry (modules/model_registry.py
-plus data/model_registry.json). SmolLM2 is the default. Any other model needs a
-registry entry with its .gguf file name, SHA-256, context size and tier, and the
-file placed in models/.
+plus data/model_registry.json). With no --model, the default is the model chosen in
+modules/default_model.py (Gemma 4 E2B at Q4); SmolLM2 stays available with --model smollm2.
+Any other model needs a registry entry with its .gguf file name, SHA-256, context size
+and tier, and the file placed in models/.
 """
 from pathlib import Path
 import argparse
@@ -22,6 +23,7 @@ import urllib.error
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
+from modules.default_model import default_alias  # noqa: E402
 from modules.model_registry import ModelRegistryError, get_model  # noqa: E402
 
 
@@ -38,7 +40,10 @@ def resolve_model(alias):
                            "(PowerShell: Get-FileHash -Algorithm SHA256 <file>)")
     path = ROOT / "models" / spec.file
     if not path.is_file():
-        raise RuntimeError(f"Missing model file: {path}")
+        raise RuntimeError(
+            f"Missing model file: {path}. Download and check it with tools\\install_local_model.ps1 "
+            f"(-Alias {spec.alias}); nothing is downloaded unless you run that. "
+            f"To start a different registered model instead, pass --model <alias>.")
     return spec, path
 
 
@@ -89,7 +94,8 @@ def main():
     parser.add_argument("--threads", type=int, default=min(4, os.cpu_count() or 1))
     parser.add_argument("--data-dir", default=str(default_data_dir()))
     parser.add_argument("--no-browser", action="store_true")
-    parser.add_argument("--model", default="smollm2", help="model alias from the model registry")
+    parser.add_argument("--model", default=default_alias(),
+                        help="model alias from the model registry (default: the one chosen in modules/default_model.py)")
     args = parser.parse_args()
     if not (1 <= args.port <= 65535 and 1 <= args.model_port <= 65535) or args.threads < 1:
         parser.error("Ports must be 1–65535 and threads must be positive")
