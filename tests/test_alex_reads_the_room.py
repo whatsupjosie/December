@@ -184,3 +184,81 @@ def test_peqs_reading_is_in_the_prompt_alex_answers_from(tmp_path):
     alex = json.loads(alex_line[len("alex="):])
     assert "opposite" in json.dumps(alex["peq_reading"]["noticed"])
     assert alex["peq_reading"]["words"]["feel"] < 0
+
+
+# ── the reply check, reverse-engineered from the Gemma 4 fine-tunes (modules/alex_reply_check.py) ──
+def test_a_sentence_telling_them_what_they_feel_is_removed_when_the_reply_stands_without_it():
+    from modules.alex_reply_check import remove_attributions
+    # both from the live reruns of 2026-12-02
+    out, found, removed = remove_attributions(
+        "It sounds like you're feeling a bit lost right now. Do you want to talk about what's on your mind?",
+        "to be honest I don't even know anymore")
+    assert removed and out == "Do you want to talk about what's on your mind?"
+    assert remove_attributions("Is everything okay? You sound a bit down.", "fine.")[0] == "Is everything okay?"
+
+
+def test_reflection_of_their_own_words_and_talk_about_the_situation_are_left_alone():
+    from modules.alex_reply_check import attributions
+    assert attributions("Glad you feel a bit better. What's up?", "haha ok you're right, I feel a bit better now") == []
+    assert attributions("That sounds like a tough spot to be in.", "I don't even know anymore") == []
+    assert attributions("Oh no, another error? Tell me what's happening.", "oh great, another error") == []
+
+
+def test_a_reply_that_is_only_the_attribution_is_kept_and_flagged():
+    from modules.pubpartner_voice import FriendVoiceRestorer
+    result = FriendVoiceRestorer().restore("You seem really frustrated.", current_message="ugh")
+    assert result.friend_response == "You seem really frustrated."
+    assert any("tells_them_what_they_feel" in w for w in result.warnings)
+    fixed = FriendVoiceRestorer().restore("You sound a bit down. Want to talk?", current_message="fine.")
+    assert fixed.friend_response == "Want to talk?" and "removed_sentence_telling_them_what_they_feel" in fixed.applied
+
+
+def test_scotoma_tic_families_are_counted_not_rewritten():
+    from modules.alex_reply_check import count_tics
+    counts = count_tics("It's not the code, but the config — the one nobody touched — that broke.")
+    assert counts["not_x_but_y"] == 1 and counts["em_dash_aside"] == 1 and counts["sentences"] == 1
+
+
+def test_the_local_model_prompt_carries_peqs_reading(tmp_path):
+    # The local Gemma path renders its own prompt (modules/smollm_prompt.py). On 2026-12-02 it dropped
+    # peq_reading, so the live reruns' Gemma never saw it although the FCP1 packet had it.
+    from modules.smollm_prompt import render_chat
+    spine = PubPartnerSpine(tmp_path)
+    spine.provider_dispatcher = capture = _Capture()
+    asyncio.run(spine.run_turn(user_id="person_a", session_id="s1", message="oh great, another error. love that for me",
+                               content_kind="message", provider={"provider": "test", "model": "test"},
+                               allow_fallback=False))
+    for profile in ("full", "compact"):
+        _, system, _, _ = render_chat(capture.turns[-1], profile=profile)
+        assert "What PEQ noticed in the user's last line" in system
+        assert "opposite" in system and "never tell them what they feel" in system.lower()
+
+
+def test_the_launcher_uses_alex_adapter_only_when_it_is_there(tmp_path):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("run_smollm_for_test", ROOT / "run_smollm.py")
+    launcher = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(launcher)
+    model = tmp_path / "gemma-4-E2B-it-Q4_0.gguf"
+    model.write_bytes(b"model")
+    assert launcher._alex_adapter("auto", model, "gemma4-e2b") is None
+    adapter = tmp_path / "alex-lora-gemma4-e2b.gguf"
+    adapter.write_bytes(b"adapter")
+    assert launcher._alex_adapter("auto", model, "gemma4-e2b") == adapter
+    assert launcher._alex_adapter("off", model, "gemma4-e2b") is None
+
+
+def test_training_pairs_differ_only_by_the_habit():
+    # Scotoma-2's recipe: the same reply with and without one habit. The counterweight family is the
+    # one deliberate exception: a brush-off against staying present.
+    rows = [json.loads(line) for line in (ROOT / "tools" / "alex_training" / "data" / "pairs.jsonl").read_text(encoding="utf-8").splitlines()]
+    families = {r["family"] for r in rows}
+    assert {"never_tell_feelings", "read_sarcasm", "idiom_not_crisis", "no_interrogation", "real_distress_stays"} <= families
+    for r in rows:
+        if r["family"] != "real_distress_stays":
+            assert r["chosen"] in r["rejected"] and r["chosen"] != r["rejected"], r
+    from modules.alex_reply_check import attributions
+    assert all(attributions(r["rejected"], r["user"]) for r in rows if r["family"] == "never_tell_feelings")
+    assert not any(attributions(r["chosen"], r["user"]) for r in rows if r["family"] == "never_tell_feelings")
+    template = (ROOT / "tools" / "alex_training" / "data" / "system_template.txt").read_text(encoding="utf-8")
+    assert template.count("{PEQ}") == 1

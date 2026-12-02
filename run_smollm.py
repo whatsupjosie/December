@@ -82,6 +82,21 @@ def default_data_dir():
     return legacy if (legacy / "secure" / "jwt_secret.txt").is_file() else ROOT / "reach_userdata"
 
 
+def _alex_adapter(choice: str, model_path: Path, alias: str):
+    """The LoRA trained by tools/alex_training, or None. Says which one is used, with its SHA-256."""
+    if str(choice).lower() == "off":
+        return None
+    path = model_path.with_name(f"alex-lora-{alias}.gguf") if str(choice).lower() == "auto" else Path(choice).expanduser()
+    if not path.is_file():
+        if str(choice).lower() != "auto":
+            raise RuntimeError(f"Alex adapter not found: {path}")
+        return None
+    import hashlib
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    print(f"Using Alex's trained adapter {path.name} (sha256 {digest[:16]}...). Start with --lora off to compare.", flush=True)
+    return path
+
+
 def main():
     if sys.version_info < (3, 11):
         raise RuntimeError("Python 3.11 or newer is required")
@@ -94,6 +109,9 @@ def main():
     parser.add_argument("--threads", type=int, default=min(4, os.cpu_count() or 1))
     parser.add_argument("--data-dir", default=str(default_data_dir()))
     parser.add_argument("--no-browser", action="store_true")
+    parser.add_argument("--lora", default="auto",
+                        help="Alex's trained adapter (tools/alex_training). 'auto' uses alex-lora-<model>.gguf next to "
+                             "the model file when it is there; 'off' never does; or give a path.")
     parser.add_argument("--model", default=default_alias(),
                         help="model alias from the model registry (default: the one chosen in modules/default_model.py)")
     args = parser.parse_args()
@@ -117,6 +135,7 @@ def main():
     spec, model_path = resolve_model(args.model)
     print(f"Checking {spec.display_name}…", flush=True)
     verify_model(model_path, spec.sha256)
+    adapter = _alex_adapter(args.lora, model_path, spec.alias)
     data = Path(args.data_dir).expanduser().resolve()
     logs = data / "logs"
     logs.mkdir(parents=True, exist_ok=True)
@@ -131,7 +150,8 @@ def main():
         try:
             model = subprocess.Popen([str(server), "-m", str(model_path), "--alias", spec.alias,
                 "--host", "127.0.0.1", "--port", str(args.model_port), "-c", str(spec.context_tokens),
-                "-np", "1", "-t", str(args.threads), "--no-context-shift", "--no-slots"], env=env, cwd=runtime,
+                "-np", "1", "-t", str(args.threads), "--no-context-shift", "--no-slots",
+                *(["--lora", str(adapter)] if adapter else [])], env=env, cwd=runtime,
                 stdout=logfile, stderr=subprocess.STDOUT, **child_options)
             ready = False
             deadline = time.monotonic() + 120
