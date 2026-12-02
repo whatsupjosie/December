@@ -55,8 +55,20 @@ def decode(path):
 
 
 def amplitude(samples, freq):
-    samples=samples[:min(len(samples),48000)]
-    return abs(np.sum(samples*np.exp(-2j*np.pi*freq*np.arange(len(samples))/48000)))/max(1,len(samples))
+    sample_rate = 48_000
+    window_size = sample_rate // 10
+    excerpt = samples[:sample_rate]
+    if len(excerpt) == 0:
+        return 0.0
+    # Host clock correction can rotate phase over the excerpt. Average the
+    # power of short projections so the same tone cannot cancel itself.
+    basis = np.exp(-2j * np.pi * freq * np.arange(window_size) / sample_rate)
+    power = 0.0
+    for start in range(0, len(excerpt), window_size):
+        window = excerpt[start:start + window_size]
+        projection = np.dot(window, basis[:len(window)]) / len(window)
+        power += len(window) * abs(projection) ** 2
+    return np.sqrt(power / len(excerpt))
 
 
 def test_two_peers_mix_controls_separate_durable_stems_and_original_server_export(studio, production_browser, production_server, tmp_path):
