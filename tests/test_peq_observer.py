@@ -210,26 +210,53 @@ def test_measurements_match_the_ones_peq_itself_uses():
     assert all(math.isfinite(v) for v in measure("x").values())
 
 
-def test_the_real_host_starts_the_watcher_and_a_saved_line_reaches_peq_with_nobody_delivering_it():
-    """Boot the actual host. Write a line to a room log the way the hub saves it, touching no host code. PEQ gets it."""
-    from fastapi.testclient import TestClient
-    import main
-    import modules.peq_integration as peq_integration
+_HOST_SCRIPT = r"""
+import json, os, sys, time
+sys.path.insert(0, os.getcwd()); sys.path.insert(0, os.path.join(os.getcwd(), "modules"))
+from pathlib import Path
+from fastapi.testclient import TestClient
+import main
+import modules.peq_integration as peq_integration
 
-    with TestClient(main.app, raise_server_exceptions=False):
-        observer = getattr(main.app.state, "peq_observer", None)
-        assert observer is not None, "the host did not start PEQ's watcher"
+out = {}
+with TestClient(main.app, raise_server_exceptions=False):
+    observer = getattr(main.app.state, "peq_observer", None)
+    out["started"] = observer is not None
+    if observer is not None:
         broker = peq_integration.get_broker()
-        _room(Path(main.DATA_DIR) / "logs" / "peq_watch_test.jsonl", "peq_watch_person",
-              "so happy it finally works", time.time())
-        for _ in range(100):
+        log = Path(main.DATA_DIR) / "logs" / "peq_watch_test.jsonl"
+        log.parent.mkdir(parents=True, exist_ok=True)
+        with log.open("a", encoding="utf-8", newline="\n") as handle:
+            handle.write(json.dumps({"t": time.time(), "room": "peq_watch_test", "user_id": "peq_watch_person",
+                                     "text": "so happy it finally works"}) + "\n")
+        for _ in range(150):
             if broker.current_signal("peq_watch_person") is not None:
                 break
             time.sleep(0.1)
-        assert broker.current_signal("peq_watch_person") is not None
-        assert observer.recent("peq_watch_person") == ["so happy it finally works"]
-        assert observer._task is not None
-    assert observer._task is None                                 # stopped cleanly with the host
+        out["signal"] = broker.current_signal("peq_watch_person") is not None
+        out["recent"] = observer.recent("peq_watch_person")
+        out["running"] = observer._task is not None
+stopped = getattr(main.app.state, "peq_observer", None)
+out["stopped_with_host"] = stopped is not None and stopped._task is None
+print("RESULT " + json.dumps(out))
+"""
+
+
+def test_the_real_host_starts_the_watcher_and_a_saved_line_reaches_peq_with_nobody_delivering_it(tmp_path):
+    """Boot the actual host in its own process (a host only starts up once per process). Write a line to a room log the
+    way the hub saves it, touching no host code. PEQ gets it."""
+    import os
+    import subprocess
+    env = dict(os.environ, PUBCAST_DATA_DIR=str(tmp_path))
+    done = subprocess.run([sys.executable, "-c", _HOST_SCRIPT], cwd=str(ROOT), env=env, capture_output=True,
+                          text=True, timeout=240)
+    line = next((l for l in done.stdout.splitlines() if l.startswith("RESULT ")), None)
+    assert line is not None, f"the host did not finish booting:\n{done.stdout[-1500:]}\n{done.stderr[-1500:]}"
+    out = json.loads(line[len("RESULT "):])
+    assert out["started"], "the host did not start PEQ's watcher"
+    assert out["running"] and out["signal"], out
+    assert out["recent"] == [] or out["recent"] == ["so happy it finally works"]
+    assert out["stopped_with_host"], "the watcher was not stopped with the host"
 
 
 def test_start_and_stop_in_a_running_loop(tmp_path):

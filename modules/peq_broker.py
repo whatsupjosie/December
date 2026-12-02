@@ -161,6 +161,10 @@ class PEQObservation:
     # fields of cre_eq.models.Baseline are used; anything else, or any non-finite number, is dropped.
     # Empty means "no usual yet", and PEQ then compares nothing against it.
     baseline: Dict[str, float] = field(default_factory=dict)
+    # Answers that later chat gave to a question PEQ left open. Each is a plain dict:
+    # {"test_id", "result", "observation", "supports": [states], "weakens": [states], "materiality": 0..1}.
+    # PEQ weighs them as discriminating tests and re-runs its determination.
+    tests: List[Dict[str, Any]] = field(default_factory=list)
 
     _PRIVATE_PREFIXES = ("private_", "vault_", "sanctuary_", "therapy_")
 
@@ -287,7 +291,34 @@ class PEQBroker:
             baseline=self._baseline_from(obs.baseline, Baseline),
             profile_facts=obs.sanitized_profile_facts(),
         )
-        return self._peq.assess(packet, stakes=obs.stakes)
+        return self._peq.assess(packet, stakes=obs.stakes, extra_tests=self._tests_from(obs.tests))
+
+    @staticmethod
+    def _tests_from(rows):
+        """(TestSpec, TestResult) pairs from the caller's plain dicts. Anything malformed is dropped."""
+        import math
+        from cre_eq.models import TestResult, TestSpec
+        states = {"excitement", "frustration", "anger", "anxiety", "sadness", "grief", "fatigue", "neutral"}
+        pairs = []
+        for row in rows or []:
+            try:
+                test_id = str(row["test_id"])[:64]
+                supports = [x for x in row.get("supports", []) if x in states]
+                weakens = [x for x in row.get("weakens", []) if x in states]
+                materiality = float(row.get("materiality", 0.5))
+                if not test_id or not math.isfinite(materiality) or not (supports or weakens):
+                    continue
+                spec = TestSpec(test_id=test_id, name="follow-up from later chat",
+                                purpose="A question PEQ left open about the person's state, answered by their later lines.",
+                                assumption_ids=[], expected_if={}, procedure="Read the person's next lines.")
+                result = TestResult(test_id=test_id, result=str(row.get("result", ""))[:40],
+                                    observation=str(row.get("observation", ""))[:160],
+                                    supports=supports, weakens=weakens,
+                                    materiality=max(0.0, min(1.0, materiality)))
+            except (KeyError, TypeError, ValueError, AttributeError):
+                continue
+            pairs.append((spec, result))
+        return tuple(pairs)
 
     @staticmethod
     def _baseline_from(values: Dict[str, float], baseline_type):

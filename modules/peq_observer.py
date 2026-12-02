@@ -57,6 +57,8 @@ NOTES_ROOT = ("peq", "people")
 MAX_READ_BYTES = 1_048_576
 BACKFILL_BYTES = 262_144
 MAX_TEXT_CHARS = 4000
+MAX_OPEN_QUESTIONS = 3   # questions PEQ keeps open per person at once
+MAX_WAIT_LINES = 3        # a question that later lines have not answered by then is closed as unresolved
 USUAL_CAP = 200          # after this many lines the usual follows the person (moving average)
 NOTES_KEEP = 1000        # notes.jsonl is trimmed to this many lines when it passes twice this
 
@@ -123,6 +125,8 @@ class _Person:
     usual: Dict[str, _Usual] = field(default_factory=dict)
     lines_seen: int = 0
     restored: bool = False     # True when the usual came from this person's saved notes
+    times: Deque[float] = field(default_factory=lambda: deque(maxlen=12))   # when their recent lines were saved
+    open_questions: List[Dict[str, Any]] = field(default_factory=list)       # what PEQ is still waiting to learn
 
     def baseline(self, min_samples: int) -> Dict[str, float]:
         """The person's usual, or nothing at all while it is still warming up."""
@@ -130,11 +134,13 @@ class _Person:
             return {}
         return {name: u.mean for name, u in self.usual.items() if u.n >= min_samples}
 
-    def learn(self, text: str) -> None:
+    def learn(self, text: str, t: Optional[float] = None) -> None:
         for name, value in measure(text).items():
             self.usual.setdefault(name, _Usual()).update(value)
         self.lines_seen += 1
         self.history.append(text)
+        if t is not None and math.isfinite(t):
+            self.times.append(float(t))
 
 
 @dataclass(frozen=True)
@@ -239,9 +245,61 @@ class PEQObserver:
             await self._assess(turn)
         return len(turns)
 
+    @staticmethod
+    def _signs_module() -> Any:
+        try:
+            from modules.peq import signs
+            return signs
+        except Exception:
+            logger.exception("PEQ observer: the sign detector could not be loaded; reading without follow-ups")
+            return None
+
+    def _follow_up(self, person: _Person, turn: Turn, baseline: Dict[str, float]) -> Dict[str, Any]:
+        """Read this line as the answer to anything PEQ left open, then note what this line shows and what to watch next."""
+        import uuid
+        from types import SimpleNamespace
+        out: Dict[str, Any] = {"tests": [], "signs": [], "opened": [], "resolved": [], "expired": []}
+        signs = self._signs_module()
+        if signs is None:
+            return out
+        words_now = len(turn.text.split())
+        usual_words = baseline.get("avg_message_words")
+        still_open: List[Dict[str, Any]] = []
+        for q in person.open_questions:
+            result = signs.resolve_followup(q["check"], text=turn.text, words_now=words_now,
+                                            words_at_open=int(q.get("words_at_open") or 0), usual_words=usual_words)
+            if result:
+                out["tests"].append({"test_id": str(q["qid"]), **result})
+                out["resolved"].append({"check": q["check"], "result": result["result"],
+                                        "observation": result["observation"]})
+                continue
+            q["waiting"] = int(q.get("waiting") or 0) + 1
+            if q["waiting"] >= MAX_WAIT_LINES:
+                out["expired"].append({"check": q["check"]})
+            else:
+                still_open.append(q)
+        person.open_questions = still_open
+        context = {"recent_times": list(person.times), "observed_at": turn.t}
+        found = signs.detect_signs(turn.text, list(person.history), SimpleNamespace(**baseline) if baseline else None, context)
+        for sign in found:
+            out["signs"].append(sign.to_note())
+            fu = sign.followup
+            if fu and len(person.open_questions) < MAX_OPEN_QUESTIONS \
+                    and all(q["check"] != fu.check for q in person.open_questions):
+                person.open_questions.append({"qid": f"fu_{uuid.uuid4().hex[:8]}", "check": fu.check,
+                                              "sign": sign.sign_id, "opened_t": turn.t,
+                                              "words_at_open": words_now, "waiting": 0})
+                out["opened"].append({"check": fu.check, "question": fu.question, "competing": list(fu.competing)})
+        return out
+
     async def _assess(self, turn: Turn) -> None:
         person = self._person(turn.subject_id)
         baseline = person.baseline(self.min_samples)
+        detail: Dict[str, Any] = {"tests": [], "signs": [], "opened": [], "resolved": [], "expired": []}
+        try:
+            detail = self._follow_up(person, turn, baseline)
+        except Exception:
+            logger.exception("PEQ observer could not follow up for %s", person_folder(turn.subject_id))
         try:
             from modules.peq_broker import PEQObservation
             obs = PEQObservation(
@@ -250,15 +308,16 @@ class PEQObserver:
                 text=turn.text[:MAX_TEXT_CHARS],
                 recent_text=[line[:MAX_TEXT_CHARS] for line in person.history],
                 baseline=baseline,
-                context={"room": turn.room, "observed_at": turn.t},
+                context={"room": turn.room, "observed_at": turn.t, "recent_times": list(person.times)},
+                tests=detail["tests"],
             )
             signal = await self.broker.submit(obs)
         except Exception:
             logger.exception("PEQ observer could not assess a line for %s", person_folder(turn.subject_id))
             signal = None
         # Learn AFTER assessing: a line is compared with the person's usual, not with itself.
-        person.learn(turn.text)
-        await asyncio.to_thread(self._save, turn, person, signal, bool(baseline))
+        person.learn(turn.text, turn.t)
+        await asyncio.to_thread(self._save, turn, person, signal, bool(baseline), detail)
 
     # ── reading the saved chat ───────────────────────────────────────────────────────────────────
     def _sources(self) -> List[Path]:
@@ -281,8 +340,9 @@ class PEQObserver:
                 person = self._person(turn.subject_id)
                 if person.restored:
                     person.history.append(turn.text)    # their usual already counts these lines; only remember them
+                    person.times.append(turn.t)
                 else:
-                    person.learn(turn.text)
+                    person.learn(turn.text, turn.t)
             self._tails[path] = _Tail(path, size)
 
     def _backfill(self, path: Path, size: int) -> List[Turn]:
@@ -385,6 +445,7 @@ class PEQObserver:
                 seen = saved.get("lines_seen")
                 person.lines_seen = max(0, int(seen)) if isinstance(seen, (int, float)) and math.isfinite(seen) else 0
                 person.restored = True
+                person.open_questions = [q for q in (saved.get("open_questions") or []) if isinstance(q, dict) and q.get("check")][:MAX_OPEN_QUESTIONS]
             self._people[subject_id] = person
         return person
 
@@ -398,17 +459,22 @@ class PEQObserver:
             return None
         return value if isinstance(value, dict) else None
 
-    def _save(self, turn: Turn, person: _Person, signal: Any, used_usual: bool) -> None:
+    def _save(self, turn: Turn, person: _Person, signal: Any, used_usual: bool,
+              detail: Optional[Dict[str, Any]] = None) -> None:
         folder = self._folder(turn.subject_id)
         try:
             folder.mkdir(parents=True, exist_ok=True)
             state = {"schema": "pubcast.peq_observer.person.v1", "lines_seen": person.lines_seen,
-                     "usual": {k: u.to_dict() for k, u in person.usual.items()}, "updated_at": time.time()}
+                     "usual": {k: u.to_dict() for k, u in person.usual.items()},
+                     "open_questions": person.open_questions, "updated_at": time.time()}
             tmp = folder / "state.json.tmp"
             tmp.write_text(json.dumps(state, separators=(",", ":")), encoding="utf-8")
             os.replace(tmp, folder / "state.json")
             note: Dict[str, Any] = {"t": turn.t, "source": turn.source, "room": turn.room,
                                     "usual_used": used_usual, "lines_seen": person.lines_seen}
+            for key in ("signs", "opened", "resolved", "expired"):
+                if detail and detail.get(key):
+                    note[key] = detail[key]            # what was seen and what PEQ is watching; never the chat text
             if signal is not None:
                 note.update({"care_level": signal.care_level, "posture": signal.response_posture,
                              "confidence": signal.confidence, "uncertain": signal.is_uncertain})

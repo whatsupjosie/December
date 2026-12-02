@@ -8,6 +8,7 @@ from typing import Any, Dict, Iterable, List, Mapping, Sequence
 from cre_eq.engine import CriticalReasoningEngine, ObservationExtractor
 from cre_eq.models import ObservationPacket
 
+from .signs import detect_signs, sign_contributions
 from .models import (
     EvidenceContribution,
     EvidenceDomain,
@@ -403,6 +404,11 @@ class PEQStateEngine:
                 reliability=truth.reliability,
                 provenance="CriticalReasoningEngine",
             ))
+        # Observable signs in the whole line, weighed against this person's own usual when one is known.
+        contributions.extend(sign_contributions(
+            detect_signs(packet.text, packet.recent_text, packet.baseline, packet.context),
+            EvidenceContribution, EvidenceDomain.CURRENT, EvidenceDomain.INDIVIDUAL_BASELINE,
+        ))
         return contributions
 
     def _baseline_contributions(self, source_id: str, feature: str, deviation: float) -> List[EvidenceContribution]:
