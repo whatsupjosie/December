@@ -787,6 +787,33 @@ class PubPartnerSpine:
         }
         return merged
 
+    # ═══ DECISION POINT: DECISION-2026-12-01-NOV22-MEMORY ═════════════════════
+    # Search for that ID to find every place this choice touches.
+    # Full record: handoffs/decisions/DECISION_2026-12-01_VDI_CHAT_AND_NOV22_MEMORY.md
+    #
+    # Her words (2026-12-01): "Just make sure within the program to make special
+    # note of this particular moment and this decision, so we can explore other
+    # avenues if there are other problems, because it'll come back to this choice."
+    #
+    # Choice: this method is the ONE path for a cartridge's memories. The
+    # separate "PubPartner Nov 22 commits" memory path (PARTS item 23: Beyond-
+    # October 6cba39b and 7fd1fea, rebuilt on pre-dec as 04c8774) was NOT
+    # installed. It stays archived in Parts-Live-Archive under
+    # pubpartner/from-parts-assembly/patches/pubpartner-nov22-onto-eq/.
+    #
+    # Why: the parts list records both Nov 22 commits as already inside
+    # December's `pubpartner` branch (da0f2a9), which main-assembly used as its
+    # base (be3f305). A second path would be a second place able to hand a
+    # cartridge's memories to the wrong person, and the memory work since
+    # (data-folder lock, torn-row repair, per-user folders, stepping stones)
+    # sits on this path. NOT verified line by line: the two Nov 22 commits are
+    # not in this clone.
+    #
+    # If cartridge memories go missing, show up in two places, or reach anyone
+    # but the creator: start here, then read the record for the other option
+    # (install the Nov 22 path beside or instead of this one) and its cost.
+    # This block is comments only. It changes no behavior.
+    # ══════════════════════════════════════════════════════════════════════════
     def _owned_cartridge_memories(
         self, *, user_id: str, friend_id: str, message: str,
         limit: int, private: bool,

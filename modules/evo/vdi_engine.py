@@ -92,6 +92,11 @@ class VDISignals:
     # ── Meta ──────────────────────────────────────────────────────────────────
     timestamp: float = field(default_factory=time.time)
 
+    # ── Chat (from modules/vdi_chat_input.py) ─────────────────────────────────
+    # 0.0–1.0 chat VDI, or None when nobody has chatted lately. None leaves the
+    # calculation exactly as it was before chat existed.
+    chat_score: Optional[float] = None
+
 
 # ─────────────────────────────────────────────────────────────────────────────
 # VDI REPORT — output of one VDI calculation cycle
@@ -121,6 +126,10 @@ class VDIReport:
 
     timestamp:        float     = field(default_factory=time.time)
 
+    # Set only when chat was blended into this report; otherwise None and 0.0.
+    chat_score:       Optional[float] = None
+    chat_weight:      float     = 0.0
+
     def to_switchblade_vector(self) -> dict:
         """
         Emit a compact priority vector for the Switchblade Governor.
@@ -142,6 +151,37 @@ class VDIReport:
 # VDI ENGINE
 # ─────────────────────────────────────────────────────────────────────────────
 
+# ═══ DECISION POINT: DECISION-2026-12-01-VDI-CHAT ═══════════════════════════
+# Search for that ID to find every place this choice touches.
+# Full record: handoffs/decisions/DECISION_2026-12-01_VDI_CHAT_AND_NOV22_MEMORY.md
+#
+# Her words (2026-12-01): "Just make sure within the program to make special
+# note of this particular moment and this decision, so we can explore other
+# avenues if there are other problems, because it'll come back to this choice."
+# And: "Well, wire in VDI, Jesus. We have it, let's make it useful. Or at least
+# test it enough practically to find out if it's not useful."
+#
+# Choice: people's chat joins THIS engine as one extra input (signals.chat_score,
+# taking chat_weight of the raw score). Not taken: leave the chat engine parked
+# (modules/vdi_chat_engine.py, the "Voice Dominance Index") or replace this
+# engine with it. The 0.20 weight is Claude's pick, not hers (switch it with
+# PUBCAST_VDI_CHAT_WEIGHT; turn chat off with PUBCAST_VDI_CHAT=off). No chat
+# score, or a weight of 0, gives exactly the old numbers.
+#
+# KNOWN LIMITS, found by testing on 2026-12-01 (numbers in the record):
+#   1. Nothing in the live host calls EVOOrchestrator.tick() or inject_signals();
+#      only tests do. This engine produces nothing live until something drives it.
+#   2. With no cameras or mics it reads 0.3605 ("mixed"); chat at 0.20 moves it
+#      only between about 0.34 and 0.39, so the mode never changes.
+#   3. The chat engine's bond strength is stuck at its default 0.2 because PubCast
+#      gives it no session history, so even a room of 50 reads 0.49 at most and
+#      can never reach voice_dominant or identity.
+#   4. Heated and excited rooms read alike: it measures arousal, not mood.
+#
+# If the VDI sticks on "mixed", never reacts to the room, or reads wrong: start
+# here. The record lists the other options and what each would cost.
+# This block is comments only. It changes no behavior.
+# ═════════════════════════════════════════════════════════════════════════════
 class VDIEngine:
     """
     Calculates the Viewer Dynamics Index from incoming signals.
@@ -159,9 +199,13 @@ class VDIEngine:
         self,
         smoothing_window: int = 5,
         mode_hysteresis:  float = 0.05,
+        chat_weight:      float = 0.0,
     ):
         self.smoothing_window = smoothing_window
         self.mode_hysteresis  = mode_hysteresis
+        # Share of the raw score taken from chat when a chat score is present.
+        # 0.0 (the default) ignores chat entirely.
+        self.chat_weight      = chat_weight
 
         self._score_history:   List[float]    = []
         self._current_report:  Optional[VDIReport] = None
@@ -188,6 +232,15 @@ class VDIEngine:
             performer_score * 0.15
         )
 
+        # DECISION-2026-12-01-VDI-CHAT: chat, when present, takes its weight share of
+        # the raw score. See the decision block above class VDIEngine for limits and
+        # where to look if this misbehaves.
+        chat_used  = signals.chat_score is not None and self.chat_weight > 0.0
+        chat_score = 0.0
+        if chat_used:
+            chat_score = max(0.0, min(1.0, float(signals.chat_score)))
+            raw_score  = raw_score * (1.0 - self.chat_weight) + chat_score * self.chat_weight
+
         # Temporal smoothing
         self._score_history.append(raw_score)
         if len(self._score_history) > self.smoothing_window:
@@ -204,6 +257,8 @@ class VDIEngine:
             "session":   session_score,
             "performer": performer_score,
         }
+        if chat_used:
+            component_scores["chat"] = chat_score
         dominant = max(component_scores, key=lambda k: abs(component_scores[k] - 0.5))
 
         # Render intensity: identity moments get 1.0, content_clear gets 0.3
@@ -225,6 +280,8 @@ class VDIEngine:
             identity_moment  = (mode == VoiceMode.IDENTITY),
             silence_pressure = round(silence_pressure, 4),
             timestamp        = signals.timestamp,
+            chat_score       = round(chat_score, 4) if chat_used else None,
+            chat_weight      = self.chat_weight if chat_used else 0.0,
         )
 
         self._current_report = report

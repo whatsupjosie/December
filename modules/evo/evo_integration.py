@@ -85,7 +85,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace as _dc_replace
 from typing import Any, Dict, List, Optional
 
 import numpy as np
@@ -194,6 +194,7 @@ class EVOOrchestrator:
     ):
         self.active_character    = active_character
         self.vdi_engine          = VDIEngine(smoothing_window=5, mode_hysteresis=0.05)
+        self.chat_vdi_input      = None   # attach_chat_input() sets it
         # EVO's local performance snapshot; this does not replace System Alex's
         # personal emotional adjudication or the application's memory authority.
         self.semantic_runtime    = semantic_runtime if semantic_runtime is not None else SemanticRuntime()
@@ -299,6 +300,15 @@ class EVOOrchestrator:
         if additional_signals:
             vdi_signals = self._merge_signals(vdi_signals, additional_signals)
 
+        # People's chat joins as one extra input when attached and heard lately.
+        # DECISION-2026-12-01-VDI-CHAT: record in handoffs/decisions/; nothing in the
+        # live host calls this tick yet, so this runs only in tests until it is driven.
+        if self.chat_vdi_input is not None:
+            try:
+                vdi_signals = _dc_replace(vdi_signals, chat_score=self.chat_vdi_input.score())
+            except Exception as exc:
+                logger.debug("[EVO] chat input skipped this tick: %s", exc)
+
         # ── Step 2: VDI calculation ───────────────────────────────────────────
         vdi_report = self.vdi_engine.update(vdi_signals)
 
@@ -384,6 +394,15 @@ class EVOOrchestrator:
         self.active_character = character
         logger.info(f"[EVO] Active character: {character}")
 
+    # DECISION-2026-12-01-VDI-CHAT: main.py calls this at startup unless
+    # PUBCAST_VDI_CHAT=off. The weight is Claude's pick (0.20), hers to change.
+    # Full note, limits and the options not taken: see the decision block above
+    # class VDIEngine in modules/evo/vdi_engine.py.
+    def attach_chat_input(self, chat_input: Any, weight: float) -> None:
+        """Let people's chat count in the VDI at ``weight`` (0 to 1) whenever it has been heard lately."""
+        self.chat_vdi_input = chat_input
+        self.vdi_engine.chat_weight = float(weight)
+
     def inject_signals(self, signals: VDISignals) -> VDIReport:
         """
         Inject VDI signals directly (no camera frame required).
@@ -424,6 +443,12 @@ class EVOOrchestrator:
         if self.semantic_enabled:
             semantic = self.get_semantic_state()
             state.update(semantic_revision=semantic.revision, semantic=semantic.snapshot())
+        if self.chat_vdi_input is not None:
+            state["chat_vdi"] = {
+                **self.chat_vdi_input.snapshot(),
+                "weight": self.vdi_engine.chat_weight,
+                "in_last_report": bool(report is not None and report.chat_score is not None),
+            }
         return state
 
     def get_status(self) -> dict:
