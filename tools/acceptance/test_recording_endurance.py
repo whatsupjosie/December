@@ -64,7 +64,10 @@ def test_tone_check_detects_dropped_audio_and_accepts_phase_changes():
     t = np.arange(48000) / 48000
     samples = .12 * np.sin(2 * np.pi * 440 * t)
     samples[24000:] *= -1
-    assert amplitude(samples, 440) < .01
+    # The old full-second projection cancels this fixture. The shared
+    # measurement now uses short windows, so compute the old reference here.
+    full_second_projection = abs(np.mean(samples * np.exp(-2j * np.pi * 440 * t)))
+    assert full_second_projection < .01
     assert minimum_tone_amplitude(samples, 440) > .01
     assert minimum_tone_amplitude(samples, 880) < .01
     samples[24000:26400] = 0
