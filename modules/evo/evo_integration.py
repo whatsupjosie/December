@@ -300,7 +300,9 @@ class EVOOrchestrator:
         if additional_signals:
             vdi_signals = self._merge_signals(vdi_signals, additional_signals)
 
-        # People's chat joins as one extra input when attached and heard lately
+        # People's chat joins as one extra input when attached and heard lately.
+        # DECISION-2026-12-01-VDI-CHAT: record in handoffs/decisions/; nothing in the
+        # live host calls this tick yet, so this runs only in tests until it is driven.
         if self.chat_vdi_input is not None:
             try:
                 vdi_signals = _dc_replace(vdi_signals, chat_score=self.chat_vdi_input.score())
@@ -392,6 +394,10 @@ class EVOOrchestrator:
         self.active_character = character
         logger.info(f"[EVO] Active character: {character}")
 
+    # DECISION-2026-12-01-VDI-CHAT: main.py calls this at startup unless
+    # PUBCAST_VDI_CHAT=off. The weight is Claude's pick (0.20), hers to change.
+    # Full note, limits and the options not taken: see the decision block above
+    # class VDIEngine in modules/evo/vdi_engine.py.
     def attach_chat_input(self, chat_input: Any, weight: float) -> None:
         """Let people's chat count in the VDI at ``weight`` (0 to 1) whenever it has been heard lately."""
         self.chat_vdi_input = chat_input

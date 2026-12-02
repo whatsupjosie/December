@@ -1187,6 +1187,11 @@ async def lifespan(application: FastAPI):
     else:
         logger.info("PEQ off (PUBCAST_PEQ)")
 
+    # DECISION-2026-12-01-VDI-CHAT: people's chat (never the bots') also feeds the VDI.
+    # On unless PUBCAST_VDI_CHAT=off; it is attached to the EVO orchestrator further
+    # down, in step 11. Nothing in this host drives the VDI yet, so this has no live
+    # effect today. If the VDI looks wrong, read the decision block above class
+    # VDIEngine in modules/evo/vdi_engine.py and handoffs/decisions/.
     from modules import vdi_chat_input as _vdichat
     if _vdichat.enabled():
         _vdi_bot_uids = lambda: {bot_manager.bot_user_id(cfg.bot_id) for cfg in bot_manager.list_configs()}
@@ -1614,6 +1619,7 @@ async def lifespan(application: FastAPI):
             # Start the owned worker. Render/camera attachments remain explicit;
             # construction alone must not be reported as an active runtime.
             await evo_orchestrator.start(engine_node=None, camera_manager=None)
+            # DECISION-2026-12-01-VDI-CHAT (see the chat callback wiring in step 5)
             if _vdichat.enabled():
                 evo_orchestrator.attach_chat_input(_vdichat.get_input(), _vdichat.weight())
             application.state.evo_orchestrator = evo_orchestrator
