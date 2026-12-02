@@ -181,6 +181,31 @@ async def _internet_reachable() -> bool:
         return False
 
 
+async def _launcher_option() -> Optional[Dict[str, Any]]:
+    """The PubCast launcher's own model (run_smollm.py: Gemma 4 E2B by default) when it is running
+    and answers. Found live on 2026-12-02: without this, OK reported "No AI is available" while the
+    launcher's Gemma was up, because local discovery only looks for Ollama."""
+    from .local_model_config import configured_url, default_provider, local_api_key
+    try:
+        base = configured_url()
+    except ValueError:
+        return None
+    if not base:
+        return None
+    try:
+        import httpx
+        async with httpx.AsyncClient(timeout=3.0) as client:
+            response = await client.get(base + "/models", headers={"Authorization": "Bearer " + local_api_key(base)})
+        if response.status_code != 200:
+            return None
+    except Exception:
+        return None
+    try:
+        return default_provider()
+    except ValueError:
+        return None
+
+
 async def _discover_local() -> List[Dict[str, Any]]:
     from .pubpartner_local_setup import discover
     try:
@@ -200,6 +225,7 @@ class AIChoiceService:
         *,
         internet_check: Optional[Callable[[], Awaitable[bool]]] = None,
         discover_local: Optional[Callable[[], Awaitable[List[Dict[str, Any]]]]] = None,
+        discover_launcher: Optional[Callable[[], Awaitable[Optional[Dict[str, Any]]]]] = None,
         clock: Callable[[], float] = time.time,
         internet_cache_seconds: float = 30.0,
     ) -> None:
@@ -207,6 +233,7 @@ class AIChoiceService:
         self.dispatcher = dispatcher
         self._internet_check = internet_check or _internet_reachable
         self._discover_local = discover_local or _discover_local
+        self._discover_launcher = discover_launcher or _launcher_option
         self._clock = clock
         self._internet_cache: Tuple[float, Optional[bool]] = (0.0, None)
         self._internet_cache_seconds = internet_cache_seconds
@@ -265,6 +292,14 @@ class AIChoiceService:
         internet = await self.internet()
         found: List[Dict[str, Any]] = []
         found.extend(await self._hosted_options(user_id))
+        try:
+            launcher = await self._discover_launcher()
+        except Exception:
+            launcher = None
+        if launcher:
+            clean = public_config(launcher)
+            if clean:
+                found.append({"config": clean, "source": "local"})
         for config in await self._discover_local():
             clean = public_config(config)
             if clean:
