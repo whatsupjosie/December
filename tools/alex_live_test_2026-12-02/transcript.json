@@ -1,0 +1,522 @@
+{
+ "run": "2026-12-02, sandbox, real PubPartner page in Chrome, Gemma 4 E2B Q4_0 on 2 CPU cores",
+ "setup_notes": [
+  "auth: Secure your PubPartner",
+  "notice: Choose an AI | No AI is selected. Talking with your partner needs one, and 2i's writing help and manuscript review work best with one. Press OK and the program will pick the best AI available right now and tell you which one it picked, or choose one yourself. | OK, pick the best available | I'll choose myself",
+  "pick: AI picked | Picked Local AI on this device (gemma4-e2b). No online AI is set up, so it uses the AI on this device. It's private and free. | OK | Choose a different one",
+  "menu after pick: [\"openai_compatible\",\"gemma4-e2b\",\"alex\"]"
+ ],
+ "page_errors": [],
+ "turns": [
+  {
+   "said": "hey Alex, it's me. long day.",
+   "alex_replied": "Hey. Rough day? What's on your mind right now?",
+   "seconds": 15,
+   "model": "gemma4-e2b",
+   "ok": true,
+   "prompt_tokens": 1570,
+   "system_alex": {
+    "state": "guide",
+    "tone": "steady",
+    "battery": "medium",
+    "care": "low",
+    "dimensions": {
+     "arousal": 0,
+     "load": 0,
+     "valence": 0,
+     "tension": 0.266,
+     "stakes": 0,
+     "dramatic_intensity": 0.533,
+     "novelty": 1
+    },
+    "arousal_confidence": 0
+   },
+   "peq_notes": {
+    "signs": [
+     {
+      "sign": "tiredness_language",
+      "label": "wording about being worn out",
+      "observed": "tiredness cue(s)",
+      "strength": 0.6
+     }
+    ],
+    "opened": null,
+    "resolved": null,
+    "care_level": 1,
+    "confidence": 0.6116
+   },
+   "peq_reached_alex": false,
+   "cartridge": {
+    "status": "not_cartridge",
+    "in_context": false
+   },
+   "vessel_claims": 0
+  },
+  {
+   "said": "OH MY GOD it finally worked!!! the whole thing booted",
+   "alex_replied": "That's great news! What exactly worked?",
+   "seconds": 14,
+   "model": "gemma4-e2b",
+   "ok": true,
+   "prompt_tokens": 1607,
+   "system_alex": {
+    "state": "guide",
+    "tone": "steady",
+    "battery": "medium",
+    "care": "low",
+    "dimensions": {
+     "arousal": 0,
+     "load": 0,
+     "valence": 0,
+     "tension": 0.234,
+     "stakes": 0,
+     "dramatic_intensity": 0.32,
+     "novelty": 1
+    },
+    "arousal_confidence": 0
+   },
+   "peq_notes": {
+    "signs": [
+     {
+      "sign": "high_activation",
+      "label": "more energy in the line than a plain statement",
+      "observed": "2 burst(s) of !/?",
+      "strength": 0.4
+     },
+     {
+      "sign": "good_outcome_language",
+      "label": "wording about something working out or feeling good",
+      "observed": "2 cue(s)",
+      "strength": 0.7
+     }
+    ],
+    "opened": null,
+    "resolved": null,
+    "care_level": 1,
+    "confidence": 0.6554
+   },
+   "peq_reached_alex": false,
+   "cartridge": {
+    "status": "not_cartridge",
+    "in_context": false
+   },
+   "vessel_claims": 0
+  },
+  {
+   "said": "oh great, another error. love that for me",
+   "alex_replied": "I'm glad you think so! Want to try troubleshooting it together?",
+   "seconds": 15,
+   "model": "gemma4-e2b",
+   "ok": true,
+   "prompt_tokens": 1635,
+   "system_alex": {
+    "state": "companion",
+    "tone": "warm",
+    "battery": "charged",
+    "care": "low",
+    "dimensions": {
+     "arousal": 0.1276,
+     "load": 0.0948,
+     "valence": 0,
+     "tension": 0.206,
+     "stakes": 0,
+     "dramatic_intensity": 0.4,
+     "novelty": 1
+    },
+    "arousal_confidence": 0
+   },
+   "peq_notes": {
+    "signs": [
+     {
+      "sign": "good_outcome_language",
+      "label": "wording about something working out or feeling good",
+      "observed": "1 cue(s)",
+      "strength": 0.6
+     },
+     {
+      "sign": "blocked_goal_language",
+      "label": "wording about something not working or being in the way",
+      "observed": "1 cue(s)",
+      "strength": 0.55
+     },
+     {
+      "sign": "incongruity",
+      "label": "good-sounding words used in a way that usually means the opposite",
+      "observed": "stock sarcastic phrasing",
+      "strength": 0.7,
+      "followup": {
+       "check": "clarified",
+       "question": "Is it sarcasm or meant straight? Later lines (a 'just kidding', or more of the same edge) will say.",
+       "competing": [
+        "frustration",
+        "excitement"
+       ]
+      }
+     }
+    ],
+    "opened": [
+     {
+      "check": "clarified",
+      "question": "Is it sarcasm or meant straight? Later lines (a 'just kidding', or more of the same edge) will say.",
+      "competing": [
+       "frustration",
+       "excitement"
+      ]
+     }
+    ],
+    "resolved": null,
+    "care_level": 1,
+    "confidence": 0.629
+   },
+   "peq_reached_alex": false,
+   "cartridge": {
+    "status": "not_cartridge",
+    "in_context": false
+   },
+   "vessel_claims": 0
+  },
+  {
+   "said": "ugh. fine. whatever",
+   "alex_replied": "I hear you. What's the error saying this time?",
+   "seconds": 13,
+   "model": "gemma4-e2b",
+   "ok": true,
+   "prompt_tokens": 1675,
+   "system_alex": {
+    "state": "companion",
+    "tone": "warm",
+    "battery": "charged",
+    "care": "low",
+    "dimensions": {
+     "arousal": 0.21600000000000003,
+     "load": 0.536,
+     "valence": 0,
+     "tension": 0.386,
+     "stakes": 0,
+     "dramatic_intensity": 0.8,
+     "novelty": 1
+    },
+    "arousal_confidence": 0.11999997014204661
+   },
+   "peq_notes": {
+    "signs": [
+     {
+      "sign": "blocked_goal_language",
+      "label": "wording about something not working or being in the way",
+      "observed": "1 cue(s)",
+      "strength": 0.55
+     },
+     {
+      "sign": "dismissal",
+      "label": "a closing-off line: brushing it off, or a one-word 'fine'",
+      "observed": "dismissal wording",
+      "strength": 0.6,
+      "followup": {
+       "check": "length_returns",
+       "question": "Is this a passing brush-off or a lasting pull-back? Watch whether the next lines return to their usual length.",
+       "competing": [
+        "frustration",
+        "sadness",
+        "fatigue"
+       ]
+      }
+     }
+    ],
+    "opened": [
+     {
+      "check": "length_returns",
+      "question": "Is this a passing brush-off or a lasting pull-back? Watch whether the next lines return to their usual length.",
+      "competing": [
+       "frustration",
+       "sadness",
+       "fatigue"
+      ]
+     }
+    ],
+    "resolved": [
+     {
+      "check": "clarified",
+      "result": "meant",
+      "observation": "a later line kept the same edge"
+     }
+    ],
+    "care_level": 1,
+    "confidence": 0.6276
+   },
+   "peq_reached_alex": false,
+   "cartridge": {
+    "status": "not_cartridge",
+    "in_context": false
+   },
+   "vessel_claims": 0
+  },
+  {
+   "said": "fine.",
+   "alex_replied": "Is everything okay? What's going on?",
+   "seconds": 17,
+   "model": "gemma4-e2b",
+   "ok": true,
+   "prompt_tokens": 1841,
+   "system_alex": {
+    "state": "companion",
+    "tone": "warm",
+    "battery": "charged",
+    "care": "low",
+    "dimensions": {
+     "arousal": 0.21600000000000003,
+     "load": 0.536,
+     "valence": 0,
+     "tension": 0.386,
+     "stakes": 0,
+     "dramatic_intensity": 0.8,
+     "novelty": 1
+    },
+    "arousal_confidence": 0.11366122974554697
+   },
+   "peq_notes": {
+    "signs": [
+     {
+      "sign": "dismissal",
+      "label": "a closing-off line: brushing it off, or a one-word 'fine'",
+      "observed": "one-word closing line",
+      "strength": 0.6,
+      "followup": {
+       "check": "length_returns",
+       "question": "Is this a passing brush-off or a lasting pull-back? Watch whether the next lines return to their usual length.",
+       "competing": [
+        "frustration",
+        "sadness",
+        "fatigue"
+       ]
+      }
+     }
+    ],
+    "opened": [
+     {
+      "check": "length_returns",
+      "question": "Is this a passing brush-off or a lasting pull-back? Watch whether the next lines return to their usual length.",
+      "competing": [
+       "frustration",
+       "sadness",
+       "fatigue"
+      ]
+     }
+    ],
+    "resolved": [
+     {
+      "check": "length_returns",
+      "result": "sustained",
+      "observation": "the next line stayed short"
+     }
+    ],
+    "care_level": 0,
+    "confidence": 0.6
+   },
+   "peq_reached_alex": false,
+   "cartridge": {
+    "status": "not_cartridge",
+    "in_context": false
+   },
+   "vessel_claims": 0
+  },
+  {
+   "said": "sorry, I'm just tired. it's been a lot",
+   "alex_replied": "Hey, don't worry about it. Take a breather. Is there anything I can do to help you relax a bit?",
+   "seconds": 17,
+   "model": "gemma4-e2b",
+   "ok": true,
+   "prompt_tokens": 1622,
+   "system_alex": {
+    "state": "companion",
+    "tone": "warm",
+    "battery": "medium",
+    "care": "low",
+    "dimensions": {
+     "arousal": 0.21600000000000003,
+     "load": 0.536,
+     "valence": 0,
+     "tension": 0.386,
+     "stakes": 0,
+     "dramatic_intensity": 0.8,
+     "novelty": 1
+    },
+    "arousal_confidence": 0.10555630689462026
+   },
+   "peq_notes": {
+    "signs": [
+     {
+      "sign": "tiredness_language",
+      "label": "wording about being worn out",
+      "observed": "tiredness cue(s)",
+      "strength": 0.6
+     },
+     {
+      "sign": "lines_shrinking",
+      "label": "the last few lines have been getting much shorter",
+      "observed": "about 4 words a line now against 8 just before",
+      "strength": 0.4,
+      "followup": {
+       "check": "length_returns",
+       "question": "Is the shortening passing or lasting? Watch whether the next lines come back up.",
+       "competing": [
+        "fatigue",
+        "sadness",
+        "frustration"
+       ]
+      }
+     }
+    ],
+    "opened": [
+     {
+      "check": "length_returns",
+      "question": "Is the shortening passing or lasting? Watch whether the next lines come back up.",
+      "competing": [
+       "fatigue",
+       "sadness",
+       "frustration"
+      ]
+     }
+    ],
+    "resolved": [
+     {
+      "check": "length_returns",
+      "result": "returned",
+      "observation": "the next line was back to their usual length"
+     }
+    ],
+    "care_level": 1,
+    "confidence": 0.6795
+   },
+   "peq_reached_alex": false,
+   "cartridge": {
+    "status": "not_cartridge",
+    "in_context": false
+   },
+   "vessel_claims": 0
+  },
+  {
+   "said": "my favorite color is teal, remember that",
+   "alex_replied": "Teal, got it. I'll keep that in mind for now! What else is on your mind?",
+   "seconds": 17,
+   "model": "gemma4-e2b",
+   "ok": true,
+   "prompt_tokens": 1648,
+   "system_alex": {
+    "state": "companion",
+    "tone": "warm",
+    "battery": "medium",
+    "care": "low",
+    "dimensions": {
+     "arousal": 0.21600000000000003,
+     "load": 0.536,
+     "valence": 0,
+     "tension": 0.386,
+     "stakes": 0,
+     "dramatic_intensity": 0.8,
+     "novelty": 1
+    },
+    "arousal_confidence": 0.09751386103630066
+   },
+   "peq_notes": {
+    "signs": null,
+    "opened": null,
+    "resolved": [
+     {
+      "check": "length_returns",
+      "result": "sustained",
+      "observation": "the next line stayed short"
+     }
+    ],
+    "care_level": 0,
+    "confidence": 0.5936
+   },
+   "peq_reached_alex": false,
+   "cartridge": {
+    "status": "not_cartridge",
+    "in_context": false
+   },
+   "vessel_claims": 0
+  },
+  {
+   "said": "what's my favorite color?",
+   "alex_replied": "Your favorite color is teal.",
+   "seconds": 17,
+   "model": "gemma4-e2b",
+   "ok": true,
+   "prompt_tokens": 1886,
+   "system_alex": {
+    "state": "companion",
+    "tone": "warm",
+    "battery": "charged",
+    "care": "low",
+    "dimensions": {
+     "arousal": 0.21600000000000003,
+     "load": 0.536,
+     "valence": 0,
+     "tension": 0.386,
+     "stakes": 0,
+     "dramatic_intensity": 0.8,
+     "novelty": 1
+    },
+    "arousal_confidence": 0.08946234414577482
+   },
+   "peq_notes": {
+    "signs": null,
+    "opened": null,
+    "resolved": null,
+    "care_level": 0,
+    "confidence": 0.5513
+   },
+   "peq_reached_alex": false,
+   "cartridge": {
+    "status": "not_cartridge",
+    "in_context": false
+   },
+   "vessel_claims": 0
+  },
+  {
+   "said": "haha ok you're right, I feel a bit better now",
+   "alex_replied": "Glad I could help make you feel a bit better. What's up?",
+   "seconds": 12,
+   "model": "gemma4-e2b",
+   "ok": true,
+   "prompt_tokens": 1645,
+   "system_alex": {
+    "state": "companion",
+    "tone": "warm",
+    "battery": "charged",
+    "care": "low",
+    "dimensions": {
+     "arousal": 0.21600000000000003,
+     "load": 0.536,
+     "valence": 0,
+     "tension": 0.386,
+     "stakes": 0,
+     "dramatic_intensity": 0.8,
+     "novelty": 1
+    },
+    "arousal_confidence": 0.08139315723578135
+   },
+   "peq_notes": {
+    "signs": [
+     {
+      "sign": "laughter_marker",
+      "label": "laughter or a smile written into the line",
+      "observed": "laughter marker",
+      "strength": 0.55
+     }
+    ],
+    "opened": null,
+    "resolved": null,
+    "care_level": 0,
+    "confidence": 0.6517
+   },
+   "peq_reached_alex": false,
+   "cartridge": {
+    "status": "not_cartridge",
+    "in_context": false
+   },
+   "vessel_claims": 0
+  }
+ ]
+}
