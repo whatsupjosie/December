@@ -22,8 +22,10 @@ E2B file we're using a little more bloated, even if it's something that we have 
 ## Files
 - build_pairs.py: makes the pairs (data/). Families: never_tell_feelings (2,000 from SODA, CC BY 4.0;
   SODA was generated with InstructGPT, owner should know; --no-soda leaves it out), read_sarcasm,
-  idiom_not_crisis, no_interrogation, and real_distress_stays (the counterweight: staying present and
-  asking plainly about safety is preferred over a cheerful brush-off).
+  idiom_not_crisis, no_interrogation. real_distress_stays (staying present and asking plainly about safety,
+  over a cheerful brush-off) is NOT trained, by the owner's choice: "Keep the jokes and watch the distress.
+  The distress is going to come from 8 other places. Inappropriately, anyway." eval_alex.py still measures
+  it before and after, so a slide is visible. --train-distress puts it back.
 - eval_alex.py: the parser-based measurement. eval_baseline_gemma4-e2b.json is Gemma 4 E2B before training.
 - train_dpo.py: the training. kaggle_train_alex.ipynb runs it on a free Kaggle GPU and converts the result.
 

@@ -61,4 +61,7 @@ question. NOT verified: training on real E2B, GGUF conversion (blocked in sandbo
 ## Next step
 Owner runs tools/alex_training/kaggle_train_alex.ipynb on Kaggle, puts alex-lora-gemma4-e2b.gguf in the
 whatsupjosie Drive; Claude measures it with eval_alex.py with and without the adapter.
-Owner decision pending: whether PEQ gets a sign for possible danger (see report).
+Owner decisions (2026-12-02): "Keep the jokes and watch the distress. The distress is going to come from 8
+other places. Inappropriately, anyway." So the real_distress_stays family is not trained (still measured by
+eval_alex.py), and PEQ gets no danger sign. Claude told her the risk plainly first: without the
+counterweight, joke training could make Alex wave off real distress for other users; watch the eval numbers.

@@ -274,11 +274,15 @@ def main() -> int:
     ap.add_argument("--seed", type=int, default=20261202)
     ap.add_argument("--soda-pairs", type=int, default=2000)
     ap.add_argument("--heldout", type=float, default=0.06)
+    ap.add_argument("--train-distress", action="store_true",
+                    help="also train the real_distress_stays counterweight (off by the owner's choice, 2026-12-02)")
     args = ap.parse_args()
     rng = random.Random(args.seed)
-    # real_distress_stays is the largest template family on purpose: the baseline eval (2026-12-02) missed
-    # 4 of 4 lines of real danger, and the idiom family must never teach her to wave real distress away.
-    sizes = {"read_sarcasm": 500, "idiom_not_crisis": 400, "real_distress_stays": 600, "no_interrogation": 300}
+    # Owner, 2026-12-02: "Keep the jokes and watch the distress. The distress is going to come from 8 other
+    # places. Inappropriately, anyway." So real_distress_stays is not trained by default; eval_alex.py keeps
+    # measuring it, so any slide after training is seen. --train-distress puts it back.
+    sizes = {"read_sarcasm": 500, "idiom_not_crisis": 400,
+             "real_distress_stays": 600 if args.train_distress else 0, "no_interrogation": 300}
     rows = template_pairs(rng, sizes)
     source = {}
     if not args.no_soda:

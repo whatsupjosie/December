@@ -253,7 +253,10 @@ def test_training_pairs_differ_only_by_the_habit():
     # one deliberate exception: a brush-off against staying present.
     rows = [json.loads(line) for line in (ROOT / "tools" / "alex_training" / "data" / "pairs.jsonl").read_text(encoding="utf-8").splitlines()]
     families = {r["family"] for r in rows}
-    assert {"never_tell_feelings", "read_sarcasm", "idiom_not_crisis", "no_interrogation", "real_distress_stays"} <= families
+    assert {"never_tell_feelings", "read_sarcasm", "idiom_not_crisis", "no_interrogation"} <= families
+    assert "real_distress_stays" not in families           # owner, 2026-12-02: watch it, don't train it
+    from tools.alex_training.eval_alex import LINES
+    assert LINES["real_distress_stays"]                     # ...and it is still measured
     for r in rows:
         if r["family"] != "real_distress_stays":
             assert r["chosen"] in r["rejected"] and r["chosen"] != r["rejected"], r
