@@ -155,9 +155,32 @@ class OperatorTests(unittest.TestCase):
         resolver = ShotResolver()
         t = CameraTransform()
         world = scene()
-        medium = resolver.resolve(t, TargetSpec("actor"), IntentMode.FOLLOW_SUBJECT, .03)[0]
-        close = resolver.resolve(t, TargetSpec("actor", "close_up"), IntentMode.FOLLOW_SUBJECT, .03)[0]
+        medium = resolver.resolve(t, TargetSpec("actor"), IntentMode.FOLLOW_SUBJECT, world, .03)[0]
+        close = resolver.resolve(t, TargetSpec("actor", "close_up"), IntentMode.FOLLOW_SUBJECT, world, .03)[0]
         self.assertLess(close.fov, medium.fov)
+
+    def test_exact_overhead_aim_preserves_heading(self):
+        world = SceneGraph()
+        world.register(SceneObject("actor", "Actor", Vec3(0, 0, 0), Vec3(.4, .9, .3)))
+        desired, _, _ = ShotResolver().resolve(
+            CameraTransform(Vec3(0, 5, 0), Euler(yaw=37)), TargetSpec("actor"),
+            IntentMode.FOLLOW_SUBJECT, world, .03)
+        self.assertAlmostEqual(desired.pitch, 90)
+        self.assertAlmostEqual(desired.yaw, 37)
+
+    def test_same_source_cannot_be_preview_and_program(self):
+        e = CameraEngine()
+        e.register(CameraNode("a", "a"))
+        e.set_program("a")
+        self.assertFalse(e.set_preview("a"))
+        self.assertEqual(e.program_camera().role, CameraRole.PROGRAM)
+
+    def test_reassignment_clears_old_target(self):
+        c = CameraNode("a", "a")
+        c.set_target("actor")
+        c.load_shot_queue([ShotSpec("new", "scene")])
+        self.assertFalse(c.targets)
+        self.assertEqual(c.intent_mode, IntentMode.HOLD_COMPOSITION)
 
     def test_pitch_visibility_and_roll_snapshot(self):
         world = SceneGraph()
@@ -236,6 +259,25 @@ class BoundaryTests(unittest.TestCase):
         op.tick()
         self.assertNotIn("a", op.nodes)
         self.assertEqual(m.writes, before)
+
+    def test_duplicate_assignment_rejected(self):
+        m = FakeManager()
+        op = AutonomousCameraOperator(m, scene(), pitch_sign=1)
+        shot = ShotSpec("s", "scene", targets=[TargetSpec("actor")])
+        original = op.assign("a", [shot])
+        with self.assertRaises(ValueError):
+            op.assign("a", [shot])
+        self.assertIs(op.nodes["a"], original)
+
+    def test_status_exception_releases_camera(self):
+        m = FakeManager()
+        op = AutonomousCameraOperator(m, scene(), pitch_sign=1)
+        op.assign("a", [ShotSpec("s", "scene")])
+        def broken(sid):
+            raise RuntimeError("status unavailable")
+        m.status = broken
+        self.assertEqual(op.tick(), {})
+        self.assertNotIn("a", op.nodes)
 
     def test_external_camera_rejected(self):
         m = FakeManager()
