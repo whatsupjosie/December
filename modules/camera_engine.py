@@ -105,6 +105,7 @@ class CameraTransform:
     fov:      float = 60.0
 
     def lerp_to(self, o: "CameraTransform", t: float) -> "CameraTransform":
+        t = max(0.0, min(1.0, t))
         return CameraTransform(
             self.position.lerp(o.position, t),
             self.rotation.lerp(o.rotation, t),
@@ -611,10 +612,16 @@ class ShotResolver:
         dz   = look_at.z - current.position.z
         dist = math.sqrt(dx**2 + dy**2 + dz**2)
 
-        desired_yaw   = math.degrees(math.atan2(dx, -dz))
-        horiz         = math.sqrt(dx**2 + dz**2)
-        desired_pitch = (-math.degrees(math.atan2(dy, horiz))
-                         if horiz > 0.001 else 0.0)
+        horiz = math.hypot(dx, dz)
+        # Overhead/underneath: preserve heading when yaw is undefined.
+        if dist < 0.01:
+            eval_.visibility_score = 0.0
+            eval_.composition_score = 0.0
+            eval_.notes.append("target_at_camera")
+            eval_.compute()
+            return current, eval_, FallbackLevel.PRESERVE_INTENT
+        desired_yaw = math.degrees(math.atan2(dx, -dz)) if horiz > 1e-6 else current.yaw
+        desired_pitch = -math.degrees(math.atan2(dy, horiz))
 
         # Conservative lens-only framing: preserve the operator's mount position.
         fractions = {"extreme_close_up": 0.28, "close_up": 0.50,
@@ -858,9 +865,9 @@ class CameraNode:
     def load_shot_queue(self, shots: List[ShotSpec]) -> None:
         self.shot_queue.load(shots)
         self._resolver.reset_tracking()
-        if not shots:
-            self.targets = []
-            self.intent_mode = IntentMode.HOLD_COMPOSITION
+        self.targets = []
+        self.intent_mode = IntentMode.HOLD_COMPOSITION
+        self.fallback = FallbackLevel.NONE
 
     def prepare_next_shot(self) -> None:
         shot = self.shot_queue.current()
@@ -887,6 +894,9 @@ class CameraNode:
         shot = self.shot_queue.current()
         if shot and shot.status == ShotStatus.LIVE:
             shot.status = ShotStatus.COMPLETED
+            self.targets = []
+            self.intent_mode = IntentMode.HOLD_COMPOSITION
+            self._resolver.reset_tracking()
 
     # ── Tick — called by TickLoop at 30fps ────────────────────────────────────
 
@@ -1097,6 +1107,7 @@ class TickLoop:
         self._task:       Optional[asyncio.Task] = None
         self._frame_count = 0
         self._last_frames: Dict[str, CameraFrame] = {}
+        self._publish_task: Optional[asyncio.Task] = None
 
     async def start(self) -> None:
         if self._running:
@@ -1113,6 +1124,14 @@ class TickLoop:
                 await self._task
             except asyncio.CancelledError:
                 pass
+        if self._publish_task is not None:
+            self._publish_task.cancel()
+            try:
+                await self._publish_task
+            except asyncio.CancelledError:
+                pass
+            self._publish_task = None
+        self._task = None
         logger.info("TickLoop stopped after %d frames", self._frame_count)
 
     async def _run(self) -> None:
@@ -1136,11 +1155,12 @@ class TickLoop:
         self._last_frames = frames
 
         # Publish bus event every 10 frames (3fps for downstream consumers)
-        if self._frame_count % 10 == 0:
+        if (self._frame_count % 10 == 0 and
+                (self._publish_task is None or self._publish_task.done())):
             pgm_id = next(
                 (cid for cid, c in self._cameras.items()
                  if c.role == CameraRole.PROGRAM), None)
-            asyncio.create_task(self._bus.publish(StudioEvent(
+            self._publish_task = asyncio.create_task(self._bus.publish(StudioEvent(
                 event_type = "tick:cameras",
                 payload    = {
                     "frame":   self._frame_count,
@@ -1198,6 +1218,8 @@ class CameraEngine:
         await self.tick_loop.stop()
 
     def register(self, camera: CameraNode) -> None:
+        if camera.camera_id in self._cameras:
+            self.deregister(camera.camera_id)
         self._cameras[camera.camera_id] = camera
 
     def deregister(self, camera_id: str) -> None:
@@ -1221,10 +1243,12 @@ class CameraEngine:
             self._cameras[self._program_id].assign_role(CameraRole.STANDBY)
         self._cameras[camera_id].assign_role(CameraRole.PROGRAM)
         self._program_id = camera_id
+        if self._preview_id == camera_id:
+            self._preview_id = None
         return True
 
     def set_preview(self, camera_id: str) -> bool:
-        if camera_id not in self._cameras:
+        if camera_id not in self._cameras or camera_id == self._program_id:
             return False
         if (self._preview_id and self._preview_id in self._cameras
                 and self._preview_id != camera_id):
@@ -1236,7 +1260,9 @@ class CameraEngine:
         return True
 
     def take(self) -> bool:
-        if not self._preview_id or self._preview_id not in self._cameras:
+        if (not self._preview_id or self._preview_id not in self._cameras
+                or not self._cameras[self._preview_id].is_online()
+                or self._preview_id == self._program_id):
             return False
         if self._program_id and self._program_id in self._cameras:
             self._cameras[self._program_id].assign_role(CameraRole.STANDBY)
