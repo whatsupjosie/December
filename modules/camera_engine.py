@@ -1126,7 +1126,7 @@ def create_camera_engine() -> CameraEngine:
     engine.register(CameraNode("overhead",     "Overhead",
         CameraType.VIRTUAL_SCENE, CameraRole.STANDBY, OperatorMode.AI_OPERATOR,
         IntentMode.HOLD_COMPOSITION,
-        CameraTransform(Vec3(0,5.5,1),  Euler(-75,0),  85), CameraTransport.VIRTUAL, "virtual://overhead"))
+        CameraTransform(Vec3(0,5.5,1),  Euler(75,0),   85), CameraTransport.VIRTUAL, "virtual://overhead"))
     engine.register(CameraNode("reaction_shot","Reaction Shot",
         CameraType.VIRTUAL_SCENE, CameraRole.STANDBY, OperatorMode.AI_OPERATOR,
         IntentMode.REACTION_COVERAGE,
