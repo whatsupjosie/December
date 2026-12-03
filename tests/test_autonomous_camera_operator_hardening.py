@@ -7,6 +7,7 @@ from modules.camera_engine import (
     OperatorMode, IntentMode, SceneGraph, SceneObject, TargetSpec, ShotSpec,
     ShotResolver, ShotStatus, FollowBehavior, TargetTracker, FallbackLevel,
     MotionConstraint, ShotEvaluation, ShootingStyle, PanStyle, AcquisitionMode, CameraRole,
+    TrackingMode, TrackPose, PerformanceTimeline,
 )
 from modules.autonomous_camera_operator import AutonomousCameraOperator
 
@@ -115,6 +116,40 @@ class OperatorTests(unittest.TestCase):
         c._last_tick -= .05
         frame = c.tick(scene(), movement_visible=False)
         self.assertLess(frame.transform.fov, 60)
+
+    def test_authored_lookahead_without_prior_motion(self):
+        world = scene()
+        world.set_performance_snapshot(2.0, {"actor": PerformanceTimeline(
+            "take1", lambda t: TrackPose((2 + (t-2)*4, 1, 0), (0, 45, 0)))})
+        t = CameraTransform()
+        reactive = ShotResolver().resolve(t, TargetSpec("actor",
+            tracking_mode=TrackingMode.REACTIVE), IntentMode.FOLLOW_SUBJECT, world, .03)
+        authored = ShotResolver().resolve(t, TargetSpec("actor",
+            tracking_mode=TrackingMode.CHOREOGRAPHED), IntentMode.FOLLOW_SUBJECT, world, .03)
+        self.assertGreater(authored[0].yaw, reactive[0].yaw)
+        self.assertIn("tracking:choreographed", authored[1].notes)
+        self.assertEqual(world.planned_pose("actor").rotation, (0, 45, 0))
+
+    def test_diverged_or_cleared_track_falls_back(self):
+        world = scene()
+        world.set_performance_snapshot(2.0, {"actor": PerformanceTimeline(
+            "old-take", lambda t: TrackPose((100+t, 1, 0)))})
+        target = TargetSpec("actor", tracking_mode=TrackingMode.CHOREOGRAPHED)
+        t = CameraTransform()
+        for _ in range(2):
+            result = ShotResolver().resolve(t, target, IntentMode.FOLLOW_SUBJECT, world, .03)
+            self.assertIn("tracking:reactive", result[1].notes)
+            self.assertIn("authored_track_unavailable_or_diverged", result[1].notes)
+            world.clear_performance_snapshot()
+
+    def test_track_end_never_extrapolates_authored_pose(self):
+        world = scene()
+        world.set_performance_snapshot(2.0, {"actor": PerformanceTimeline(
+            "take1", lambda t: TrackPose((2, 1, 0)) if t <= 2 else None)})
+        self.assertIsNone(world.planned_pose("actor", .35))
+        result = ShotResolver().resolve(CameraTransform(), TargetSpec("actor"),
+            IntentMode.FOLLOW_SUBJECT, world, .03)
+        self.assertIn("tracking:reactive", result[1].notes)
 
     def test_close_up_is_tighter(self):
         resolver = ShotResolver()
