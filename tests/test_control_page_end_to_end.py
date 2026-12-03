@@ -361,3 +361,50 @@ def test_concurrent_replay_uploads_are_non_clobbering(host, tmp_path):
     assert len(set(asset_paths)) == 3
     for asset in asset_paths:
         assert httpx.get(base + "/assets/" + asset, timeout=10).content == payload
+
+
+@pytest.mark.asyncio
+async def test_replay_inspection_keeps_host_responsive(tmp_path, monkeypatch):
+    import asyncio
+    import shutil
+    import threading
+
+    import main
+    from modules.auth import create_access_token
+
+    ffmpeg, ffprobe = shutil.which("ffmpeg"), shutil.which("ffprobe")
+    if not ffmpeg or not ffprobe:
+        pytest.skip("Video encoding/probing tools unavailable")
+    clip = tmp_path / "check.webm"
+    subprocess.run(
+        [ffmpeg, "-nostdin", "-loglevel", "error", "-f", "lavfi",
+         "-i", "color=c=black:s=64x64:r=12:d=0.4", "-an", "-c:v", "libvpx", str(clip)],
+        check=True, timeout=20,
+    )
+    monkeypatch.setattr(main, "ASSETS_DIR", tmp_path / "assets")
+    loop = asyncio.get_running_loop()
+    entered, release = asyncio.Event(), threading.Event()
+    run = subprocess.run
+
+    def inspect_on_signal(args, **kwargs):
+        assert args[0] == ffprobe
+        loop.call_soon_threadsafe(entered.set)
+        release.wait(timeout=4)
+        return run(args, **kwargs)
+
+    monkeypatch.setattr(subprocess, "run", inspect_on_signal)
+    token = create_access_token({"sub": "control-owner", "role": "owner"})
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=main.app), base_url="http://local") as client:
+        upload = asyncio.create_task(client.post(
+            "/api/upload", headers={"Authorization": f"Bearer {token}"}, data={"target": "vod"},
+            files={"file": (clip.name, clip.read_bytes(), "video/webm")},
+        ))
+        try:
+            await asyncio.wait_for(entered.wait(), timeout=5)
+            assert (await client.get("/health")).status_code == 200
+            assert not upload.done(), "The health request waited for replay inspection to finish"
+        finally:
+            release.set()
+            result = await upload
+    assert result.status_code == 200, result.text
+    assert (tmp_path / "assets" / result.json()["asset"]).read_bytes() == clip.read_bytes()

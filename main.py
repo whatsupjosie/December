@@ -2398,6 +2398,7 @@ async def upload_file(request: Request, identity: Dict[str, Any] = Depends(requi
         if target == "vod":
             import shutil
             import subprocess
+            from starlette.concurrency import run_in_threadpool
 
             with temporary.open("rb") as media:
                 magic = media.read(12)
@@ -2410,7 +2411,8 @@ async def upload_file(request: Request, identity: Dict[str, Any] = Depends(requi
             if not probe:
                 raise HTTPException(503, "Replay validation requires FFprobe on this host")
             try:
-                inspected = subprocess.run(
+                inspected = await run_in_threadpool(
+                    subprocess.run,
                     [probe, "-v", "error", "-protocol_whitelist", "file,pipe",
                      "-select_streams", "v:0",
                      "-show_entries", "stream=codec_type,width,height:format=format_name",
