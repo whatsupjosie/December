@@ -256,6 +256,44 @@ class MotionConstraint(str, Enum):
     STATIONARY_PTZ = "stationary_ptz"
 
 
+class PanStyle(str, Enum):
+    DELIBERATE = "deliberate"
+    SMOOTH = "smooth"
+    WHIP = "whip"
+    SHAKY = "shaky"
+
+
+class AcquisitionMode(str, Enum):
+    RAPID = "rapid"
+    STYLED = "styled"
+
+
+@dataclass(frozen=True)
+class ShootingStyle:
+    """Camera defaults; a shot may override these without altering mount restraint."""
+    framing_lock: Optional[str] = None
+    pan_style: PanStyle = PanStyle.SMOOTH
+    acquisition: AcquisitionMode = AcquisitionMode.RAPID
+    visible_zoom: bool = False
+    shake_degrees: float = 0.35
+
+    def __post_init__(self):
+        if self.framing_lock not in (None, "extreme_close_up", "close_up",
+                "medium_close_up", "medium_shot", "full_shot", "wide_shot"):
+            raise ValueError("unsupported framing lock")
+        if not isinstance(self.visible_zoom, bool):
+            raise ValueError("visible_zoom must be boolean")
+        if not math.isfinite(self.shake_degrees) or not 0 <= self.shake_degrees <= 2:
+            raise ValueError("shake_degrees must be between 0 and 2")
+        object.__setattr__(self, "pan_style", PanStyle(self.pan_style))
+        object.__setattr__(self, "acquisition", AcquisitionMode(self.acquisition))
+
+    def to_dict(self) -> dict:
+        return {"framing_lock": self.framing_lock, "pan_style": self.pan_style.value,
+                "acquisition": self.acquisition.value, "visible_zoom": self.visible_zoom,
+                "shake_degrees": self.shake_degrees}
+
+
 class IntentMode(str, Enum):
     FOLLOW_SUBJECT    = "follow_subject"
     HOLD_COMPOSITION  = "hold_composition"
@@ -324,6 +362,7 @@ class ShotSpec:
     cue_conditions:    List[str]        = field(default_factory=list)
     fallback_shot_ids: List[str]        = field(default_factory=list)
     status:            ShotStatus       = ShotStatus.QUEUED
+    shooting_style:    Optional[ShootingStyle] = None
 
 
 class ShotQueue:
@@ -556,6 +595,29 @@ class TargetTracker:
         alpha = 1.0 - (1.0 - speed) ** (max(0.0, min(dt, 0.1)) * 30.0)
         return current.lerp_to(desired, alpha)
 
+    def styled_step(self, current: CameraTransform, desired: CameraTransform,
+                    style: ShootingStyle, dt: float, *, rapid: bool = False) -> CameraTransform:
+        dt = max(0.0, min(dt, 0.1))
+        # Exponential approach plus a speed cap; same time base for both axes and lens.
+        # Rapid acquisition is for explicitly unexposed virtual cameras only.
+        tau, angular_rate, zoom_rate = {
+            PanStyle.DELIBERATE: (1.1, 22.0, 9.0),
+            PanStyle.SMOOTH: (0.38, 75.0, 35.0),
+            PanStyle.WHIP: (0.08, 500.0, 60.0),
+            PanStyle.SHAKY: (0.30, 100.0, 35.0),
+        }[style.pan_style]
+        if rapid:
+            tau, angular_rate, zoom_rate = 0.035, 900.0, 900.0
+        alpha = -math.expm1(-dt / tau)
+        def step(a, b, rate, angular=False):
+            delta = (b-a+180) % 360 - 180 if angular else b-a
+            return a + max(-rate*dt, min(rate*dt, delta*alpha))
+        return CameraTransform(current.position.lerp(desired.position, alpha),
+            Euler(step(current.pitch, desired.pitch, angular_rate, True),
+                  step(current.yaw, desired.yaw, angular_rate, True),
+                  step(current.rotation.roll, desired.rotation.roll, angular_rate, True)),
+            step(current.fov, desired.fov, zoom_rate))
+
 
 # ══════════════════════════════════════════════════════════════════════════════
 # Camera frame  —  one tick of output
@@ -574,9 +636,13 @@ class CameraFrame:
     operator_mode:   OperatorMode
     parallax:        dict
     timestamp:       float = field(default_factory=time.time)
+    shooting_style:  Optional[ShootingStyle] = None
+    movement_visible: bool = True
 
     def to_dict(self) -> dict:
         return {
+            "shooting_style": self.shooting_style.to_dict() if self.shooting_style else None,
+            "movement_visible": self.movement_visible,
             "camera_id":       self.camera_id,
             "role":            self.role.value,
             "transform":       self.transform.to_dict(),
@@ -617,6 +683,7 @@ class CameraNode:
         transport:     CameraTransport = CameraTransport.VIRTUAL,
         endpoint:      str           = "",
         *, motion_constraint: MotionConstraint = MotionConstraint.UNRESTRICTED,
+        shooting_style: Optional[ShootingStyle] = None,
     ) -> None:
         self.camera_id     = camera_id
         self.name          = name
@@ -629,6 +696,8 @@ class CameraNode:
 
         self.transform:    CameraTransform = transform or CameraTransform()
         self.set_motion_constraint(motion_constraint)
+        self.shooting_style = shooting_style
+        self._shake_phase = 0.0
         self._coverage_tf: CameraTransform = CameraTransform(
             Vec3(0, 2.2, 5.5), Euler(pitch=-5), self.COVERAGE_FOV)
 
@@ -662,6 +731,10 @@ class CameraNode:
             return transform
         return CameraTransform(Vec3(*self._mount_position),
             Euler(transform.pitch, transform.yaw, self._mount_roll), transform.fov)
+
+    def set_shooting_style(self, style: ShootingStyle) -> None:
+        self.shooting_style = style
+        self._shake_phase = 0.0
 
     def set_operator_mode(self, mode: OperatorMode) -> None:
         self.operator_mode = mode
@@ -719,19 +792,27 @@ class CameraNode:
 
     # ── Tick — called by TickLoop at 30fps ────────────────────────────────────
 
-    def tick(self, scene: SceneGraph) -> CameraFrame:
+    def tick(self, scene: SceneGraph, *, movement_visible: bool = True) -> CameraFrame:
         now = time.monotonic()
         dt  = max(0.0, min(now - self._last_tick, 0.1))
         self._last_tick = now
 
+        # Program/recording-only are always protected. Unknown recording exposure is visible.
+        movement_visible = movement_visible or self.role in (CameraRole.PROGRAM, CameraRole.RECORDING_ONLY)
+        style = self.shooting_style
+        output_transform = self.transform
         if self.can_operate():
             self.transform = self._constrain_transform(self.transform)
             self.prepare_next_shot()
             primary = self.targets[0] if self.targets else None
             shot = self.shot_queue.current()
+            style = shot.shooting_style if shot and shot.shooting_style is not None else self.shooting_style
+            if primary and style and style.framing_lock:
+                primary = copy.copy(primary)
+                primary.framing_goal = style.framing_lock
             desired, self._eval, recommended = self._resolver.resolve(
                 self.transform, primary, self.intent_mode, scene, dt,
-                shot.fov_override if shot else None)
+                shot.fov_override if shot and not (style and style.framing_lock) else None)
             self._update_fallback(recommended)
             behavior = primary.follow_behavior if primary else FollowBehavior.SOFT_FOLLOW
             # Missing targets never cause an unplanned dolly move. Keep original intent.
@@ -739,15 +820,40 @@ class CameraNode:
                 desired = copy.deepcopy(desired)
                 desired.fov = max(desired.fov, self.COVERAGE_FOV)
             desired = self._constrain_transform(desired)
-            self.transform = self._constrain_transform(
-                self._tracker.step(self.transform, desired, behavior, dt))
+            requested_fov = desired.fov
+            rapid = bool(style and not movement_visible and style.acquisition == AcquisitionMode.RAPID
+                         and (shot is None or shot.status in (ShotStatus.QUEUED, ShotStatus.PREHEATING)))
+            if style and movement_visible and not style.visible_zoom:
+                desired = copy.deepcopy(desired)
+                if abs(requested_fov - self.transform.fov) > 2.0:
+                    self._eval.notes.append("visible_zoom_disabled_reframe_off_air")
+                desired.fov = self.transform.fov
+            if style:
+                self.transform = self._constrain_transform(
+                    self._tracker.styled_step(self.transform, desired, style, dt, rapid=rapid))
+            else:
+                self.transform = self._constrain_transform(
+                    self._tracker.step(self.transform, desired, behavior, dt))
             yaw_error = abs((desired.yaw - self.transform.yaw + 180) % 360 - 180)
             if (self.fallback == FallbackLevel.NONE and self._eval.overall >= 0.85
                     and yaw_error <= 2.0 and abs(desired.pitch - self.transform.pitch) <= 2.0
-                    and abs(desired.fov - self.transform.fov) <= 2.0):
+                    and abs(requested_fov - self.transform.fov) <= 2.0):
                 self.mark_shot_ready()
+            elif shot and shot.status == ShotStatus.READY:
+                shot.status = ShotStatus.PREHEATING
+            output_transform = self.transform
+            if style and style.pan_style == PanStyle.SHAKY and not rapid:
+                # Bounded deterministic handheld motion, never fed back into the tracker.
+                self._shake_phase = (self._shake_phase + dt) % 1000.0
+                t = self._shake_phase
+                a = style.shake_degrees
+                output_transform = self._constrain_transform(CameraTransform(
+                    copy.deepcopy(self.transform.position),
+                    Euler(self.transform.pitch + a * math.sin(t * 11.0),
+                          self.transform.yaw + a * math.sin(t * 7.0 + 0.7),
+                          self.transform.rotation.roll), self.transform.fov))
 
-        self._visible   = [o.object_id for o in scene.query_frustum(self.transform)]
+        self._visible   = [o.object_id for o in scene.query_frustum(output_transform)]
         self._cue_flags = [oid for oid in self._visible
                            if (scene.get(oid) and scene.get(oid).cue_armed)]
 
@@ -755,11 +861,11 @@ class CameraNode:
             camera_id      = self.camera_id,
             role           = self.role,
             transform      = CameraTransform(
-                Vec3(self.transform.position.x,
-                     self.transform.position.y,
-                     self.transform.position.z),
-                Euler(self.transform.pitch, self.transform.yaw, self.transform.rotation.roll),
-                self.transform.fov,
+                Vec3(output_transform.position.x,
+                     output_transform.position.y,
+                     output_transform.position.z),
+                Euler(output_transform.pitch, output_transform.yaw, output_transform.rotation.roll),
+                output_transform.fov,
             ),
             visible_objects = list(self._visible),
             cue_flags       = list(self._cue_flags),
@@ -767,7 +873,9 @@ class CameraNode:
             fallback_level  = self.fallback,
             intent_mode     = self.intent_mode,
             operator_mode   = self.operator_mode,
-            parallax        = self._parallax(),
+            parallax        = self._parallax(output_transform),
+            shooting_style  = style,
+            movement_visible = movement_visible,
         )
 
     def _update_fallback(self, recommended: FallbackLevel) -> None:
@@ -778,14 +886,15 @@ class CameraNode:
         elif recommended != FallbackLevel.NONE:
             self.fallback = recommended
 
-    def _parallax(self) -> dict:
+    def _parallax(self, transform: Optional[CameraTransform] = None) -> dict:
+        t = transform or self.transform
         return {
-            "ox":    round(-self.transform.yaw   / 45.0 * 0.2, 4),
-            "oy":    round( self.transform.pitch / 30.0 * 0.1, 4),
-            "scale": round(60.0 / max(self.transform.fov, 20.0), 4),
-            "yaw":   round(self.transform.yaw,   2),
-            "pitch": round(self.transform.pitch, 2),
-            "fov":   round(self.transform.fov,   2),
+            "ox":    round(-t.yaw   / 45.0 * 0.2, 4),
+            "oy":    round( t.pitch / 30.0 * 0.1, 4),
+            "scale": round(60.0 / max(t.fov, 20.0), 4),
+            "yaw":   round(t.yaw,   2),
+            "pitch": round(t.pitch, 2),
+            "fov":   round(t.fov,   2),
         }
 
     @property
@@ -813,6 +922,7 @@ class CameraNode:
             "operator":     self.operator_mode.value,
             "intent":       self.intent_mode.value,
             "motion_constraint": self.motion_constraint.value,
+            "shooting_style": self.shooting_style.to_dict() if self.shooting_style else None,
             "fallback":     self.fallback.value,
             "online":       self._online,
             "current_shot": shot.shot_id if shot else None,
