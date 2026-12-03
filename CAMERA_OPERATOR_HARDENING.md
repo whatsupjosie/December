@@ -10,7 +10,10 @@ User decision: the recovered Camera Engine v2 is a supplemental operator, not a 
 - Pitch sign explicitly supplied by caller; verify actual renderer yaw, pitch, roll, FOV and coordinate conventions against projected images before enabling.
 - Preserve roll, shot target settings, and original intent during fallback; clear removed camera references. Copy shot queues to avoid shared mutation.
 - Apply framing labels and valid explicit FOV overrides; framing currently uses approximate object extents, not projected image bounds. Adjustable angular dead zone, bounded lookahead, elapsed-time interpolation. Shot readiness requires settled orientation and FOV.
-- Nine focused unittest regressions authored. Not run: execution environment cannot clone private repository (DNS/network unavailable); GitHub connector provides content writes but no direct test runner.
+- Eleven focused unittest regressions authored. Not run: execution environment cannot clone private repository (DNS/network unavailable); GitHub connector provides content writes but no direct test runner.
+
+## Stationary PTZ restraint (user request)
+Explicit camera-level `MotionConstraint.STATIONARY_PTZ` anchors XYZ and roll at assignment. Both requested and interpolated transforms are constrained; fallback cannot bypass it. Pan, tilt and zoom remain available. Canonical adapter enables it by default; standalone legacy callers may explicitly select unrestricted mode (not a promise of implemented mobile rig motion). Repositioning requires release/reassignment or an explicit re-anchor; manual ownership remains separate. Tests cover attempted translation/roll and target-loss fallback.
 
 ## Research and next work
 References: Unity Cinemachine composer https://docs.unity.cn/Packages/com.unity.cinemachine%402.10/manual/CinemachineAimComposer.html ; Unreal cinematic cameras https://dev.epicgames.com/documentation/en-us/unreal-engine/cinematic-cameras-in-unreal-engine ; intelligent cinematography review https://link.springer.com/article/10.1007/s10462-024-11089-3 ; real-time cinematography https://doi.org/10.2312/SCA/SCA10/139-148 ; CineMPC https://arxiv.org/abs/2401.05272 .
