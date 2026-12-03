@@ -43,3 +43,7 @@ Source inspection of camera engine, adapter, focused tests and canonical main-as
 
 ## Mobility scope clarification
 User explicitly requires ground-mobile and aerial virtual operation in addition to selectable stationary PTZ. The adapter currently enforces stationary PTZ and writes only rotation/FOV; this is a prototype limitation, not a design mandate. Keep mobility mode independent of operator intelligence. Implement authorized ground and aerial pose execution through canonical CameraManager only after route, geometry, clearance, ownership and approval validation. Preserve stationary behavior and tests. See production roadmap on main-assembly; no translation activation in this documentation change.
+
+## Latest cross-system clarification (December 3)
+Camera operator and Drone are one system; stationary PTZ, ground and aerial are mobility configurations. Unscripted/reality coverage is a professional knowledge domain and shooting assignment, not a separately named operator. Camera Cadet consults Alex/EQ on matters of the heart; Alex does not select shots. Cadet applies cinematographic knowledge under director authority. Reuse existing specialist interfaces; verify actual connections. No runtime activation or new test result.
+See [consolidated architecture](https://github.com/whatsupjosie/December/blob/main-assembly/handoffs/PUBCAST_CROSS_SYSTEM_DESIGN_2026-12-03.md). Documentation only.
