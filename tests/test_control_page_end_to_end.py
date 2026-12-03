@@ -97,6 +97,22 @@ def page(host):
 def settle(page, ms=700): page.wait_for_timeout(ms)
 
 
+def test_teleprompter_moves_at_minimum_speed_and_stops(page):
+    page.click('[data-station="prompter"]')
+    script = page.locator("#pro-script")
+    script.fill("\n".join(f"Cue {index}" for index in range(40)))
+    page.locator("#pro-speed").press("Home")
+    assert page.locator("#pro-speed").input_value() == "1"
+    script.evaluate("(el) => { el.scrollTop = 0; }")
+    assert script.evaluate("(el) => el.scrollTop") == 0
+    page.click("#pro-start")
+    page.wait_for_function("document.querySelector('#pro-script').scrollTop > 0", timeout=3000)
+    page.click("#pro-stop")
+    position = script.evaluate("(el) => el.scrollTop")
+    page.wait_for_timeout(300)
+    assert script.evaluate("(el) => el.scrollTop") == position
+
+
 def test_the_vision_mixer_works_by_mouse_and_by_key(page):
     base = page.base; srcs = state(base)["sources"]; assert len(srcs) >= 2, srcs
     a, b = srcs[0]["id"], srcs[1]["id"]
@@ -227,6 +243,14 @@ def test_vtr_upload_graphics_and_monitor_wiring(page, tmp_path):
         timeout=12000,
     )
     assert httpx.get(page.base + "/api/state/production", timeout=10).json()["on_air"] is False
+    page.wait_for_function(
+        """() => {
+          const preview = document.getElementById('vtr-confidence');
+          return preview && !preview.hidden && preview.readyState >= 2 && preview.videoWidth === 64;
+        }""",
+        timeout=7000,
+    )
+    assert page.locator("#vtr-confidence").evaluate("(video) => video.paused")
     page.click("#vtr-play")
     page.wait_for_function(
         "() => document.querySelector('#station-vtr output')?.textContent.includes('Replay cue acknowledged')",

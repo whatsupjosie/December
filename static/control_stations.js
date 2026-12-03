@@ -213,7 +213,19 @@ document.getElementById('pro-start')?.addEventListener('click', () => {
   const inputSpeed = Number(document.getElementById('pro-speed')?.value || 5);
   const speed = Number.isFinite(inputSpeed) ? Math.max(1, Math.min(20, inputSpeed)) : 5;
   if (_proTimer) clearInterval(_proTimer);
-  _proTimer = setInterval(() => {const previous=el.scrollTop;el.scrollTop+=speed*0.4;if(el.scrollTop===previous&&el.scrollHeight-el.clientHeight-el.scrollTop<=1){clearInterval(_proTimer);_proTimer=null;stationFeedback("prompter","End of local script");}}, 50);
+  let remainder = 0;
+  _proTimer = setInterval(() => {
+    // Some browsers round scroll positions to whole pixels.
+    remainder += speed * 0.4;
+    const pixels = Math.floor(remainder);
+    remainder -= pixels;
+    el.scrollTop += pixels;
+    if (el.scrollHeight - el.clientHeight - el.scrollTop <= 1) {
+      clearInterval(_proTimer);
+      _proTimer = null;
+      stationFeedback('prompter', 'End of local script');
+    }
+  }, 50);
   stationFeedback('prompter', 'Local teleprompter scrolling');
 });
 document.getElementById('pro-stop')?.addEventListener('click', () => {
