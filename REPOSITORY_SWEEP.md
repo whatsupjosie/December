@@ -398,9 +398,13 @@ Compared 36 historical variants against December's mounted PubPartner hosts, inc
 
 - Historical `static/typewriter_console_demo.js` at `da57dc42ab5bb2fa99db9c39a4ffb429fc198a10` and `static/typewriter_sound.js` at `a2b0d7fc267ff84c26b66f734a216eada6f129c7` and `1b91fb58287db1513f934be771867675f5903f89` are represented by `/typewriter-console` and the console served by `2i/open_2i.py`. The live console retains standalone paper and sound defaults, hosted manuscript relay and audio preference migration. It adds the current local-file message channel, collapse relay, and quiet fallback when embedded storage is blocked or corrupt. Twenty-three launcher and Chromium checks plus three Node relay checks passed. Chromium exercised manuscript input, native Undo, draft isolation and single-click audio. Offline 2i files were left intact.
 
+### Beyond-October continuation · Primp paint, save and recovery
+
+- Compared four `tests/primp/browser.mjs` snapshots at `9c3c14c`, `2f3fce0`, `fbcb7a6`, `1c275ff` and three `tests/primp/core.test.mjs` snapshots at `2f3fce0`, `fbcb7a6`, `9c3c14c`. Exact blobs and revisions are in [historical-only.csv](beyond-october-inventory/historical-only.csv). The current Primp page opens from Foresight and Avatar Foundry. The mounted app and its QA harness retain rigged GLB paint, occlusion and UV-island safeguards, undo, project round-trip and recovery. The early version-2 rejection was superseded by checked fine-paint project support. The 34 Node checks and four Python checks passed, including 23 foundation checks in Chromium and live host paint, undo, save, reopen, export and recovery. Existing avatar assets served as fixtures. No source required staging.
+
 ## Resume point
 
-Beyond-October, `audit/standard-first-2026-11-19` at `6cccfd7a5b2b74f3c29829ed723c0e85128ee322`. Next is historical `tests/primp/browser.mjs` at `9c3c14c0460378b0277fdefb92576b667d9d0e71` (blob `8c664f397c34a4da7c1ce8b4b99cee3fc971b8be`), followed by the other Primp browser and core variants. Establish the behavior each check exercises through the current Primp host. G151 neural acceptance remains blocked pending an approved telemetry-free execution path. The branch inventory follows.
+Beyond-October, `audit/standard-first-2026-11-19` at `6cccfd7a5b2b74f3c29829ed723c0e85128ee322`. Next is historical `tests/test_2i_adversarial_saves.py` at `062eb49d7fcd5fde9ee0d312c710efde0f98cabb` (blob `7de0ee2c3872521a4a1b4bc437625ef341a03009`), followed by the guarded file-workspace and save-dispatch cases. G151 neural acceptance remains blocked pending an approved telemetry-free execution path. The branch inventory follows.
 - `11-12-merge` — `d70952e52c81f89178f4ab557206fcde109bf970`
 - `2i-beta-polish` — `df737caaeff206e4128932532663776af74ec0e8`
 - `audit/standard-first-2026-11-19` — `6cccfd7a5b2b74f3c29829ed723c0e85128ee322`
