@@ -9,7 +9,7 @@ import logging
 logger = logging.getLogger(__name__)
 from .camera_engine import (
     CameraNode, CameraTransform, Euler, Vec3, OperatorMode,
-    IntentMode, SceneGraph, ShotSpec, CameraRole,
+    IntentMode, SceneGraph, ShotSpec, CameraRole, MotionConstraint,
 )
 
 class AutonomousCameraOperator:
@@ -43,7 +43,8 @@ class AutonomousCameraOperator:
         node = CameraNode(source_id, source.name, operator_mode=mode,
                           intent_mode=IntentMode.HOLD_COMPOSITION,
                           transform=CameraTransform(Vec3(*p),
-                              Euler(r[0] * self.pitch_sign, r[1], r[2]), f))
+                              Euler(r[0] * self.pitch_sign, r[1], r[2]), f),
+                          motion_constraint=MotionConstraint.STATIONARY_PTZ)
         node.load_shot_queue(shots)
         self.nodes[source_id] = node
         self._expected[source_id] = self._pose(source)
@@ -89,7 +90,7 @@ class AutonomousCameraOperator:
                 t = frame.transform
                 # Never move the camera mount or alter audio/recording/switch state.
                 expected = (tuple(source.position),
-                            (t.pitch * self.pitch_sign, t.yaw, t.rotation.roll), t.fov)
+                            (t.pitch * self.pitch_sign, t.yaw, source.rotation[2]), t.fov)
                 if expected != self._expected[source_id]:
                     if not self.manager.update_pose(source_id, rotation=expected[1], fov=t.fov):
                         self.release(source_id)
