@@ -219,6 +219,13 @@ def test_page_zoom_gives_the_page_the_column_and_keeps_the_machine_below(playwri
     assert zoom.get_attribute("aria-pressed") == "true"
     strip = page.locator("#twoiPageMachine")
     assert strip.is_visible(), "the roller and type bars must still be there"
+    assert strip.evaluate("""async strip => {
+      const background = getComputedStyle(strip).backgroundImage;
+      const roller = new Image();
+      roller.src = background.slice(5, -2);
+      await roller.decode();
+      return roller.naturalWidth;
+    }""") == 2560
     assert not page.locator("#twoiDeskScene").is_visible(), "the small machine steps aside"
     box = strip.bounding_box()
     editor = page.locator("#soloEditor").bounding_box()
@@ -255,7 +262,8 @@ def test_one_set_of_sound_switches_follows_the_machine(playwright):
     assert page.evaluate("document.getElementById('twoiAudioOptions').closest('figure')?.id") == "twoiDeskScene"
     page.locator("#twoiTypewriterPage").click()
     assert page.evaluate("document.getElementById('twoiAudioOptions').parentElement.id") == "twoiPageMachine"
-    assert page.locator("#twoiAudioOptions input").count() == 2, "one set of switches, not two"
+    assert page.get_by_role("checkbox", name="Key clicks").count() == 1
+    assert page.get_by_role("checkbox", name="Line-end bell").count() == 1
     page.locator("#twoiTypewriterPage").click()
     assert page.evaluate("document.getElementById('twoiAudioOptions').closest('figure')?.id") == "twoiDeskScene"
     assert not errors, errors

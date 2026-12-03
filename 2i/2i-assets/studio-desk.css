@@ -82,7 +82,7 @@ body[data-twoi-desk="standard"] .solo-textarea:focus-visible,body[data-twoi-desk
    of sitting above a second, paler one. With the image set to the strip's full
    width, the strip's height is 28.5% of the image's drawn height -- hence the
    aspect ratio -- and the vertical position is 0.355H / (H - 0.285H) = 50%. */
-#twoiPageMachine{display:none;flex:0 0 auto;width:100%;aspect-ratio:2560/408;background:#120f0c url("/static/typewriter_keys.webp") 50% 50%/100% auto no-repeat;border-radius:0 0 5px 5px;position:relative}
+#twoiPageMachine{display:none;flex:0 0 auto;width:100%;aspect-ratio:2560/408;background:#120f0c url("../../static/typewriter_keys.webp") 50% 50%/100% auto no-repeat;border-radius:0 0 5px 5px;position:relative}
 body[data-twoi-desk="typewriter"][data-twoi-typewriter-page="on"] #twoiPageMachine{display:block}
 body[data-twoi-desk="typewriter"][data-twoi-typewriter-page="on"] #twoiDeskScene{display:none}
 /* The page takes everything above the machine. */
