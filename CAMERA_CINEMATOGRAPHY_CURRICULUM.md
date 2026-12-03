@@ -66,3 +66,7 @@ Curriculum: show operator reference framing, run repeatable avatar scene, projec
 - Lino and Christie, Toric Space: https://sites.google.com/site/christophelino/research/toric-space
 - Naegeli et al., Real-time Planning for Automated Multi-View Drone Cinematography: https://people.csail.mit.edu/jalonsom/docs/17-naegeli-siggraph.pdf
 - Autonomous UAV Cinematography taxonomy: https://doi.org/10.1145/3347713
+
+## Latest cross-system clarification (December 3)
+The Camera Cadet must access this professional knowledge alongside the universal offline manual and contextual consultation pathways. Emotional understanding is Alex/EQ's existing specialty; the Cadet consults Alex about emotional significance, then independently applies cinematographic knowledge. Alex does not choose shots. Unscripted/reality coverage and Drone are assignments/configurations of the same operator, not separate products.
+See [consolidated architecture](https://github.com/whatsupjosie/December/blob/main-assembly/handoffs/PUBCAST_CROSS_SYSTEM_DESIGN_2026-12-03.md). Documentation only.
