@@ -9,7 +9,7 @@ import logging
 logger = logging.getLogger(__name__)
 from .camera_engine import (
     CameraNode, CameraTransform, Euler, Vec3, OperatorMode,
-    IntentMode, SceneGraph, ShotSpec, CameraRole, MotionConstraint,
+    IntentMode, SceneGraph, ShotSpec, CameraRole, MotionConstraint, ShootingStyle,
 )
 
 class AutonomousCameraOperator:
@@ -28,7 +28,8 @@ class AutonomousCameraOperator:
         return (tuple(source.position), tuple(source.rotation), source.fov)
 
     def assign(self, source_id: str, shots: list[ShotSpec], *,
-               mode: OperatorMode = OperatorMode.AI_OPERATOR):
+               mode: OperatorMode = OperatorMode.AI_OPERATOR,
+               shooting_style: ShootingStyle | None = None):
         source = self.manager.get(source_id)
         if source is None:
             raise KeyError(source_id)
@@ -44,7 +45,8 @@ class AutonomousCameraOperator:
                           intent_mode=IntentMode.HOLD_COMPOSITION,
                           transform=CameraTransform(Vec3(*p),
                               Euler(r[0] * self.pitch_sign, r[1], r[2]), f),
-                          motion_constraint=MotionConstraint.STATIONARY_PTZ)
+                          motion_constraint=MotionConstraint.STATIONARY_PTZ,
+                          shooting_style=shooting_style or ShootingStyle())
         node.load_shot_queue(shots)
         self.nodes[source_id] = node
         self._expected[source_id] = self._pose(source)
@@ -61,13 +63,16 @@ class AutonomousCameraOperator:
         self._expected.clear()
         self._sources.clear()
 
-    def tick(self):
+    def tick(self, *, unexposed_sources=()):
         """Synchronously propose poses. Any external pose edit revokes ownership.
 
         Host must serialize ticks and manual controls on its event loop.
         Host must explicitly release before manual input, even if pose is unchanged.
+        unexposed_sources must be confirmed absent from Program AND all recording/output paths.
+        Omitted or uncertain exposure is treated as visible; Program is always protected.
         """
         frames = {}
+        unexposed_sources = frozenset(unexposed_sources)
         program = self.manager.get_program_source()
         preview = self.manager.get_preview_source()
         for source_id, node in list(self.nodes.items()):
@@ -86,7 +91,7 @@ class AutonomousCameraOperator:
             else:
                 node.assign_role(CameraRole.STANDBY)
             try:
-                frame = node.tick(self.scene)
+                frame = node.tick(self.scene, movement_visible=source_id not in unexposed_sources)
                 t = frame.transform
                 # Never move the camera mount or alter audio/recording/switch state.
                 expected = (tuple(source.position),
