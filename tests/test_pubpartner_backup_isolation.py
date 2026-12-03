@@ -5,6 +5,8 @@ import json
 import sqlite3
 import zipfile
 
+import pytest
+
 from modules.pubpartner_backup import create_friend_backup, verify_friend_backup
 from modules.pubpartner_calibration import CalibrationStore
 from modules.pubpartner_cartridges import CartridgeStudio
@@ -73,12 +75,27 @@ def test_partner_backup_excludes_other_guidance_sessions_audio_and_sources(tmp_p
                    for name in names)
 
 
-def test_live_cartridge_memory_is_consistently_snapshotted(tmp_path):
+def test_live_cartridge_memory_is_consistently_snapshotted(tmp_path, monkeypatch):
     studio = CartridgeStudio(tmp_path)
     friend = studio.create({"name": "Calypso", "summary": "Careful writer"}, owner="alice")
     with load_cartridge(studio.path_for(friend["id"])) as cartridge:
         cartridge.memory.add("The actual owner-only rehearsal notes", "episodic", importance=0.9)
-    backup = create_friend_backup(tmp_path, user_id="alice", friend_id=friend["id"])
+    connect = sqlite3.connect
+    snapshot_connections = []
+
+    def track_connection(*args, **kwargs):
+        connection = connect(*args, **kwargs)
+        snapshot_connections.append(connection)
+        return connection
+
+    with monkeypatch.context() as patch:
+        patch.setattr(sqlite3, "connect", track_connection)
+        backup = create_friend_backup(tmp_path, user_id="alice", friend_id=friend["id"])
+
+    assert len(snapshot_connections) == 2
+    for connection in snapshot_connections:
+        with pytest.raises(sqlite3.ProgrammingError, match="closed database"):
+            connection.execute("SELECT 1")
     with zipfile.ZipFile(backup["path"]) as archive:
         name = f"pubpartner/cartridges/{friend['id']}/memories.db"
         assert name in archive.namelist()

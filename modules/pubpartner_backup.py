@@ -9,6 +9,7 @@ import json
 import time
 import uuid
 import zipfile
+from contextlib import closing
 
 from .pubpartner_blackbox_light import PubPartnerBlackboxLight
 from .pubpartner_durable import chain_rows
@@ -317,9 +318,13 @@ def create_friend_backup(data_dir: Path | str, *, user_id: str = "anon", friend_
                         # copy would omit uncheckpointed WAL writes.
                         sqlite_copy = staging / "cartridge_memories.db"
                         source_uri = live_db.resolve().as_uri() + "?mode=ro"
-                        with sqlite3.connect(source_uri, uri=True) as original:
-                            with sqlite3.connect(sqlite_copy) as destination:
-                                original.backup(destination)
+                        # SQLite's transaction context leaves the handles open.
+                        # Close both before archiving and removing the staging file.
+                        with (
+                            closing(sqlite3.connect(source_uri, uri=True)) as original,
+                            closing(sqlite3.connect(sqlite_copy)) as destination,
+                        ):
+                            original.backup(destination)
                         extras[f"cartridges/{_slug(friend_id)}/memories.db"] = sqlite_copy
 
             selected = {p.relative_to(root).as_posix(): p for p in candidates}
