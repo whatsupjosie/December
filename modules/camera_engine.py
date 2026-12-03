@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import copy
 import math
 import time
 from dataclasses import dataclass, field
@@ -192,7 +193,9 @@ class SceneGraph:
         visible: List[SceneObject] = []
         half_fov = math.radians(transform.fov * 0.5) * 1.15
         yr       = math.radians(transform.yaw)
-        fw       = Vec3(math.sin(yr), 0.0, -math.cos(yr))
+        pr       = math.radians(transform.pitch)
+        fw       = Vec3(math.sin(yr) * math.cos(pr), -math.sin(pr),
+                        -math.cos(yr) * math.cos(pr))
 
         for obj in self._objects.values():
             to_obj = obj.position - transform.position
@@ -235,6 +238,8 @@ class CameraTransport(str, Enum):
     SRT     = "srt"
     WEBCAM  = "webcam"
     FILE    = "file"
+    RTSP    = "rtsp"
+    VOXEL_3D = "voxel_3d"
 
 
 class OperatorMode(str, Enum):
@@ -319,7 +324,7 @@ class ShotQueue:
         self._shots: List[ShotSpec] = []
 
     def load(self, shots: List[ShotSpec]) -> None:
-        self._shots = sorted(shots, key=lambda s: s.priority)
+        self._shots = sorted(copy.deepcopy(shots), key=lambda s: s.priority)
 
     def current(self) -> Optional[ShotSpec]:
         for s in self._shots:
@@ -410,6 +415,10 @@ class ShotResolver:
         self._velocity_cache: Dict[str, Vec3] = {}
         self._last_positions: Dict[str, Vec3] = {}
 
+    def reset_tracking(self) -> None:
+        self._velocity_cache.clear()
+        self._last_positions.clear()
+
     def resolve(
         self,
         current: CameraTransform,
@@ -417,17 +426,25 @@ class ShotResolver:
         intent:  IntentMode,
         scene:   SceneGraph,
         dt:      float,
+        fov_override: Optional[float] = None,
     ) -> Tuple[CameraTransform, ShotEvaluation, FallbackLevel]:
         eval_    = ShotEvaluation()
         fallback = FallbackLevel.NONE
 
-        if target is None or intent == IntentMode.HOLD_COMPOSITION:
+        if intent in (IntentMode.HOLD_COMPOSITION, IntentMode.HOLD_WIDE):
             eval_.compute()
             return current, eval_, fallback
+        if target is None:
+            eval_.visibility_score = 0.0
+            eval_.composition_score = 0.0
+            eval_.notes.append("no_target_assigned")
+            eval_.compute()
+            return current, eval_, FallbackLevel.PRESERVE_INTENT
 
         obj = scene.get(target.target_id)
         if obj is None:
             eval_.visibility_score = 0.0
+            eval_.composition_score = 0.0
             eval_.notes.append("target_not_in_scene")
             eval_.compute()
             return current, eval_, FallbackLevel.PRESERVE_INTENT
@@ -463,17 +480,30 @@ class ShotResolver:
         desired_pitch = (-math.degrees(math.atan2(dy, horiz))
                          if horiz > 0.001 else 0.0)
 
+        # Conservative lens-only framing: preserve the operator's mount position.
+        fractions = {"extreme_close_up": 0.28, "close_up": 0.50,
+                     "medium_close_up": 0.75, "medium_shot": 1.0,
+                     "full_shot": 1.5, "wide_shot": 2.2, "wide": 2.2}
+        fraction = fractions.get(target.framing_goal.lower())
+        fov = current.fov
+        if fraction is not None and dist > 0.01:
+            extent = max(abs(obj.bounds.y), abs(obj.bounds.x), 0.05)
+            fov = max(12.0, min(100.0, math.degrees(2 * math.atan2(extent * fraction, dist))))
+        if fov_override is not None and math.isfinite(fov_override) and 1 <= fov_override <= 179:
+            fov = fov_override
         desired_tf = CameraTransform(
             position=current.position,
-            rotation=Euler(pitch=desired_pitch, yaw=desired_yaw),
-            fov=current.fov,
+            rotation=Euler(pitch=desired_pitch, yaw=desired_yaw, roll=current.rotation.roll),
+            fov=fov,
         )
 
         # Evaluation
         yaw_err = abs(((desired_yaw - current.yaw) + 180) % 360 - 180)
+        pitch_err = abs(desired_pitch - current.pitch)
+        angular_err = math.hypot(yaw_err, pitch_err)
         eval_.visibility_score  = (1.0 if dist < 10.0
                                    else max(0.0, 1.0 - (dist - 10.0) / 8.0))
-        eval_.composition_score = max(0.0, 1.0 - yaw_err / 45.0)
+        eval_.composition_score = max(0.0, 1.0 - angular_err / 45.0)
         eval_.continuity_score  = 1.0
         eval_.stability_score   = 0.8 if target.follow_behavior == FollowBehavior.DRIFT else 1.0
         eval_.compute()
@@ -500,9 +530,10 @@ class TargetTracker:
     }
 
     def step(self, current: CameraTransform, desired: CameraTransform,
-             behavior: FollowBehavior) -> CameraTransform:
+             behavior: FollowBehavior, dt: float = 1.0 / 30.0) -> CameraTransform:
         speed = self._SPEEDS.get(behavior.value, 0.055)
-        return current.lerp_to(desired, speed)
+        alpha = 1.0 - (1.0 - speed) ** (max(0.0, min(dt, 0.1)) * 30.0)
+        return current.lerp_to(desired, alpha)
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -584,7 +615,7 @@ class CameraNode:
 
         self._resolver:  ShotResolver   = ShotResolver()
         self._tracker:   TargetTracker  = TargetTracker()
-        self._last_tick: float          = time.time()
+        self._last_tick: float          = time.monotonic()
         self._eval:      ShotEvaluation = ShotEvaluation()
         self._visible:   List[str]      = []
         self._cue_flags: List[str]      = []
@@ -592,14 +623,24 @@ class CameraNode:
 
     def assign_role(self, role: CameraRole) -> None:
         self.role = role
-        if role == CameraRole.PREVIEW and self.intent_mode == IntentMode.HOLD_WIDE:
-            self.intent_mode = IntentMode.PREPARE_NEXT_SHOT
+
+    def set_operator_mode(self, mode: OperatorMode) -> None:
+        self.operator_mode = mode
+        self._resolver.reset_tracking()
+        self._last_tick = time.monotonic()
+        self.fallback = FallbackLevel.NONE
+
+    def can_operate(self) -> bool:
+        return (self.camera_type == CameraType.VIRTUAL_SCENE and
+                self.operator_mode not in (OperatorMode.MANUAL_HUMAN, OperatorMode.LOCKED_OFF))
 
     def set_target(self, object_id: Optional[str],
                    behavior: FollowBehavior = FollowBehavior.SOFT_FOLLOW,
                    framing: str = "medium_shot") -> None:
+        self._resolver.reset_tracking()
         if object_id is None:
             self.targets = []
+            self.intent_mode = IntentMode.HOLD_COMPOSITION
             return
         self.targets    = [TargetSpec(object_id, framing, behavior)]
         self.intent_mode = IntentMode.FOLLOW_SUBJECT
@@ -611,9 +652,12 @@ class CameraNode:
         shot = self.shot_queue.current()
         if shot and shot.status == ShotStatus.QUEUED:
             shot.status = ShotStatus.PREHEATING
-            if shot.targets:
-                t = shot.targets[0]
-                self.set_target(t.target_id, t.follow_behavior, t.framing_goal)
+            self._resolver.reset_tracking()
+            self.targets = copy.deepcopy(shot.targets)
+            self.intent_mode = (IntentMode.PREPARE_NEXT_SHOT if self.targets
+                                else IntentMode.HOLD_COMPOSITION)
+            if self.targets and shot.framing_type != "medium_shot":
+                self.targets[0].framing_goal = shot.framing_type
 
     def mark_shot_ready(self) -> None:
         shot = self.shot_queue.current()
@@ -633,21 +677,25 @@ class CameraNode:
     # ── Tick — called by TickLoop at 30fps ────────────────────────────────────
 
     def tick(self, scene: SceneGraph) -> CameraFrame:
-        now = time.time()
-        dt  = min(now - self._last_tick, 0.1)
+        now = time.monotonic()
+        dt  = max(0.0, min(now - self._last_tick, 0.1))
         self._last_tick = now
 
-        primary = self.targets[0] if self.targets else None
-
-        if self.fallback == FallbackLevel.NEUTRAL_HOLD:
-            self.transform = self._tracker.step(
-                self.transform, self._coverage_tf, FollowBehavior.SOFT_FOLLOW)
-        else:
+        if self.can_operate():
+            self.prepare_next_shot()
+            primary = self.targets[0] if self.targets else None
+            shot = self.shot_queue.current()
             desired, self._eval, recommended = self._resolver.resolve(
-                self.transform, primary, self.intent_mode, scene, dt)
-            behavior = primary.follow_behavior if primary else FollowBehavior.SOFT_FOLLOW
-            self.transform = self._tracker.step(self.transform, desired, behavior)
+                self.transform, primary, self.intent_mode, scene, dt,
+                shot.fov_override if shot else None)
             self._update_fallback(recommended)
+            behavior = primary.follow_behavior if primary else FollowBehavior.SOFT_FOLLOW
+            # Missing targets never cause an unplanned dolly move. Keep original intent.
+            if self.fallback != FallbackLevel.NONE:
+                desired.fov = max(desired.fov, self.COVERAGE_FOV)
+            self.transform = self._tracker.step(self.transform, desired, behavior, dt)
+            if self.fallback == FallbackLevel.NONE and self._eval.overall >= 0.85:
+                self.mark_shot_ready()
 
         self._visible   = [o.object_id for o in scene.query_frustum(self.transform)]
         self._cue_flags = [oid for oid in self._visible
@@ -660,7 +708,7 @@ class CameraNode:
                 Vec3(self.transform.position.x,
                      self.transform.position.y,
                      self.transform.position.z),
-                Euler(self.transform.pitch, self.transform.yaw),
+                Euler(self.transform.pitch, self.transform.yaw, self.transform.rotation.roll),
                 self.transform.fov,
             ),
             visible_objects = list(self._visible),
@@ -677,13 +725,8 @@ class CameraNode:
             if (self.fallback != FallbackLevel.NONE and
                     self._resolver.can_recover(self._eval.overall)):
                 self.fallback    = FallbackLevel.NONE
-                if self.intent_mode == IntentMode.HOLD_WIDE:
-                    self.intent_mode = IntentMode.FOLLOW_SUBJECT
-        elif recommended.worse_than(self.fallback):
+        elif recommended != FallbackLevel.NONE:
             self.fallback = recommended
-            if recommended == FallbackLevel.COVERAGE_PRESERVATION:
-                self.intent_mode  = IntentMode.HOLD_WIDE
-                self.transform.fov = max(self.transform.fov, self.COVERAGE_FOV)
 
     def _parallax(self) -> dict:
         return {
@@ -900,6 +943,11 @@ class CameraEngine:
 
     def deregister(self, camera_id: str) -> None:
         self._cameras.pop(camera_id, None)
+        self.tick_loop._last_frames.pop(camera_id, None)
+        if self._program_id == camera_id:
+            self._program_id = None
+        if self._preview_id == camera_id:
+            self._preview_id = None
 
     def get(self, camera_id: str) -> Optional[CameraNode]:
         return self._cameras.get(camera_id)
@@ -929,7 +977,7 @@ class CameraEngine:
         return True
 
     def take(self) -> bool:
-        if not self._preview_id:
+        if not self._preview_id or self._preview_id not in self._cameras:
             return False
         if self._program_id and self._program_id in self._cameras:
             self._cameras[self._program_id].assign_role(CameraRole.STANDBY)
@@ -1072,7 +1120,8 @@ def create_camera_engine() -> CameraEngine:
     engine.get("medium_shot").set_target("slot_pete",       FollowBehavior.SOFT_FOLLOW)
     engine.get("close_up").set_target(   "slot_pete",       FollowBehavior.SOFT_FOLLOW)
     engine.get("reaction_shot").set_target("slot_purfluous", FollowBehavior.SOFT_FOLLOW)
-    engine.get("wide_shot").set_target(  "broadcast_desk",  FollowBehavior.LOCKED)
+    engine.get("reaction_shot").intent_mode = IntentMode.REACTION_COVERAGE
+    # Wide safety camera remains locked on its configured composition.
 
     return engine
 
