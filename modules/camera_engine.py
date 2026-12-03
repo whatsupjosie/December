@@ -251,6 +251,11 @@ class OperatorMode(str, Enum):
     AUTONOMOUS_SAFE = "autonomous_safe"
 
 
+class MotionConstraint(str, Enum):
+    UNRESTRICTED = "unrestricted"
+    STATIONARY_PTZ = "stationary_ptz"
+
+
 class IntentMode(str, Enum):
     FOLLOW_SUBJECT    = "follow_subject"
     HOLD_COMPOSITION  = "hold_composition"
@@ -611,6 +616,7 @@ class CameraNode:
         transform:     Optional[CameraTransform] = None,
         transport:     CameraTransport = CameraTransport.VIRTUAL,
         endpoint:      str           = "",
+        *, motion_constraint: MotionConstraint = MotionConstraint.UNRESTRICTED,
     ) -> None:
         self.camera_id     = camera_id
         self.name          = name
@@ -622,6 +628,7 @@ class CameraNode:
         self.endpoint      = endpoint
 
         self.transform:    CameraTransform = transform or CameraTransform()
+        self.set_motion_constraint(motion_constraint)
         self._coverage_tf: CameraTransform = CameraTransform(
             Vec3(0, 2.2, 5.5), Euler(pitch=-5), self.COVERAGE_FOV)
 
@@ -639,6 +646,22 @@ class CameraNode:
 
     def assign_role(self, role: CameraRole) -> None:
         self.role = role
+
+    def set_motion_constraint(self, constraint: MotionConstraint) -> None:
+        """Explicitly set/re-anchor a mount restraint at the current pose.
+
+        Only a director/host command should call this, never a shot or fallback.
+        """
+        self.motion_constraint = MotionConstraint(constraint)
+        p = self.transform.position
+        self._mount_position = (p.x, p.y, p.z)
+        self._mount_roll = self.transform.rotation.roll
+
+    def _constrain_transform(self, transform: CameraTransform) -> CameraTransform:
+        if self.motion_constraint != MotionConstraint.STATIONARY_PTZ:
+            return transform
+        return CameraTransform(Vec3(*self._mount_position),
+            Euler(transform.pitch, transform.yaw, self._mount_roll), transform.fov)
 
     def set_operator_mode(self, mode: OperatorMode) -> None:
         self.operator_mode = mode
@@ -702,6 +725,7 @@ class CameraNode:
         self._last_tick = now
 
         if self.can_operate():
+            self.transform = self._constrain_transform(self.transform)
             self.prepare_next_shot()
             primary = self.targets[0] if self.targets else None
             shot = self.shot_queue.current()
@@ -714,7 +738,9 @@ class CameraNode:
             if self.fallback != FallbackLevel.NONE:
                 desired = copy.deepcopy(desired)
                 desired.fov = max(desired.fov, self.COVERAGE_FOV)
-            self.transform = self._tracker.step(self.transform, desired, behavior, dt)
+            desired = self._constrain_transform(desired)
+            self.transform = self._constrain_transform(
+                self._tracker.step(self.transform, desired, behavior, dt))
             yaw_error = abs((desired.yaw - self.transform.yaw + 180) % 360 - 180)
             if (self.fallback == FallbackLevel.NONE and self._eval.overall >= 0.85
                     and yaw_error <= 2.0 and abs(desired.pitch - self.transform.pitch) <= 2.0
@@ -786,6 +812,7 @@ class CameraNode:
             "role":         self.role.value,
             "operator":     self.operator_mode.value,
             "intent":       self.intent_mode.value,
+            "motion_constraint": self.motion_constraint.value,
             "fallback":     self.fallback.value,
             "online":       self._online,
             "current_shot": shot.shot_id if shot else None,
