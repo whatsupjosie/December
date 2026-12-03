@@ -4,6 +4,9 @@ Caller provides live scene data and verified rotation conventions.
 No startup hook: the host must explicitly schedule tick and close it.
 """
 from __future__ import annotations
+import logging
+
+logger = logging.getLogger(__name__)
 from .camera_engine import (
     CameraNode, CameraTransform, Euler, Vec3, OperatorMode,
     IntentMode, SceneGraph, ShotSpec, CameraRole,
@@ -18,6 +21,7 @@ class AutonomousCameraOperator:
         self.pitch_sign = pitch_sign
         self.nodes = {}
         self._expected = {}
+        self._sources = {}
 
     @staticmethod
     def _pose(source):
@@ -43,15 +47,18 @@ class AutonomousCameraOperator:
         node.load_shot_queue(shots)
         self.nodes[source_id] = node
         self._expected[source_id] = self._pose(source)
+        self._sources[source_id] = source
         return node
 
     def release(self, source_id: str):
         self.nodes.pop(source_id, None)
         self._expected.pop(source_id, None)
+        self._sources.pop(source_id, None)
 
     def close(self):
         self.nodes.clear()
         self._expected.clear()
+        self._sources.clear()
 
     def tick(self):
         """Synchronously propose poses. Any external pose edit revokes ownership.
@@ -65,7 +72,9 @@ class AutonomousCameraOperator:
         for source_id, node in list(self.nodes.items()):
             source = self.manager.get(source_id)
             status = self.manager.status(source_id)
-            if (source is None or status is None or not status.online or
+            if (source is None or source is not self._sources[source_id] or
+                    source.transport.value not in ("virtual", "voxel_3d") or
+                    status is None or not status.online or
                     self._pose(source) != self._expected[source_id]):
                 self.release(source_id)
                 continue
@@ -85,10 +94,15 @@ class AutonomousCameraOperator:
                     if not self.manager.update_pose(source_id, rotation=expected[1], fov=t.fov):
                         self.release(source_id)
                         continue
+                    if source_id not in self.nodes:
+                        continue
+                    if self._pose(source) != expected:
+                        self.release(source_id)
+                        continue
                     self._expected[source_id] = expected
                 frames[source_id] = frame
             except Exception:
                 # Fail closed on a bad operator assignment. Other cameras remain usable.
                 self.release(source_id)
-                raise
+                logger.exception("Camera operator released %s after failure", source_id)
         return frames
