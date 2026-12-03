@@ -96,3 +96,7 @@ Scene 3, subject A: authored route detected. Requested medium tracking shot, clo
 
 ## Implementation gates
 Current hardening branch has stationary PTZ, style control and short-horizon authored lookahead; these are not the full planner. Next: identify canonical avatar/animation/set/lighting data APIs; wire read-only snapshots; implement complete timeline sampler and deterministic rehearsal planner; generate proposal manifest and approval gate; integrate authorized virtual mobile pose paths; build review UI and feedback record. Verify actual scene/renderer/recording on Windows and offline. No claim of completed aerial flight, full-course planning, exposure automation, or seconds-level performance until measured.
+
+## Latest cross-system clarification (December 3)
+Drone is the aerial mobility configuration of the same Camera Cadet/operator, not a separate intelligence. Ground-mobile and stationary PTZ remain required selectable modes. The Cadet may consult Alex/EQ for emotional understanding; camera strategy remains the Cadet's professional responsibility under director authority. Preserve approved plan and native execution boundaries.
+See [consolidated architecture](https://github.com/whatsupjosie/December/blob/main-assembly/handoffs/PUBCAST_CROSS_SYSTEM_DESIGN_2026-12-03.md). Documentation only.
