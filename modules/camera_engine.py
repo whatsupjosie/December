@@ -156,6 +156,37 @@ class SceneObject:
                 "occupied": self.occupied, "priority": self.priority}
 
 
+@dataclass(frozen=True)
+class TrackPose:
+    """Immutable authored pose on the authoritative performance clock (seconds)."""
+    position: Tuple[float, float, float]
+    rotation: Optional[Tuple[float, float, float]] = None
+
+
+@dataclass(frozen=True)
+class PerformanceTimeline:
+    """Read-only sample interface; host supplies the real animation evaluator.
+
+    sampler must return TrackPose or None outside the authored interval.
+    A path without timing is not a performance timeline.
+    """
+    revision: str
+    sampler: Callable[[float], Optional[TrackPose]]
+
+    def sample(self, seconds: float) -> Optional[TrackPose]:
+        if not math.isfinite(seconds):
+            return None
+        pose = self.sampler(seconds)
+        if pose is None or not isinstance(pose, TrackPose):
+            return None
+        if len(pose.position) != 3 or not all(math.isfinite(v) for v in pose.position):
+            return None
+        if pose.rotation is not None and (len(pose.rotation) != 3 or
+                not all(math.isfinite(v) for v in pose.rotation)):
+            return None
+        return pose
+
+
 class SceneGraph:
     """
     The virtual world's source of truth.
@@ -165,6 +196,33 @@ class SceneGraph:
 
     def __init__(self) -> None:
         self._objects: Dict[str, SceneObject] = {}
+        self._performance_time: Optional[float] = None
+        self._performance_tracks: Dict[str, PerformanceTimeline] = {}
+
+    def set_performance_snapshot(self, seconds: Optional[float],
+                                 tracks: Dict[str, PerformanceTimeline]) -> None:
+        """Host publishes active take time and tracks together each tick.
+
+        Pass None/empty tracks on pause, seek, free roam, or invalid clock.
+        The camera cannot advance the performance clock or change choreography.
+        """
+        if seconds is not None and not math.isfinite(seconds):
+            raise ValueError("performance time must be finite")
+        self._performance_time = seconds
+        self._performance_tracks = dict(tracks) if seconds is not None else {}
+
+    def planned_pose(self, object_id: str, offset_seconds: float = 0.0) -> Optional[TrackPose]:
+        track = self._performance_tracks.get(object_id)
+        if track is None or self._performance_time is None:
+            return None
+        try:
+            return track.sample(self._performance_time + offset_seconds)
+        except Exception:
+            logger.warning("Performance track unavailable for %s", object_id, exc_info=True)
+            return None
+
+    def clear_performance_snapshot(self) -> None:
+        self.set_performance_snapshot(None, {})
 
     def register(self, obj: SceneObject) -> None:
         self._objects[obj.object_id] = obj
@@ -310,6 +368,13 @@ class FollowBehavior(str, Enum):
     DRIFT       = "drift"
 
 
+class TrackingMode(str, Enum):
+    AUTO = "auto"
+    REACTIVE = "reactive"
+    PREDICTIVE = "predictive"
+    CHOREOGRAPHED = "choreographed"
+
+
 class ShotStatus(str, Enum):
     QUEUED     = "queued"
     PREHEATING = "preheating"
@@ -349,6 +414,8 @@ class TargetSpec:
     priority:          int            = 1
     dead_zone_degrees: float          = 0.75
     anticipation_seconds: float       = 0.35
+    tracking_mode:     TrackingMode   = TrackingMode.AUTO
+    track_tolerance_m: float          = 0.10
 
 
 @dataclass
@@ -512,13 +579,31 @@ class ShotResolver:
         self._last_positions[target.target_id] = Vec3(
             obj.position.x, obj.position.y, obj.position.z)
 
-        if target.follow_behavior == FollowBehavior.ANTICIPATE:
-            # Bound lookahead to avoid chasing mocap spikes or teleports.
-            lead = max(0.0, min(1.0, target.anticipation_seconds))
+        mode = TrackingMode(target.tracking_mode)
+        lead = max(0.0, min(1.0, target.anticipation_seconds))
+        planned_now = planned_next = None
+        if mode in (TrackingMode.AUTO, TrackingMode.CHOREOGRAPHED):
+            planned_now = scene.planned_pose(target.target_id)
+            planned_next = scene.planned_pose(target.target_id, lead)
+        # Verify the authored track still matches observed world truth. Never aim at
+        # stale choreography after an interruption or performer deviation.
+        tolerance = max(0.0, min(1.0, target.track_tolerance_m))
+        if (planned_now is not None and planned_next is not None and
+                (Vec3(*planned_now.position) - obj.position).length() <= tolerance):
+            look_at = look_at + (Vec3(*planned_next.position) - Vec3(*planned_now.position))
+            eval_.notes.append("tracking:choreographed")
+        elif mode == TrackingMode.PREDICTIVE or (mode in (TrackingMode.AUTO, TrackingMode.CHOREOGRAPHED)
+                and target.follow_behavior == FollowBehavior.ANTICIPATE):
+            # Bound extrapolation to avoid chasing mocap spikes or teleports.
             offset = vel * lead
             if offset.length() > 1.5:
                 offset = offset.normalized() * 1.5
             look_at = look_at + offset
+            eval_.notes.append("tracking:predictive")
+        else:
+            eval_.notes.append("tracking:reactive")
+        if mode == TrackingMode.CHOREOGRAPHED and "tracking:choreographed" not in eval_.notes:
+            eval_.notes.append("authored_track_unavailable_or_diverged")
 
         # Desired yaw and pitch
         dx   = look_at.x - current.position.x
