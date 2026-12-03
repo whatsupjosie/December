@@ -647,6 +647,10 @@ class CameraNode:
 
     def load_shot_queue(self, shots: List[ShotSpec]) -> None:
         self.shot_queue.load(shots)
+        self._resolver.reset_tracking()
+        if not shots:
+            self.targets = []
+            self.intent_mode = IntentMode.HOLD_COMPOSITION
 
     def prepare_next_shot(self) -> None:
         shot = self.shot_queue.current()
@@ -666,7 +670,7 @@ class CameraNode:
 
     def go_live(self) -> None:
         shot = self.shot_queue.current()
-        if shot:
+        if shot and shot.status == ShotStatus.READY:
             shot.status = ShotStatus.LIVE
 
     def complete_shot(self) -> None:
@@ -692,9 +696,13 @@ class CameraNode:
             behavior = primary.follow_behavior if primary else FollowBehavior.SOFT_FOLLOW
             # Missing targets never cause an unplanned dolly move. Keep original intent.
             if self.fallback != FallbackLevel.NONE:
+                desired = copy.deepcopy(desired)
                 desired.fov = max(desired.fov, self.COVERAGE_FOV)
             self.transform = self._tracker.step(self.transform, desired, behavior, dt)
-            if self.fallback == FallbackLevel.NONE and self._eval.overall >= 0.85:
+            yaw_error = abs((desired.yaw - self.transform.yaw + 180) % 360 - 180)
+            if (self.fallback == FallbackLevel.NONE and self._eval.overall >= 0.85
+                    and yaw_error <= 2.0 and abs(desired.pitch - self.transform.pitch) <= 2.0
+                    and abs(desired.fov - self.transform.fov) <= 2.0):
                 self.mark_shot_ready()
 
         self._visible   = [o.object_id for o in scene.query_frustum(self.transform)]
@@ -867,7 +875,7 @@ class TickLoop:
     def _tick(self) -> None:
         self._frame_count += 1
         frames: Dict[str, CameraFrame] = {}
-        for cam_id, cam in self._cameras.items():
+        for cam_id, cam in list(self._cameras.items()):
             if not cam.is_online():
                 continue
             try:
