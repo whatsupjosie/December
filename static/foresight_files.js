@@ -237,6 +237,16 @@ async function mount(c,host,file,options={}){
     if(value.working)return name.replace(/\.[^.]*$/,'')+'.png';
     return name;
   }
+  function checkImageDestination(name){
+    if(!canvas)return;
+    const imageExtension=filename=>ext(filename).replace(/^jpeg$/,'jpg');
+    const target=imageExtension(name);
+    if(value.working){
+      if(target!=='png')throw Error('Save as PNG to keep your image edits. The existing file was not overwritten.');
+    }else if(target!==imageExtension(value.original.name||value.name)){
+      throw Error('Keep the original image extension. Saving an unedited image copies its source bytes.');
+    }
+  }
   async function saveAs(){
     // Obtain the native handle during the user gesture; generating a document can be asynchronous.
     const name=outputName();let picked;
@@ -245,7 +255,8 @@ async function mount(c,host,file,options={}){
     if(richMode&&target!=='2i')throw Error('Choose a .2i archive destination. Use Download working DOCX for Word format.');
     const format=editor&&['docx','2i'].includes(target)?target:undefined;
     if(editor&&['pdf','png','jpg','jpeg','xlsx','pptx','doc','odt','zip'].includes(target))throw Error('Use a text, DOCX or 2i destination for this editable copy; this format cannot be written.');
-    if(canvas&&target!=='png')throw Error('Edited images must be saved as PNG; choose a .png destination.');
+    await processing;
+    checkImageDestination(picked?.name||name);
     // The file's bytes belong to the revision at the beginning of serialization.
     // Persisting a newer working copy does NOT make those earlier exported bytes current.
     const exportedVersion=serial,blob=await output(format);
@@ -271,7 +282,8 @@ async function mount(c,host,file,options={}){
     const target=ext(path),format=editor&&['docx','2i'].includes(target)?target:undefined;
     if(richMode&&target!=='2i')throw Error('Choose a .2i archive filename. Use Download working DOCX for Word format.');
     if(editor&&['pdf','png','jpg','jpeg','xlsx','pptx','doc','odt','zip'].includes(target))throw Error('Choose a text, DOCX or 2i filename for this text copy.');
-    if(value.working&&target!=='png')throw Error('Edited images must be saved as PNG.');
+    await processing;
+    checkImageDestination(path);
     const exportedVersion=serial,blob=await output(format);
     const saved=await workspace('file',{path,data:await base64(blob),expected_revision:value.workspace?.path===path?value.workspace.revision:null});
     value.workspace={path:saved.path,revision:saved.revision,format};handle=undefined;delete value.handle;
@@ -287,6 +299,7 @@ async function mount(c,host,file,options={}){
     await processing;
     if(richMode)return persist(); // Explicit export writes files; ordinary Save retains the working copy locally.
     if(value.workspace){
+      checkImageDestination(value.workspace.path);
       const exportedVersion=serial,blob=await output(value.workspace.format);
       const saved=await workspace('file',{path:value.workspace.path,data:await base64(blob),expected_revision:value.workspace.revision});
       value.workspace.revision=saved.revision;
@@ -298,6 +311,7 @@ async function mount(c,host,file,options={}){
       say('Saved local file: '+saved.path);return true;
     }
     if(handle){
+      checkImageDestination(handle.name);
       if(handle.queryPermission&&await handle.queryPermission({mode:'readwrite'})!=='granted'&&await handle.requestPermission({mode:'readwrite'})!=='granted')throw Error('File permission was not granted. Use Save As to choose a destination.');
       const exportedVersion=serial,blob=await output(value.savedFormat),stream=await handle.createWritable();
       try{await stream.write(blob);await stream.close()}catch(e){await stream.abort().catch(()=>{});throw e}

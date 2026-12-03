@@ -350,6 +350,40 @@ def test_cancelled_crop_does_not_create_an_edited_copy(page):
         "async()=>{const f=await p.exportContent(c);return {name:f.name,size:f.data.size}}"
     )
     assert result == {"name": "original.jpg", "size": len(out.getvalue())}
+    with page.expect_download(timeout=5000) as download:
+        frame.get_by_role("button", name="Save to device…", exact=True).click()
+    assert download.value.suggested_filename == "original.jpg"
+    assert Path(download.value.path()).read_bytes() == out.getvalue()
+
+
+def test_rotated_jpeg_cannot_overwrite_its_jpeg_destination_with_png(page):
+    out = io.BytesIO()
+    Image.new("RGB", (20, 10), "blue").save(out, format="JPEG")
+    source = out.getvalue()
+    page.evaluate(
+        "b=>openFile('original.jpg',Uint8Array.from(atob(b),c=>c.charCodeAt(0)),'image/jpeg')",
+        base64.b64encode(source).decode(),
+    )
+    frame = page.frame_locator("#host iframe")
+    status = frame.get_by_role("region", name="2i file controls").get_by_role("status")
+    status.get_by_text("Image ready", exact=False).wait_for()
+    page.once("dialog", lambda d: d.accept("original.jpg"))
+    frame.get_by_role("button", name="Save As…", exact=True).click()
+    status.get_by_text("Saved local file", exact=False).wait_for()
+    disk = next(page.workspace_root.rglob("original.jpg"))
+    assert disk.read_bytes() == source
+
+    frame.get_by_role("button", name="Rotate 90°", exact=True).click()
+    frame.get_by_role("region", name="2i file controls").get_by_role("button", name="Save", exact=True).click()
+    status.get_by_text("Save as PNG", exact=False).wait_for(timeout=5000)
+    assert disk.read_bytes() == source
+
+    page.once("dialog", lambda d: d.accept("rotated.png"))
+    frame.get_by_role("button", name="Save As…", exact=True).click()
+    status.get_by_text("Saved local file: rotated.png", exact=False).wait_for()
+    with Image.open(next(page.workspace_root.rglob("rotated.png"))) as image:
+        assert image.format == "PNG"
+        assert image.size == (10, 20)
 
 
 def test_portable_save_as_and_reopen_uses_real_disk_without_vendor_picker(page):
