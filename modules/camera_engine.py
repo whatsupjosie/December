@@ -304,6 +304,8 @@ class TargetSpec:
     maintain_headroom: bool           = True
     preserve_eyeline:  bool           = True
     priority:          int            = 1
+    dead_zone_degrees: float          = 0.75
+    anticipation_seconds: float       = 0.35
 
 
 @dataclass
@@ -467,7 +469,12 @@ class ShotResolver:
             obj.position.x, obj.position.y, obj.position.z)
 
         if target.follow_behavior == FollowBehavior.ANTICIPATE:
-            look_at = look_at + vel * self.ANTICIPATION_LEAD
+            # Bound lookahead to avoid chasing mocap spikes or teleports.
+            lead = max(0.0, min(1.0, target.anticipation_seconds))
+            offset = vel * lead
+            if offset.length() > 1.5:
+                offset = offset.normalized() * 1.5
+            look_at = look_at + offset
 
         # Desired yaw and pitch
         dx   = look_at.x - current.position.x
@@ -491,6 +498,15 @@ class ShotResolver:
             fov = max(12.0, min(100.0, math.degrees(2 * math.atan2(extent * fraction, dist))))
         if fov_override is not None and math.isfinite(fov_override) and 1 <= fov_override <= 179:
             fov = fov_override
+        # Small performer movements should not make a camera hunt constantly.
+        dead_zone = max(0.0, min(5.0, target.dead_zone_degrees))
+        yaw_delta = abs((desired_yaw - current.yaw + 180) % 360 - 180)
+        if yaw_delta <= dead_zone:
+            desired_yaw = current.yaw
+        if abs(desired_pitch - current.pitch) <= dead_zone:
+            desired_pitch = current.pitch
+        if abs(fov - current.fov) < 0.5:
+            fov = current.fov
         desired_tf = CameraTransform(
             position=current.position,
             rotation=Euler(pitch=desired_pitch, yaw=desired_yaw, roll=current.rotation.roll),
