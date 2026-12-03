@@ -609,9 +609,22 @@ class TargetTracker:
         if rapid:
             tau, angular_rate, zoom_rate = 0.035, 900.0, 900.0
         alpha = -math.expm1(-dt / tau)
+        def delta(a, b):
+            return (b-a+180) % 360 - 180
+        # Share progress across pan, tilt and lens for choreographed moves.
+        # Independent speed limits must not let one axis finish substantially early.
+        if not rapid and style.pan_style in (PanStyle.DELIBERATE, PanStyle.SMOOTH):
+            for distance, rate in (
+                (abs(delta(current.pitch, desired.pitch)), angular_rate),
+                (abs(delta(current.yaw, desired.yaw)), angular_rate),
+                (abs(delta(current.rotation.roll, desired.rotation.roll)), angular_rate),
+                (abs(desired.fov-current.fov), zoom_rate),
+            ):
+                if distance > 1e-9:
+                    alpha = min(alpha, rate*dt/distance)
         def step(a, b, rate, angular=False):
-            delta = (b-a+180) % 360 - 180 if angular else b-a
-            return a + max(-rate*dt, min(rate*dt, delta*alpha))
+            change = delta(a, b) if angular else b-a
+            return a + max(-rate*dt, min(rate*dt, change*alpha))
         return CameraTransform(current.position.lerp(desired.position, alpha),
             Euler(step(current.pitch, desired.pitch, angular_rate, True),
                   step(current.yaw, desired.yaw, angular_rate, True),
