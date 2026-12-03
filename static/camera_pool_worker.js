@@ -7,7 +7,11 @@ const views=new Map(),actors=new Map(),lastFrame=new Map(),counts={};
 let pid=null,active=false,joining=false,joiningVersion=0,changing=false,disposed=false,state=null,pollJob=null,renderJob=null,assetJob=null;
 let guard=new PubCastCameraPoolGuard.Guard(),outgoing=new PubCastCameraPoolGuard.UploadBudget();
 let offered=null,lastContact=0,lastTick=performance.now(),lastRaf=0,lastAnimation=performance.now(),tokens=0,total=0,expensiveJobs=0,assetSignature="",fault="";
+// Keep delegated preview pixels on the CPU through both canvas copies.
+// JPEG export can otherwise synchronously wait for GPU readback on the contributor's UI thread.
+const previewContextOptions={willReadFrequently:true};
 const world=document.createElement("canvas");world.width=1280;world.height=720;
+world.getContext("2d",previewContextOptions);
 function limits(){return {max_cameras:Number($("workerCameras").value),max_fps:Number($("workerFps").value),max_upload_kbps:Number($("workerUpload").value),render_ms_per_sec:Number($("workerBudget").value),allow_quality_reduction:$("workerQuality").checked};}
 function request(scope,path,method="GET",body,version=scope.version){
  return scope.request("/api/camera-pool/sessions/"+encodeURIComponent(sid)+path,{method,
@@ -73,7 +77,7 @@ function view(source){
  if(views.has(source))return views.get(source);
  const box=document.createElement("section"),label=document.createElement("p"),canvas=document.createElement("canvas"),output=document.createElement("canvas");
  label.textContent=source;canvas.width=1280;canvas.height=720;output.width=640;output.height=360;box.dataset.source=source;box.append(label,canvas);$("workerViews").appendChild(box);
- const item={box,canvas,output,ctx:canvas.getContext("2d"),out:output.getContext("2d")};views.set(source,item);return item;
+ const item={box,canvas,output,ctx:canvas.getContext("2d",previewContextOptions),out:output.getContext("2d",previewContextOptions)};views.set(source,item);return item;
 }
 async function tick(){
  const now=performance.now(),report=performanceState(),budget=(offered?.render_ms_per_sec||0)*report.work_scale;
