@@ -23,6 +23,13 @@ html,body{width:100%;height:100%;overflow:hidden;background:var(--bg);cursor:non
 
 canvas#c{position:fixed;inset:0;display:block}
 
+#patch-picker{position:fixed;inset:0;z-index:100;touch-action:none;cursor:crosshair}
+#patch-region{position:absolute;pointer-events:none;border:1px solid var(--accent);background:rgba(0,229,204,.12)}
+#patch-form fieldset{border:0;min-width:0;padding:0;margin:8px 0 0}
+#patch-form .mini-btn{color:var(--text)}
+#patch-form .mini-btn:disabled{opacity:.5}
+#patch-status{color:var(--text);margin-top:6px}
+
 /* ── TOP BAR ── */
 #top-bar{
   position:fixed;top:0;left:0;right:0;height:46px;
@@ -126,6 +133,7 @@ select:focus{outline:none;border-color:var(--accent)}
 <body>
 <div id="cur"></div>
 <canvas id="c"></canvas>
+<div id="patch-picker" hidden aria-hidden="true"><div id="patch-region" hidden></div></div>
 
 <!-- TOP BAR -->
 <div id="top-bar">
@@ -236,6 +244,59 @@ select:focus{outline:none;border-color:var(--accent)}
     <input type="file" id="vox-file" accept=".json" style="display:none" onchange="importVoxelSet(event)"/>
   </div>
 
+  <details class="panel-section" id="visual-patch">
+    <summary class="ps-title" id="patch-title">Visual Patch Kit</summary>
+    <form id="patch-form" method="post" action="/api/visual-patch/propose" aria-labelledby="patch-title">
+      <fieldset>
+        <legend>Proposal</legend>
+        <label class="ctrl">Patch type
+          <select name="patch_kind">
+            <option value="visual_patch">Costume patch</option>
+            <option value="adaptive_extension">Chair or desk fit</option>
+          </select>
+        </label>
+        <label class="ctrl">Performer ID
+          <input class="prompt-input" name="performer_id" required maxlength="80">
+        </label>
+        <fieldset id="patch-costume">
+          <legend>Costume</legend>
+          <label class="ctrl">Describe the issue
+            <input class="prompt-input" name="description" required maxlength="500" placeholder="Left shoulder clips through jacket">
+          </label>
+          <div class="btn-row">
+            <button class="mini-btn" id="patch-pick" type="button" aria-pressed="false">Select region</button>
+            <button class="mini-btn" id="patch-full-frame" type="button">Use full view</button>
+          </div>
+        </fieldset>
+        <fieldset id="patch-fit" hidden disabled>
+          <legend>Prop measurements</legend>
+          <label class="ctrl">Prop ID <input class="prompt-input" name="object_id" required maxlength="80"></label>
+          <label class="ctrl">Prop type
+            <select name="object_type"><option value="chair">Chair</option><option value="desk">Desk</option></select>
+          </label>
+          <label class="ctrl">Performer height (m)
+            <input class="prompt-input" name="performer_height" type="number" required min=".01" max="8" step=".01">
+          </label>
+          <label class="ctrl">Seat or work surface height (m)
+            <input class="prompt-input" name="prop_height" type="number" required min=".01" max="8" step=".01">
+          </label>
+          <label class="ctrl">Width (m)
+            <input class="prompt-input" name="prop_width" type="number" required min=".01" max="8" step=".01">
+          </label>
+          <label class="ctrl">Depth (m)
+            <input class="prompt-input" name="prop_depth" type="number" required min=".01" max="8" step=".01">
+          </label>
+        </fieldset>
+        <div class="btn-row">
+          <button class="mini-btn on" type="submit">Propose</button>
+          <button class="mini-btn" id="patch-save" type="button" disabled>Approve and save</button>
+        </div>
+      </fieldset>
+      <p class="prompt-status" id="patch-status" role="status" aria-live="polite">Select the area that needs repair.</p>
+    </form>
+    <div id="patch-library" aria-label="Saved patch previews"></div>
+  </details>
+
 </div>
 
 <!-- RIGHT PANEL: Lighting -->
@@ -305,6 +366,7 @@ select:focus{outline:none;border-color:var(--accent)}
   </div>
 </div>
 
+<script src="/static/pubworld_visual_patch.js" defer></script>
 <script src="/static/vendor/three-0.128.0/build/three.min.js"></script>
 <script>
 'use strict';
@@ -843,6 +905,36 @@ async function summonVoxelSet(idx) {
   await _flyInVoxels(item.voxels, item.color);
   setVoxStatus(`${item.name} — on stage`);
   _assembling = false;
+}
+
+let patchPreviewMesh = null;
+
+function clearVisualPatchPreview() {
+  if (!patchPreviewMesh) return;
+  scene.remove(patchPreviewMesh);
+  patchPreviewMesh.geometry.dispose();
+  patchPreviewMesh.material.dispose();
+  patchPreviewMesh = null;
+}
+
+function showVisualPatchPreview(prop) {
+  clearVisualPatchPreview();
+  const blocks = prop.blocks;
+  if (!blocks.length) throw new Error('This proposal has no preview blocks.');
+
+  const geometry = new THREE.BoxGeometry(VOX_SIZE, VOX_SIZE, VOX_SIZE);
+  const material = new THREE.MeshBasicMaterial({transparent: true, opacity: 0.75});
+  const mesh = new THREE.InstancedMesh(geometry, material, blocks.length);
+  mesh.name = 'Visual Patch Preview';
+  mesh.frustumCulled = false;
+  const transform = new THREE.Matrix4();
+  const color = new THREE.Color();
+  blocks.forEach(({x, y, z, color: hex}, index) => {
+    mesh.setMatrixAt(index, transform.makeTranslation(x * VOX_GAP, y * VOX_GAP + VOX_SIZE / 2, z * VOX_GAP));
+    mesh.setColorAt(index, color.set(hex || '#00e5cc'));
+  });
+  scene.add(mesh);
+  patchPreviewMesh = mesh;
 }
 
 function _flyInVoxels(voxelList, colorHex) {
