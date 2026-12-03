@@ -65,3 +65,6 @@ User direction: Director and Assistant Director receive Slate Control by default
 
 ## Follow-on clarification — mobility is selectable
 User explicitly confirmed stationary PTZ is only a mode. The autonomous camera operator must be capable of ground travel and aerial virtual movement, with independent aiming/lens operation. Operator intelligence/specialization and rig mobility are separate settings. Stationary is not the final product scope; existing stationary adapter is a development limitation. Ground and aerial execution require canonical pose authority, verified spatial/renderer constraints and manual override before activation. See [Reality Operator roadmap](REALITY_OPERATOR_ROADMAP_2026-12-03.md).
+
+## Cross-system handoff
+The current December 3 architecture is consolidated in [PubCast Cross-System Design](PUBCAST_CROSS_SYSTEM_DESIGN_2026-12-03.md). It links this subsystem to the Cricket Corps/Cadets, independent AI performers, the offline manual, Jeremy Cricket second-line operational coordination and Jeeves maintenance. Preserve this detailed subsystem record and consult the consolidated handoff for later clarifications and cross-system implementation dependencies. This reference does not change runtime behavior.
