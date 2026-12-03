@@ -5,6 +5,7 @@ No startup hook: the host must explicitly schedule tick and close it.
 """
 from __future__ import annotations
 import logging
+import math
 
 logger = logging.getLogger(__name__)
 from .camera_engine import (
@@ -33,6 +34,11 @@ class AutonomousCameraOperator:
         source = self.manager.get(source_id)
         if source is None:
             raise KeyError(source_id)
+        if source_id in self.nodes:
+            raise ValueError("release existing operator assignment before reassigning")
+        status = self.manager.status(source_id)
+        if status is None or not status.online:
+            raise ValueError("camera must be online")
         if source.transport.value not in ("virtual", "voxel_3d"):
             raise ValueError("external camera control requires a dedicated adapter")
         if mode not in (OperatorMode.AI_OPERATOR, OperatorMode.BOT_OPERATOR,
@@ -41,6 +47,12 @@ class AutonomousCameraOperator:
         if not shots:
             raise ValueError("explicit shot assignment required")
         p, r, f = self._pose(source)
+        if len(p) != 3 or len(r) != 3 or not all(math.isfinite(v) for v in (*p, *r, f)) or not 1 <= f <= 179:
+            raise ValueError("invalid canonical camera pose")
+        if any(not isinstance(shot, ShotSpec) for shot in shots):
+            raise TypeError("assignment must contain ShotSpec objects")
+        if len({shot.shot_id for shot in shots}) != len(shots):
+            raise ValueError("duplicate shot IDs")
         node = CameraNode(source_id, source.name, operator_mode=mode,
                           intent_mode=IntentMode.HOLD_COMPOSITION,
                           transform=CameraTransform(Vec3(*p),
@@ -73,42 +85,50 @@ class AutonomousCameraOperator:
         """
         frames = {}
         unexposed_sources = frozenset(unexposed_sources)
-        program = self.manager.get_program_source()
-        preview = self.manager.get_preview_source()
         for source_id, node in list(self.nodes.items()):
-            source = self.manager.get(source_id)
-            status = self.manager.status(source_id)
-            if (source is None or source is not self._sources[source_id] or
-                    source.transport.value not in ("virtual", "voxel_3d") or
-                    status is None or not status.online or
-                    self._pose(source) != self._expected[source_id]):
-                self.release(source_id)
-                continue
-            if program and program.source_id == source_id:
-                node.assign_role(CameraRole.PROGRAM)
-            elif preview and preview.source_id == source_id:
-                node.assign_role(CameraRole.PREVIEW)
-            else:
-                node.assign_role(CameraRole.STANDBY)
             try:
+                if self.nodes.get(source_id) is not node:
+                    continue
+                source = self.manager.get(source_id)
+                status = self.manager.status(source_id)
+                if (source is None or source is not self._sources[source_id] or
+                        source.transport.value not in ("virtual", "voxel_3d") or
+                        status is None or not status.online or
+                        self._pose(source) != self._expected[source_id]):
+                    self.release(source_id)
+                    continue
+                # Read switching state for each camera, including synchronous callbacks.
+                program = self.manager.get_program_source()
+                preview = self.manager.get_preview_source()
+                if program and program.source_id == source_id:
+                    node.assign_role(CameraRole.PROGRAM)
+                elif preview and preview.source_id == source_id:
+                    node.assign_role(CameraRole.PREVIEW)
+                else:
+                    node.assign_role(CameraRole.STANDBY)
                 frame = node.tick(self.scene, movement_visible=source_id not in unexposed_sources)
                 t = frame.transform
-                # Never move the camera mount or alter audio/recording/switch state.
                 expected = (tuple(source.position),
                             (t.pitch * self.pitch_sign, t.yaw, source.rotation[2]), t.fov)
+                if not all(math.isfinite(v) for v in (*expected[0], *expected[1], expected[2])) or not 1 <= t.fov <= 179:
+                    raise ValueError("invalid operator output")
+                # Recheck before any write: host callbacks may have reclaimed this source.
+                if self.nodes.get(source_id) is not node:
+                    continue
+                if self.manager.get(source_id) is not source or self._pose(source) != self._expected[source_id]:
+                    self.release(source_id)
+                    continue
                 if expected != self._expected[source_id]:
-                    if not self.manager.update_pose(source_id, rotation=expected[1], fov=t.fov):
-                        self.release(source_id)
+                    ok = self.manager.update_pose(source_id, rotation=expected[1], fov=t.fov)
+                    if self.nodes.get(source_id) is not node:
                         continue
-                    if source_id not in self.nodes:
-                        continue
-                    if self._pose(source) != expected:
+                    if not ok or self.manager.get(source_id) is not source or self._pose(source) != expected:
                         self.release(source_id)
                         continue
                     self._expected[source_id] = expected
                 frames[source_id] = frame
             except Exception:
-                # Fail closed on a bad operator assignment. Other cameras remain usable.
-                self.release(source_id)
+                if self.nodes.get(source_id) is node:
+                    self.release(source_id)
                 logger.exception("Camera operator released %s after failure", source_id)
         return frames
