@@ -538,7 +538,7 @@ async function startRecording(){
      }, reference=>{
        if(reference.paint(el.program,!state.blackout&&!state.remoteProgram))
          state.videoStream?.getVideoTracks()[0]?.requestFrame?.();
-       reference.paint(el.preview,!state.remotePreview);
+       reference.paint(el.preview,!state.remotePreview,false);
      });
      try{check();}catch(e){reference.close();throw e;}
      state.clacker=reference;
@@ -938,7 +938,7 @@ function frame(now){
   }
   if(state.clacker?.paint(el.program,!state.blackout&&!state.remoteProgram))
     state.videoStream?.getVideoTracks()[0]?.requestFrame?.();
-  state.clacker?.paint(el.preview,!state.remotePreview);
+  state.clacker?.paint(el.preview,!state.remotePreview,false);
   if(state.mediaPublisher&&state.sharedSwitcher?.connected()){
    const assigned=window.PubCastCameraPool?.assignedSources?.()||[];
    // Program is always source-local, including while an old preview assignment

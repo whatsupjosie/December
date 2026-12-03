@@ -74,6 +74,31 @@ def test_recorded_clacker_is_separate_silent_in_program_and_aligned_to_video(stu
     assert page.problems == []
 
 
+def test_preview_clacker_does_not_add_a_program_marker_during_blackout(studio):
+    page, _ = studio
+    wait_for_actors(page)
+    page.evaluate("""() => {
+      const create = PubCast25DClacker.create;
+      PubCast25DClacker.create = (...args) => {
+        window.referenceSession = args[1];
+        return create(...args);
+      };
+    }""")
+    page.click('#start')
+    page.click('#record')
+    page.wait_for_function('PubCast25DStudio.state().recording')
+    page.click('#black')
+    page.wait_for_function("""() => {
+      const pixel = id => document.getElementById(id).getContext('2d').getImageData(40, 30, 1, 1).data;
+      const [red, green, blue] = pixel('preview');
+      return pixel('program').slice(0, 3).every(channel => channel === 0)
+        && red === 255 && green === 32 && blue === 32;
+    }""", timeout=25000)
+    page.wait_for_function('referenceSession.syncReferences[0].audioMarks.length > 0')
+    reference = page.evaluate('referenceSession.syncReferences[0]')
+    assert reference['videoMarks'] == []
+
+
 def test_stopped_audio_clock_preserves_incomplete_takes_and_can_restart(studio):
     page, _ = studio
     wait_for_actors(page)

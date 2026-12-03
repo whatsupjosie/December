@@ -52,7 +52,7 @@
     reference = {
       input,
       get failed() { return !!input.failure; },
-      paint(canvas, visible=true) {
+      paint(canvas, visible=true, observeProgram=true) {
         if (closed || !visible || context.state !== 'running') return;
         const frame = Math.round(context.currentTime * context.sampleRate);
         const elapsed = frame - originFrame;
@@ -61,7 +61,8 @@
         if (sequence < 1) return;
         const phase = elapsed / context.sampleRate - sequence * 15;
         if (phase >= .5) return;
-        const first = lastVideo !== sequence;
+        // Preview's visual cue is independent of the recorded Program.
+        const first = observeProgram && lastVideo !== sequence;
         if (first) {
           lastVideo = sequence;
           record(metadata.videoMarks, {sequence, audioFrame:frame,
