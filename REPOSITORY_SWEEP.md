@@ -1,13 +1,13 @@
 # December source sweep
 
-Baseline assembly 06c69eb, parts 94ef55b, main 38787ec. Current verified assembly 4e416170063dab4060e2e29b5f9545a3c45c48b2. Beyond-October source harvest is accounted for.
+Baseline assembly 06c69eb, parts 94ef55b, main 38787ec. Current verified assembly 6833f900650127447c8c753091bf8343c47265a2. Beyond-October source harvest is accounted for.
 
 Sir Purfluous recovery archive follow-up (PARTS.md item 10): the `sir_purfluous_bot(1).zip` member `sir_purfluous_bot/director.py` supplied the slow, underplay and stress transformations. December's existing `modules/sir_purfluous_runtime.py` applies these to explicit quoted-line demonstrations after existing intents. The offline BotManager path returned the actor's line with the rehearsal beat. All 17 focused responder checks passed. The full original director remains in the parts archive. Other archive behaviors and the repository-wide archive audit remain open.
 
 ## Repository queue
 
 1. Beyond-October — accounted for, 54 donor refs verified against the pins below.
-2. pre-dec — refresh the 41-ref inventory in PRE_DEC_HARVEST_LEDGER.md when opened.
+2. pre-dec — active. 44 refs verified. See PRE_DEC_HARVEST_LEDGER.md for new pins and completed candidates.
 3. October-24
 4. October
 5. The-Prime
@@ -519,9 +519,15 @@ All verified behavior in this pass was already exercised by December. No further
 - G066's richer DOCX close and import ideas are now outlined in [PARTS.md](PARTS.md#formatted-docx-import-and-close-recovery). The original proposal remains pinned in Beyond-October, and December's cumulative same-path copy retains it and the later owner clarification. The current file provider keeps the exact original, creates an explicit text copy by default and supports a separate rich archive. The proposal does not supply an alternate implementation to harvest.
 - Reconciled older beta, engineering, Primp, console, production-notes, recording and November 5–6 handoff variants with the expanded same-path December documents and the runtime outcomes above. The old run counts and interim progress statements remain historical observations. The source inventory includes 520 historical-only versions across 464 commits. Every currently advertised Beyond-October branch matches one of the 54 pinned names and exact tips, with no extra or inaccessible donor refs. The archived-file evidence remains linked in the inventory. The owner-only external ZIP already noted above is outside the donor refs. Camera hardware/endurance and the G151 neural proof stay in their recorded follow-ups. Beyond-October source harvest is accounted for.
 
+### Pre-dec opening · Cartridge continuity and take pause
+
+The December 3 refresh found 44 branches at 43 distinct tips. The 41 previous pins still match. The three additional rows and current dispositions are in [PRE_DEC_HARVEST_LEDGER.md](PRE_DEC_HARVEST_LEDGER.md#december-3-resume). The exact PubPartner bridge already runs on both the shared Reach PubPartner routes and `run_pubpartner.py`. Ten checks on the current suite passed, including authenticated standalone HTTP after restart, repeated fresh reads of authored character and voice, owner-only memory, path checks and the actual provider client against a local Ollama-protocol fixture.
+
+On `claude/studio-line-missing-fixes-2026-11-24`, `a4fafd1cf611cc1c77aad38c013c35a4f5e5ed35`, the pause rebuild is already represented in December's mounted production routes and capture/mode controllers. Five focused capture pause/resume tests and three additional route/join checks passed. An authenticated Data Only take backed by a generated file camera omitted the during-pause cut from its persisted show data and resumed with the selected Program source. The other route tests requiring loopback multicast were skipped here. The older patch remains as a source reference and the existing parts entry has been corrected. Shared clocks, IndexedDB v3 and current recording modes remain in the destination.
+
 ## Resume point
 
-pre-dec. Refresh the branch inventory before touching source, then open `feat/pubpartner-cartridge-context-2026-11-22` at ledger pin `7b8c7eaf63b21b56c24b04b24f3b47e7578a6613`. First candidate is the cartridge context bridge already staged at `patches/pubpartner-cartridge-context`. Compare all five pinned files with the current PubPartner routes, spine and standalone host. Trace identity and voice continuity across scene and chat turns plus restore. The source pin must be reconfirmed before use. [Pre-dec ledger](PRE_DEC_HARVEST_LEDGER.md).
+pre-dec, `claude/studio-line-missing-fixes-2026-11-24` at `a4fafd1cf611cc1c77aad38c013c35a4f5e5ed35`. Next candidate is the camera registry and Program/Preview selection in `modules/cameras.py` (donor blob `c5849a35253d7356bb8650dbbb1cbd0ef76a5635`) and the mounted selection path in `modules/production_routes.py` (donor blob `869f676f565a24e10f9b92f605d793b5e5606bc5`). Trace source selection into the live switcher, independent guest and main-camera take. Keep current camera configuration, timing and recording. Then continue the distinct candidates from this studio branch.
 
 The branch inventory follows.
 

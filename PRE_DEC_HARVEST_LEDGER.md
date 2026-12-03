@@ -63,3 +63,16 @@ Local environment cannot resolve github.com; fresh runtime/browser tests were no
 ## Repository sweep, November 27
 
 [Live repository queue, Beyond-October branch inventory and resume point](REPOSITORY_SWEEP.md).
+
+## December 3 resume
+
+The remote inventory now has 44 branches and 43 distinct tips. All 41 earlier pins were compared with the current tips and match. No ref was inaccessible. The three additions to this ledger are:
+
+| Branch | Current tip | Existing destination or next check |
+|---|---|---|
+| `claude/pubpartner-nov22-onto-eq-2026-11-27` | `04c87747f5a5161ff63e1348c897dcc5f2ec1761` | Parts item 23 points to the archived patch and the installation handoff. Reconcile distinct changes after the active studio candidate. |
+| `finish/control-room-engine` | `24bac65bbc3af209efd43328c36e5b5772d922c3` | Parts item 16 preserves branch source. Compare against the mounted Control Room engine and its installation handoff. |
+| `finish/control-room-operator` | `b4ac093a003e267f49ab30451944279bddc6cd4e` | Parts item 16 preserves branch source. Compare operator bindings against the mounted UI and installation handoff. |
+
+- `feat/pubpartner-cartridge-context-2026-11-22` at `7b8c7eaf63b21b56c24b04b24f3b47e7578a6613`: all five source blobs match the exact copies under [Parts-Live-Archive](https://github.com/whatsupjosie/Parts-Live-Archive/tree/3dc6f87a5d7f8396d85b936f6d65b91d5ad30485/pubpartner/from-parts-assembly/patches/pubpartner-cartridge-context/files). December's current `modules/pubpartner_cartridge_context.py` supplies the context bridge to `modules/pubpartner_core.py`, which adds the current character and voice to FCP1 for the provider. The shared routes and standalone app reach that spine; the dated donor doc is represented by `docs/PUBPARTNER_CARTRIDGE_CONTEXT_2026-11-29.md` and its installed handoff. Ten current tests passed, including the launched authenticated standalone host before and after restart, authored edits on the next turn, profile-switch isolation, and local-chat prompt serialization. The HTTP fixture used the real Ollama client and a synthetic Ollama server. No separate model-quality or device claim follows.
+- `claude/studio-line-missing-fixes-2026-11-24` at `a4fafd1cf611cc1c77aad38c013c35a4f5e5ed35`, pause rebuild: retained exact source in the existing [patch](patches/camera-pause-rebuild/0001-pause-really-pauses-in-every-take-mode.patch). December already ends the encoder piece, starts a fresh one on resume, preserves uncheckable joins and reports named source failures. Its current `modules/production_routes.py` mounts authenticated pause/resume and coordinates the engine and mode controller for all three modes. Five focused capture checks passed. A separate generated-file Data Only route test passed alongside the unchecked-join and restart-join regressions. Three multicast mode cases were skipped because loopback multicast was unavailable. Windows is still unverified. The active next candidate is the camera registry and switcher selection under the same pin.
