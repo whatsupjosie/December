@@ -6,7 +6,7 @@ from modules.camera_engine import (
     CameraNode, CameraEngine, CameraTransform, CameraType, Euler, Vec3,
     OperatorMode, IntentMode, SceneGraph, SceneObject, TargetSpec, ShotSpec,
     ShotResolver, ShotStatus, FollowBehavior, TargetTracker, FallbackLevel,
-    MotionConstraint, ShotEvaluation,
+    MotionConstraint, ShotEvaluation, ShootingStyle, PanStyle, AcquisitionMode, CameraRole,
 )
 from modules.autonomous_camera_operator import AutonomousCameraOperator
 
@@ -55,6 +55,58 @@ class OperatorTests(unittest.TestCase):
         self.assertEqual(c.transform.position, Vec3(1, 2, 3))
         self.assertEqual(c.transform.rotation.roll, 7)
         self.assertGreater(c.transform.fov, 30)
+
+    def test_rapid_acquisition_vs_deliberate_pan(self):
+        tracker = TargetTracker()
+        a = CameraTransform()
+        b = CameraTransform(rotation=Euler(yaw=90), fov=25)
+        style = ShootingStyle(pan_style=PanStyle.DELIBERATE)
+        slow = tracker.styled_step(a, b, style, .033)
+        rapid = tracker.styled_step(a, b, style, .033, rapid=True)
+        self.assertGreater(rapid.yaw, slow.yaw)
+        self.assertLess(rapid.fov, slow.fov)
+
+    def test_visible_zoom_off_and_program_protection(self):
+        c = CameraNode("a", "a", role=CameraRole.PROGRAM,
+            shooting_style=ShootingStyle(framing_lock="close_up", visible_zoom=False))
+        c.set_target("actor")
+        c._last_tick -= .05
+        frame = c.tick(scene(), movement_visible=False)
+        self.assertTrue(frame.movement_visible)
+        self.assertEqual(frame.transform.fov, 60)
+        c.assign_role(CameraRole.STANDBY)
+        c._last_tick -= .05
+        frame = c.tick(scene(), movement_visible=False)
+        self.assertLess(frame.transform.fov, 60)
+
+    def test_visible_zoom_enabled(self):
+        c = CameraNode("a", "a", role=CameraRole.PROGRAM,
+            shooting_style=ShootingStyle(framing_lock="close_up",
+                pan_style=PanStyle.DELIBERATE, visible_zoom=True))
+        c.set_target("actor")
+        c._last_tick -= .05
+        self.assertLess(c.tick(scene()).transform.fov, 60)
+
+    def test_shaky_cam_is_bounded_and_does_not_drift_mount(self):
+        c = CameraNode("a", "a", intent_mode=IntentMode.HOLD_COMPOSITION,
+            motion_constraint=MotionConstraint.STATIONARY_PTZ,
+            shooting_style=ShootingStyle(pan_style=PanStyle.SHAKY, shake_degrees=.5))
+        base = c.transform.to_dict()
+        for _ in range(60):
+            c._last_tick -= 1/30
+            frame = c.tick(scene())
+            self.assertLessEqual(abs(frame.transform.yaw), .5)
+            self.assertLessEqual(abs(frame.transform.pitch), .5)
+            self.assertEqual(frame.transform.position.to_dict(), base["position"])
+        self.assertEqual(c.transform.to_dict(), base)
+
+    def test_framing_lock_overrides_shot_override(self):
+        c = CameraNode("a", "a", shooting_style=ShootingStyle(framing_lock="close_up"))
+        c.load_shot_queue([ShotSpec("s", "scene", targets=[TargetSpec("actor")],
+            fov_override=100)])
+        c._last_tick -= .05
+        frame = c.tick(scene(), movement_visible=False)
+        self.assertLess(frame.transform.fov, 60)
 
     def test_close_up_is_tighter(self):
         resolver = ShotResolver()
