@@ -6,6 +6,7 @@ from modules.camera_engine import (
     CameraNode, CameraEngine, CameraTransform, CameraType, Euler, Vec3,
     OperatorMode, IntentMode, SceneGraph, SceneObject, TargetSpec, ShotSpec,
     ShotResolver, ShotStatus, FollowBehavior, TargetTracker, FallbackLevel,
+    MotionConstraint, ShotEvaluation,
 )
 from modules.autonomous_camera_operator import AutonomousCameraOperator
 
@@ -25,6 +26,35 @@ class OperatorTests(unittest.TestCase):
             c._last_tick -= .05
             c.tick(scene())
             self.assertEqual(c.transform.to_dict(), before)
+
+    def test_stationary_ptz_rejects_translation_and_roll(self):
+        c = CameraNode("ptz", "ptz",
+            transform=CameraTransform(Vec3(1, 2, 3), Euler(0, 0, 7), 60),
+            motion_constraint=MotionConstraint.STATIONARY_PTZ)
+        c.set_target("actor")
+        # Even a future resolver that proposes a dolly move cannot move this mount.
+        c._resolver.resolve = lambda *args: (
+            CameraTransform(Vec3(50, 60, 70), Euler(20, 40, 90), 30),
+            ShotEvaluation(), FallbackLevel.NONE)
+        for _ in range(100):
+            c._last_tick -= 1/30
+            c.tick(scene())
+        self.assertEqual(c.transform.position, Vec3(1, 2, 3))
+        self.assertEqual(c.transform.rotation.roll, 7)
+        self.assertGreater(c.transform.yaw, 0)
+        self.assertGreater(c.transform.pitch, 0)
+        self.assertLess(c.transform.fov, 60)
+
+    def test_stationary_ptz_fallback_retains_mount(self):
+        c = CameraNode("ptz", "ptz",
+            transform=CameraTransform(Vec3(1, 2, 3), Euler(0, 0, 7), 30),
+            motion_constraint=MotionConstraint.STATIONARY_PTZ)
+        c.set_target("absent")
+        c._last_tick -= 1/30
+        c.tick(SceneGraph())
+        self.assertEqual(c.transform.position, Vec3(1, 2, 3))
+        self.assertEqual(c.transform.rotation.roll, 7)
+        self.assertGreater(c.transform.fov, 30)
 
     def test_close_up_is_tighter(self):
         resolver = ShotResolver()
