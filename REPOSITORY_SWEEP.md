@@ -1,6 +1,6 @@
 # December source sweep
 
-Baseline assembly 06c69eb, parts 94ef55b, main 38787ec. Current verified assembly 9a0b8f7f7da39cfc87749b8f17cfe482ae901114. Beyond-October source harvest is accounted for.
+Baseline assembly 06c69eb, parts 94ef55b, main 38787ec. Current verified assembly b38fcbf2de60004c2cca62aaf587e83e092b08e1. Beyond-October source harvest is accounted for.
 
 Sir Purfluous recovery archive follow-up (PARTS.md item 10): the `sir_purfluous_bot(1).zip` member `sir_purfluous_bot/director.py` supplied the slow, underplay and stress transformations. December's existing `modules/sir_purfluous_runtime.py` applies these to explicit quoted-line demonstrations after existing intents. The offline BotManager path returned the actor's line with the rehearsal beat. All 17 focused responder checks passed. The full original director remains in the parts archive. Other archive behaviors and the repository-wide archive audit remain open.
 
@@ -537,9 +537,19 @@ Source `whatsupjosie/pre-dec`, `claude/studio-line-missing-fixes-2026-11-24` at 
 
 Installed the missing `static/studio_take_recorder.js`, `static/take_editor.html` and `static/take_editor.js` on [main-assembly](https://github.com/whatsupjosie/December/commit/9a0b8f7f7da39cfc87749b8f17cfe482ae901114) with `tests/test_recorded_sync_browser.py`. The mounted 2.5D Studio's Slate launcher captures the Program canvas and audio into the existing owner-scoped take routes. The recorder marks the first frame available after the audio cue and the timeline restores saved track selections. Chromium skipped early paints, recorded a real take, reopened eight stems, persisted a music offset and track selection, and rendered decoded audio and video. The original download was byte-identical. The measured residual was 10.333 ms on 30 fps output. Two take route checks also passed. The donor Director Console iframe variant remains in its [existing source archive](PARTS.md#pre-dec-studio-take-and-pubworld-proposals). Full-show, physical-device and endurance runs are outside this check.
 
+### Pre-dec continuation · PubWorld proposals, storage and admission
+
+Source `whatsupjosie/pre-dec`, `claude/studio-line-missing-fixes-2026-11-24` at `a4fafd1cf611cc1c77aad38c013c35a4f5e5ed35`. Installed the recovered Visual Patch Kit workflows in [main-assembly](https://github.com/whatsupjosie/December/commit/b38fcbf2de60004c2cca62aaf587e83e092b08e1). Foresight's PubWorld Set opens the same stage as the Mini Console's Visual Patch Kit link. The mounted `/api/visual-patch/propose` plans costume repairs and measured chair or desk adjustments using the donor planners, then uses December's prop adapter to produce a stage-only voxel preview. Only explicit approval through the existing role-gated `/api/visual-patch/approve` stores a prop. The existing event bus stayed in place. The adapted handlers use its mapping contract.
+
+The authenticated route checks exercised both proposal types, scene-region validation, moderator role enforcement, no storage during proposals and approved round trips. Linux Chromium 158 with software WebGL and outside traffic blocked exercised the Mini Console link, preview rendering, invalidation on edit, explicit approval and reopening the saved preview after reload. The preview mesh stays out of the stage's persistent voxel groups. Seven focused route, adapter, offline-asset and socket checks plus the browser case passed.
+
+December's `modules/pubworld_blocks.py` keeps the pinned prop storage signature and approved-visual-patch flag. The current mounted walker socket keeps the donor authorization and collision behavior and adds post-admission door data. Current socket tests verified both behaviors. Retained December's prop storage and walker handshake as-is.
+
+The distinct donor pose-sequencing runtime remains exact in [parts](PARTS.md#pre-dec-layered-performer-rehearsal). December's mounted choreography page already reaches the existing action catalogue and controller. An isolated host served the page, accepted an authenticated Pete cue and stopped cleanly. Twelve controller and spine checks passed. The donor's timeline sequence and skeletal retargeting require a shared authority and state adapter before they can reach that controller.
+
 ## Resume point
 
-pre-dec, `claude/studio-line-missing-fixes-2026-11-24` at `a4fafd1cf611cc1c77aad38c013c35a4f5e5ed35`. Next candidate is the PubWorld visual patch proposal and preview panel. Trace donor `modules/visual_patch_proposals.py`, `static/pubworld_visual_patch.js`, `static/pubworld_stage.html` and `tests/test_visual_patch_proposal_routes.py` through the current PubWorld launcher, approval route and prop state. The proposal files are already in the [existing source archive](PARTS.md#pre-dec-studio-take-and-pubworld-proposals).
+pre-dec, `claude/studio-line-missing-fixes-2026-11-24` at `a4fafd1cf611cc1c77aad38c013c35a4f5e5ed35`. Next candidate is mocap skeleton diagnostics and motion feedback: `runtime/spine/performers/mocap_diagnostics.py` (donor blob `385c2f37eb2431e3f48704de1c9b4c7b3212395d`) and `runtime/spine/performers/motion_feedback.py` (donor blob `78598db50b3d94a2cc51d0e059c2c10574900c86`). Exact copies already exist in `avatars-and-mocap/repos/runtime/spine/performers/`. Trace December's live mocap frame path, retarget report, and authorized recipient before connecting any feedback.
 
 The branch inventory follows.
 
