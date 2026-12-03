@@ -45,3 +45,7 @@ AI performers also have an assigned Cricket and participate in the same Jeremy/s
 
 ## Cross-system handoff
 The current December 3 architecture is consolidated in [PubCast Cross-System Design](PUBCAST_CROSS_SYSTEM_DESIGN_2026-12-03.md). It links this subsystem to the Cricket Corps/Cadets, independent AI performers, the offline manual, Jeremy Cricket second-line operational coordination and Jeeves maintenance. Preserve this detailed subsystem record and consult the consolidated handoff for later clarifications and cross-system implementation dependencies. This reference does not change runtime behavior.
+
+## Latest cross-system clarification (December 3)
+The historical Reality Operator title was an assistant-created label, not a separate product. Retain this document as Camera Cadet professional knowledge and unscripted-coverage requirements. Drone is the aerial configuration of the same operator. Alex is consulted on matters of the heart, not for shot selection; the Cadet translates emotional understanding into cinematography within director authority.
+See [consolidated architecture](https://github.com/whatsupjosie/December/blob/main-assembly/handoffs/PUBCAST_CROSS_SYSTEM_DESIGN_2026-12-03.md). Documentation only.
