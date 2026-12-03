@@ -66,6 +66,14 @@ class OperatorTests(unittest.TestCase):
         self.assertGreater(rapid.yaw, slow.yaw)
         self.assertLess(rapid.fov, slow.fov)
 
+    def test_deliberate_pan_and_zoom_share_progress(self):
+        a = CameraTransform()
+        b = CameraTransform(rotation=Euler(yaw=90, pitch=20), fov=25)
+        step = TargetTracker().styled_step(a, b,
+            ShootingStyle(pan_style=PanStyle.DELIBERATE), .033)
+        self.assertAlmostEqual(step.yaw / 90, step.pitch / 20)
+        self.assertAlmostEqual(step.yaw / 90, (60-step.fov) / 35)
+
     def test_visible_zoom_off_and_program_protection(self):
         c = CameraNode("a", "a", role=CameraRole.PROGRAM,
             shooting_style=ShootingStyle(framing_lock="close_up", visible_zoom=False))
