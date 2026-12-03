@@ -173,6 +173,12 @@ class CricketNetwork:
         except TimeoutError:
             self._check(actor, binding)
             return Guidance(binding_id, binding.revision, "", (), "timeout")
+        except PermissionError:
+            raise
+        except Exception:
+            # Do not expose internal errors or unrelated context to the requester.
+            self._check(actor, binding)
+            return Guidance(binding_id, binding.revision, "", (), "context_or_advisor_unavailable")
 
     async def request_action(self, actor: str, binding_id: str,
                              intent: ActionIntent) -> Mapping[str, Any]:
@@ -220,3 +226,15 @@ async def protocol_evidence(system_memory, query: str, *, permits: Callable[[Any
     rows = await system_memory.get_protocols(query=query, max_results=10)
     return tuple({"id": str(row.id), "topic": row.topic, "content": row.content}
                  for row in rows if permits(row) is True)
+
+def studio_action_catalog(binding: Binding, *, permits: Callable[[Binding, Mapping[str, Any]], bool],
+                          manifest=None):
+    """Filter the actual console action manifest, not a parallel action registry.
+
+    This is discovery only. The registry's safety label is descriptive, not an
+    authorization grant (some actions labeled safe still change state).
+    """
+    if manifest is None:
+        from .studio_console_actions import list_studio_actions
+        manifest = list_studio_actions()
+    return tuple(dict(item) for item in manifest if permits(binding, item) is True)
