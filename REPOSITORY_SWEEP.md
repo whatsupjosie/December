@@ -1,6 +1,6 @@
 # December source sweep
 
-Baseline assembly 06c69eb, parts 94ef55b, main 38787ec. Current verified assembly 6833f900650127447c8c753091bf8343c47265a2. Beyond-October source harvest is accounted for.
+Baseline assembly 06c69eb, parts 94ef55b, main 38787ec. Current verified assembly 9a0b8f7f7da39cfc87749b8f17cfe482ae901114. Beyond-October source harvest is accounted for.
 
 Sir Purfluous recovery archive follow-up (PARTS.md item 10): the `sir_purfluous_bot(1).zip` member `sir_purfluous_bot/director.py` supplied the slow, underplay and stress transformations. December's existing `modules/sir_purfluous_runtime.py` applies these to explicit quoted-line demonstrations after existing intents. The offline BotManager path returned the actor's line with the rehearsal beat. All 17 focused responder checks passed. The full original director remains in the parts archive. Other archive behaviors and the repository-wide archive audit remain open.
 
@@ -531,9 +531,15 @@ On `claude/studio-line-missing-fixes-2026-11-24` at `a4fafd1cf611cc1c77aad38c013
 
 Checked adjacent behavior at the same pin. The voxel renderer bridge and Rust WebSocket renderer source are byte-identical to December. Current Bubble Stack retains the donor grid, placement and skeleton path and adds room locking and atomic replacement. Current Sir Purfluous keeps the deterministic responder and extends rehearsal delivery without restoring the older runtime. Sixty-four clock, Bubble Stack, Sir Purfluous and Counter checks passed before the separate successful Chromium Counter run. The 2i Chat Archive has a distinct unfinished destination under [parts](PARTS.md#2i-chat-archive-export-workspace). Exact source is preserved once and needs account, membership and Writer's Room export reconciliation before it can go live.
 
+### Pre-dec continuation · 2.5D receipts and slate takes
+
+Source `whatsupjosie/pre-dec`, `claude/studio-line-missing-fixes-2026-11-24` at `a4fafd1cf611cc1c77aad38c013c35a4f5e5ed35`. December's `static/production25d_renderer.js` retains the donor rendering behavior and applies newer lower-third bounds. Its `modules/studio25d_recording_ingest.py` retains resumable receipts and adds idempotent abandon. Capture code matches the donor. Retained the current live Studio path, including clocks and IndexedDB v3. Fifty-three focused Python checks passed. Six Chromium archive, IndexedDB and clacker cases passed across the initial run and an isolated retry of the chunk-journal test after its concurrent-run timeout. Thirteen Node checks passed for framing, clacker and offline 2i saving.
+
+Installed the missing `static/studio_take_recorder.js`, `static/take_editor.html` and `static/take_editor.js` on [main-assembly](https://github.com/whatsupjosie/December/commit/9a0b8f7f7da39cfc87749b8f17cfe482ae901114) with `tests/test_recorded_sync_browser.py`. The mounted 2.5D Studio's Slate launcher captures the Program canvas and audio into the existing owner-scoped take routes. The recorder marks the first frame available after the audio cue and the timeline restores saved track selections. Chromium skipped early paints, recorded a real take, reopened eight stems, persisted a music offset and track selection, and rendered decoded audio and video. The original download was byte-identical. The measured residual was 10.333 ms on 30 fps output. Two take route checks also passed. The donor Director Console iframe variant remains in its [existing source archive](PARTS.md#pre-dec-studio-take-and-pubworld-proposals). Full-show, physical-device and endurance runs are outside this check.
+
 ## Resume point
 
-pre-dec, `claude/studio-line-missing-fixes-2026-11-24` at `a4fafd1cf611cc1c77aad38c013c35a4f5e5ed35`. Next candidate is the 2.5D render-to-ingest connection. Compare `static/production25d_renderer.js` (donor `c3739c27f395fd4db0e3810990c678a565861b07`) and `modules/studio25d_recording_ingest.py` (donor `62f88c91d346a16097cb0a26590ea0da717a70b9`) through the mounted Studio and receipt path. Keep current framing, recorder clocks and IndexedDB v3. The Rust renderer and voxel bridge match byte-for-byte.
+pre-dec, `claude/studio-line-missing-fixes-2026-11-24` at `a4fafd1cf611cc1c77aad38c013c35a4f5e5ed35`. Next candidate is the PubWorld visual patch proposal and preview panel. Trace donor `modules/visual_patch_proposals.py`, `static/pubworld_visual_patch.js`, `static/pubworld_stage.html` and `tests/test_visual_patch_proposal_routes.py` through the current PubWorld launcher, approval route and prop state. The proposal files are already in the [existing source archive](PARTS.md#pre-dec-studio-take-and-pubworld-proposals).
 
 The branch inventory follows.
 
