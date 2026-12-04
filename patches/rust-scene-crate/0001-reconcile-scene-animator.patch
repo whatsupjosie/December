@@ -1,0 +1,100 @@
+--- a/rust_crate/src/lib.rs
++++ b/rust_crate/src/lib.rs
+@@ -237,3 +237,5 @@
+         assert_eq!(a.joints.len(), b.joints.len());
+     }
+ }
++
++pub mod scene;
+--- a/rust_crate/src/skeleton.rs
++++ b/rust_crate/src/skeleton.rs
+@@ -478,6 +478,7 @@
+ // SKELETAL ANIMATOR
+ // ─────────────────────────────────────────────────────────────────────────────
+ 
++#[derive(Debug)]
+ pub struct SkeletalAnimator {
+     pub hierarchy:    SkeletonHierarchy,
+     pub current_pose: SkeletonState,
+--- a/rust_crate/src/scene.rs
++++ b/rust_crate/src/scene.rs
+@@ -139,6 +139,7 @@
+     pub name: String,
+     pub transform: Transform,
+     pub animator: SkeletalAnimator,
++    animation_target: Option<SkeletonState>,
+     pub visible: bool,
+     pub animation_state: String, // Current animation: "idle", "walk", "dance", etc.
+     
+@@ -157,6 +158,7 @@
+             name,
+             transform: Transform::default(),
+             animator: SkeletalAnimator::new(skeleton),
++            animation_target: None,
+             visible: true,
+             animation_state: "idle".to_string(),
+             facial_blendshapes: HashMap::new(),
+@@ -169,18 +171,26 @@
+     
+     /// Update avatar animation
+     pub fn update(&mut self, delta_time: f32) {
++        if let Some(target) = &self.animation_target {
++            let weight = (self.animator.blend_speed * delta_time).clamp(0.0, 1.0);
++            self.animator.current_pose.blend_towards(target, weight);
++            if weight >= 1.0 {
++                self.animation_target = None;
++            }
++        }
+         self.animator.update(delta_time);
+         self.last_updated = Instant::now();
+     }
+     
+     /// Set animation target
+     pub fn set_animation_target(&mut self, skeleton_state: SkeletonState) {
+-        self.animator.set_target_pose(skeleton_state);
++        self.animation_target = Some(skeleton_state);
+         self.last_updated = Instant::now();
+     }
+     
+     /// Apply motion capture data
+     pub fn apply_motion_capture(&mut self, joint_data: &HashMap<String, Vec<f32>>) {
++        self.animation_target = None;
+         self.animator.apply_motion_capture_frame(joint_data);
+         self.last_updated = Instant::now();
+     }
+@@ -616,6 +626,35 @@
+     }
+     
+     #[test]
++    fn scene_target_reaches_joint_matrices_and_live_capture_takes_over() {
++        let mut manager = SceneManager::new();
++        manager.setup_default_scenes();
++        let id = "default_avatar";
++        let joint = "Root";
++        let before = {
++            let avatar = manager.get_active_scene_mut().unwrap().get_avatar_mut(id).unwrap();
++            avatar.get_joint_world_position(joint).unwrap().x
++        };
++        let mut target = SkeletonState::new(HashMap::new());
++        target.update_joint(joint, crate::JointTransform::new(
++            Point3::new(before + 4.0, 0.0, 0.0),
++            nalgebra::UnitQuaternion::identity(),
++            Vector3::repeat(1.0),
++        ));
++        manager.update_avatar_skeleton(id, target);
++        manager.update(0.0625);
++        {
++            let avatar = manager.get_active_scene_mut().unwrap().get_avatar_mut(id).unwrap();
++            assert!((avatar.get_joint_world_position(joint).unwrap().x - (before + 2.0)).abs() < 0.001);
++        }
++        let live = HashMap::from([(joint.to_string(), vec![before + 8.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0])]);
++        manager.apply_motion_capture_to_avatar(id, &live);
++        manager.update(0.5);
++        let avatar = manager.get_active_scene_mut().unwrap().get_avatar_mut(id).unwrap();
++        assert!((avatar.get_joint_world_position(joint).unwrap().x - (before + 8.0)).abs() < 0.001);
++    }
++
++    #[test]
+     fn test_scene_manager() {
+         let mut manager = SceneManager::new();
+         let scene = Scene::new("Test Scene".to_string());
