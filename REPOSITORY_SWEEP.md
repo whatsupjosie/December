@@ -571,7 +571,7 @@ Installed the baker connection on [main-assembly](https://github.com/whatsupjosi
 
 ## Resume point
 
-pre-dec, `claude/studio-line-missing-fixes-2026-11-24` at `a4fafd1cf611cc1c77aad38c013c35a4f5e5ed35`. Next candidate is camera confidence frame distribution, starting with `modules/camera_broadcast.py` (donor blob `9e86ff8340a0380ad8c9656dcc17dba4324848e1`). Compare the donor's publisher and subscriber contracts with December's mounted camera bridge and Director Switcher. Follow the frame through the actual monitor and preserve recording modes and clocks.
+pre-dec, `claude/studio-line-missing-fixes-2026-11-24` at `a4fafd1cf611cc1c77aad38c013c35a4f5e5ed35`. Owner clarified that the active integration target is the [Rust scene module](https://github.com/whatsupjosie/December/blob/main-assembly/run2_rust/scene.rs), donor blob `53968ac09eb487aa462ddd7496039b6130258c22`, and its renderer interface in `run2_rust/pubcast_renderer_v5_5_ready.rs`. The shipped `bin/ws_renderer` (`df4556efe76c29c45332c1e121cc00b81c6812f7`) compiles `rust_crate/src/ws_renderer.rs` and does not compile the recovered scene module. A local socket probe of the exact shipped binary verified camera hello with `frame_path_proven: false` and saw a scene load message rejected by the avatar payload parser. Trace the original scene and render backend dependencies, build a concrete renderer path, then exercise an admitted native scene through Studio and verify actual output pixels. Camera confidence frame distribution remains queued after this candidate.
 
 The branch inventory follows.
 
