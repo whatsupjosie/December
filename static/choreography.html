@@ -179,41 +179,46 @@ let socket;
 let style = 'stick';
 let recording = false;
 let recordedFrames = [];
+const status = document.getElementById('status-txt');
+const roomInput = document.getElementById('room-id');
+const selectedRoom = () => roomInput.value.trim() || 'pub';
 
 // ── WebSocket ─────────────────────────────────────────────────────────────────
 function connectWS() {
-  const room = document.getElementById('room-id').value || 'pub';
-  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-  socket = new WebSocket(window.ReachAuth.websocketURL(`/ws/${room}`));
+  // The choreography controller broadcasts system events on the Hub.
+  // Subscribe once on the public studio bus and filter for the selected room.
+  socket = new WebSocket(window.ReachAuth.websocketURL('/ws/room/pub'));
   const dot = document.getElementById('ws-dot');
-  const txt = document.getElementById('status-txt');
-  socket.onopen  = () => { dot.className='ok'; txt.textContent='connected'; };
-  socket.onclose = () => { dot.className='err'; txt.textContent='reconnecting…'; setTimeout(connectWS,2000); };
-  socket.onmessage = ev => {
-    try {
-      const msg = JSON.parse(ev.data);
-      if (msg.type === 'choreo_frame' && msg.payload) {
-        const room = document.getElementById('room-id').value || 'pub';
-        if (msg.payload.room && msg.payload.room !== room) return;
-        lastFrame = msg.payload;
-        if (recording) recordedFrames.push(lastFrame);
-        draw();
-        updateTimeBar();
-      } else if (msg.type === 'choreo_stop') {
-        lastFrame = null; draw();
-        document.getElementById('status-txt').textContent = 'stopped';
-      } else if (msg.type === 'choreo_complete') {
-        document.getElementById('status-txt').textContent = 'sequence complete';
-      }
-    } catch {}
+  socket.onopen = () => { dot.className = 'ok'; status.textContent = 'connected'; };
+  socket.onclose = () => { dot.className = 'err'; status.textContent = 'reconnecting…'; setTimeout(connectWS, 2000); };
+  socket.onmessage = event => {
+    let message;
+    try { message = JSON.parse(event.data); } catch { return; }
+    const {type, payload} = message;
+    if (payload?.room !== selectedRoom()) return;
+    if (type === 'choreo_frame') {
+      lastFrame = payload;
+      if (recording) recordedFrames.push(lastFrame);
+      draw();
+      updateTimeBar();
+    } else if (type === 'choreo_stop') {
+      resetPreview();
+      status.textContent = 'stopped';
+    } else if (type === 'choreo_complete') {
+      status.textContent = 'sequence complete';
+    } else if (type === 'choreo_error') {
+      status.textContent = payload.error || 'Sequence failed';
+    }
   };
 }
 connectWS();
+roomInput.addEventListener('change', resetPreview);
 
 // ── Load actions ──────────────────────────────────────────────────────────────
 async function loadActions() {
   try {
     const res = await fetch('/api/choreo/actions');
+    if (!res.ok) throw new Error('Action catalogue unavailable');
     const data = await res.json();
     allActions = data.actions || {};
     buildCategoryFilters();
@@ -317,13 +322,14 @@ function renderSeq() {
     const a = allActions[s.animation_type] || {};
     const div = document.createElement('div');
     div.className = 'seq-step';
-    div.innerHTML = `
-      <div>
-        <span style="color:var(--gold-dim)">${s.avatar_id}</span>
-        <span style="margin:0 5px">→</span>${a.label || s.animation_type}
-        <span style="color:var(--text-dim);margin-left:6px">@${s.start_time}s ${s.duration}s</span>
-      </div>
-      <span class="remove" onclick="removeStep(${i})">×</span>`;
+    const summary = document.createElement('div');
+    summary.textContent = `${s.avatar_id} → ${a.label || s.animation_type} @${s.start_time}s ${s.duration}s`;
+    const remove = document.createElement('button');
+    remove.className = 'remove';
+    remove.textContent = '×';
+    remove.setAttribute('aria-label', 'Remove step ' + (i + 1));
+    remove.addEventListener('click', () => removeStep(i));
+    div.append(summary, remove);
     el.appendChild(div);
   });
 }
@@ -334,24 +340,35 @@ function clearSeq() { sequence=[]; renderSeq(); document.getElementById('step-st
 // ── Playback ──────────────────────────────────────────────────────────────────
 async function play() {
   if (!sequence.length) { alert('Add steps to the sequence first.'); return; }
-  const room = document.getElementById('room-id').value || 'pub';
+  const room = selectedRoom();
   const tickHz = parseInt(document.getElementById('tick-hz').value) || 30;
   const av1 = document.getElementById('av1-id').value;
   const av2 = document.getElementById('av2-id').value;
   const avatars = [{id: av1, position:[-1,0,0]}];
   if (av2) avatars.push({id: av2, position:[1,0,0]});
-  const res = await fetch('/api/choreo/start', {
-    method: 'POST', headers:{'Content-Type':'application/json'},
-    body: JSON.stringify({room, tick_hz: tickHz, avatars, steps: sequence})
-  });
-  const data = await res.json();
-  if (!res.ok) { document.getElementById('status-txt').textContent = `Error: ${data.detail||res.status}`; return; }
-  document.getElementById('status-txt').textContent = `playing: ${data.steps} steps`;
+  await submitChoreography('start', {room, tick_hz: tickHz, avatars, steps: sequence},
+    data => `playing: ${data.steps} steps`);
 }
 
 async function stopChoreo() {
-  await fetch('/api/choreo/stop', {method:'POST'});
-  recording = false;
+  await submitChoreography('stop', undefined, () => {
+    resetPreview();
+    return 'stopped';
+  });
+}
+
+async function submitChoreography(action, body, success) {
+  try {
+    const response = await fetch('/api/choreo/' + action, {
+      method: 'POST',
+      ...(body === undefined ? {} : {headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)})
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : `HTTP ${response.status}`);
+    status.textContent = success(data);
+  } catch (error) {
+    status.textContent = `${action} failed: ${error.message}`;
+  }
 }
 
 function record() {
@@ -363,6 +380,7 @@ function record() {
     a.href = URL.createObjectURL(blob);
     a.download = `choreo_${Date.now()}.json`;
     a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     recordedFrames = [];
     document.getElementById('status-txt').textContent = 'recording saved';
   } else {
@@ -376,14 +394,10 @@ function record() {
 document.getElementById('cue-btn').addEventListener('click', async () => {
   if (!selectedAction) { alert('Select an action first.'); return; }
   const avatarId = document.getElementById('cue-avatar').value || 'manny';
-  const room = document.getElementById('room-id').value || 'pub';
-  const res = await fetch('/api/choreo/cue', {
-    method:'POST', headers:{'Content-Type':'application/json'},
-    body: JSON.stringify({room, avatar_id: avatarId, action: selectedAction.id, intensity: 1.0})
-  });
-  const data = await res.json().catch(()=>({}));
-  document.getElementById('status-txt').textContent =
-    res.ok ? `cued: ${selectedAction.label} → ${avatarId}` : `cue failed: ${data.detail||res.status}`;
+  const room = selectedRoom();
+  const action = selectedAction;
+  await submitChoreography('cue', {room, avatar_id: avatarId, action: action.id, intensity: 1},
+    () => `cued: ${action.label} → ${avatarId}`);
 });
 
 // ── Canvas ─────────────────────────────────────────────────────────────────────
@@ -480,6 +494,13 @@ function draw() {
     if (style==='stick') drawStick(pos,yaw,a.id);
     else drawMannequin(pos,yaw,a.id,style);
   }
+}
+
+function resetPreview() {
+  lastFrame = null;
+  draw();
+  document.getElementById('tb-time').textContent = 't=0.00s';
+  document.getElementById('tb-avatars').textContent = 'avatars: 0';
 }
 
 function updateTimeBar() {

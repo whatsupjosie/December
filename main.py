@@ -2763,7 +2763,7 @@ async def choreo_list_actions():
 
 
 @app.post("/api/choreo/start")
-async def choreo_start(request: Request):
+async def choreo_start(request: Request, identity: Dict[str, Any] = Depends(require_role("mod"))):
     """Start a choreography sequence. Body: {room, tick_hz, avatars, steps, constraints}"""
     if choreo_controller is None:
         raise HTTPException(503, "Choreography controller not initialized")
@@ -2783,7 +2783,7 @@ async def choreo_start(request: Request):
 
 
 @app.post("/api/choreo/stop")
-async def choreo_stop():
+async def choreo_stop(identity: Dict[str, Any] = Depends(require_role("mod"))):
     if choreo_controller is None:
         raise HTTPException(503, "Choreography controller not initialized")
     await choreo_controller.stop()

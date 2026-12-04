@@ -86,3 +86,34 @@ def test_constraints_can_be_disabled():
     assert avatar.position == [9.0, 9.0, 9.0]
     assert avatar.rotation == [0.0, 720.0, 0.0]
 
+
+
+def test_playback_finishes_steps_and_emits_each_scheduled_cue_once():
+    hub = _FakeHub()
+    controller = ChoreoController(hub, tick_hz=60)
+
+    async def run():
+        await controller.start(
+            room="studio",
+            avatars=[{"id": "pete", "position": [-1, 0, 0]}],
+            steps=[
+                {"avatar_id": "pete", "animation_type": "walk", "start_time": 0,
+                 "duration": 0.15, "target_position": [0, 0, 0]},
+                {"avatar_id": "pete", "animation_type": "walk", "start_time": 0.15,
+                 "duration": 0.15, "target_position": [1, 0, 0]},
+            ],
+            constraints={"enabled": False},
+        )
+        await asyncio.wait_for(controller._task, timeout=2)
+
+    asyncio.run(run())
+    cues = [event for event in hub.events if event["type"] == "avatar_action_cue"]
+    assert [(cue["payload"]["avatar_id"], cue["payload"]["action"]) for cue in cues] == [
+        ("pete", "walk"), ("pete", "walk")
+    ]
+    frames = [event["payload"] for event in hub.events if event["type"] == "choreo_frame"]
+    positions = [frame["avatars"][0]["position"][0] for frame in frames]
+    assert positions == sorted(positions)
+    assert positions[-1] == 1
+    assert hub.events[-1]["type"] == "choreo_complete"
+    assert not controller.status()["running"]

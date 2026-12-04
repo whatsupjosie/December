@@ -35,6 +35,7 @@ class ChoreographyStep:
     initial_rotation: List[float] = field(default_factory=list)
     initial_skeleton: Dict[str, List[float]] = field(default_factory=dict)
     completed: bool = False
+    started: bool = False
 
     def activate(self, avatar) -> None:
         """Capture the avatar state when the step becomes active."""
@@ -42,11 +43,13 @@ class ChoreographyStep:
         self.initial_rotation = list(getattr(avatar, "rotation", [0.0, 0.0, 0.0]))
         getter = getattr(avatar, "get_full_skeleton_data", None)
         self.initial_skeleton = getter() if callable(getter) else {}
-        self.completed = False
+        self.started = True
 
     def update(self, avatar, current_time: float) -> None:
-        if self.completed or not self.is_active(current_time):
+        if self.completed or current_time < self.start_time:
             return
+        if not self.started:
+            self.activate(avatar)
 
         progress = (current_time - self.start_time) / max(self.duration, 0.001)
         eased = Easing.ease_in_out_cubic(max(0.0, min(1.0, progress)))
@@ -95,32 +98,33 @@ class Choreography:
         self.start_time = time.time()
         self.current_time = 0.0
 
-        # O(1) lookup for larger avatar sets.
-        avatar_map = {getattr(a, "id", None): a for a in avatars}
-
         for step in self.steps:
-            avatar = avatar_map.get(step.avatar_id)
-            if avatar:
-                step.activate(avatar)
+            step.started = False
+            step.completed = False
 
     def stop(self) -> None:
         self.playing = False
         self.current_time = 0.0
 
-    def update(self, avatars: Iterable) -> None:
+    def update(self, avatars: Iterable) -> List[ChoreographyStep]:
         if not self.playing:
-            return
+            return []
         self.current_time = time.time() - self.start_time
 
         avatar_map = {getattr(a, "id", None): a for a in avatars}
 
+        started_steps = []
         for step in self.steps:
             avatar = avatar_map.get(step.avatar_id)
             if avatar:
+                was_started = step.started
                 step.update(avatar, self.current_time)
+                if not was_started and step.started and not step.completed:
+                    started_steps.append(step)
 
         if self.recording:
             self.record_frame(avatars)
+        return started_steps
 
     def record_frame(self, avatars: Iterable) -> None:
         frame = {

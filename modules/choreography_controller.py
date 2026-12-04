@@ -302,7 +302,7 @@ class ChoreoController:
         try:
             while self._running and self._choreo:
                 start = time.perf_counter()
-                self._choreo.update(self._avatars)
+                started_steps = self._choreo.update(self._avatars)
                 elapsed = time.perf_counter() - start
                 dt = max(interval, elapsed, 1e-3)
                 self._apply_constraints(prev_states, dt)
@@ -324,6 +324,10 @@ class ChoreoController:
                     ],
                     "room": self._room,
                 }
+                for step in started_steps:
+                    if step.animation_type in self._actions:
+                        await self.cue_action(room=self._room, avatar_id=step.avatar_id,
+                                              action=step.animation_type, duration=step.duration)
                 await self._hub.broadcast_system_event({"type": "choreo_frame", "payload": payload})
                 self._last_frame_ts = time.time()
 
