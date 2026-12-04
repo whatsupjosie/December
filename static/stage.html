@@ -577,7 +577,7 @@ body{font-family:Consolas, 'Courier New', monospace;color:var(--cream)}
 <div class="grain"></div>
 
 <!-- Upgrade to 3D badge -->
-<a class="upgrade-badge" href="stage_panoramic.html" title="Switch to 360° Panoramic Studio">
+<a class="upgrade-badge" href="/studio" data-stage-view title="Switch to 360° Panoramic Studio">
   ◈ 360° PANORAMIC STAGE
 </a>
 
@@ -794,6 +794,11 @@ window.toggleRecord = async function () {
 
 let ws = null;
 const ROOM = new URLSearchParams(location.search).get('room') || 'studio';
+document.querySelectorAll('[data-stage-view]').forEach(link => {
+  const url = new URL(link.href);
+  url.searchParams.set('room', ROOM);
+  link.href = url.href;
+});
 document.getElementById('roomLabel').textContent = 'ROOM: ' + ROOM.toUpperCase();
 
 function connectWS() {

@@ -24,8 +24,9 @@ body{font-family:'Courier Prime',monospace;color:var(--cream)}
   font-family:'Cinzel',serif;font-size:0.5rem;letter-spacing:3px;
   color:rgba(255,34,34,0.6);text-transform:uppercase;
 }
+.stage-navigation{position:fixed;top:12px;left:12px;z-index:40;display:flex;flex-direction:column;align-items:flex-start;gap:6px}
+.recovery-badge{background:rgba(0,0,0,.75);border:1px solid #e3b65d;color:#f2f2e8;padding:6px 10px;text-decoration:none;font:700 11px system-ui,sans-serif}
 .back-badge{
-  position:fixed;top:10px;left:14px;z-index:30;
   background:rgba(10,8,6,0.85);border:1px solid var(--gold-dim);
   padding:5px 12px;font-family:'Cinzel',serif;font-size:0.52rem;
   letter-spacing:2px;color:rgba(212,168,75,0.5);cursor:pointer;
@@ -74,13 +75,15 @@ body{font-family:'Courier Prime',monospace;color:var(--cream)}
 </style>
 </head>
 <body>
-<a href="/safe-console" style="position:fixed;top:12px;left:12px;z-index:9999;background:rgba(0,0,0,.75);border:1px solid #e3b65d;color:#f2f2e8;padding:6px 10px;text-decoration:none;font:700 11px system-ui,sans-serif">HELP / RECOVERY</a>
+<nav class="stage-navigation" aria-label="Stage navigation">
+  <a class="recovery-badge" href="/safe-console">HELP / RECOVERY</a>
+  <a class="back-badge" href="/stage" data-stage-view>← 2.5D STAGE</a>
+</nav>
 
 
 <canvas id="stage-canvas"></canvas>
 
 <div class="exp-banner">◈ 3D STUDIO — EXPERIMENTAL</div>
-<a class="back-badge" href="stage.html">← 2.5D STAGE</a>
 
 <div class="chat-panel">
   <div class="chat-header">
@@ -108,11 +111,9 @@ body{font-family:'Courier Prime',monospace;color:var(--cream)}
 </div>
 
 <script src="/static/reach_auth.js"></script>
-<script type="importmap">
-{"imports":{"three":"https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.module.js"}}
-</script>
+<script src="/static/vendor/three-0.128.0/build/three.min.js"></script>
 <script type="module">
-import * as THREE from 'three';
+const THREE = window.THREE;
 
 // ═══ RENDERER ══════════════════════════════════════════════════════════════
 
@@ -575,6 +576,11 @@ window.toggleRecord = function() {
 
 let ws = null;
 const ROOM = new URLSearchParams(location.search).get('room') || 'studio';
+document.querySelectorAll('[data-stage-view]').forEach(link => {
+  const url = new URL(link.href);
+  url.searchParams.set('room', ROOM);
+  link.href = url.href;
+});
 document.getElementById('roomLabel').textContent = 'ROOM: ' + ROOM.toUpperCase();
 
 function connectWS() {

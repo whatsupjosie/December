@@ -946,9 +946,9 @@ body.perf-static .ambient-halo-pano{animation:none;opacity:0.6}
 
 <!-- Stage switcher -->
 <div class="stage-switcher">
-  <a class="stage-switch-btn" href="stage.html">2.5D</a>
+  <a class="stage-switch-btn" href="/stage" data-stage-view>2.5D</a>
   <a class="stage-switch-btn current" href="#">360°</a>
-  <a class="stage-switch-btn" href="stage_3d.html">3D</a>
+  <a class="stage-switch-btn" href="/static/stage_3d.html" data-stage-view>3D</a>
 </div>
 
 <!-- ── UI CHROME ───────────────────────────────────────────────────────────── -->
@@ -2161,6 +2161,11 @@ window.toggleRecord = function() {
 
 let ws = null;
 const ROOM = new URLSearchParams(location.search).get('room') || 'studio';
+document.querySelectorAll('[data-stage-view]').forEach(link => {
+  const url = new URL(link.href);
+  url.searchParams.set('room', ROOM);
+  link.href = url.href;
+});
 document.getElementById('roomLabel').textContent = 'ROOM: ' + ROOM.toUpperCase();
 
 function connectWS() {
