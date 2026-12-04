@@ -13,7 +13,7 @@ import pytest
 
 from modules import camera_config_io
 from modules.cameras import CameraManager, CameraSource as SimpleSource, CameraTransport as SimpleTransport
-from modules.rust_camera_runtime import PROTOCOL, RustCameraRuntime
+from modules.rust_camera_runtime import PROTOCOL, SNAPSHOT_PROTOCOL, RustCameraRuntime
 
 MODULES = ["modules.cameras_advanced", "modules.evo.camera_manager"]
 
@@ -365,6 +365,31 @@ def test_runtime_keeps_a_reference_to_in_flight_mirror_tasks_and_stop_cancels_th
 
 def test_status_still_never_claims_frame_proof():
     _, runtime = _runtime()
+    assert runtime.status()["frame_path_proven"] is False
+
+
+def test_renderer_snapshot_is_authenticated_stage_two_without_claiming_pixels():
+    class SnapshotSocket(_FakeSocket):
+        async def recv(self):
+            return json.dumps({"protocol": SNAPSHOT_PROTOCOL,
+                               "request_id": self._last["request_id"], "ok": True,
+                               "stage": 2, "frame_path_proven": False,
+                               "camera": {"camera_id": "rust_cam_1", "mode": "Program"},
+                               "render": {"scene": {"scene_name": "Studio", "objects": []},
+                                          "avatars": []}})
+
+    async def scenario():
+        _, runtime = _runtime()
+        runtime._ws = SnapshotSocket()
+        result = await runtime.snapshot()
+        return runtime, result, runtime._ws.sent[-1]
+
+    runtime, result, sent = asyncio.run(scenario())
+    assert sent["protocol"] == SNAPSHOT_PROTOCOL
+    assert sent["token"] == "t"
+    assert result["render"]["scene"]["scene_name"] == "Studio"
+    assert runtime.status()["scene_queue_proven"] is True
+    assert runtime.status()["stage"] == 2
     assert runtime.status()["frame_path_proven"] is False
 
 

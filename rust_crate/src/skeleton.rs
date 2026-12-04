@@ -478,6 +478,7 @@ impl AnimationLayer {
 // SKELETAL ANIMATOR
 // ─────────────────────────────────────────────────────────────────────────────
 
+#[derive(Debug)]
 pub struct SkeletalAnimator {
     pub hierarchy:    SkeletonHierarchy,
     pub current_pose: SkeletonState,

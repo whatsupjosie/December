@@ -16,6 +16,7 @@ from typing import Any, Optional
 from modules.cameras import CameraManager, CameraPoseEvent, CameraSource, CameraSwitchEvent, CameraTransport
 
 PROTOCOL = "pubcast.camera.control.v1"
+SNAPSHOT_PROTOCOL = "pubcast.renderer.snapshot.v1"
 
 class RustCameraRuntime:
     def __init__(self, cameras:CameraManager, *, url:Optional[str]=None, token:Optional[str]=None, enabled:Optional[bool]=None):
@@ -27,7 +28,7 @@ class RustCameraRuntime:
             raise RuntimeError("PUBCAST_CAMERA_CONTROL_TOKEN is required when Rust camera control is enabled")
         self._ws=None; self._lock=asyncio.Lock(); self._sub=None; self._last_revision=0
         self._tasks:set=set()  # strong references: a bare create_task can be garbage collected mid-flight
-        self.last_ack:Optional[dict]=None; self.last_error:Optional[str]=None
+        self.last_ack:Optional[dict]=None; self.last_snapshot:Optional[dict]=None; self.last_error:Optional[str]=None
         self.ensure_minimum_voxel_cameras()
 
     def ensure_minimum_voxel_cameras(self, minimum:int=2)->None:
@@ -107,8 +108,34 @@ class RustCameraRuntime:
             self.last_error=str(ack.get("error") or "camera command rejected")
         return ack
 
+    async def snapshot(self)->dict:
+        """Return the Rust scene draw queue bound to the authoritative Program camera.
+
+        This is Stage 2 evidence: it proves scene admission, motion matrices and camera
+        selection reached the native service. It deliberately does not claim pixels.
+        """
+        if self._ws is None:
+            raise RuntimeError("Rust camera control is not connected")
+        request_id=uuid.uuid4().hex
+        envelope={"protocol":SNAPSHOT_PROTOCOL,"token":self.token,"request_id":request_id,
+                  "action":"snapshot"}
+        async with self._lock:
+            await self._ws.send(json.dumps(envelope,separators=(",",":")))
+            raw=await self._ws.recv()
+        response=json.loads(raw)
+        if response.get("protocol")!=SNAPSHOT_PROTOCOL or response.get("request_id")!=request_id:
+            self.last_error="mismatched renderer-snapshot response"
+            await self._ws.close(); self._ws=None
+            raise RuntimeError(self.last_error)
+        self.last_snapshot=response
+        if not response.get("ok"):
+            self.last_error=str(response.get("error") or "renderer snapshot rejected")
+            raise RuntimeError(self.last_error)
+        return response
+
     def status(self)->dict:
         return {"enabled":self.enabled,"connected":self._ws is not None,"url":self.url,
-                "protocol":PROTOCOL,"stage":1,"frame_path_proven":False,
+                "protocol":PROTOCOL,"stage":2 if self.last_snapshot else 1,"frame_path_proven":False,
+                "scene_queue_proven":bool(self.last_snapshot and self.last_snapshot.get("ok")),
                 "voxel_camera_count":sum(c.transport==CameraTransport.VOXEL_3D for c in self.cameras.list_sources()),
-                "last_ack":self.last_ack,"last_error":self.last_error}
+                "last_ack":self.last_ack,"last_snapshot":self.last_snapshot,"last_error":self.last_error}

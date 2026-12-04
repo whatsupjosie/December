@@ -62,9 +62,10 @@ mod camera_control;
 use camera_control::{CameraControlEnvelope, CameraFleet};
 
 // Re-use types from the animation crate
-use pubcast_animation::{
-    BridgeMotionPayload, JointTransform, SkeletalAnimator, SkeletonHierarchy,
-};
+use pubcast_animation::{BridgeMotionPayload, SkeletalAnimator, SkeletonHierarchy};
+use pubcast_animation::scene::{Avatar as SceneAvatar, ObjectType, SceneManager};
+
+const SNAPSHOT_PROTOCOL: &str = "pubcast.renderer.snapshot.v1";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // CONFIGURATION
@@ -159,6 +160,52 @@ pub struct RenderTick {
     pub tick:       u64,
     pub timestamp:  f64,
     pub avatars:    Vec<RenderedAvatar>,
+    pub scene:      SceneRenderQueue,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SceneRenderObject {
+    pub object_id: String,
+    pub kind: String,
+    pub mesh_id: Option<String>,
+    pub material_id: Option<String>,
+    /// Column-major object-to-world matrix consumed by the render backend.
+    pub model_matrix: Vec<f32>,
+}
+
+#[derive(Debug, Clone, Serialize, Default)]
+pub struct SceneRenderQueue {
+    pub scene_name: Option<String>,
+    pub objects: Vec<SceneRenderObject>,
+}
+
+#[derive(Debug, Deserialize)]
+struct SnapshotRequest {
+    protocol: String,
+    token: String,
+    request_id: String,
+    action: String,
+}
+
+impl SnapshotRequest {
+    fn looks_like(text: &str) -> bool {
+        text.contains("\"protocol\"") && text.contains(SNAPSHOT_PROTOCOL)
+    }
+}
+
+#[derive(Debug, Serialize)]
+struct SnapshotResponse {
+    protocol: &'static str,
+    request_id: String,
+    ok: bool,
+    stage: u8,
+    frame_path_proven: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    camera: Option<camera_control::FrameCameraState>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    render: Option<RenderTick>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    error: Option<String>,
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -256,13 +303,17 @@ impl LiveAvatar {
 #[derive(Clone)]
 struct AvatarRegistry {
     inner: Arc<RwLock<HashMap<String, LiveAvatar>>>,
+    scene: Arc<RwLock<SceneManager>>,
     cfg:   Arc<RendererConfig>,
 }
 
 impl AvatarRegistry {
     fn new(cfg: Arc<RendererConfig>) -> Self {
+        let mut scene = SceneManager::new();
+        scene.setup_default_scenes();
         Self {
             inner: Arc::new(RwLock::new(HashMap::new())),
+            scene: Arc::new(RwLock::new(scene)),
             cfg,
         }
     }
@@ -286,12 +337,30 @@ impl AvatarRegistry {
                 .and_then(|b| b.mesh.as_deref())
                 .unwrap_or("MANNY");
             info!("New avatar registered: {} [{}]", payload.avatar_id, preset);
-            map.insert(payload.avatar_id.clone(), LiveAvatar::new(preset));
+            let live = LiveAvatar::new(preset);
+            let hierarchy = live.animator.hierarchy.clone();
+            map.insert(payload.avatar_id.clone(), live);
+            let mut scene = self.scene.write().await;
+            if let Some(active) = scene.get_active_scene_mut() {
+                active.add_avatar(SceneAvatar::new(
+                    payload.avatar_id.clone(),
+                    payload.avatar_id.clone(),
+                    hierarchy,
+                ));
+            }
         }
 
         let avatar = map.get_mut(&payload.avatar_id).unwrap();
         avatar.apply_payload(payload);
-        avatar.frame_count
+        let frame_count = avatar.frame_count;
+        drop(map);
+
+        let joint_data = payload.to_mocap_frame().into_iter()
+            .filter(|(name, _)| !name.starts_with("bs_"))
+            .collect();
+        self.scene.write().await
+            .apply_motion_capture_to_avatar(&payload.avatar_id, &joint_data);
+        frame_count
     }
 
     /// Build render tick output — world matrices for all avatars.
@@ -319,7 +388,32 @@ impl AvatarRegistry {
             .map(|(id, av)| av.render(id, timestamp))
             .collect();
 
-        RenderTick { tick, timestamp, avatars }
+        drop(map);
+
+        let mut manager = self.scene.write().await;
+        manager.update(1.0 / self.cfg.render_fps as f32);
+        let scene = manager.get_active_scene().map(|active| {
+            let objects = active.get_visible_objects().into_iter().map(|object| {
+                let (kind, mesh_id, material_id) = match &object.object_type {
+                    ObjectType::StaticMesh { mesh_id, material_id } =>
+                        ("static_mesh", Some(mesh_id.clone()), Some(material_id.clone())),
+                    ObjectType::VoxelChunk { .. } => ("voxel_chunk", None, None),
+                    ObjectType::Light { .. } => ("light", None, None),
+                    ObjectType::ParticleSystem { .. } => ("particle_system", None, None),
+                    ObjectType::Audio { .. } => ("audio", None, None),
+                };
+                SceneRenderObject {
+                    object_id: object.id.clone(),
+                    kind: kind.to_string(),
+                    mesh_id,
+                    material_id,
+                    model_matrix: object.world_matrix().as_slice().to_vec(),
+                }
+            }).collect();
+            SceneRenderQueue { scene_name: Some(active.name.clone()), objects }
+        }).unwrap_or_default();
+
+        RenderTick { tick, timestamp, avatars, scene }
     }
 
     async fn avatar_count(&self) -> usize {
@@ -357,6 +451,68 @@ async fn handle_connection(
                 match msg {
                     Some(Ok(Message::Text(text))) => {
                         let t_recv = Instant::now();
+
+                        if SnapshotRequest::looks_like(&text) {
+                            let response = match serde_json::from_str::<SnapshotRequest>(&text) {
+                                Ok(req) if req.protocol != SNAPSHOT_PROTOCOL => SnapshotResponse {
+                                    protocol: SNAPSHOT_PROTOCOL,
+                                    request_id: req.request_id,
+                                    ok: false,
+                                    stage: 2,
+                                    frame_path_proven: false,
+                                    camera: None,
+                                    render: None,
+                                    error: Some("unsupported protocol".to_string()),
+                                },
+                                Ok(req) if !camera_fleet.authorized(&req.token) => SnapshotResponse {
+                                    protocol: SNAPSHOT_PROTOCOL,
+                                    request_id: req.request_id,
+                                    ok: false,
+                                    stage: 2,
+                                    frame_path_proven: false,
+                                    camera: None,
+                                    render: None,
+                                    error: Some("unauthorized".to_string()),
+                                },
+                                Ok(req) if req.action != "snapshot" => SnapshotResponse {
+                                    protocol: SNAPSHOT_PROTOCOL,
+                                    request_id: req.request_id,
+                                    ok: false,
+                                    stage: 2,
+                                    frame_path_proven: false,
+                                    camera: None,
+                                    render: None,
+                                    error: Some("unsupported action".to_string()),
+                                },
+                                Ok(req) => {
+                                    let camera = camera_fleet.program_camera().await;
+                                    let render = registry.render_tick(0).await;
+                                    let has_camera = camera.is_some();
+                                    SnapshotResponse {
+                                        protocol: SNAPSHOT_PROTOCOL,
+                                        request_id: req.request_id,
+                                        ok: has_camera,
+                                        stage: 2,
+                                        frame_path_proven: false,
+                                        camera,
+                                        render: has_camera.then_some(render),
+                                        error: (!has_camera).then(|| "no Program camera registered".to_string()),
+                                    }
+                                }
+                                Err(e) => SnapshotResponse {
+                                    protocol: SNAPSHOT_PROTOCOL,
+                                    request_id: String::new(),
+                                    ok: false,
+                                    stage: 2,
+                                    frame_path_proven: false,
+                                    camera: None,
+                                    render: None,
+                                    error: Some(e.to_string()),
+                                },
+                            };
+                            if tx.send(Message::Text(serde_json::to_string(&response).unwrap_or_default())).await.is_err() { break; }
+                            continue;
+                        }
 
                         // Versioned camera-control envelopes coexist with the legacy
                         // avatar-motion payload. Camera ACK = Stage 1 only.
@@ -739,6 +895,10 @@ mod tests {
             avatar.world_matrices.iter().all(|v| v.is_finite()),
             "All world matrix values must be finite"
         );
+        assert_eq!(tick.scene.scene_name.as_deref(), Some("Studio"));
+        let scene = reg.scene.read().await;
+        assert!(scene.get_active_scene().unwrap().get_avatar("render_test").is_some(),
+            "Live motion avatar must also exist in the admitted scene");
     }
 
     #[tokio::test]

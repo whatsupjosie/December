@@ -21,6 +21,7 @@ Public re-exports give callers a flat import surface:
 */
 
 pub mod skeleton;
+pub mod scene;
 
 // Higher-level animation subsystems — gated to avoid compilation of incomplete stubs.
 // Enable with: cargo build --features full-animation

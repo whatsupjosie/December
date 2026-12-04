@@ -46,6 +46,14 @@ pub struct CameraControlState {
     pub name: String, pub mode: String, pub pose: Pose, pub revision: u64,
 }
 
+#[derive(Debug, Clone, Serialize)]
+pub struct FrameCameraState {
+    pub camera_id: String,
+    pub mode: String,
+    pub pose: Pose,
+    pub revision: u64,
+}
+
 #[derive(Clone)]
 pub struct CameraFleet { inner: Arc<RwLock<HashMap<String,CameraControlState>>>, token: Option<String> }
 impl CameraFleet {
@@ -86,6 +94,23 @@ impl CameraFleet {
         }
         Self::ack(&req,true,None)
     }
+
+    pub fn authorized(&self, token: &str) -> bool {
+        self.token.as_deref().is_some_and(|expected| expected == token)
+    }
+
+    /// Return the authoritative Program camera consumed by a frame snapshot.
+    /// Preview and Donor cameras are deliberately not substituted for Program.
+    pub async fn program_camera(&self) -> Option<FrameCameraState> {
+        self.inner.read().await.iter().find_map(|(camera_id, state)| {
+            (state.mode == "Program").then(|| FrameCameraState {
+                camera_id: camera_id.clone(),
+                mode: state.mode.clone(),
+                pose: state.pose.clone(),
+                revision: state.revision,
+            })
+        })
+    }
 }
 
 #[cfg(test)]
@@ -119,6 +144,21 @@ mod tests {
         assert!(f.handle(env("d","update_pose",5,None)).await.ok);
         let fleet=f.inner.read().await;
         assert_eq!(fleet.get("c").unwrap().pose.focus,Some(4.0));
+    }
+
+    #[tokio::test]
+    async fn program_camera_snapshot_never_substitutes_preview(){
+        std::env::set_var("PUBCAST_CAMERA_CONTROL_TOKEN","t");
+        let f=CameraFleet::from_env();
+        assert!(f.handle(env("r","register",1,None)).await.ok);
+        assert!(f.program_camera().await.is_none());
+        let mut program=env("p","set_mode",2,Some(5.0));
+        program.mode=Some("Program".into());
+        assert!(f.handle(program).await.ok);
+        let frame=f.program_camera().await.unwrap();
+        assert_eq!(frame.camera_id,"c");
+        assert_eq!(frame.revision,2);
+        assert_eq!(frame.pose.focus,Some(5.0));
     }
 
     #[test]
