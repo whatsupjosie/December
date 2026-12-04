@@ -368,7 +368,7 @@ async function mount(c,host,file,options={}){
       button('Download working DOCX',async()=>download(rich.original_name.replace(/\.[^.]+$/,'')+'-working.docx',await currentRichDocx()));
       button('Download verified rich 2i',async()=>download(outputName(),await richArchiveOutput()));
       if(value.richDraft){button('Download local recovery DOCX',()=>download('recovered-working.docx',value.richDraft));button('Download original working revision',()=>download('source-working.docx',decodedBlob(rich.working_docx_b64,'application/vnd.openxmlformats-officedocument.wordprocessingml.document')));}
-      const open=button('Open local rich editor',async()=>{
+      async function openRichEditor(){
         if(richOpening||richEditor)return;
         if(!rich.original_sha256)throw Error('Verified source identity is unavailable. Use the download controls; the source is unchanged.');
         richOpening=true;open.disabled=true;
@@ -387,9 +387,11 @@ async function mount(c,host,file,options={}){
           say('Formatted editor open · local working copy autosaves · export a verified rich 2i archive or edited DOCX explicitly');
         }catch(error){say('Local rich editing unavailable: '+error.message+' · original and working download controls remain available.');}
         finally{richOpening=false;open.disabled=!!richEditor;}
-      });
+      }
+      const open=button('Open local rich editor',openRichEditor);
       if(value.richDraft){try{checkedRichDraft();say('A local saved DOCX recovery is available. The source archive is retained.');}catch(error){say(error.message);}}
       else say('Rich 2i archive verified · source and formatted working revision preserved · read-only until the local rich editor is opened');
+      if(options.editFormatted&&!value.richDraft)await openRichEditor();
       return session;
     }
     if(mime.startsWith('image/')||/^(png|jpe?g|gif|webp|bmp|svg|avif)$/.test(extension)){
@@ -469,14 +471,29 @@ async function mount(c,host,file,options={}){
         button('Discard unsaved edits',async()=>{if(!confirm('Discard the edits kept from the closed window? This cannot be undone. Download them first if you might need them.'))return;await exitEntry(value.id,true);say('The kept edits from the closed window were discarded. The open version is unchanged.')});
       }
       button('Export DOCX',async()=>{download(outputName('docx'),await output('docx'));say('DOCX text copy downloaded; original unchanged')});
-      if(extension==='docx')button('Download rich 2i copy of original DOCX',async()=>{
-        if(!confirm('Create a separate formatted .2i archive from the ORIGINAL DOCX? This does not include edits to this plain-text copy. Your text copy and original remain unchanged.'))return;
-        const source=value.original,name=source?.name||value.name;
-        if(!source||source.size>24*1024*1024||ext(name)!=='docx')throw Error('A valid original DOCX within the archive limit is required.');
-        const encoded=await base64(source);
-        const blob=await packVerifiedRich({document_id:newId(),original_name:name,original_mime:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',original_data_b64:encoded,working_docx_b64:encoded,metadata:{title:name.replace(/\.docx$/i,'')}});
-        download(name.replace(/\.docx$/i,'')+'.2i',blob);say('Separate rich 2i archive created from original formatted bytes. Open it to use the optional rich editor; text copy unchanged.');
-      });
+      if(extension==='docx'){
+        async function formattedCopy(){
+          const source=value.original,name=source?.name||value.name;
+          if(!source||source.size>24*1024*1024||ext(name)!=='docx')throw Error('A valid original DOCX within the archive limit is required.');
+          const encoded=await base64(source);
+          const blob=await packVerifiedRich({document_id:newId(),original_name:name,original_mime:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',original_data_b64:encoded,working_docx_b64:encoded,metadata:{title:name.replace(/\.docx$/i,'')}});
+          return new File([blob],name.replace(/\.docx$/i,'')+'.2i',{type:blob.type});
+        }
+        if(options.openFormattedCopy){
+          const openFormatted=button('Edit formatted copy of original DOCX',async()=>{
+            openFormatted.disabled=true;
+            try{
+              say('Preparing a separate formatted copy from the original DOCX…');
+              await options.openFormattedCopy(await formattedCopy());
+            }finally{openFormatted.disabled=false;}
+          });
+        }
+        button('Download rich 2i copy of original DOCX',async()=>{
+          if(!confirm('Create a separate formatted .2i archive from the ORIGINAL DOCX? This does not include edits to this plain-text copy. Your text copy and original remain unchanged.'))return;
+          const file=await formattedCopy();
+          download(file.name,file);say('Separate rich 2i archive created from original formatted bytes. Open it to use the local rich editor.');
+        });
+      }
       if(/\.py$/i.test(value.name)){button('Check Python',async()=>{const version=serial,text=options.getText?.()??editor.value;const r=await workspace('check-python',{name:value.name,text});if(serial===version&&(options.getText?.()??editor.value)===text){diagnosticVersion=version;say(r.message)}});button('Run Python',async()=>{await persist();if(parent===window)window.open('/static/foresight_shell.html?script='+encodeURIComponent(value.id),'_blank','noopener');else parent.postMessage({type:'foresight:run-python',fileId:value.id,name:value.name},location.origin)})}
       if(options.getState)button('Export 2i manuscript',async()=>download(value.name.replace(/\.[^.]*$/,'')+'.2i',await output('2i')));
       if(extension==='pdf')button('View original PDF',()=>{options.onPreview?.(true);area.style.display='block';if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(value.original);const f=node('iframe',{src:url,title:value.name,style:'width:100%;height:100%;border:0'});area.replaceChildren(f);button('Return to editor',()=>{if(options.editor){area.replaceChildren();area.style.display='none';options.onPreview?.(false)}else area.replaceChildren(editor)})});
