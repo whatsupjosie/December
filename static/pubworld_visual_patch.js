@@ -106,6 +106,35 @@
       }
     });
     library.append(button);
+    if (prop.visual_patch_approved && prop.blocks.length > 0 && prop.blocks.length <= 2048) {
+      const download = document.createElement('button');
+      download.type = 'button';
+      download.className = 'mini-btn';
+      download.textContent = `Download GLB for ${prop.label}`;
+      download.addEventListener('click', async () => {
+        download.disabled = true;
+        try {
+          const response = await fetch(`/api/studio25d/voxel-props/assets/${encodeURIComponent(prop.prop_id)}/glb`);
+          if (!response.ok) {
+            const result = await response.json().catch(() => ({}));
+            throw new Error(result.detail || 'The GLB could not be prepared.');
+          }
+          const url = URL.createObjectURL(await response.blob());
+          const link = document.createElement('a');
+          link.href = url;
+          link.download = `${prop.prop_id}.glb`;
+          document.body.append(link);
+          link.click();
+          link.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 30000);
+        } catch (error) {
+          status.textContent = error.message;
+        } finally {
+          download.disabled = false;
+        }
+      });
+      library.append(download);
+    }
   }
 
   async function loadSavedPatches() {

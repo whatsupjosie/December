@@ -295,7 +295,7 @@ def _publish_glb(path: Path, data: bytes) -> None:
 
 
 def pack_glb(verts: np.ndarray, normals: np.ndarray,
-             faces: np.ndarray, name: str) -> bytes:
+             faces: np.ndarray, name: str, *, colors: Optional[np.ndarray] = None) -> bytes:
     """Pack geometry into a minimal valid GLB (glTF 2.0 binary)."""
 
     def pad4(b: bytes, padding: bytes = b"\x00") -> bytes:
@@ -342,11 +342,43 @@ def pack_glb(verts: np.ndarray, normals: np.ndarray,
                        "doubleSided": False}],
     }
 
+    if colors is not None:
+        color_bytes = pad4(np.asarray(colors, dtype='<f4').tobytes())
+        gltf['bufferViews'].append({'buffer': 0, 'byteOffset': len(bin_data), 'byteLength': len(color_bytes), 'target': 34962})
+        gltf['accessors'].append({'bufferView': 3, 'componentType': 5126, 'count': len(verts), 'type': 'VEC3'})
+        gltf['meshes'][0]['primitives'][0]['attributes']['COLOR_0'] = 3
+        gltf['meshes'][0]['primitives'][0]['material'] = 0
+        bin_data += color_bytes
+        gltf['buffers'][0]['byteLength'] = len(bin_data)
+
     j_bytes  = pad4(json.dumps(gltf, separators=(",", ":")).encode(), b" ")
     j_chunk  = struct.pack("<II", len(j_bytes), 0x4E4F534A) + j_bytes
     bin_chunk= struct.pack("<II", len(bin_data), 0x004E4942) + bin_data
     total    = 12 + len(j_chunk) + len(bin_chunk)
     return struct.pack("<III", 0x46546C67, 2, total) + j_chunk + bin_chunk
+
+
+def bake_colored_blocks(blocks, name: str, unit_meters: float) -> bytes:
+    """Turn a PubWorld block grid into a colored mesh using the native cube geometry."""
+    cube, normals, faces = build_primitive_geometry(VoxelShape.CUBE, unit_meters)
+    positions, colors = [], []
+    for block in blocks:
+        positions.append(cube + np.array([block.x, block.y, block.z], dtype=np.float32) * unit_meters)
+        hex_color = (block.color or "").removeprefix("#")
+        if len(hex_color) == 3:
+            hex_color = "".join(channel * 2 for channel in hex_color)
+        try:
+            color = bytes.fromhex(hex_color)
+        except ValueError:
+            color = b""
+        srgb = np.array(list(color) if len(color) == 3 else [136, 136, 136], dtype=np.float32) / 255
+        colors.append(np.where(srgb <= 0.04045, srgb / 12.92, ((srgb + 0.055) / 1.055) ** 2.4))
+    count = len(positions)
+    return pack_glb(
+        np.concatenate(positions), np.tile(normals, (count, 1)),
+        (faces[None, :, :] + (np.arange(count, dtype=np.uint32) * len(cube))[:, None, None]).reshape(-1, 3),
+        name, colors=np.repeat(colors, len(cube), axis=0),
+    )
 
 
 # ══════════════════════════════════════════════════════════════════════════════
