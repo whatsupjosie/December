@@ -1,6 +1,6 @@
 # December source sweep
 
-Baseline assembly 06c69eb, parts 94ef55b, main 38787ec. Current verified assembly b38fcbf2de60004c2cca62aaf587e83e092b08e1. Beyond-October source harvest is accounted for.
+Baseline assembly 06c69eb, parts 94ef55b, main 38787ec. Current verified assembly 299c2f3be6205b7d15bf0abd34055b26c97e4738. Beyond-October source harvest is accounted for.
 
 Sir Purfluous recovery archive follow-up (PARTS.md item 10): the `sir_purfluous_bot(1).zip` member `sir_purfluous_bot/director.py` supplied the slow, underplay and stress transformations. December's existing `modules/sir_purfluous_runtime.py` applies these to explicit quoted-line demonstrations after existing intents. The offline BotManager path returned the actor's line with the rehearsal beat. All 17 focused responder checks passed. The full original director remains in the parts archive. Other archive behaviors and the repository-wide archive audit remain open.
 
@@ -547,9 +547,19 @@ December's `modules/pubworld_blocks.py` keeps the pinned prop storage signature 
 
 The distinct donor pose-sequencing runtime remains exact in [parts](PARTS.md#pre-dec-layered-performer-rehearsal). December's mounted choreography page already reaches the existing action catalogue and controller. An isolated host served the page, accepted an authenticated Pete cue and stopped cleanly. Twelve controller and spine checks passed. The donor's timeline sequence and skeletal retargeting require a shared authority and state adapter before they can reach that controller.
 
+### Pre-dec continuation · Mocap transport and offline 2i wrapper
+
+Source `whatsupjosie/pre-dec`, `claude/studio-line-missing-fixes-2026-11-24` at `a4fafd1cf611cc1c77aad38c013c35a4f5e5ed35`. Mounted `/api/mocap/start` now waits for a successful UDP bind or WebSocket handshake. The first frame carrying joints moves the receiver from Connected to Receiving. The Director Switcher, launched by Foresight, shows mapped and unmapped input counts from the live mapping and identifies whether avatar and render sinks are configured. The live host currently has no such sinks. The donor diagnostic was adapted to keep empty frames distinct from default inputs. The installed transport uses an asyncio datagram endpoint so UDP works under both the test event loop and the running host's uvloop. Shutdown releases the receiver. [Installed commit](https://github.com/whatsupjosie/December/commit/299c2f3be6205b7d15bf0abd34055b26c97e4738).
+
+Fifteen focused Python checks passed, including mounted authentication and occupied-port rejection, actual loopback UDP and WebSocket frames, both disconnect paths, port reuse after shutdown, route ownership and existing retargeting. Chromium 158 through the live host verified the Director Switcher showing waiting, receiving, the joint counts, the unavailable sinks and the return to Idle. These runs used loopback fixtures.
+
+The donor skeletal binding and private motion feedback are already preserved in [the existing avatar recovery archive](PARTS.md#pre-dec-live-skeleton-and-private-motion-feedback). The live transport has no authoritative avatar target or retarget report. The owner-scoped recorded-GLB route is a separate retargeting path that uses actual source and target rigs. No live feedback recipient was bound.
+
+Preserved the [Windows 2i wrapper](PARTS.md#pre-dec-2i-windows-desktop-wrapper) once as exact packaging source. Its staging script copied 97 files from current December into a disposable folder. Fifteen offline launcher HTTP checks and eleven offline save tests passed. The Electron/NSIS build and Windows lifecycle remain unverified.
+
 ## Resume point
 
-pre-dec, `claude/studio-line-missing-fixes-2026-11-24` at `a4fafd1cf611cc1c77aad38c013c35a4f5e5ed35`. Next candidate is mocap skeleton diagnostics and motion feedback: `runtime/spine/performers/mocap_diagnostics.py` (donor blob `385c2f37eb2431e3f48704de1c9b4c7b3212395d`) and `runtime/spine/performers/motion_feedback.py` (donor blob `78598db50b3d94a2cc51d0e059c2c10574900c86`). Exact copies already exist in `avatars-and-mocap/repos/runtime/spine/performers/`. Trace December's live mocap frame path, retarget report, and authorized recipient before connecting any feedback.
+pre-dec, `claude/studio-line-missing-fixes-2026-11-24` at `a4fafd1cf611cc1c77aad38c013c35a4f5e5ed35`. Next candidate is Foresight file-format conversion and the Writer's Room tray: donor `modules/foresight_file_formats.py` (`2c4dcc07b7e9ef61cbf34a3dd29fa5f9812972f4`), `static/foresight_files.js` (`8962b6153a6e0f75f21bfaea1f788a96e82d5f02`), `2i/2i-assets/file-workspace.js` (`d245ace425043cebb12936ddc9ddbd3b7d39c16d`) and `tests/test_foresight_file_formats.py`. Trace original-byte preservation, text copies and rich .2i working copies through December's real tray. Keep the existing offline Save and recovery behavior.
 
 The branch inventory follows.
 
