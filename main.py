@@ -1838,7 +1838,11 @@ async def lifespan(application: FastAPI):
                         studio_control=studio_control,
                         pete=pete_enhanced,
                     )
-                    logger.info("[18a] Voxel studio integration ready")
+                    voxel_hooks_active = await voxel_studio.register_preflight_hooks()
+                    if voxel_hooks_active:
+                        logger.info("[18a] Native voxel preflight and Scene-on-Roll active")
+                    else:
+                        logger.info("[18a] Voxel manager present; native preflight and Scene-on-Roll inactive")
                 except Exception as exc:
                     logger.warning("[18a] Voxel studio integration failed: %s", exc)
             studio_ws_handler = StudioWebSocketHandler(
@@ -3407,9 +3411,11 @@ async def voxel_generate_ep(request: Request, identity: Dict[str, Any] = Depends
 
 @app.get("/api/voxel/status")
 async def voxel_status():
+    integration_status = voxel_studio.get_integration_status() if voxel_studio is not None else None
     return {
         "asset_manager": voxel_asset_manager is not None,
         "studio_integration": voxel_studio is not None,
+        "studio_integration_status": integration_status,
         "bridge": voxel_bridge is not None,
         "bridge_status": (voxel_bridge.status() if hasattr(voxel_bridge, "status") and callable(voxel_bridge.status) else getattr(voxel_bridge, "status", None)) if voxel_bridge else None,
     }
