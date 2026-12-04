@@ -1160,7 +1160,23 @@ async function refreshTruth() {
   setTruthCard("truthHealth", health.error ? "bad" : "ok", health.error ? "Offline" : "OK", health.error || `cameras=${health.systems?.cameras ?? "?"} recording_profiles=${health.systems?.recording_profiles ?? "?"}`);
   const studioState = studio.state || studio.status || (studio.available ? "available" : "unavailable");
   sessionTracker.publish();sessionTracker.refresh();
-  setTruthCard("truthMocap", mocap.available ? "ok" : "bad", mocap.available ? "Available" : "Unavailable", mocap.error || JSON.stringify(mocap).slice(0, 90));
+  const coverage = mocap.joint_coverage;
+  if (!mocap.available || mocap.status === "error") {
+    setTruthCard("truthMocap", "bad", "Unavailable", mocap.error || "Capture source could not be opened");
+  } else if (coverage) {
+    const sinks = mocap.capabilities;
+    const details = [
+      `${coverage.mapped} mapped · ${coverage.unmapped} unmapped`,
+      sinks.avatar_sink ? "Avatar sink configured" : "Avatar sink unavailable",
+      sinks.render_sink ? "Render sink configured" : "Render sink unavailable",
+    ];
+    setTruthCard("truthMocap", coverage.unmapped ? "warn" : "ok", "Receiving", details.join(" · "));
+  } else {
+    const connected = mocap.status === "connected";
+    const starting = mocap.status === "connecting";
+    setTruthCard("truthMocap", "warn", connected ? "Connected" : starting ? "Connecting" : "Idle",
+      connected ? "Waiting for joints" : starting ? "Opening capture source" : "Capture source is disconnected");
+  }
   await refreshAudioTruth();
   setTruthCard("truthTimeline", timeline.error ? "bad" : "ok", timeline.state || "Unknown", `progress=${Math.round((timeline.progress || 0) * 100)}% timeline=${timeline.timeline_name || timeline.timeline || "none"}`);
   setTruthCard("truthAI", ai.error ? "bad" : "warn", ai.error ? "Unavailable" : (ai.status || "Reachable"), ai.error || `Studio/Architect model availability must be confirmed before show`);

@@ -2048,6 +2048,8 @@ async def lifespan(application: FastAPI):
     logger.info("— PubCast AI shutting down —")
     if timeline_player is not None:
         await timeline_player.stop()
+    if mocap is not None:
+        await mocap.stop_stream()
     await _finish_recordings_at_shutdown(application)
     for _speech in (stt_engine, tts_engine):
         if _speech is not None:
