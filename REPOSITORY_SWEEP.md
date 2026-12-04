@@ -1,6 +1,6 @@
 # December source sweep
 
-Baseline assembly 06c69eb, parts 94ef55b, main 38787ec. Current verified assembly 7ef939a8b445b631183d6620013faad204c0483e. Beyond-October source harvest is accounted for.
+Baseline assembly 06c69eb, parts 94ef55b, main 38787ec. Current verified assembly cdbab504df054bd3c629fa11534fdcee51de8119. Beyond-October source harvest is accounted for.
 
 Sir Purfluous recovery archive follow-up (PARTS.md item 10): the `sir_purfluous_bot(1).zip` member `sir_purfluous_bot/director.py` supplied the slow, underplay and stress transformations. December's existing `modules/sir_purfluous_runtime.py` applies these to explicit quoted-line demonstrations after existing intents. The offline BotManager path returned the actor's line with the rehearsal beat. All 17 focused responder checks passed. The full original director remains in the parts archive. Other archive behaviors and the repository-wide archive audit remain open.
 
@@ -563,9 +563,15 @@ Reviewed donor `modules/foresight_file_formats.py`, `static/foresight_files.js`,
 
 Closed the formatted DOCX handoff in [main-assembly](https://github.com/whatsupjosie/December/commit/7ef939a8b445b631183d6620013faad204c0483e). Foresight Counter → File → import DOCX → **Edit formatted copy of original DOCX** opens the local formatted editor in the same tray. The archive uses original Word bytes, and the navigation saves any separate text edits first. Chromium through the mounted Counter imported a Word file, kept its edited text copy, reopened the source byte-for-byte from the rich archive, and exported newly edited Word bytes with original bold formatting. The test blocks external HTTP requests. Twenty-seven Python format and archive checks, thirteen Node navigation and offline save checks, and the offline launcher browser export check passed.
 
+### Pre-dec continuation · Voxel geometry, export and stage placement
+
+Compared `modules/voxel_studio.py` and `modules/voxel_studio_integration.py` on `claude/studio-line-missing-fixes-2026-11-24` at `a4fafd1cf611cc1c77aad38c013c35a4f5e5ed35`. December already retains the donor definitions and Filler Cream path and adds atomic GLB publication, padded JSON and persistence. The native Studio Control preflight and Rust Scene-on-Roll hooks have no mounted active-scene workflow. The pinned donor integration already remains [in parts](PARTS.md#pre-dec-native-voxel-preflight-and-scene-sync).
+
+Installed the baker connection on [main-assembly](https://github.com/whatsupjosie/December/commit/cdbab504df054bd3c629fa11534fdcee51de8119). PubWorld's saved Visual Patch Kit adds a GLB download for approved, stage-eligible props. The mounted role-gated route uses Voxel Studio's cube geometry and GLB packer, keeping approved block coordinates, colors and scale. The existing 2.5D Stage prop picker uses the same saved props. On the real host, Chromium approved a patch, downloaded a valid colored GLB, placed the same prop on the 2.5D stage, observed it paint Program pixels and reopened its placement after reload. Twenty focused Python checks passed, including existing Filler Cream and route authorization coverage.
+
 ## Resume point
 
-pre-dec, `claude/studio-line-missing-fixes-2026-11-24` at `a4fafd1cf611cc1c77aad38c013c35a4f5e5ed35`. Next candidate is this branch's Voxel Studio geometry and integration behavior: `modules/voxel_studio.py` (`657b0893a0a845916189468845b0072662968ab765`) and `modules/voxel_studio_integration.py` (`a0b215b87608d52d73dab2703fe9aac1d86448`). Compare the exact donor with the mounted Voxel Studio UI and current GLB conversion, Filler Cream and stage placement paths. See earlier Beyond-October notes for already verified behavior.
+pre-dec, `claude/studio-line-missing-fixes-2026-11-24` at `a4fafd1cf611cc1c77aad38c013c35a4f5e5ed35`. Next candidate is camera confidence frame distribution, starting with `modules/camera_broadcast.py` (donor blob `9e86ff8340a0380ad8c9656dcc17dba4324848e1`). Compare the donor's publisher and subscriber contracts with December's mounted camera bridge and Director Switcher. Follow the frame through the actual monitor and preserve recording modes and clocks.
 
 The branch inventory follows.
 
