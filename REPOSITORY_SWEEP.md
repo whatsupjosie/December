@@ -1,6 +1,6 @@
 # December source sweep
 
-Baseline assembly 06c69eb, parts 94ef55b, main 38787ec. Current verified assembly 299c2f3be6205b7d15bf0abd34055b26c97e4738. Beyond-October source harvest is accounted for.
+Baseline assembly 06c69eb, parts 94ef55b, main 38787ec. Current verified assembly 7ef939a8b445b631183d6620013faad204c0483e. Beyond-October source harvest is accounted for.
 
 Sir Purfluous recovery archive follow-up (PARTS.md item 10): the `sir_purfluous_bot(1).zip` member `sir_purfluous_bot/director.py` supplied the slow, underplay and stress transformations. December's existing `modules/sir_purfluous_runtime.py` applies these to explicit quoted-line demonstrations after existing intents. The offline BotManager path returned the actor's line with the rehearsal beat. All 17 focused responder checks passed. The full original director remains in the parts archive. Other archive behaviors and the repository-wide archive audit remain open.
 
@@ -557,9 +557,15 @@ The donor skeletal binding and private motion feedback are already preserved in 
 
 Preserved the [Windows 2i wrapper](PARTS.md#pre-dec-2i-windows-desktop-wrapper) once as exact packaging source. Its staging script copied 97 files from current December into a disposable folder. Fifteen offline launcher HTTP checks and eleven offline save tests passed. The Electron/NSIS build and Windows lifecycle remain unverified.
 
+### Pre-dec continuation · Formatted DOCX from the Foresight tray
+
+Reviewed donor `modules/foresight_file_formats.py`, `static/foresight_files.js`, `2i/2i-assets/file-workspace.js` and `tests/test_foresight_file_formats.py` on `claude/studio-line-missing-fixes-2026-11-24` at `a4fafd1cf611cc1c77aad38c013c35a4f5e5ed35`. December contains the donor converter and text-copy actions, plus multibyte RTF decoding, image extension validation and a guard against replacing an active Word edit.
+
+Closed the formatted DOCX handoff in [main-assembly](https://github.com/whatsupjosie/December/commit/7ef939a8b445b631183d6620013faad204c0483e). Foresight Counter → File → import DOCX → **Edit formatted copy of original DOCX** opens the local formatted editor in the same tray. The archive uses original Word bytes, and the navigation saves any separate text edits first. Chromium through the mounted Counter imported a Word file, kept its edited text copy, reopened the source byte-for-byte from the rich archive, and exported newly edited Word bytes with original bold formatting. The test blocks external HTTP requests. Twenty-seven Python format and archive checks, thirteen Node navigation and offline save checks, and the offline launcher browser export check passed.
+
 ## Resume point
 
-pre-dec, `claude/studio-line-missing-fixes-2026-11-24` at `a4fafd1cf611cc1c77aad38c013c35a4f5e5ed35`. Next candidate is Foresight file-format conversion and the Writer's Room tray: donor `modules/foresight_file_formats.py` (`2c4dcc07b7e9ef61cbf34a3dd29fa5f9812972f4`), `static/foresight_files.js` (`8962b6153a6e0f75f21bfaea1f788a96e82d5f02`), `2i/2i-assets/file-workspace.js` (`d245ace425043cebb12936ddc9ddbd3b7d39c16d`) and `tests/test_foresight_file_formats.py`. Trace original-byte preservation, text copies and rich .2i working copies through December's real tray. Keep the existing offline Save and recovery behavior.
+pre-dec, `claude/studio-line-missing-fixes-2026-11-24` at `a4fafd1cf611cc1c77aad38c013c35a4f5e5ed35`. Next candidate is this branch's Voxel Studio geometry and integration behavior: `modules/voxel_studio.py` (`657b0893a0a845916189468845b0072662968ab765`) and `modules/voxel_studio_integration.py` (`a0b215b87608d52d73dab2703fe9aac1d86448`). Compare the exact donor with the mounted Voxel Studio UI and current GLB conversion, Filler Cream and stage placement paths. See earlier Beyond-October notes for already verified behavior.
 
 The branch inventory follows.
 
