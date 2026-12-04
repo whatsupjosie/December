@@ -79,6 +79,8 @@
     {id:'saved_files',title:'Saved files',group:'Programs',kind:'page',url:'/static/foresight_file_shelf.html',w:680,h:500,minW:400,minH:300,shape:'wide'},
     {id:'shell',title:'Host shell',group:'Development',kind:'page',url:'/static/foresight_shell.html',w:820,h:540,minW:480,minH:320,shape:'wide'},
     // production tools
+    {id: 'lighting_explorer', title: 'Lighting Explorer', group: 'Production Tools', kind: 'page', url: '/static/pubcast_lighting_explorer.html',
+     w: 1060, h: 660, minW: 700, minH: 460, shape: 'wide', singleton: true},
     {id: 'teleprompter', title: 'Teleprompter', group: 'Production Tools', kind: 'page', url: '/static/pubcast_teleprompter.html', w: 660, h: 480, minW: 420, minH: 300, shape: 'tool', singleton: true},
     {id: 'gallery', title: 'Gallery', group: 'Production Tools', kind: 'page', url: '/static/gallery.html', w: 660, h: 480, minW: 420, minH: 300, shape: 'tool', singleton: true},
     {id: 'analytics', title: 'Analytics', group: 'Production Tools', kind: 'page', url: '/static/analytics.html', w: 660, h: 460, minW: 420, minH: 300, shape: 'tool', singleton: true},

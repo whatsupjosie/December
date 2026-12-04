@@ -19,7 +19,7 @@
   header h1 { font-size: 16px; font-weight: 500; color: var(--text); }
   header p  { font-size: 12px; color: var(--text2); margin-top: 3px; }
 
-  .layout { display: grid; grid-template-columns: 220px 1fr 280px; height: calc(100vh - 58px); }
+  .layout { display: grid; grid-template-columns: minmax(130px, 20%) minmax(0, 1fr) minmax(175px, 26%); height: calc(100vh - 58px); }
 
   /* PRESET PANEL */
   .preset-panel { border-right: 0.5px solid var(--border); overflow-y: auto; padding: 8px; }
@@ -52,10 +52,10 @@
     position: absolute; bottom: 20px; left: 20px; right: 20px;
     background: rgba(0,0,0,0.6); backdrop-filter: blur(8px);
     border: 0.5px solid var(--border); border-radius: var(--radius);
-    padding: 12px 14px; display: flex; align-items: center; gap: 10px;
+    padding: 12px 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
   }
   .mix-bar label { font-size: 11px; color: var(--text2); white-space: nowrap; }
-  .mix-bar input[type=range] { flex: 1; accent-color: var(--accent); }
+  .mix-bar input[type=range] { flex: 1; min-width: 0; accent-color: var(--accent); }
   #mix-val { font-size: 11px; color: var(--accent); min-width: 30px; text-align: right; }
   .mix-select { background: var(--bg3); border: 0.5px solid var(--border); color: var(--text); font-size: 11px; border-radius: 4px; padding: 3px 6px; }
 
@@ -67,7 +67,7 @@
   .param-row { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; }
   .param-label { font-size: 11px; color: var(--text2); width: 80px; flex-shrink: 0; }
   .param-val { font-size: 11px; color: var(--accent); width: 38px; text-align: right; flex-shrink: 0; }
-  .param-row input[type=range] { flex: 1; accent-color: var(--accent); height: 3px; }
+  .param-row input[type=range] { flex: 1; min-width: 0; accent-color: var(--accent); height: 3px; }
   .param-row input[type=color] { width: 28px; height: 18px; border: none; border-radius: 3px; cursor: pointer; padding: 0; }
   .param-row input[type=checkbox] { accent-color: var(--accent); }
 
@@ -200,9 +200,7 @@ const GROUPS = [
   {label:'Special / Atmospheric', keys:['CANDLELIGHT','PSYCHEDELIC','RAVE_STROBE','GOLDEN_HOUR']},
 ];
 
-let current = 'STUDIO_NEUTRAL';
-let mixBlend = 0;
-let mixTargetA = 'SPIELBERG', mixTargetB = 'NOIR';
+let previewState;
 let rafId = null;
 let flickerVal = 1.0;
 let strobePhase = 0;
@@ -247,25 +245,24 @@ for (const key of Object.keys(PRESETS)) {
     sel.appendChild(opt);
   });
 }
-mixA.value = 'SPIELBERG';
+const mixSlider = document.getElementById('mix-slider');
 mixB.value = 'HITCHCOCK';
-mixTargetA = 'SPIELBERG'; mixTargetB = 'HITCHCOCK';
-mixA.onchange = () => { mixTargetA = mixA.value; onMixSlider(mixBlend*100); };
-mixB.onchange = () => { mixTargetB = mixB.value; onMixSlider(mixBlend*100); };
+mixA.onchange = mixB.onchange = () => onMixSlider(mixSlider.value);
 
 function onMixSlider(val) {
-  mixBlend = val / 100;
-  document.getElementById('mix-val').textContent = Math.round(val) + '%';
-  if (mixBlend > 0) {
-    // Blend the two states
-    const a = PRESETS[mixTargetA].s;
-    const b = PRESETS[mixTargetB].s;
-    const blended = blendStates(a, b, mixBlend);
-    renderPreview(blended, mixBlend === 0 ? PRESETS[mixTargetA].label : `${PRESETS[mixTargetA].label} ↔ ${PRESETS[mixTargetB].label}`, '');
-    updateParams(blended);
-  } else {
-    selectPreset(current);
-  }
+  const mix = Number(val) / 100;
+  const a = PRESETS[mixA.value];
+  const b = PRESETS[mixB.value];
+  document.getElementById('mix-val').textContent = Math.round(mix * 100) + '%';
+  document.getElementById('lbl-name').textContent = mix === 0 ? a.label :
+    mix === 1 ? b.label : `${a.label} ↔ ${b.label}`;
+  document.getElementById('lbl-desc').textContent = mix === 0 ? a.desc : mix === 1 ? b.desc : '';
+  document.querySelectorAll('.preset-btn').forEach(button => {
+    button.classList.toggle('active', mix === 0 && button.id === 'btn-' + mixA.value);
+  });
+  previewState = blendStates({keyIntensity: 1, ...a.s}, {keyIntensity: 1, ...b.s}, mix);
+  updateParams(previewState);
+  renderPreview(previewState);
 }
 
 function blendStates(a, b, t) {
@@ -279,24 +276,13 @@ function blendStates(a, b, t) {
 }
 
 function selectPreset(key) {
-  current = key;
-  document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
-  const btn = document.getElementById('btn-'+key);
-  if (btn) btn.classList.add('active');
-  const p = PRESETS[key];
-  document.getElementById('lbl-name').textContent = p.label;
-  document.getElementById('lbl-desc').textContent = p.desc;
-  renderPreview(p.s, p.label, p.desc);
-  updateParams(p.s);
-  // Reset mix
-  document.getElementById('mix-slider').value = 0;
-  document.getElementById('mix-val').textContent = '0%';
-  mixBlend = 0;
+  mixA.value = key;
+  mixSlider.value = 0;
+  onMixSlider(0);
 }
 
 function paramChanged(key, val) {
-  const s = getCurrentState();
-  s[key] = val;
+  previewState = {...previewState, [key]: val};
   // Update value display
   const vEl = document.getElementById('v-'+key);
   if (vEl) {
@@ -305,18 +291,11 @@ function paramChanged(key, val) {
     else if (key.includes('zimuth') || key.includes('levation')) vEl.textContent = Math.round(val)+'°';
     else vEl.textContent = val.toFixed ? val.toFixed(2) : val;
   }
-  renderPreview(s, PRESETS[current]?.label || 'Custom', '');
-}
-
-function getCurrentState() {
-  if (mixBlend > 0) {
-    return blendStates(PRESETS[mixTargetA].s, PRESETS[mixTargetB].s, mixBlend);
-  }
-  return Object.assign({}, PRESETS[current]?.s || PRESETS.STUDIO_NEUTRAL.s);
+  renderPreview(previewState);
 }
 
 function updateParams(s) {
-  const fields = ['keyKelvin','keyAzimuth','keyElevation','keySoftness','keyShadowDen',
+  const fields = ['keyKelvin','keyIntensity','keyAzimuth','keyElevation','keySoftness','keyShadowDen',
     'fillKelvin','fillIntensity','rimIntensity','saturation','contrast','exposure',
     'fogDensity','bloomIntensity','emissiveScale','vignette','grainIntensity','chromaticAb',
     'halationRadius','godRayIntensity','layerLightWrap','strobeEnabled','strobeFreq','gateFlicker','bloomThreshold'];
@@ -357,7 +336,7 @@ function kelvinToRGB(K) {
 
 function rgb(r,g,b,a=1) { return `rgba(${Math.round(r)},${Math.round(g)},${Math.round(b)},${a})`; }
 
-function renderPreview(s, label, desc) {
+function renderPreview(s) {
   cancelAnimationFrame(rafId);
   let frame = 0;
   const W = canvas.width, H = canvas.height;
