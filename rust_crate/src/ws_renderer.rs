@@ -60,6 +60,8 @@ use tracing::{debug, error, info, warn};
 
 mod camera_control;
 use camera_control::{CameraControlEnvelope, CameraFleet};
+mod native_frame;
+use native_frame::{NativeFrame, NativeFrameRenderer};
 
 // Re-use types from the animation crate
 use pubcast_animation::{BridgeMotionPayload, SkeletalAnimator, SkeletonHierarchy};
@@ -204,6 +206,8 @@ struct SnapshotResponse {
     camera: Option<camera_control::FrameCameraState>,
     #[serde(skip_serializing_if = "Option::is_none")]
     render: Option<RenderTick>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    frame: Option<NativeFrame>,
     #[serde(skip_serializing_if = "Option::is_none")]
     error: Option<String>,
 }
@@ -432,6 +436,7 @@ async fn handle_connection(
     peer:     SocketAddr,
     registry: AvatarRegistry,
     camera_fleet: CameraFleet,
+    native_renderer: Arc<NativeFrameRenderer>,
     mut shutdown: broadcast::Receiver<()>,
 ) {
     let ws = match accept_async(stream).await {
@@ -462,6 +467,7 @@ async fn handle_connection(
                                     frame_path_proven: false,
                                     camera: None,
                                     render: None,
+                                    frame: None,
                                     error: Some("unsupported protocol".to_string()),
                                 },
                                 Ok(req) if !camera_fleet.authorized(&req.token) => SnapshotResponse {
@@ -472,6 +478,7 @@ async fn handle_connection(
                                     frame_path_proven: false,
                                     camera: None,
                                     render: None,
+                                    frame: None,
                                     error: Some("unauthorized".to_string()),
                                 },
                                 Ok(req) if req.action != "snapshot" => SnapshotResponse {
@@ -482,21 +489,47 @@ async fn handle_connection(
                                     frame_path_proven: false,
                                     camera: None,
                                     render: None,
+                                    frame: None,
                                     error: Some("unsupported action".to_string()),
                                 },
                                 Ok(req) => {
-                                    let camera = camera_fleet.program_camera().await;
                                     let render = registry.render_tick(0).await;
-                                    let has_camera = camera.is_some();
-                                    SnapshotResponse {
-                                        protocol: SNAPSHOT_PROTOCOL,
-                                        request_id: req.request_id,
-                                        ok: has_camera,
-                                        stage: 2,
-                                        frame_path_proven: false,
-                                        camera,
-                                        render: has_camera.then_some(render),
-                                        error: (!has_camera).then(|| "no Program camera registered".to_string()),
+                                    match camera_fleet.program_camera().await {
+                                        None => SnapshotResponse {
+                                            protocol: SNAPSHOT_PROTOCOL,
+                                            request_id: req.request_id,
+                                            ok: false,
+                                            stage: 2,
+                                            frame_path_proven: false,
+                                            camera: None,
+                                            render: None,
+                                            frame: None,
+                                            error: Some("no Program camera registered".to_string()),
+                                        },
+                                        Some(camera) => match native_renderer.render(&camera, &render).await {
+                                            Ok(frame) => SnapshotResponse {
+                                                protocol: SNAPSHOT_PROTOCOL,
+                                                request_id: req.request_id,
+                                                ok: true,
+                                                stage: 3,
+                                                frame_path_proven: true,
+                                                camera: Some(camera),
+                                                render: Some(render),
+                                                frame: Some(frame),
+                                                error: None,
+                                            },
+                                            Err(error) => SnapshotResponse {
+                                                protocol: SNAPSHOT_PROTOCOL,
+                                                request_id: req.request_id,
+                                                ok: false,
+                                                stage: 2,
+                                                frame_path_proven: false,
+                                                camera: Some(camera),
+                                                render: Some(render),
+                                                frame: None,
+                                                error: Some(format!("native frame render failed: {error:#}")),
+                                            },
+                                        },
                                     }
                                 }
                                 Err(e) => SnapshotResponse {
@@ -507,6 +540,7 @@ async fn handle_connection(
                                     frame_path_proven: false,
                                     camera: None,
                                     render: None,
+                                    frame: None,
                                     error: Some(e.to_string()),
                                 },
                             };
@@ -672,6 +706,7 @@ pub async fn run_server(cfg: RendererConfig) -> anyhow::Result<()> {
     let cfg = Arc::new(cfg);
     let registry = AvatarRegistry::new(Arc::clone(&cfg));
     let camera_fleet = CameraFleet::from_env();
+    let native_renderer = Arc::new(NativeFrameRenderer::new().await?);
 
     let listener = TcpListener::bind(cfg.listen_addr).await?;
     info!("PubCast WS Renderer listening on {}", cfg.listen_addr);
@@ -707,9 +742,10 @@ pub async fn run_server(cfg: RendererConfig) -> anyhow::Result<()> {
                     Ok((stream, peer)) => {
                         let reg  = registry.clone();
                         let fleet = camera_fleet.clone();
+                        let renderer = Arc::clone(&native_renderer);
                         let rx   = shutdown_tx.subscribe();
                         tokio::spawn(async move {
-                            handle_connection(stream, peer, reg, fleet, rx).await;
+                            handle_connection(stream, peer, reg, fleet, renderer, rx).await;
                         });
                     }
                     Err(e) => {

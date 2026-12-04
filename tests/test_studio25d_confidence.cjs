@@ -18,6 +18,16 @@ test("remote monitor rejects stale content without pretending it is live",async(
  await viewer.refresh();assert.equal(img.hidden,true);assert.match(status.textContent,/NO FRESH/);
  viewer.stop();
 });
+test("native Rust source uses only the verified GPU frame endpoint",async()=>{
+ const img={hidden:true,src:"",removeAttribute(){this.src=""}},status={style:{}},calls=[];
+ const headers=new Map([["content-type","image/png"],["x-pubcast-frame-path","native-rust-gpu-readback"]]);
+ const viewer=View.create({targets:{program:{image:img,status}},decode:async()=>{},
+  fetch:async path=>{calls.push(path);return {ok:true,headers:{get:key=>headers.get(key.toLowerCase())??null},blob:async()=>({size:4096})}},
+  urlAPI:{createObjectURL:()=>"blob:native",revokeObjectURL:()=>{}}});
+ viewer.setSources("rust_cam_1",null);await viewer.refresh();
+ assert.deepEqual(calls,["/api/camera/rust-control/frame"]);assert.equal(img.hidden,false);
+ assert.match(status.textContent,/NATIVE RUST GPU FRAME/);viewer.stop();
+});
 test("delegated camera handover does not throttle unrelated camera feeds",async()=>{
  let accepted=0;
  const p=Pub.create({session:"pubcast25d-handover-001",sourceId:id=>"p25d_news_"+id,encode:async()=>({size:1000}),

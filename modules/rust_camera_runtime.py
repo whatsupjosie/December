@@ -1,8 +1,9 @@
-"""Reconstructed 2026-09-13 Stage-1 Rust camera-control coordinator.
+"""Rust camera-control coordinator and readable native confidence-frame bridge.
 
 This is intentionally *not* camera authority. CameraManager owns desired state;
 this runtime mirrors canonical VOXEL_3D state to the authenticated Rust receiver.
-ACKs prove control-plane application only, never GPU/frame output.
+Stage-1 ACKs prove control-plane application only. A Stage-3 snapshot proves
+GPU submission and readback separately; the two claims are never conflated.
 """
 from __future__ import annotations
 
@@ -11,7 +12,9 @@ import json
 import os
 import time
 import uuid
+from pathlib import Path
 from typing import Any, Optional
+from urllib.parse import urlparse
 
 from modules.cameras import CameraManager, CameraPoseEvent, CameraSource, CameraSwitchEvent, CameraTransport
 
@@ -27,6 +30,7 @@ class RustCameraRuntime:
         if self.enabled and not self.token:
             raise RuntimeError("PUBCAST_CAMERA_CONTROL_TOKEN is required when Rust camera control is enabled")
         self._ws=None; self._lock=asyncio.Lock(); self._sub=None; self._last_revision=0
+        self._renderer_process=None
         self._tasks:set=set()  # strong references: a bare create_task can be garbage collected mid-flight
         self.last_ack:Optional[dict]=None; self.last_snapshot:Optional[dict]=None; self.last_error:Optional[str]=None
         self.ensure_minimum_voxel_cameras()
@@ -48,7 +52,21 @@ class RustCameraRuntime:
     async def start(self)->dict:
         if not self.enabled: return self.status()
         import websockets
-        self._ws=await websockets.connect(self.url)
+        try:
+            self._ws=await websockets.connect(self.url)
+        except OSError:
+            await self._start_local_renderer()
+            for _ in range(100):
+                try:
+                    self._ws=await websockets.connect(self.url)
+                    break
+                except OSError:
+                    if self._renderer_process and self._renderer_process.returncode is not None:
+                        raise RuntimeError(f"packaged Rust renderer exited with code {self._renderer_process.returncode}")
+                    await asyncio.sleep(0.05)
+            if self._ws is None:
+                await self._stop_local_renderer()
+                raise RuntimeError("packaged Rust renderer did not open its camera-control socket")
         ack=await self._request("hello")
         if not ack.get("ok"): raise RuntimeError(ack.get("error") or "camera hello rejected")
         for source in self.cameras.list_sources():
@@ -63,6 +81,42 @@ class RustCameraRuntime:
         for task in pending: task.cancel()
         if pending: await asyncio.gather(*pending,return_exceptions=True)
         if self._ws is not None: await self._ws.close(); self._ws=None
+        await self._stop_local_renderer()
+
+    def _renderer_binary(self)->Path:
+        configured=os.getenv("PUBCAST_RENDERER_BINARY","").strip()
+        if configured: return Path(configured).expanduser()
+        root=Path(__file__).resolve().parents[1]
+        return root / "bin" / ("ws_renderer.exe" if os.name=="nt" else "ws_renderer")
+
+    async def _start_local_renderer(self)->None:
+        parsed=urlparse(self.url)
+        if parsed.scheme not in {"ws","wss"} or parsed.hostname not in {"127.0.0.1","localhost","::1"}:
+            raise RuntimeError(f"Rust camera service unavailable at non-local URL {self.url}")
+        if str(os.getenv("PUBCAST_AUTO_START_RUST_RENDERER","1")).strip().lower() not in {"1","true","yes","on"}:
+            raise RuntimeError("Rust camera service unavailable and renderer auto-start is disabled")
+        binary=self._renderer_binary()
+        if not binary.is_file():
+            raise RuntimeError(f"packaged Rust renderer is missing: {binary}")
+        if os.name=="posix" and not os.access(binary,os.X_OK):
+            try: binary.chmod(binary.stat().st_mode|0o111)
+            except OSError as exc: raise RuntimeError(f"packaged Rust renderer is not executable: {binary}") from exc
+        env=os.environ.copy()
+        env["PUBCAST_CAMERA_CONTROL_TOKEN"]=self.token
+        env["PUBCAST_WS_PORT"]=str(parsed.port or (443 if parsed.scheme=="wss" else 80))
+        self._renderer_process=await asyncio.create_subprocess_exec(
+            str(binary),cwd=str(binary.parent.parent),env=env,
+            stdout=asyncio.subprocess.DEVNULL,stderr=asyncio.subprocess.DEVNULL,
+        )
+
+    async def _stop_local_renderer(self)->None:
+        process=self._renderer_process
+        self._renderer_process=None
+        if process is None or process.returncode is not None:return
+        process.terminate()
+        try: await asyncio.wait_for(process.wait(),timeout=3)
+        except asyncio.TimeoutError:
+            process.kill();await process.wait()
 
     def _on_camera_event(self,event:Any)->None:
         if not self.enabled: return
@@ -109,11 +163,7 @@ class RustCameraRuntime:
         return ack
 
     async def snapshot(self)->dict:
-        """Return the Rust scene draw queue bound to the authoritative Program camera.
-
-        This is Stage 2 evidence: it proves scene admission, motion matrices and camera
-        selection reached the native service. It deliberately does not claim pixels.
-        """
+        """Return the Rust scene queue and, when proven, its native frame."""
         if self._ws is None:
             raise RuntimeError("Rust camera control is not connected")
         request_id=uuid.uuid4().hex
@@ -134,8 +184,15 @@ class RustCameraRuntime:
         return response
 
     def status(self)->dict:
+        frame_proven=bool(self.last_snapshot and self.last_snapshot.get("ok") and
+                          self.last_snapshot.get("stage") == 3 and
+                          self.last_snapshot.get("frame_path_proven") is True and
+                          isinstance(self.last_snapshot.get("frame"),dict))
         return {"enabled":self.enabled,"connected":self._ws is not None,"url":self.url,
-                "protocol":PROTOCOL,"stage":2 if self.last_snapshot else 1,"frame_path_proven":False,
+                "protocol":PROTOCOL,"stage":3 if frame_proven else (2 if self.last_snapshot else 1),
+                "frame_path_proven":frame_proven,
                 "scene_queue_proven":bool(self.last_snapshot and self.last_snapshot.get("ok")),
                 "voxel_camera_count":sum(c.transport==CameraTransport.VOXEL_3D for c in self.cameras.list_sources()),
+                "renderer_process_owned":bool(self._renderer_process and self._renderer_process.returncode is None),
+                "renderer_binary":str(self._renderer_binary()),
                 "last_ack":self.last_ack,"last_snapshot":self.last_snapshot,"last_error":self.last_error}
