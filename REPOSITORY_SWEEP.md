@@ -1,8 +1,14 @@
 # December source sweep
 
-Baseline assembly 06c69eb, parts 94ef55b, main 38787ec. Current verified assembly cdbab504df054bd3c629fa11534fdcee51de8119. Beyond-October source harvest is accounted for.
+Baseline assembly 06c69eb, parts 94ef55b, main 38787ec. Current verified assembly f5d48b672970b7ab662dc75dd93ab33ff64fd5cb. Beyond-October source harvest is accounted for.
 
 Sir Purfluous recovery archive follow-up (PARTS.md item 10): the `sir_purfluous_bot(1).zip` member `sir_purfluous_bot/director.py` supplied the slow, underplay and stress transformations. December's existing `modules/sir_purfluous_runtime.py` applies these to explicit quoted-line demonstrations after existing intents. The offline BotManager path returned the actor's line with the rehearsal beat. All 17 focused responder checks passed. The full original director remains in the parts archive. Other archive behaviors and the repository-wide archive audit remain open.
+
+## December runtime wiring, December 3 Pacific
+
+- `d12c438d8912a1079cbfa632330bc36b1b85cfa2` exposes the existing Lighting Explorer under Foresight → File → Open → Production Tools. An authenticated Chromium run through the Reach launcher opened the tray, applied two cumulative adjustments and blended two presets with a rendered preview. This is the lab's local preview.
+- `ce6f18c060fd00caf408949e5deb981fb6c50cd7` exposes the existing Choreography Studio from the same picker. The controller closes each timed step and dispatches its scheduled action using the existing Hub cue. A real browser connected the tray and the panoramic stage, played Pete's sequence, exported 125 live frames, then stopped. The donor's separate layered performer rehearsal and Rust work still have their recorded blockers in PARTS.md.
+- `f5d48b672970b7ab662dc75dd93ab33ff64fd5cb` reconnects the existing 360°, 3D and 2.5D stage screens with room-preserving links and uses the bundled Three.js in the 3D screen. Chromium blocked external network requests, navigated the round trip, rendered the WebGL stage and changed the picture with the Overhead camera. This tests the browser renderer.
 
 ## Repository queue
 
