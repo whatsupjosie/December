@@ -1369,14 +1369,14 @@ async def lifespan(application: FastAPI):
     presence = Presence(also=lambda user: user.casefold() in {p.casefold() for p in pubworld_private.people()})
     governance.ban_listeners.append(_on_boot)
     governance_router = create_governance_router(governance, hub, authority_bridge=alex_bridge, authority_store=pub_manager_authority,
-                                                 positions=positions, role_of=_role_of)
+                                                 positions=positions, role_of=_role_of, deliver=_deliver_discipline)
     application.include_router(governance_router)
     if hub is not None:                              # "Chat muted" has to silence the studio chat itself
         hub.muted_check = governance.is_muted
     application.include_router(create_positions_router(positions, presence, PositionsHost(
         people=_account_people, inside=_people_inside, lift=governance_router.lift, read_log=governance.get_audit_log,
         write_log=governance._audit, verify_log=governance.verify_audit, barred=_cricket_barred,
-        changed=_positions_changed, muted=governance.is_muted, role_of=_role_of,
+        changed=_positions_changed, muted=governance.is_muted, role_of=_role_of, frozen=_is_held_still,
         standing=lambda: [{"user": b.user_id, "kind": b.ban_type.value, "reason": b.reason, "by": b.issued_by}
                           for b in governance.active_bans()],
         held=lambda user: host_router.host.timeouts.get(user.casefold()),
@@ -1387,7 +1387,8 @@ async def lifespan(application: FastAPI):
     application.state.slate_router.store.may_open = lambda user: (not _cricket_barred(user)
                                                                  and positions.can(user, None, "open_production"))
     host_router = create_host_control_router(governance, hub, DATA_DIR, senders=[pubworld_private.send], roster=pubworld_private.roster,
-                                             may_hold=_may_hold, guard_hold=_guard_hold)   # possession, timeout, profile, gifts, tracker log, roster
+                                             may_hold=_may_hold, guard_hold=_guard_hold,
+                                             may_send=_may_send_away)   # possession, timeout, profile, gifts, tracker log, roster
     host_router.host.on_hold = _on_hold
     global _host_control
     _host_control = host_router.host
@@ -4918,13 +4919,49 @@ async def _guard_hold(identity: Dict[str, Any], target: str, held_by: Optional[s
         return
     if not positions.may_act_on(identity["user_id"], identity.get("role"), target, await _role_of(target)):
         raise HTTPException(403, "Only the owner can do that to this person.")
-    if held_by and identity.get("role") != "owner" and await _role_of(held_by) == "owner":
-        raise HTTPException(403, "The owner made that decision. Only the owner can undo it.")
+    frozen = governance.is_frozen(target)[1] if governance is not None and _is_held_still(target) else None
+    for by in (held_by, frozen.frozen_by if frozen is not None else None):
+        if by and identity.get("role") != "owner" and await _role_of(by) == "owner":
+            raise HTTPException(403, "The owner made that decision. Only the owner can undo it.")
 
 
 async def _bring_back(host: Any, identity: Dict[str, Any], target: str) -> None:
     await _guard_hold(identity, target, (host.timeouts.get(target.casefold()) or {}).get("by"))
     await host.end_timeout(identity["user_id"], target)
+
+
+def _may_send_away(identity: Dict[str, Any], target: str) -> Optional[str]:
+    """Why they can't be sent to the waiting room yet: both system messages come first."""
+    if positions is None:
+        return None
+    return positions.ladder_refusal(str(identity.get("user_id") or ""), identity.get("role"), target)
+
+
+def _is_held_still(user: str) -> bool:
+    """Frozen by staff. (A host controlling an avatar also freezes it, but then the page must keep moving.)"""
+    if governance is None:
+        return False
+    state = governance.is_frozen(user)[1]
+    return state is not None and (state.pose_override or {}).get("mode") != "possession"
+
+
+def _frozen_event(frozen: bool) -> Dict[str, Any]:
+    return {"type": "host_freeze" if frozen else "host_unfreeze"}
+
+
+def _warning_event(warning: Dict[str, Any]) -> Dict[str, Any]:
+    return {"type": "host_warning", "id": warning["id"], "level": warning["level"], "text": warning["text"]}
+
+
+async def _deliver_discipline(user: str, what: Dict[str, Any]) -> bool:
+    """Put a system warning, a freeze or its end on that person's walking page. True when a page received it."""
+    event = _frozen_event(what["frozen"]) if "frozen" in what else _warning_event(what)
+    delivered = int(await pubworld_private.send([user], event))
+    if delivered and "frozen" not in what:
+        positions.warning_received(what["id"])
+    if positions is not None:
+        await _positions_changed()
+    return bool(delivered)
 
 
 def _on_hold(what: str, target: str, by: str = "", kind: str = "", warning: str = "", seconds: int = 0,
@@ -4935,6 +4972,9 @@ def _on_hold(what: str, target: str, by: str = "", kind: str = "", warning: str 
     if what == "seen":
         positions.wait_seen(target)
     elif what == "sent":
+        if _is_held_still(target):                       # they are in the waiting room now, not frozen where they stood
+            governance.unfreeze_avatar(target, by)
+            asyncio.get_running_loop().create_task(pubworld_private.send([target], _frozen_event(False)))
         wait_id = positions.record_wait(target, by, kind, warning, seconds, room, reason, by_owner)
         positions.record_boot(wait_id, target, by, "talking" if kind == "talk" else "waiting", reason or warning)
         if kind == "talk" and cricket_line is not None:       # their private conversation with whoever comes to talk
@@ -5122,6 +5162,14 @@ async def _walker_verified(ws: WebSocket, user: str, role: Optional[str]) -> Non
         for kn in pubworld_doors.pending():
             await ws.send_text(json.dumps(_public_knock(kn)))
 
+def _where_they_were(user: str, data: Dict[str, Any]) -> Dict[str, Any]:
+    """A frozen walker's report, with the place and movement replaced by the last ones the host had."""
+    last = pubworld_private.record(user)
+    if not last:
+        return data
+    return dict(data, room=last.get("room"), view=last.get("view"), pos=last.get("pos"), vx=0, vy=0, moving=False)
+
+
 async def _walker_banned(ws: WebSocket, user_id: str) -> bool:
     """A banned person may not stay on the walker: tell them (with the reason the host gave) and close the socket."""
     if governance is None:                                # no ban store running (an app built without its startup), as
@@ -5144,6 +5192,12 @@ async def _replay_host_state(ws: WebSocket, user_id: str) -> None:
     """A page that was reloaded or reconnected during a possession or a timeout must not come back free."""
     for event in (pubworld_private.pending_for(user_id) if pubworld_private.pending_for else []):
         await ws.send_text(json.dumps(event))
+    if _is_held_still(user_id):                           # reloading does not unfreeze
+        await ws.send_text(json.dumps(_frozen_event(True)))
+    if positions is not None:                             # a warning sent while they were away
+        for warning in positions.unreceived_warnings(user_id):
+            await ws.send_text(json.dumps(_warning_event(warning)))
+            positions.warning_received(warning["id"])
 
 
 @app.websocket("/pubworld/ws/{client_id}")
@@ -5246,6 +5300,8 @@ async def pubworld_ws(ws: WebSocket, client_id: str):
             elif msg_type == "presence" and verified:
                 # where this verified walker is and how it is doing; the host's roster is built from these, and the
                 # other players in the same picture are told where this one is
+                if _is_held_still(actor_id):                  # frozen: whatever the page says, they have not moved
+                    data = _where_they_were(actor_id, data)
                 if await _relay_walker(actor_id, pubworld_private.update_presence(actor_id, data), ws) and time.monotonic() - told_closed > 5.0:
                     told_closed = time.monotonic()
                     await ws.send_text(json.dumps(dict(pubworld_doors.view_for(actor_id, role), type="door_closed", room=str(data.get("room") or ""))))
@@ -5271,7 +5327,7 @@ async def pubworld_ws(ws: WebSocket, client_id: str):
                         await ws.send_text(json.dumps({"type": "hotspot_result", "status": "error", "message": str(exc)}))
                 else:
                     await ws.send_text(json.dumps({"type": "hotspot_result", "status": "unknown_action", "action": action}))
-            elif msg_type == "player_move" and verified:
+            elif msg_type == "player_move" and verified and not _is_held_still(actor_id):
                 # several a second while walking, so the other players see smooth movement between presence reports
                 now_m = time.monotonic()
                 move_budget, move_at = min(10.0, move_budget + (now_m - move_at) * 25.0), now_m

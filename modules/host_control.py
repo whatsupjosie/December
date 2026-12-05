@@ -425,7 +425,8 @@ class HostControl:
 # ── routes ──────────────────────────────────────────────────────────────────────
 
 def create_host_control_router(gov: Any, hub: Any, data_dir: Path, senders: Optional[List[Any]] = None, roster: Optional[Any] = None,
-                               may_hold: Optional[Any] = None, guard_hold: Optional[Any] = None) -> APIRouter:
+                               may_hold: Optional[Any] = None, guard_hold: Optional[Any] = None,
+                               may_send: Optional[Any] = None) -> APIRouter:
     """``may_hold(identity)`` lets someone below admin use the waiting room; ``guard_hold(identity, target, held_by)``
     refuses (403) acting on a person, or overriding a stay, that is not theirs to touch."""
     host = HostControl(gov, hub, data_dir, senders)
@@ -531,6 +532,10 @@ def create_host_control_router(gov: Any, hub: Any, data_dir: Path, senders: Opti
         if kind == "timeout" and not warning:
             raise HTTPException(400, "Type the warning they will see.")
         await guard(identity, target)
+        if kind != "tuneup" and may_send is not None and auth_enforced():      # a tune-up is help, not discipline
+            refusal = may_send(identity, target)
+            if refusal:
+                raise HTTPException(409, refusal)
         return await host.timeout(_actor(identity), target, room, _seconds(body, DEFAULT_TIMEOUT_SECONDS),
                                   _text(body, "reason") or "", kind, warning, identity.get("role") == "owner")
 

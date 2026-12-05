@@ -52,6 +52,7 @@ class PositionsHost:
     talks: Callable[[Dict[str, Any]], Awaitable[List[Dict[str, Any]]]]   # the talking-tos this person may see to
     appoint_talk: Callable[[Dict[str, Any], str, str], Awaitable[None]]  # (identity, target, appointee)
     decide_talk: Callable[[Dict[str, Any], str, str], Awaitable[None]]   # (identity, target, outcome)
+    frozen: Callable[[str], bool] = lambda _user: False      # frozen by staff right now
 
 
 def create_positions_router(positions: Positions, presence: Presence, host: PositionsHost) -> APIRouter:
@@ -94,7 +95,10 @@ def create_positions_router(positions: Positions, presence: Presence, host: Posi
                     stay = host.held(p["user"]) or {}
                     inside.append(dict(p, muted=host.muted(p["user"]), waiting_until=stay.get("until", 0),
                                        waiting_kind=(stay.get("kind") or "hold") if stay else "",
-                                       record=positions.warnings_today(p["user"])))
+                                       record=positions.warnings_today(p["user"]),
+                                       system_warnings=positions.system_warnings_today(p["user"]),
+                                       frozen=host.frozen(p["user"]),
+                                       may_escalate=positions.ladder_refusal(user, role, p["user"]) is None))
         mine = {p["user"].casefold(): p["name"] for p in await host.people()}
         out = []
         if "unban" in can:

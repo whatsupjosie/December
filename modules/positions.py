@@ -76,6 +76,13 @@ STANDING_ACCOUNT_ROLES = frozenset({"mod", "admin"})
 WARNING_KINDS = ("timeout", "talk")        # a tune-up is help with a technical problem, not a violation
 COOL_DOWN_SECONDS = 300                    # a shorter stay does not count as a cool-down
 
+# Josie, 2026-12-04: the levels of discipline are "a message from the system that you are misbehaving, and a second
+# message that" "this can't continue. And then after that, you might be frozen, or you might be booted to the waiting
+# room, where you're given a talking to, and if it persists after that, you're banned."
+SYSTEM_WARNINGS = ("You are misbehaving.", "This can't continue.")
+LADDER_REFUSAL = ("Not yet. They need both system warnings today, and to have received them, before they can be "
+                  "frozen, sent to the waiting room or booted.")
+
 MAX_OPEN_SESSIONS = 20
 MAX_NOTICES = 50
 
@@ -132,6 +139,9 @@ class Positions:
                     id TEXT PRIMARY KEY, at REAL NOT NULL, user_key TEXT NOT NULL, user TEXT NOT NULL,
                     sent_by TEXT NOT NULL, kind TEXT NOT NULL, warning TEXT NOT NULL, seconds INTEGER NOT NULL,
                     until REAL NOT NULL, seen REAL, ended REAL, ended_by TEXT NOT NULL DEFAULT '');
+                CREATE TABLE IF NOT EXISTS system_warnings (
+                    id TEXT PRIMARY KEY, at REAL NOT NULL, user_key TEXT NOT NULL, user TEXT NOT NULL,
+                    sent_by TEXT NOT NULL, level INTEGER NOT NULL, seen REAL);
             """)
             have = {r["name"] for r in db.execute("PRAGMA table_info(waiting)")}
             for column in ("room", "reason", "appointee", "outcome", "talk_report", "owner_sent"):
@@ -411,6 +421,49 @@ class Positions:
         with self._db() as db:
             db.execute("UPDATE notices SET undone = ?, undone_by = ? WHERE target = ? COLLATE NOCASE AND undone IS NULL"
                        f" AND kind {'IN' if waiting else 'NOT IN'} ('waiting', 'talking')", (self.clock(), by, target))
+
+    # ---- the two messages from the system, before anything stronger ------------------------------------------
+    def _system_warnings(self, target: str) -> List[sqlite3.Row]:
+        today = time.localtime(self.clock())[:3]
+        with self._db() as db:
+            rows = db.execute("SELECT * FROM system_warnings WHERE user_key = ? ORDER BY at",
+                              (str(target).casefold(),)).fetchall()
+        return [r for r in rows if time.localtime(r["at"])[:3] == today]
+
+    def system_warnings_today(self, target: str) -> Dict[str, int]:
+        rows = self._system_warnings(target)
+        return {"sent": len(rows), "received": sum(1 for r in rows if r["seen"] is not None)}
+
+    def warn(self, target: str, by: str) -> Dict[str, Any]:
+        """Record the next of today's two system messages. The second can only follow a first that arrived."""
+        with self._lock:
+            rows = self._system_warnings(target)
+            if any(r["seen"] is None for r in rows):
+                raise PositionError(409, "The last warning hasn't reached them yet. It will when they reconnect.")
+            level = len(rows) + 1
+            if level > len(SYSTEM_WARNINGS):
+                raise PositionError(409, "They have had both warnings today. Freeze them or send them to the waiting room.")
+            warning_id = "Y-" + secrets.token_hex(5)
+            self.audit("SYSTEM_WARNING", by, target, f"level={level}")
+            with self._db() as db:
+                db.execute("INSERT INTO system_warnings VALUES (?,?,?,?,?,?,NULL)",
+                           (warning_id, self.clock(), str(target).casefold(), target, by, level))
+        return {"id": warning_id, "level": level, "text": SYSTEM_WARNINGS[level - 1]}
+
+    def unreceived_warnings(self, target: str) -> List[Dict[str, Any]]:
+        return [{"id": r["id"], "level": r["level"], "text": SYSTEM_WARNINGS[r["level"] - 1]}
+                for r in self._system_warnings(target) if r["seen"] is None]
+
+    def warning_received(self, warning_id: str) -> None:
+        with self._db() as db:
+            db.execute("UPDATE system_warnings SET seen = ? WHERE id = ? AND seen IS NULL", (self.clock(), warning_id))
+
+    def ladder_refusal(self, actor: str, actor_role: Optional[str], target: str) -> Optional[str]:
+        """Why this person may not yet freeze, send away or boot `target`, or None. The owner, and anyone the owner
+        gave "ban", are not held to it (the same people who need no warnings before a day ban)."""
+        if self.can(actor, actor_role, "ban"):
+            return None
+        return None if self.system_warnings_today(target)["received"] >= len(SYSTEM_WARNINGS) else LADDER_REFUSAL
 
     # ---- the waiting room: warnings and cool-downs ------------------------------------------------------------
     # A stay with until = 0 has no timer: a talking-to ends when the talk does, a tune-up when they are sorted.

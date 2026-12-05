@@ -107,6 +107,7 @@
       // walk while it is in control, the disciplinary waiting room (timeout), and the end of each. The walker listens for
       // "pubcast:host" and decides what to show; this file only passes them on.
       case "host_notice": case "host_drive": case "host_release": case "host_teleport": case "host_timeout_end":
+      case "host_warning": case "host_freeze": case "host_unfreeze":
         global.dispatchEvent(new CustomEvent("pubcast:host", { detail: msg })); break;
       // Removed by the host (boot or ban): do not reconnect; the walker shows the reason the host gave.
       case "banned": stopped = true; clearTimeout(reconnectTimer); setOnline(false); global.dispatchEvent(new CustomEvent("pubcast:host", { detail: msg })); break;
@@ -133,6 +134,8 @@
     catch (e) { schedule(); return; }
     ws.onopen = () => {
       state.ready = false;
+      // a new connection: forget any freeze, the host says again right away if this person is still frozen
+      global.dispatchEvent(new CustomEvent("pubcast:host", { detail: { type: "host_unfreeze" } }));
       const t = token();
       if (t) ws.send(JSON.stringify({ type: "auth", token: t }));
       else markReady();

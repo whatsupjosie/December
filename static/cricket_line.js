@@ -265,7 +265,7 @@
   // The waiting room and the day ban for one person: what is true now, and what can be done about it.
   function waitingControls(p, may, row, typed, reason, confirm) {
     const record = p.record || { warnings: 0, cooled: false, ready: false };
-    const parts = [el('div', { className: 'cr-meta', textContent: `Warnings today: ${record.warnings}. ` + (record.ready
+    const parts = [el('div', { className: 'cr-meta', textContent: `Waiting-room warnings today: ${record.warnings}. ` + (record.ready
       ? 'A day ban is allowed.' : record.cooled ? 'Cool-down sat out. A day ban needs one more warning.' : 'No cool-down sat out yet.') })];
     if (record.last_warning) {
       parts.push(el('div', { className: 'cr-meta', textContent: `Had a last warning on ${day(record.last_warning)}. A ban for good is the owner’s decision.` }));
@@ -434,6 +434,7 @@
     });
   }
 
+  const warned = new Map();       // when each person was last sent a warning from this page
   // Someone with a position but no moderator account has no host panel, so their controls are here.
   function renderPeople() {
     const may = new Set((mine && mine.authorities) || []);
@@ -484,10 +485,46 @@
         });
         row.append(el('label', { className: 'cr-toggle' }, box, document.createTextNode('Chat muted')));
       }
-      control('boot', 'Boot', '/api/governance/kick', () => ({ user_id: p.user, reason: reason.value }), `${p.name} was booted.`);
+      const sys = p.system_warnings || { sent: 0, received: 0 };
+      if (may.has('waiting_room') || may.has('boot')) {        // the two messages from the system come first
+        const warn = el('button', { type: 'button', className: 'cr-warn',
+          textContent: sys.sent >= 2 ? 'Both warnings sent' : sys.sent ? 'Send second warning' : 'Send first warning' });
+        warn.disabled = sys.sent >= 2 || sys.sent > sys.received || Date.now() - (warned.get(p.user) || 0) < 3000;
+        warn.addEventListener('click', async () => {
+          warn.disabled = true; warned.set(p.user, Date.now());      // so a double press is not both warnings
+          try {
+            const done = await call('POST', '/api/governance/warn', { user_id: p.user });
+            peopleNote.textContent = done.delivered ? `Warning ${done.level} of 2 reached ${p.name}.`
+              : `${p.name} is not connected. They get it when they come back, and it counts then.`;
+          } catch (error) { peopleNote.textContent = `Not done: ${error.message}`; }
+          setTimeout(() => { peopleList.dataset.shape = ''; renderPeople(); }, 3100);
+          await refresh();
+        });
+        row.append(warn);
+      }
+      if (may.has('waiting_room')) {                           // frozen is a state too, so it is a switch
+        const box = el('input', { type: 'checkbox', className: 'cr-switch cr-freeze', checked: !!p.frozen });
+        box.setAttribute('role', 'switch');
+        box.disabled = !p.frozen && !p.may_escalate;
+        box.addEventListener('change', async () => {
+          const on = box.checked;
+          box.disabled = true;
+          try {
+            await call('POST', `/api/governance/${on ? 'freeze' : 'unfreeze'}`, { user_id: p.user, reason: reason.value });
+            peopleNote.textContent = on ? `${p.name} is frozen.` : `${p.name} can move again.`;
+          } catch (error) { box.checked = !on; peopleNote.textContent = `Not done: ${error.message}`; }
+          box.disabled = false;
+          await refresh();
+        });
+        row.append(el('label', { className: 'cr-toggle' }, box, document.createTextNode('Frozen')));
+      }
+      const boot = control('boot', 'Boot', '/api/governance/kick', () => ({ user_id: p.user, reason: reason.value }), `${p.name} was booted.`);
+      if (boot) boot.disabled = !p.may_escalate;             // the server holds the same rule
       control('ban', 'Ban', '/api/governance/ban', () => ({ user_id: p.user, reason: reason.value, ban_type: 'permanent' }), `${p.name} was banned.`);
       const waits = waitingControls(p, may, row, typed, reason, control);
-      const card = el('div', { className: 'cr-card' }, el('div', { textContent: p.name }), reason, row, ...waits);
+      const count = el('div', { className: 'cr-meta', textContent: `Warnings from the system today: ${sys.received} of 2.`
+        + (sys.sent > sys.received ? ' One has not reached them yet.' : '') });
+      const card = el('div', { className: 'cr-card' }, el('div', { textContent: p.name }), count, reason, row, ...waits);
       card.dataset.person = p.user;
       return card;
     }) : [el('div', { className: 'cr-meta', textContent: 'Nobody else is inside.' })]));

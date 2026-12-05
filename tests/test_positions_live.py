@@ -59,6 +59,20 @@ def invite(base, *names):
         ok(owner(base, "POST", "/api/pubworld/doors/invite", json={"door": "_place", "user_id": name, "invited": True}))
 
 
+def warned(base, data, *names):
+    """Both of today's messages from the system, sent by the owner. For someone with no page open at that moment, the
+    record is marked as received: it stands in for them coming back."""
+    for name in names:
+        for _ in range(2):
+            r = owner(base, "POST", "/api/governance/warn", json={"user_id": name})
+            assert r.status_code in (200, 409), r.text
+            with sqlite3.connect(Path(data) / "positions.db") as db:
+                db.execute("UPDATE system_warnings SET seen = at WHERE user_key = ? AND seen IS NULL", (name,))
+        with sqlite3.connect(Path(data) / "positions.db") as db:
+            assert db.execute("SELECT COUNT(*) FROM system_warnings WHERE user_key = ? AND seen IS NOT NULL",
+                              (name,)).fetchone()[0] >= 2, name
+
+
 def kick(base, who, role, target, reason="test"):
     return api(base, "POST", "/api/governance/kick", who, role, json={"user_id": target, "reason": reason})
 
@@ -115,6 +129,9 @@ def test_delegation_boots_overruling_routing_and_the_log(host):
         josie = await Walker.open(port, "pl-josie2", "josie", "owner")
         assert kick(base, "dee", "guest", "sec").status_code == 403             # another position holder: the owner's call
         assert api(base, "POST", "/api/governance/ban", "dee", "guest", json={"user_id": "vic"}).status_code == 403
+        early = kick(base, "dee", "guest", "vic", "shouting on set")           # Josie: warnings come first
+        assert early.status_code == 409 and "both system warnings" in early.json()["detail"], early.text
+        warned(base, data, "vic")
         ok(kick(base, "dee", "guest", "vic", "shouting on set"))
         await josie.wait(lambda m: m["type"] == "cricket_changed" and m["id"] == "")
         for who, role in (("josie", "owner"), ("sec", "guest")):
@@ -219,7 +236,11 @@ def test_through_the_real_pages_owner_gives_a_position_and_hears_of_a_boot(host)
         person = nia.locator("#cricketPeople .cr-card[data-person=bo]")
         sync_api.expect(person).to_be_visible(timeout=20000)
 
-        # a host cannot act against another position holder
+        # a host cannot act against another position holder (warned first, or the button would not be live yet)
+        sync_api.expect(person.get_by_role("button", name="Boot")).to_be_disabled()
+        warned(base, data, "bo")
+        sync_api.expect(person.get_by_role("button", name="Boot")).to_be_enabled(timeout=20000)
+        bo.locator("#swOk").click()
         person.get_by_role("button", name="Boot").click()
         person.get_by_role("button", name="Press again to boot").click()
         sync_api.expect(nia.locator("#cricketPeople [role=status]")).to_contain_text("Only the owner")
@@ -234,6 +255,58 @@ def test_through_the_real_pages_owner_gives_a_position_and_hears_of_a_boot(host)
         target.get_by_role("textbox", name="Reason for Wes").press_sequentially("kept shouting", delay=20)
         if SHOTS:
             nia.screenshot(path=str(Path(SHOTS) / "6_host_cricket_people.png"))
+        # the two messages from the system, from the host's own buttons, seen on Wes's own page
+        sync_api.expect(target.get_by_role("button", name="Boot")).to_be_disabled()
+        target.get_by_role("button", name="Send first warning").click()
+        sync_api.expect(wes.locator("#sysWarn")).to_be_visible(timeout=20000)
+        sync_api.expect(wes.locator("#swTitle")).to_have_text("A message from the system")
+        sync_api.expect(wes.locator("#swText")).to_have_text("You are misbehaving.")
+        sync_api.expect(target).to_contain_text("Warnings from the system today: 1 of 2", timeout=20000)
+        sync_api.expect(target.get_by_role("button", name="Boot")).to_be_disabled()
+        if SHOTS:
+            wes.screenshot(path=str(Path(SHOTS) / "20_first_system_warning.png"))
+        wes.locator("#swOk").click()
+        sync_api.expect(wes.locator("#sysWarn")).to_be_hidden()
+        target.get_by_role("button", name="Send second warning").click(timeout=20000)
+        sync_api.expect(wes.locator("#swText")).to_have_text("This can't continue.", timeout=20000)
+        sync_api.expect(target.get_by_role("button", name="Both warnings sent")).to_be_disabled(timeout=20000)
+        wes.locator("#swOk").click()
+
+        # now they can be frozen: still there and looking, but not moving
+        frozen = target.get_by_role("switch", name="Frozen")
+        sync_api.expect(frozen).to_be_enabled(timeout=20000)
+        frozen.check()
+        sync_api.expect(wes.locator("#hostBanner")).to_be_visible(timeout=20000)
+        sync_api.expect(wes.locator("#hostBanner .hb-title")).to_have_text("You are frozen")
+        stood = wes.evaluate("window.PubCastWalk.S.pos.slice()")
+        for key in ("ArrowLeft", "ArrowRight", "ArrowUp"):
+            wes.keyboard.down(key)
+            wes.wait_for_timeout(400)
+            wes.keyboard.up(key)
+        assert wes.evaluate("window.PubCastWalk.S.pos.slice()") == stood
+        where = wes.evaluate("window.PubCastWhere().room")
+        wes.evaluate("window.PubCastWalk.goTo('parking_lot')")
+        wes.wait_for_timeout(500)
+        assert wes.evaluate("window.PubCastWhere().room") == where
+        if SHOTS:
+            wes.screenshot(path=str(Path(SHOTS) / "21_frozen.png"))
+        wes.reload()                                                            # reloading does not unfreeze
+        sync_api.expect(wes.locator("#hostBanner .hb-title")).to_have_text("You are frozen", timeout=30000)
+        wes.wait_for_function("window.PubCastWhere && window.PubCastWhere().room === 'monument'", timeout=30000)
+        frozen = target.get_by_role("switch", name="Frozen")
+        sync_api.expect(frozen).to_be_checked(timeout=20000)
+        frozen.uncheck()
+        sync_api.expect(wes.locator("#hostBanner")).to_be_hidden(timeout=20000)
+        stood = wes.evaluate("window.PubCastWalk.S.pos.slice()")
+        for key in ("ArrowLeft", "ArrowRight"):
+            wes.keyboard.down(key)
+            wes.wait_for_timeout(400)
+            wes.keyboard.up(key)
+            if wes.evaluate("window.PubCastWalk.S.pos.slice()") != stood:
+                break
+        assert wes.evaluate("window.PubCastWalk.S.pos.slice()") != stood
+
+        sync_api.expect(target.get_by_role("button", name="Boot")).to_be_enabled(timeout=20000)
         target.get_by_role("button", name="Boot").click()
         target.get_by_role("button", name="Press again to boot").click()
         sync_api.expect(nia.locator("#cricketPeople [role=status]")).to_contain_text("was booted")
@@ -428,6 +501,9 @@ def test_only_the_owner_bans_for_good_until_the_owner_gives_that_to_someone(host
             assert ban("adminacct", "admin", **body).status_code == 403, body
         # Josie's later rule the same day: a timed ban now needs warnings first (tested in the day-ban test below)
         assert ban("modacct", "mod", ban_type="temporary", duration_hours=6).status_code == 409
+        early = ban("modacct", "mod")                                             # a session ban is a boot
+        assert early.status_code == 409 and "both system warnings" in early.json()["detail"], early.text
+        warned(base, data, "vic")
         ok(ban("modacct", "mod"))                                                 # a boot, as before
         lift()
         ok(owner(base, "POST", f"/api/positions/grants/{first}/revoke"))
@@ -484,6 +560,21 @@ def test_on_the_real_pages_ban_for_good_appears_only_for_whoever_may_use_it(host
         if SHOTS:
             boss.screenshot(path=str(Path(SHOTS) / "13_saved_assignment_with_ban.png"), full_page=True)
         sync_api.expect(admin.locator("#hpBan")).not_to_have_attribute("hidden", "", timeout=20000)
+
+        # the owner's host panel: warn, freeze (the owner needs no warnings first) and unfreeze
+        boss.goto(base + "/walk")
+        boss.locator("#hostPanel .hp-person", has_text="pageadmin").click(timeout=30000)
+        sync_api.expect(boss.locator("#hpWarnCount")).to_contain_text("0 of 2", timeout=20000)
+        boss.locator("#hpFreeze").click()
+        sync_api.expect(admin.locator("#hostBanner .hb-title")).to_have_text("You are frozen", timeout=20000)
+        sync_api.expect(boss.locator("#hpWarnCount")).to_contain_text("Frozen.", timeout=20000)
+        boss.locator("#hpUnfreeze").click()
+        sync_api.expect(admin.locator("#hostBanner")).to_be_hidden(timeout=20000)
+        boss.locator("#hpWarn").click()
+        sync_api.expect(admin.locator("#swText")).to_have_text("You are misbehaving.", timeout=20000)
+        sync_api.expect(boss.locator("#hpWarn")).to_have_text("Send second warning", timeout=20000)
+        if SHOTS:
+            boss.screenshot(path=str(Path(SHOTS) / "22_host_panel_warnings.png"))
         browser.close()
         assert errors == [], errors
 
@@ -527,6 +618,12 @@ def test_a_day_ban_needs_a_warning_a_cool_down_sat_out_and_another_warning(host)
         assert day_ban("modacct", "mod", hours=6).status_code == 409          # any timed ban, any staff account
         assert send("hostie", "guest", warning="").status_code == 400         # a warning has to be written
         assert send("hostie", "guest", target="josie").status_code == 403     # never the owner
+
+        # nobody is sent away before both messages from the system; a tune-up is help, so it needs none
+        for kind in ("timeout", "talk", ""):
+            early = send("hostie", "guest", kind=kind)
+            assert early.status_code == 409 and "both system warnings" in early.json()["detail"], (kind, early.text)
+        warned(base, data, "rex", "sam")
 
         # first warning: they are shown it, and sit the cool-down out
         ok(send("hostie", "guest"))
@@ -618,7 +715,7 @@ def test_on_the_real_pages_waiting_room_warning_then_ban_for_a_day(host):
         sync_api.expect(card).to_be_visible(timeout=30000)
         day = card.get_by_role("button", name="Ban for a day")
         sync_api.expect(day).to_be_disabled()
-        sync_api.expect(card).to_contain_text("Warnings today: 0")
+        sync_api.expect(card).to_contain_text("Waiting-room warnings today: 0")
 
         def warn(words):
             card.get_by_label("Warning for Ray").fill(words)
@@ -627,6 +724,7 @@ def test_on_the_real_pages_waiting_room_warning_then_ban_for_a_day(host):
             sync_api.expect(ray.locator("#screenText")).to_contain_text(words)
             sync_api.expect(card).to_contain_text("In the waiting room until", timeout=20000)
 
+        warned(base, data, "ray")
         warn("Please stop shouting.")
         sync_api.expect(ray.locator("#screenText")).to_contain_text("you can be banned for a day")
         ray.get_by_role("button", name="Write back (your Cricket)").click(timeout=10000)
@@ -723,6 +821,7 @@ def test_a_tune_up_has_no_timer_and_the_person_comes_back_when_sorted(host):
         assert [p for p in me("tuhost")["inside"] if p["user"] == "tia"][0]["record"]["warnings"] == 0
 
         # nobody lets themselves out of a time-out
+        warned(base, data, "tia")
         ok(send("tuhost", "guest", "tia", "timeout", "Stop that."))
         assert sorted_out("tia").status_code == 409
         # a tune-up replaces a running time-out, and the old timer does not end it
@@ -755,6 +854,7 @@ def test_a_talking_to_waits_for_the_talk_and_ends_in_let_in_or_let_go(host):
         ok(owner(base, "POST", grants, json={"user": "tmod", "position": "moderator"}), 201)
 
         # a moderator may send someone; no warning has to be typed, and there is no timer
+        warned(base, data, "rue", "sol", "ned")
         ok(send("tmod", "guest", "rue", "talk"))
         shown = await walkers["rue"].wait(lambda m: m["type"] == "host_teleport")
         assert shown["kind"] == "talk" and shown["until"] == 0
@@ -990,6 +1090,7 @@ def test_on_the_real_pages_tune_up_and_talking_to(host):
 
         # ---- talking-to
         sync_api.expect(card).not_to_contain_text("In a tune-up", timeout=20000)
+        warned(base, data, "ava")
         why.select_option("talk")
         card.get_by_role("button", name="Send to waiting room").click()
         sync_api.expect(ava.locator("#screen")).to_be_visible(timeout=20000)
@@ -1031,3 +1132,106 @@ def test_on_the_real_pages_tune_up_and_talking_to(host):
         sync_api.expect(card).to_contain_text("Had a last warning on", timeout=20000)
         browser.close()
         assert errors == [], errors
+
+
+def test_two_messages_from_the_system_come_before_freeze_waiting_room_or_boot(host):
+    base, port, data = host
+    seed(data, "lhost", "lex", "lin", "lee")
+    seed_owner(data)
+    invite(base, "lhost", "lex", "lin", "lee")
+    send, back, decide, appoint, me = waiting_room(base)
+
+    def warn(who, target, role="guest"):
+        return api(base, "POST", "/api/governance/warn", who, role, json={"user_id": target})
+
+    def freeze(who, target, role="guest", on=True):
+        return api(base, "POST", f"/api/governance/{'freeze' if on else 'unfreeze'}", who, role, json={"user_id": target})
+
+    def them(target):
+        return [p for p in me("lhost")["inside"] if p["user"] == target][0]
+
+    def seen_at(target):
+        entry = [e for e in ok(owner(base, "GET", "/api/host/roster"))["people"] if e["user_id"] == target][0]
+        return entry["pos"]
+
+    async def run():
+        lex = await Walker.open(port, "pl-lex", "lex", "guest")
+        host_ws = await Walker.open(port, "pl-lhost", "lhost", "guest")
+        spot = {"type": "presence", "room": "monument", "view": "wide", "pos": [700, 800], "char": "pete"}
+        await lex.send(**spot)
+        await host_ws.send(**spot)
+        assert warn("lhost", "lex").status_code == 403                       # no position yet
+        event = ok(owner(base, "POST", "/api/positions/sessions", json={"name": "Ladder day", "kind": "event", "rooms": []}), 201)["session"]
+        ok(owner(base, "POST", f"/api/positions/sessions/{event['id']}/grants", json={"user": "lhost", "position": "host"}), 201)
+        assert warn("lhost", "josie").status_code == 403 and warn("lhost", "lhost").status_code == 400
+
+        def too_early():
+            for refused in (kick(base, "lhost", "guest", "lex"), freeze("lhost", "lex"),
+                            send("lhost", "guest", "lex", "timeout", "No."), send("lhost", "guest", "lex", "talk")):
+                assert refused.status_code == 409 and "both system warnings" in refused.json()["detail"], refused.text
+
+        too_early()
+        first = ok(warn("lhost", "lex"))
+        assert first["level"] == 1 and first["delivered"]
+        shown = await lex.wait(lambda m: m["type"] == "host_warning")
+        assert shown["text"] == "You are misbehaving."
+        too_early()                                                          # one is not both
+        assert them("lex")["system_warnings"] == {"sent": 1, "received": 1} and not them("lex")["may_escalate"]
+        assert ok(warn("lhost", "lex"))["level"] == 2
+        shown = await lex.wait(lambda m: m["type"] == "host_warning")
+        assert shown["text"] == "This can't continue."
+        assert warn("lhost", "lex").status_code == 409                       # there is no third
+        assert them("lex")["may_escalate"]
+
+        # frozen: whatever their page sends, the others and the roster have them where they were
+        ok(freeze("lhost", "lex"))
+        await lex.wait(lambda m: m["type"] == "host_freeze")
+        assert them("lex")["frozen"]
+        await lex.send(type="player_move", room="monument", view="wide", pos=[900, 820], moving=True)
+        await lex.send(**dict(spot, pos=[950, 830]))
+        await asyncio.sleep(0.5)
+        assert seen_at("lex") == [700, 800]
+        await lex.ws.close()
+        again = await Walker.open(port, "pl-lex2", "lex", "guest")           # coming back does not unfreeze
+        await again.wait(lambda m: m["type"] == "host_freeze")
+        await again.send(**spot)
+        ok(freeze("lhost", "lex", on=False))
+        await again.wait(lambda m: m["type"] == "host_unfreeze")
+        await again.send(**dict(spot, pos=[950, 830]))
+        await asyncio.sleep(0.5)
+        assert seen_at("lex") == [950, 830]
+
+        # the waiting room ends a freeze
+        ok(freeze("lhost", "lex"))
+        assert freeze("lex", "lex", "mod", on=False).status_code == 403       # nobody unfreezes themselves
+        ok(send("lhost", "guest", "lex", "talk"))
+        await again.wait(lambda m: m["type"] == "host_unfreeze")
+        assert not them("lex")["frozen"]
+        ok(decide("lhost", "guest", "lex", "glitch"))
+        ok(kick(base, "lhost", "guest", "lex"))                              # and Boot, now that both were had
+
+        # sent while they were away: it waits for them, and counts when it arrives
+        away = ok(warn("lhost", "lin"))
+        assert not away["delivered"]
+        held = warn("lhost", "lin")
+        assert held.status_code == 409 and "hasn't reached them" in held.json()["detail"], held.text
+        assert kick(base, "lhost", "guest", "lin").status_code == 409
+        lin = await Walker.open(port, "pl-lin", "lin", "guest")
+        shown = await lin.wait(lambda m: m["type"] == "host_warning")
+        assert shown["text"] == "You are misbehaving."
+        assert ok(warn("lhost", "lin"))["level"] == 2
+        ok(kick(base, "lhost", "guest", "lin"))
+
+        # the owner needs none, and what the owner froze stays frozen
+        lee = await Walker.open(port, "pl-lee", "lee", "guest")
+        ok(freeze("josie", "lee", "owner"))
+        for refused in (freeze("lhost", "lee", on=False), freeze("lhost", "lee"),
+                        send("lhost", "guest", "lee", "tuneup")):
+            assert refused.status_code == 403 and "Only the owner" in refused.json()["detail"], refused.text
+        ok(freeze("josie", "lee", "owner", on=False))
+        for w in (again, host_ws, lin, lee):
+            await w.ws.close()
+
+    asyncio.run(run())
+    actions = {e["action"] for e in ok(owner(base, "GET", "/api/positions/log?limit=500"))["entries"]}
+    assert {"SYSTEM_WARNING", "FREEZE", "UNFREEZE"} <= actions, actions

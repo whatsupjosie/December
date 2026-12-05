@@ -174,7 +174,7 @@ def _require_bridge_authority(
 
 
 def create_governance_router(gov: GovernanceEngine, hub: Any = None, authority_bridge: Any = None, authority_store: Any = None,
-                             positions: Any = None, role_of: Any = None) -> APIRouter:
+                             positions: Any = None, role_of: Any = None, deliver: Any = None) -> APIRouter:
     """`positions` (modules/positions.py) lets someone the owner gave a position moderate without a moderator account.
     `role_of(user)` is that account's role, used so nobody but the owner can act against the owner."""
     router = APIRouter(prefix="/api/governance", tags=["Governance"])
@@ -197,6 +197,18 @@ def create_governance_router(gov: GovernanceEngine, hub: Any = None, authority_b
             return
         if not positions.may_act_on(identity["user_id"], identity.get("role"), target, await role_of(target)):
             raise HTTPException(403, "Only the owner can do that to this person.")
+
+    def ladder(identity: Dict[str, Any], target: str) -> None:
+        """Nothing stronger than a warning until both system messages have arrived (Positions.ladder_refusal)."""
+        if positions is None or not auth_enforced():
+            return
+        refusal = positions.ladder_refusal(str(identity.get("user_id") or ""), identity.get("role"), target)
+        if refusal:
+            raise HTTPException(409, refusal)
+
+    def possessing(target: str) -> bool:
+        state = getattr(gov, "is_frozen", lambda _u: (False, None))(target)[1]
+        return bool(state is not None and (getattr(state, "pose_override", None) or {}).get("mode") == "possession")
 
     def audit(action: str, actor: str, target: str, details: str) -> None:
         """Add to the security log. An engine without one (a stand-in) must not turn a finished action into an error."""
@@ -372,6 +384,8 @@ def create_governance_router(gov: GovernanceEngine, hub: Any = None, authority_b
                                                  "that they sit out, and then another warning, all today.")
                 elif not role_gte(str(role or "guest"), "mod"):          # as before: a position boots with Boot
                     raise HTTPException(403, "Use Boot for this.")
+                else:
+                    ladder(identity, user_id)                            # a session ban is a boot
         authority_context = _require_bridge_authority(
             body=body,
             authority_bridge=authority_bridge,
@@ -405,13 +419,43 @@ def create_governance_router(gov: GovernanceEngine, hub: Any = None, authority_b
         await lift(identity, user_id, lifted_by)
         return {"ok": True}
 
+    @router.post("/warn")
+    async def warn_user(request: Request, identity: Dict[str, Any] = Depends(moderator("waiting_room", "boot"))):
+        """Send the next of the two messages from the system. It counts once their page has received it."""
+        if positions is None or deliver is None:
+            raise HTTPException(503, "Warnings are not available here.")
+        body = await _json_dict(request)
+        user_id = _string_field(body, "user_id", required=True, max_length=128)
+        by = str(identity.get("user_id") or "host")
+        if user_id.casefold() == by.casefold():
+            raise HTTPException(400, "You can't warn yourself.")
+        if gov.is_banned(user_id)[0]:
+            raise HTTPException(409, "They are already out.")
+        await protect(identity, user_id)
+        try:
+            warning = positions.warn(user_id, by)
+        except Exception as exc:
+            if hasattr(exc, "status"):
+                raise HTTPException(exc.status, exc.message) from None
+            raise
+        delivered = await deliver(user_id, warning)
+        return {"ok": True, "level": warning["level"], "delivered": delivered}
+
     @router.post("/freeze")
-    async def freeze_avatar(request: Request, identity: Dict[str, Any] = Depends(require_role("mod"))):
+    async def freeze_avatar(request: Request, identity: Dict[str, Any] = Depends(moderator("waiting_room"))):
         body = await _json_dict(request)
         user_id = _string_field(body, "user_id", required=True, max_length=128)
         frozen_by = bound_actor(request=request, identity=identity, explicit_value=body.get("frozen_by"), field_name="frozen_by")
         reason = _string_field(body, "reason", default="", max_length=512)
         pose = body.get("pose_override", None)
+        await protect(identity, user_id)
+        held = getattr(gov, "is_frozen", lambda _u: (False, None))(user_id)[1]
+        if held is not None and role_of is not None and identity.get("authenticated") and identity.get("role") != "owner" \
+                and await role_of(held.frozen_by) == "owner":
+            raise HTTPException(403, "The owner made that decision. Only the owner can undo it.")
+        ladder(identity, user_id)
+        if possessing(user_id):
+            raise HTTPException(409, "The host is controlling their avatar. Release them first.")
         duration_seconds = _optional_non_negative_number(body, "duration_seconds")
         authority_context = _require_bridge_authority(
             body=body,
@@ -444,17 +488,32 @@ def create_governance_router(gov: GovernanceEngine, hub: Any = None, authority_b
             import asyncio
             asyncio.create_task(hub.broadcast_system_event({
                 "type": "avatar_frozen",
-                "payload": {"user_id": user_id, "frozen_by": frozen_by, "reason": reason},
+                "payload": {"user_id": user_id, "frozen_by": frozen_by},     # the reason is for the log
             }))
+        note_actor(identity, frozen_by, user_id)
+        if deliver is not None:
+            await deliver(user_id, {"frozen": True})
         return {"ok": True}
 
     @router.post("/unfreeze")
-    async def unfreeze_avatar(request: Request, identity: Dict[str, Any] = Depends(require_role("mod"))):
+    async def unfreeze_avatar(request: Request, identity: Dict[str, Any] = Depends(moderator("waiting_room"))):
         body = await _json_dict(request)
         user_id = _string_field(body, "user_id", required=True, max_length=128)
         unfrozen_by = bound_actor(request=request, identity=identity, explicit_value=body.get("unfrozen_by"), field_name="unfrozen_by")
+        await protect(identity, user_id)
+        if identity.get("authenticated") and identity.get("role") != "owner" \
+                and user_id.casefold() == str(identity.get("user_id") or "").casefold():
+            raise HTTPException(403, "You can't unfreeze yourself.")
+        if possessing(user_id):
+            raise HTTPException(409, "The host is controlling their avatar. Release them instead.")
+        held = getattr(gov, "is_frozen", lambda _u: (False, None))(user_id)[1]
+        if held is not None and role_of is not None and identity.get("authenticated") and identity.get("role") != "owner" \
+                and await role_of(held.frozen_by) == "owner":
+            raise HTTPException(403, "The owner made that decision. Only the owner can undo it.")
         if not gov.unfreeze_avatar(user_id, unfrozen_by):
             raise HTTPException(404, "User not frozen")
+        if deliver is not None:
+            await deliver(user_id, {"frozen": False})
         return {"ok": True}
 
     @router.post("/mute")
@@ -498,6 +557,7 @@ def create_governance_router(gov: GovernanceEngine, hub: Any = None, authority_b
         user_id = _string_field(body, "user_id", required=True, max_length=128)
         kicked_by = bound_actor(request=request, identity=identity, explicit_value=body.get("kicked_by"), field_name="kicked_by")
         await protect(identity, user_id)
+        ladder(identity, user_id)
         reason = _string_field(body, "reason", default="", max_length=512)
         authority_context = _require_bridge_authority(
             body=body,
