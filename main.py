@@ -938,6 +938,9 @@ async def lifespan(application: FastAPI):
         rearmed_camera_pool = getattr(application.state, "camera_pool", None)
         if rearmed_camera_pool is not None:
             rearmed_camera_pool.start()
+        rearmed_cadet = getattr(application.state, "camera_cadet", None)
+        if rearmed_cadet is not None:
+            rearmed_cadet.start()
         application.state._pubcast_lifespan_users = 1
         try:
             yield
@@ -950,6 +953,8 @@ async def lifespan(application: FastAPI):
             await _finish_recordings_at_shutdown(application)
             if rearmed_camera_broadcast is not None:
                 await rearmed_camera_broadcast.stop()
+            if rearmed_cadet is not None:
+                await rearmed_cadet.stop()
             if rearmed_camera_pool is not None:
                 rearmed_camera_pool.close()
             if evo_orchestrator is not None:
@@ -1328,6 +1333,17 @@ async def lifespan(application: FastAPI):
             logger.info("[6a] Rust camera Stage-1 source ready but transport disabled (set PUBCAST_ENABLE_RUST_CAMERA_CONTROL=1)")
     except Exception as exc:
         logger.warning("[6a] Rust camera Stage-1 transport unavailable: %s", exc)
+
+    # Supplemental camera operator; an optional subsystem must not prevent the
+    # existing human-operated studio from starting.
+    try:
+        from modules.camera_cadet_runtime import CameraCadetRuntime, create_camera_cadet_router
+        camera_cadet = CameraCadetRuntime(cameras, stage_service, rust_camera_runtime)
+        application.state.camera_cadet = camera_cadet
+        application.include_router(create_camera_cadet_router(camera_cadet))
+        camera_cadet.start()
+    except Exception:
+        logger.exception("Camera Cadet unavailable; canonical cameras and switcher remain active")
 
     from modules.performance.avatar_adapter import AvatarPerformanceAdapter
     avatar_performance_adapter = AvatarPerformanceAdapter()
@@ -2084,6 +2100,9 @@ async def lifespan(application: FastAPI):
             await pete_enhanced.shutdown_twin_engine_system()
         except Exception:
             logger.debug("e-PETE shutdown failed", exc_info=True)
+    camera_cadet = getattr(application.state, "camera_cadet", None)
+    if camera_cadet is not None:
+        await camera_cadet.stop()
     rust_camera_runtime = getattr(application.state, "rust_camera_runtime", None)
     camera_pool = getattr(application.state, "camera_pool", None)
     if camera_pool is not None:

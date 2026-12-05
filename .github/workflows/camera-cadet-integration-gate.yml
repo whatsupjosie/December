@@ -1,0 +1,24 @@
+name: Camera Cadet integration gate
+on:
+  push:
+    branches: [camera-cadet-integration-2026-12-04, main-assembly]
+permissions:
+  contents: read
+jobs:
+  parallel-camera:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Compile application and camera sources
+        run: python -m compileall -q main.py modules runtime tests/test_camera_cadet_runtime.py tests/test_camera_cadet_canonical_manager.py tests/test_autonomous_camera_operator_hardening.py tests/test_drone_planning.py
+      - name: Install focused runtime dependencies
+        run: python -m pip install fastapi pydantic PyJWT
+      - name: Recovered engine, geometry and canonical authority
+        run: |
+          python -m unittest discover -s tests -p 'test_autonomous_camera_operator_hardening.py' -v
+          python -m unittest discover -s tests -p 'test_drone_planning.py' -v
+          python -m unittest discover -s tests -p 'test_camera_cadet_canonical_manager.py' -v
+          python -m unittest discover -s tests -p 'test_camera_cadet_runtime.py' -v

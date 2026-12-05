@@ -1,0 +1,76 @@
+"""Mounted rehearsal runtime: one canonical camera registry and manual takeover."""
+import unittest
+from types import SimpleNamespace
+
+from modules.cameras import CameraManager, CameraSource, CameraTransport
+from modules.camera_cadet_runtime import CameraCadetRuntime, CadetAssignment
+
+
+class CameraCadetRuntimeTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.manager = CameraManager()
+        for sid, transport, endpoint in (
+            ("human", CameraTransport.VIRTUAL, ""),
+            ("rust_cam_1", CameraTransport.VOXEL_3D, "rust://rust_cam_1"),
+        ):
+            self.manager.register(CameraSource(sid, sid, "set", "", transport, endpoint,
+                position=[0, 1, 5], rotation=[0, 180, 7]))
+        self.manager.set_program_source("human")
+        self.manager.set_preview_source("rust_cam_1")
+        self.manifest = SimpleNamespace(scene_id="set1",
+            scale_calibration=SimpleNamespace(meters_per_unit=1.0),
+            blocking_marks=[SimpleNamespace(mark_id="mark1", position=[2, 2, 0])])
+        self.stage = SimpleNamespace(scene=self.manifest)
+        self.rust = SimpleNamespace(status=lambda: {"connected": True}, _tasks=set())
+        self.runtime = CameraCadetRuntime(self.manager, self.stage, self.rust, enabled=True)
+        self.runtime.start()
+        self.request = CadetAssignment(scene_id="set1", mark_id="mark1")
+
+    async def asyncTearDown(self):
+        await self.runtime.stop()
+
+    def tick(self, count=10):
+        for _ in range(count):
+            for node in self.runtime.operator.nodes.values():
+                node._last_tick -= 1/30
+            self.runtime.tick()
+
+    async def test_parallel_rehearsal_and_native_axes(self):
+        self.runtime.assign("rust_cam_1", self.request)
+        self.tick(20)
+        src = self.manager.get("rust_cam_1")
+        self.assertEqual(src.position, [0, 1, 5])
+        self.assertEqual(src.rotation[2], 7)
+        self.assertGreater(src.rotation[0], 0)  # Target is above camera.
+        self.assertLess(src.rotation[1], 180)  # Native +X target, -Z forward.
+        self.assertEqual(self.manager.get_program_source().source_id, "human")
+        self.assertEqual(self.manager.get_preview_source().source_id, "rust_cam_1")
+
+    async def test_idempotent_manual_command_releases(self):
+        self.runtime.assign("rust_cam_1", self.request)
+        self.tick()
+        source = self.manager.get("rust_cam_1")
+        old = list(source.rotation)
+        self.manager.update_pose(source.source_id, rotation=old)
+        self.assertFalse(self.runtime.status()["assignments"])
+        self.tick()
+        self.assertEqual(source.rotation, old)
+
+    async def test_scene_reload_revokes_assignment(self):
+        self.runtime.assign("rust_cam_1", self.request)
+        self.stage.scene = None
+        self.tick()
+        self.assertFalse(self.runtime.status()["assignments"])
+
+    async def test_disconnected_and_private_sources_are_refused(self):
+        self.manager.get("rust_cam_1").is_private = True
+        with self.assertRaises(ValueError):
+            self.runtime.assign("rust_cam_1", self.request)
+        self.rust.status = lambda: {"connected": False}
+        with self.assertRaises(RuntimeError):
+            self.runtime.assign("rust_cam_1", self.request)
+
+    async def test_disabled_runtime_cannot_assign(self):
+        await self.runtime.stop()
+        with self.assertRaises(RuntimeError):
+            self.runtime.assign("rust_cam_1", self.request)

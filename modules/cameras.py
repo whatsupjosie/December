@@ -117,6 +117,7 @@ class CameraManager:
         self._preview_source: Optional[str] = None
         self._listeners: Dict[int, Callable[[CameraEvent], None]] = {}
         self._next_listener_id = 1
+        self._pose_intent_listeners: Dict[int, Callable[[str, Any], None]] = {}
 
     # Registration and lookup
     def register(self, source: CameraSource) -> None:
@@ -196,10 +197,23 @@ class CameraManager:
         self._emit(CameraSwitchEvent("preview", source_id, previous))
         return True
 
-    def update_pose(self, source_id: str, *, position=None, rotation=None, fov=None, focus=None) -> bool:
+    def subscribe_pose_intent(self, callback: Callable[[str, Any], None]) -> int:
+        """Observe a pose command before it writes, including idempotent manual input."""
+        token = self._next_listener_id
+        self._next_listener_id += 1
+        self._pose_intent_listeners[token] = callback
+        return token
+
+    def unsubscribe_pose_intent(self, token: int) -> None:
+        self._pose_intent_listeners.pop(token, None)
+
+    def update_pose(self, source_id: str, *, position=None, rotation=None, fov=None, focus=None, _origin=None) -> bool:
         source = self._sources.get(source_id)
         if source is None:
             return False
+        if any(value is not None for value in (position, rotation, fov, focus)):
+            for callback in tuple(self._pose_intent_listeners.values()):
+                callback(source_id, _origin)
         changed = False
         if position is not None:
             pos = [float(v) for v in position]
