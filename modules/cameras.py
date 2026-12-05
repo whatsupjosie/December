@@ -11,6 +11,7 @@ and future integration with Rust rendering core for 3D voxel cameras.
 
 from __future__ import annotations
 
+import logging
 import math
 import time
 from dataclasses import dataclass, field
@@ -118,11 +119,13 @@ class CameraManager:
         self._listeners: Dict[int, Callable[[CameraEvent], None]] = {}
         self._next_listener_id = 1
         self._pose_intent_listeners: Dict[int, Callable[[str, Any], None]] = {}
+        self._pose_command_revision: Dict[str, int] = {}
 
     # Registration and lookup
     def register(self, source: CameraSource) -> None:
         """Register a camera source."""
         self._sources[source.source_id] = source
+        self._pose_command_revision[source.source_id] = self._pose_command_revision.get(source.source_id, 0) + 1
         if source.source_id not in self._status:
             self._status[source.source_id] = CameraStatus(
                 source_id=source.source_id,
@@ -139,6 +142,7 @@ class CameraManager:
         """
         self._sources.pop(source_id, None)
         self._status.pop(source_id, None)
+        self._pose_command_revision.pop(source_id, None)
         if self._program_source == source_id:
             self._program_source = None
         if self._preview_source == source_id:
@@ -207,42 +211,52 @@ class CameraManager:
     def unsubscribe_pose_intent(self, token: int) -> None:
         self._pose_intent_listeners.pop(token, None)
 
+    def pose_command_revision(self, source_id: str) -> int:
+        """Generation of accepted pose commands, including idempotent ones."""
+        return self._pose_command_revision.get(source_id, 0)
+
     def update_pose(self, source_id: str, *, position=None, rotation=None, fov=None, focus=None, _origin=None) -> bool:
+        """Validate the complete command before notifying ownership or mutating pose."""
         source = self._sources.get(source_id)
         if source is None:
             return False
-        if any(value is not None for value in (position, rotation, fov, focus)):
-            for callback in tuple(self._pose_intent_listeners.values()):
+
+        def vector(value, name):
+            if value is None:
+                return None
+            values = [float(v) for v in value]
+            if len(values) != 3 or not all(math.isfinite(v) for v in values):
+                raise ValueError(f"{name} must contain three finite numbers")
+            return values
+
+        pos = vector(position, "position")
+        rot = vector(rotation, "rotation")
+        new_fov = float(fov) if fov is not None else None
+        new_focus = float(focus) if focus is not None else None
+        if new_fov is not None and not 1.0 <= new_fov <= 179.0:
+            raise ValueError("fov must be between 1 and 179 degrees")
+        if new_focus is not None and not 0.3 <= new_focus <= 200.0:
+            raise ValueError("focus must be between 0.3 and 200 metres")
+        fields = {"position": pos, "rotation": rot, "fov": new_fov, "focus": new_focus}
+        if all(value is None for value in fields.values()):
+            return True
+
+        revision = self.pose_command_revision(source_id) + 1
+        self._pose_command_revision[source_id] = revision
+        for callback in tuple(self._pose_intent_listeners.values()):
+            try:
                 callback(source_id, _origin)
+            except Exception:
+                logging.getLogger(__name__).exception("Camera pose intent observer failed")
+        # A reentrant observer may replace the source or issue a newer command.
+        # Never overwrite that more recent command with an older one.
+        if self._sources.get(source_id) is not source or self.pose_command_revision(source_id) != revision:
+            return False
         changed = False
-        if position is not None:
-            pos = [float(v) for v in position]
-            if len(pos) != 3:
-                raise ValueError("position must contain x,y,z")
-            if not all(math.isfinite(v) for v in pos):
-                raise ValueError("position must be finite numbers")
-            if pos != source.position:
-                source.position = pos; changed = True
-        if rotation is not None:
-            rot = [float(v) for v in rotation]
-            if len(rot) != 3:
-                raise ValueError("rotation must contain x,y,z")
-            if not all(math.isfinite(v) for v in rot):
-                raise ValueError("rotation must be finite numbers")
-            if rot != source.rotation:
-                source.rotation = rot; changed = True
-        if fov is not None:
-            new_fov = float(fov)
-            if not 1.0 <= new_fov <= 179.0:
-                raise ValueError("fov must be between 1 and 179 degrees")
-            if new_fov != source.fov:
-                source.fov = new_fov; changed = True
-        if focus is not None:
-            new_focus = float(focus)
-            if not 0.3 <= new_focus <= 200.0:
-                raise ValueError("focus must be between 0.3 and 200 metres")
-            if new_focus != source.focus:
-                source.focus = new_focus; changed = True
+        for name, value in fields.items():
+            if value is not None and value != getattr(source, name):
+                setattr(source, name, value)
+                changed = True
         if changed:
             self._emit(CameraPoseEvent(source_id, list(source.position), list(source.rotation), source.fov, focus=source.focus))
         return True
