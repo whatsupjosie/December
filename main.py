@@ -1336,9 +1336,12 @@ async def lifespan(application: FastAPI):
 
     from modules.rust_camera_runtime import RustCameraRuntime
     from modules.rust_camera_routes import create_rust_camera_router
+    from modules.rust_program_recorder import RustProgramRecorder
     rust_camera_runtime = RustCameraRuntime(cameras)
     application.state.rust_camera_runtime = rust_camera_runtime
-    application.include_router(create_rust_camera_router(rust_camera_runtime))
+    rust_program_recorder = RustProgramRecorder(rust_camera_runtime, DATA_DIR / "native_recordings")
+    rust_camera_runtime.recorder = rust_program_recorder
+    application.include_router(create_rust_camera_router(rust_camera_runtime, rust_program_recorder))
     try:
         await rust_camera_runtime.start()
         if rust_camera_runtime.enabled:

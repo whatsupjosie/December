@@ -11,7 +11,7 @@ use bytemuck::{Pod, Zeroable};
 use nalgebra::{Isometry3, Matrix4, Perspective3, Point3, Vector3};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
-use tokio::sync::oneshot;
+use std::sync::{Arc, Mutex};
 use wgpu::util::DeviceExt;
 
 use crate::camera_control::FrameCameraState;
@@ -20,6 +20,7 @@ use crate::RenderTick;
 pub const FRAME_WIDTH: u32 = 640;
 pub const FRAME_HEIGHT: u32 = 360;
 const FRAME_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
+const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct NativeFrame {
@@ -58,7 +59,16 @@ struct CameraUniform {
     view_proj: [[f32; 4]; 4],
 }
 
+/// Cheap handle to the GPU state. Drawing happens on a blocking thread so a slow
+/// GPU readback never stalls the socket and mocap tasks.
 pub struct NativeFrameRenderer {
+    gpu: Arc<Gpu>,
+}
+
+struct Gpu {
+    /// One frame at a time: the camera uniform is shared, so writing it and
+    /// submitting the pass that reads it must not interleave with another request.
+    draw: Mutex<()>,
     device: wgpu::Device,
     queue: wgpu::Queue,
     pipeline: wgpu::RenderPipeline,
@@ -172,7 +182,13 @@ impl NativeFrameRenderer {
                 front_face: wgpu::FrontFace::Ccw,
                 ..Default::default()
             },
-            depth_stencil: None,
+            depth_stencil: Some(wgpu::DepthStencilState {
+                format: DEPTH_FORMAT,
+                depth_write_enabled: true,
+                depth_compare: wgpu::CompareFunction::Less,
+                stencil: wgpu::StencilState::default(),
+                bias: wgpu::DepthBiasState::default(),
+            }),
             multisample: wgpu::MultisampleState::default(),
             multiview: None,
         });
@@ -187,20 +203,30 @@ impl NativeFrameRenderer {
             contents: bytemuck::cast_slice(&indices),
             usage: wgpu::BufferUsages::INDEX,
         });
-        Ok(Self { device, queue, pipeline, camera_buffer, camera_bind_group,
-            vertex_buffer, index_buffer, index_count: indices.len() as u32 })
+        Ok(Self { gpu: Arc::new(Gpu { draw: Mutex::new(()), device, queue, pipeline, camera_buffer,
+            camera_bind_group, vertex_buffer, index_buffer, index_count: indices.len() as u32 }) })
     }
 
     pub async fn render(&self, camera: &FrameCameraState, tick: &RenderTick) -> anyhow::Result<NativeFrame> {
         let instances = instances_for(tick);
+        let (gpu, camera) = (Arc::clone(&self.gpu), camera.clone());
+        tokio::task::spawn_blocking(move || gpu.draw_frame(&camera, &instances))
+            .await
+            .context("native frame task failed")?
+    }
+}
+
+impl Gpu {
+    fn draw_frame(&self, camera: &FrameCameraState, instances: &[Instance]) -> anyhow::Result<NativeFrame> {
         if instances.is_empty() {
             return Err(anyhow!("the admitted scene has no drawable objects or performer joints"));
         }
         let uniform = CameraUniform { view_proj: matrix_columns(&view_projection(camera)?) };
+        let turn = self.draw.lock().map_err(|_| anyhow!("an earlier native frame failed mid-draw; restart the renderer"))?;
         self.queue.write_buffer(&self.camera_buffer, 0, bytemuck::bytes_of(&uniform));
         let instance_buffer = self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("PubCast frame instances"),
-            contents: bytemuck::cast_slice(&instances),
+            contents: bytemuck::cast_slice(instances),
             usage: wgpu::BufferUsages::VERTEX,
         });
         let texture = self.device.create_texture(&wgpu::TextureDescriptor {
@@ -214,6 +240,17 @@ impl NativeFrameRenderer {
             view_formats: &[],
         });
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+        let depth = self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("PubCast native frame depth"),
+            size: texture.size(),
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: DEPTH_FORMAT,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            view_formats: &[],
+        });
+        let depth_view = depth.create_view(&wgpu::TextureViewDescriptor::default());
         let unpadded = FRAME_WIDTH * 4;
         let padded = ((unpadded + wgpu::COPY_BYTES_PER_ROW_ALIGNMENT - 1)
             / wgpu::COPY_BYTES_PER_ROW_ALIGNMENT) * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
@@ -237,7 +274,11 @@ impl NativeFrameRenderer {
                         store: wgpu::StoreOp::Store,
                     },
                 })],
-                depth_stencil_attachment: None,
+                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                    view: &depth_view,
+                    depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Clear(1.0), store: wgpu::StoreOp::Discard }),
+                    stencil_ops: None,
+                }),
                 occlusion_query_set: None,
                 timestamp_writes: None,
             });
@@ -267,10 +308,10 @@ impl NativeFrameRenderer {
         );
         self.queue.submit(Some(encoder.finish()));
         let slice = readback.slice(..);
-        let (tx, rx) = oneshot::channel();
+        let (tx, rx) = std::sync::mpsc::channel();
         slice.map_async(wgpu::MapMode::Read, move |result| { let _ = tx.send(result); });
         self.device.poll(wgpu::Maintain::Wait);
-        rx.await.context("native frame readback callback dropped")?
+        rx.recv().context("native frame readback callback dropped")?
             .context("native frame readback mapping failed")?;
         let mapped = slice.get_mapped_range();
         let mut rgba = vec![0u8; (unpadded * FRAME_HEIGHT) as usize];
@@ -280,6 +321,7 @@ impl NativeFrameRenderer {
         }
         drop(mapped);
         readback.unmap();
+        drop(turn); // PNG encoding does not touch the GPU; let the next frame start.
         let png = encode_png(&rgba)?;
         let sha256 = format!("{:x}", Sha256::digest(&png));
         Ok(NativeFrame {
@@ -362,6 +404,7 @@ fn encode_png(rgba: &[u8]) -> anyhow::Result<Vec<u8>> {
         let mut encoder = png::Encoder::new(&mut encoded, FRAME_WIDTH, FRAME_HEIGHT);
         encoder.set_color(png::ColorType::Rgba);
         encoder.set_depth(png::BitDepth::Eight);
+        encoder.set_compression(png::Compression::Fast);
         let mut writer = encoder.write_header().context("PNG header failed")?;
         writer.write_image_data(rgba).context("PNG encoding failed")?;
     }
@@ -409,6 +452,67 @@ mod tests {
             blendshapes: Default::default(), joint_count: 1, joint_names: vec!["Pelvis".into()],
         }] };
         assert_eq!(instances_for(&tick).len(), 1);
+    }
+
+    fn block(x: f32, y: f32, z: f32, size: f32) -> crate::SceneRenderObject {
+        let mut model = Matrix4::<f32>::new_nonuniform_scaling(&Vector3::new(size, size, size));
+        model[(0, 3)] = x;
+        model[(1, 3)] = y;
+        model[(2, 3)] = z;
+        crate::SceneRenderObject { object_id: format!("b{z}"), kind: "static_mesh".into(), mesh_id: None,
+            material_id: None, model_matrix: model.as_slice().to_vec() }
+    }
+
+    fn scene(objects: Vec<crate::SceneRenderObject>) -> RenderTick {
+        RenderTick { tick: 1, timestamp: 0.0, avatars: vec![],
+            scene: SceneRenderQueue { scene_name: Some("test".into()), objects } }
+    }
+
+    fn centre_pixel(frame: &NativeFrame) -> [u8; 4] {
+        let png = base64::engine::general_purpose::STANDARD.decode(&frame.base64).unwrap();
+        let mut reader = png::Decoder::new(png.as_slice()).read_info().unwrap();
+        let mut pixels = vec![0u8; reader.output_buffer_size()];
+        reader.next_frame(&mut pixels).unwrap();
+        let at = ((FRAME_HEIGHT / 2) * FRAME_WIDTH + FRAME_WIDTH / 2) as usize * 4;
+        [pixels[at], pixels[at + 1], pixels[at + 2], pixels[at + 3]]
+    }
+
+    #[tokio::test]
+    async fn a_performer_behind_a_set_piece_stays_hidden() {
+        let renderer = NativeFrameRenderer::new().await.unwrap();
+        // Camera at z = 4 looking toward -z: the set piece at z = 1 is nearer than
+        // the performer joint at z = -2. Joints are drawn last and in another colour.
+        let near = block(0.0, 1.65, 1.0, 0.8);
+        let mut joint = Matrix4::<f32>::new_scaling(1.2 / 0.07);
+        joint[(1, 3)] = 1.65;
+        joint[(2, 3)] = -2.0;
+        let mut both = scene(vec![near.clone()]);
+        both.avatars.push(RenderedAvatar { avatar_id: "behind".into(), timestamp: 0.0,
+            world_matrices: joint.as_slice().to_vec(), blendshapes: Default::default(),
+            joint_count: 1, joint_names: vec!["Pelvis".into()] });
+        let alone = renderer.render(&camera(0.0), &scene(vec![near])).await.unwrap();
+        let covered = renderer.render(&camera(0.0), &both).await.unwrap();
+        assert_eq!(centre_pixel(&covered), centre_pixel(&alone), "the far performer painted over the near set piece");
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 8)]
+    async fn simultaneous_requests_each_get_their_own_cameras_picture() {
+        let renderer = std::sync::Arc::new(NativeFrameRenderer::new().await.unwrap());
+        let tick = scene(vec![block(0.0, 1.65, 0.0, 0.8)]);
+        let positions = [0.0, 0.6, -0.6, 1.2];
+        let mut expected = Vec::new();
+        for x in positions {
+            expected.push(renderer.render(&camera(x), &tick).await.unwrap().sha256);
+        }
+        for _round in 0..25 {
+            let jobs: Vec<_> = positions.iter().map(|&x| {
+                let (renderer, tick) = (renderer.clone(), tick.clone());
+                tokio::spawn(async move { renderer.render(&camera(x), &tick).await.unwrap().sha256 })
+            }).collect();
+            for (index, job) in jobs.into_iter().enumerate() {
+                assert_eq!(job.await.unwrap(), expected[index], "a frame was drawn with another request's camera");
+            }
+        }
     }
 
     #[tokio::test]

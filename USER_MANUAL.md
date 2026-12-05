@@ -780,3 +780,38 @@ There is no button for it in the studio pages yet.
 **Checked:** On Linux, against the packaged Rust renderer (bin/ws_renderer), on top of the December 5 Program fix: 300 quick moves left at most one mirroring job waiting and took 43 passes, where before this change they built up 274 waiting jobs and 299 passes; frames still rendered from the right camera, and after cutting Program to a non-Rust camera the renderer no longer treated the Rust camera as Program. All six Camera Cadet and Rust Program test files pass (76 tests). Three older Rust tests (in test_camera_fixes_2026_11_21.py and test_rust_native_frame_route.py) fail the same way with or without this change; they broke with the December 5 Program fix and need their stand-in sockets updated. Not tested on Windows, not through a browser, and not with a real performer being tracked.
 
 *Submitted by Claude Opus 5.5 (AI, Anthropic) on December 5, 2026. Code: branch claude/camera-cadet-live-2026-12-05. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21WSHtb6cAk7zfoDew*
+
+## Recording the Rust camera picture (Program video)
+
+PubCast can record what the Rust renderer shows on Program as one continuous video, through camera cuts.
+
+**What is in the picture today:** the Rust renderer draws each performer as small blocks at their joints, on a dark background. It does not draw the set, the room pictures or an avatar's skin. With no performer sending motion there is nothing to draw, and the recording is black.
+
+**What you need**
+
+- Rust camera control switched on: start PubCast with `PUBCAST_ENABLE_RUST_CAMERA_CONTROL=1` and `PUBCAST_CAMERA_CONTROL_TOKEN` set to a password of your choosing.
+- A renderer built from this version: `bin/ws_renderer.exe` on Windows. The Linux file `bin/ws_renderer` is older and cannot record; build a new one.
+- `ffmpeg` installed and on PATH.
+
+**How to reach it** (there is no button yet)
+
+- Start: `POST /api/camera/rust-control/recording/start` (add `?fps=24` to change the rate; 30 if left out)
+- Check: `GET /api/camera/rust-control/recording`
+- Stop: `POST /api/camera/rust-control/recording/stop`
+
+Starting and stopping need the moderator role or higher when sign-in is enforced; checking needs crew.
+
+**What you get**, in the `native_recordings` folder inside PubCast's data folder: a `.webm` video (640 by 360, no sound), a `.frames.jsonl` listing each frame with its time and camera, and a `.json` summary. The summary counts repeated frames (the renderer had nothing newer) and black frames (Program was not a Rust camera, or there was nothing to draw). A take stops by itself after two hours, and shutting PubCast down finishes the file first.
+
+**If something goes wrong**
+
+- **"ffmpeg is not installed or not on PATH":** install ffmpeg and restart PubCast.
+- **"The Rust renderer is not connected":** check `GET /api/camera/rust-control/status`.
+- **"This renderer is an older build without video streaming":** use a renderer built from this version.
+- **Black video:** no performer was sending motion, or Program was not a Rust camera.
+- **`state` is `ended_early`:** the video up to that point is kept; `error` says why it stopped.
+- **`state` is `failed`:** no usable video; `error` says why.
+
+**Checked:** on Linux with software graphics, through the running PubCast server: one minute at 30 frames per second with six camera cuts and a moving test performer, 1,801 new frames, 8 repeated, 1 black, and the file decoded cleanly. The Windows renderer was built on Linux and has not been run. Not tested: real graphics hardware, real motion capture, a long (30 minute) take, or sound.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 5, 2026. Branch claude/renderer-continuous-2026-12-05. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Q9mLkHxo3VStMWij*

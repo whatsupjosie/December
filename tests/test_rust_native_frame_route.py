@@ -44,24 +44,33 @@ def test_verified_native_frame_route_returns_checked_png_and_headers():
 
 
 def test_runtime_only_claims_frame_after_stage_three_payload():
+    # The stand-in answers the way the receiver does: control ACKs echo identity,
+    # and a frame names the Program camera and revision it was drawn from.
     class Socket:
-        sent = []
+        def __init__(self):
+            self.sent = []
+            self.program = None
         async def send(self, text):
             self.sent.append(json.loads(text))
         async def recv(self):
             request = self.sent[-1]
-            return json.dumps({
-                "protocol": SNAPSHOT_PROTOCOL,
-                "request_id": request["request_id"],
-                "ok": True,
-                "stage": 3,
-                "frame_path_proven": True,
-                "render": {"scene": {"scene_name": "Studio", "objects": []}, "avatars": []},
-                "frame": {"mime": "image/png", "base64": "AA=="},
-            })
+            reply = {key: request[key] for key in ("protocol", "request_id", "camera_id", "revision") if key in request}
+            reply["ok"] = True
+            if request.get("mode") == "Program":
+                self.program = (request["camera_id"], request["revision"])
+            if request["protocol"] == SNAPSHOT_PROTOCOL:
+                camera_id, revision = self.program
+                reply.update(stage=3, frame_path_proven=True,
+                             camera={"camera_id": camera_id, "mode": "Program", "revision": revision},
+                             render={"scene": {"scene_name": "Studio", "objects": []}, "avatars": []},
+                             frame={"mime": "image/png", "base64": "AA==",
+                                    "camera_id": camera_id, "camera_revision": revision})
+            return json.dumps(reply)
 
     async def scenario():
-        runtime = RustCameraRuntime(CameraManager(), enabled=True, token="t")
+        cameras = CameraManager()
+        runtime = RustCameraRuntime(cameras, enabled=True, token="t")
+        cameras.set_program_source("rust_cam_1")
         runtime._ws = Socket()
         await runtime.snapshot()
         return runtime.status()

@@ -304,8 +304,11 @@ class _FakeSocket:
         self.sent.append(self._last)
 
     async def recv(self):
-        return json.dumps({"protocol": PROTOCOL, "request_id": self._last["request_id"], "ok": True,
-                           "stage": 1, "frame_path_proven": False})
+        reply = {"protocol": PROTOCOL, "request_id": self._last["request_id"], "ok": True,
+                 "stage": 1, "frame_path_proven": False}
+        # The receiver echoes identity; the runtime refuses an ACK that does not.
+        reply.update({key: self._last[key] for key in ("camera_id", "revision") if key in self._last})
+        return json.dumps(reply)
 
     async def close(self):
         pass
@@ -324,14 +327,12 @@ def test_pose_switch_and_register_all_carry_focus():
         runtime._ws = _FakeSocket()
         cameras.update_pose("rust_cam_1", focus=7.5)
         cameras.set_program_source("rust_cam_1")
-        await runtime._register(cameras.get("rust_cam_1"))
-        for _ in range(3):
-            await asyncio.sleep(0)
-        await asyncio.gather(*list(runtime._tasks))
+        await asyncio.gather(*list(runtime._tasks))   # register, then promote
+        cameras.update_pose("rust_cam_1", fov=40)
+        await asyncio.gather(*list(runtime._tasks))   # pose-only change
         return runtime._ws.sent
-    sent = asyncio.run(scenario())
-    by_action = {m["action"]: m for m in sent}
-    assert {"update_pose", "set_mode", "register"} <= set(by_action)
+    sent = [m for m in asyncio.run(scenario()) if m["camera_id"] == "rust_cam_1"]
+    assert {m["action"] for m in sent} == {"register", "set_mode", "update_pose"}
     assert all(m["focus"] == 7.5 for m in sent)
 
 
@@ -368,28 +369,29 @@ def test_status_still_never_claims_frame_proof():
     assert runtime.status()["frame_path_proven"] is False
 
 
-def test_renderer_snapshot_is_authenticated_stage_two_without_claiming_pixels():
+def test_renderer_snapshot_is_authenticated_and_frameless_success_is_refused():
     class SnapshotSocket(_FakeSocket):
         async def recv(self):
+            if self._last["protocol"] != SNAPSHOT_PROTOCOL:
+                return await super().recv()
             return json.dumps({"protocol": SNAPSHOT_PROTOCOL,
                                "request_id": self._last["request_id"], "ok": True,
                                "stage": 2, "frame_path_proven": False,
-                               "camera": {"camera_id": "rust_cam_1", "mode": "Program"},
-                               "render": {"scene": {"scene_name": "Studio", "objects": []},
-                                          "avatars": []}})
+                               "camera": {"camera_id": "rust_cam_1", "mode": "Program"}})
 
     async def scenario():
-        _, runtime = _runtime()
+        cameras, runtime = _runtime()
         runtime._ws = SnapshotSocket()
-        result = await runtime.snapshot()
-        return runtime, result, runtime._ws.sent[-1]
+        cameras.set_program_source("rust_cam_1")
+        await asyncio.gather(*list(runtime._tasks))
+        with pytest.raises(RuntimeError, match="does not match"):
+            await runtime.snapshot()
+        return runtime, runtime._ws.sent[-1]
 
-    runtime, result, sent = asyncio.run(scenario())
+    runtime, sent = asyncio.run(scenario())
     assert sent["protocol"] == SNAPSHOT_PROTOCOL
     assert sent["token"] == "t"
-    assert result["render"]["scene"]["scene_name"] == "Studio"
-    assert runtime.status()["scene_queue_proven"] is True
-    assert runtime.status()["stage"] == 2
+    assert runtime.status()["scene_queue_proven"] is False
     assert runtime.status()["frame_path_proven"] is False
 
 

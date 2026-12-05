@@ -5,7 +5,7 @@ import hashlib
 from fastapi import APIRouter, Depends, HTTPException, Response
 from .route_security import require_role
 
-def create_rust_camera_router(runtime):
+def create_rust_camera_router(runtime, recorder=None):
     r=APIRouter(prefix="/api/camera/rust-control",tags=["Rust Camera Control"])
     @r.get("/status")
     async def status(identity=Depends(require_role("crew"))):
@@ -44,4 +44,19 @@ def create_rust_camera_router(runtime):
             "X-PubCast-Camera-Revision":str(native.get("camera_revision") or ""),
             "X-PubCast-Frame-Sha256":digest,
         })
+    if recorder is not None:
+        @r.get("/recording")
+        async def recording_status(identity=Depends(require_role("crew"))):
+            return recorder.status()
+        @r.post("/recording/start")
+        async def recording_start(fps: int = 30, identity=Depends(require_role("mod"))):
+            try:
+                return await recorder.start(fps)
+            except ValueError as exc:
+                raise HTTPException(status_code=422,detail=str(exc)) from exc
+            except (RuntimeError, OSError) as exc:
+                raise HTTPException(status_code=503,detail=str(exc)) from exc
+        @r.post("/recording/stop")
+        async def recording_stop(identity=Depends(require_role("mod"))):
+            return await recorder.stop()
     return r

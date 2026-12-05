@@ -31,6 +31,7 @@ class RustCameraRuntime:
             raise RuntimeError("PUBCAST_CAMERA_CONTROL_TOKEN is required when Rust camera control is enabled")
         self._ws=None; self._lock=asyncio.Lock(); self._sub=None; self._last_revision=0
         self._renderer_process=None
+        self.recorder=None   # finalized before the renderer it reads from goes away
         self._registered_sources = {}
         self._mirrored_modes = {}
         self._mirrored_poses = {}
@@ -97,6 +98,8 @@ class RustCameraRuntime:
             raise
 
     async def stop(self)->None:
+        if self.recorder is not None:
+            await self.recorder.stop()
         if self._sub is not None: self.cameras.unsubscribe(self._sub); self._sub=None
         pending=list(self._tasks)
         for task in pending: task.cancel()

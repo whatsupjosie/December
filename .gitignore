@@ -32,3 +32,6 @@ data/pubpartner/stones/
 # Data-folder lock (modules/data_folder_lock.py): runtime only
 data/.data_folder.lock
 data/.data_folder.lock.json
+
+# Native Program recordings are runtime data, not code
+data/native_recordings/

@@ -62,6 +62,8 @@ mod camera_control;
 use camera_control::{CameraControlEnvelope, CameraFleet};
 mod native_frame;
 use native_frame::{NativeFrame, NativeFrameRenderer};
+mod program_stream;
+use program_stream::{ProgramStream, StreamRequest};
 
 // Re-use types from the animation crate
 use pubcast_animation::{BridgeMotionPayload, SkeletalAnimator, SkeletonHierarchy};
@@ -369,6 +371,13 @@ impl AvatarRegistry {
 
     /// Build render tick output — world matrices for all avatars.
     async fn render_tick(&self, tick: u64) -> RenderTick {
+        self.scene.write().await.update(1.0 / self.cfg.render_fps as f32);
+        self.observe(tick).await
+    }
+
+    /// The same picture of the world without advancing scene time. Frame requests
+    /// use this: only the render tick loop owns the clock.
+    async fn observe(&self, tick: u64) -> RenderTick {
         let mut map = self.inner.write().await;
         let timestamp = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -394,8 +403,7 @@ impl AvatarRegistry {
 
         drop(map);
 
-        let mut manager = self.scene.write().await;
-        manager.update(1.0 / self.cfg.render_fps as f32);
+        let manager = self.scene.read().await;
         let scene = manager.get_active_scene().map(|active| {
             let objects = active.get_visible_objects().into_iter().map(|object| {
                 let (kind, mesh_id, material_id) = match &object.object_type {
@@ -449,13 +457,32 @@ async fn handle_connection(
 
     info!("WebSocket connected: {peer}");
     let (mut tx, mut rx) = ws.split();
+    let mut stream: Option<ProgramStream> = None;
 
     loop {
         tokio::select! {
+            // One frame is in flight at most: the next is not drawn until this
+            // one is handed to the socket, and missed slots are skipped.
+            slot = program_stream::next_slot(&mut stream) => {
+                let Some(active) = stream.as_mut() else { continue };
+                let world = registry.observe(slot).await;
+                let program = camera_fleet.program_camera().await;
+                let message = active.frame_message(slot, program, &world, &native_renderer).await;
+                if let Some(message) = message {
+                    if tx.send(Message::Text(message)).await.is_err() { break; }
+                }
+            }
+
             msg = rx.next() => {
                 match msg {
                     Some(Ok(Message::Text(text))) => {
                         let t_recv = Instant::now();
+
+                        if StreamRequest::looks_like(&text) {
+                            let reply = program_stream::handle(&text, &camera_fleet, &mut stream);
+                            if tx.send(Message::Text(reply)).await.is_err() { break; }
+                            continue;
+                        }
 
                         if SnapshotRequest::looks_like(&text) {
                             let response = match serde_json::from_str::<SnapshotRequest>(&text) {
@@ -493,7 +520,7 @@ async fn handle_connection(
                                     error: Some("unsupported action".to_string()),
                                 },
                                 Ok(req) => {
-                                    let render = registry.render_tick(0).await;
+                                    let render = registry.observe(0).await;
                                     match camera_fleet.program_camera().await {
                                         None => SnapshotResponse {
                                             protocol: SNAPSHOT_PROTOCOL,
@@ -943,7 +970,7 @@ mod tests {
         let reg = AvatarRegistry::new(cfg);
 
         // Feed 10 frames
-        for i in 0..10 {
+        for _ in 0..10 {
             reg.apply_payload(&make_payload("av_inc")).await;
         }
 
