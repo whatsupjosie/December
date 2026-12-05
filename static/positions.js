@@ -26,6 +26,7 @@
   const check = (name, value, text) => el('label', {}, el('input', { type: 'checkbox', name, value }), document.createTextNode(text));
   const ticked = (root, name) => [...root.querySelectorAll(`input[name="${name}"]:checked`)].map(i => i.value);
   const others = () => data.people.filter(p => p.role !== 'owner');
+  const plus = extras => (extras && extras.length ? ` · also: ${extras.map(k => data.authorities[k] || k).join(', ')}` : '');
   const fits = (position, session) => !['director', 'host'].includes(position) || position === session.lead;
 
   function giveForm(session) {
@@ -48,8 +49,9 @@
       const close = el('button', { type: 'button', textContent: 'Close session' });
       close.addEventListener('click', () => act('POST', `/api/positions/sessions/${session.id}/close`, null, 'Session closed.'));
       const rows = held.map(h => {
-        const row = el('div', { className: 'row' }, el('span', { textContent: `${nameOf(h.user)} · ${positionName(h.position)}${h.saved ? ' · saved' : ''}` }));
         const grant = data.assignments.find(a => a.session_id === session.id && a.user.toLowerCase() === h.user.toLowerCase() && a.position === h.position);
+        const from = grant || (h.saved && data.saved.find(s => s.user.toLowerCase() === h.user.toLowerCase() && s.position === h.position));
+        const row = el('div', { className: 'row' }, el('span', { textContent: `${nameOf(h.user)} · ${positionName(h.position)}${h.saved ? ' · saved' : ''}${plus(from && from.extras)}` }));
         if (grant) {
           const back = el('button', { type: 'button', textContent: 'Take back' });
           back.addEventListener('click', () => act('POST', `/api/positions/grants/${grant.id}/revoke`, null, 'Taken back.'));
@@ -71,7 +73,7 @@
     $('savedList').replaceChildren(...(data.saved.length ? data.saved.map(saved => {
       const remove = el('button', { type: 'button', textContent: 'Remove' });
       remove.addEventListener('click', () => act('POST', `/api/positions/saved/${saved.id}/remove`, null, 'Removed.'));
-      return el('div', { className: 'row' }, el('span', { textContent: `${nameOf(saved.user)} · ${positionName(saved.position)} · ${saved.sessions[0] === '*' ? 'all my sessions' : saved.sessions.join(', ')}` }), remove);
+      return el('div', { className: 'row' }, el('span', { textContent: `${nameOf(saved.user)} · ${positionName(saved.position)} · ${saved.sessions[0] === '*' ? 'all my sessions' : saved.sessions.join(', ')}${plus(saved.extras)}` }), remove);
     }) : [el('div', { className: 'meta', textContent: 'Nothing saved.' })]));
     const form = $('savedForm');
     const keep = { user: form.user.value, position: form.position.value, scope: ticked($('savedScope'), 'scope') };
@@ -83,6 +85,9 @@
     $('savedScope').replaceChildren(check('scope', '*', 'All my sessions'), ...names.map(n => check('scope', n, n)));
     for (const box of $('savedScope').querySelectorAll('input')) box.checked = keep.scope.includes(box.value);
     allCoversTheRest();
+    const given = ticked($('savedExtraList'), 'extra');
+    $('savedExtraList').replaceChildren(...Object.entries(data.authorities).map(([key, text]) => check('extra', key, text)));
+    for (const box of $('savedExtraList').querySelectorAll('input')) box.checked = given.includes(box.value);
     $('presetList').replaceChildren(...data.positions.map(p => el('div', { className: 'card' }, el('h3', { textContent: p.name }),
       el('div', { className: 'meta', textContent: p.authorities.map(a => data.authorities[a]).join(' · ') }))));
   }
@@ -136,14 +141,18 @@
     const kind = form.elements.namedItem('kind').value;
     if (await act('POST', '/api/positions/sessions', { name: form.elements.namedItem('name').value, kind, rooms: ticked(form, 'room') }, 'Session opened.')) form.reset();
   });
-  $('savedForm').addEventListener('submit', e => {
+  $('savedForm').addEventListener('submit', async e => {
     e.preventDefault();
     const form = e.target;
     const scope = ticked($('savedScope'), 'scope');
     const other = form.elements.namedItem('other').value.trim();
     if (other) scope.push(other);
-    act('POST', '/api/positions/saved', { user: form.elements.namedItem('user').value, position: form.elements.namedItem('position').value,
-                                          sessions: scope.includes('*') ? '*' : scope }, 'Saved.');
+    const done = await act('POST', '/api/positions/saved', { user: form.elements.namedItem('user').value, position: form.elements.namedItem('position').value,
+                                          sessions: scope.includes('*') ? '*' : scope, extras: ticked($('savedExtraList'), 'extra') }, 'Saved.');
+    if (done) {                       // an extra is never carried over to the next person by accident
+      for (const box of $('savedExtraList').querySelectorAll('input')) box.checked = false;
+      $('savedExtras').open = false;
+    }
   });
   $('logAll').addEventListener('click', () => showLog(null));
   $('savedScope').addEventListener('change', allCoversTheRest);

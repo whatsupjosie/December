@@ -1999,6 +1999,8 @@ const HostPanel = (() => {
     P.people = Array.isArray(r.data.people) ? r.data.people : [];
     renderRoster(); renderStats();
     if (bans.ok) renderBans(Array.isArray(bans.data.bans) ? bans.data.bans : []);
+    const mine = await api("GET", "/api/positions/me");         // "Ban for good" shows only to whoever may use it
+    $("hpBan").hidden = mine.ok && !(mine.data.owner || (mine.data.authorities || []).includes("ban"));   // the server decides either way
   }
   function stop() { clearInterval(P.timer); P.timer = null; $("hostPanel").hidden = true; }
 

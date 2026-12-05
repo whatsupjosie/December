@@ -53,10 +53,11 @@ AUTHORITIES: Dict[str, str] = {
     "read_log": "Read the security log",
 }
 
+# No position comes with "ban": banning for good is the owner's, unless the owner gives it to someone by name.
 PRESETS: Dict[str, frozenset] = {
     DIRECTOR: frozenset({"boot", "unban", "mute", "open_production", "answer_help", "answer_host"}),
     HOST: frozenset({"boot", "unban", "mute", "answer_help", "answer_host"}),
-    SECURITY_MANAGER: frozenset({"boot", "ban", "unban", "mute", "answer_security", "read_log"}),
+    SECURITY_MANAGER: frozenset({"boot", "unban", "mute", "answer_security", "read_log"}),
     MODERATOR: frozenset({"boot", "mute", "answer_help"}),
 }
 POSITION_NAMES = {DIRECTOR: "Director", HOST: "Host", SECURITY_MANAGER: "Security manager", MODERATOR: "Moderator"}

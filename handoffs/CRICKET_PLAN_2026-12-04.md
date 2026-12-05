@@ -59,7 +59,7 @@ Marks used below: **[J]** is Josie's design. **[C]** is Claude's proposal, not c
 | | Director | Host | Security manager | Moderator |
 |---|---|---|---|---|
 | Boot (until the app restarts) | yes | yes | yes | yes |
-| Ban for good | | | yes | |
+| Ban for good | | | | |
 | Let back in | yes | yes | yes | |
 | Mute and unmute chat | yes | yes | yes | yes |
 | Open a production slate | yes | | | |
@@ -69,6 +69,11 @@ Marks used below: **[J]** is Josie's design. **[C]** is Claude's proposal, not c
 | Answer password questions | | | | |
 | Read the security log | | | yes | |
 | Hears of every boot | yes | yes | yes | |
+
+**[J]** Ban for good is in **no** preset: only the owner, until the owner chooses to give it to someone (changed
+2026-12-04 at her direction; it was in the security manager's preset before). The owner gives it with "Also give
+them…", for one session or in a saved assignment. A moderator or admin account does not get it automatically.
+**[C]** A timed ban longer than 24 hours, or with no end time, counts as banning for good.
 
 The owner has every row. Password answering is in no preset; the owner can add it, or any row, as an extra when
 giving a position. A moderator **account** (the older `mod` role) keeps what it could already do.
@@ -234,6 +239,19 @@ folder's log, more than a handful of people at once.
 - Any position that can mute can also unmute, including a mute the owner set.
 - Other server actions with no button: `handoffs/NO_BUTTON_YET_2026-12-04.md`.
 
+### Added after that: only the owner bans for good
+Reason: Josie's order of 2026-12-04 (section 8, last entry).
+Changed: `modules/positions.py`, `modules/governance_routes.py`, `static/world_walk.html`, `static/positions.html`,
+`static/positions.js`, `tests/test_positions_live.py`. Previous versions are in git at `76a70c8a`.
+What it does: the server refuses a lasting ban from anyone but the owner or someone given it; the host panel hides
+"Ban for good" from the others (the Cricket already did); saved assignments gained "Also give them…"; position
+lists show what extra was given.
+Tested: 29 checks, including both screens in a real Chromium page. Older features (76 files): 630 passed, 1 failed
+(the same one as above), 2 skipped. Not tested: Windows, real phones.
+
+Her mute, chat-ban, waiting-room and timed-ban rules (section 8, second to last) are **not built**. So the security
+manager can boot (until restart) but cannot yet ban for 6 hours or a day.
+
 ## 7. Open decisions
 
 - Move this code into `main-assembly`? It is on this branch only. The manual there says so in every entry.
@@ -336,6 +354,12 @@ folder's log, more than a handful of people at once.
 > "Well, make an entry for every feature and function that you were working on. It's the user manual. So if you're working on multiple things that someone might need to know how to do it within the program, then yes, you're responsible for making sure that information is in the manual and is accurate, current to your contribution, your current contribution. We should add this to the workflow overall."
 
 > "And make sure every entry is signed and dated by the AI or person or entity that submits it, so we can easier track its creation and other information we may need later."
+
+### Later again, on muting and banning (not built yet)
+
+> "any user, any guest can mute any individual that they want, only to them though, not to the whole room. Only the host, moderator, or security can mute someone. And obviously, it goes without saying, the owner can mute somebody for the whole room, making them unable to speak at all. And then also ban them from chat. And also kick them back into the waiting room for either a timeout, a tune-up, or a talking to, or boot them from the entire event. And banning should be up to the owner. Only the owner should be able to permanently ban somebody. But security should be able to ban somebody for the session. Be able to ban them for 6 hours. Maybe the day. I don't know."
+
+> "Yeah, change that. Security and moderators should not be able to permanently ban somebody. Not automatically. Like, any privilege the owner can give to anybody. But in the automatic setup, in the presets for the privileges different positions get, only the owner should be able to permanently ban for now. If they want to give somebody else that power later, that can be up to them. I think it's probably better this way, though."
 
 ## 9. Outside practice consulted
 

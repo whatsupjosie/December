@@ -394,3 +394,89 @@ def test_the_chat_muted_switch_really_silences_the_studio_chat(host):
         await vic.ws.close()
 
     asyncio.run(run())
+
+
+def test_only_the_owner_bans_for_good_until_the_owner_gives_that_to_someone(host):
+    base, port, data = host
+    seed(data, "sec", "vic")
+    seed_owner(data)
+    invite(base, "sec", "vic")
+
+    def ban(who, role, **body):
+        return api(base, "POST", "/api/governance/ban", who, role, json={"user_id": "vic", "reason": "test", **body})
+
+    def lift():
+        ok(owner(base, "POST", "/api/governance/unban", json={"user_id": "vic"}))
+
+    async def run():
+        vic = await Walker.open(port, "pl-vic", "vic", "guest")
+        event = ok(owner(base, "POST", "/api/positions/sessions", json={"name": "Big day", "kind": "event", "rooms": []}), 201)["session"]
+        grants = f"/api/positions/sessions/{event['id']}/grants"
+        first = ok(owner(base, "POST", grants, json={"user": "sec", "position": "security_manager"}), 201)["id"]
+        me = ok(api(base, "GET", "/api/positions/me", "sec", "guest"))
+        assert "boot" in me["authorities"] and "ban" not in me["authorities"]
+        assert ban("sec", "guest", ban_type="permanent").status_code == 403       # the security manager position
+        for body in ({"ban_type": "permanent"}, {"ban_type": "temporary"}, {"ban_type": "temporary", "duration_hours": 25}):
+            refused = ban("modacct", "mod", **body)                              # a moderator account, no position
+            assert refused.status_code == 403 and "Only the owner" in refused.json()["detail"], (body, refused.text)
+            assert ban("adminacct", "admin", **body).status_code == 403, body
+        ok(ban("modacct", "mod", ban_type="temporary", duration_hours=6))          # ends by itself
+        lift()
+        ok(ban("modacct", "mod"))                                                 # a boot, as before
+        lift()
+        ok(owner(base, "POST", f"/api/positions/grants/{first}/revoke"))
+        ok(owner(base, "POST", grants, json={"user": "sec", "position": "security_manager", "extras": ["ban"]}), 201)
+        ok(ban("sec", "guest", ban_type="permanent"))                             # the owner chose to give it
+        lift()
+        ok(ban("josie", "owner", ban_type="permanent"))
+        await vic.ws.close()
+
+    asyncio.run(run())
+
+
+def test_on_the_real_pages_ban_for_good_appears_only_for_whoever_may_use_it(host):
+    sync_api = pytest.importorskip("playwright.sync_api")
+    base, port, data = host
+    seed(data, "pageadmin", "pia")
+    seed_owner(data)
+    invite(base, "pageadmin", "pia")
+    ok(owner(base, "POST", "/api/positions/sessions", json={"name": "Page day", "kind": "event", "rooms": []}), 201)
+    with sync_api.sync_playwright() as p:
+        try:
+            browser = p.chromium.launch()
+        except Exception as exc:
+            pytest.skip(f"no browser here: {exc}")
+        errors = []
+
+        def page_for(user, role):
+            context = browser.new_context(viewport={"width": 1280, "height": 820})
+            sign_in(context, user, role)
+            page = context.new_page()
+            page.on("pageerror", lambda e: errors.append(f"{user}: {e}"))
+            return page
+
+        admin, boss = page_for("pageadmin", "admin"), page_for("josie", "owner")
+        admin.goto(base + "/walk")
+        boss.goto(base + "/walk")
+        for page in (admin, boss):
+            sync_api.expect(page.locator("#hostPanel")).to_be_visible(timeout=30000)
+        sync_api.expect(boss.locator("#hpBan")).not_to_have_attribute("hidden", "")
+        sync_api.expect(admin.locator("#hpBan")).to_have_attribute("hidden", "", timeout=20000)
+        sync_api.expect(admin.locator("#hpBoot")).not_to_have_attribute("hidden", "")
+
+        boss.goto(base + "/positions")
+        saved = boss.locator("#savedForm")
+        saved.locator("select[name=user]").select_option("pageadmin")
+        saved.locator("select[name=position]").select_option("moderator")
+        saved.get_by_label("All my sessions").check()
+        saved.get_by_text("Also give them…").click()
+        saved.get_by_label("Ban someone for good").check()
+        saved.locator("button[type=submit]").click()
+        sync_api.expect(boss.locator("#savedList")).to_contain_text("also: Ban someone for good")
+        sync_api.expect(boss.locator(".card[data-session='Page day']")).to_contain_text("also: Ban someone for good")
+        assert saved.locator("input[name=extra]:checked").count() == 0          # not carried to the next person
+        if SHOTS:
+            boss.screenshot(path=str(Path(SHOTS) / "13_saved_assignment_with_ban.png"), full_page=True)
+        sync_api.expect(admin.locator("#hpBan")).not_to_have_attribute("hidden", "", timeout=20000)
+        browser.close()
+        assert errors == [], errors

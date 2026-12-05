@@ -57,6 +57,9 @@ def _string_field(body: Dict[str, Any], key: str, *, default: str = "", required
     return value
 
 
+LONGEST_TEMPORARY_HOURS = 24      # a longer ban than this is treated as banning for good
+
+
 def _optional_non_negative_number(body: Dict[str, Any], key: str) -> float | None:
     value = body.get(key, None)
     if value is None:
@@ -352,6 +355,13 @@ def create_governance_router(gov: GovernanceEngine, hub: Any = None, authority_b
             ban_type = BanType(_string_field(body, "ban_type", default="session", max_length=64) or "session")
         except ValueError:
             raise HTTPException(400, f"Invalid ban type: {body.get('ban_type', 'session')}")
+        # A ban that will not end by itself within a day is the owner's, and whoever the owner has given it to.
+        # A moderator or admin account does not get it automatically. A "temporary" ban with no end counts as lasting.
+        lasting = ban_type == BanType.PERMANENT or (
+            ban_type == BanType.TEMPORARY and not (duration and 0 < duration <= LONGEST_TEMPORARY_HOURS))
+        if lasting and positions is not None and auth_enforced() \
+                and not positions.can(str(identity.get("user_id") or ""), identity.get("role"), "ban"):
+            raise HTTPException(403, "Only the owner can ban someone for good, unless the owner has given you that.")
         authority_context = _require_bridge_authority(
             body=body,
             authority_bridge=authority_bridge,
