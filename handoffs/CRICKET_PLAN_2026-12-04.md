@@ -338,6 +338,28 @@ Changed: `main.py`, `modules/governance_routes.py`, `modules/host_control.py`, `
 - NOT RUN: Windows, real phones, screen reader, crossing midnight. A person who is only in studio chat, not on the
   walking page, cannot receive a warning, so staff cannot Boot them until they do (the owner can).
 
+## To-do, 2026-12-05 (added by Claude Sonnet 5.5)
+
+Her words are in section 8 below, under 2026-12-05.
+
+1. [Josie] Look at the GitHub account: the automatic checks fail in a few seconds without starting.
+2. [Josie decides] Switch off, or keep, the automatic checks "Camera Cadet integration gate" and "Rust receiver
+   authority gate". In a browser: repository, Actions, click the check's name, the three-dot button,
+   Disable workflow. Claude tried to switch them off; the session's permission check refused it. Nothing was changed.
+3. [Claude, waiting for her GO] From her 18:24 words: personal mute (only for the person muting), room-wide
+   mute (host, moderator, security, owner), chat ban.
+4. [Claude, waiting for her GO] Let the system warnings reach someone who is only in studio chat. Today they
+   reach only people on the walking page, so staff cannot Boot a chat-only person.
+
+RAN 2026-12-05, on Claude's own Linux workspace (not GitHub, not Windows):
+
+- Camera Cadet check steps, main-assembly at 4c211415, Python 3.11: compile passed; tests 25, 14, 4, 10, 5
+  and 12 (70 in all) passed.
+- Rust receiver check steps, rust-receiver-authority-2026-12-05 at 4143137f, cargo 1.97.0: dependency fetch
+  passed; 6 receiver tests passed (11 filtered out by the check's own filter); ws_renderer built.
+- NOT RUN: the newer branches claude/camera-cadet-live-2026-12-05, claude/renderer-continuous-2026-12-05 and
+  participant-audio-generation-fix; any Windows run; any real camera picture.
+
 ## 7. Open decisions
 
 - Answered 22:50: Boot needs a warning first. Still open: should Boot end after a day? Today it lasts until restart.
@@ -463,6 +485,10 @@ Changed: `main.py`, `modules/governance_routes.py`, `modules/host_control.py`, `
 **22:50**
 
 > "It should be 24 hours. And boot, yes, boot should get a verbal warning too. It doesn't necessarily have to be, it doesn't necessarily have to happen in the waiting room, but there definitely needs to be a warning before we escalate to that level, because the levels of discipline, you know, just are system message, a message from the system, you know, that you are misbehaving, and a second message that, you know, just like this can't continue. And then after that, you might be frozen, or you might be booted to the waiting room, where you're given a talking to, and if it persists after that, you're banned."
+
+2026-12-05, 12:56, answering whether the Camera Cadet check should only run when she starts it:
+
+> I don't know, just do whatever you think is best. And can you bundle it with a couple of other tasks to make it a to-do?
 
 ## 9. Outside practice consulted
 
