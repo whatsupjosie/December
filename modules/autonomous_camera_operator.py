@@ -14,12 +14,17 @@ from .camera_engine import (
 )
 
 class AutonomousCameraOperator:
-    def __init__(self, manager, scene: SceneGraph, *, pitch_sign: int):
+    def __init__(self, manager, scene: SceneGraph, *, pitch_sign: int, yaw_sign: int = 1, yaw_offset: float = 0.0, pose_writer=None):
         if pitch_sign not in (-1, 1):
             raise ValueError("pitch_sign must be explicitly verified")
         self.manager = manager
         self.scene = scene
+        if yaw_sign not in (-1, 1) or not math.isfinite(yaw_offset):
+            raise ValueError("invalid yaw convention")
         self.pitch_sign = pitch_sign
+        self.yaw_sign = yaw_sign
+        self.yaw_offset = yaw_offset
+        self._pose_writer = pose_writer or manager.update_pose
         self.nodes = {}
         self._expected = {}
         self._sources = {}
@@ -56,7 +61,7 @@ class AutonomousCameraOperator:
         node = CameraNode(source_id, source.name, operator_mode=mode,
                           intent_mode=IntentMode.HOLD_COMPOSITION,
                           transform=CameraTransform(Vec3(*p),
-                              Euler(r[0] * self.pitch_sign, r[1], r[2]), f),
+                              Euler(r[0] * self.pitch_sign, (r[1] - self.yaw_offset) * self.yaw_sign, r[2]), f),
                           motion_constraint=MotionConstraint.STATIONARY_PTZ,
                           shooting_style=shooting_style or ShootingStyle())
         node.load_shot_queue(shots)
@@ -109,7 +114,7 @@ class AutonomousCameraOperator:
                 frame = node.tick(self.scene, movement_visible=source_id not in unexposed_sources)
                 t = frame.transform
                 expected = (tuple(source.position),
-                            (t.pitch * self.pitch_sign, t.yaw, source.rotation[2]), t.fov)
+                            (t.pitch * self.pitch_sign, t.yaw * self.yaw_sign + self.yaw_offset, source.rotation[2]), t.fov)
                 if not all(math.isfinite(v) for v in (*expected[0], *expected[1], expected[2])) or not 1 <= t.fov <= 179:
                     raise ValueError("invalid operator output")
                 # Recheck before any write: host callbacks may have reclaimed this source.
@@ -119,7 +124,7 @@ class AutonomousCameraOperator:
                     self.release(source_id)
                     continue
                 if expected != self._expected[source_id]:
-                    ok = self.manager.update_pose(source_id, rotation=expected[1], fov=t.fov)
+                    ok = self._pose_writer(source_id, rotation=expected[1], fov=t.fov)
                     if self.nodes.get(source_id) is not node:
                         continue
                     if not ok or self.manager.get(source_id) is not source or self._pose(source) != expected:
