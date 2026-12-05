@@ -250,6 +250,7 @@ On /positions, under **What each position can do** (owner only). This list is a 
 - **Security manager:** boot, let back in, mute, answer security flags, read the log.
 - **Moderator:** boot, mute, answer help requests.
 - An account already set up as a moderator counts as a moderator here and keeps the older moderator controls on the host panel.
+- **All four** can also send the two system warnings and freeze or unfreeze someone.
 - **All four** can also send someone to the waiting room and bring them back, and ban for a day once the warnings allow it.
 - **Holding a talking-to** is for the owner, a host or a director, and anyone one of them appoints. A moderator or security manager can send someone, but holds the talk only if appointed.
 - **Ban someone for good** belongs to no position. Only the owner has it, until the owner gives it to someone with **Also give them…**. A moderator or admin account does not get it automatically.
@@ -268,6 +269,8 @@ On /positions, under **What each position can do** (owner only). This list is a 
 *Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026: added the waiting room and the day ban to all four positions. Code: branch claude/cricket-network-2026-12-04, commit f107245d. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
 
 *Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026: added who holds a talking-to. Code: branch claude/cricket-network-2026-12-04, commit bcaae483. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026: all four positions can warn and freeze. Code: branch claude/cricket-network-2026-12-04, commit e1994fb9. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
 
 ---
 
@@ -326,6 +329,7 @@ Open your Cricket, then **People here**.
 
 **How to use it**
 
+- **Warnings come first.** In the Cricket, Boot stays greyed out until the person has had both warnings today; on the host panel, Boot answers “Not yet”. See **Warnings from the system**. The owner, and anyone given **Ban someone for good**, need none.
 - Type a reason if you like. It is kept in the security log, and the person removed sees it. The rest of the room is not told it.
 - **Boot** puts them out until PubCast restarts. **Ban** puts them out for good, until someone lets them back in.
 - **Only the owner can ban for good**, unless the owner has given that to someone. Everyone else is not shown **Ban**. The host panel’s **Ban for good** button follows the same rule.
@@ -337,8 +341,9 @@ Open your Cricket, then **People here**.
 
 - **No Boot or Ban button:** your position does not include it. No position includes Ban; ask the owner.
 - **“Only the owner can ban someone for good, unless the owner has given you that.”:** you tried a ban with no end, or longer than 24 hours.
-- **A ban for a day:** see **Banning for a day** below. Boot needs no warnings, and can last longer than a day if PubCast stays running.
+- **A ban for a day:** see **Banning for a day** below. Boot is different: it can last longer than a day if PubCast stays running.
 - **Where the host panel is:** the owner and moderator accounts also have the host panel on the walking page.
+- **“Not yet. They need both system warnings today…”:** send the warnings, and make sure both reached them.
 - **“Only the owner can do that to this person.”:** they are the owner, or you act through a position and they are a moderator or hold a position.
 - **“mod role or a position that allows this is required”:** your position was taken back or never included it.
 
@@ -349,6 +354,8 @@ Open your Cricket, then **People here**.
 *Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026: banning for good is the owner’s unless the owner gives it to someone. Code: branch claude/cricket-network-2026-12-04, commit 722c6d1b. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
 
 *Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026: pointed to the new day ban. Code: branch claude/cricket-network-2026-12-04, commit f107245d. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026: Boot now needs both system warnings first. Code: branch claude/cricket-network-2026-12-04, commit e1994fb9. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
 
 ---
 
@@ -491,9 +498,11 @@ These have no button because they do not exist yet.
 - Crickets answering “how do I” questions from this manual.
 - Delivering a message to Jeremy.
 - Resetting a forgotten password.
-- Including studio door knocks, the line to get in, freezing or taking control in a position.
+- Including studio door knocks, the line to get in, taking control in a position.
 - Muting someone only for yourself, a room-wide mute, and a ban from chat.
-- Silencing chat or microphones for someone in the waiting room.
+- Silencing chat or microphones for someone in the waiting room or frozen.
+- Warnings read out loud, or delivered to someone who is only in studio chat.
+- Freezing anywhere other than the walking page.
 - Talking by voice, or walking into the waiting room, during a talking-to. It is typed only.
 - A timed ban of another length, such as six hours, as a button.
 - Warning or booting across several separate copies of PubCast at once.
@@ -511,6 +520,8 @@ These have no button because they do not exist yet.
 
 *Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026: listed what the talking-to does not do yet. Code: branch claude/cricket-network-2026-12-04, commit bcaae483. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
 
+*Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026: freezing is now part of positions; listed what it does not do. Code: branch claude/cricket-network-2026-12-04, commit e1994fb9. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
 ---
 
 ## The waiting room for someone already inside
@@ -521,6 +532,7 @@ Open your Cricket, then **People here**. The owner and moderator accounts also h
 
 **How to use it**
 
+- **Warnings come first** for a time-out or a talking-to: both system warnings, the same day. A tune-up needs none. The owner, and anyone given **Ban someone for good**, need none.
 - Choose **Why**:
   - **Time-out:** for a set time (**How long**). Type the **Warning** they will see.
   - **Talking-to:** no timer. They wait until someone has talked with them. See **Holding a talking-to**.
@@ -533,6 +545,8 @@ Open your Cricket, then **People here**. The owner and moderator accounts also h
 
 **If something goes wrong**
 
+- **“Not yet. They need both system warnings today…”:** see **Warnings from the system**.
+- **The person was frozen:** sending them here ends the freeze.
 - **The person is not under People here:** they are not on the walking page, and cannot be sent from the Cricket.
 - **“Only the owner can do that to this person.” or “The owner made that decision.”:** ask the owner.
 - **“You can’t use the waiting room from here.”:** your position was taken back.
@@ -545,6 +559,8 @@ Open your Cricket, then **People here**. The owner and moderator accounts also h
 *Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit f107245d. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
 
 *Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026: tune-up and talking-to now work differently from a time-out. Code: branch claude/cricket-network-2026-12-04, commit bcaae483. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026: a time-out or talking-to now needs both system warnings first. Code: branch claude/cricket-network-2026-12-04, commit e1994fb9. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
 
 ---
 
@@ -583,7 +599,8 @@ Open your Cricket, then **People here**, then the person. The owner and moderato
 **How to use it**
 
 - It opens only after all three, on the same day: a warning, a cool-down in the waiting room that they sat out (five minutes or more, not cut short), and then another warning.
-- The line under the person says where they stand, such as **Warnings today: 1. Cool-down sat out.**
+- The line under the person says where they stand, such as **Waiting-room warnings today: 1. Cool-down sat out.**
+- These are not the two system warnings. Those come first, before the person can be sent to the waiting room at all.
 - Press **Ban for a day**, then press again. It ends by itself after 24 hours.
 - The owner, and anyone given **Ban someone for good**, need no warnings first.
 - “The same day” means the calendar day on the computer running PubCast.
@@ -599,6 +616,8 @@ Open your Cricket, then **People here**, then the person. The owner and moderato
 *Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit f107245d. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
 
 *Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026: a talking-to counts only when it ends in a last warning. Code: branch claude/cricket-network-2026-12-04, commit bcaae483. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026: renamed the count to Waiting-room warnings today. The ban stays 24 hours. Code: branch claude/cricket-network-2026-12-04, commit e1994fb9. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
 
 ---
 
@@ -656,3 +675,62 @@ Open your Cricket. **Talking-tos** is near the top, for the owner, a host or a d
 **Checked:** Writing, appointing and **Let in: last warning** were pressed in a simulated browser. The other two choices, the owner-sent case and the restart were tested by automated tests, without pressing their buttons. Crossing midnight was not tested. Not tried on Windows or a real phone.
 
 *Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit bcaae483. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+---
+
+## Warnings from the system
+
+**How to reach it**
+
+Open your Cricket, then **People here**, then the person. The owner and moderator accounts also have it on the host panel of the walking page, under **Control**.
+
+**How to use it**
+
+- Press **Send first warning**. On their walking page they see **A message from the system**: “You are misbehaving.”
+- If it goes on, press **Send second warning**. They see “This can't continue.”
+- They press **OK** to close each one.
+- The line under the person counts them, such as **Warnings from the system today: 1 of 2.**
+- A warning counts only once their walking page has received it. If they are away, they get it when they come back.
+- Only after both can staff freeze them, send them to the waiting room for a time-out or a talking-to, or boot them. If it persists after that, see **Banning for a day**.
+- The owner, and anyone given **Ban someone for good**, can act without them. A tune-up never needs them.
+- The count starts again each day, by the clock of the computer running PubCast.
+
+**If something goes wrong**
+
+- **“The last warning hasn't reached them yet.”:** they are not connected. Wait until they return.
+- **Both warnings sent is greyed out:** there is no third. Freeze them or use the waiting room.
+- **The button is briefly greyed out:** it waits three seconds so a double press is not both warnings.
+- **“You can't warn yourself.” or “Only the owner can do that to this person.”:** ask the owner.
+
+**Checked:** Both warnings were sent from the Cricket in a simulated browser and seen on the other person's page; the first was also sent from the host panel. Delivery to someone away was tested by automated tests. Crossing midnight, Windows and real phones were not tested.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit e1994fb9. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+---
+
+## Freezing someone
+
+**How to reach it**
+
+Open your Cricket, then **People here**: the **Frozen** switch. The owner and moderator accounts also have **Freeze** and **Unfreeze** on the host panel, under **Control**.
+
+**How to use it**
+
+- Turn **Frozen** on after both warnings. The person sees **You are frozen**.
+- They can still see and hear. They cannot walk or use doors, and others see them where they stood.
+- Turn it off to let them move. There is no timer.
+- Sending them to the waiting room ends the freeze.
+- Chat is not silenced. Use **Chat muted** for that.
+- If the owner froze them, only the owner can undo it.
+
+**If something goes wrong**
+
+- **The switch is greyed out:** they have not had both warnings today.
+- **“The host is controlling their avatar…”:** release them first.
+- **“You can't unfreeze yourself.”:** ask someone else on staff.
+- **They are free after a restart:** a freeze is not kept when PubCast restarts. Freeze them again.
+- **They are not frozen elsewhere:** the freeze is on the walking page only.
+
+**Checked:** The switch was used in a simulated browser: walking and doors were blocked, reloading kept the freeze, and turning it off let them walk. The host panel's Freeze and Unfreeze were pressed too. Not tried on Windows or a real phone.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit e1994fb9. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
