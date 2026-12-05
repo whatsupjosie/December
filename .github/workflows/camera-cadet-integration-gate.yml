@@ -1,0 +1,19 @@
+name: Camera Cadet integration gate
+on:
+  push:
+    branches: [camera-cadet-integration-2026-12-04]
+permissions:
+  contents: read
+jobs:
+  parallel-camera:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Recovered engine, geometry and canonical authority
+        run: |
+          python -m unittest discover -s tests -p 'test_autonomous_camera_operator_hardening.py' -v
+          python -m unittest discover -s tests -p 'test_drone_planning.py' -v
+          python -m unittest discover -s tests -p 'test_camera_cadet_canonical_manager.py' -v
