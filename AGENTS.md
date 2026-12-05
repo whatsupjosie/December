@@ -64,3 +64,8 @@ Do not invent a full finishing suite.
 
 **Ownership of completion:** it is the engineering agent's job to make the
 project run, not to hand the user an impressive list of coding tasks.
+
+## User manual
+
+Work that a person needs to know how to use is not finished until it has a signed, dated entry in `USER_MANUAL.md`.
+The rule is in `CLAUDE.md`, "User manual".

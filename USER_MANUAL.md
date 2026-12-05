@@ -1,0 +1,464 @@
+## Your Cricket (your private line)
+
+**How to reach it**
+
+Sign in, then press **Cricket**. It is in the top bar of the walking studio (address ending /walk) and floats near the bottom right on the host line (/host-line).
+
+**How to use it**
+
+- The top of the panel says who is in charge right now, or that you are the owner, and any position you hold.
+- **Close** or the Escape key shuts it. Typing in it does not move your avatar.
+- The button shows news: answers for you, people waiting for you, boots, and people at the door.
+- Your Cricket carries messages between you and people. It does not use AI and does not run equipment.
+
+**If something goes wrong**
+
+- **No Cricket button:** check that you are signed in and on /walk or /host-line, then reload. Check that PubCast is still running.
+- **“Your Cricket can’t reach the studio”:** PubCast stopped or the connection dropped. Start it again or reload.
+
+**Checked:** Pressed in a simulated browser by automated tests (Linux). Not tried on Windows, a real phone or a screen reader.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit 76a70c8a. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+---
+
+## Sending a private request
+
+**How to reach it**
+
+Open your Cricket. Choose one of the six buttons, type, and press **Send privately**.
+
+**How to use it**
+
+- **Help me** goes to the owner and anyone allowed to answer help requests.
+- **Ask for Jeremy:** Jeremy cannot receive messages yet. It goes to whoever answers for the host, and to the owner.
+- **Ask for the host** goes to the director of a shoot or the host of a gathering, and to the owner. With neither, to the owner.
+- **Ask the owner** is read by the owner only. Use it to disagree with a decision.
+- **Password help** goes to the owner and anyone the owner chose for passwords. Never type a password into it; the words are kept.
+- **Flag security** goes to the owner and to security.
+- The line under the button says where it went.
+- If your message names someone who helps run things (the owner, a moderator or someone with a position), only the owner reads it, even if you name other people too. If it names one other person, that person cannot read it. Names are matched by account name, shown name or first name, not by nicknames.
+- The owner can read every request, including one about the owner.
+
+**If something goes wrong**
+
+- **“Say what is going on first.”:** the box is empty.
+- **“Your Cricket starts once you’re inside.”:** you are still at the door. Use Knock or Ask to speak with the host.
+- **“You can’t send from here.”:** you have been booted or banned.
+- **“One moment, then send that again.”:** wait three seconds or more between new requests. Security flags do not have this wait.
+- **“You already have several open.”:** the limit is ten open requests. Security flags are counted apart: twenty open, or twenty new in ten minutes. Close one, or add to one.
+- **“Not sent: …”:** your words stay in the box. Press Send privately again; it is not sent twice.
+- The box stops at 1,000 characters. Send the rest as a second message.
+- **It says it went to the owner although there is a director:** the director has not had PubCast open in about ninety seconds, or the session covers other rooms.
+
+**Checked:** Flag security was sent by pressing the buttons in a simulated browser. Help me, Ask for the host, Ask the owner and Password help were tested without pressing buttons. Ask for Jeremy has no test of its own. Not tried on Windows, a real phone or a screen reader.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit 76a70c8a. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+---
+
+## Your conversations: reading answers
+
+**How to reach it**
+
+Open your Cricket and look under **Your conversations**.
+
+**How to use it**
+
+- Each shows Waiting, Answered or Closed.
+- To add something, type under it and press **Send**.
+- Press **Close** when you are done. Nothing is deleted. Requests are still there after PubCast restarts.
+
+**If something goes wrong**
+
+- **No answer showing:** the Cricket checks every few seconds while open and about every fifteen seconds while closed. Open it or reload.
+- **“That one is closed. Send a new one.”:** start a new request.
+- **“This conversation is full.”:** close it and start a new one.
+
+**Checked:** Pressed in a simulated browser by automated tests (Linux). Not tried on Windows, a real phone or a screen reader. Closing a conversation from this list was not pressed in a test.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit 76a70c8a. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+---
+
+## The desk: answering people
+
+**How to reach it**
+
+If you may answer requests, your Cricket has a **Desk** above your own conversations.
+
+**How to use it**
+
+- The desk is in the order to take things: mission-critical first. A simple request that has waited twenty seconds takes turns with important ones, going first. Newer simple requests follow.
+- Type under a request and press **Answer**. Only that person sees it. **Close it** finishes it.
+- Change how urgent it is with the list: Mission-critical, Important, Simple request. PubCast makes a first guess: words about a crash are mission-critical and security flags are important.
+- **Who or what it concerns** and **Record** correct who it is about. PubCast fills it in when exactly one person is named.
+- When several people seem to report the same problem, tick the box to send all of them the same answer, each privately. The match is a guess, so read them first.
+
+**If something goes wrong**
+
+- **No Desk:** you have no position that answers requests, or the session was closed.
+- **A request is missing:** it is about you or about someone who helps run things, your session covers other rooms, or your position does not include that kind.
+- **“More than one person goes by that.”:** type the account name.
+- **“Write something first.”:** the answer box is empty.
+
+**Checked:** Answering was pressed in a simulated browser. The urgency list, Record, Close it and the group tick box were tested without pressing them.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit 76a70c8a. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+---
+
+## The help notice on the host line
+
+**How to reach it**
+
+Open the host line (/host-line).
+
+**How to use it**
+
+- When someone sends a new **Help me** request that names nobody, Jeremy Cricket posts a short line saying whose Cricket asked. The words of the request are not shown there.
+- Open your Cricket to read and answer it.
+
+**If something goes wrong**
+
+- **No line appeared:** requests that name a person, and every other kind of request, post nothing there on purpose. Check your Desk.
+
+**Checked:** Tested by automated tests that call the program directly; the button itself was not pressed in a test.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit 76a70c8a. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+---
+
+## The Positions and security log page
+
+**How to reach it**
+
+Open your Cricket and press **Positions and security log**, or go to the address ending /positions. **Back to the studio** returns you.
+
+**How to use it**
+
+- The owner sees sessions, saved assignments, what each position can do, and the security log.
+- Anyone else sees only the log section.
+- The link appears in the Cricket for the owner and for people allowed to read the log.
+
+**If something goes wrong**
+
+- **No link:** you are not the owner and your position does not include reading the log.
+- **The page shows an error line:** sign in on the walking page, then reload this page.
+- **“Not done: …”:** the rest of the line says why.
+
+**Checked:** Pressed in a simulated browser by automated tests (Linux). Not tried on Windows, a real phone or a screen reader.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit 76a70c8a. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+---
+
+## Sessions: opening and closing
+
+**How to reach it**
+
+On /positions, under **Sessions** (owner only).
+
+**How to use it**
+
+- Under **Open a session**, give a name, choose Shoot, Gathering or Other event, tick rooms if it covers only some (none ticked means everywhere), and press **Open session**.
+- A shoot has a director. A gathering or other event has a host.
+- **Close session** ends the positions given for it.
+- Limiting a session to rooms limits which requests its people see. It does not limit boot, ban or mute, which apply to the whole copy of PubCast.
+
+**If something goes wrong**
+
+- **“A session with that name is already open.”:** use another name or close the old one.
+- **“Close a session before opening another.”:** twenty sessions can be open at once.
+
+**Checked:** Opening was pressed in a simulated browser. Close session and room limits were tested without pressing buttons.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit 76a70c8a. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+---
+
+## Giving and taking back positions
+
+**How to reach it**
+
+On /positions, inside the card for an open session (owner only).
+
+**How to use it**
+
+- Choose the person and the position, then press **Give position**.
+- **Also give them…** adds single abilities to that position, for that session.
+- A position covers one session. For three sessions, give it three times or save it.
+- **Take back** stops it at once.
+- The owner keeps every ability, whatever is handed out.
+
+**If something goes wrong**
+
+- **The person is not listed:** they need an account here, or to have visited once. Reload after they have.
+- **“They already hold that position in this session.”:** nothing to do.
+- **No Take back button:** the line says *saved*. Remove it under Saved assignments.
+
+**Checked:** Give position was pressed in a simulated browser. Take back and Also give them were tested without pressing them.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit 76a70c8a. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+---
+
+## Saved assignments
+
+**How to reach it**
+
+On /positions, under **Saved assignments** (owner only).
+
+**How to use it**
+
+- Choose the person and position, tick the sessions it covers or **All my sessions**, and press **Save**. You can also type a session name you have not opened yet.
+- It is then given by itself in those sessions. A saved director applies only to shoots; a saved host only to gatherings and other events.
+- Saving the same person and position again replaces the earlier choice.
+- **Remove** stops it at once.
+
+**If something goes wrong**
+
+- **“Tick the sessions this covers, or choose all of your sessions.”:** nothing was ticked or typed.
+- **It is not being given:** the session name must match, and the kind of session must suit the position.
+- **The single ticks are greyed out:** All my sessions is on, and already includes them.
+
+**Checked:** Save and All my sessions were pressed in a simulated browser. Remove was tested without pressing it.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit 76a70c8a. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+---
+
+## What each position can do
+
+**How to reach it**
+
+On /positions, under **What each position can do** (owner only). This list is a first draft for the owner to correct.
+
+**How to use it**
+
+- **Director:** boot, let back in, mute, open a production, answer help requests, answer requests for whoever is in charge.
+- **Host:** the same as the director, except opening a production.
+- **Security manager:** boot, ban, let back in, mute, answer security flags, read the log.
+- **Moderator:** boot, mute, answer help requests.
+- An account already set up as a moderator counts as a moderator here and keeps the older moderator controls on the host panel.
+- Password requests belong to no position. The owner can add them with **Also give them…**.
+
+**If something goes wrong**
+
+- **Someone cannot do something:** check their position above, that the session is still open, or add the single ability.
+
+**Checked:** Tested by automated tests that call the program directly; the button itself was not pressed in a test.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit 76a70c8a. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+---
+
+## Opening a production with a position
+
+**How to reach it**
+
+Someone holding a director position (or given **Open a production slate**) sees an **Open production slate** button on PubCast pages.
+
+**How to use it**
+
+- Pressing it opens a new production straight away, if none is running, and makes you its director.
+- If one is already running, the button reads **Production slate** and shows it.
+
+**If something goes wrong**
+
+- **No button:** the position was not given or was taken back.
+- **“Director privileges required to open a production”:** your position does not include it.
+- **“The current director must end the active production first”:** wait for them to end it.
+
+**Checked:** Tested by automated tests that call the program directly; the button itself was not pressed in a test.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit 76a70c8a. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+---
+
+## Muting someone’s chat
+
+**How to reach it**
+
+Open your Cricket, then **People here**. You see it if you may mute, boot or ban.
+
+**How to use it**
+
+- Turn on the **Chat muted** switch. Their studio chat messages are refused until you turn it off.
+- A muted person can still use their private Cricket.
+
+**If something goes wrong**
+
+- **The muted person sees “You are muted in chat, so this was not sent.”:** that is expected.
+- **The person is not listed:** only people with the walking studio open are shown.
+- **They can chat again after a restart:** mutes are not kept when PubCast restarts. Mute again.
+- **Someone else unmuted them:** any position that allows muting can also unmute, even a mute the owner set. This is not yet protected the way boots are.
+
+**Checked:** The switch was pressed in a simulated browser, and a separate test confirmed muted chat is refused.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit 76a70c8a. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+---
+
+## Booting and banning
+
+**How to reach it**
+
+Open your Cricket, then **People here**.
+
+**How to use it**
+
+- Type a reason if you like. It is kept in the security log, and the person removed sees it. The rest of the room is not told it.
+- **Boot** puts them out until PubCast restarts. **Ban** puts them out for good, until someone lets them back in.
+- Each needs a second press within four seconds.
+- Both remove the person from this whole copy of PubCast, not from one session.
+- On the walking studio the person sees “Removed from the server.”
+
+**If something goes wrong**
+
+- **No Boot or Ban button:** your position does not include it. The owner and moderator accounts also have the host panel on the walking page.
+- **“Only the owner can do that to this person.”:** they are the owner, or you act through a position and they are a moderator or hold a position.
+- **“mod role or a position that allows this is required”:** your position was taken back or never included it.
+
+**Checked:** Boot was pressed in a simulated browser. Ban was tested without pressing its button.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit 76a70c8a. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+---
+
+## Boot notices and undoing a boot
+
+**How to reach it**
+
+Open your Cricket. Notices are at the top. The owner, directors, hosts and security managers receive them.
+
+**How to use it**
+
+- Each says who was put out, by whom, why and when.
+- **Undo: let them back in** reverses it, if you are allowed to let people back in.
+- **Got it** clears the notice. It does not let them back in.
+
+**If something goes wrong**
+
+- **No Undo button:** your position cannot let people back in. Ask the owner.
+- **“The owner made that decision. Only the owner can undo it.”:** ask the owner.
+
+**Checked:** Pressed in a simulated browser by automated tests (Linux). Not tried on Windows, a real phone or a screen reader.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit 76a70c8a. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+---
+
+## Letting someone back in later
+
+**How to reach it**
+
+Open your Cricket, then **Out right now**. You see it if you may let people back in.
+
+**How to use it**
+
+- Press **Let back in**. The person then reloads their page.
+
+**If something goes wrong**
+
+- **They still see the removed screen:** they need to reload.
+- **“The owner’s decision. Only the owner can undo it.”:** ask the owner.
+- **They are not listed:** a boot ends by itself when PubCast restarts.
+
+**Checked:** Pressed in a simulated browser by automated tests (Linux). Not tried on Windows, a real phone or a screen reader.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit 76a70c8a. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+---
+
+## Letting people in from the waiting room
+
+**How to reach it**
+
+People ask to come in on the waiting room page (address ending /airlock). The owner and moderator accounts open their Cricket, then **Waiting to be let in**.
+
+**How to use it**
+
+- Press **Let in** or **Turn away**. The Cricket button reads “at the door” while someone waits.
+
+**If something goes wrong**
+
+- **No such section:** your account is not the owner or a moderator, or nobody is waiting. Positions do not include this.
+- **Someone knocking on a studio door is not listed:** knocks are separate and keep their own answer buttons.
+
+**Checked:** Let in was pressed in a simulated browser, with the request made directly rather than through the waiting room page. Turn away was not pressed.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit 76a70c8a. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+---
+
+## Who is protected
+
+**How to reach it**
+
+This applies everywhere; there is no button.
+
+**How to use it**
+
+- Only the owner can act against the owner.
+- Someone acting only through a position cannot boot, ban or mute a moderator or another position holder.
+- Only the owner can undo the owner’s own boot or ban. When the owner undoes someone else’s, the log records it.
+- Someone who has been booted cannot use a position they hold.
+
+**If something goes wrong**
+
+- **A refusal mentions the owner:** use **Ask the owner** in your Cricket.
+
+**Checked:** Tested by automated tests that call the program directly; the button itself was not pressed in a test.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit 76a70c8a. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+---
+
+## The security log
+
+**How to reach it**
+
+On /positions, under **Security log**, press **Show the log**.
+
+**How to use it**
+
+- It records requests and questions sent through a Cricket, boots, bans, mutes, positions and sessions, with who did it and, separately, who or what it concerns. The words of a request are not copied into it.
+- **Related** on an entry shows what belongs with it: linked, the same person, within fifteen minutes, or the same type. **Show all** goes back.
+- The owner sees everything. Someone allowed to read it sees everything except reports about themselves. Others see only their own entries.
+- Looking at the log is itself recorded.
+
+**If something goes wrong**
+
+- **“The log is not available: …”:** sign in and reload.
+- **“WARNING: the log was altered at entry …”:** something changed the log outside PubCast. Stop PubCast, keep a copy of its data folder unchanged, and find out who could reach that computer.
+- Opening a log made by an older copy of PubCast has not been tested.
+
+**Checked:** Show the log and Related were pressed in a simulated browser.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit 76a70c8a. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+---
+
+## Not built yet
+
+**How to reach it**
+
+These have no button because they do not exist yet.
+
+**How to use it**
+
+- Crickets answering “how do I” questions from this manual.
+- Delivering a message to Jeremy.
+- Resetting a forgotten password.
+- Including studio door knocks, the waiting room, freezing, taking control or the timeout room in a position.
+- Warning or booting across several separate copies of PubCast at once.
+- Automatic security that acts by itself.
+
+**If something goes wrong**
+
+- If you need one of these, **Ask the owner** in your Cricket.
+
+**Checked:** Not applicable.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit 76a70c8a. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*

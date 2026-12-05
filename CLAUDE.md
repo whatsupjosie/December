@@ -31,3 +31,22 @@ implement disconnected features in another repository. Verify real launch,
 menus, five distinct tray sizes, 2i hosting, file open/save/reopen, rollback on
 failed write, quit and restart, graphics compatibility mode, and actual UI
 behavior. Don't count a route as a working service or a DOM mock as production.
+
+## User manual (added 2026-12-04 at the owner's direction)
+
+`USER_MANUAL.md` at the repository root is the official user manual. This applies to every contributor: AI, person or
+organization.
+
+1. When you build or change anything a person needs to know how to use in the program, add or update its entry in
+   the same piece of work. One entry for each feature and function.
+2. Say how to reach it, how to use it and how to troubleshoot it. Check each statement against the running code.
+   It must be accurate and current to your contribution, and say what was and was not tested.
+3. Sign and date every entry you submit, with enough to trace it (branch, commit, session). When you change an
+   entry, add your own signed, dated line and keep the earlier ones.
+4. If the feature is not yet in the branch the manual is on, say so in the entry.
+5. Do not add a table of contents or reorder entries. Placement is decided later with the owner.
+
+The owner's words, 2026-12-04: "make an entry for every feature and function that you were working on ... you're
+responsible for making sure that information is in the manual and is accurate, current to your contribution ... We
+should add this to the workflow overall." And: "make sure every entry is signed and dated by the AI or person or
+entity that submits it, so we can easier track its creation and other information we may need later."
