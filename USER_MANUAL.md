@@ -734,3 +734,49 @@ Open your Cricket, then **People here**: the **Frozen** switch. The owner and mo
 **Checked:** The switch was used in a simulated browser: walking and doors were blocked, reloading kept the freeze, and turning it off let them walk. The host panel's Freeze and Unfreeze were pressed too. Not tried on Windows or a real phone.
 
 *Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit e1994fb9. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+---
+
+## The Camera Cadet (automatic camera operator)
+
+**What it is**
+
+The Camera Cadet is a bot that runs a Rust renderer camera by itself. You give it a camera and a blocking mark on the set, and it frames that mark live, moving a little toward the shot about ten times a second. It never waits on any other camera, bot or person. It only stops when its own camera is taken away from it.
+
+**How to reach it**
+
+It is off unless both of these are set before PubCast starts (PowerShell):
+
+- `$env:PUBCAST_ENABLE_RUST_CAMERA_CONTROL="1"` and `$env:PUBCAST_CAMERA_CONTROL_TOKEN="any-secret-you-choose"`
+- `$env:PUBCAST_ENABLE_CAMERA_CADET_REHEARSAL="1"`
+
+It answers only the signed-in owner, at these addresses:
+
+- **Status:** `GET /api/camera-cadet/status`
+- **Give it a camera:** `POST /api/camera-cadet/assign/rust_cam_1` with the scene id, the mark id and a framing (close_up, medium_shot, full_shot or wide_shot).
+- **Take the camera back:** `POST /api/camera-cadet/release/rust_cam_1`
+
+There is no button for it in the studio pages yet.
+
+**How it behaves**
+
+- It moves live. There is no route planned up front. To change its mark or framing, take the camera back and give it again; the new shot starts on the next step.
+- Other cameras moving, cutting or switching never pause it.
+- The renderer is always sent the camera's newest position. If moves come faster than the renderer answers, the older ones are skipped, never queued, so the camera never lags behind and catches up in a burst.
+- If you move its camera yourself, even to the same spot, the Cadet lets go at once. You win.
+- It never cuts Program or Preview. You or the switcher do that.
+- When Program or Preview changes, every Rust camera is told its new place, including the one that just left Program.
+
+**If something goes wrong**
+
+- **"Camera Cadet rehearsal is disabled":** the setting above is missing, or PubCast was started without it.
+- **"Native renderer has not acknowledged this camera or is unhealthy":** the Rust renderer is not connected, or a message to it failed. Check `GET /api/camera/rust-control/status` for `camera_control_fault`. Restart PubCast to reconnect; there is no reconnect button yet.
+- **"Load the assigned rehearsal scene first" or "An unambiguous authored blocking mark is required":** the scene id or mark id does not match the loaded scene.
+- **The Cadet stopped moving and its assignment is gone:** someone moved that camera by hand, the scene changed, or the renderer connection failed. Give it the camera again.
+- **401 or 403:** sign in as the owner. Other roles are refused, even in relaxed development mode.
+
+**Not built yet:** following live performers (it frames fixed marks only), moving cameras on dollies or drones, a director's button in the studio, and a reconnect for the Rust renderer without a restart.
+
+**Checked:** On Linux, against the packaged Rust renderer (bin/ws_renderer), on top of the December 5 Program fix: 300 quick moves left at most one mirroring job waiting and took 43 passes, where before this change they built up 274 waiting jobs and 299 passes; frames still rendered from the right camera, and after cutting Program to a non-Rust camera the renderer no longer treated the Rust camera as Program. All six Camera Cadet and Rust Program test files pass (76 tests). Three older Rust tests (in test_camera_fixes_2026_11_21.py and test_rust_native_frame_route.py) fail the same way with or without this change; they broke with the December 5 Program fix and need their stand-in sockets updated. Not tested on Windows, not through a browser, and not with a real performer being tracked.
+
+*Submitted by Claude Opus 5.5 (AI, Anthropic) on December 5, 2026. Code: branch claude/camera-cadet-live-2026-12-05. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21WSHtb6cAk7zfoDew*
