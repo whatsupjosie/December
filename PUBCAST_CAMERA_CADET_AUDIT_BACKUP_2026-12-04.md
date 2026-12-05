@@ -6609,3 +6609,1536 @@ New repository regressions test the complete classes: invalid pose, missed owner
 - Existing Rust bridge still schedules independent mirror tasks for other camera writers; Cadet bounds its own production of commands but cannot establish general queue/ordering performance until endurance testing.
 - Default rehearsal activation remains disabled. Do not report production completion until verification.
 ```
+
+## Post-merge runner details
+
+```json
+[
+  {
+    "id": 145589514365,
+    "status": "completed",
+    "conclusion": "failure",
+    "steps": null,
+    "log": "NOT_FOUND: Error code: NOT_FOUND; Error: GitHub API error 404: ﻿<?xml version=\"1.0\" encoding=\"utf-8\"?><Error><Code>BlobNotFound</Code><Message>The specified blob does not exist.\nRequestId:939ce72b-e01e-0071-7f88-8451f5000000\nTime:2026-12-05T07:13:55.3067938Z</Message></Error>"
+  }
+]
+```
+
+## Audit commit ledger and patches
+
+### f14b344eb51bf01cca311130b825a7449e27d93b
+
+Make canonical pose commands atomic and track accepted command generations
+
+```diff
+@@ -11,6 +11,7 @@
+ 
+ from __future__ import annotations
+ 
++import logging
+ import math
+ import time
+ from dataclasses import dataclass, field
+@@ -118,11 +119,13 @@ def __init__(self) -> None:
+         self._listeners: Dict[int, Callable[[CameraEvent], None]] = {}
+         self._next_listener_id = 1
+         self._pose_intent_listeners: Dict[int, Callable[[str, Any], None]] = {}
++        self._pose_command_revision: Dict[str, int] = {}
+ 
+     # Registration and lookup
+     def register(self, source: CameraSource) -> None:
+         """Register a camera source."""
+         self._sources[source.source_id] = source
++        self._pose_command_revision[source.source_id] = self._pose_command_revision.get(source.source_id, 0) + 1
+         if source.source_id not in self._status:
+             self._status[source.source_id] = CameraStatus(
+                 source_id=source.source_id,
+@@ -139,6 +142,7 @@ def remove(self, source_id: str) -> None:
+         """
+         self._sources.pop(source_id, None)
+         self._status.pop(source_id, None)
++        self._pose_command_revision.pop(source_id, None)
+         if self._program_source == source_id:
+             self._program_source = None
+         if self._preview_source == source_id:
+@@ -207,42 +211,52 @@ def subscribe_pose_intent(self, callback: Callable[[str, Any], None]) -> int:
+     def unsubscribe_pose_intent(self, token: int) -> None:
+         self._pose_intent_listeners.pop(token, None)
+ 
++    def pose_command_revision(self, source_id: str) -> int:
++        """Generation of accepted pose commands, including idempotent ones."""
++        return self._pose_command_revision.get(source_id, 0)
++
+     def update_pose(self, source_id: str, *, position=None, rotation=None, fov=None, focus=None, _origin=None) -> bool:
++        """Validate the complete command before notifying ownership or mutating pose."""
+         source = self._sources.get(source_id)
+         if source is None:
+             return False
+-        if any(value is not None for value in (position, rotation, fov, focus)):
+-            for callback in tuple(self._pose_intent_listeners.values()):
++
++        def vector(value, name):
++            if value is None:
++                return None
++            values = [float(v) for v in value]
++            if len(values) != 3 or not all(math.isfinite(v) for v in values):
++                raise ValueError(f"{name} must contain three finite numbers")
++            return values
++
++        pos = vector(position, "position")
++        rot = vector(rotation, "rotation")
++        new_fov = float(fov) if fov is not None else None
++        new_focus = float(focus) if focus is not None else None
++        if new_fov is not None and not 1.0 <= new_fov <= 179.0:
++            raise ValueError("fov must be between 1 and 179 degrees")
++        if new_focus is not None and not 0.3 <= new_focus <= 200.0:
++            raise ValueError("focus must be between 0.3 and 200 metres")
++        fields = {"position": pos, "rotation": rot, "fov": new_fov, "focus": new_focus}
++        if all(value is None for value in fields.values()):
++            return True
++
++        revision = self.pose_command_revision(source_id) + 1
++        self._pose_command_revision[source_id] = revision
++        for callback in tuple(self._pose_intent_listeners.values()):
++            try:
+                 callback(source_id, _origin)
++            except Exception:
++                logging.getLogger(__name__).exception("Camera pose intent observer failed")
++        # A reentrant observer may replace the source or issue a newer command.
++        # Never overwrite that more recent command with an older one.
++        if self._sources.get(source_id) is not source or self.pose_command_revision(source_id) != revision:
++            return False
+         changed = False
+-        if position is not None:
+-            pos = [float(v) for v in position]
+-            if len(pos) != 3:
+-                raise ValueError("position must contain x,y,z")
+-            if not all(math.isfinite(v) for v in pos):
+-                raise ValueError("position must be finite numbers")
+-            if pos != source.position:
+-                source.position = pos; changed = True
+-        if rotation is not None:
+-            rot = [float(v) for v in rotation]
+-            if len(rot) != 3:
+-                raise ValueError("rotation must contain x,y,z")
+-            if not all(math.isfinite(v) for v in rot):
+-                raise ValueError("rotation must be finite numbers")
+-            if rot != source.rotation:
+-                source.rotation = rot; changed = True
+-        if fov is not None:
+-            new_fov = float(fov)
+-            if not 1.0 <= new_fov <= 179.0:
+-                raise ValueError("fov must be between 1 and 179 degrees")
+-            if new_fov != source.fov:
+-                source.fov = new_fov; changed = True
+-        if focus is not None:
+-            new_focus = float(focus)
+-            if not 0.3 <= new_focus <= 200.0:
+-                raise ValueError("focus must be between 0.3 and 200 metres")
+-            if new_focus != source.focus:
+-                source.focus = new_focus; changed = True
++        for name, value in fields.items():
++            if value is not None and value != getattr(source, name):
++                setattr(source, name, value)
++                changed = True
+         if changed:
+             self._emit(CameraPoseEvent(source_id, list(source.position), list(source.rotation), source.fov, focus=source.focus))
+         return True
+```
+
+### 2ba23b47cd5d5318da31f16ae125c276cee85bb2
+
+Require authenticated owner and fail closed on unacknowledged renderer or manual revision
+
+```diff
+@@ -12,11 +12,20 @@
+ 
+ from .autonomous_camera_operator import AutonomousCameraOperator
+ from .camera_engine import SceneGraph, SceneObject, Vec3, ShotSpec, TargetSpec, ShootingStyle, PanStyle
+-from .route_security import require_role
++from .route_security import current_identity
+ 
+ log = logging.getLogger(__name__)
+ 
+ 
++async def require_authenticated_owner(identity=Depends(current_identity)):
++    """Never inherit permissive development-mode role bypass for automation."""
++    if not identity.get("authenticated"):
++        raise HTTPException(401, "Authenticated owner required")
++    if identity.get("role") != "owner":
++        raise HTTPException(403, "Owner role required")
++    return identity
++
++
+ class CadetAssignment(BaseModel):
+     model_config = ConfigDict(extra="forbid")
+     scene_id: str = Field(min_length=1, max_length=128)
+@@ -43,12 +52,22 @@ def __init__(self, cameras, stage, rust, *, enabled=None):
+         self._task = None
+         self._sub = None
+         self._assignments = {}
++        self._command_revisions = {}
++        self._frames = {}
++        self.last_error = None
+         self.operator = AutonomousCameraOperator(
+             cameras, SceneGraph(), pitch_sign=-1, yaw_sign=-1, yaw_offset=180,
+             pose_writer=self._write_pose)
+ 
+     def _write_pose(self, source_id, **pose):
+-        return self.cameras.update_pose(source_id, _origin=self._origin, **pose)
++        before = self.cameras.pose_command_revision(source_id)
++        ok = self.cameras.update_pose(source_id, _origin=self._origin, **pose)
++        after = self.cameras.pose_command_revision(source_id)
++        if not ok or after != before + 1 or source_id not in self._assignments:
++            self.release(source_id)
++            return False
++        self._command_revisions[source_id] = after
++        return True
+ 
+     def _manual_intent(self, source_id, origin):
+         if origin is not self._origin:
+@@ -70,6 +89,8 @@ async def stop(self):
+             await asyncio.gather(task, return_exceptions=True)
+         self.operator.close()
+         self._assignments.clear()
++        self._command_revisions.clear()
++        self._frames.clear()
+         self.operator.scene = SceneGraph()
+         if self._sub is not None:
+             self.cameras.unsubscribe_pose_intent(self._sub)
+@@ -78,6 +99,8 @@ async def stop(self):
+     def release(self, source_id):
+         self.operator.release(source_id)
+         self._assignments.pop(source_id, None)
++        self._command_revisions.pop(source_id, None)
++        self._frames.pop(source_id, None)
+ 
+     def _mark(self, request):
+         manifest = self.stage.scene
+@@ -97,8 +120,8 @@ def _mark(self, request):
+     def assign(self, source_id, request):
+         if not self.enabled or self._task is None or self._task.done():
+             raise RuntimeError("Camera Cadet rehearsal is disabled")
+-        if not self.rust.status()["connected"]:
+-            raise RuntimeError("Native renderer is not connected")
++        if not self.rust.cadet_control_ready(source_id):
++            raise RuntimeError("Native renderer has not acknowledged this camera or is unhealthy")
+         source = self.cameras.get(source_id)
+         if (source is None or source.is_private or source.transport.value != "voxel_3d"
+                 or source.endpoint != "rust://" + source_id or not source_id.startswith("rust_cam_")):
+@@ -109,26 +132,25 @@ def assign(self, source_id, request):
+         # The native renderer uses +Z at yaw zero and positive pitch up;
+         # the recovered operator uses -Z at yaw zero and positive pitch down.
+         target = "mark:" + source_id
+-        self.operator.scene.register(SceneObject(target, request.mark_id, Vec3(*p), Vec3(.4, .9, .3)))
+         self.operator.assign(source_id, [ShotSpec(target, request.scene_id,
+             targets=[TargetSpec(target, framing_goal=request.framing, maintain_headroom=False)],
+             framing_type=request.framing)], shooting_style=ShootingStyle(
+                 pan_style=PanStyle(request.pan_style), visible_zoom=request.visible_zoom))
+         self._assignments[source_id] = (request, manifest, p)
++        self._command_revisions[source_id] = self.cameras.pose_command_revision(source_id)
+         return self.status()
+ 
+     def tick(self):
+-        if not self.rust.status()["connected"]:
+-            for source_id in tuple(self._assignments):
+-                self.release(source_id)
+-            return
+         scene = SceneGraph()
+         for source_id, (request, manifest, p) in tuple(self._assignments.items()):
+             try:
+                 current, current_p = self._mark(request)
+                 source = self.cameras.get(source_id)
+                 if (current is not manifest or current_p != p or source is None
+-                        or source.is_private):
++                        or source.is_private or source.transport.value != "voxel_3d"
++                        or source.endpoint != "rust://" + source_id
++                        or not self.rust.cadet_control_ready(source_id)
++                        or self.cameras.pose_command_revision(source_id) != self._command_revisions.get(source_id)):
+                     self.release(source_id)
+                     continue
+                 scene.register(SceneObject("mark:" + source_id, request.mark_id,
+@@ -138,9 +160,9 @@ def tick(self):
+         self.operator.scene = scene
+         # Existing Rust bridge serializes requests. Do not pile up automatic
+         # pose writes while earlier camera events await that bridge.
+-        if getattr(self.rust, "_tasks", None):
++        if self.rust.camera_mirror_busy():
+             return
+-        self.operator.tick()  # Unknown recording exposure is treated as visible.
++        self._frames = self.operator.tick()  # Unknown recording exposure is treated as visible.
+         for source_id in tuple(self._assignments):
+             if source_id not in self.operator.nodes:
+                 self.release(source_id)
+@@ -152,29 +174,34 @@ async def _run(self):
+                     if self._assignments:
+                         self.tick()
+                 except Exception:
++                    self.last_error = "Cadet rehearsal suspended after tick failure"
+                     log.exception("Cadet rehearsal suspended")
+                     for source_id in tuple(self._assignments):
+                         self.release(source_id)
+                 await asyncio.sleep(.1)
+         finally:
+             self.operator.close()
+             self._assignments.clear()
++            self._command_revisions.clear()
++            self._frames.clear()
+ 
+     def status(self):
+         return {"enabled": self.enabled, "running": self._task is not None and not self._task.done(),
+                 "authority": "canonical_camera_manager", "mode": "stationary_ptz_rehearsal",
+                 "live_performer_tracking": False, "mobile_execution": False,
++                "last_error": self.last_error,
++                "operator_estimates": {sid: frame.to_dict() for sid, frame in self._frames.items()},
+                 "assignments": {sid: request.model_dump() for sid, (request, _, _) in self._assignments.items()}}
+ 
+ 
+ def create_camera_cadet_router(runtime):
+     router = APIRouter(prefix="/api/camera-cadet", tags=["Camera Cadet"])
+     @router.get("/status")
+-    async def status(identity=Depends(require_role("owner"))):
++    async def status(identity=Depends(require_authenticated_owner)):
+         return runtime.status()
+ 
+     @router.post("/assign/{source_id}")
+-    async def assign(source_id: str, body: CadetAssignment, identity=Depends(require_role("owner"))):
++    async def assign(source_id: str, body: CadetAssignment, identity=Depends(require_authenticated_owner)):
+         try:
+             return runtime.assign(source_id, body)
+         except (ValueError, KeyError) as exc:
+@@ -183,7 +210,7 @@ async def assign(source_id: str, body: CadetAssignment, identity=Depends(require
+             raise HTTPException(409, str(exc)) from None
+ 
+     @router.post("/release/{source_id}")
+-    async def release(source_id: str, identity=Depends(require_role("owner"))):
++    async def release(source_id: str, identity=Depends(require_authenticated_owner)):
+         runtime.release(source_id)
+         return runtime.status()
+ 
+```
+
+### 2b763a0655d2fbb3764f7787b678dbf0e2b3fe67
+
+Bound renderer request lifetime and require registered, acknowledged control before Cadet motion
+
+```diff
+@@ -31,6 +31,8 @@ def __init__(self, cameras:CameraManager, *, url:Optional[str]=None, token:Optio
+             raise RuntimeError("PUBCAST_CAMERA_CONTROL_TOKEN is required when Rust camera control is enabled")
+         self._ws=None; self._lock=asyncio.Lock(); self._sub=None; self._last_revision=0
+         self._renderer_process=None
++        self._registered_sources = {}
++        self._control_fault = None
+         self._tasks:set=set()  # strong references: a bare create_task can be garbage collected mid-flight
+         self.last_ack:Optional[dict]=None; self.last_snapshot:Optional[dict]=None; self.last_error:Optional[str]=None
+         self.ensure_minimum_voxel_cameras()
+@@ -51,6 +53,13 @@ def _revision(self)->int:
+ 
+     async def start(self)->dict:
+         if not self.enabled: return self.status()
++        if self._ws is not None and self._sub is not None and self._control_fault is None:
++            return self.status()
++        if self._ws is not None or self._sub is not None:
++            await self.stop()
++        self._registered_sources.clear()
++        self._control_fault = None
++        self.last_ack = self.last_snapshot = self.last_error = None
+         import websockets
+         try:
+             self._ws=await websockets.connect(self.url)
+@@ -67,21 +76,34 @@ async def start(self)->dict:
+             if self._ws is None:
+                 await self._stop_local_renderer()
+                 raise RuntimeError("packaged Rust renderer did not open its camera-control socket")
+-        ack=await self._request("hello")
+-        if not ack.get("ok"): raise RuntimeError(ack.get("error") or "camera hello rejected")
+-        for source in self.cameras.list_sources():
+-            if source.transport==CameraTransport.VOXEL_3D:
+-                await self._register(source)
+-        if self._sub is None: self._sub=self.cameras.subscribe(self._on_camera_event)
+-        return self.status()
++        try:
++            ack = await self._request("hello")
++            if not ack.get("ok"):
++                raise RuntimeError(ack.get("error") or "camera hello rejected")
++            for source in self.cameras.list_sources():
++                if source.transport == CameraTransport.VOXEL_3D:
++                    ack = await self._register(source)
++                    if not ack.get("ok"):
++                        raise RuntimeError(ack.get("error") or "camera registration rejected")
++            if self._sub is None:
++                self._sub = self.cameras.subscribe(self._on_camera_event)
++            return self.status()
++        except BaseException:
++            await self.stop()
++            raise
+ 
+     async def stop(self)->None:
+         if self._sub is not None: self.cameras.unsubscribe(self._sub); self._sub=None
+         pending=list(self._tasks)
+         for task in pending: task.cancel()
+         if pending: await asyncio.gather(*pending,return_exceptions=True)
+-        if self._ws is not None: await self._ws.close(); self._ws=None
+-        await self._stop_local_renderer()
++        ws, self._ws = self._ws, None
++        self._registered_sources.clear()
++        try:
++            if ws is not None:
++                await asyncio.wait_for(ws.close(), timeout=3)
++        finally:
++            await self._stop_local_renderer()
+ 
+     def _renderer_binary(self)->Path:
+         configured=os.getenv("PUBCAST_RENDERER_BINARY","").strip()
+@@ -128,7 +150,8 @@ async def _mirror(self,event:Any)->None:
+         """Mirror one event; a failure is recorded in status, not lost as an unretrieved task error."""
+         try: await self._mirror_event(event)
+         except asyncio.CancelledError: raise
+-        except Exception as exc: self.last_error=f"camera mirror failed: {exc}"
++        except Exception as exc:
++            self.last_error = self._control_fault = f"camera mirror failed: {exc}"
+ 
+     async def _mirror_event(self,event:Any)->None:
+         source=self.cameras.get(getattr(event,"source_id",""))
+@@ -142,24 +165,59 @@ async def _mirror_event(self,event:Any)->None:
+                                 position=event.position,rotation=event.rotation,fov=event.fov,focus=event.focus)
+ 
+     async def _register(self,source:CameraSource)->dict:
+-        return await self._request("register",camera_id=source.source_id,revision=self._revision(),name=source.name,
++        ack = await self._request("register",camera_id=source.source_id,revision=self._revision(),name=source.name,
+                                    position=source.position,rotation=source.rotation,fov=source.fov,focus=source.focus)
++        if ack.get("ok") and self.cameras.get(source.source_id) is source:
++            self._registered_sources[source.source_id] = source
++        return ack
++
++    def cadet_control_ready(self, source_id: str) -> bool:
++        """Control-plane evidence only: never claim a rendered frame from an ACK."""
++        source = self.cameras.get(source_id)
++        return (self.enabled and self._ws is not None and self._sub is not None
++                and self._control_fault is None and source is not None
++                and self._registered_sources.get(source_id) is source)
++
++    def camera_mirror_busy(self) -> bool:
++        return bool(self._tasks) or self._lock.locked()
++
++    async def _exchange(self, envelope: dict, protocol: str) -> dict:
++        """Bound a request and discard an ambiguous socket before another request."""
++        async with self._lock:
++            ws = self._ws
++            if ws is None:
++                raise RuntimeError("Rust camera control is not connected")
++            try:
++                await asyncio.wait_for(ws.send(json.dumps(envelope,separators=(",",":"))), timeout=5)
++                raw = await asyncio.wait_for(ws.recv(), timeout=5)
++                response = json.loads(raw)
++                if (not isinstance(response, dict) or response.get("protocol") != protocol
++                        or response.get("request_id") != envelope["request_id"]):
++                    raise RuntimeError("mismatched renderer response")
++                return response
++            except (Exception, asyncio.CancelledError) as exc:
++                self.last_error = self._control_fault = f"renderer exchange failed: {type(exc).__name__}: {exc}"
++                self._ws = None
++                self._registered_sources.clear()
++                try:
++                    await asyncio.wait_for(ws.close(), timeout=3)
++                except Exception:
++                    pass
++                raise
+ 
+     async def _request(self,action:str,**payload)->dict:
+         if self._ws is None: raise RuntimeError("Rust camera control is not connected")
+         request_id=uuid.uuid4().hex
+         envelope={"protocol":PROTOCOL,"token":self.token,"request_id":request_id,"action":action,"timestamp":time.time(),**payload}
+-        async with self._lock:
+-            await self._ws.send(json.dumps(envelope,separators=(",",":")))
+-            raw=await self._ws.recv()
+-        ack=json.loads(raw)
+-        if ack.get("protocol")!=PROTOCOL or ack.get("request_id")!=request_id:
+-            self.last_error="mismatched camera-control ACK"
+-            await self._ws.close(); self._ws=None
+-            raise RuntimeError(self.last_error)
+-        self.last_ack=ack
+-        if not ack.get("ok"):
+-            self.last_error=str(ack.get("error") or "camera command rejected")
++        ack = await self._exchange(envelope, PROTOCOL)
++        self.last_ack = ack
++        if (ack.get("ok") is not True or
++                ("camera_id" in payload and ack.get("camera_id") != payload["camera_id"]) or
++                ("revision" in payload and ack.get("revision") != payload["revision"])):
++            self.last_error = self._control_fault = str(ack.get("error") or "camera command rejected or ACK identity mismatch")
++            # A malformed success must never count as registered control evidence.
++            ack = dict(ack, ok=False, error=self.last_error)
++            self.last_ack = ack
+         return ack
+ 
+     async def snapshot(self)->dict:
+@@ -169,14 +227,7 @@ async def snapshot(self)->dict:
+         request_id=uuid.uuid4().hex
+         envelope={"protocol":SNAPSHOT_PROTOCOL,"token":self.token,"request_id":request_id,
+                   "action":"snapshot"}
+-        async with self._lock:
+-            await self._ws.send(json.dumps(envelope,separators=(",",":")))
+-            raw=await self._ws.recv()
+-        response=json.loads(raw)
+-        if response.get("protocol")!=SNAPSHOT_PROTOCOL or response.get("request_id")!=request_id:
+-            self.last_error="mismatched renderer-snapshot response"
+-            await self._ws.close(); self._ws=None
+-            raise RuntimeError(self.last_error)
++        response = await self._exchange(envelope, SNAPSHOT_PROTOCOL)
+         self.last_snapshot=response
+         if not response.get("ok"):
+             self.last_error=str(response.get("error") or "renderer snapshot rejected")
+@@ -195,4 +246,5 @@ def status(self)->dict:
+                 "voxel_camera_count":sum(c.transport==CameraTransport.VOXEL_3D for c in self.cameras.list_sources()),
+                 "renderer_process_owned":bool(self._renderer_process and self._renderer_process.returncode is None),
+                 "renderer_binary":str(self._renderer_binary()),
+-                "last_ack":self.last_ack,"last_snapshot":self.last_snapshot,"last_error":self.last_error}
++                "last_ack":self.last_ack,"last_snapshot":self.last_snapshot,"last_error":self.last_error,
++                "camera_control_fault":self._control_fault}
+```
+
+### e4d9f1ad4b5ab262fb66e6cc3da9054d33478a74
+
+Add regressions for atomic validation, failed ACK, lost observer, strict owner and restart
+
+```diff
+@@ -1,9 +1,10 @@
+ """Mounted rehearsal runtime: one canonical camera registry and manual takeover."""
+ import unittest
++from fastapi import HTTPException
+ from types import SimpleNamespace
+ 
+ from modules.cameras import CameraManager, CameraSource, CameraTransport
+-from modules.camera_cadet_runtime import CameraCadetRuntime, CadetAssignment
++from modules.camera_cadet_runtime import CameraCadetRuntime, CadetAssignment, require_authenticated_owner
+ 
+ 
+ class CameraCadetRuntimeTests(unittest.IsolatedAsyncioTestCase):
+@@ -21,7 +22,7 @@ async def asyncSetUp(self):
+             scale_calibration=SimpleNamespace(meters_per_unit=1.0),
+             blocking_marks=[SimpleNamespace(mark_id="mark1", position=[2, 2, 0])])
+         self.stage = SimpleNamespace(scene=self.manifest)
+-        self.rust = SimpleNamespace(status=lambda: {"connected": True}, _tasks=set())
++        self.rust = SimpleNamespace(cadet_control_ready=lambda sid: True, camera_mirror_busy=lambda: False)
+         self.runtime = CameraCadetRuntime(self.manager, self.stage, self.rust, enabled=True)
+         self.runtime.start()
+         self.request = CadetAssignment(scene_id="set1", mark_id="mark1")
+@@ -66,11 +67,59 @@ async def test_disconnected_and_private_sources_are_refused(self):
+         self.manager.get("rust_cam_1").is_private = True
+         with self.assertRaises(ValueError):
+             self.runtime.assign("rust_cam_1", self.request)
+-        self.rust.status = lambda: {"connected": False}
++        self.rust.cadet_control_ready = lambda sid: False
+         with self.assertRaises(RuntimeError):
+             self.runtime.assign("rust_cam_1", self.request)
+ 
+     async def test_disabled_runtime_cannot_assign(self):
+         await self.runtime.stop()
+         with self.assertRaises(RuntimeError):
+             self.runtime.assign("rust_cam_1", self.request)
++
++    async def test_invalid_command_is_atomic_and_does_not_release(self):
++        sid = "rust_cam_1"
++        self.runtime.assign(sid, self.request)
++        src = self.manager.get(sid)
++        old = (list(src.position), list(src.rotation), src.fov)
++        revision = self.manager.pose_command_revision(sid)
++        with self.assertRaises(ValueError):
++            self.manager.update_pose(sid, position=[5, 6, 7], fov=999)
++        self.assertEqual((src.position, src.rotation, src.fov), old)
++        self.assertEqual(self.manager.pose_command_revision(sid), revision)
++        self.assertIn(sid, self.runtime.status()["assignments"])
++
++    async def test_lost_renderer_ack_revokes_before_next_pose(self):
++        sid = "rust_cam_1"
++        self.runtime.assign(sid, self.request)
++        self.tick()
++        old = list(self.manager.get(sid).rotation)
++        self.rust.cadet_control_ready = lambda sid: False
++        self.tick()
++        self.assertNotIn(sid, self.runtime.status()["assignments"])
++        self.assertEqual(self.manager.get(sid).rotation, old)
++
++    async def test_lost_observer_still_revokes_on_manual_generation(self):
++        sid = "rust_cam_1"
++        self.runtime.assign(sid, self.request)
++        self.manager.unsubscribe_pose_intent(self.runtime._sub)
++        old = list(self.manager.get(sid).rotation)
++        self.manager.update_pose(sid, rotation=old)
++        self.tick()
++        self.assertNotIn(sid, self.runtime.status()["assignments"])
++        self.assertEqual(self.manager.get(sid).rotation, old)
++
++    async def test_owner_dependency_fails_closed_even_in_relaxed_mode(self):
++        for identity, code in [({"authenticated": False, "role": "owner"}, 401),
++                               ({"authenticated": True, "role": "mod"}, 403)]:
++            with self.assertRaises(HTTPException) as exc:
++                await require_authenticated_owner(identity)
++            self.assertEqual(exc.exception.status_code, code)
++        owner = {"authenticated": True, "role": "owner"}
++        self.assertEqual(await require_authenticated_owner(owner), owner)
++
++    async def test_restart_releases_all_old_assignments(self):
++        self.runtime.assign("rust_cam_1", self.request)
++        await self.runtime.stop()
++        self.runtime.start()
++        self.assertEqual(self.runtime.status()["assignments"], {})
++        self.assertTrue(self.runtime.status()["running"])
+```
+
+### e567eef341dcbb4096db09fd8305d1bd65b3d75c
+
+Re-arm renderer before Cadet and stop Cadet before finalizing recording
+
+```diff
+@@ -938,9 +938,18 @@ async def lifespan(application: FastAPI):
+         rearmed_camera_pool = getattr(application.state, "camera_pool", None)
+         if rearmed_camera_pool is not None:
+             rearmed_camera_pool.start()
++        rearmed_rust_camera = getattr(application.state, "rust_camera_runtime", None)
++        if rearmed_rust_camera is not None:
++            try:
++                await rearmed_rust_camera.start()
++            except Exception:
++                logger.exception("Rust camera re-entry unavailable")
+         rearmed_cadet = getattr(application.state, "camera_cadet", None)
+         if rearmed_cadet is not None:
+-            rearmed_cadet.start()
++            try:
++                rearmed_cadet.start()
++            except Exception:
++                logger.exception("Camera Cadet re-entry unavailable")
+         application.state._pubcast_lifespan_users = 1
+         try:
+             yield
+@@ -950,11 +959,16 @@ async def lifespan(application: FastAPI):
+             rearmed_folder_lock.release()
+             if timeline_player is not None:
+                 await timeline_player.stop()
++            if rearmed_cadet is not None:
++                await rearmed_cadet.stop()
+             await _finish_recordings_at_shutdown(application)
+             if rearmed_camera_broadcast is not None:
+                 await rearmed_camera_broadcast.stop()
+-            if rearmed_cadet is not None:
+-                await rearmed_cadet.stop()
++            if rearmed_rust_camera is not None:
++                try:
++                    await rearmed_rust_camera.stop()
++                except Exception:
++                    logger.exception("Rust camera re-entry shutdown failed")
+             if rearmed_camera_pool is not None:
+                 rearmed_camera_pool.close()
+             if evo_orchestrator is not None:
+@@ -2066,6 +2080,9 @@ def logged_set_program(source_id: str, **how) -> bool:
+ 
+     # — Shutdown —
+     logger.info("— PubCast AI shutting down —")
++    camera_cadet = getattr(application.state, "camera_cadet", None)
++    if camera_cadet is not None:
++        await camera_cadet.stop()
+     if timeline_player is not None:
+         await timeline_player.stop()
+     if mocap is not None:
+@@ -2100,9 +2117,6 @@ def logged_set_program(source_id: str, **how) -> bool:
+             await pete_enhanced.shutdown_twin_engine_system()
+         except Exception:
+             logger.debug("e-PETE shutdown failed", exc_info=True)
+-    camera_cadet = getattr(application.state, "camera_cadet", None)
+-    if camera_cadet is not None:
+-        await camera_cadet.stop()
+     rust_camera_runtime = getattr(application.state, "rust_camera_runtime", None)
+     camera_pool = getattr(application.state, "camera_pool", None)
+     if camera_pool is not None:
+```
+
+### 0a88dc7e5f33fdedb94e75596da9ac6ca945e74e
+
+Add native control ACK, rejection, socket mismatch and cancellation regressions
+
+```diff
+@@ -0,0 +1,86 @@
++"""Native renderer control-plane regressions: acknowledgement is not frame proof."""
++import asyncio
++import json
++import unittest
++
++from modules.cameras import CameraManager
++from modules.rust_camera_runtime import RustCameraRuntime
++
++
++class EchoSocket:
++    def __init__(self):
++        self.last = {}
++        self.reject = False
++        self.wrong_camera = False
++        self.wrong_request = False
++        self.closed = False
++
++    async def send(self, text):
++        self.last = json.loads(text)
++
++    async def recv(self):
++        req = self.last
++        return json.dumps(dict(protocol=req["protocol"],
++            request_id="wrong" if self.wrong_request else req["request_id"],
++            camera_id="wrong" if self.wrong_camera else req.get("camera_id"),
++            revision=req.get("revision"), ok=not self.reject))
++
++    async def close(self):
++        self.closed = True
++
++
++class RendererControlGateTests(unittest.IsolatedAsyncioTestCase):
++    async def asyncSetUp(self):
++        self.manager = CameraManager()
++        self.runtime = RustCameraRuntime(self.manager, token="test", enabled=True)
++        self.socket = EchoSocket()
++        self.runtime._ws = self.socket
++        self.runtime._sub = self.manager.subscribe(self.runtime._on_camera_event)
++        self.source = self.manager.get("rust_cam_1")
++
++    async def asyncTearDown(self):
++        await self.runtime.stop()
++
++    async def test_connection_alone_is_not_registration(self):
++        self.assertFalse(self.runtime.cadet_control_ready(self.source.source_id))
++        ack = await self.runtime._register(self.source)
++        self.assertTrue(ack["ok"])
++        self.assertTrue(self.runtime.cadet_control_ready(self.source.source_id))
++        self.assertFalse(self.runtime.status()["frame_path_proven"])
++
++    async def test_rejected_command_disables_cadet_control(self):
++        await self.runtime._register(self.source)
++        self.socket.reject = True
++        ack = await self.runtime._request("update_pose",
++            camera_id=self.source.source_id, revision=self.runtime._revision())
++        self.assertFalse(ack["ok"])
++        self.assertFalse(self.runtime.cadet_control_ready(self.source.source_id))
++
++    async def test_wrong_camera_ack_never_registers(self):
++        self.socket.wrong_camera = True
++        ack = await self.runtime._register(self.source)
++        self.assertFalse(ack["ok"])
++        self.assertFalse(self.runtime.cadet_control_ready(self.source.source_id))
++
++    async def test_mismatched_request_closes_and_invalidates_socket(self):
++        await self.runtime._register(self.source)
++        self.socket.wrong_request = True
++        with self.assertRaises(RuntimeError):
++            await self.runtime._request("status")
++        self.assertTrue(self.socket.closed)
++        self.assertFalse(self.runtime.cadet_control_ready(self.source.source_id))
++
++    async def test_cancellation_during_receive_discards_ambiguous_socket(self):
++        await self.runtime._register(self.source)
++        waiting = asyncio.Event()
++        async def blocked():
++            waiting.set()
++            await asyncio.Future()
++        self.socket.recv = blocked
++        task = asyncio.create_task(self.runtime._request("status"))
++        await asyncio.wait_for(waiting.wait(), timeout=1)
++        task.cancel()
++        with self.assertRaises(asyncio.CancelledError):
++            await task
++        self.assertTrue(self.socket.closed)
++        self.assertFalse(self.runtime.cadet_control_ready(self.source.source_id))
+```
+
+### 82338103e2911644abf9d5e6bc8ec8c3a6ae4936
+
+Exercise hardened control regressions with repository-compatible dependency ranges
+
+```diff
+@@ -1,7 +1,7 @@
+ name: Camera Cadet integration gate
+ on:
+   push:
+-    branches: [camera-cadet-integration-2026-12-04, main-assembly]
++    branches: [camera-cadet-integration-2026-12-04, camera-cadet-audit-2026-12-04, main-assembly]
+ permissions:
+   contents: read
+ jobs:
+@@ -13,12 +13,13 @@ jobs:
+         with:
+           python-version: '3.11'
+       - name: Compile application and camera sources
+-        run: python -m compileall -q main.py modules runtime tests/test_camera_cadet_runtime.py tests/test_camera_cadet_canonical_manager.py tests/test_autonomous_camera_operator_hardening.py tests/test_drone_planning.py
++        run: python -m compileall -q main.py modules runtime tests/test_camera_cadet_runtime.py tests/test_camera_cadet_canonical_manager.py tests/test_autonomous_camera_operator_hardening.py tests/test_drone_planning.py tests/test_camera_cadet_renderer_gate.py
+       - name: Install focused runtime dependencies
+-        run: python -m pip install fastapi pydantic PyJWT
++        run: python -m pip install 'fastapi>=0.115,<0.116' 'starlette>=0.41,<0.42' 'pydantic>=2,<3' 'websockets>=12,<18'
+       - name: Recovered engine, geometry and canonical authority
+         run: |
+           python -m unittest discover -s tests -p 'test_autonomous_camera_operator_hardening.py' -v
+           python -m unittest discover -s tests -p 'test_drone_planning.py' -v
+           python -m unittest discover -s tests -p 'test_camera_cadet_canonical_manager.py' -v
+           python -m unittest discover -s tests -p 'test_camera_cadet_runtime.py' -v
++          python -m unittest discover -s tests -p 'test_camera_cadet_renderer_gate.py' -v
+```
+
+### 3441c5d240fadc2fcc5a61914c3614791c25bfbc
+
+Preserve second-pass defects, executed local evidence and remaining engineering gates
+
+```diff
+@@ -0,0 +1,22 @@
++# Camera Cadet second-pass engineering audit — 2026-12-04 (Pacific)
++
++Baseline: main-assembly 30f89c473ee594e6a2f4806d5bd8535c32e59935. User explicitly requested a thorough self-audit, troubleshooting and removal of weak code. The parallel camera architecture remains unchanged; no second registry, automatic switch, capture authority or main promotion.
++
++## Corrected defects
++1. Owner permission was bypassed under default relaxed route-security policy. Cadet routes now require a verified authenticated owner regardless of global compatibility settings.
++2. CameraManager previously mutated position before validating rotation, FOV and focus; invalid commands could partially change the pose and release ownership without an event. Validate all fields before any write or observer. Accepted commands have per-source generations; idempotent manual intent still revokes assignment. A reentrant newer command or replacement source cannot be overwritten by the earlier command.
++3. A failing observer could block canonical camera commands. Observer exceptions are logged and isolated; generation comparison gives the Cadet an independent reason to relinquish assignment if a manual callback was missed.
++4. A non-null Rust socket was not evidence of acknowledged camera control. Cadet now requires successful registration of the same source object and healthy control state, checks ACK camera identity/revision, rejects failed ACKs, and stops on ambiguity. Socket send/receive are bounded; cancellation/mismatched responses invalidate the socket. Cadet uses a public backpressure method rather than reading Rust's private task set.
++5. Rust renderer was not restarted on sequential lifespan re-entry, and Cadet stopped only after recording finalization. Re-arm renderer before Cadet and stop Cadet before finalization.
++6. Status now distinguishes operator estimates from renderer proof. Removed unused initial scene registration and cleaned assignment bookkeeping. Focused CI uses the existing requirements' FastAPI/Starlette/Pydantic/WebSockets compatibility ranges.
++
++## Local executed evidence (limited, not a checkout)
++GitHub checkout still fails DNS. Independently copied exact changed methods into isolated Python test harness using character count and FNV-1a fingerprints matched to retrieved GitHub source. Compiled the extracted method blocks and ran 10/10 tests (0.015 seconds): atomic invalid pose, idempotent generation, successful command event, reentrant newer command, registration prerequisite, negative ACK, wrong camera ACK, wrong request, cancellation, strict owner auth. Test doubles provide the surrounding manager, socket and identity; this is NOT the complete repository, real renderer, FastAPI HTTP integration or boot proof. Fingerprints: cameras.py pose_command_revision through update_pose 3526772776 / 2523 chars; rust_camera_runtime.py _register through _request 3735859611 / 3152 chars; camera_cadet_runtime.py owner dependency 4133963902 / 380 chars.
++New repository regressions test the complete classes: invalid pose, missed ownership observer, ACK loss, authenticated owner, restart, native renderer control identity, mismatch and cancellation. Workflow 47492658241, job 145588693781: completed/failure, steps=null, log HTTP404 BlobNotFound. No claim of full compile or suite pass. Original donor 14 planner cases are historical only.
++
++## Remaining work / known weaknesses
++- Preexisting Rust mode mirroring must be reviewed for a direct cut to another native camera or non-native Program source; camera_control.rs program_camera() can choose an arbitrary Program if more than one Rust slot retains that mode. Need one canonical Program/Preview truth, real receiver and packaged binary validation. Not changed in this pass.
++- Real renderer proof, Windows/offline full build, end-to-end startup/re-entry, 30-minute playable A/V and actual live performer tracking remain unverified.
++- Rehearsal-only authored blocking mark framing uses approximate placeholder extents; it is not actual projected performer composition, occlusion or scene-coordinate calibration proof. Ground and aerial execution, shared set permissions, director UI and tracking remain incomplete.
++- Existing Rust bridge still schedules independent mirror tasks for other camera writers; Cadet bounds its own production of commands but cannot establish general queue/ordering performance until endurance testing.
++- Default rehearsal activation remains disabled. Do not report production completion until verification.
+```
+
+### f415f7b83c1927e5405ea7f15dd4641f5a9478ca
+
+Harden parallel Camera Cadet in Main Assembly
+
+Harden supplemental Camera Cadet after second-pass audit
+
+```diff
+@@ -1,7 +1,7 @@
+ name: Camera Cadet integration gate
+ on:
+   push:
+-    branches: [camera-cadet-integration-2026-12-04, main-assembly]
++    branches: [camera-cadet-integration-2026-12-04, camera-cadet-audit-2026-12-04, main-assembly]
+ permissions:
+   contents: read
+ jobs:
+@@ -13,12 +13,13 @@ jobs:
+         with:
+           python-version: '3.11'
+       - name: Compile application and camera sources
+-        run: python -m compileall -q main.py modules runtime tests/test_camera_cadet_runtime.py tests/test_camera_cadet_canonical_manager.py tests/test_autonomous_camera_operator_hardening.py tests/test_drone_planning.py
++        run: python -m compileall -q main.py modules runtime tests/test_camera_cadet_runtime.py tests/test_camera_cadet_canonical_manager.py tests/test_autonomous_camera_operator_hardening.py tests/test_drone_planning.py tests/test_camera_cadet_renderer_gate.py
+       - name: Install focused runtime dependencies
+-        run: python -m pip install fastapi pydantic PyJWT
++        run: python -m pip install 'fastapi>=0.115,<0.116' 'starlette>=0.41,<0.42' 'pydantic>=2,<3' 'websockets>=12,<18'
+       - name: Recovered engine, geometry and canonical authority
+         run: |
+           python -m unittest discover -s tests -p 'test_autonomous_camera_operator_hardening.py' -v
+           python -m unittest discover -s tests -p 'test_drone_planning.py' -v
+           python -m unittest discover -s tests -p 'test_camera_cadet_canonical_manager.py' -v
+           python -m unittest discover -s tests -p 'test_camera_cadet_runtime.py' -v
++          python -m unittest discover -s tests -p 'test_camera_cadet_renderer_gate.py' -v
+@@ -0,0 +1,22 @@
++# Camera Cadet second-pass engineering audit — 2026-12-04 (Pacific)
++
++Baseline: main-assembly 30f89c473ee594e6a2f4806d5bd8535c32e59935. User explicitly requested a thorough self-audit, troubleshooting and removal of weak code. The parallel camera architecture remains unchanged; no second registry, automatic switch, capture authority or main promotion.
++
++## Corrected defects
++1. Owner permission was bypassed under default relaxed route-security policy. Cadet routes now require a verified authenticated owner regardless of global compatibility settings.
++2. CameraManager previously mutated position before validating rotation, FOV and focus; invalid commands could partially change the pose and release ownership without an event. Validate all fields before any write or observer. Accepted commands have per-source generations; idempotent manual intent still revokes assignment. A reentrant newer command or replacement source cannot be overwritten by the earlier command.
++3. A failing observer could block canonical camera commands. Observer exceptions are logged and isolated; generation comparison gives the Cadet an independent reason to relinquish assignment if a manual callback was missed.
++4. A non-null Rust socket was not evidence of acknowledged camera control. Cadet now requires successful registration of the same source object and healthy control state, checks ACK camera identity/revision, rejects failed ACKs, and stops on ambiguity. Socket send/receive are bounded; cancellation/mismatched responses invalidate the socket. Cadet uses a public backpressure method rather than reading Rust's private task set.
++5. Rust renderer was not restarted on sequential lifespan re-entry, and Cadet stopped only after recording finalization. Re-arm renderer before Cadet and stop Cadet before finalization.
++6. Status now distinguishes operator estimates from renderer proof. Removed unused initial scene registration and cleaned assignment bookkeeping. Focused CI uses the existing requirements' FastAPI/Starlette/Pydantic/WebSockets compatibility ranges.
++
++## Local executed evidence (limited, not a checkout)
++GitHub checkout still fails DNS. Independently copied exact changed methods into isolated Python test harness using character count and FNV-1a fingerprints matched to retrieved GitHub source. Compiled the extracted method blocks and ran 10/10 tests (0.015 seconds): atomic invalid pose, idempotent generation, successful command event, reentrant newer command, registration prerequisite, negative ACK, wrong camera ACK, wrong request, cancellation, strict owner auth. Test doubles provide the surrounding manager, socket and identity; this is NOT the complete repository, real renderer, FastAPI HTTP integration or boot proof. Fingerprints: cameras.py pose_command_revision through update_pose 3526772776 / 2523 chars; rust_camera_runtime.py _register through _request 3735859611 / 3152 chars; camera_cadet_runtime.py owner dependency 4133963902 / 380 chars.
++New repository regressions test the complete classes: invalid pose, missed ownership observer, ACK loss, authenticated owner, restart, native renderer control identity, mismatch and cancellation. Workflow 47492658241, job 145588693781: completed/failure, steps=null, log HTTP404 BlobNotFound. No claim of full compile or suite pass. Original donor 14 planner cases are historical only.
++
++## Remaining work / known weaknesses
++- Preexisting Rust mode mirroring must be reviewed for a direct cut to another native camera or non-native Program source; camera_control.rs program_camera() can choose an arbitrary Program if more than one Rust slot retains that mode. Need one canonical Program/Preview truth, real receiver and packaged binary validation. Not changed in this pass.
++- Real renderer proof, Windows/offline full build, end-to-end startup/re-entry, 30-minute playable A/V and actual live performer tracking remain unverified.
++- Rehearsal-only authored blocking mark framing uses approximate placeholder extents; it is not actual projected performer composition, occlusion or scene-coordinate calibration proof. Ground and aerial execution, shared set permissions, director UI and tracking remain incomplete.
++- Existing Rust bridge still schedules independent mirror tasks for other camera writers; Cadet bounds its own production of commands but cannot establish general queue/ordering performance until endurance testing.
++- Default rehearsal activation remains disabled. Do not report production completion until verification.
+@@ -938,9 +938,18 @@ async def lifespan(application: FastAPI):
+         rearmed_camera_pool = getattr(application.state, "camera_pool", None)
+         if rearmed_camera_pool is not None:
+             rearmed_camera_pool.start()
++        rearmed_rust_camera = getattr(application.state, "rust_camera_runtime", None)
++        if rearmed_rust_camera is not None:
++            try:
++                await rearmed_rust_camera.start()
++            except Exception:
++                logger.exception("Rust camera re-entry unavailable")
+         rearmed_cadet = getattr(application.state, "camera_cadet", None)
+         if rearmed_cadet is not None:
+-            rearmed_cadet.start()
++            try:
++                rearmed_cadet.start()
++            except Exception:
++                logger.exception("Camera Cadet re-entry unavailable")
+         application.state._pubcast_lifespan_users = 1
+         try:
+             yield
+@@ -950,11 +959,16 @@ async def lifespan(application: FastAPI):
+             rearmed_folder_lock.release()
+             if timeline_player is not None:
+                 await timeline_player.stop()
++            if rearmed_cadet is not None:
++                await rearmed_cadet.stop()
+             await _finish_recordings_at_shutdown(application)
+             if rearmed_camera_broadcast is not None:
+                 await rearmed_camera_broadcast.stop()
+-            if rearmed_cadet is not None:
+-                await rearmed_cadet.stop()
++            if rearmed_rust_camera is not None:
++                try:
++                    await rearmed_rust_camera.stop()
++                except Exception:
++                    logger.exception("Rust camera re-entry shutdown failed")
+             if rearmed_camera_pool is not None:
+                 rearmed_camera_pool.close()
+             if evo_orchestrator is not None:
+@@ -2066,6 +2080,9 @@ def logged_set_program(source_id: str, **how) -> bool:
+ 
+     # — Shutdown —
+     logger.info("— PubCast AI shutting down —")
++    camera_cadet = getattr(application.state, "camera_cadet", None)
++    if camera_cadet is not None:
++        await camera_cadet.stop()
+     if timeline_player is not None:
+         await timeline_player.stop()
+     if mocap is not None:
+@@ -2100,9 +2117,6 @@ def logged_set_program(source_id: str, **how) -> bool:
+             await pete_enhanced.shutdown_twin_engine_system()
+         except Exception:
+             logger.debug("e-PETE shutdown failed", exc_info=True)
+-    camera_cadet = getattr(application.state, "camera_cadet", None)
+-    if camera_cadet is not None:
+-        await camera_cadet.stop()
+     rust_camera_runtime = getattr(application.state, "rust_camera_runtime", None)
+     camera_pool = getattr(application.state, "camera_pool", None)
+     if camera_pool is not None:
+@@ -12,11 +12,20 @@
+ 
+ from .autonomous_camera_operator import AutonomousCameraOperator
+ from .camera_engine import SceneGraph, SceneObject, Vec3, ShotSpec, TargetSpec, ShootingStyle, PanStyle
+-from .route_security import require_role
++from .route_security import current_identity
+ 
+ log = logging.getLogger(__name__)
+ 
+ 
++async def require_authenticated_owner(identity=Depends(current_identity)):
++    """Never inherit permissive development-mode role bypass for automation."""
++    if not identity.get("authenticated"):
++        raise HTTPException(401, "Authenticated owner required")
++    if identity.get("role") != "owner":
++        raise HTTPException(403, "Owner role required")
++    return identity
++
++
+ class CadetAssignment(BaseModel):
+     model_config = ConfigDict(extra="forbid")
+     scene_id: str = Field(min_length=1, max_length=128)
+@@ -43,12 +52,22 @@ def __init__(self, cameras, stage, rust, *, enabled=None):
+         self._task = None
+         self._sub = None
+         self._assignments = {}
++        self._command_revisions = {}
++        self._frames = {}
++        self.last_error = None
+         self.operator = AutonomousCameraOperator(
+             cameras, SceneGraph(), pitch_sign=-1, yaw_sign=-1, yaw_offset=180,
+             pose_writer=self._write_pose)
+ 
+     def _write_pose(self, source_id, **pose):
+-        return self.cameras.update_pose(source_id, _origin=self._origin, **pose)
++        before = self.cameras.pose_command_revision(source_id)
++        ok = self.cameras.update_pose(source_id, _origin=self._origin, **pose)
++        after = self.cameras.pose_command_revision(source_id)
++        if not ok or after != before + 1 or source_id not in self._assignments:
++            self.release(source_id)
++            return False
++        self._command_revisions[source_id] = after
++        return True
+ 
+     def _manual_intent(self, source_id, origin):
+         if origin is not self._origin:
+@@ -70,6 +89,8 @@ async def stop(self):
+             await asyncio.gather(task, return_exceptions=True)
+         self.operator.close()
+         self._assignments.clear()
++        self._command_revisions.clear()
++        self._frames.clear()
+         self.operator.scene = SceneGraph()
+         if self._sub is not None:
+             self.cameras.unsubscribe_pose_intent(self._sub)
+@@ -78,6 +99,8 @@ async def stop(self):
+     def release(self, source_id):
+         self.operator.release(source_id)
+         self._assignments.pop(source_id, None)
++        self._command_revisions.pop(source_id, None)
++        self._frames.pop(source_id, None)
+ 
+     def _mark(self, request):
+         manifest = self.stage.scene
+@@ -97,8 +120,8 @@ def _mark(self, request):
+     def assign(self, source_id, request):
+         if not self.enabled or self._task is None or self._task.done():
+             raise RuntimeError("Camera Cadet rehearsal is disabled")
+-        if not self.rust.status()["connected"]:
+-            raise RuntimeError("Native renderer is not connected")
++        if not self.rust.cadet_control_ready(source_id):
++            raise RuntimeError("Native renderer has not acknowledged this camera or is unhealthy")
+         source = self.cameras.get(source_id)
+         if (source is None or source.is_private or source.transport.value != "voxel_3d"
+                 or source.endpoint != "rust://" + source_id or not source_id.startswith("rust_cam_")):
+@@ -109,26 +132,25 @@ def assign(self, source_id, request):
+         # The native renderer uses +Z at yaw zero and positive pitch up;
+         # the recovered operator uses -Z at yaw zero and positive pitch down.
+         target = "mark:" + source_id
+-        self.operator.scene.register(SceneObject(target, request.mark_id, Vec3(*p), Vec3(.4, .9, .3)))
+         self.operator.assign(source_id, [ShotSpec(target, request.scene_id,
+             targets=[TargetSpec(target, framing_goal=request.framing, maintain_headroom=False)],
+             framing_type=request.framing)], shooting_style=ShootingStyle(
+                 pan_style=PanStyle(request.pan_style), visible_zoom=request.visible_zoom))
+         self._assignments[source_id] = (request, manifest, p)
++        self._command_revisions[source_id] = self.cameras.pose_command_revision(source_id)
+         return self.status()
+ 
+     def tick(self):
+-        if not self.rust.status()["connected"]:
+-            for source_id in tuple(self._assignments):
+-                self.release(source_id)
+-            return
+         scene = SceneGraph()
+         for source_id, (request, manifest, p) in tuple(self._assignments.items()):
+             try:
+                 current, current_p = self._mark(request)
+                 source = self.cameras.get(source_id)
+                 if (current is not manifest or current_p != p or source is None
+-                        or source.is_private):
++                        or source.is_private or source.transport.value != "voxel_3d"
++                        or source.endpoint != "rust://" + source_id
++                        or not self.rust.cadet_control_ready(source_id)
++                        or self.cameras.pose_command_revision(source_id) != self._command_revisions.get(source_id)):
+                     self.release(source_id)
+                     continue
+                 scene.register(SceneObject("mark:" + source_id, request.mark_id,
+@@ -138,9 +160,9 @@ def tick(self):
+         self.operator.scene = scene
+         # Existing Rust bridge serializes requests. Do not pile up automatic
+         # pose writes while earlier camera events await that bridge.
+-        if getattr(self.rust, "_tasks", None):
++        if self.rust.camera_mirror_busy():
+             return
+-        self.operator.tick()  # Unknown recording exposure is treated as visible.
++        self._frames = self.operator.tick()  # Unknown recording exposure is treated as visible.
+         for source_id in tuple(self._assignments):
+             if source_id not in self.operator.nodes:
+                 self.release(source_id)
+@@ -152,29 +174,34 @@ async def _run(self):
+                     if self._assignments:
+                         self.tick()
+                 except Exception:
++                    self.last_error = "Cadet rehearsal suspended after tick failure"
+                     log.exception("Cadet rehearsal suspended")
+                     for source_id in tuple(self._assignments):
+                         self.release(source_id)
+                 await asyncio.sleep(.1)
+         finally:
+             self.operator.close()
+             self._assignments.clear()
++            self._command_revisions.clear()
++            self._frames.clear()
+ 
+     def status(self):
+         return {"enabled": self.enabled, "running": self._task is not None and not self._task.done(),
+                 "authority": "canonical_camera_manager", "mode": "stationary_ptz_rehearsal",
+                 "live_performer_tracking": False, "mobile_execution": False,
++                "last_error": self.last_error,
++                "operator_estimates": {sid: frame.to_dict() for sid, frame in self._frames.items()},
+                 "assignments": {sid: request.model_dump() for sid, (request, _, _) in self._assignments.items()}}
+ 
+ 
+ def create_camera_cadet_router(runtime):
+     router = APIRouter(prefix="/api/camera-cadet", tags=["Camera Cadet"])
+     @router.get("/status")
+-    async def status(identity=Depends(require_role("owner"))):
++    async def status(identity=Depends(require_authenticated_owner)):
+         return runtime.status()
+ 
+     @router.post("/assign/{source_id}")
+-    async def assign(source_id: str, body: CadetAssignment, identity=Depends(require_role("owner"))):
++    async def assign(source_id: str, body: CadetAssignment, identity=Depends(require_authenticated_owner)):
+         try:
+             return runtime.assign(source_id, body)
+         except (ValueError, KeyError) as exc:
+@@ -183,7 +210,7 @@ async def assign(source_id: str, body: CadetAssignment, identity=Depends(require
+             raise HTTPException(409, str(exc)) from None
+ 
+     @router.post("/release/{source_id}")
+-    async def release(source_id: str, identity=Depends(require_role("owner"))):
++    async def release(source_id: str, identity=Depends(require_authenticated_owner)):
+         runtime.release(source_id)
+         return runtime.status()
+ 
+@@ -11,6 +11,7 @@
+ 
+ from __future__ import annotations
+ 
++import logging
+ import math
+ import time
+ from dataclasses import dataclass, field
+@@ -118,11 +119,13 @@ def __init__(self) -> None:
+         self._listeners: Dict[int, Callable[[CameraEvent], None]] = {}
+         self._next_listener_id = 1
+         self._pose_intent_listeners: Dict[int, Callable[[str, Any], None]] = {}
++        self._pose_command_revision: Dict[str, int] = {}
+ 
+     # Registration and lookup
+     def register(self, source: CameraSource) -> None:
+         """Register a camera source."""
+         self._sources[source.source_id] = source
++        self._pose_command_revision[source.source_id] = self._pose_command_revision.get(source.source_id, 0) + 1
+         if source.source_id not in self._status:
+             self._status[source.source_id] = CameraStatus(
+                 source_id=source.source_id,
+@@ -139,6 +142,7 @@ def remove(self, source_id: str) -> None:
+         """
+         self._sources.pop(source_id, None)
+         self._status.pop(source_id, None)
++        self._pose_command_revision.pop(source_id, None)
+         if self._program_source == source_id:
+             self._program_source = None
+         if self._preview_source == source_id:
+@@ -207,42 +211,52 @@ def subscribe_pose_intent(self, callback: Callable[[str, Any], None]) -> int:
+     def unsubscribe_pose_intent(self, token: int) -> None:
+         self._pose_intent_listeners.pop(token, None)
+ 
++    def pose_command_revision(self, source_id: str) -> int:
++        """Generation of accepted pose commands, including idempotent ones."""
++        return self._pose_command_revision.get(source_id, 0)
++
+     def update_pose(self, source_id: str, *, position=None, rotation=None, fov=None, focus=None, _origin=None) -> bool:
++        """Validate the complete command before notifying ownership or mutating pose."""
+         source = self._sources.get(source_id)
+         if source is None:
+             return False
+-        if any(value is not None for value in (position, rotation, fov, focus)):
+-            for callback in tuple(self._pose_intent_listeners.values()):
++
++        def vector(value, name):
++            if value is None:
++                return None
++            values = [float(v) for v in value]
++            if len(values) != 3 or not all(math.isfinite(v) for v in values):
++                raise ValueError(f"{name} must contain three finite numbers")
++            return values
++
++        pos = vector(position, "position")
++        rot = vector(rotation, "rotation")
++        new_fov = float(fov) if fov is not None else None
++        new_focus = float(focus) if focus is not None else None
++        if new_fov is not None and not 1.0 <= new_fov <= 179.0:
++            raise ValueError("fov must be between 1 and 179 degrees")
++        if new_focus is not None and not 0.3 <= new_focus <= 200.0:
++            raise ValueError("focus must be between 0.3 and 200 metres")
++        fields = {"position": pos, "rotation": rot, "fov": new_fov, "focus": new_focus}
++        if all(value is None for value in fields.values()):
++            return True
++
++        revision = self.pose_command_revision(source_id) + 1
++        self._pose_command_revision[source_id] = revision
++        for callback in tuple(self._pose_intent_listeners.values()):
++            try:
+                 callback(source_id, _origin)
++            except Exception:
++                logging.getLogger(__name__).exception("Camera pose intent observer failed")
++        # A reentrant observer may replace the source or issue a newer command.
++        # Never overwrite that more recent command with an older one.
++        if self._sources.get(source_id) is not source or self.pose_command_revision(source_id) != revision:
++            return False
+         changed = False
+-        if position is not None:
+-            pos = [float(v) for v in position]
+-            if len(pos) != 3:
+-                raise ValueError("position must contain x,y,z")
+-            if not all(math.isfinite(v) for v in pos):
+-                raise ValueError("position must be finite numbers")
+-            if pos != source.position:
+-                source.position = pos; changed = True
+-        if rotation is not None:
+-            rot = [float(v) for v in rotation]
+-            if len(rot) != 3:
+-                raise ValueError("rotation must contain x,y,z")
+-            if not all(math.isfinite(v) for v in rot):
+-                raise ValueError("rotation must be finite numbers")
+-            if rot != source.rotation:
+-                source.rotation = rot; changed = True
+-        if fov is not None:
+-            new_fov = float(fov)
+-            if not 1.0 <= new_fov <= 179.0:
+-                raise ValueError("fov must be between 1 and 179 degrees")
+-            if new_fov != source.fov:
+-                source.fov = new_fov; changed = True
+-        if focus is not None:
+-            new_focus = float(focus)
+-            if not 0.3 <= new_focus <= 200.0:
+-                raise ValueError("focus must be between 0.3 and 200 metres")
+-            if new_focus != source.focus:
+-                source.focus = new_focus; changed = True
++        for name, value in fields.items():
++            if value is not None and value != getattr(source, name):
++                setattr(source, name, value)
++                changed = True
+         if changed:
+             self._emit(CameraPoseEvent(source_id, list(source.position), list(source.rotation), source.fov, focus=source.focus))
+         return True
+@@ -31,6 +31,8 @@ def __init__(self, cameras:CameraManager, *, url:Optional[str]=None, token:Optio
+             raise RuntimeError("PUBCAST_CAMERA_CONTROL_TOKEN is required when Rust camera control is enabled")
+         self._ws=None; self._lock=asyncio.Lock(); self._sub=None; self._last_revision=0
+         self._renderer_process=None
++        self._registered_sources = {}
++        self._control_fault = None
+         self._tasks:set=set()  # strong references: a bare create_task can be garbage collected mid-flight
+         self.last_ack:Optional[dict]=None; self.last_snapshot:Optional[dict]=None; self.last_error:Optional[str]=None
+         self.ensure_minimum_voxel_cameras()
+@@ -51,6 +53,13 @@ def _revision(self)->int:
+ 
+     async def start(self)->dict:
+         if not self.enabled: return self.status()
++        if self._ws is not None and self._sub is not None and self._control_fault is None:
++            return self.status()
++        if self._ws is not None or self._sub is not None:
++            await self.stop()
++        self._registered_sources.clear()
++        self._control_fault = None
++        self.last_ack = self.last_snapshot = self.last_error = None
+         import websockets
+         try:
+             self._ws=await websockets.connect(self.url)
+@@ -67,21 +76,34 @@ async def start(self)->dict:
+             if self._ws is None:
+                 await self._stop_local_renderer()
+                 raise RuntimeError("packaged Rust renderer did not open its camera-control socket")
+-        ack=await self._request("hello")
+-        if not ack.get("ok"): raise RuntimeError(ack.get("error") or "camera hello rejected")
+-        for source in self.cameras.list_sources():
+-            if source.transport==CameraTransport.VOXEL_3D:
+-                await self._register(source)
+-        if self._sub is None: self._sub=self.cameras.subscribe(self._on_camera_event)
+-        return self.status()
++        try:
++            ack = await self._request("hello")
++            if not ack.get("ok"):
++                raise RuntimeError(ack.get("error") or "camera hello rejected")
++            for source in self.cameras.list_sources():
++                if source.transport == CameraTransport.VOXEL_3D:
++                    ack = await self._register(source)
++                    if not ack.get("ok"):
++                        raise RuntimeError(ack.get("error") or "camera registration rejected")
++            if self._sub is None:
++                self._sub = self.cameras.subscribe(self._on_camera_event)
++            return self.status()
++        except BaseException:
++            await self.stop()
++            raise
+ 
+     async def stop(self)->None:
+         if self._sub is not None: self.cameras.unsubscribe(self._sub); self._sub=None
+         pending=list(self._tasks)
+         for task in pending: task.cancel()
+         if pending: await asyncio.gather(*pending,return_exceptions=True)
+-        if self._ws is not None: await self._ws.close(); self._ws=None
+-        await self._stop_local_renderer()
++        ws, self._ws = self._ws, None
++        self._registered_sources.clear()
++        try:
++            if ws is not None:
++                await asyncio.wait_for(ws.close(), timeout=3)
++        finally:
++            await self._stop_local_renderer()
+ 
+     def _renderer_binary(self)->Path:
+         configured=os.getenv("PUBCAST_RENDERER_BINARY","").strip()
+@@ -128,7 +150,8 @@ async def _mirror(self,event:Any)->None:
+         """Mirror one event; a failure is recorded in status, not lost as an unretrieved task error."""
+         try: await self._mirror_event(event)
+         except asyncio.CancelledError: raise
+-        except Exception as exc: self.last_error=f"camera mirror failed: {exc}"
++        except Exception as exc:
++            self.last_error = self._control_fault = f"camera mirror failed: {exc}"
+ 
+     async def _mirror_event(self,event:Any)->None:
+         source=self.cameras.get(getattr(event,"source_id",""))
+@@ -142,24 +165,59 @@ async def _mirror_event(self,event:Any)->None:
+                                 position=event.position,rotation=event.rotation,fov=event.fov,focus=event.focus)
+ 
+     async def _register(self,source:CameraSource)->dict:
+-        return await self._request("register",camera_id=source.source_id,revision=self._revision(),name=source.name,
++        ack = await self._request("register",camera_id=source.source_id,revision=self._revision(),name=source.name,
+                                    position=source.position,rotation=source.rotation,fov=source.fov,focus=source.focus)
++        if ack.get("ok") and self.cameras.get(source.source_id) is source:
++            self._registered_sources[source.source_id] = source
++        return ack
++
++    def cadet_control_ready(self, source_id: str) -> bool:
++        """Control-plane evidence only: never claim a rendered frame from an ACK."""
++        source = self.cameras.get(source_id)
++        return (self.enabled and self._ws is not None and self._sub is not None
++                and self._control_fault is None and source is not None
++                and self._registered_sources.get(source_id) is source)
++
++    def camera_mirror_busy(self) -> bool:
++        return bool(self._tasks) or self._lock.locked()
++
++    async def _exchange(self, envelope: dict, protocol: str) -> dict:
++        """Bound a request and discard an ambiguous socket before another request."""
++        async with self._lock:
++            ws = self._ws
++            if ws is None:
++                raise RuntimeError("Rust camera control is not connected")
++            try:
++                await asyncio.wait_for(ws.send(json.dumps(envelope,separators=(",",":"))), timeout=5)
++                raw = await asyncio.wait_for(ws.recv(), timeout=5)
++                response = json.loads(raw)
++                if (not isinstance(response, dict) or response.get("protocol") != protocol
++                        or response.get("request_id") != envelope["request_id"]):
++                    raise RuntimeError("mismatched renderer response")
++                return response
++            except (Exception, asyncio.CancelledError) as exc:
++                self.last_error = self._control_fault = f"renderer exchange failed: {type(exc).__name__}: {exc}"
++                self._ws = None
++                self._registered_sources.clear()
++                try:
++                    await asyncio.wait_for(ws.close(), timeout=3)
++                except Exception:
++                    pass
++                raise
+ 
+     async def _request(self,action:str,**payload)->dict:
+         if self._ws is None: raise RuntimeError("Rust camera control is not connected")
+         request_id=uuid.uuid4().hex
+         envelope={"protocol":PROTOCOL,"token":self.token,"request_id":request_id,"action":action,"timestamp":time.time(),**payload}
+-        async with self._lock:
+-            await self._ws.send(json.dumps(envelope,separators=(",",":")))
+-            raw=await self._ws.recv()
+-        ack=json.loads(raw)
+-        if ack.get("protocol")!=PROTOCOL or ack.get("request_id")!=request_id:
+-            self.last_error="mismatched camera-control ACK"
+-            await self._ws.close(); self._ws=None
+-            raise RuntimeError(self.last_error)
+-        self.last_ack=ack
+-        if not ack.get("ok"):
+-            self.last_error=str(ack.get("error") or "camera command rejected")
++        ack = await self._exchange(envelope, PROTOCOL)
++        self.last_ack = ack
++        if (ack.get("ok") is not True or
++                ("camera_id" in payload and ack.get("camera_id") != payload["camera_id"]) or
++                ("revision" in payload and ack.get("revision") != payload["revision"])):
++            self.last_error = self._control_fault = str(ack.get("error") or "camera command rejected or ACK identity mismatch")
++            # A malformed success must never count as registered control evidence.
++            ack = dict(ack, ok=False, error=self.last_error)
++            self.last_ack = ack
+         return ack
+ 
+     async def snapshot(self)->dict:
+@@ -169,14 +227,7 @@ async def snapshot(self)->dict:
+         request_id=uuid.uuid4().hex
+         envelope={"protocol":SNAPSHOT_PROTOCOL,"token":self.token,"request_id":request_id,
+                   "action":"snapshot"}
+-        async with self._lock:
+-            await self._ws.send(json.dumps(envelope,separators=(",",":")))
+-            raw=await self._ws.recv()
+-        response=json.loads(raw)
+-        if response.get("protocol")!=SNAPSHOT_PROTOCOL or response.get("request_id")!=request_id:
+-            self.last_error="mismatched renderer-snapshot response"
+-            await self._ws.close(); self._ws=None
+-            raise RuntimeError(self.last_error)
++        response = await self._exchange(envelope, SNAPSHOT_PROTOCOL)
+         self.last_snapshot=response
+         if not response.get("ok"):
+             self.last_error=str(response.get("error") or "renderer snapshot rejected")
+@@ -195,4 +246,5 @@ def status(self)->dict:
+                 "voxel_camera_count":sum(c.transport==CameraTransport.VOXEL_3D for c in self.cameras.list_sources()),
+                 "renderer_process_owned":bool(self._renderer_process and self._renderer_process.returncode is None),
+                 "renderer_binary":str(self._renderer_binary()),
+-                "last_ack":self.last_ack,"last_snapshot":self.last_snapshot,"last_error":self.last_error}
++                "last_ack":self.last_ack,"last_snapshot":self.last_snapshot,"last_error":self.last_error,
++                "camera_control_fault":self._control_fault}
+@@ -0,0 +1,86 @@
++"""Native renderer control-plane regressions: acknowledgement is not frame proof."""
++import asyncio
++import json
++import unittest
++
++from modules.cameras import CameraManager
++from modules.rust_camera_runtime import RustCameraRuntime
++
++
++class EchoSocket:
++    def __init__(self):
++        self.last = {}
++        self.reject = False
++        self.wrong_camera = False
++        self.wrong_request = False
++        self.closed = False
++
++    async def send(self, text):
++        self.last = json.loads(text)
++
++    async def recv(self):
++        req = self.last
++        return json.dumps(dict(protocol=req["protocol"],
++            request_id="wrong" if self.wrong_request else req["request_id"],
++            camera_id="wrong" if self.wrong_camera else req.get("camera_id"),
++            revision=req.get("revision"), ok=not self.reject))
++
++    async def close(self):
++        self.closed = True
++
++
++class RendererControlGateTests(unittest.IsolatedAsyncioTestCase):
++    async def asyncSetUp(self):
++        self.manager = CameraManager()
++        self.runtime = RustCameraRuntime(self.manager, token="test", enabled=True)
++        self.socket = EchoSocket()
++        self.runtime._ws = self.socket
++        self.runtime._sub = self.manager.subscribe(self.runtime._on_camera_event)
++        self.source = self.manager.get("rust_cam_1")
++
++    async def asyncTearDown(self):
++        await self.runtime.stop()
++
++    async def test_connection_alone_is_not_registration(self):
++        self.assertFalse(self.runtime.cadet_control_ready(self.source.source_id))
++        ack = await self.runtime._register(self.source)
++        self.assertTrue(ack["ok"])
++        self.assertTrue(self.runtime.cadet_control_ready(self.source.source_id))
++        self.assertFalse(self.runtime.status()["frame_path_proven"])
++
++    async def test_rejected_command_disables_cadet_control(self):
++        await self.runtime._register(self.source)
++        self.socket.reject = True
++        ack = await self.runtime._request("update_pose",
++            camera_id=self.source.source_id, revision=self.runtime._revision())
++        self.assertFalse(ack["ok"])
++        self.assertFalse(self.runtime.cadet_control_ready(self.source.source_id))
++
++    async def test_wrong_camera_ack_never_registers(self):
++        self.socket.wrong_camera = True
++        ack = await self.runtime._register(self.source)
++        self.assertFalse(ack["ok"])
++        self.assertFalse(self.runtime.cadet_control_ready(self.source.source_id))
++
++    async def test_mismatched_request_closes_and_invalidates_socket(self):
++        await self.runtime._register(self.source)
++        self.socket.wrong_request = True
++        with self.assertRaises(RuntimeError):
++            await self.runtime._request("status")
++        self.assertTrue(self.socket.closed)
++        self.assertFalse(self.runtime.cadet_control_ready(self.source.source_id))
++
++    async def test_cancellation_during_receive_discards_ambiguous_socket(self):
++        await self.runtime._register(self.source)
++        waiting = asyncio.Event()
++        async def blocked():
++            waiting.set()
++            await asyncio.Future()
++        self.socket.recv = blocked
++        task = asyncio.create_task(self.runtime._request("status"))
++        await asyncio.wait_for(waiting.wait(), timeout=1)
++        task.cancel()
++        with self.assertRaises(asyncio.CancelledError):
++            await task
++        self.assertTrue(self.socket.closed)
++        self.assertFalse(self.runtime.cadet_control_ready(self.source.source_id))
+@@ -1,9 +1,10 @@
+ """Mounted rehearsal runtime: one canonical camera registry and manual takeover."""
+ import unittest
++from fastapi import HTTPException
+ from types import SimpleNamespace
+ 
+ from modules.cameras import CameraManager, CameraSource, CameraTransport
+-from modules.camera_cadet_runtime import CameraCadetRuntime, CadetAssignment
++from modules.camera_cadet_runtime import CameraCadetRuntime, CadetAssignment, require_authenticated_owner
+ 
+ 
+ class CameraCadetRuntimeTests(unittest.IsolatedAsyncioTestCase):
+@@ -21,7 +22,7 @@ async def asyncSetUp(self):
+             scale_calibration=SimpleNamespace(meters_per_unit=1.0),
+             blocking_marks=[SimpleNamespace(mark_id="mark1", position=[2, 2, 0])])
+         self.stage = SimpleNamespace(scene=self.manifest)
+-        self.rust = SimpleNamespace(status=lambda: {"connected": True}, _tasks=set())
++        self.rust = SimpleNamespace(cadet_control_ready=lambda sid: True, camera_mirror_busy=lambda: False)
+         self.runtime = CameraCadetRuntime(self.manager, self.stage, self.rust, enabled=True)
+         self.runtime.start()
+         self.request = CadetAssignment(scene_id="set1", mark_id="mark1")
+@@ -66,11 +67,59 @@ async def test_disconnected_and_private_sources_are_refused(self):
+         self.manager.get("rust_cam_1").is_private = True
+         with self.assertRaises(ValueError):
+             self.runtime.assign("rust_cam_1", self.request)
+-        self.rust.status = lambda: {"connected": False}
++        self.rust.cadet_control_ready = lambda sid: False
+         with self.assertRaises(RuntimeError):
+             self.runtime.assign("rust_cam_1", self.request)
+ 
+     async def test_disabled_runtime_cannot_assign(self):
+         await self.runtime.stop()
+         with self.assertRaises(RuntimeError):
+             self.runtime.assign("rust_cam_1", self.request)
++
++    async def test_invalid_command_is_atomic_and_does_not_release(self):
++        sid = "rust_cam_1"
++        self.runtime.assign(sid, self.request)
++        src = self.manager.get(sid)
++        old = (list(src.position), list(src.rotation), src.fov)
++        revision = self.manager.pose_command_revision(sid)
++        with self.assertRaises(ValueError):
++            self.manager.update_pose(sid, position=[5, 6, 7], fov=999)
++        self.assertEqual((src.position, src.rotation, src.fov), old)
++        self.assertEqual(self.manager.pose_command_revision(sid), revision)
++        self.assertIn(sid, self.runtime.status()["assignments"])
++
++    async def test_lost_renderer_ack_revokes_before_next_pose(self):
++        sid = "rust_cam_1"
++        self.runtime.assign(sid, self.request)
++        self.tick()
++        old = list(self.manager.get(sid).rotation)
++        self.rust.cadet_control_ready = lambda sid: False
++        self.tick()
++        self.assertNotIn(sid, self.runtime.status()["assignments"])
++        self.assertEqual(self.manager.get(sid).rotation, old)
++
++    async def test_lost_observer_still_revokes_on_manual_generation(self):
++        sid = "rust_cam_1"
++        self.runtime.assign(sid, self.request)
++        self.manager.unsubscribe_pose_intent(self.runtime._sub)
++        old = list(self.manager.get(sid).rotation)
++        self.manager.update_pose(sid, rotation=old)
++        self.tick()
++        self.assertNotIn(sid, self.runtime.status()["assignments"])
++        self.assertEqual(self.manager.get(sid).rotation, old)
++
++    async def test_owner_dependency_fails_closed_even_in_relaxed_mode(self):
++        for identity, code in [({"authenticated": False, "role": "owner"}, 401),
++                               ({"authenticated": True, "role": "mod"}, 403)]:
++            with self.assertRaises(HTTPException) as exc:
++                await require_authenticated_owner(identity)
++            self.assertEqual(exc.exception.status_code, code)
++        owner = {"authenticated": True, "role": "owner"}
++        self.assertEqual(await require_authenticated_owner(owner), owner)
++
++    async def test_restart_releases_all_old_assignments(self):
++        self.runtime.assign("rust_cam_1", self.request)
++        await self.runtime.stop()
++        self.runtime.start()
++        self.assertEqual(self.runtime.status()["assignments"], {})
++        self.assertTrue(self.runtime.status()["running"])
+```
