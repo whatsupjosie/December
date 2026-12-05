@@ -1334,11 +1334,16 @@ async def lifespan(application: FastAPI):
     except Exception as exc:
         logger.warning("[6a] Rust camera Stage-1 transport unavailable: %s", exc)
 
-    from modules.camera_cadet_runtime import CameraCadetRuntime, create_camera_cadet_router
-    camera_cadet = CameraCadetRuntime(cameras, stage_service, rust_camera_runtime)
-    application.state.camera_cadet = camera_cadet
-    application.include_router(create_camera_cadet_router(camera_cadet))
-    camera_cadet.start()
+    # Supplemental camera operator; an optional subsystem must not prevent the
+    # existing human-operated studio from starting.
+    try:
+        from modules.camera_cadet_runtime import CameraCadetRuntime, create_camera_cadet_router
+        camera_cadet = CameraCadetRuntime(cameras, stage_service, rust_camera_runtime)
+        application.state.camera_cadet = camera_cadet
+        application.include_router(create_camera_cadet_router(camera_cadet))
+        camera_cadet.start()
+    except Exception:
+        logger.exception("Camera Cadet unavailable; canonical cameras and switcher remain active")
 
     from modules.performance.avatar_adapter import AvatarPerformanceAdapter
     avatar_performance_adapter = AvatarPerformanceAdapter()
