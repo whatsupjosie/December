@@ -115,7 +115,7 @@
       // The other players and the doors (main.py, modules/pubworld_doors.py): who is standing in this picture, who left
       // it, which doors are open to this person, knocks and their answers. The walker listens for "pubcast:world".
       case "peer": case "peers": case "peer_left": case "doors": case "door_closed":
-      case "knock_result": case "door_knock": case "door_knock_done": case "ask_host_result": case "host_asked":
+      case "knock_result": case "door_knock": case "door_knock_done": case "ask_host_result": case "host_asked": case "cricket_changed":
         global.dispatchEvent(new CustomEvent("pubcast:world", { detail: msg })); break;
       default: break;                                         // pong, room_ack, hotspot_result: nothing to do
     }

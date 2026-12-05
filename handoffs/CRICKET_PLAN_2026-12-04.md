@@ -31,7 +31,7 @@ Marks used below: **[J]** is Josie's design. **[C]** is Claude's proposal, not c
 | Camera Cadet and Drone | Not in this branch. Branch `camera-operator-hardening-2026-12-03` exists, not merged, not re-read here. |
 | Nudge (through Crickets) | Not built. An unrelated bot-director "nudge" exists in `modules/room_conductor.py`. |
 | Departments | Real only as department-to-account assignments inside an open slate (`modules/studio_slate.py`). |
-| User manual | **None found.** |
+| User manual | **None found.** Started later the same afternoon: `USER_MANUAL.md` on `main-assembly`. |
 | Appeals | None. |
 | Virus or intrusion scanning | None found. |
 | Logs | `audit_log` in `modules/governance.py` (who did it, who it was about, tamper chain, readable by host and owner). Also a production event log and a host tracker log. |
@@ -39,6 +39,43 @@ Marks used below: **[J]** is Josie's design. **[C]** is Claude's proposal, not c
 | Cutting someone's mic | Mute and solo buttons on the production mixer page (`static/production25d_audio_panel.js`). **It runs in that browser; no record of who pressed it was found.** Governance "mute" is logged and blocks chat. |
 
 ## 2. Rules, refined so none ends at something that is not there
+
+### Authority: the owner, and what the owner delegates
+- **[J]** All user-side responsibilities go to the primary owner of the program running the session, unless
+  delegated away. Delegating never removes the owner's own power to decide.
+- **[J]** Director, host, security manager and moderator are positions with preset authorities, assigned to people.
+- **[J]** Usually there is no host. The director is in charge of a shoot; the host of a social gathering or other
+  event; with neither, the owner.
+- **[J]** Whoever is in charge is made aware of every boot and can step in.
+- **[J]** Passwords, and anything not delegated, go to the owner. How-to questions are not for the host.
+- **[J]** A position is given in each session separately (three sessions, three grants). A regular one can be saved
+  and assigned automatically. The owner ticks which sessions a saved one covers, with "all my sessions" as a choice.
+- **[J]** Automatic system security and a human head of security are two different things.
+- **[J]** Every available function needs a control (button, switch, dial, slider, toggle: whichever is simplest and
+  most accurate), in line with the existing style.
+
+#### DRAFT authorities, for Josie to correct. **[C]** all of it
+
+| | Director | Host | Security manager | Moderator |
+|---|---|---|---|---|
+| Boot (until the app restarts) | yes | yes | yes | yes |
+| Ban for good | | | yes | |
+| Let back in | yes | yes | yes | |
+| Mute and unmute chat | yes | yes | yes | yes |
+| Open a production slate | yes | | | |
+| Answer help requests | yes | yes | | yes |
+| Answer "ask for the host" and "ask for Jeremy" | yes | yes | | |
+| Answer security flags | | | yes | |
+| Answer password questions | | | | |
+| Read the security log | | | yes | |
+| Hears of every boot | yes | yes | yes | |
+
+The owner has every row. Password answering is in no preset; the owner can add it, or any row, as an extra when
+giving a position. A moderator **account** (the older `mod` role) keeps what it could already do.
+
+Rules the program applies around that, **[C]**: only the owner acts against the owner; someone holding only a
+position cannot act against a moderator account or another position holder; only the owner undoes the owner's own
+boot; a position limited to rooms only reads requests from those rooms.
 
 ### Who handles what
 - **[J]** Procedural questions the manual can answer are handled by the person's own Cricket. It raises them to
@@ -49,34 +86,29 @@ Marks used below: **[J]** is Josie's design. **[C]** is Claude's proposal, not c
   stands; Josie has not said.)
 - **[J]** Dec 3 chain: Cricket, Jeremy Cricket, Jeremy, Pub Manager, user. It stays as the design.
 
-Where each goes **until the missing piece exists** [C]:
+Where each goes today. The owner reads all of them:
 
-| Request | Goes to | Why |
-|---|---|---|
-| How do I | Host (later: own Cricket from the manual, then Jeremy Cricket) | No manual yet |
-| For the host | Host. If the host is the one asking, the owner | |
-| Security | Host and owner, logged, labelled security | No security account |
-| For the owner | Owner only | |
-| For Jeremy | Host and owner, labelled "for Jeremy"; the receipt says so | Jeremy cannot receive it |
-| Action needing permission | Pub Manager's approval queue | Exists |
-| System fault | Host and owner at top level; engine diagnostics attached later | E-Pete takes no messages |
-| Maintenance | The same desk | No Jeeves |
-| Department matter | The account assigned in the open slate; otherwise host | |
-| Appeal of a decision | A message to the owner through the same line | No appeals body needed [C] |
+| Cricket choice | Also goes to |
+|---|---|
+| Help me | Holders of "answer help" |
+| Ask for Jeremy | Holders of "answer host", labelled for Jeremy; the receipt says he cannot receive it yet [C] |
+| Ask for the host | Holders of "answer host" |
+| Ask the owner | Nobody else |
+| Password help | Holders of "answer passwords" only |
+| Flag security | Holders of "answer security" |
 
-- When host and owner are the same person, they get one card, not two. [C]
-- Nobody online: it stays waiting, the person is told, nothing expires. [C]
-- There is nobody above the owner. A complaint about the owner is logged and the person is told that. [C]
-- A complaint about a host goes to the owner only, and is hidden from that host in the log. [C]
+- A report naming someone is hidden from that person. If it names the owner, a moderator account or a position
+  holder, only the owner reads it. [C]
+- Nobody around: it stays waiting, nothing expires. [C]
+- An appeal is "Ask the owner". [C]
 
 ### Order of attention
 - **[J]** Mission-critical (the system crashing) comes first.
 - **[J]** A simple reasonable request that has waited about 20 seconds goes ahead of an important, not critical,
   one. Little tasks must not be buried, and important ones must not be buried either.
-- **[C]** After one waited small request, an important one takes the next turn, so a pile of small ones cannot
-  hold it back.
-- **[C]** Within a level, longest waiting first. Unsure between two levels: take the higher.
-- Urgency decides the order, not the category.
+- **[C]** After one waited small request, an important one takes the next turn.
+- **[C]** Within a level, longest waiting first. Crash words start as critical, security as important, the rest as
+  simple; staff can change it.
 
 ### The log
 - **[J]** All questions and requests go into the system security log. The public never sees it. The user, owner
@@ -84,39 +116,25 @@ Where each goes **until the missing piece exists** [C]:
 - **[J]** Who reported (person or system) is recorded separately from who or what it concerns.
 - **[J]** For an incident or a decision such as booting someone, highlight all related events; failing that,
   everything in the date and time range, or recent incidents of that type.
-- **[C]** Use the existing governance `audit_log`. Do not add another log.
-- **[C]** The words are kept once, with the request. The log entry carries time, place, who, concerning whom or
-  what, kind, request number and linked incident, and opens the words for those allowed.
-- **[C]** Related events are labelled "linked", "same time" or "same type".
-- **[C]** The reported person is not told who reported. A person sees their own entries; owner and host see the
-  log, with the complaint exceptions above.
+- **[C]** The existing governance `audit_log` is the one log. The words of a request are kept once, with the
+  request; the log carries who, concerning whom, kind, request number, incident, room, session and time.
+- **[C]** The owner sees everything. "Read the security log" sees everything except reports about that reader.
+  Anyone else sees only their own entries. Looking is itself recorded.
 - Retention: keep everything for now. Nothing is deleted.
-
-Gaps in the existing `audit_log` to close first:
-1. No address, linked-incident or concerning-system field beyond actor, target and free text.
-2. The tamper chain covers entry number, time and details only, so a changed actor or target would not show, and
-   nothing found checks the chain.
-3. A host may submit a different name as the actor on governance actions (`bound_actor` override in
-   `modules/route_security.py`). The signed-in account should be recorded as well.
-4. Reading the log is not recorded.
 
 ### Names
 - **[J]** If a name is given, do not ask who it is about. If not, it is probably about a thing; ask who only
   after finding the thing was caused by someone.
-- **[C]** Ask which, only when a name matches two people. Accept "I don't know".
+- **[C]** When a name matches two people it is left unset and shown to staff as "which one".
 
-### Investigation
+### Investigation (not built)
 - **[J]** Unknown culprit (someone cutting a mic): raise to security, otherwise Jeremy Cricket. With three other
   similar reports, work the checklist: system error, hack, virus; trace the command to an address, then an
   account; decide whether it was on purpose or something caught and spread without knowing.
-- The host hears of **each** report at once and can unmute. Three starts the investigation, not the help. [C]
-- **[C]** Count different people. Watch for several people piling on one.
-- **[C]** Allow "someone else was using their account". Say a command "came from this account", not that the
-  person did it. The signed-in account is stronger evidence than an address.
-- **Dead end today:** the mixer mute is not recorded, so there is no command to trace. Record each mute and unmute
-  with the signed-in account, time and address before building the trace.
-- **Dead end today:** PubCast cannot inspect anyone's computer. "Is it a virus" is answered by a person asking the
-  account holder, never claimed by the program.
+- **[C]** Each report is heard at once; three starts the investigation, not the help. Count different people.
+  Say a command "came from this account", not that the person did it.
+- **Dead end today:** the mixer mute is not recorded, so there is no command to trace.
+- **Dead end today:** PubCast cannot inspect anyone's computer. A person asks the account holder.
 
 ## 3. Removed as redundant or leading nowhere
 
@@ -133,22 +151,23 @@ Gaps in the existing `audit_log` to close first:
 
 ## 4. The list, in order
 
-1. [ ] **The private line and the Cricket on World Walk.** Built, not committed (see section 6). Still to change:
-   order by urgency, the destinations in section 2, owner-only items.
-2. [ ] **The log.** Close the four gaps, write every request to it, related-events highlighting.
-3. [ ] **The user manual and "how do I".** English manual, derived index, Tell me / Show me / Take me (walk or
-   teleport yourself), a check that every step names a real room or control. Start: saving, turning things on,
-   finding places. Moved ahead of the desk so the first level can answer.
-4. [ ] **Jeremy Cricket's desk.** Sorting into host, security, owner, Jeremy; grouping without losing who said
-   what; order of attention; three-report investigation. Its code gets its own file name so the memory module
-   keeps working untouched. [C]
-5. [ ] **Mute record and trace.**
-6. [ ] **A way for Jeremy to receive.** Then E-Pete to Jeremy.
-7. [ ] **Session privileges.** Request to central Jeremy; grant or deny; recheck on role change; revoke at once.
-8. [ ] **Cricket identities and cartridges.** Retention and visibility need Josie's decisions first.
-9. [ ] **Cadets**, then **Camera Cadet** (the Cadet chooses the shot; Alex on matters of the heart).
-10. [ ] **Maintenance worker (Jeeves), specialists, the Nudge.** Not destinations until built.
-11. [ ] **Acceptance.** Sept 22 scenarios, offline, revocation, restart, and the Windows laptop.
+1. [x] **The private line and the Cricket** on World Walk and the host line.
+2. [x] **Authority:** sessions, positions, saved assignments, boot notices with undo, controls for each.
+3. [x] **The log:** every request written, who and concerning apart, related events, tamper check, who may read.
+   Not done: addresses are not recorded.
+4. [ ] **The user manual and "how do I".** Done: `USER_MANUAL.md` on `main-assembly`, signed entries for this build.
+   Not done: table of contents, derived index, Tell me / Show me / Take me.
+5. [ ] **Jeremy Cricket's desk.** Today only: grouping lookalike reports and ordering the desk, with no AI. Still
+   to do: sorting by him, three-report investigation. Own file name; the memory module keeps working untouched.
+6. [ ] **Mute record and trace** (the production mixer).
+7. [ ] **A way for Jeremy to receive.** Then E-Pete to Jeremy.
+8. [ ] **Across linked copies:** several owners, one security person, everyone warned, one press to boot.
+9. [ ] **Automatic system security** (see open decisions).
+10. [ ] **Session privileges for Crickets and bots.** Request to central Jeremy; grant or deny; revoke at once.
+11. [ ] **Cricket identities and cartridges.** Retention and visibility need Josie's decisions first.
+12. [ ] **Cadets**, then **Camera Cadet** (the Cadet chooses the shot; Alex on matters of the heart).
+13. [ ] **Maintenance worker (Jeeves), specialists, the Nudge.** Not destinations until built.
+14. [ ] **Acceptance.** Sept 22 scenarios, offline, revocation, restart, and the Windows laptop.
 
 ## 5. Rules every item keeps
 
@@ -162,21 +181,66 @@ Gaps in the existing `audit_log` to close first:
 - The English manual is the one authority; the machine copy is derived from it. Works offline.
 - Done means proven through the real page and real server.
 
-## 6. State of the work
+## 6. State of the work (2026-12-04, end of the afternoon build)
 
-- The private line (`modules/cricket_line.py`, `static/cricket_line.js`, two test files, small edits to `main.py`,
-  `world_walk.html`, `world_walk_live.js`, `host_line.html`) passed its own 8 tests, including a real two-person
-  browser run. **It is not committed.**
-- The check on older features was interrupted at about three quarters, with one failure not yet identified.
-- Not tested: Windows and PowerShell 5, phones, a screen reader.
-- It does not yet follow section 2: it orders security first then longest waiting, has no owner destination,
-  writes nothing to the log and records no "concerning".
-- This refinement changed this document only.
+Section 1 describes the program **before** this build.
+
+Reason: the Cricket line, then Josie's authority design ("Codify it, code it, integrate it").
+
+New files: `modules/cricket_line.py`, `modules/positions.py`, `modules/positions_routes.py`,
+`modules/security_log.py`, `static/cricket_line.js`, `static/positions.html`, `static/positions.js`,
+`tests/test_cricket_line.py`, `tests/test_cricket_line_live.py`, `tests/test_positions.py`,
+`tests/test_positions_live.py`.
+Changed: `main.py`, `modules/governance.py`, `modules/governance_routes.py`, `modules/security_authority.py`,
+`modules/studio_slate.py`, `modules/hub.py`, `static/world_chat_widget.js`, `static/world_walk.html`, `static/world_walk_live.js`, `static/host_line.html`.
+Previous versions are in git (this branch before this commit).
+
+Where the controls are:
+- **Cricket button** (walking page and host line): the six requests, conversations, the desk with urgency and
+  "concerns", boot notices with Undo, "Waiting to be let in", "People here" (mute switch, Boot, Ban), "Out right
+  now" (Let back in), and a link to the next page.
+- **`/positions`**: sessions, giving and taking back positions, saved assignments, the preset list, the log.
+- **Colors:** top of the style block in `static/cricket_line.js` and in `static/positions.html`.
+
+Other behavior that changed:
+- A boot or ban no longer sends its reason to everyone in the rooms. The reason is in the log.
+- The log chain now covers who did it and who it was about. Older entries are counted, not judged. Removing the
+  newest entries cannot be detected from the log alone.
+- A moderator account no longer sees private requests other than help, unless given a position.
+
+### Tested
+- 27 new checks: rules by themselves, plus the real server with sign-in required and real Chromium pages.
+- Older features (76 test files): 630 passed, 1 failed, 2 skipped. The one failure,
+  `tests/test_admitted_guest_recording_browser.py::test_independently_admitted_guests_mix_record_reconnect_and_export`,
+  also fails on the untouched starting point.
+
+Found and fixed before commit:
+- Unmuting or letting someone back in through a stand-in governance engine raised an error (older test caught it).
+- A message naming two people, one of them staff, was not hidden from that staff member. It now goes to the owner
+  alone, the sender is told so, and nothing is noted on the host line.
+- The "Chat muted" switch did not silence the studio chat; only an older socket checked mutes. It does now.
+
+### Not tested
+Windows and PowerShell 5, real phones (only a phone-width window), a screen reader, upgrading her existing data
+folder's log, more than a handful of people at once.
+
+### Limits to know
+- The studio does not separate people by session, so a boot removes someone from the whole copy.
+- A boot is written in the log as "duration=permanent" although it ends at restart (older wording, left as is).
+- Door knocks, guest admission and the older waiting room cannot be delegated yet.
+- Positions cannot freeze avatars, take control, or send to the timeout room; those stay with moderator accounts.
+- The control room permission is recorded but nothing enforces it. There is no control room password.
+- No forgotten-password reset.
+- Any position that can mute can also unmute, including a mute the owner set.
+- Other server actions with no button: `handoffs/NO_BUTTON_YET_2026-12-04.md`.
 
 ## 7. Open decisions
 
-- What belongs to the owner and not the host? [C] suggestion: complaints about a host, appeals, accounts and
-  permissions.
+- Move this code into `main-assembly`? It is on this branch only. The manual there says so in every entry.
+- Should the owner's mute be protected like the owner's boot (only the owner undoes it)?
+- Correct the DRAFT authorities in section 2.
+- How much may automatic security do on its own? [C] suggestion: follow the Pub Manager rule (reversible steps
+  alone only when time is short; permanent ones always a person).
 - Can a personal Cricket ever change a control when asked? Until decided: it does not.
 - Does owner and host direct access to Jeremy stand?
 - Does a guest outside the door get a Cricket? Interim: no; Knock and "Ask to speak with the host" stay.
@@ -238,6 +302,40 @@ Gaps in the existing `audit_log` to close first:
 
 > "What are the best practices in similar systems for similar types of programs? What do they do? Let's consider
 > emulating that."
+
+### Later the same afternoon, on authority
+
+> "Well, go through and refine them and make sure that there aren't any dead ends or redundancies, especially those created by systems or departments that we don't even have."
+
+> "Yeah, exactly. Just the highest level stuff. Like everybody, all bootings should be run by the host. I mean, just like, if not for permission, just make them aware that it happened. And so that way the host always has a chance to intervene. And all password stuff. I mean, basically, like, whatever he doesn't delegate away goes to him. After Jeremy, of course, don't ask the host how to turn on the console, but maybe you need to ask the host what the password is for the control room if the host isn't around and the owner hasn't delegated that responsibility to anybody else."
+
+> "Most of the time, there will be no host. The host is just a position we invented for events. Like, the director is basically the host when you're doing a shoot. And the host is basically the director when you're just having a social gathering or a different sort of event. But if neither is really going on, then it's all to the owner."
+
+> "All user end responsibilities go to the primary owner of the program that is running the session, unless they are delegated away."
+
+> "and under them a director or host or security manager or moderator. All of these are going to be positions with preset authorities that can be assigned to people. But that doesn't mean that the owner is giving away their ability to take authority over those decisions."
+
+> "Well, there are two types of security. There's the automatic system security, and then there's security like a moderator or a real person who is heading security, because maybe there's an event that's going to be rather involved. A lot of people, checklists, different sort of thing, who knows? I mean, if you're doing a shoot and you end up having to manage 15 people, you might want someone in charge of that. Especially if you're doing multiple people over multiple different sessions simultaneously to collaborate. Yeah, you'll want somebody in charge of that, making sure the lists and people, nobody's causing problems."
+
+> "Right, so all that has to do is the owner would presumably be hosting multiple sessions, or multiple owners are hosting multiple sessions, and one person is given authority in all of them and hopping between them, managing the situation because it's all collectively for the same cause."
+
+> "Right, and if one owner is hosting 3 different sessions, then they need to give that same person security authority in each session, so they have to give it to them 3 different times in 3 different places. And if they do that position regularly, then they can save them and auto-assign them whenever they're logged in."
+
+> "Absolutely." (to: the owner ticks which sessions a saved assignment covers, with "all my sessions" as one choice)
+
+> "I love it. Codify it, code it, integrate it."
+
+> "Yes, and make sure that the UI, that at least a basic UI is already in place in functions, because I don't want available functions to not be able to be implemented because there's no button to push. So even if I change it later, make a rudimentary AI that's hopefully in line with the style that we already have going. But yeah, don't spend too much time on it because I'm probably going to change it. But, you know, make the effort to make it look in line and maybe my job easier by having something that I'd agree, this is a good idea, this makes sense, this is clear, cogent, simple, and all I want is I want it in a different color, perhaps. Thank you."
+
+> "Oh, and just so you know, if it's somehow pertinent, and it may not be, they don't have to be buttons. They can be switches or dials or sliders, toggles, you know, just whatever your judgment tells you is best to most simply, efficiently, and accurately administer control over said feature ability."
+
+> "And please don't forget to make any updates to the official manual as to the presence of these new features and abilities, and the how to reach them and how to troubleshoot them."
+
+> "Well, after you update Pubcast with these features, create an MD file in main assembly. This file is intended to be separate, and it's going to be the official user manual. And go ahead and, without entering anything else, just put in this entry, and we'll make sure in the future that it is placed appropriately according to the table of contents, which does not exist yet."
+
+> "Well, make an entry for every feature and function that you were working on. It's the user manual. So if you're working on multiple things that someone might need to know how to do it within the program, then yes, you're responsible for making sure that information is in the manual and is accurate, current to your contribution, your current contribution. We should add this to the workflow overall."
+
+> "And make sure every entry is signed and dated by the AI or person or entity that submits it, so we can easier track its creation and other information we may need later."
 
 ## 9. Outside practice consulted
 

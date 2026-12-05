@@ -185,7 +185,10 @@
         if (receipt.duplicate) status.textContent = 'Message was already saved · no duplicate sent.';
         if (receipt.warnings?.length) status.textContent = `Message saved · ${receipt.warnings.join('; ')}`;
         input.focus();
-      } catch (error) { status.textContent = `Delivery unconfirmed: ${error.message}. Check room history before resending; your draft is still here.`; }
+      } catch (error) {
+        status.textContent = /muted in chat/.test(error.message) ? error.message   // refused outright: nothing to check
+          : `Delivery unconfirmed: ${error.message}. Check room history before resending; your draft is still here.`;
+      }
       finally { sending = false; send.disabled = false; }
     });
     input.addEventListener('keydown', event => {

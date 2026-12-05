@@ -22,7 +22,9 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from modules.governance import (
     GovernanceEngine, BanType, ConsentType, EntryStatus,
 )
-from modules.route_security import bound_actor, require_role
+from modules import security_log
+from modules.auth import role_gte
+from modules.route_security import auth_enforced, bound_actor, current_identity, require_role
 
 logger = logging.getLogger("pubcast.governance_routes")
 
@@ -168,8 +170,66 @@ def _require_bridge_authority(
         raise HTTPException(503, "Authority bridge check failed") from exc
 
 
-def create_governance_router(gov: GovernanceEngine, hub: Any = None, authority_bridge: Any = None, authority_store: Any = None) -> APIRouter:
+def create_governance_router(gov: GovernanceEngine, hub: Any = None, authority_bridge: Any = None, authority_store: Any = None,
+                             positions: Any = None, role_of: Any = None) -> APIRouter:
+    """`positions` (modules/positions.py) lets someone the owner gave a position moderate without a moderator account.
+    `role_of(user)` is that account's role, used so nobody but the owner can act against the owner."""
     router = APIRouter(prefix="/api/governance", tags=["Governance"])
+
+    def moderator(authority: str):
+        """A moderator account or above, as before, or someone holding a position with this authority right now."""
+        async def dependency(identity: Dict[str, Any] = Depends(current_identity)) -> Dict[str, Any]:
+            if not auth_enforced() or role_gte(identity.get("role", "guest"), "mod"):
+                return identity
+            if positions is not None and identity.get("authenticated") \
+                    and positions.can(identity["user_id"], identity.get("role"), authority):
+                if gov.is_banned(identity["user_id"])[0]:
+                    raise HTTPException(403, "You can't do that from here.")
+                return identity
+            raise HTTPException(403, "mod role or a position that allows this is required")
+        return dependency
+
+    async def protect(identity: Dict[str, Any], target: str) -> None:
+        if positions is None or role_of is None or not identity.get("authenticated"):
+            return
+        if not positions.may_act_on(identity["user_id"], identity.get("role"), target, await role_of(target)):
+            raise HTTPException(403, "Only the owner can do that to this person.")
+
+    def audit(action: str, actor: str, target: str, details: str) -> None:
+        """Add to the security log. An engine without one (a stand-in) must not turn a finished action into an error."""
+        write = getattr(gov, "_audit", None)
+        if callable(write):
+            write(action, actor, target, details)
+
+    def note_actor(identity: Dict[str, Any], recorded: str, target: str) -> None:
+        """A moderator may record an action under another name; the log also keeps who was really signed in."""
+        signed_in = str(identity.get("user_id") or "")
+        if identity.get("authenticated") and signed_in and signed_in != recorded:
+            audit("ACTOR_DIFFERS", signed_in, target, f"recorded_as={recorded}")
+
+    async def lift(identity: Dict[str, Any], user_id: str, lifted_by: str) -> None:
+        """Let someone back in. Only the owner undoes the owner's own boot; the owner undoing anyone else's is logged."""
+        standing = []                       # who decided it only matters once positions are in use
+        if positions is not None:
+            standing = [b for b in gov.active_bans() if b.user_id == user_id]
+            if not standing:
+                raise HTTPException(404, "No active ban found")
+        is_owner = identity.get("role") == "owner"
+        signed_in = identity.get("authenticated")
+        if positions is not None and role_of is not None and signed_in and not is_owner:
+            for ban in standing:
+                if await role_of(ban.issued_by) == "owner":
+                    raise HTTPException(403, "The owner made that decision. Only the owner can undo it.")
+        if not gov.unban_user(user_id, lifted_by):
+            raise HTTPException(404, "No active ban found")
+        note_actor(identity, lifted_by, user_id)
+        if positions is not None:
+            positions.mark_undone(user_id, lifted_by)
+            overruled = sorted({b.issued_by for b in standing if b.issued_by != lifted_by})
+            if signed_in and is_owner and overruled:
+                audit("OWNER_OVERRULED", lifted_by, user_id, f"decision_by={','.join(overruled)}")
+
+    router.lift = lift  # type: ignore[attr-defined]      # the boot notice's "Undo" uses the same rules
 
     # ═══ CONSENT & ENTRY ═══════════════════════════════════════════════════
 
@@ -281,11 +341,12 @@ def create_governance_router(gov: GovernanceEngine, hub: Any = None, authority_b
     # ═══ MODERATION ════════════════════════════════════════════════════════
 
     @router.post("/ban")
-    async def ban_user(request: Request, identity: Dict[str, Any] = Depends(require_role("mod"))):
+    async def ban_user(request: Request, identity: Dict[str, Any] = Depends(moderator("ban"))):
         body = await _json_dict(request)
         user_id = _string_field(body, "user_id", required=True, max_length=128)
         reason = _string_field(body, "reason", default="No reason given", max_length=512) or "No reason given"
         issued_by = bound_actor(request=request, identity=identity, explicit_value=body.get("issued_by"), field_name="issued_by")
+        await protect(identity, user_id)
         duration = _optional_non_negative_number(body, "duration_hours")
         try:
             ban_type = BanType(_string_field(body, "ban_type", default="session", max_length=64) or "session")
@@ -301,6 +362,7 @@ def create_governance_router(gov: GovernanceEngine, hub: Any = None, authority_b
         )
         try:
             ban = gov.ban_user(user_id, reason, issued_by, ban_type, duration)
+            note_actor(identity, issued_by, user_id)
             if authority_context and authority_store is not None:
                 authority_store.mark_execution_result(authority_context["request_id"], ok=True, result={"ban_id": ban.ban_id})
         except Exception as exc:
@@ -311,17 +373,16 @@ def create_governance_router(gov: GovernanceEngine, hub: Any = None, authority_b
             import asyncio
             asyncio.create_task(hub.broadcast_system_event({
                 "type": "user_banned",
-                "payload": {"user_id": user_id, "reason": reason},
+                "payload": {"user_id": user_id},         # the reason is for the security log, not the room
             }))
         return {"ok": True, "ban_id": ban.ban_id}
 
     @router.post("/unban")
-    async def unban_user(request: Request, identity: Dict[str, Any] = Depends(require_role("mod"))):
+    async def unban_user(request: Request, identity: Dict[str, Any] = Depends(moderator("unban"))):
         body = await _json_dict(request)
         user_id = _string_field(body, "user_id", required=True, max_length=128)
         lifted_by = bound_actor(request=request, identity=identity, explicit_value=body.get("lifted_by"), field_name="lifted_by")
-        if not gov.unban_user(user_id, lifted_by):
-            raise HTTPException(404, "No active ban found")
+        await lift(identity, user_id, lifted_by)
         return {"ok": True}
 
     @router.post("/freeze")
@@ -377,10 +438,11 @@ def create_governance_router(gov: GovernanceEngine, hub: Any = None, authority_b
         return {"ok": True}
 
     @router.post("/mute")
-    async def mute_user(request: Request, identity: Dict[str, Any] = Depends(require_role("mod"))):
+    async def mute_user(request: Request, identity: Dict[str, Any] = Depends(moderator("mute"))):
         body = await _json_dict(request)
         user_id = _string_field(body, "user_id", required=True, max_length=128)
         muted_by = bound_actor(request=request, identity=identity, explicit_value=body.get("muted_by"), field_name="muted_by")
+        await protect(identity, user_id)
         duration = _optional_non_negative_number(body, "duration_seconds") or 0
         authority_context = _require_bridge_authority(
             body=body,
@@ -393,6 +455,7 @@ def create_governance_router(gov: GovernanceEngine, hub: Any = None, authority_b
         )
         try:
             gov.mute_user(user_id, muted_by, duration)
+            note_actor(identity, muted_by, user_id)
             if authority_context and authority_store is not None:
                 authority_store.mark_execution_result(authority_context["request_id"], ok=True, result={"muted": True, "duration_seconds": duration})
         except Exception as exc:
@@ -402,7 +465,7 @@ def create_governance_router(gov: GovernanceEngine, hub: Any = None, authority_b
         return {"ok": True}
 
     @router.post("/unmute")
-    async def unmute_user(request: Request, identity: Dict[str, Any] = Depends(require_role("mod"))):
+    async def unmute_user(request: Request, identity: Dict[str, Any] = Depends(moderator("mute"))):
         body = await _json_dict(request)
         user_id = _string_field(body, "user_id", required=True, max_length=128)
         unmuted_by = bound_actor(request=request, identity=identity, explicit_value=body.get("unmuted_by"), field_name="unmuted_by")
@@ -410,10 +473,11 @@ def create_governance_router(gov: GovernanceEngine, hub: Any = None, authority_b
         return {"ok": True}
 
     @router.post("/kick")
-    async def kick_user(request: Request, identity: Dict[str, Any] = Depends(require_role("mod"))):
+    async def kick_user(request: Request, identity: Dict[str, Any] = Depends(moderator("boot"))):
         body = await _json_dict(request)
         user_id = _string_field(body, "user_id", required=True, max_length=128)
         kicked_by = bound_actor(request=request, identity=identity, explicit_value=body.get("kicked_by"), field_name="kicked_by")
+        await protect(identity, user_id)
         reason = _string_field(body, "reason", default="", max_length=512)
         authority_context = _require_bridge_authority(
             body=body,
@@ -425,6 +489,7 @@ def create_governance_router(gov: GovernanceEngine, hub: Any = None, authority_b
         )
         try:
             kick_ban = gov.ban_user(user_id, reason or "Kicked", kicked_by, BanType.SESSION)
+            note_actor(identity, kicked_by, user_id)
             if authority_context and authority_store is not None:
                 authority_store.mark_execution_result(authority_context["request_id"], ok=True, result={"ban_id": kick_ban.ban_id, "session_kick": True})
         except Exception as exc:
@@ -435,25 +500,30 @@ def create_governance_router(gov: GovernanceEngine, hub: Any = None, authority_b
             import asyncio
             asyncio.create_task(hub.broadcast_system_event({
                 "type": "user_kicked",
-                "payload": {"user_id": user_id, "reason": reason},
+                "payload": {"user_id": user_id},         # the reason is for the security log, not the room
             }))
         return {"ok": True}
 
     # ═══ AUDIT ═════════════════════════════════════════════════════════════
+
+    def _readable(identity: Dict[str, Any], entries: list) -> list:
+        if not identity.get("authenticated"):
+            return entries
+        return security_log.visible(entries, identity["user_id"], identity.get("role") == "owner", True)
 
     @router.get("/audit")
     async def get_audit_log(
         limit: int = Query(100, ge=1, le=1000),
         identity: Dict[str, Any] = Depends(require_role("mod")),
     ):
-        return gov.get_audit_log(limit)
+        return _readable(identity, gov.get_audit_log(limit))
 
     @router.get("/audit/{user_id}")
     async def get_user_audit(
         user_id: str,
         identity: Dict[str, Any] = Depends(require_role("mod")),
     ):
-        return gov.get_user_history(user_id)
+        return _readable(identity, gov.get_user_history(user_id))
 
     @router.get("/status")
     async def governance_status():

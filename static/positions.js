@@ -1,0 +1,159 @@
+/* The owner's page for sessions and positions, and the security log (modules/positions_routes.py).
+ * The server decides what each signed-in person may see or do. Words are only ever shown with textContent.
+ */
+(function () {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const el = (tag, props, ...kids) => { const n = document.createElement(tag); Object.assign(n, props || {}); n.append(...kids); return n; };
+  const say = text => { $('status').textContent = text; };
+  let data = null, rooms = [];
+
+  async function call(method, path, body) {
+    const res = await fetch(path, { method, cache: 'no-store', headers: body ? { 'Content-Type': 'application/json' } : {},
+                                    body: body ? JSON.stringify(body) : undefined });
+    let out = null;
+    try { out = await res.json(); } catch (_) { out = null; }
+    if (!res.ok) throw new Error((out && typeof out.detail === 'string' && out.detail) || `The studio answered ${res.status}.`);
+    return out;
+  }
+  async function act(method, path, body, done) {
+    try { await call(method, path, body); await load(); say(done); return true; }
+    catch (error) { say(`Not done: ${error.message}`); return false; }
+  }
+  const nameOf = user => ((data.people || []).find(p => p.user.toLowerCase() === String(user).toLowerCase()) || {}).name || user;
+  const positionName = id => ((data.positions || []).find(p => p.id === id) || {}).name || id;
+  const option = (value, text) => el('option', { value, textContent: text });
+  const check = (name, value, text) => el('label', {}, el('input', { type: 'checkbox', name, value }), document.createTextNode(text));
+  const ticked = (root, name) => [...root.querySelectorAll(`input[name="${name}"]:checked`)].map(i => i.value);
+  const others = () => data.people.filter(p => p.role !== 'owner');
+  const fits = (position, session) => !['director', 'host'].includes(position) || position === session.lead;
+
+  function giveForm(session) {
+    const who = el('select', { name: 'user' }, ...others().map(p => option(p.user, `${p.name} (${p.user})`)));
+    who.setAttribute('aria-label', `Person for ${session.name}`);
+    const position = el('select', { name: 'position' }, ...data.positions.filter(p => fits(p.id, session)).map(p => option(p.id, p.name)));
+    position.setAttribute('aria-label', `Position in ${session.name}`);
+    const extras = el('details', {}, el('summary', { textContent: 'Also give them…' }),
+      el('div', { className: 'checks' }, ...Object.entries(data.authorities).map(([key, text]) => check('extra', key, text))));
+    const give = el('button', { type: 'button', textContent: 'Give position', disabled: !others().length });
+    give.addEventListener('click', () => act('POST', `/api/positions/sessions/${session.id}/grants`,
+      { user: who.value, position: position.value, extras: ticked(extras, 'extra') }, 'Position given.'));
+    return el('div', { className: 'card give' }, el('div', { className: 'row' }, who, position, give), extras);
+  }
+
+  function renderSessions() {
+    const open = data.sessions.filter(s => s.closed === null);
+    $('sessionList').replaceChildren(...(open.length ? open.map(session => {
+      const held = data.holdings.filter(h => h.session_id === session.id);
+      const close = el('button', { type: 'button', textContent: 'Close session' });
+      close.addEventListener('click', () => act('POST', `/api/positions/sessions/${session.id}/close`, null, 'Session closed.'));
+      const rows = held.map(h => {
+        const row = el('div', { className: 'row' }, el('span', { textContent: `${nameOf(h.user)} · ${positionName(h.position)}${h.saved ? ' · saved' : ''}` }));
+        const grant = data.assignments.find(a => a.session_id === session.id && a.user.toLowerCase() === h.user.toLowerCase() && a.position === h.position);
+        if (grant) {
+          const back = el('button', { type: 'button', textContent: 'Take back' });
+          back.addEventListener('click', () => act('POST', `/api/positions/grants/${grant.id}/revoke`, null, 'Taken back.'));
+          row.append(back);
+        }
+        return row;
+      });
+      const card = el('div', { className: 'card' },
+        el('div', { className: 'row' }, el('h3', { textContent: `${session.name} · ${session.kind}` }), close),
+        el('div', { className: 'meta', textContent: session.rooms.length ? `Rooms: ${session.rooms.map(r => (rooms.find(x => x[0] === r) || [r, r])[1]).join(', ')}` : 'Everywhere' }),
+        ...(rows.length ? rows : [el('div', { className: 'meta', textContent: 'Nobody holds a position here, so it is all yours.' })]),
+        giveForm(session));
+      card.dataset.session = session.name;
+      return card;
+    }) : [el('div', { className: 'meta', textContent: 'No session is open, so everything comes to you.' })]));
+  }
+
+  function renderSaved() {
+    $('savedList').replaceChildren(...(data.saved.length ? data.saved.map(saved => {
+      const remove = el('button', { type: 'button', textContent: 'Remove' });
+      remove.addEventListener('click', () => act('POST', `/api/positions/saved/${saved.id}/remove`, null, 'Removed.'));
+      return el('div', { className: 'row' }, el('span', { textContent: `${nameOf(saved.user)} · ${positionName(saved.position)} · ${saved.sessions[0] === '*' ? 'all my sessions' : saved.sessions.join(', ')}` }), remove);
+    }) : [el('div', { className: 'meta', textContent: 'Nothing saved.' })]));
+    const form = $('savedForm');
+    const keep = { user: form.user.value, position: form.position.value, scope: ticked($('savedScope'), 'scope') };
+    form.user.replaceChildren(...others().map(p => option(p.user, `${p.name} (${p.user})`)));
+    form.position.replaceChildren(...data.positions.map(p => option(p.id, p.name)));
+    if (keep.user) form.user.value = keep.user;
+    if (keep.position) form.position.value = keep.position;
+    const names = [...new Set(data.sessions.map(s => s.name))];
+    $('savedScope').replaceChildren(check('scope', '*', 'All my sessions'), ...names.map(n => check('scope', n, n)));
+    for (const box of $('savedScope').querySelectorAll('input')) box.checked = keep.scope.includes(box.value);
+    allCoversTheRest();
+    $('presetList').replaceChildren(...data.positions.map(p => el('div', { className: 'card' }, el('h3', { textContent: p.name }),
+      el('div', { className: 'meta', textContent: p.authorities.map(a => data.authorities[a]).join(' · ') }))));
+  }
+
+  const ACTIONS = { LOG_READ: 'Looked at the log', BAN: 'Booted or banned', UNBAN: 'Let back in', MUTE: 'Muted', UNMUTE: 'Unmuted',
+                    OWNER_OVERRULED: 'Owner overruled', POSITION_GRANT: 'Position given', POSITION_REVOKE: 'Position taken back',
+                    POSITION_SAVED: 'Assignment saved', POSITION_SAVED_REMOVED: 'Saved assignment removed',
+                    POSITION_AUTO_ASSIGN: 'Position given automatically', SESSION_OPEN: 'Session opened', SESSION_CLOSE: 'Session closed',
+                    REQUEST_SECURITY: 'Security flag', REQUEST_HELP: 'Asked for help', REQUEST_HOST: 'Asked for whoever is in charge',
+                    REQUEST_OWNER: 'Asked for the owner', REQUEST_JEREMY: 'Asked for Jeremy', REQUEST_PASSWORD: 'Password question',
+                    REQUEST_ABOUT: 'Recorded who a request concerns', ACTOR_DIFFERS: 'Recorded under another name' };
+
+  async function showLog(related) {
+    try {
+      const out = await call('GET', '/api/positions/log' + (related ? `?related_to=${related}` : '?limit=200'));
+      const intact = out.intact ? (out.intact.ok ? ' The entries check out unaltered.' : ` WARNING: the log was altered at entry ${out.intact.broken_at}.`) : '';
+      $('logNote').textContent = (out.whole_log ? (related ? 'Entries that belong with the one you picked.' : 'Newest first.') : 'You can see only what you reported or did yourself.') + intact;
+      $('logAll').textContent = related ? 'Show all' : 'Refresh log';
+      $('logList').replaceChildren(...(out.entries.length ? out.entries.map(e => {
+        const more = el('button', { type: 'button', textContent: 'Related' });
+        more.addEventListener('click', () => showLog(e.log_id));
+        const card = el('div', { className: 'card entry' },
+          el('div', { className: 'row' }, el('strong', { textContent: (ACTIONS[e.action] || e.action) + (e.why ? ` · ${e.why}` : '') }), more),
+          el('div', { textContent: `By: ${data ? nameOf(e.actor_id) : e.actor_id}${e.target_id ? ` · Concerning: ${data ? nameOf(e.target_id) : e.target_id}` : ''}` }),
+          el('div', { className: 'meta', textContent: `${new Date(e.timestamp * 1000).toLocaleString()} · ${e.details || ''}` }));
+        card.dataset.action = e.action;
+        return card;
+      }) : [el('div', { className: 'meta', textContent: 'No entries.' })]));
+    } catch (error) { say(`The log is not available: ${error.message}`); }
+  }
+
+  // "All my sessions" already includes each one, so the single ticks are greyed out while it is on.
+  function allCoversTheRest() {
+    const all = $('savedScope').querySelector('input[value="*"]');
+    for (const box of $('savedScope').querySelectorAll('input')) if (box !== all) box.disabled = !!(all && all.checked);
+    $('savedForm').elements.namedItem('other').disabled = !!(all && all.checked);
+  }
+
+  async function load() {
+    const me = await call('GET', '/api/positions/me');
+    for (const id of ['sessions', 'savedSection', 'presets']) $(id).hidden = !me.owner;
+    if (!me.owner) return;
+    data = await call('GET', '/api/positions');
+    renderSessions();
+    renderSaved();
+  }
+
+  $('openForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const form = e.target;
+    const kind = form.elements.namedItem('kind').value;
+    if (await act('POST', '/api/positions/sessions', { name: form.elements.namedItem('name').value, kind, rooms: ticked(form, 'room') }, 'Session opened.')) form.reset();
+  });
+  $('savedForm').addEventListener('submit', e => {
+    e.preventDefault();
+    const form = e.target;
+    const scope = ticked($('savedScope'), 'scope');
+    const other = form.elements.namedItem('other').value.trim();
+    if (other) scope.push(other);
+    act('POST', '/api/positions/saved', { user: form.elements.namedItem('user').value, position: form.elements.namedItem('position').value,
+                                          sessions: scope.includes('*') ? '*' : scope }, 'Saved.');
+  });
+  $('logAll').addEventListener('click', () => showLog(null));
+  $('savedScope').addEventListener('change', allCoversTheRest);
+
+  (async () => {
+    try {
+      const world = await (await fetch('/static/world/world.json', { cache: 'no-cache' })).json();
+      rooms = Object.entries(world.rooms || {}).map(([id, room]) => [room.id || id, room.name || room.label || room.title || id]);
+    } catch (_) { rooms = []; }                       // without the list, a session simply covers everywhere
+    $('rooms').replaceChildren(...rooms.map(([id, name]) => check('room', id, name)));
+    try { await load(); say(''); } catch (error) { say(error.message); }
+  })();
+})();

@@ -39,6 +39,7 @@ class Hub:
         self.eq_monitoring_recorder = None  # Optional development evidence recorder.
         self.dm_authorizer = None  # Bound to persistent consent by chat route install.
         self._chat_commit_store = None  # Lazy, installation-local SQLite receipts.
+        self.muted_check = None  # (user_id) -> bool, set by the host: a muted person's chat is not accepted.
 
     def get_production_state(self) -> Dict[str, Any]:
         return read_json(self.prod_file)
@@ -438,6 +439,8 @@ class Hub:
         second broadcast or bot callback. Legacy unkeyed sends retain their
         existing contract and must not be described as idempotent.
         """
+        if self.muted_check is not None and self.muted_check(str(user_id)):
+            raise ValueError("You are muted in chat, so this was not sent.")
         display_name = self.user_display_name.get(user_id, user_id)
         if client_message_id is not None:
             if self._chat_commit_store is None:
