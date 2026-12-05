@@ -4,7 +4,7 @@ import hashlib
 import json
 
 from modules.rust_camera_routes import create_rust_camera_router
-from modules.rust_camera_runtime import RustCameraRuntime, SNAPSHOT_PROTOCOL
+from modules.rust_camera_runtime import PROTOCOL, RustCameraRuntime, SNAPSHOT_PROTOCOL
 from modules.cameras import CameraManager
 
 
@@ -44,38 +44,52 @@ def test_verified_native_frame_route_returns_checked_png_and_headers():
 
 
 def test_runtime_only_claims_frame_after_stage_three_payload():
-    # The stand-in answers the way the receiver does: control ACKs echo identity,
-    # and a frame names the Program camera and revision it was drawn from.
+    # Answers modelled on the v1 renderer (camera_control.rs acks echo camera_id and revision;
+    # ws_renderer.rs stage 3 snapshots name the Program camera and the revision the frame used).
     class Socket:
         def __init__(self):
             self.sent = []
-            self.program = None
+            self.cameras = {}
         async def send(self, text):
             self.sent.append(json.loads(text))
         async def recv(self):
             request = self.sent[-1]
-            reply = {key: request[key] for key in ("protocol", "request_id", "camera_id", "revision") if key in request}
-            reply["ok"] = True
-            if request.get("mode") == "Program":
-                self.program = (request["camera_id"], request["revision"])
-            if request["protocol"] == SNAPSHOT_PROTOCOL:
-                camera_id, revision = self.program
-                reply.update(stage=3, frame_path_proven=True,
-                             camera={"camera_id": camera_id, "mode": "Program", "revision": revision},
-                             render={"scene": {"scene_name": "Studio", "objects": []}, "avatars": []},
-                             frame={"mime": "image/png", "base64": "AA==",
-                                    "camera_id": camera_id, "camera_revision": revision})
-            return json.dumps(reply)
+            if request["protocol"] == PROTOCOL:
+                held = self.cameras.setdefault(request["camera_id"], {"mode": "Donor"})
+                held["revision"] = request["revision"]
+                if request["action"] == "set_mode":
+                    held["mode"] = request["mode"]
+                return json.dumps({"protocol": PROTOCOL, "request_id": request["request_id"], "ok": True,
+                                   "stage": 1, "frame_path_proven": False,
+                                   "camera_id": request["camera_id"], "revision": request["revision"]})
+            camera_id, held = next((cid, c) for cid, c in self.cameras.items() if c["mode"] == "Program")
+            return json.dumps({
+                "protocol": SNAPSHOT_PROTOCOL,
+                "request_id": request["request_id"],
+                "ok": True,
+                "stage": 3,
+                "frame_path_proven": True,
+                "camera": {"camera_id": camera_id, "mode": "Program", "revision": held["revision"]},
+                "render": {"scene": {"scene_name": "Studio", "objects": []}, "avatars": []},
+                "frame": {"mime": "image/png", "base64": "AA==", "camera_id": camera_id,
+                          "camera_revision": held["revision"]},
+            })
+        async def close(self):
+            pass
 
     async def scenario():
         cameras = CameraManager()
         runtime = RustCameraRuntime(cameras, enabled=True, token="t")
-        cameras.set_program_source("rust_cam_1")
         runtime._ws = Socket()
+        before = runtime.status()
+        cameras.set_program_source("rust_cam_1")
+        async with runtime._state_lock:          # what the mirror does on a cut
+            await runtime._reconcile_cameras()
         await runtime.snapshot()
-        return runtime.status()
+        return before, runtime.status()
 
-    status = asyncio.run(scenario())
+    before, status = asyncio.run(scenario())
+    assert before["frame_path_proven"] is False and before["stage"] == 1
     assert status["stage"] == 3
     assert status["frame_path_proven"] is True
     assert status["scene_queue_proven"] is True

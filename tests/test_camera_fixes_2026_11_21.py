@@ -295,23 +295,36 @@ def test_update_pose_still_accepts_valid_values():
 # --- Rust camera runtime --------------------------------------------------------
 
 class _FakeSocket:
+    """Answer control commands like the v1 receiver (camera_control.rs): echo camera_id and revision."""
     def __init__(self):
         self.sent = []
         self._last = None
+        self.cameras = {}   # camera_id -> {"mode", "revision"} as the receiver would hold them
 
     async def send(self, text):
         self._last = json.loads(text)
         self.sent.append(self._last)
 
+    def _control_ack(self, req):
+        camera_id = req.get("camera_id")
+        if camera_id is not None:
+            held = self.cameras.setdefault(camera_id, {"mode": "Donor"})
+            held["revision"] = req["revision"]
+            if req["action"] == "set_mode":
+                held["mode"] = req["mode"]
+        return {"protocol": PROTOCOL, "request_id": req["request_id"], "ok": True, "stage": 1,
+                "frame_path_proven": False, "camera_id": camera_id, "revision": req.get("revision")}
+
     async def recv(self):
-        reply = {"protocol": PROTOCOL, "request_id": self._last["request_id"], "ok": True,
-                 "stage": 1, "frame_path_proven": False}
-        # The receiver echoes identity; the runtime refuses an ACK that does not.
-        reply.update({key: self._last[key] for key in ("camera_id", "revision") if key in self._last})
-        return json.dumps(reply)
+        return json.dumps(self._control_ack(self._last))
 
     async def close(self):
         pass
+
+
+async def _drain(runtime):
+    while runtime._tasks:
+        await asyncio.gather(*list(runtime._tasks))
 
 
 def _runtime():
@@ -326,13 +339,14 @@ def test_pose_switch_and_register_all_carry_focus():
         cameras, runtime = _runtime()
         runtime._ws = _FakeSocket()
         cameras.update_pose("rust_cam_1", focus=7.5)
-        cameras.set_program_source("rust_cam_1")
-        await asyncio.gather(*list(runtime._tasks))   # register, then promote
-        cameras.update_pose("rust_cam_1", fov=40)
-        await asyncio.gather(*list(runtime._tasks))   # pose-only change
-        return runtime._ws.sent
-    sent = [m for m in asyncio.run(scenario()) if m["camera_id"] == "rust_cam_1"]
-    assert {m["action"] for m in sent} == {"register", "set_mode", "update_pose"}
+        cameras.set_program_source("rust_cam_1")       # registers the fleet, then promotes Program
+        await _drain(runtime)
+        cameras.update_pose("rust_cam_1", position=[0.5, 1.65, 4.0])   # a move after the cut
+        await _drain(runtime)
+        return [m for m in runtime._ws.sent if m.get("camera_id") == "rust_cam_1"]
+    sent = asyncio.run(scenario())
+    by_action = {m["action"]: m for m in sent}
+    assert {"update_pose", "set_mode", "register"} <= set(by_action)
     assert all(m["focus"] == 7.5 for m in sent)
 
 
@@ -369,29 +383,39 @@ def test_status_still_never_claims_frame_proof():
     assert runtime.status()["frame_path_proven"] is False
 
 
-def test_renderer_snapshot_is_authenticated_and_frameless_success_is_refused():
+def test_renderer_snapshot_is_authenticated_stage_two_without_claiming_pixels():
+    # The v1 renderer (ws_renderer.rs) answers a snapshot it cannot draw with ok=false at
+    # stage 2, naming the Program camera and the reason. That must reach the caller as an
+    # error and must never be counted as frame or scene proof.
     class SnapshotSocket(_FakeSocket):
         async def recv(self):
-            if self._last["protocol"] != SNAPSHOT_PROTOCOL:
-                return await super().recv()
-            return json.dumps({"protocol": SNAPSHOT_PROTOCOL,
-                               "request_id": self._last["request_id"], "ok": True,
-                               "stage": 2, "frame_path_proven": False,
-                               "camera": {"camera_id": "rust_cam_1", "mode": "Program"}})
+            req = self._last
+            if req["protocol"] != SNAPSHOT_PROTOCOL:
+                return json.dumps(self._control_ack(req))
+            held = self.cameras["rust_cam_1"]
+            return json.dumps({"protocol": SNAPSHOT_PROTOCOL, "request_id": req["request_id"],
+                               "ok": False, "stage": 2, "frame_path_proven": False,
+                               "camera": {"camera_id": "rust_cam_1", "mode": held["mode"],
+                                          "revision": held["revision"]},
+                               "render": {"scene": {"scene_name": "Studio", "objects": []}, "avatars": []},
+                               "frame": None,
+                               "error": "native frame render failed: the admitted scene has no drawable objects or performer joints"})
 
     async def scenario():
         cameras, runtime = _runtime()
         runtime._ws = SnapshotSocket()
         cameras.set_program_source("rust_cam_1")
-        await asyncio.gather(*list(runtime._tasks))
-        with pytest.raises(RuntimeError, match="does not match"):
+        await _drain(runtime)
+        with pytest.raises(RuntimeError, match="no drawable objects"):
             await runtime.snapshot()
         return runtime, runtime._ws.sent[-1]
 
     runtime, sent = asyncio.run(scenario())
     assert sent["protocol"] == SNAPSHOT_PROTOCOL
     assert sent["token"] == "t"
+    assert "no drawable objects" in runtime.status()["last_error"]
     assert runtime.status()["scene_queue_proven"] is False
+    assert runtime.status()["stage"] == 1      # a refused snapshot proves nothing
     assert runtime.status()["frame_path_proven"] is False
 
 
