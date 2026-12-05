@@ -144,7 +144,12 @@ class RustCameraRuntime:
             process.kill();await process.wait()
 
     def _on_camera_event(self,event:Any)->None:
-        if not self.enabled: return
+        if not self.enabled or not isinstance(event, (CameraSwitchEvent, CameraPoseEvent)):
+            return
+        if isinstance(event, CameraPoseEvent):
+            source = self.cameras.get(event.source_id)
+            if source is None or source.transport != CameraTransport.VOXEL_3D:
+                return
         if isinstance(event, CameraSwitchEvent) and event.destination == "program":
             self._program_epoch += 1
             self.last_snapshot = None
@@ -343,6 +348,7 @@ class RustCameraRuntime:
                         or frame.get("camera_revision") != revision):
                     raise RuntimeError("Native frame identity or revision does not match canonical Program")
                 self.last_snapshot = response
+                self.last_error = None
                 return response
             except asyncio.CancelledError:
                 raise
@@ -351,14 +357,24 @@ class RustCameraRuntime:
                 raise RuntimeError(self.last_error or "native snapshot unavailable") from exc
 
     def status(self)->dict:
-        frame_proven=bool(self.last_snapshot and self.last_snapshot.get("ok") and
-                          self.last_snapshot.get("stage") == 3 and
-                          self.last_snapshot.get("frame_path_proven") is True and
-                          isinstance(self.last_snapshot.get("frame"),dict))
+        program = self.cameras.get_program_source()
+        snapshot = self.last_snapshot
+        current = bool(self._ws is not None and self._control_fault is None and program is not None
+                       and program.transport == CameraTransport.VOXEL_3D
+                       and self._registered_sources.get(program.source_id) is program
+                       and self._mirrored_modes.get(program.source_id) == "Program"
+                       and self._mirrored_poses.get(program.source_id) == self._pose(program)
+                       and snapshot and isinstance(snapshot.get("camera"), dict)
+                       and snapshot["camera"].get("camera_id") == program.source_id
+                       and snapshot["camera"].get("revision") == self._mirrored_revisions.get(program.source_id))
+        frame_proven=bool(current and snapshot.get("ok") and
+                          snapshot.get("stage") == 3 and
+                          snapshot.get("frame_path_proven") is True and
+                          isinstance(snapshot.get("frame"),dict))
         return {"enabled":self.enabled,"connected":self._ws is not None,"url":self.url,
-                "protocol":PROTOCOL,"stage":3 if frame_proven else (2 if self.last_snapshot else 1),
+                "protocol":PROTOCOL,"stage":3 if frame_proven else (2 if current else 1),
                 "frame_path_proven":frame_proven,
-                "scene_queue_proven":bool(self.last_snapshot and self.last_snapshot.get("ok")),
+                "scene_queue_proven":bool(current and snapshot.get("ok")),
                 "voxel_camera_count":sum(c.transport==CameraTransport.VOXEL_3D for c in self.cameras.list_sources()),
                 "renderer_process_owned":bool(self._renderer_process and self._renderer_process.returncode is None),
                 "renderer_binary":str(self._renderer_binary()),
