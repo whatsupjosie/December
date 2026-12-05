@@ -246,6 +246,7 @@ On /positions, under **What each position can do** (owner only). This list is a 
 - **Security manager:** boot, let back in, mute, answer security flags, read the log.
 - **Moderator:** boot, mute, answer help requests.
 - An account already set up as a moderator counts as a moderator here and keeps the older moderator controls on the host panel.
+- **All four** can also send someone to the waiting room and bring them back, and ban for a day once the warnings allow it.
 - **Ban someone for good** belongs to no position. Only the owner has it, until the owner gives it to someone with **Also give them…**. A moderator or admin account does not get it automatically.
 - Password requests belong to no position. The owner can add them with **Also give them…**.
 
@@ -258,6 +259,8 @@ On /positions, under **What each position can do** (owner only). This list is a 
 *Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit 76a70c8a. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
 
 *Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026: banning for good was taken out of every preset. Code: branch claude/cricket-network-2026-12-04, commit 722c6d1b. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026: added the waiting room and the day ban to all four positions. Code: branch claude/cricket-network-2026-12-04, commit f107245d. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
 
 ---
 
@@ -327,7 +330,7 @@ Open your Cricket, then **People here**.
 
 - **No Boot or Ban button:** your position does not include it. No position includes Ban; ask the owner.
 - **“Only the owner can ban someone for good, unless the owner has given you that.”:** you tried a ban with no end, or longer than 24 hours.
-- **A ban for 6 hours or a day:** there is no button for a timed ban yet.
+- **A ban for a day:** see **Banning for a day** below. Boot needs no warnings, and can last longer than a day if PubCast stays running.
 - **Where the host panel is:** the owner and moderator accounts also have the host panel on the walking page.
 - **“Only the owner can do that to this person.”:** they are the owner, or you act through a position and they are a moderator or hold a position.
 - **“mod role or a position that allows this is required”:** your position was taken back or never included it.
@@ -337,6 +340,8 @@ Open your Cricket, then **People here**.
 *Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit 76a70c8a. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
 
 *Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026: banning for good is the owner’s unless the owner gives it to someone. Code: branch claude/cricket-network-2026-12-04, commit 722c6d1b. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026: pointed to the new day ban. Code: branch claude/cricket-network-2026-12-04, commit f107245d. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
 
 ---
 
@@ -348,7 +353,7 @@ Open your Cricket. Notices are at the top. The owner, directors, hosts and secur
 
 **How to use it**
 
-- Each says who was put out, by whom, why and when.
+- Each says who was put out, by whom, why and when. Sending someone to the waiting room makes a notice too, with **Undo: bring them back**.
 - **Undo: let them back in** reverses it, if you are allowed to let people back in.
 - **Got it** clears the notice. It does not let them back in.
 
@@ -360,6 +365,8 @@ Open your Cricket. Notices are at the top. The owner, directors, hosts and secur
 **Checked:** Pressed in a simulated browser by automated tests (Linux). Not tried on Windows, a real phone or a screen reader.
 
 *Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit 76a70c8a. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026: notices now include the waiting room. Code: branch claude/cricket-network-2026-12-04, commit f107245d. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
 
 ---
 
@@ -389,6 +396,8 @@ Open your Cricket, then **Out right now**. You see it if you may let people back
 
 **How to reach it**
 
+This is the line to get in. Sending someone already inside to the waiting room is a different thing: see **The waiting room for someone already inside**.
+
 People ask to come in on the waiting room page (address ending /airlock). The owner and moderator accounts open their Cricket, then **Waiting to be let in**.
 
 **How to use it**
@@ -404,6 +413,8 @@ People ask to come in on the waiting room page (address ending /airlock). The ow
 
 *Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit 76a70c8a. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
 
+*Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026: told apart from the new waiting-room controls. Code: branch claude/cricket-network-2026-12-04, commit f107245d. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
 ---
 
 ## Who is protected
@@ -417,6 +428,7 @@ This applies everywhere; there is no button.
 - Only the owner can act against the owner.
 - Someone acting only through a position cannot boot, ban or mute a moderator or another position holder.
 - Only the owner can undo the owner’s own boot or ban. When the owner undoes someone else’s, the log records it.
+- The same two rules cover the waiting room: staff cannot send the owner, and cannot undo or replace the owner’s own send.
 - Someone who has been booted cannot use a position they hold.
 
 **If something goes wrong**
@@ -426,6 +438,8 @@ This applies everywhere; there is no button.
 **Checked:** Tested by automated tests that call the program directly; the button itself was not pressed in a test.
 
 *Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit 76a70c8a. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026: added the waiting room. Code: branch claude/cricket-network-2026-12-04, commit f107245d. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
 
 ---
 
@@ -465,7 +479,10 @@ These have no button because they do not exist yet.
 - Crickets answering “how do I” questions from this manual.
 - Delivering a message to Jeremy.
 - Resetting a forgotten password.
-- Including studio door knocks, the waiting room, freezing, taking control or the timeout room in a position.
+- Including studio door knocks, the line to get in, freezing or taking control in a position.
+- Muting someone only for yourself, a room-wide mute, and a ban from chat.
+- Silencing chat or microphones for someone in the waiting room.
+- A timed ban of another length, such as six hours, as a button.
 - Warning or booting across several separate copies of PubCast at once.
 - Automatic security that acts by itself.
 
@@ -476,3 +493,82 @@ These have no button because they do not exist yet.
 **Checked:** Not applicable.
 
 *Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit 76a70c8a. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026: the waiting room is now part of positions; listed what is still missing. Code: branch claude/cricket-network-2026-12-04, commit f107245d. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+---
+
+## The waiting room for someone already inside
+
+**How to reach it**
+
+Open your Cricket, then **People here**. The owner and moderator accounts also have it on the host panel of the walking page, under **Control**.
+
+**How to use it**
+
+- Choose **Why**: Time-out, Talking-to, or Tune-up for help with a technical problem. Choose how long.
+- Type the **Warning** they will see, then press **Send to waiting room**.
+- A time-out or talking-to with a typed warning counts as a warning. A tune-up does not, and neither does a send with nothing typed.
+- Their screen shows your words. For a warned stay of five minutes or more it adds: “This is a warning. If it happens again today, after this cool-down, you can be banned for a day.”
+- **Bring back** (press twice in the Cricket) or **End waiting room** on the host panel lets them out early. Otherwise they come out when the time is up.
+- Directors, hosts, security managers, moderators and the owner can do this. The owner and whoever is in charge are told.
+
+**If something goes wrong**
+
+- **The person is not under People here:** they are not on the walking page, and cannot be sent from the Cricket.
+- **“Only the owner can do that to this person.” or “The owner made that decision.”:** ask the owner.
+- **“You can’t use the waiting room from here.”:** your position was taken back.
+- **They can still be heard:** the waiting room does not silence chat or microphones yet. Use **Chat muted** for chat.
+- **PubCast was restarted:** everyone comes out, and a stay cut short that way does not count as sat out.
+
+**Checked:** Send and Bring back in the Cricket were pressed in a simulated browser, and the host panel’s Send to waiting room by older automated tests (Linux). Not tried on Windows or a real phone.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit f107245d. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+---
+
+## If you are sent to the waiting room
+
+**How to reach it**
+
+It appears by itself on the walking page, covering the studio.
+
+**How to use it**
+
+- Read what it says. It shows how long is left.
+- Press **Write back (your Cricket)** to answer or ask for someone.
+- You return when the time is up, or sooner if someone brings you back.
+
+**If something goes wrong**
+
+- **No Write back button:** your Cricket did not load. Reload the page; the waiting room comes back with the time that is left.
+
+**Checked:** Write back was pressed in a simulated browser and a message sent from it reached the host. Reloading during a stay was tested by older automated tests.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit f107245d. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+---
+
+## Banning for a day
+
+**How to reach it**
+
+Open your Cricket, then **People here**, then the person. The owner and moderator accounts also have **Ban for a day** on the host panel.
+
+**How to use it**
+
+- It opens only after all three, on the same day: a warning, a cool-down in the waiting room that they sat out (five minutes or more, not cut short), and then another warning.
+- The line under the person says where they stand, such as **Warnings today: 1. Cool-down sat out.**
+- Press **Ban for a day**, then press again. It ends by itself after 24 hours.
+- The owner, and anyone given **Ban someone for good**, need no warnings first.
+- “The same day” means the calendar day on the computer running PubCast.
+
+**If something goes wrong**
+
+- **The button is greyed out, or “Not yet. A day ban needs a warning…”:** one of the three is missing.
+- **A warning did not count:** nothing was typed, it was a tune-up, or their walking page never received it.
+- **Let them back sooner:** use **Let back in** under **Out right now**, if your position allows it, or ask the owner.
+
+**Checked:** The Cricket button was pressed in a simulated browser, and the rule tested by automated tests. The five-minute cool-down was simulated, not waited out. The host panel’s Ban for a day was not pressed.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit f107245d. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
