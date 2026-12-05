@@ -1,0 +1,22 @@
+# Camera Cadet second-pass engineering audit — 2026-12-04 (Pacific)
+
+Baseline: main-assembly 30f89c473ee594e6a2f4806d5bd8535c32e59935. User explicitly requested a thorough self-audit, troubleshooting and removal of weak code. The parallel camera architecture remains unchanged; no second registry, automatic switch, capture authority or main promotion.
+
+## Corrected defects
+1. Owner permission was bypassed under default relaxed route-security policy. Cadet routes now require a verified authenticated owner regardless of global compatibility settings.
+2. CameraManager previously mutated position before validating rotation, FOV and focus; invalid commands could partially change the pose and release ownership without an event. Validate all fields before any write or observer. Accepted commands have per-source generations; idempotent manual intent still revokes assignment. A reentrant newer command or replacement source cannot be overwritten by the earlier command.
+3. A failing observer could block canonical camera commands. Observer exceptions are logged and isolated; generation comparison gives the Cadet an independent reason to relinquish assignment if a manual callback was missed.
+4. A non-null Rust socket was not evidence of acknowledged camera control. Cadet now requires successful registration of the same source object and healthy control state, checks ACK camera identity/revision, rejects failed ACKs, and stops on ambiguity. Socket send/receive are bounded; cancellation/mismatched responses invalidate the socket. Cadet uses a public backpressure method rather than reading Rust's private task set.
+5. Rust renderer was not restarted on sequential lifespan re-entry, and Cadet stopped only after recording finalization. Re-arm renderer before Cadet and stop Cadet before finalization.
+6. Status now distinguishes operator estimates from renderer proof. Removed unused initial scene registration and cleaned assignment bookkeeping. Focused CI uses the existing requirements' FastAPI/Starlette/Pydantic/WebSockets compatibility ranges.
+
+## Local executed evidence (limited, not a checkout)
+GitHub checkout still fails DNS. Independently copied exact changed methods into isolated Python test harness using character count and FNV-1a fingerprints matched to retrieved GitHub source. Compiled the extracted method blocks and ran 10/10 tests (0.015 seconds): atomic invalid pose, idempotent generation, successful command event, reentrant newer command, registration prerequisite, negative ACK, wrong camera ACK, wrong request, cancellation, strict owner auth. Test doubles provide the surrounding manager, socket and identity; this is NOT the complete repository, real renderer, FastAPI HTTP integration or boot proof. Fingerprints: cameras.py pose_command_revision through update_pose 3526772776 / 2523 chars; rust_camera_runtime.py _register through _request 3735859611 / 3152 chars; camera_cadet_runtime.py owner dependency 4133963902 / 380 chars.
+New repository regressions test the complete classes: invalid pose, missed ownership observer, ACK loss, authenticated owner, restart, native renderer control identity, mismatch and cancellation. Workflow 47492658241, job 145588693781: completed/failure, steps=null, log HTTP404 BlobNotFound. No claim of full compile or suite pass. Original donor 14 planner cases are historical only.
+
+## Remaining work / known weaknesses
+- Preexisting Rust mode mirroring must be reviewed for a direct cut to another native camera or non-native Program source; camera_control.rs program_camera() can choose an arbitrary Program if more than one Rust slot retains that mode. Need one canonical Program/Preview truth, real receiver and packaged binary validation. Not changed in this pass.
+- Real renderer proof, Windows/offline full build, end-to-end startup/re-entry, 30-minute playable A/V and actual live performer tracking remain unverified.
+- Rehearsal-only authored blocking mark framing uses approximate placeholder extents; it is not actual projected performer composition, occlusion or scene-coordinate calibration proof. Ground and aerial execution, shared set permissions, director UI and tracking remain incomplete.
+- Existing Rust bridge still schedules independent mirror tasks for other camera writers; Cadet bounds its own production of commands but cannot establish general queue/ordering performance until endurance testing.
+- Default rehearsal activation remains disabled. Do not report production completion until verification.

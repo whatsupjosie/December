@@ -938,9 +938,18 @@ async def lifespan(application: FastAPI):
         rearmed_camera_pool = getattr(application.state, "camera_pool", None)
         if rearmed_camera_pool is not None:
             rearmed_camera_pool.start()
+        rearmed_rust_camera = getattr(application.state, "rust_camera_runtime", None)
+        if rearmed_rust_camera is not None:
+            try:
+                await rearmed_rust_camera.start()
+            except Exception:
+                logger.exception("Rust camera re-entry unavailable")
         rearmed_cadet = getattr(application.state, "camera_cadet", None)
         if rearmed_cadet is not None:
-            rearmed_cadet.start()
+            try:
+                rearmed_cadet.start()
+            except Exception:
+                logger.exception("Camera Cadet re-entry unavailable")
         application.state._pubcast_lifespan_users = 1
         try:
             yield
@@ -950,11 +959,16 @@ async def lifespan(application: FastAPI):
             rearmed_folder_lock.release()
             if timeline_player is not None:
                 await timeline_player.stop()
+            if rearmed_cadet is not None:
+                await rearmed_cadet.stop()
             await _finish_recordings_at_shutdown(application)
             if rearmed_camera_broadcast is not None:
                 await rearmed_camera_broadcast.stop()
-            if rearmed_cadet is not None:
-                await rearmed_cadet.stop()
+            if rearmed_rust_camera is not None:
+                try:
+                    await rearmed_rust_camera.stop()
+                except Exception:
+                    logger.exception("Rust camera re-entry shutdown failed")
             if rearmed_camera_pool is not None:
                 rearmed_camera_pool.close()
             if evo_orchestrator is not None:
@@ -2066,6 +2080,9 @@ async def lifespan(application: FastAPI):
 
     # — Shutdown —
     logger.info("— PubCast AI shutting down —")
+    camera_cadet = getattr(application.state, "camera_cadet", None)
+    if camera_cadet is not None:
+        await camera_cadet.stop()
     if timeline_player is not None:
         await timeline_player.stop()
     if mocap is not None:
@@ -2100,9 +2117,6 @@ async def lifespan(application: FastAPI):
             await pete_enhanced.shutdown_twin_engine_system()
         except Exception:
             logger.debug("e-PETE shutdown failed", exc_info=True)
-    camera_cadet = getattr(application.state, "camera_cadet", None)
-    if camera_cadet is not None:
-        await camera_cadet.stop()
     rust_camera_runtime = getattr(application.state, "rust_camera_runtime", None)
     camera_pool = getattr(application.state, "camera_pool", None)
     if camera_pool is not None:

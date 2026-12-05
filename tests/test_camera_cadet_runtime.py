@@ -1,9 +1,10 @@
 """Mounted rehearsal runtime: one canonical camera registry and manual takeover."""
 import unittest
+from fastapi import HTTPException
 from types import SimpleNamespace
 
 from modules.cameras import CameraManager, CameraSource, CameraTransport
-from modules.camera_cadet_runtime import CameraCadetRuntime, CadetAssignment
+from modules.camera_cadet_runtime import CameraCadetRuntime, CadetAssignment, require_authenticated_owner
 
 
 class CameraCadetRuntimeTests(unittest.IsolatedAsyncioTestCase):
@@ -21,7 +22,7 @@ class CameraCadetRuntimeTests(unittest.IsolatedAsyncioTestCase):
             scale_calibration=SimpleNamespace(meters_per_unit=1.0),
             blocking_marks=[SimpleNamespace(mark_id="mark1", position=[2, 2, 0])])
         self.stage = SimpleNamespace(scene=self.manifest)
-        self.rust = SimpleNamespace(status=lambda: {"connected": True}, _tasks=set())
+        self.rust = SimpleNamespace(cadet_control_ready=lambda sid: True, camera_mirror_busy=lambda: False)
         self.runtime = CameraCadetRuntime(self.manager, self.stage, self.rust, enabled=True)
         self.runtime.start()
         self.request = CadetAssignment(scene_id="set1", mark_id="mark1")
@@ -66,7 +67,7 @@ class CameraCadetRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.manager.get("rust_cam_1").is_private = True
         with self.assertRaises(ValueError):
             self.runtime.assign("rust_cam_1", self.request)
-        self.rust.status = lambda: {"connected": False}
+        self.rust.cadet_control_ready = lambda sid: False
         with self.assertRaises(RuntimeError):
             self.runtime.assign("rust_cam_1", self.request)
 
@@ -74,3 +75,51 @@ class CameraCadetRuntimeTests(unittest.IsolatedAsyncioTestCase):
         await self.runtime.stop()
         with self.assertRaises(RuntimeError):
             self.runtime.assign("rust_cam_1", self.request)
+
+    async def test_invalid_command_is_atomic_and_does_not_release(self):
+        sid = "rust_cam_1"
+        self.runtime.assign(sid, self.request)
+        src = self.manager.get(sid)
+        old = (list(src.position), list(src.rotation), src.fov)
+        revision = self.manager.pose_command_revision(sid)
+        with self.assertRaises(ValueError):
+            self.manager.update_pose(sid, position=[5, 6, 7], fov=999)
+        self.assertEqual((src.position, src.rotation, src.fov), old)
+        self.assertEqual(self.manager.pose_command_revision(sid), revision)
+        self.assertIn(sid, self.runtime.status()["assignments"])
+
+    async def test_lost_renderer_ack_revokes_before_next_pose(self):
+        sid = "rust_cam_1"
+        self.runtime.assign(sid, self.request)
+        self.tick()
+        old = list(self.manager.get(sid).rotation)
+        self.rust.cadet_control_ready = lambda sid: False
+        self.tick()
+        self.assertNotIn(sid, self.runtime.status()["assignments"])
+        self.assertEqual(self.manager.get(sid).rotation, old)
+
+    async def test_lost_observer_still_revokes_on_manual_generation(self):
+        sid = "rust_cam_1"
+        self.runtime.assign(sid, self.request)
+        self.manager.unsubscribe_pose_intent(self.runtime._sub)
+        old = list(self.manager.get(sid).rotation)
+        self.manager.update_pose(sid, rotation=old)
+        self.tick()
+        self.assertNotIn(sid, self.runtime.status()["assignments"])
+        self.assertEqual(self.manager.get(sid).rotation, old)
+
+    async def test_owner_dependency_fails_closed_even_in_relaxed_mode(self):
+        for identity, code in [({"authenticated": False, "role": "owner"}, 401),
+                               ({"authenticated": True, "role": "mod"}, 403)]:
+            with self.assertRaises(HTTPException) as exc:
+                await require_authenticated_owner(identity)
+            self.assertEqual(exc.exception.status_code, code)
+        owner = {"authenticated": True, "role": "owner"}
+        self.assertEqual(await require_authenticated_owner(owner), owner)
+
+    async def test_restart_releases_all_old_assignments(self):
+        self.runtime.assign("rust_cam_1", self.request)
+        await self.runtime.stop()
+        self.runtime.start()
+        self.assertEqual(self.runtime.status()["assignments"], {})
+        self.assertTrue(self.runtime.status()["running"])
