@@ -19,6 +19,10 @@ Check the release candidate across Studio and Control Room, capture and export, 
 
 Local synthesized speech drives the bundled Pete rig through the Studio's dialogue mixer. Chromium with local Flite has verified rendered mouth movement, signal on the Program mixer, and neutral reset on Stop, normal completion, and production shutdown. This is audio-level mouth movement. Phoneme timing, phoneme-specific shapes, real device checks, and casting through the shared camera pool remain open. The original Studio cast remains the default.
 
+## 2026-12-05: the Rust renderer draws the painted rooms and Walking girl
+
+Handoff: `handoffs/RUST_ROOM_STAGE_2026-12-05.md`. Branch `claude/renderer-stage-2026-12-05`. Her words: "just make sure to use the lessons we have from the World Walker." Integrated on Linux through the real host (not Finished): room picture, avatar, furniture cut-outs, built-in animations, live joints, Control Room monitor, video recording, dressing/green room recording rules. Open: Windows and real GPU unrun, no button, no sound, camera-capture conventions look wrong (unreproduced), not in main-assembly.
+
 ## 2026-12-01: two decisions recorded: chat into the VDI, and the Nov 22 memory path
 
 Record: `handoffs/decisions/DECISION_2026-12-01_VDI_CHAT_AND_NOV22_MEMORY.md`. Branch `claude/vdi-chat-and-memory-decision-2026-12-01`. Her words: "Just make sure within the program to make special note of this particular moment and this decision, so we can explore other avenues if there are other problems, because it'll come back to this choice." Search the code for `DECISION-2026-12-01-VDI-CHAT` and `DECISION-2026-12-01-NOV22-MEMORY`; each note is a comment block and the files' code was checked identical before and after the note.

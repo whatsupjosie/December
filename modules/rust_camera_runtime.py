@@ -20,6 +20,7 @@ from modules.cameras import CameraManager, CameraPoseEvent, CameraSource, Camera
 
 PROTOCOL = "pubcast.camera.control.v1"
 SNAPSHOT_PROTOCOL = "pubcast.renderer.snapshot.v1"
+STAGE_PROTOCOL = "pubcast.renderer.stage.v1"
 
 class RustCameraRuntime:
     def __init__(self, cameras:CameraManager, *, url:Optional[str]=None, token:Optional[str]=None, enabled:Optional[bool]=None):
@@ -32,6 +33,11 @@ class RustCameraRuntime:
         self._ws=None; self._lock=asyncio.Lock(); self._sub=None; self._last_revision=0
         self._renderer_process=None
         self.recorder=None   # finalized before the renderer it reads from goes away
+        # The 2.5D stage the host asked for (modules/rust_stage.py); sent again after a reconnect.
+        self._stage = None
+        self.stage_info:Optional[dict]=None
+        self.stage_error:Optional[str]=None
+        self.stage_rules:dict={}   # stage id -> recording rule, for the recorder
         self._registered_sources = {}
         self._mirrored_modes = {}
         self._mirrored_poses = {}
@@ -70,12 +76,12 @@ class RustCameraRuntime:
         self.last_ack = self.last_snapshot = self.last_error = None
         import websockets
         try:
-            self._ws=await websockets.connect(self.url)
+            self._ws=await websockets.connect(self.url, max_size=8*1024**2)
         except OSError:
             await self._start_local_renderer()
             for _ in range(100):
                 try:
-                    self._ws=await websockets.connect(self.url)
+                    self._ws=await websockets.connect(self.url, max_size=8*1024**2)
                     break
                 except OSError:
                     if self._renderer_process and self._renderer_process.returncode is not None:
@@ -92,6 +98,12 @@ class RustCameraRuntime:
                 self._sub = self.cameras.subscribe(self._on_camera_event)
             async with self._state_lock:
                 await self._reconcile_cameras()
+            if self._stage is not None:
+                try:
+                    await self._send_stage("set", self._stage)
+                    self.stage_error = None
+                except Exception as exc:
+                    self.stage_error = f"the room could not be restored: {exc}"
             return self.status()
         except BaseException:
             await self.stop()
@@ -113,6 +125,38 @@ class RustCameraRuntime:
                 await asyncio.wait_for(ws.close(), timeout=3)
         finally:
             await self._stop_local_renderer()
+
+    async def _send_stage(self, action:str, stage:Optional[dict])->None:
+        """One request on its own socket, so camera control is never disturbed."""
+        import websockets
+        request_id = uuid.uuid4().hex
+        message = {"protocol":STAGE_PROTOCOL,"token":self.token,"request_id":request_id,"action":action}
+        if stage is not None:
+            message["stage"] = stage
+        try:
+            async with websockets.connect(self.url) as ws:
+                await asyncio.wait_for(ws.send(json.dumps(message,separators=(",",":"))), timeout=5)
+                reply = json.loads(await asyncio.wait_for(ws.recv(), timeout=20))
+        except (OSError, asyncio.TimeoutError, websockets.WebSocketException, ValueError) as exc:
+            raise RuntimeError(f"the renderer did not answer the room request: {type(exc).__name__}") from exc
+        if reply.get("protocol") != STAGE_PROTOCOL:
+            raise RuntimeError("this renderer is an older build without rooms; rebuild it")
+        if reply.get("request_id") != request_id or reply.get("ok") is not True:
+            raise RuntimeError(reply.get("error") or "the renderer refused the room")
+
+    async def set_stage(self, stage:dict, info:dict)->None:
+        if not self.enabled or not self.status().get("connected"):
+            raise RuntimeError("The Rust renderer is not connected")
+        # Known before it can appear on a frame, so the recorder can never meet an unlabelled room.
+        self.stage_rules[stage["id"]] = info["recording"]
+        await self._send_stage("set", stage)
+        self._stage, self.stage_info, self.stage_error = stage, info, None
+
+    async def clear_stage(self)->None:
+        if not self.enabled or not self.status().get("connected"):
+            raise RuntimeError("The Rust renderer is not connected")
+        await self._send_stage("clear", None)
+        self._stage = self.stage_info = self.stage_error = None
 
     def _renderer_binary(self)->Path:
         configured=os.getenv("PUBCAST_RENDERER_BINARY","").strip()

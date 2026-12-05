@@ -11,10 +11,12 @@ use bytemuck::{Pod, Zeroable};
 use nalgebra::{Isometry3, Matrix4, Perspective3, Point3, Vector3};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 use wgpu::util::DeviceExt;
 
 use crate::camera_control::FrameCameraState;
+use crate::stage::Stage;
+use crate::stage_gpu::{Mocap, StagePainter};
 use crate::RenderTick;
 
 pub const FRAME_WIDTH: u32 = 640;
@@ -33,6 +35,9 @@ pub struct NativeFrame {
     pub instance_count: u32,
     pub sha256: String,
     pub base64: String,
+    /// The 2.5D room this picture was drawn in, when a stage is set.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stage: Option<String>,
 }
 
 #[repr(C)]
@@ -77,6 +82,7 @@ struct Gpu {
     vertex_buffer: wgpu::Buffer,
     index_buffer: wgpu::Buffer,
     index_count: u32,
+    stage: StagePainter,
 }
 
 impl NativeFrameRenderer {
@@ -105,7 +111,8 @@ impl NativeFrameRenderer {
                 &wgpu::DeviceDescriptor {
                     label: Some("PubCast native frame device"),
                     required_features: wgpu::Features::empty(),
-                    required_limits: wgpu::Limits::downlevel_defaults(),
+                    // Room pictures and avatar textures may be larger than the downlevel minimum.
+                    required_limits: wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits()),
                 },
                 None,
             )
@@ -203,14 +210,24 @@ impl NativeFrameRenderer {
             contents: bytemuck::cast_slice(&indices),
             usage: wgpu::BufferUsages::INDEX,
         });
+        let stage = StagePainter::new(&device, FRAME_FORMAT);
         Ok(Self { gpu: Arc::new(Gpu { draw: Mutex::new(()), device, queue, pipeline, camera_buffer,
-            camera_bind_group, vertex_buffer, index_buffer, index_count: indices.len() as u32 }) })
+            camera_bind_group, vertex_buffer, index_buffer, index_count: indices.len() as u32, stage }) })
     }
 
     pub async fn render(&self, camera: &FrameCameraState, tick: &RenderTick) -> anyhow::Result<NativeFrame> {
         let instances = instances_for(tick);
         let (gpu, camera) = (Arc::clone(&self.gpu), camera.clone());
         tokio::task::spawn_blocking(move || gpu.draw_frame(&camera, &instances))
+            .await
+            .context("native frame task failed")?
+    }
+
+    /// The 2.5D stage: `seconds` is the animation clock.
+    pub async fn render_stage(&self, camera: &FrameCameraState, stage: Arc<Stage>, seconds: f32, mocap: Mocap)
+                              -> anyhow::Result<NativeFrame> {
+        let (gpu, camera) = (Arc::clone(&self.gpu), camera.clone());
+        tokio::task::spawn_blocking(move || gpu.draw_stage(&camera, &stage, seconds, &mocap))
             .await
             .context("native frame task failed")?
     }
@@ -229,16 +246,7 @@ impl Gpu {
             contents: bytemuck::cast_slice(instances),
             usage: wgpu::BufferUsages::VERTEX,
         });
-        let texture = self.device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("PubCast readable native frame"),
-            size: wgpu::Extent3d { width: FRAME_WIDTH, height: FRAME_HEIGHT, depth_or_array_layers: 1 },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: FRAME_FORMAT,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
-            view_formats: &[],
-        });
+        let texture = self.frame_texture();
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
         let depth = self.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("PubCast native frame depth"),
@@ -251,15 +259,6 @@ impl Gpu {
             view_formats: &[],
         });
         let depth_view = depth.create_view(&wgpu::TextureViewDescriptor::default());
-        let unpadded = FRAME_WIDTH * 4;
-        let padded = ((unpadded + wgpu::COPY_BYTES_PER_ROW_ALIGNMENT - 1)
-            / wgpu::COPY_BYTES_PER_ROW_ALIGNMENT) * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
-        let readback = self.device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("PubCast native frame readback"),
-            size: (padded * FRAME_HEIGHT) as u64,
-            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-            mapped_at_creation: false,
-        });
         let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
             label: Some("PubCast native frame commands"),
         });
@@ -289,9 +288,50 @@ impl Gpu {
             pass.set_index_buffer(self.index_buffer.slice(..), wgpu::IndexFormat::Uint16);
             pass.draw_indexed(0..self.index_count, 0, 0..instances.len() as u32);
         }
+        let png = self.read_back(encoder, &texture, turn)?;
+        Ok(described(png, camera, 1, instances.len() as u32, None))
+    }
+
+    fn draw_stage(&self, camera: &FrameCameraState, stage: &Stage, seconds: f32, mocap: &Mocap) -> anyhow::Result<NativeFrame> {
+        let turn = self.draw.lock().map_err(|_| anyhow!("an earlier native frame failed mid-draw; restart the renderer"))?;
+        let texture = self.frame_texture();
+        let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("PubCast stage frame commands"),
+        });
+        let (draw_calls, performers) = self.stage.encode(&self.device, &self.queue, &mut encoder, &texture,
+                                                         stage, camera, seconds, mocap)?;
+        let png = self.read_back(encoder, &texture, turn)?;
+        Ok(described(png, camera, draw_calls, performers, Some(stage.id.clone())))
+    }
+
+    fn frame_texture(&self) -> wgpu::Texture {
+        self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("PubCast readable native frame"),
+            size: wgpu::Extent3d { width: FRAME_WIDTH, height: FRAME_HEIGHT, depth_or_array_layers: 1 },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: FRAME_FORMAT,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+        })
+    }
+
+    /// Submit, copy the picture back from the GPU and encode it as PNG.
+    fn read_back(&self, mut encoder: wgpu::CommandEncoder, texture: &wgpu::Texture, turn: MutexGuard<'_, ()>)
+                 -> anyhow::Result<Vec<u8>> {
+        let unpadded = FRAME_WIDTH * 4;
+        let padded = ((unpadded + wgpu::COPY_BYTES_PER_ROW_ALIGNMENT - 1)
+            / wgpu::COPY_BYTES_PER_ROW_ALIGNMENT) * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
+        let readback = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("PubCast native frame readback"),
+            size: (padded * FRAME_HEIGHT) as u64,
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
         encoder.copy_texture_to_buffer(
             wgpu::ImageCopyTexture {
-                texture: &texture,
+                texture,
                 mip_level: 0,
                 origin: wgpu::Origin3d::ZERO,
                 aspect: wgpu::TextureAspect::All,
@@ -322,19 +362,22 @@ impl Gpu {
         drop(mapped);
         readback.unmap();
         drop(turn); // PNG encoding does not touch the GPU; let the next frame start.
-        let png = encode_png(&rgba)?;
-        let sha256 = format!("{:x}", Sha256::digest(&png));
-        Ok(NativeFrame {
-            mime: "image/png",
-            width: FRAME_WIDTH,
-            height: FRAME_HEIGHT,
-            camera_id: camera.camera_id.clone(),
-            camera_revision: camera.revision,
-            draw_calls: 1,
-            instance_count: instances.len() as u32,
-            sha256,
-            base64: base64::engine::general_purpose::STANDARD.encode(png),
-        })
+        encode_png(&rgba)
+    }
+}
+
+fn described(png: Vec<u8>, camera: &FrameCameraState, draw_calls: u32, instance_count: u32, stage: Option<String>) -> NativeFrame {
+    NativeFrame {
+        mime: "image/png",
+        width: FRAME_WIDTH,
+        height: FRAME_HEIGHT,
+        camera_id: camera.camera_id.clone(),
+        camera_revision: camera.revision,
+        draw_calls,
+        instance_count,
+        sha256: format!("{:x}", Sha256::digest(&png)),
+        base64: base64::engine::general_purpose::STANDARD.encode(png),
+        stage,
     }
 }
 

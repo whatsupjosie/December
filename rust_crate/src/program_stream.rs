@@ -16,8 +16,7 @@ use serde_json::json;
 use tokio::time::{self, MissedTickBehavior};
 
 use crate::camera_control::{CameraFleet, FrameCameraState};
-use crate::native_frame::NativeFrameRenderer;
-use crate::RenderTick;
+use crate::{Painter, RenderTick};
 
 pub const STREAM_PROTOCOL: &str = "pubcast.renderer.stream.v1";
 pub const MAX_STREAM_FPS: u32 = 60;
@@ -62,13 +61,13 @@ impl ProgramStream {
         slot: u64,
         program: Option<FrameCameraState>,
         world: &RenderTick,
-        renderer: &NativeFrameRenderer,
+        painter: &Painter,
     ) -> Option<String> {
         let elapsed_ms = self.started.elapsed().as_secs_f64() * 1000.0;
         let drawn = match program {
             None => Err("no Program camera registered".to_string()),
-            Some(camera) => renderer
-                .render(&camera, world)
+            Some(camera) => painter
+                .draw(&camera, world)
                 .await
                 .map_err(|error| format!("native frame render failed: {error:#}")),
         };

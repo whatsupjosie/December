@@ -2,10 +2,11 @@ from __future__ import annotations
 import base64
 import binascii
 import hashlib
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Body, Depends, HTTPException, Response
 from .route_security import require_role
+from .rust_stage import StageError
 
-def create_rust_camera_router(runtime, recorder=None):
+def create_rust_camera_router(runtime, recorder=None, stage=None):
     r=APIRouter(prefix="/api/camera/rust-control",tags=["Rust Camera Control"])
     @r.get("/status")
     async def status(identity=Depends(require_role("crew"))):
@@ -49,9 +50,10 @@ def create_rust_camera_router(runtime, recorder=None):
         async def recording_status(identity=Depends(require_role("crew"))):
             return recorder.status()
         @r.post("/recording/start")
-        async def recording_start(fps: int = 30, identity=Depends(require_role("mod"))):
+        async def recording_start(fps: int = 30, host_permission: bool = False,
+                                  identity=Depends(require_role("mod"))):
             try:
-                return await recorder.start(fps)
+                return await recorder.start(fps, host_permission=host_permission)
             except ValueError as exc:
                 raise HTTPException(status_code=422,detail=str(exc)) from exc
             except (RuntimeError, OSError) as exc:
@@ -59,4 +61,26 @@ def create_rust_camera_router(runtime, recorder=None):
         @r.post("/recording/stop")
         async def recording_stop(identity=Depends(require_role("mod"))):
             return await recorder.stop()
+    if stage is not None:
+        @r.get("/stage/rooms")
+        async def stage_rooms(identity=Depends(require_role("crew"))):
+            return {"rooms": stage.rooms()}
+        @r.get("/stage")
+        async def stage_status(identity=Depends(require_role("crew"))):
+            return stage.status()
+        @r.post("/stage")
+        async def stage_set(request: dict = Body(...), identity=Depends(require_role("mod"))):
+            owner = str(identity.get("user_id") or identity.get("sub") or "local").strip() or "local"
+            try:
+                return await stage.set(request, owner)
+            except StageError as exc:
+                raise HTTPException(status_code=422,detail=str(exc)) from exc
+            except (RuntimeError, OSError) as exc:
+                raise HTTPException(status_code=503,detail=str(exc)) from exc
+        @r.delete("/stage")
+        async def stage_clear(identity=Depends(require_role("mod"))):
+            try:
+                return await stage.clear()
+            except (RuntimeError, OSError) as exc:
+                raise HTTPException(status_code=503,detail=str(exc)) from exc
     return r

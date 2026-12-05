@@ -86,7 +86,7 @@ class NativeProgramAuthorityTests(unittest.IsolatedAsyncioTestCase):
         await self.connect()
 
     async def connect(self):
-        async def connect(url):
+        async def connect(url, **_options):  # the host passes a larger frame limit
             return self.socket
         with patch.dict(sys.modules, {"websockets": SimpleNamespace(connect=connect)}):
             await self.runtime.start()

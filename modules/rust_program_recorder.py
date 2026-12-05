@@ -62,12 +62,23 @@ class RustProgramRecorder:
         active = self._task is not None and not self._task.done()
         return {"recording": active, "take": dict(self._summary) if self._summary else None}
 
-    async def start(self, fps: int = 30) -> dict:
+    def allows(self, rule: str) -> bool:
+        """May a room with this recording rule be put on air right now?"""
+        if self._task is None or self._task.done():
+            return True
+        return rule == "allowed" or (rule == "with_permission" and bool(self._summary.get("host_permission")))
+
+    async def start(self, fps: int = 30, *, host_permission: bool = False) -> dict:
         async with self._lock:
             if self._task is not None and not self._task.done():
                 raise RuntimeError("A native Program recording is already running")
             if not isinstance(fps, int) or not 1 <= fps <= 60:
                 raise ValueError("fps must be a whole number from 1 to 60")
+            room = self.runtime.stage_info if getattr(self.runtime, "stage_info", None) else None
+            if room and room["recording"] == "never":
+                raise RuntimeError("The dressing room is never recorded")
+            if room and room["recording"] == "with_permission" and not host_permission:
+                raise RuntimeError("This room needs the host's permission to be recorded")
             ffmpeg = self._ffmpeg or shutil.which("ffmpeg")
             if not ffmpeg:
                 raise RuntimeError("ffmpeg is not installed or not on PATH; nothing was recorded")
@@ -102,7 +113,7 @@ class RustProgramRecorder:
                 "frame_log": str(self.output_dir / f"{take}.frames.jsonl"),
                 "frames_received": 0, "video_frames": 0, "repeated_frames": 0,
                 "black_frames": 0, "skipped_frames": 0, "cameras": [], "error": None,
-                "audio": False,
+                "audio": False, "host_permission": bool(host_permission), "private_frames": 0,
             }
             self._stop = asyncio.Event()
             self._task = asyncio.create_task(self._record(ws, ffmpeg, fps, self._summary))
@@ -115,6 +126,12 @@ class RustProgramRecorder:
                 await self._task
                 self._task = None
             return self.status()
+
+    def _may_record(self, stage_id: Optional[str], summary: dict) -> bool:
+        if stage_id is None:
+            return True            # the block view of the scene, not a room
+        rule = getattr(self.runtime, "stage_rules", {}).get(stage_id, "never")   # unknown room: fail closed
+        return rule == "allowed" or (rule == "with_permission" and summary["host_permission"])
 
     async def _record(self, ws: Any, ffmpeg: str, fps: int, summary: dict) -> None:
         video = Path(summary["video"])
@@ -172,11 +189,18 @@ class RustProgramRecorder:
                         if not picture.startswith(PNG_MAGIC) or hashlib.sha256(picture).hexdigest() != frame["sha256"]:
                             raise RuntimeError("a frame failed its checksum")
                         size = (frame["width"], frame["height"])
+                        private = not self._may_record(frame.get("stage"), summary)
                         program = self.runtime.cameras.get_program_source()
                         entry.update(camera_id=frame["camera_id"], camera_revision=frame["camera_revision"], sha256=frame["sha256"])
                         if program is None or program.source_id != frame["camera_id"]:
                             # Drawn before the renderer heard of a cut: not Program any more.
                             entry["type"] = "superseded"
+                            picture = None
+                        if private:
+                            # Nothing about the picture is kept, not even its checksum.
+                            entry = {key: entry.get(key) for key in ("seq", "slot", "elapsed_ms", "captured_unix")}
+                            entry.update(type="private", reason="this room may not be recorded")
+                            summary["private_frames"] += 1
                             picture = None
                     # Everything before this position still shows what came before.
                     filler = black_png(*size) if pending_black or last is None else last
@@ -184,7 +208,7 @@ class RustProgramRecorder:
                     if missing:
                         await write(filler, missing)
                         summary["black_frames" if filler is not last else "repeated_frames"] += missing
-                    if message["type"] == "gap":
+                    if message["type"] == "gap" or entry["type"] == "private":
                         pending_black, last = True, None
                     elif picture is not None:
                         pending_black, last = False, picture
@@ -232,7 +256,8 @@ class RustProgramRecorder:
             else:
                 summary["video"] = str(partial) if partial.is_file() else None
                 summary["error"] = summary["error"] or (
-                    "no Program frame arrived" if summary["frames_received"] == 0 else f"ffmpeg exited with {code}")
+                    ("every frame was from a room that may not be recorded" if summary["private_frames"] else
+                     "no Program frame arrived") if summary["frames_received"] == 0 else f"ffmpeg exited with {code}")
             summary["state"] = "failed" if not playable else ("ended_early" if summary["error"] else "complete")
             summary["ended_unix"] = time.time()
             video.with_suffix(".json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
