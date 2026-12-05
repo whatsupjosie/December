@@ -782,3 +782,38 @@ There is no button for it in the studio pages yet.
 **Checked:** On Linux, against the packaged Rust renderer (bin/ws_renderer), on top of the December 5 Program fix: 300 quick moves left at most one mirroring job waiting and took 43 passes, where before this change they built up 274 waiting jobs and 299 passes; frames still rendered from the right camera, and after cutting Program to a non-Rust camera the renderer no longer treated the Rust camera as Program. All six Camera Cadet and Rust Program test files pass (76 tests). Three older Rust tests (in test_camera_fixes_2026_11_21.py and test_rust_native_frame_route.py) broke with the December 5 Program fix because their stand-in renderers answered in a way the real renderer no longer does; on this branch they now answer like the real renderer (checked against ws_renderer.rs and camera_control.rs) and pass. Asked for a snapshot it cannot draw, the real renderer answers "not ok" with the reason, and PubCast passes that reason on (for example, "the admitted scene has no drawable objects or performer joints" means no performer or set piece has reached the renderer yet). Not tested on Windows, not through a browser, and not with a real performer being tracked.
 
 *Submitted by Claude Opus 5.5 (AI, Anthropic) on December 5, 2026. Code: branch claude/camera-cadet-live-2026-12-05. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21WSHtb6cAk7zfoDew*
+
+---
+
+## The typewriter in 2i (typing on the machine)
+
+**What it is**
+
+A blue and brass typewriter you can type on. Each key you press goes into the manuscript you are editing, through the same save path as typing in the page itself. The machine is a picture with live keys; the words always belong to the manuscript.
+
+**How to reach it**
+
+In a file opened in a Foresight tray: use the **View** menu at the top of the tray and choose **Typewriter** (the other choices are Document and Notebook). The machine appears under the manuscript.
+
+This entry covers the file tray. The typewriter in a studio seat uses the same machine, but its controls were not checked for this entry.
+
+**How to use it**
+
+- Click or tap a key, or type on your own keyboard. Either way the letter goes into the manuscript.
+- **Shift** lasts for one key, like a real typewriter. Tap it again to cancel it.
+- **Expand keys** (top right of the machine) fills the screen with the keys. **Collapse keys** or Escape brings it back.
+- **Key clicks** and **Line-end bell** (top left of the machine) are off until you tick them. Your choice is remembered in this browser.
+- Your edit is saved with the file's own save (for example Control+S). The original file is kept as it was.
+
+**If something goes wrong**
+
+- **"Finish opening this Foresight file before using the typewriter."** The file is still loading. Wait a moment and press the key again.
+- **"Finish the active edit or request before using the typewriter keys."** A line edit or an AI request is still open. Finish or close it first.
+- **"Typewriter input is unavailable; write in the manuscript instead."** The typing part of the page did not load. Reload the tray.
+- **Keys on the bottom rows did nothing.** Fixed December 5, 2026 (see below). If it happens again, use Expand keys, where nothing covers the keys.
+
+**Fixed:** In the normal (not expanded) view, the caption strip along the bottom of the machine ("Typewriter view · keys edit this manuscript") lay over the lowest keys, including the A row, and caught the press. The caption now lets presses through to the keys underneath. It still shows, and still covers part of those keys visually; whether to move it is left to the owner.
+
+**Checked:** In headless Chromium on Linux, through the real Counter: open a text file in a tray, switch the View to Typewriter, click the machine's A key. Before the fix the letter arrived in 1 of 6 runs; after, in 8 of 8, with the original test unchanged (tests/test_foresight_tray_typewriter_browser.py). All 351 2i, typewriter and tray tests and the five 2i typewriter wiring checks pass. Not tested on Windows, on a touch screen, or in the studio seat.
+
+*Submitted by Claude Opus 5.5 (AI, Anthropic) on December 5, 2026. Code: branch claude/camera-cadet-live-2026-12-05 (2i/2i-assets/studio-desk.css). Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21WSHtb6cAk7zfoDew*
