@@ -32,6 +32,11 @@ class RustCameraRuntime:
         self._ws=None; self._lock=asyncio.Lock(); self._sub=None; self._last_revision=0
         self._renderer_process=None
         self._registered_sources = {}
+        self._mirrored_modes = {}
+        self._mirrored_poses = {}
+        self._mirrored_revisions = {}
+        self._state_lock = asyncio.Lock()
+        self._program_epoch = 0
         self._control_fault = None
         self._tasks:set=set()  # strong references: a bare create_task can be garbage collected mid-flight
         self.last_ack:Optional[dict]=None; self.last_snapshot:Optional[dict]=None; self.last_error:Optional[str]=None
@@ -57,7 +62,7 @@ class RustCameraRuntime:
             return self.status()
         if self._ws is not None or self._sub is not None:
             await self.stop()
-        self._registered_sources.clear()
+        self._clear_mirror_state()
         self._control_fault = None
         self.last_ack = self.last_snapshot = self.last_error = None
         import websockets
@@ -80,13 +85,10 @@ class RustCameraRuntime:
             ack = await self._request("hello")
             if not ack.get("ok"):
                 raise RuntimeError(ack.get("error") or "camera hello rejected")
-            for source in self.cameras.list_sources():
-                if source.transport == CameraTransport.VOXEL_3D:
-                    ack = await self._register(source)
-                    if not ack.get("ok"):
-                        raise RuntimeError(ack.get("error") or "camera registration rejected")
             if self._sub is None:
                 self._sub = self.cameras.subscribe(self._on_camera_event)
+            async with self._state_lock:
+                await self._reconcile_cameras()
             return self.status()
         except BaseException:
             await self.stop()
@@ -98,7 +100,8 @@ class RustCameraRuntime:
         for task in pending: task.cancel()
         if pending: await asyncio.gather(*pending,return_exceptions=True)
         ws, self._ws = self._ws, None
-        self._registered_sources.clear()
+        self._clear_mirror_state()
+        self.last_snapshot = None
         try:
             if ws is not None:
                 await asyncio.wait_for(ws.close(), timeout=3)
@@ -142,6 +145,9 @@ class RustCameraRuntime:
 
     def _on_camera_event(self,event:Any)->None:
         if not self.enabled: return
+        if isinstance(event, CameraSwitchEvent) and event.destination == "program":
+            self._program_epoch += 1
+            self.last_snapshot = None
         try: task=asyncio.get_running_loop().create_task(self._mirror(event))
         except RuntimeError: return
         self._tasks.add(task); task.add_done_callback(self._tasks.discard)
@@ -154,21 +160,101 @@ class RustCameraRuntime:
             self.last_error = self._control_fault = f"camera mirror failed: {exc}"
 
     async def _mirror_event(self,event:Any)->None:
-        source=self.cameras.get(getattr(event,"source_id",""))
-        if source is None or source.transport!=CameraTransport.VOXEL_3D: return
-        if isinstance(event,CameraSwitchEvent):
-            mode="Program" if event.destination=="program" else "Preview"
-            await self._request("set_mode",camera_id=source.source_id,revision=self._revision(),mode=mode,
-                                position=source.position,rotation=source.rotation,fov=source.fov,focus=source.focus)
-        elif isinstance(event,CameraPoseEvent):
-            await self._request("update_pose",camera_id=source.source_id,revision=self._revision(),
-                                position=event.position,rotation=event.rotation,fov=event.fov,focus=event.focus)
+        if not isinstance(event, (CameraSwitchEvent, CameraPoseEvent)):
+            return
+        # Reconcile from current canonical truth, not historical event destinations.
+        # A cut to a non-native source must demote the old native Program too.
+        async with self._state_lock:
+            await self._reconcile_cameras()
 
-    async def _register(self,source:CameraSource)->dict:
-        ack = await self._request("register",camera_id=source.source_id,revision=self._revision(),name=source.name,
-                                   position=source.position,rotation=source.rotation,fov=source.fov,focus=source.focus)
+    def _clear_mirror_state(self):
+        self._registered_sources.clear()
+        self._mirrored_modes.clear()
+        self._mirrored_poses.clear()
+        self._mirrored_revisions.clear()
+
+    @staticmethod
+    def _pose(source):
+        return (tuple(source.position), tuple(source.rotation), source.fov, source.focus)
+
+    @staticmethod
+    def _pose_payload(pose):
+        position, rotation, fov, focus = pose
+        return dict(position=position, rotation=rotation, fov=fov, focus=focus)
+
+    @staticmethod
+    def _require_ack(ack):
+        if ack.get("ok") is not True:
+            raise RuntimeError(ack.get("error") or "renderer camera command rejected")
+
+    async def _reconcile_cameras(self):
+        """Caller holds _state_lock across the whole reconciliation/snapshot.
+
+        Existing v1 receiver supports only per-source mode changes. Demote old
+        roles before promoting new ones; never expose an intermediate snapshot.
+        A single camera selected in both roles is Program in the native fleet.
+        """
+        program = self.cameras.get_program_source()
+        preview = self.cameras.get_preview_source()
+        desired = {}
+        for source in self.cameras.list_sources():
+            if source.transport != CameraTransport.VOXEL_3D:
+                continue
+            mode = "Program" if source is program else "Preview" if source is preview else "Donor"
+            desired[source.source_id] = (source, mode, self._pose(source))
+
+        # Demote old Program/Preview even when removed from the host registry.
+        for source_id, mode in tuple(self._mirrored_modes.items()):
+            target = desired.get(source_id)
+            if mode != "Donor" and (target is None or target[1] != mode
+                                    or self._registered_sources.get(source_id) is not target[0]):
+                revision = self._revision()
+                ack = await self._request("set_mode", camera_id=source_id,
+                                          revision=revision, mode="Donor")
+                self._require_ack(ack)
+                self._mirrored_modes[source_id] = "Donor"
+                self._mirrored_revisions[source_id] = revision
+
+        for source_id, (source, mode, pose) in desired.items():
+            if self._registered_sources.get(source_id) is not source:
+                self._require_ack(await self._register(source, pose=pose))
+                if self._registered_sources.get(source_id) is not source:
+                    raise RuntimeError("native camera changed during registration")
+            if self._mirrored_modes.get(source_id) != mode:
+                action = "set_mode"
+                extra = {"mode": mode}
+            elif self._mirrored_poses.get(source_id) != pose:
+                action = "update_pose"
+                extra = {}
+            else:
+                continue
+            revision = self._revision()
+            ack = await self._request(action, camera_id=source_id, revision=revision,
+                                      **extra, **self._pose_payload(pose))
+            self._require_ack(ack)
+            self._mirrored_modes[source_id] = mode
+            self._mirrored_poses[source_id] = pose
+            self._mirrored_revisions[source_id] = revision
+
+        # Removed native IDs can remain dormant on the v1 receiver. Their
+        # acknowledged demotion above makes them ineligible for Program.
+        for source_id in tuple(self._registered_sources):
+            if source_id not in desired:
+                self._registered_sources.pop(source_id, None)
+                self._mirrored_modes.pop(source_id, None)
+                self._mirrored_poses.pop(source_id, None)
+                self._mirrored_revisions.pop(source_id, None)
+
+    async def _register(self,source:CameraSource, *, pose=None)->dict:
+        pose = self._pose(source) if pose is None else pose
+        revision = self._revision()
+        ack = await self._request("register",camera_id=source.source_id,revision=revision,
+                                   name=source.name, **self._pose_payload(pose))
         if ack.get("ok") and self.cameras.get(source.source_id) is source:
             self._registered_sources[source.source_id] = source
+            self._mirrored_modes[source.source_id] = "Donor"
+            self._mirrored_poses[source.source_id] = pose
+            self._mirrored_revisions[source.source_id] = revision
         return ack
 
     def cadet_control_ready(self, source_id: str) -> bool:
@@ -179,7 +265,7 @@ class RustCameraRuntime:
                 and self._registered_sources.get(source_id) is source)
 
     def camera_mirror_busy(self) -> bool:
-        return bool(self._tasks) or self._lock.locked()
+        return bool(self._tasks) or self._lock.locked() or self._state_lock.locked()
 
     async def _exchange(self, envelope: dict, protocol: str) -> dict:
         """Bound a request and discard an ambiguous socket before another request."""
@@ -198,7 +284,8 @@ class RustCameraRuntime:
             except (Exception, asyncio.CancelledError) as exc:
                 self.last_error = self._control_fault = f"renderer exchange failed: {type(exc).__name__}: {exc}"
                 self._ws = None
-                self._registered_sources.clear()
+                self._clear_mirror_state()
+                self.last_snapshot = None
                 try:
                     await asyncio.wait_for(ws.close(), timeout=3)
                 except Exception:
@@ -221,18 +308,47 @@ class RustCameraRuntime:
         return ack
 
     async def snapshot(self)->dict:
-        """Return the Rust scene queue and, when proven, its native frame."""
-        if self._ws is None:
-            raise RuntimeError("Rust camera control is not connected")
-        request_id=uuid.uuid4().hex
-        envelope={"protocol":SNAPSHOT_PROTOCOL,"token":self.token,"request_id":request_id,
-                  "action":"snapshot"}
-        response = await self._exchange(envelope, SNAPSHOT_PROTOCOL)
-        self.last_snapshot=response
-        if not response.get("ok"):
-            self.last_error=str(response.get("error") or "renderer snapshot rejected")
-            raise RuntimeError(self.last_error)
-        return response
+        """Return a verified identity/revision snapshot of canonical native Program.
+
+        The control lock spans reconciliation and frame readback, not just one
+        WebSocket message. No frame from a superseded cut is accepted.
+        """
+        async with self._state_lock:
+            self.last_snapshot = None
+            try:
+                if self._ws is None or self._control_fault is not None:
+                    raise RuntimeError("Rust camera control is unavailable or unhealthy")
+                program = self.cameras.get_program_source()
+                epoch = self._program_epoch
+                await self._reconcile_cameras()
+                if program is None or program.transport != CameraTransport.VOXEL_3D:
+                    raise RuntimeError("Canonical Program is not a native camera")
+                if self.cameras.get_program_source() is not program or epoch != self._program_epoch:
+                    raise RuntimeError("Program changed during native camera reconciliation")
+                revision = self._mirrored_revisions.get(program.source_id)
+                if revision is None or self._mirrored_modes.get(program.source_id) != "Program":
+                    raise RuntimeError("Native Program has not been acknowledged")
+                envelope = {"protocol": SNAPSHOT_PROTOCOL, "token": self.token,
+                            "request_id": uuid.uuid4().hex, "action": "snapshot"}
+                response = await self._exchange(envelope, SNAPSHOT_PROTOCOL)
+                if response.get("ok") is not True:
+                    raise RuntimeError(str(response.get("error") or "renderer snapshot rejected"))
+                if self.cameras.get_program_source() is not program or epoch != self._program_epoch:
+                    raise RuntimeError("Program changed during native frame readback")
+                camera = response.get("camera")
+                frame = response.get("frame")
+                if (not isinstance(camera, dict) or camera.get("camera_id") != program.source_id
+                        or camera.get("mode") != "Program" or camera.get("revision") != revision
+                        or not isinstance(frame, dict) or frame.get("camera_id") != program.source_id
+                        or frame.get("camera_revision") != revision):
+                    raise RuntimeError("Native frame identity or revision does not match canonical Program")
+                self.last_snapshot = response
+                return response
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                self.last_error = str(exc)
+                raise RuntimeError(self.last_error or "native snapshot unavailable") from exc
 
     def status(self)->dict:
         frame_proven=bool(self.last_snapshot and self.last_snapshot.get("ok") and
