@@ -18,7 +18,7 @@ User instruction, December 5, 2026 (Pacific): Treat the Main Assembly review as 
 | 10 | 2i Chat Archive workspace | QUEUED | Recover actual conversation collection, export and Writer's Room reader; preserve owner/private permissions. |
 
 ## Current cursor
-Task 01. Baseline at queue creation: f04fab5bfd90dce7a8585a5c270685dcec07e942. Read the live branch tip again before each write. Native installation report: handoffs/installed/RUST_NATIVE_FRAME_INSTALLED_2026-12-04.md. Existing native 640x360 PNG confidence path and running-dog proof are documented, not full-rate capture. Start by tracing native_frame.rs, ws_renderer.rs, rust_camera_runtime.py, Rust routes, Director Switcher and real recording ingress. Verify canonical Program/Preview and transport readiness first; use actual sources and existing media infrastructure. Do not introduce a competing camera registry or another renderer. Establish a reproducible runner; prior GitHub Actions jobs failed without steps/logs, prior local GitHub DNS failed; try alternative legitimate runner/verified source transfer. No claims of full compile or video until directly demonstrated.
+Task 01 remains ACTIVE. Substep 01a (host-side canonical Program/Preview reconciliation and frame identity guard) implemented, Python compiled and 17 focused tests passed against exact source and simulated v1 receiver. See handoffs/RUST_PROGRAM_AUTHORITY_2026-12-05.md. No Rust binary or full-rate output claimed. Next substep 01b: receiver-side atomic role authority/unknown stale-slot handling, bounded/coalesced control and continuous-frame scheduling, and a real Rust build/verification path. Preserve installed PNG confidence and recording infrastructure. Then prove continuous rendered Program video, timestamps, playable recording and failure recovery. Read live tips before writing; do not redo 01a.
 
 ## Execution protocol
 - Work on exactly one active package; split it into finite concrete substeps and resume at the exact saved cursor, not the beginning of the audit. Do not silently skip blocked gates. If blocked, document the precise blocker and a non-duplicative next action; attempt alternative routes, then report user action needed rather than spinning.
@@ -29,3 +29,5 @@ Task 01. Baseline at queue creation: f04fab5bfd90dce7a8585a5c270685dcec07e942. R
 
 ## Progress log
 - Queue created. Existing Camera Cadet merge and second-pass audit are partial; do not repeat their integration. Start with native renderer.
+
+- 2026-12-05: Task 01a carried out in chat. Host-side role and frame identity corrections 5120bb06e56c524b298fe724f4953556ca39167d, 8195386b4afe5996224ed5de3ac8c4fd110aee93; exact tests e14433947fbb1a125bfe726d06c9332ce240dbfc; CI e31be5092910108033cd52c257e672a3ad226069. Exact-source local Python compile and 17/17 focused tests passed. Real GPU/binary/recording acceptance remains outstanding; next 01b. Handoff 93a5d561a009dd5ec93a0c79568a2a62cd3d230a.
