@@ -60,6 +60,8 @@ Marks used below: **[J]** is Josie's design. **[C]** is Claude's proposal, not c
 |---|---|---|---|---|
 | Boot (until the app restarts) | yes | yes | yes | yes |
 | Ban for good | | | | |
+| Send to the waiting room and bring back [J] | yes | yes | yes | yes |
+| Ban for a day, only after warnings [J] | yes | yes | yes | yes |
 | Let back in | yes | yes | yes | |
 | Mute and unmute chat | yes | yes | yes | yes |
 | Open a production slate | yes | | | |
@@ -74,6 +76,14 @@ Marks used below: **[J]** is Josie's design. **[C]** is Claude's proposal, not c
 2026-12-04 at her direction; it was in the security manager's preset before). The owner gives it with "Also give
 them…", for one session or in a saved assignment. A moderator or admin account does not get it automatically.
 **[C]** A timed ban longer than 24 hours, or with no end time, counts as banning for good.
+
+**[J]** Waiting room and day ban (2026-12-04, evening): staff may send someone to the waiting room, and may ban for a
+day "only after multiple violations on the same day, and only after a cooldown period with explicit warnings in the
+waiting room." Director is included because a director is the host during a shoot.
+**[C]** How the program reads that, each open to change: a violation is a time-out or talking-to with a typed warning
+that reached the person's walking page (a tune-up is not one); a cool-down is such a stay of at least 5 minutes that
+ran its full time; the day ban opens when another warning comes after a cool-down, the same calendar day on the
+computer running PubCast; a day is 24 hours; the owner, and anyone given "ban for good", need no warnings.
 
 The owner has every row. Password answering is in no preset; the owner can add it, or any row, as an extra when
 giving a position. A moderator **account** (the older `mod` role) keeps what it could already do.
@@ -232,8 +242,8 @@ folder's log, more than a handful of people at once.
 ### Limits to know
 - The studio does not separate people by session, so a boot removes someone from the whole copy.
 - A boot is written in the log as "duration=permanent" although it ends at restart (older wording, left as is).
-- Door knocks, guest admission and the older waiting room cannot be delegated yet.
-- Positions cannot freeze avatars, take control, or send to the timeout room; those stay with moderator accounts.
+- Door knocks, guest admission and the older "waiting to be let in" list cannot be delegated yet.
+- Positions cannot freeze avatars or take control; those stay with admin accounts and the owner.
 - The control room permission is recorded but nothing enforces it. There is no control room password.
 - No forgotten-password reset.
 - Any position that can mute can also unmute, including a mute the owner set.
@@ -249,11 +259,32 @@ lists show what extra was given.
 Tested: 29 checks, including both screens in a real Chromium page. Older features (76 files): 630 passed, 1 failed
 (the same one as above), 2 skipped. Not tested: Windows, real phones.
 
-Her mute, chat-ban, waiting-room and timed-ban rules (section 8, second to last) are **not built**. So the security
-manager can boot (until restart) but cannot yet ban for 6 hours or a day.
+### Added after that: the waiting room for staff, and the day ban after warnings
+Reason: Josie's two messages of 2026-12-04 evening (section 8).
+Changed: `main.py`, `modules/positions.py`, `modules/positions_routes.py`, `modules/governance_routes.py`,
+`modules/host_control.py`, `static/cricket_line.js`, `static/world_walk.html`, `static/positions.js`,
+`tests/test_positions_live.py`. Previous versions are in git at `722c6d1b`.
+What it does: Cricket "People here" has Why / How long / Warning / Send to waiting room / Bring back / Ban for a day;
+the host panel has Why, Warning and Ban for a day; the server refuses a timed ban until the rule is met; the
+waiting-room screen shows the typed words and "This is a warning. If it happens again today, after this cool-down,
+you can be banned for a day." (**[C]** wording, hers to change) and has a "Write back (your Cricket)" button, because
+the screen covered the Cricket; whoever is in charge is told of each send and can bring the person back; the owner's
+own send cannot be undone by anyone else, and nobody but the owner can send the owner.
+Tested: 31 checks, including the real pages in Chromium. The five-minute cool-down was not waited out: the test moves
+the record into the past. Older features (76 files): 630 passed, 1 failed (the same one), 2 skipped. A first run also
+failed two host-control checks (fixed in the code, tests unchanged) and one dog check that passed when rerun.
+One check from earlier the same day was changed on purpose: a moderator's 6-hour ban with no warnings is now refused.
+Not tested: Windows, real phones, crossing midnight.
+
+Limits: the waiting room does **not** silence studio chat or microphones. Warnings count only from the walking page.
+A PubCast restart empties the waiting room, and a stay cut short that way does not count. Boot still needs no
+warnings, and lasts until PubCast restarts, which can be longer than a day.
+
+Her personal-mute, room-mute and chat-ban rules are **not built**.
 
 ## 7. Open decisions
 
+- Should Boot also need warnings, or end after a day? Today it needs none and lasts until restart.
 - Move this code into `main-assembly`? It is on this branch only. The manual there says so in every entry.
 - Should the owner's mute be protected like the owner's boot (only the owner undoes it)?
 - Correct the DRAFT authorities in section 2.
@@ -360,6 +391,12 @@ manager can boot (until restart) but cannot yet ban for 6 hours or a day.
 > "any user, any guest can mute any individual that they want, only to them though, not to the whole room. Only the host, moderator, or security can mute someone. And obviously, it goes without saying, the owner can mute somebody for the whole room, making them unable to speak at all. And then also ban them from chat. And also kick them back into the waiting room for either a timeout, a tune-up, or a talking to, or boot them from the entire event. And banning should be up to the owner. Only the owner should be able to permanently ban somebody. But security should be able to ban somebody for the session. Be able to ban them for 6 hours. Maybe the day. I don't know."
 
 > "Yeah, change that. Security and moderators should not be able to permanently ban somebody. Not automatically. Like, any privilege the owner can give to anybody. But in the automatic setup, in the presets for the privileges different positions get, only the owner should be able to permanently ban for now. If they want to give somebody else that power later, that can be up to them. I think it's probably better this way, though."
+
+### Evening, on the waiting room and the day ban
+
+> "Yes, they should be able to boot somebody to the waiting room. And let's say they can ban somebody for a day."
+
+> "But only after multiple violations on the same day, and only after a cooldown period with explicit warnings in the waiting room."
 
 ## 9. Outside practice consulted
 

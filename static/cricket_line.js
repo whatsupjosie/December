@@ -253,6 +253,48 @@
     if (typing && typing.isConnected && host.contains(typing) && document.activeElement !== typing) typing.focus();
   }
 
+  const DONE_TO = { session: 'booted', temporary: 'banned for a day', permanent: 'banned', waiting: 'sent to the waiting room' };
+
+  // The waiting room and the day ban for one person: what is true now, and what can be done about it.
+  function waitingControls(p, may, row, typed, reason, confirm) {
+    const record = p.record || { warnings: 0, cooled: false, ready: false };
+    const parts = [el('div', { className: 'cr-meta', textContent: `Warnings today: ${record.warnings}. ` + (record.ready
+      ? 'A day ban is allowed.' : record.cooled ? 'Cool-down sat out. A day ban needs one more warning.' : 'No cool-down sat out yet.') })];
+    if (may.has('waiting_room')) {
+      if (p.waiting_until * 1000 > Date.now()) {
+        parts.push(el('div', { textContent: `In the waiting room until ${new Date(p.waiting_until * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.` }));
+        confirm('waiting_room', 'Bring back', '/api/host/end-timeout', () => ({ user_id: p.user }), `${p.name} is out of the waiting room.`);
+      }
+      const keep = (name, field) => {
+        field.dataset.keep = name;
+        if (typed.has(`${p.user} ${name}`)) field.value = typed.get(`${p.user} ${name}`);
+        field.setAttribute('aria-label', `${name} for ${p.name}`);
+        return field;
+      };
+      const pick = pairs => el('select', {}, ...pairs.map(([value, textContent]) => el('option', { value, textContent })));
+      const why = keep('Why', pick([['timeout', 'Time-out'], ['talk', 'Talking-to'], ['tuneup', 'Tune-up (not a warning)']]));
+      const long = keep('How long', pick([['300', '5 minutes'], ['600', '10 minutes'], ['900', '15 minutes'], ['1800', '30 minutes'], ['3600', '1 hour']]));
+      const warning = keep('Warning', el('input', { maxLength: 300, placeholder: 'Warning or note they will see' }));
+      const send = el('button', { type: 'button', textContent: 'Send to waiting room' });
+      send.addEventListener('click', async () => {
+        try {
+          const words = warning.value.trim();                        // no words typed: a plain stay, not a warning
+          const note = !words && why.value !== 'tuneup' ? ' No warning typed, so this does not count toward a day ban.' : '';
+          await call('POST', '/api/host/timeout', { user_id: p.user, kind: words ? why.value : '', duration_seconds: Number(long.value), warning: words, reason: reason.value });
+          typed.delete(`${p.user} Warning`); warning.value = '';
+          peopleNote.textContent = `${p.name} was sent to the waiting room.${note}`; await refresh();
+        } catch (error) { peopleNote.textContent = `Not done: ${error.message}`; }
+      });
+      parts.push(el('div', { className: 'cr-row' }, why, long), warning, send);
+    }
+    if (may.has('ban') || may.has('ban_day')) {
+      const day = confirm('ban_day', 'Ban for a day', '/api/governance/ban', () => ({ user_id: p.user, reason: reason.value, ban_type: 'temporary', duration_hours: 24 }),
+        `${p.name} was banned for a day.`, may.has('ban') ? 'ban' : 'ban_day');
+      if (day) day.disabled = !(may.has('ban') || record.ready);        // the server holds the same rule
+    }
+    return parts;
+  }
+
   function renderBoots() {
     const notices = (mine && mine.notices) || [];
     const may = new Set((mine && mine.authorities) || []);
@@ -266,8 +308,9 @@
         catch (error) { note.textContent = `Not done: ${error.message}`; }
       };
       const row = el('div', { className: 'cr-row' });
-      if (!n.undone && may.has('unban')) {
-        const undo = el('button', { type: 'button', textContent: 'Undo: let them back in', className: 'cr-undo' });
+      const waiting = n.kind === 'waiting';
+      if (!n.undone && may.has(waiting ? 'waiting_room' : 'unban')) {
+        const undo = el('button', { type: 'button', textContent: waiting ? 'Undo: bring them back' : 'Undo: let them back in', className: 'cr-undo' });
         undo.addEventListener('click', () => run('undo'));
         row.append(undo);
       }
@@ -275,7 +318,7 @@
       ok.addEventListener('click', () => run('seen'));
       row.append(ok);
       const card = el('div', { className: 'cr-card cr-boot' },
-        el('div', { textContent: `${n.target_name} was ${n.kind === 'session' ? 'booted' : 'banned'} by ${n.by_name}.${n.undone ? ' Since let back in.' : ''}` }),
+        el('div', { textContent: `${n.target_name} was ${DONE_TO[n.kind] || 'banned'} by ${n.by_name}.${n.undone ? (waiting ? ' Since back.' : ' Since let back in.') : ''}` }),
         el('div', { className: 'cr-meta', textContent: `${n.reason || 'No reason given'} · ${new Date(n.at * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` }),
         row, note);
       card.dataset.urgent = n.undone ? '0' : '1';
@@ -306,7 +349,7 @@
     outNow.heading.textContent = `Out right now (${list.length})`;
     rows(outNow, list, 'Nobody is out.', b => {
       const card = el('div', { className: 'cr-card' },
-        el('div', { textContent: `${b.name}: ${b.kind === 'session' ? 'booted' : 'banned'} by ${b.by_name}` }),
+        el('div', { textContent: `${b.name}: ${DONE_TO[b.kind] || 'banned'} by ${b.by_name}` }),
         el('div', { className: 'cr-meta', textContent: b.reason || 'No reason given' }),
         b.owners_decision ? el('div', { className: 'cr-meta', textContent: 'The owner’s decision. Only the owner can undo it.' })
           : press(outNow, 'Let back in', '/api/governance/unban', { user_id: b.user }, `${b.name} can come back (they reload the page).`));
@@ -331,19 +374,22 @@
   function renderPeople() {
     const may = new Set((mine && mine.authorities) || []);
     const inside = (mine && mine.inside) || [];
-    people.hidden = !(may.has('boot') || may.has('ban') || may.has('mute'));
+    people.hidden = !['boot', 'ban', 'ban_day', 'mute', 'waiting_room'].some(a => may.has(a));
     if (people.hidden) return;
     const shape = JSON.stringify([inside, [...may]]);
     if (peopleList.dataset.shape === shape) return;
     peopleList.dataset.shape = shape;
-    for (const card of peopleList.querySelectorAll('.cr-card[data-person]')) typed.set(card.dataset.person, card.querySelector('input').value);
+    for (const card of peopleList.querySelectorAll('.cr-card[data-person]')) {
+      typed.set(card.dataset.person, card.querySelector('input').value);
+      for (const field of card.querySelectorAll('[data-keep]')) typed.set(`${card.dataset.person} ${field.dataset.keep}`, field.value);
+    }
     peopleList.replaceChildren(...(inside.length ? inside.map(p => {
       const reason = el('input', { maxLength: 512, placeholder: 'Reason (kept in the security log)' });
       reason.setAttribute('aria-label', `Reason for ${p.name}`);
       reason.value = typed.get(p.user) || '';
       const row = el('div', { className: 'cr-row' });
-      const control = (authority, label, path, body, done) => {
-        if (!may.has(authority)) return;
+      const control = (authority, label, path, body, done, held = authority) => {
+        if (!may.has(held)) return null;
         const button = el('button', { type: 'button', textContent: label });
         let armed = null;
         button.addEventListener('click', async () => {
@@ -357,6 +403,7 @@
           catch (error) { peopleNote.textContent = `Not done: ${error.message}`; }
         });
         row.append(button);
+        return button;
       };
       if (may.has('mute')) {                                 // muted is a state, so it is a switch: it shows what is true
         const box = el('input', { type: 'checkbox', className: 'cr-switch', checked: !!p.muted });
@@ -375,7 +422,8 @@
       }
       control('boot', 'Boot', '/api/governance/kick', () => ({ user_id: p.user, reason: reason.value }), `${p.name} was booted.`);
       control('ban', 'Ban', '/api/governance/ban', () => ({ user_id: p.user, reason: reason.value, ban_type: 'permanent' }), `${p.name} was banned.`);
-      const card = el('div', { className: 'cr-card' }, el('div', { textContent: p.name }), reason, row);
+      const waits = waitingControls(p, may, row, typed, reason, control);
+      const card = el('div', { className: 'cr-card' }, el('div', { textContent: p.name }), reason, row, ...waits);
       card.dataset.person = p.user;
       return card;
     }) : [el('div', { className: 'cr-meta', textContent: 'Nobody else is inside.' })]));
@@ -405,7 +453,9 @@
     const waiting = state.desk.filter(r => r.status === 'waiting').length;
     const parts = ['Cricket'];
     const booted = ((mine && mine.notices) || []).filter(n => !n.undone).length;
-    if (booted) parts.push(`${booted} booted`);
+    const sent = ((mine && mine.notices) || []).filter(n => !n.undone && n.kind === 'waiting').length;
+    if (booted - sent) parts.push(`${booted - sent} booted`);
+    if (sent) parts.push(`${sent} to the waiting room`);
     if (answers) parts.push(`${answers} answer${answers > 1 ? 's' : ''}`);
     if (waiting) parts.push(`${waiting} waiting`);
     if (atDoor.length) parts.push(`${atDoor.length} at the door`);

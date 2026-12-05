@@ -179,13 +179,13 @@ def create_governance_router(gov: GovernanceEngine, hub: Any = None, authority_b
     `role_of(user)` is that account's role, used so nobody but the owner can act against the owner."""
     router = APIRouter(prefix="/api/governance", tags=["Governance"])
 
-    def moderator(authority: str):
-        """A moderator account or above, as before, or someone holding a position with this authority right now."""
+    def moderator(*authorities: str):
+        """A moderator account or above, as before, or someone holding a position with one of these right now."""
         async def dependency(identity: Dict[str, Any] = Depends(current_identity)) -> Dict[str, Any]:
             if not auth_enforced() or role_gte(identity.get("role", "guest"), "mod"):
                 return identity
             if positions is not None and identity.get("authenticated") \
-                    and positions.can(identity["user_id"], identity.get("role"), authority):
+                    and any(positions.can(identity["user_id"], identity.get("role"), a) for a in authorities):
                 if gov.is_banned(identity["user_id"])[0]:
                     raise HTTPException(403, "You can't do that from here.")
                 return identity
@@ -344,7 +344,7 @@ def create_governance_router(gov: GovernanceEngine, hub: Any = None, authority_b
     # ═══ MODERATION ════════════════════════════════════════════════════════
 
     @router.post("/ban")
-    async def ban_user(request: Request, identity: Dict[str, Any] = Depends(moderator("ban"))):
+    async def ban_user(request: Request, identity: Dict[str, Any] = Depends(moderator("ban", "ban_day"))):
         body = await _json_dict(request)
         user_id = _string_field(body, "user_id", required=True, max_length=128)
         reason = _string_field(body, "reason", default="No reason given", max_length=512) or "No reason given"
@@ -359,9 +359,19 @@ def create_governance_router(gov: GovernanceEngine, hub: Any = None, authority_b
         # A moderator or admin account does not get it automatically. A "temporary" ban with no end counts as lasting.
         lasting = ban_type == BanType.PERMANENT or (
             ban_type == BanType.TEMPORARY and not (duration and 0 < duration <= LONGEST_TEMPORARY_HOURS))
-        if lasting and positions is not None and auth_enforced() \
-                and not positions.can(str(identity.get("user_id") or ""), identity.get("role"), "ban"):
-            raise HTTPException(403, "Only the owner can ban someone for good, unless the owner has given you that.")
+        if positions is not None and auth_enforced():
+            actor, role = str(identity.get("user_id") or ""), identity.get("role")
+            if not positions.can(actor, role, "ban"):       # the owner, and anyone given "ban", need no warnings first
+                if lasting:
+                    raise HTTPException(403, "Only the owner can ban someone for good, unless the owner has given you that.")
+                if ban_type == BanType.TEMPORARY:
+                    if not positions.can(actor, role, "ban_day"):
+                        raise HTTPException(403, "Your position can't ban for a day.")
+                    if not positions.warnings_today(user_id)["ready"]:
+                        raise HTTPException(409, "Not yet. A day ban needs a warning, a cool-down in the waiting room "
+                                                 "that they sit out, and then another warning, all today.")
+                elif not role_gte(str(role or "guest"), "mod"):          # as before: a position boots with Boot
+                    raise HTTPException(403, "Use Boot for this.")
         authority_context = _require_bridge_authority(
             body=body,
             authority_bridge=authority_bridge,

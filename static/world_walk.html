@@ -75,6 +75,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 #screen .sc-title { font-size: 22px; font-weight: 600; margin-bottom: 14px; }
 #screen .sc-text { white-space: pre-line; font-size: 17px; line-height: 1.5; }
 #screen .sc-time { margin-top: 18px; color: #a3a8bd; }
+#screenReply { margin-top: 16px; }
 #hostPanel[hidden], #hpPerson[hidden], #hpOut[hidden] { display: none; }
 .hp-ban { display: flex; align-items: center; gap: 8px; justify-content: space-between; margin: 4px 0; }
 .hp-ban > span { min-width: 0; overflow-wrap: anywhere; }
@@ -142,7 +143,7 @@ textarea { width: 100%; height: 90px; background: var(--bg); color: var(--ink); 
     <div id="bubble" hidden role="dialog" aria-live="polite"></div>
     <div id="toast" role="status"></div>
     <div id="hostBanner" hidden role="alert" aria-live="assertive"><div class="hb-title"></div><div class="hb-text"></div><div class="hb-time"></div></div>
-    <div id="screen" hidden role="alertdialog" aria-modal="true" aria-labelledby="screenTitle" aria-describedby="screenText"><div class="sc-box"><div class="sc-title" id="screenTitle"></div><div class="sc-text" id="screenText"></div><div class="sc-time" id="screenTime"></div></div></div>
+    <div id="screen" hidden role="alertdialog" aria-modal="true" aria-labelledby="screenTitle" aria-describedby="screenText"><div class="sc-box"><div class="sc-title" id="screenTitle"></div><div class="sc-text" id="screenText"></div><div class="sc-time" id="screenTime"></div><button type="button" id="screenReply" class="chip" hidden>Write back (your Cricket)</button></div></div>
     <div id="doorstep" hidden role="dialog" aria-modal="true" aria-labelledby="dsTitle" aria-describedby="dsText"><div class="sc-box">
       <div class="sc-title" id="dsTitle">Waiting room</div>
       <div class="sc-text" id="dsText">This PubCast is invite only. You can knock and ask the host to let you in.</div>
@@ -190,10 +191,12 @@ textarea { width: 100%; height: 90px; background: var(--bg); color: var(--ink); 
           <label class="col">Take control for (seconds) <input id="hpSecs" type="number" min="1" max="3600" value="600"></label>
           <div class="btnrow"><button id="hpPossess">Take control</button><button id="hpRelease">Release</button><button id="hpDrive" aria-pressed="false">Walk them where I click: off</button></div>
           <label class="col">Waiting room for (seconds) <input id="hpTSecs" type="number" min="1" max="3600" value="300"></label>
+          <label class="col">Why <select id="hpWhy"><option value="timeout">Time-out</option><option value="talk">Talking-to</option><option value="tuneup">Tune-up (not a warning)</option></select></label>
+          <label class="col">Warning or note they will see <input id="hpWarning" maxlength="300"></label>
           <div class="btnrow"><button id="hpTimeout">Send to waiting room</button><button id="hpEndTimeout">End waiting room</button></div>
         </fieldset>
         <fieldset><legend>Remove</legend>
-          <div class="btnrow"><button id="hpBoot" class="danger">Boot</button><button id="hpBan" class="danger">Ban for good</button></div>
+          <div class="btnrow"><button id="hpBoot" class="danger">Boot</button><button id="hpDayBan" class="danger">Ban for a day</button><button id="hpBan" class="danger">Ban for good</button></div>
         </fieldset>
       </div>
       <div id="hpOut" hidden><h2>Out of the server</h2><div id="hpBanList" class="small"></div></div>
@@ -1452,6 +1455,7 @@ const screenEl = $("screen");
 function showScreen(title, text, until) {
   $("screenTitle").textContent = title; $("screenText").textContent = text || "";
   screenEl.dataset.until = until || 0; screenEl.hidden = false; tickScreen();
+  $("screenReply").hidden = true;
   $("panel").inert = true;                                   // no dropdown, no button behind the screen
 }
 function hideScreen() { screenEl.hidden = true; $("panel").inert = false; }
@@ -1460,6 +1464,7 @@ function tickScreen() {
   $("screenTime").textContent = until ? "Time left " + Math.floor(left / 60) + ":" + String(left % 60).padStart(2, "0") : "";
 }
 setInterval(() => { if (!screenEl.hidden) tickScreen(); }, 1000);
+$("screenReply").addEventListener("click", () => { const b = $("cricketBtn"), p = $("cricketPanel"); if (b && (!p || p.hidden)) b.click(); });
 function stopWhereYouStand() { HELD.clear(); S.target = null; S.path = []; }
 window.addEventListener("pubcast:host", e => {
   const m = e.detail || {}, h = S.host;
@@ -1473,6 +1478,7 @@ window.addEventListener("pubcast:host", e => {
   } else if (m.type === "host_teleport") {
     h.timeout = { room: String(m.room || ""), until: Number.isFinite(m.until) ? m.until * 1000 : 0 }; stopWhereYouStand(); hideBubble();
     showScreen("Waiting room", String(m.text || ""), h.timeout.until);
+    $("screenReply").hidden = !$("cricketBtn");              // someone sent here can still write to whoever sent them
   } else if (m.type === "host_timeout_end") {
     h.timeout = null; if (!h.banned) hideScreen(); if (!h.possessed) hideHostBanner(); toast("Your timeout is over");
   } else if (m.type === "banned") {
@@ -1888,7 +1894,7 @@ const HostPanel = (() => {
     ];
     for (const l of lines) box.appendChild(el("div", l));
     const me = same(P.sel, P.me);
-    for (const id of ["hpPossess", "hpRelease", "hpDrive", "hpTimeout", "hpEndTimeout", "hpBoot", "hpBan"]) $(id).disabled = me;
+    for (const id of ["hpPossess", "hpRelease", "hpDrive", "hpTimeout", "hpEndTimeout", "hpBoot", "hpDayBan", "hpBan"]) $(id).disabled = me;
   }
 
   function fillRecord(rec) {
@@ -1936,7 +1942,7 @@ const HostPanel = (() => {
   };
 
   function wire() {
-    for (const id of ["hpBoot", "hpBan"]) $(id).dataset.label = $(id).textContent;
+    for (const id of ["hpBoot", "hpDayBan", "hpBan"]) $(id).dataset.label = $(id).textContent;
     $("hpSave").addEventListener("click", async () => {
       if (!P.sel) return;
       const was = !!(P.record && P.record.privileges && P.record.privileges.control_room);
@@ -1965,12 +1971,21 @@ const HostPanel = (() => {
       if (!sameView(p)) { status("To walk them, open the picture they are in: " + (p.room || "?") + " / " + (p.view || "?") + "."); return; }
       setDriving(true); status("Click the floor and they walk there. Click the button again to stop.");
     });
-    $("hpTimeout").addEventListener("click", () => act("Sending to the waiting room", "POST", "/api/host/timeout",
-      { user_id: P.sel, reason: $("hpReason").value, duration_seconds: secs("hpTSecs") }, d => d.delivered ? "They are in the waiting room." : "Recorded, but nobody on the walker received it (they are not connected). It will show when they reconnect."));
+    $("hpTimeout").addEventListener("click", () => {
+      const warning = $("hpWarning").value.trim(), kind = warning ? $("hpWhy").value : "";   // no words typed: a plain stay
+      const note = !warning && $("hpWhy").value !== "tuneup" ? " No warning typed, so this does not count toward a day ban." : "";
+      act("Sending to the waiting room", "POST", "/api/host/timeout",
+        { user_id: P.sel, reason: $("hpReason").value, duration_seconds: secs("hpTSecs"), kind, warning },
+        d => (d.delivered ? "They are in the waiting room." : "Recorded, but nobody on the walker received it (they are not connected). It will show when they reconnect.") + note);
+    });
     $("hpEndTimeout").addEventListener("click", () => act("Ending the waiting room", "POST", "/api/host/end-timeout", { user_id: P.sel }, () => "They are out."));
     $("hpBoot").addEventListener("click", () => {
       if (!arm("boot", $("hpBoot"), "Click again to boot")) return;
       act("Booting", "POST", "/api/governance/kick", { user_id: P.sel, reason: $("hpReason").value }, () => "Booted.");
+    });
+    $("hpDayBan").addEventListener("click", () => {
+      if (!arm("day", $("hpDayBan"), "Click again to ban for a day")) return;
+      act("Banning for a day", "POST", "/api/governance/ban", { user_id: P.sel, reason: $("hpReason").value, ban_type: "temporary", duration_hours: 24 }, () => "Banned for a day.");
     });
     $("hpBan").addEventListener("click", () => {
       if (!arm("ban", $("hpBan"), "Click again to ban for good")) return;
@@ -2001,6 +2016,7 @@ const HostPanel = (() => {
     if (bans.ok) renderBans(Array.isArray(bans.data.bans) ? bans.data.bans : []);
     const mine = await api("GET", "/api/positions/me");         // "Ban for good" shows only to whoever may use it
     $("hpBan").hidden = mine.ok && !(mine.data.owner || (mine.data.authorities || []).includes("ban"));   // the server decides either way
+    $("hpDayBan").hidden = mine.ok && !(mine.data.owner || (mine.data.authorities || []).some(x => x === "ban" || x === "ban_day"));
   }
   function stop() { clearInterval(P.timer); P.timer = null; $("hostPanel").hidden = true; }
 

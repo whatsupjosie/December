@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import sqlite3
 from pathlib import Path
 
 import pytest
@@ -420,8 +421,8 @@ def test_only_the_owner_bans_for_good_until_the_owner_gives_that_to_someone(host
             refused = ban("modacct", "mod", **body)                              # a moderator account, no position
             assert refused.status_code == 403 and "Only the owner" in refused.json()["detail"], (body, refused.text)
             assert ban("adminacct", "admin", **body).status_code == 403, body
-        ok(ban("modacct", "mod", ban_type="temporary", duration_hours=6))          # ends by itself
-        lift()
+        # Josie's later rule the same day: a timed ban now needs warnings first (tested in the day-ban test below)
+        assert ban("modacct", "mod", ban_type="temporary", duration_hours=6).status_code == 409
         ok(ban("modacct", "mod"))                                                 # a boot, as before
         lift()
         ok(owner(base, "POST", f"/api/positions/grants/{first}/revoke"))
@@ -478,5 +479,179 @@ def test_on_the_real_pages_ban_for_good_appears_only_for_whoever_may_use_it(host
         if SHOTS:
             boss.screenshot(path=str(Path(SHOTS) / "13_saved_assignment_with_ban.png"), full_page=True)
         sync_api.expect(admin.locator("#hpBan")).not_to_have_attribute("hidden", "", timeout=20000)
+        browser.close()
+        assert errors == [], errors
+
+
+def age_waits(data, who, seconds=600):
+    """Stands in for waiting: moves this person's waiting-room record into the past, so a cool-down can be sat out."""
+    with sqlite3.connect(Path(data) / "positions.db") as db:
+        db.execute("UPDATE waiting SET at = at - ?, until = until - ? WHERE user_key = ?", (seconds, seconds, who))
+
+
+def test_a_day_ban_needs_a_warning_a_cool_down_sat_out_and_another_warning(host):
+    base, port, data = host
+    seed(data, "hostie", "modo", "rex", "sam")
+    seed_owner(data)
+    invite(base, "hostie", "modo", "rex", "sam")
+
+    def send(who, role, target="rex", **body):
+        body = {"kind": "timeout", "warning": "Please stop shouting.", "duration_seconds": 300, **body}
+        return api(base, "POST", "/api/host/timeout", who, role, json={"user_id": target, **body})
+
+    def back(who, role, target="rex"):
+        return api(base, "POST", "/api/host/end-timeout", who, role, json={"user_id": target})
+
+    def day_ban(who, role, target="rex", hours=24):
+        return api(base, "POST", "/api/governance/ban", who, role,
+                   json={"user_id": target, "reason": "again", "ban_type": "temporary", "duration_hours": hours})
+
+    def lift(target="rex"):
+        ok(owner(base, "POST", "/api/governance/unban", json={"user_id": target}))
+
+    async def run():
+        rex = await Walker.open(port, "pl-rex", "rex", "guest")
+        event = ok(owner(base, "POST", "/api/positions/sessions", json={"name": "Long night", "kind": "event", "rooms": []}), 201)["session"]
+        assert send("hostie", "guest").status_code == 403                     # no position yet
+        ok(owner(base, "POST", f"/api/positions/sessions/{event['id']}/grants", json={"user": "hostie", "position": "host"}), 201)
+        mine = ok(api(base, "GET", "/api/positions/me", "hostie", "guest"))["authorities"]
+        assert {"waiting_room", "ban_day"} <= set(mine) and "ban" not in mine
+
+        refused = day_ban("hostie", "guest")
+        assert refused.status_code == 409 and "Not yet" in refused.json()["detail"], refused.text
+        assert day_ban("modacct", "mod", hours=6).status_code == 409          # any timed ban, any staff account
+        assert send("hostie", "guest", warning="").status_code == 400         # a warning has to be written
+        assert send("hostie", "guest", target="josie").status_code == 403     # never the owner
+
+        # first warning: they are shown it, and sit the cool-down out
+        ok(send("hostie", "guest"))
+        shown = await rex.wait(lambda m: m["type"] == "host_teleport")
+        assert "Please stop shouting." in shown["text"] and "banned for a day" in shown["text"]
+        assert day_ban("hostie", "guest").status_code == 409
+        age_waits(data, "rex")
+        ok(back("modacct", "mod"))                                            # a moderator account may bring them back
+        assert day_ban("hostie", "guest").status_code == 409                  # one warning is not "multiple"
+        person = [p for p in ok(api(base, "GET", "/api/positions/me", "hostie", "guest"))["inside"] if p["user"] == "rex"][0]
+        assert person["record"] == {"warnings": 1, "cooled": True, "ready": False}
+
+        # second warning, after the cool-down: now it is allowed
+        ok(send("hostie", "guest", kind="talk", warning="That is the second time."))
+        ok(day_ban("hostie", "guest"))
+        bans = ok(owner(base, "GET", "/api/host/bans"))["bans"]
+        assert [(b["user_id"], b["kind"]) for b in bans if b["user_id"] == "rex"] == [("rex", "temporary")]
+        lift()
+        back("josie", "owner")
+
+        # cut short, a stay was not sat out; and a tune-up is no warning
+        ok(send("hostie", "guest", target="sam"))
+        sam = await Walker.open(port, "pl-sam", "sam", "guest")              # gets the screen when the page connects
+        await sam.wait(lambda m: m["type"] == "host_teleport")
+        ok(back("hostie", "guest", target="sam"))
+        ok(send("hostie", "guest", target="sam"))
+        assert day_ban("hostie", "guest", target="sam").status_code == 409
+        ok(send("hostie", "guest", target="sam", kind="tuneup", warning=""))
+        age_waits(data, "sam")
+        assert day_ban("hostie", "guest", target="sam").status_code == 409
+        ok(back("hostie", "guest", target="sam"))
+
+        # nobody but the owner overrides the owner's own send; the owner needs no warnings
+        ok(send("josie", "owner", target="sam"))
+        for who, role in (("hostie", "guest"), ("modacct", "mod"), ("adminacct", "admin")):
+            r = back(who, role, target="sam")
+            assert r.status_code == 403 and "Only the owner" in r.json()["detail"], (who, r.text)
+            assert send(who, role, target="sam", duration_seconds=1).status_code == 403, who
+        ok(back("josie", "owner", target="sam"))
+        ok(day_ban("josie", "owner", target="sam"))
+        lift("sam")
+        # a day ban ends by itself
+        ok(day_ban("josie", "owner", target="sam", hours=0.0002))
+        def ask():
+            return api(base, "POST", "/api/cricket/reports", "sam", "guest", json={"kind": "help", "text": "hello"})
+        assert ask().status_code == 403
+        await asyncio.sleep(1.2)
+        ok(ask())
+        for w in (rex, sam):
+            await w.ws.close()
+
+    asyncio.run(run())
+    entries = ok(owner(base, "GET", "/api/positions/log?limit=500"))["entries"]
+    assert {"TIMEOUT", "TIMEOUT_END", "BAN"} <= {e["action"] for e in entries}
+
+
+
+def test_on_the_real_pages_waiting_room_warning_then_ban_for_a_day(host):
+    sync_api = pytest.importorskip("playwright.sync_api")
+    base, port, data = host
+    seed(data, "hana", "ray")
+    seed_owner(data)
+    invite(base, "hana", "ray")
+    ok(owner(base, "POST", "/api/positions/sessions", json={"name": "Warning night", "kind": "gathering", "rooms": []}), 201)
+    ok(owner(base, "POST", "/api/positions/saved", json={"user": "hana", "position": "host", "sessions": ["Warning night"]}), 201)
+    with sync_api.sync_playwright() as p:
+        try:
+            browser = p.chromium.launch()
+        except Exception as exc:
+            pytest.skip(f"no browser here: {exc}")
+        errors = []
+
+        def page_for(user, role):
+            context = browser.new_context(viewport={"width": 1280, "height": 820})
+            sign_in(context, user, role)
+            page = context.new_page()
+            page.on("pageerror", lambda e: errors.append(f"{user}: {e}"))
+            return page
+
+        hana, ray = page_for("hana", "guest"), page_for("ray", "guest")
+        for page in (hana, ray):
+            page.goto(base + "/walk")
+            page.wait_for_function("window.PubCastWhere && window.PubCastWhere().room === 'monument'", timeout=30000)
+        hana.locator("#cricketBtn").click(timeout=20000)
+        hana.locator("#cricketPeople summary").click()
+        card = hana.locator("#cricketPeople .cr-card[data-person=ray]")
+        sync_api.expect(card).to_be_visible(timeout=30000)
+        day = card.get_by_role("button", name="Ban for a day")
+        sync_api.expect(day).to_be_disabled()
+        sync_api.expect(card).to_contain_text("Warnings today: 0")
+
+        def warn(words):
+            card.get_by_label("Warning for Ray").fill(words)
+            card.get_by_role("button", name="Send to waiting room").click()
+            sync_api.expect(ray.locator("#screen")).to_be_visible(timeout=20000)
+            sync_api.expect(ray.locator("#screenText")).to_contain_text(words)
+            sync_api.expect(card).to_contain_text("In the waiting room until", timeout=20000)
+
+        warn("Please stop shouting.")
+        sync_api.expect(ray.locator("#screenText")).to_contain_text("you can be banned for a day")
+        ray.get_by_role("button", name="Write back (your Cricket)").click(timeout=10000)
+        sync_api.expect(ray.locator("#cricketPanel")).to_be_visible()
+        ray.locator("#cricketPanel textarea").first.fill("I did not realise. Sorry.")   # and it takes typing
+        assert ray.locator("#cricketPanel textarea").first.input_value() == "I did not realise. Sorry."
+        ray.locator("#cricketPanel").get_by_role("button", name="Ask for the host").click()
+        ray.locator("#cricketSend").click()
+        sync_api.expect(hana.locator("#cricketPanel")).to_contain_text("I did not realise. Sorry.", timeout=20000)
+        if SHOTS:
+            ray.screenshot(path=str(Path(SHOTS) / "14_waiting_room_warning.png"))
+        age_waits(data, "ray")
+        card.get_by_role("button", name="Bring back").click()
+        card.get_by_role("button", name="Press again to bring back").click()
+        sync_api.expect(ray.locator("#screen")).to_be_hidden(timeout=20000)
+        sync_api.expect(card).to_contain_text("A day ban needs one more warning", timeout=20000)
+        sync_api.expect(day).to_be_disabled()
+
+        warn("Second time tonight.")
+        sync_api.expect(card).to_contain_text("A day ban is allowed", timeout=20000)
+        sync_api.expect(day).to_be_enabled()
+        if SHOTS:
+            hana.screenshot(path=str(Path(SHOTS) / "15_host_day_ban_allowed.png"))
+        day.click()
+        card.get_by_role("button", name="Press again to ban for a day").click()
+        sync_api.expect(hana.locator("#cricketPeople [role=status]")).to_contain_text("banned for a day", timeout=20000)
+        sync_api.expect(ray.locator("#screenTitle")).to_have_text("Removed from the server", timeout=20000)
+
+        boss = page_for("josie", "owner")
+        boss.goto(base + "/walk")
+        sync_api.expect(boss.locator("#hostPanel")).to_be_visible(timeout=30000)
+        sync_api.expect(boss.locator("#hpDayBan")).not_to_have_attribute("hidden", "")
+        sync_api.expect(boss.locator("#hpWhy")).to_have_count(1)
         browser.close()
         assert errors == [], errors

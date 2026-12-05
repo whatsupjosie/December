@@ -1378,10 +1378,14 @@ async def lifespan(application: FastAPI):
         write_log=governance._audit, verify_log=governance.verify_audit, barred=_cricket_barred,
         changed=_positions_changed, muted=governance.is_muted, role_of=_role_of,
         standing=lambda: [{"user": b.user_id, "kind": b.ban_type.value, "reason": b.reason, "by": b.issued_by}
-                          for b in governance.active_bans()])))
+                          for b in governance.active_bans()],
+        held=lambda user: host_router.host.timeouts.get(user.casefold()),
+        bring_back=lambda identity, target: _bring_back(host_router.host, identity, target))))
     application.state.slate_router.store.may_open = lambda user: (not _cricket_barred(user)
                                                                  and positions.can(user, None, "open_production"))
-    host_router = create_host_control_router(governance, hub, DATA_DIR, senders=[pubworld_private.send], roster=pubworld_private.roster)   # possession, timeout, profile, gifts, tracker log, roster
+    host_router = create_host_control_router(governance, hub, DATA_DIR, senders=[pubworld_private.send], roster=pubworld_private.roster,
+                                             may_hold=_may_hold, guard_hold=_guard_hold)   # possession, timeout, profile, gifts, tracker log, roster
+    host_router.host.on_hold = _on_hold
     pubworld_private.on_room_change = host_router.host.on_room_change
     pubworld_private.pending_for = host_router.host.pending_for
     application.include_router(host_router)
@@ -4891,6 +4895,51 @@ def _on_boot(ban: Any) -> None:
     told = [u for u in pubworld_private.people()
             if str(pubworld_private.role(u)) == "owner" or positions.hears_of_boots(u)]
     loop.create_task(pubworld_private.send(told, {"type": "cricket_changed", "id": ""}))
+
+
+def _may_hold(identity: Dict[str, Any]) -> bool:
+    """Someone below admin who may use the waiting room: a position or a moderator account, and not themselves out."""
+    return bool(positions is not None and not _cricket_barred(identity["user_id"])
+                and positions.can(identity["user_id"], identity.get("role"), "waiting_room"))
+
+
+async def _guard_hold(identity: Dict[str, Any], target: str, held_by: Optional[str]) -> None:
+    """The same protection boots have: nobody but the owner acts on the owner, or overrides the owner's decision."""
+    if positions is None:
+        return
+    if not positions.may_act_on(identity["user_id"], identity.get("role"), target, await _role_of(target)):
+        raise HTTPException(403, "Only the owner can do that to this person.")
+    if held_by and identity.get("role") != "owner" and await _role_of(held_by) == "owner":
+        raise HTTPException(403, "The owner made that decision. Only the owner can undo it.")
+
+
+async def _bring_back(host: Any, identity: Dict[str, Any], target: str) -> None:
+    await _guard_hold(identity, target, (host.timeouts.get(target.casefold()) or {}).get("by"))
+    await host.end_timeout(identity["user_id"], target)
+
+
+def _on_hold(what: str, target: str, by: str = "", kind: str = "", warning: str = "", seconds: int = 0,
+             reason: str = "") -> None:
+    """Keep the waiting-room record (warnings, cool-downs) and tell whoever is in charge."""
+    if positions is None:
+        return
+    if what == "seen":
+        positions.wait_seen(target)
+    elif what == "sent":
+        wait_id = positions.record_wait(target, by, kind, warning, seconds)
+        positions.record_boot(wait_id, target, by, "waiting", reason or warning)
+    else:
+        positions.end_wait(target, by)
+        positions.mark_undone(target, by, waiting=True)
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:                                 # outside the server loop: pages see it on their timer
+        return
+    staff = [u for u in pubworld_private.people()         # the person in the waiting room gets only their own events
+             if u.casefold() != target.casefold()
+             and (str(pubworld_private.role(u)) == "owner" or positions.hears_of_boots(u)
+                  or positions.can(u, pubworld_private.role(u), "waiting_room"))]
+    loop.create_task(pubworld_private.send(staff, {"type": "cricket_changed", "id": ""}))
 
 
 def _knock_words(kn: Dict[str, Any]) -> str:

@@ -93,6 +93,7 @@
   }
 
   const ACTIONS = { LOG_READ: 'Looked at the log', BAN: 'Booted or banned', UNBAN: 'Let back in', MUTE: 'Muted', UNMUTE: 'Unmuted',
+                    TIMEOUT: 'Sent to the waiting room', TIMEOUT_END: 'Out of the waiting room',
                     OWNER_OVERRULED: 'Owner overruled', POSITION_GRANT: 'Position given', POSITION_REVOKE: 'Position taken back',
                     POSITION_SAVED: 'Assignment saved', POSITION_SAVED_REMOVED: 'Saved assignment removed',
                     POSITION_AUTO_ASSIGN: 'Position given automatically', SESSION_OPEN: 'Session opened', SESSION_CLOSE: 'Session closed',

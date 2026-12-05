@@ -43,6 +43,8 @@ MODERATOR = PrincipalRole.MODERATOR.value.lower()
 AUTHORITIES: Dict[str, str] = {
     "boot": "Boot someone (they can come back after a restart)",
     "ban": "Ban someone for good",
+    "ban_day": "Ban someone for a day, after warnings",
+    "waiting_room": "Send someone to the waiting room, and bring them back",
     "unban": "Let a booted or banned person back in",
     "mute": "Mute and unmute someone's chat",
     "open_production": "Open a production slate",
@@ -55,10 +57,10 @@ AUTHORITIES: Dict[str, str] = {
 
 # No position comes with "ban": banning for good is the owner's, unless the owner gives it to someone by name.
 PRESETS: Dict[str, frozenset] = {
-    DIRECTOR: frozenset({"boot", "unban", "mute", "open_production", "answer_help", "answer_host"}),
-    HOST: frozenset({"boot", "unban", "mute", "answer_help", "answer_host"}),
-    SECURITY_MANAGER: frozenset({"boot", "unban", "mute", "answer_security", "read_log"}),
-    MODERATOR: frozenset({"boot", "mute", "answer_help"}),
+    DIRECTOR: frozenset({"boot", "unban", "mute", "waiting_room", "ban_day", "open_production", "answer_help", "answer_host"}),
+    HOST: frozenset({"boot", "unban", "mute", "waiting_room", "ban_day", "answer_help", "answer_host"}),
+    SECURITY_MANAGER: frozenset({"boot", "unban", "mute", "waiting_room", "ban_day", "answer_security", "read_log"}),
+    MODERATOR: frozenset({"boot", "mute", "waiting_room", "ban_day", "answer_help"}),
 }
 POSITION_NAMES = {DIRECTOR: "Director", HOST: "Host", SECURITY_MANAGER: "Security manager", MODERATOR: "Moderator"}
 
@@ -68,6 +70,11 @@ ALL_SESSIONS = "*"
 # A standing moderator account (role "mod") already had the moderation routes. For the private line it counts as a
 # moderator; anything beyond that now needs a position.
 STANDING_ACCOUNT_ROLES = frozenset({"mod", "admin"})
+
+# Josie, 2026-12-04: a day ban "only after multiple violations on the same day, and only after a cooldown period
+# with explicit warnings in the waiting room."
+WARNING_KINDS = ("timeout", "talk")        # a tune-up is help with a technical problem, not a violation
+COOL_DOWN_SECONDS = 300                    # a shorter stay does not count as a cool-down
 
 MAX_OPEN_SESSIONS = 20
 MAX_NOTICES = 50
@@ -121,7 +128,14 @@ class Positions:
                     undone REAL, undone_by TEXT NOT NULL DEFAULT '');
                 CREATE TABLE IF NOT EXISTS notice_seen (
                     notice_id TEXT NOT NULL, user_key TEXT NOT NULL, PRIMARY KEY (notice_id, user_key));
+                CREATE TABLE IF NOT EXISTS waiting (
+                    id TEXT PRIMARY KEY, at REAL NOT NULL, user_key TEXT NOT NULL, user TEXT NOT NULL,
+                    sent_by TEXT NOT NULL, kind TEXT NOT NULL, warning TEXT NOT NULL, seconds INTEGER NOT NULL,
+                    until REAL NOT NULL, seen REAL, ended REAL, ended_by TEXT NOT NULL DEFAULT '');
             """)
+            # a restart lets everyone out of the waiting room, so a stay it cut short was not sat out
+            db.execute("UPDATE waiting SET ended = ?, ended_by = 'restart' WHERE ended IS NULL AND until > ?",
+                       (self.clock(), self.clock()))
 
     @contextmanager
     def _db(self) -> Iterator[sqlite3.Connection]:
@@ -386,10 +400,48 @@ class Positions:
         with self._db() as db:
             db.execute("INSERT OR IGNORE INTO notice_seen VALUES (?,?)", (notice_id, str(user).casefold()))
 
-    def mark_undone(self, target: str, by: str) -> None:
+    def mark_undone(self, target: str, by: str, waiting: bool = False) -> None:
+        """Close the notices that were undone: boots and bans, or (``waiting``) stays in the waiting room."""
         with self._db() as db:
-            db.execute("UPDATE notices SET undone = ?, undone_by = ? WHERE target = ? COLLATE NOCASE AND undone IS NULL",
-                       (self.clock(), by, target))
+            db.execute("UPDATE notices SET undone = ?, undone_by = ? WHERE target = ? COLLATE NOCASE AND undone IS NULL"
+                       f" AND kind {'=' if waiting else '!='} 'waiting'", (self.clock(), by, target))
+
+    # ---- the waiting room: warnings and cool-downs ------------------------------------------------------------
+    def record_wait(self, target: str, by: str, kind: str, warning: str, seconds: int) -> str:
+        wait_id, now = "W-" + secrets.token_hex(5), self.clock()
+        with self._db() as db:
+            db.execute("UPDATE waiting SET ended = ?, ended_by = ? WHERE user_key = ? AND ended IS NULL AND until > ?",
+                       (now, by, target.casefold(), now))                  # sent again before the last stay ran out
+            db.execute("INSERT INTO waiting (id, at, user_key, user, sent_by, kind, warning, seconds, until)"
+                       " VALUES (?,?,?,?,?,?,?,?,?)",
+                       (wait_id, now, target.casefold(), target, by, kind, str(warning or "")[:512], seconds, now + seconds))
+        return wait_id
+
+    def wait_seen(self, target: str) -> None:
+        """Their page received the waiting-room screen, so they have been given the warning."""
+        now = self.clock()
+        with self._db() as db:
+            db.execute("UPDATE waiting SET seen = ? WHERE user_key = ? AND seen IS NULL AND ended IS NULL AND until > ?",
+                       (now, target.casefold(), now))
+
+    def end_wait(self, target: str, by: str) -> None:
+        with self._db() as db:
+            db.execute("UPDATE waiting SET ended = ?, ended_by = ? WHERE user_key = ? AND ended IS NULL",
+                       (self.clock(), by, target.casefold()))
+
+    def warnings_today(self, target: str) -> Dict[str, Any]:
+        """Today's warnings for one person, whether a cool-down was sat out, and whether a day ban is now allowed:
+        a warning, a cool-down they sat out, and then another warning after it."""
+        now = self.clock()
+        today = time.localtime(now)[:3]
+        with self._db() as db:
+            rows = db.execute("SELECT * FROM waiting WHERE user_key = ? ORDER BY at", (str(target).casefold(),)).fetchall()
+        warned = [r for r in rows if r["kind"] in WARNING_KINDS and r["warning"] and r["seen"] is not None
+                  and time.localtime(r["at"])[:3] == today]
+        sat = [r for r in warned if r["seconds"] >= COOL_DOWN_SECONDS and now >= r["until"]
+               and (r["ended"] is None or r["ended"] >= r["until"] - 2)]
+        ready = any(later["id"] != first["id"] and later["at"] >= first["until"] - 2 for first in sat for later in warned)
+        return {"warnings": len(warned), "cooled": bool(sat), "ready": ready}
 
 
 __all__ = ["Positions", "PositionError", "AUTHORITIES", "PRESETS", "POSITION_NAMES", "SESSION_KINDS", "LEAD",

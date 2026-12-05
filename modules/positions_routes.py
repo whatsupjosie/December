@@ -47,6 +47,8 @@ class PositionsHost:
     muted: Callable[[str], bool]
     standing: Callable[[], List[Dict[str, str]]]              # everyone out now: [{"user", "kind", "reason", "by"}]
     role_of: Callable[[str], Awaitable[str]]
+    held: Callable[[str], Any]                                # their running stay in the waiting room, or None
+    bring_back: Callable[[Dict[str, Any], str], Awaitable[None]]   # ends it, with the waiting room's own rules
 
 
 def create_positions_router(positions: Positions, presence: Presence, host: PositionsHost) -> APIRouter:
@@ -83,10 +85,12 @@ def create_positions_router(positions: Positions, presence: Presence, host: Posi
         held = positions.held(user)
         can = positions.authorities(user, role)
         inside = []
-        if {"boot", "ban", "mute"} & can:
+        if {"boot", "ban", "ban_day", "mute", "waiting_room"} & can:
             for p in host.inside():
                 if p["user"].casefold() != user.casefold():
-                    inside.append(dict(p, muted=host.muted(p["user"])))
+                    stay = host.held(p["user"]) or {}
+                    inside.append(dict(p, muted=host.muted(p["user"]), waiting_until=stay.get("until", 0),
+                                       record=positions.warnings_today(p["user"])))
         mine = {p["user"].casefold(): p["name"] for p in await host.people()}
         out = []
         if "unban" in can:
@@ -196,9 +200,13 @@ def create_positions_router(positions: Positions, presence: Presence, host: Posi
     @router.post("/notices/{notice_id}/undo")
     async def undo(notice_id: str, identity: Dict[str, Any] = Depends(person)):
         note = my_notice(notice_id, identity)
-        if not positions.can(identity["user_id"], identity.get("role"), "unban"):
+        waiting = note["kind"] == "waiting"
+        if not positions.can(identity["user_id"], identity.get("role"), "waiting_room" if waiting else "unban"):
             raise HTTPException(403, "Your position can't let people back in. Ask the owner.")
-        await host.lift(identity, note["target"], identity["user_id"])
+        if waiting:
+            await host.bring_back(identity, note["target"])
+        else:
+            await host.lift(identity, note["target"], identity["user_id"])
         await host.changed()
         return {"ok": True}
 
