@@ -318,10 +318,30 @@ midnight.
 Limits: talking is typed only (no voice, nobody walks into the room). The appoint list offers people who are on the
 walking page then. The waiting room still does not silence studio chat or microphones.
 
+### Added after that: the two system warnings, and Freeze (22:50)
+Reason: Josie's answer (section 8, "22:50"). Commit `e1994fb9`.
+Changed: `main.py`, `modules/governance_routes.py`, `modules/host_control.py`, `modules/positions.py`,
+`modules/positions_routes.py`, `static/cricket_line.js`, `static/positions.js`, `static/world_walk.html`,
+`static/world_walk_live.js`, `tests/test_positions_live.py`. Previous versions are in git at `a9559c4a`.
+
+- Her words used on screen: "You are misbehaving." and "This can't continue."
+- "Ban for a day" stays 24 hours, as she answered. Letting someone go after a talking-to still ends at midnight
+  (her "rest of the day"). [C] reading: her answer was about "Ban for a day" only.
+- [C] Both messages (not just one) before Freeze, time-out, talking-to or Boot, following her ladder.
+- [C] "Verbal warning" built as a written on-screen message; nothing is spoken aloud.
+- [C] "Frozen" built as: can see and hear, cannot move or use doors, until unfrozen or sent to the waiting room.
+  Chat is not silenced. It is on the walking page only, and a restart of PubCast ends it.
+- [C] The owner, and anyone given "ban", need no warnings first (as with the day ban). A tune-up needs none.
+- [C] Warnings count for the same day, by the host computer's clock.
+- RAN: Cricket and position tests, 36 passed (real server, real browser). Older set: 630 passed, 2 skipped,
+  1 failed (`tests/test_admitted_guest_recording_browser.py`, failing before this work).
+- NOT RUN: Windows, real phones, screen reader, crossing midnight. A person who is only in studio chat, not on the
+  walking page, cannot receive a warning, so staff cannot Boot them until they do (the owner can).
+
 ## 7. Open decisions
 
-- Should Boot also need warnings, or end after a day? Today it needs none and lasts until restart.
-- Should "Ban for a day" also end at midnight, like letting go from a talking-to? Today it is 24 hours.
+- Answered 22:50: Boot needs a warning first. Still open: should Boot end after a day? Today it lasts until restart.
+- Answered 22:50: "Ban for a day" is 24 hours. Should letting go from a talking-to stay "until midnight"? It does today.
 - Should the security manager be able to hold a talking-to without being appointed?
 - Move this code into `main-assembly`? It is on this branch only. The manual there says so in every entry.
 - Should the owner's mute be protected like the owner's boot (only the owner undoes it)?
@@ -439,6 +459,10 @@ walking page then. The waiting room still does not silence studio chat or microp
 ### Night, on the tune-up and the talking-to
 
 > "A tune-up would be if there is an error with the avatar that's creating a technical problem, and the person just needs some alone time to sort out the issue. Perhaps there's an item that's interfering with the rest of the avatar, or something of that sort. A talking to means they have to sit in the waiting room until the host or someone appointed by the host can go talk to them and say, was this a glitch? What is going on? Well, look, this is what has to happen now. This is your last warning. If this continues, you're going to be permanently banned. And then they can either be let in or they'll, let them go. And if they just let them go, they'll be banned for the rest of the day, but not permanently."
+
+**22:50**
+
+> "It should be 24 hours. And boot, yes, boot should get a verbal warning too. It doesn't necessarily have to be, it doesn't necessarily have to happen in the waiting room, but there definitely needs to be a warning before we escalate to that level, because the levels of discipline, you know, just are system message, a message from the system, you know, that you are misbehaving, and a second message that, you know, just like this can't continue. And then after that, you might be frozen, or you might be booted to the waiting room, where you're given a talking to, and if it persists after that, you're banned."
 
 ## 9. Outside practice consulted
 
