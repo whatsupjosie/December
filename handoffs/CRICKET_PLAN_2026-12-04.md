@@ -282,9 +282,47 @@ warnings, and lasts until PubCast restarts, which can be longer than a day.
 
 Her personal-mute, room-mute and chat-ban rules are **not built**.
 
+### Added after that: the tune-up and the talking-to (22:28)
+Reason: Josie's definitions (section 8, "Night"). Commit `bcaae483`.
+Changed: `main.py`, `modules/positions.py`, `modules/positions_routes.py`, `modules/host_control.py`,
+`modules/cricket_line.py`, `static/world_walk.html`, `static/cricket_line.js`, `static/positions.js`,
+`tests/test_positions_live.py`. Previous versions are in git at `f107245d`.
+
+What it does:
+- **Tune-up:** no timer. The picture and avatar controls stay usable; they can walk in that picture but use no door.
+  Others don't see them and they see nobody. They come back with "I'm sorted: take me back"; staff can also bring
+  them back. Never a warning. A restart ends it.
+- **Talking-to:** no timer; survives a restart. A private typed conversation in both Crickets. Held by the owner, a
+  host or director, or someone one of those appoints; if the owner sent them, only the owner or the owner's appointee.
+  Ends only by "Let in: it was a glitch" (counts for nothing), "Let in: last warning" (shows and keeps her sentence)
+  or "Let go for the day" (temporary ban until local midnight).
+
+Readings made by Claude, **[C]**, hers to change:
+- "Host" includes the director. Moderators and the security manager can send, but hold a talk only if appointed.
+  Her older waiting-room notes also named security for talks.
+- Letting go from a talking-to needs no earlier warnings.
+- A talk counts as a warning (and a cool-down sat out) only when it ends in a last warning.
+- No automatic permanent ban after a last warning: staff see "Had a last warning on <date>"; the owner decides.
+  Her warning sentence says "permanently banned", which hosts cannot do.
+- "Ban for a day" is still 24 hours; only letting go ends at midnight.
+- Wording that is Claude's: "Someone will come and talk with you. There is no timer.", "Nobody can see you, and you
+  don't see them. Sort out your avatar with the controls, then come back.", "Banned for the rest of the day, not
+  permanently.", and the button names.
+
+Tested: Cricket and position checks on the real server and real Chromium pages (35 passed, then the tune-up browser
+check passed again after more assertions were added); older features (76 files): 630 passed, 1 failed (the same one),
+2 skipped. One earlier check was changed on purpose: its second warning is now a second time-out, because a
+talking-to no longer counts as a warning by being sent. Not tested: Windows, real phones, screen reader, crossing
+midnight.
+
+Limits: talking is typed only (no voice, nobody walks into the room). The appoint list offers people who are on the
+walking page then. The waiting room still does not silence studio chat or microphones.
+
 ## 7. Open decisions
 
 - Should Boot also need warnings, or end after a day? Today it needs none and lasts until restart.
+- Should "Ban for a day" also end at midnight, like letting go from a talking-to? Today it is 24 hours.
+- Should the security manager be able to hold a talking-to without being appointed?
 - Move this code into `main-assembly`? It is on this branch only. The manual there says so in every entry.
 - Should the owner's mute be protected like the owner's boot (only the owner undoes it)?
 - Correct the DRAFT authorities in section 2.
@@ -397,6 +435,10 @@ Her personal-mute, room-mute and chat-ban rules are **not built**.
 > "Yes, they should be able to boot somebody to the waiting room. And let's say they can ban somebody for a day."
 
 > "But only after multiple violations on the same day, and only after a cooldown period with explicit warnings in the waiting room."
+
+### Night, on the tune-up and the talking-to
+
+> "A tune-up would be if there is an error with the avatar that's creating a technical problem, and the person just needs some alone time to sort out the issue. Perhaps there's an item that's interfering with the rest of the avatar, or something of that sort. A talking to means they have to sit in the waiting room until the host or someone appointed by the host can go talk to them and say, was this a glitch? What is going on? Well, look, this is what has to happen now. This is your last warning. If this continues, you're going to be permanently banned. And then they can either be let in or they'll, let them go. And if they just let them go, they'll be banned for the rest of the day, but not permanently."
 
 ## 9. Outside practice consulted
 
