@@ -31,6 +31,8 @@ class RustCameraRuntime:
             raise RuntimeError("PUBCAST_CAMERA_CONTROL_TOKEN is required when Rust camera control is enabled")
         self._ws=None; self._lock=asyncio.Lock(); self._sub=None; self._last_revision=0
         self._renderer_process=None
+        self._registered_sources = {}
+        self._control_fault = None
         self._tasks:set=set()  # strong references: a bare create_task can be garbage collected mid-flight
         self.last_ack:Optional[dict]=None; self.last_snapshot:Optional[dict]=None; self.last_error:Optional[str]=None
         self.ensure_minimum_voxel_cameras()
@@ -51,6 +53,13 @@ class RustCameraRuntime:
 
     async def start(self)->dict:
         if not self.enabled: return self.status()
+        if self._ws is not None and self._sub is not None and self._control_fault is None:
+            return self.status()
+        if self._ws is not None or self._sub is not None:
+            await self.stop()
+        self._registered_sources.clear()
+        self._control_fault = None
+        self.last_ack = self.last_snapshot = self.last_error = None
         import websockets
         try:
             self._ws=await websockets.connect(self.url)
@@ -67,21 +76,34 @@ class RustCameraRuntime:
             if self._ws is None:
                 await self._stop_local_renderer()
                 raise RuntimeError("packaged Rust renderer did not open its camera-control socket")
-        ack=await self._request("hello")
-        if not ack.get("ok"): raise RuntimeError(ack.get("error") or "camera hello rejected")
-        for source in self.cameras.list_sources():
-            if source.transport==CameraTransport.VOXEL_3D:
-                await self._register(source)
-        if self._sub is None: self._sub=self.cameras.subscribe(self._on_camera_event)
-        return self.status()
+        try:
+            ack = await self._request("hello")
+            if not ack.get("ok"):
+                raise RuntimeError(ack.get("error") or "camera hello rejected")
+            for source in self.cameras.list_sources():
+                if source.transport == CameraTransport.VOXEL_3D:
+                    ack = await self._register(source)
+                    if not ack.get("ok"):
+                        raise RuntimeError(ack.get("error") or "camera registration rejected")
+            if self._sub is None:
+                self._sub = self.cameras.subscribe(self._on_camera_event)
+            return self.status()
+        except BaseException:
+            await self.stop()
+            raise
 
     async def stop(self)->None:
         if self._sub is not None: self.cameras.unsubscribe(self._sub); self._sub=None
         pending=list(self._tasks)
         for task in pending: task.cancel()
         if pending: await asyncio.gather(*pending,return_exceptions=True)
-        if self._ws is not None: await self._ws.close(); self._ws=None
-        await self._stop_local_renderer()
+        ws, self._ws = self._ws, None
+        self._registered_sources.clear()
+        try:
+            if ws is not None:
+                await asyncio.wait_for(ws.close(), timeout=3)
+        finally:
+            await self._stop_local_renderer()
 
     def _renderer_binary(self)->Path:
         configured=os.getenv("PUBCAST_RENDERER_BINARY","").strip()
@@ -128,7 +150,8 @@ class RustCameraRuntime:
         """Mirror one event; a failure is recorded in status, not lost as an unretrieved task error."""
         try: await self._mirror_event(event)
         except asyncio.CancelledError: raise
-        except Exception as exc: self.last_error=f"camera mirror failed: {exc}"
+        except Exception as exc:
+            self.last_error = self._control_fault = f"camera mirror failed: {exc}"
 
     async def _mirror_event(self,event:Any)->None:
         source=self.cameras.get(getattr(event,"source_id",""))
@@ -142,24 +165,59 @@ class RustCameraRuntime:
                                 position=event.position,rotation=event.rotation,fov=event.fov,focus=event.focus)
 
     async def _register(self,source:CameraSource)->dict:
-        return await self._request("register",camera_id=source.source_id,revision=self._revision(),name=source.name,
+        ack = await self._request("register",camera_id=source.source_id,revision=self._revision(),name=source.name,
                                    position=source.position,rotation=source.rotation,fov=source.fov,focus=source.focus)
+        if ack.get("ok") and self.cameras.get(source.source_id) is source:
+            self._registered_sources[source.source_id] = source
+        return ack
+
+    def cadet_control_ready(self, source_id: str) -> bool:
+        """Control-plane evidence only: never claim a rendered frame from an ACK."""
+        source = self.cameras.get(source_id)
+        return (self.enabled and self._ws is not None and self._sub is not None
+                and self._control_fault is None and source is not None
+                and self._registered_sources.get(source_id) is source)
+
+    def camera_mirror_busy(self) -> bool:
+        return bool(self._tasks) or self._lock.locked()
+
+    async def _exchange(self, envelope: dict, protocol: str) -> dict:
+        """Bound a request and discard an ambiguous socket before another request."""
+        async with self._lock:
+            ws = self._ws
+            if ws is None:
+                raise RuntimeError("Rust camera control is not connected")
+            try:
+                await asyncio.wait_for(ws.send(json.dumps(envelope,separators=(",",":"))), timeout=5)
+                raw = await asyncio.wait_for(ws.recv(), timeout=5)
+                response = json.loads(raw)
+                if (not isinstance(response, dict) or response.get("protocol") != protocol
+                        or response.get("request_id") != envelope["request_id"]):
+                    raise RuntimeError("mismatched renderer response")
+                return response
+            except (Exception, asyncio.CancelledError) as exc:
+                self.last_error = self._control_fault = f"renderer exchange failed: {type(exc).__name__}: {exc}"
+                self._ws = None
+                self._registered_sources.clear()
+                try:
+                    await asyncio.wait_for(ws.close(), timeout=3)
+                except Exception:
+                    pass
+                raise
 
     async def _request(self,action:str,**payload)->dict:
         if self._ws is None: raise RuntimeError("Rust camera control is not connected")
         request_id=uuid.uuid4().hex
         envelope={"protocol":PROTOCOL,"token":self.token,"request_id":request_id,"action":action,"timestamp":time.time(),**payload}
-        async with self._lock:
-            await self._ws.send(json.dumps(envelope,separators=(",",":")))
-            raw=await self._ws.recv()
-        ack=json.loads(raw)
-        if ack.get("protocol")!=PROTOCOL or ack.get("request_id")!=request_id:
-            self.last_error="mismatched camera-control ACK"
-            await self._ws.close(); self._ws=None
-            raise RuntimeError(self.last_error)
-        self.last_ack=ack
-        if not ack.get("ok"):
-            self.last_error=str(ack.get("error") or "camera command rejected")
+        ack = await self._exchange(envelope, PROTOCOL)
+        self.last_ack = ack
+        if (ack.get("ok") is not True or
+                ("camera_id" in payload and ack.get("camera_id") != payload["camera_id"]) or
+                ("revision" in payload and ack.get("revision") != payload["revision"])):
+            self.last_error = self._control_fault = str(ack.get("error") or "camera command rejected or ACK identity mismatch")
+            # A malformed success must never count as registered control evidence.
+            ack = dict(ack, ok=False, error=self.last_error)
+            self.last_ack = ack
         return ack
 
     async def snapshot(self)->dict:
@@ -169,14 +227,7 @@ class RustCameraRuntime:
         request_id=uuid.uuid4().hex
         envelope={"protocol":SNAPSHOT_PROTOCOL,"token":self.token,"request_id":request_id,
                   "action":"snapshot"}
-        async with self._lock:
-            await self._ws.send(json.dumps(envelope,separators=(",",":")))
-            raw=await self._ws.recv()
-        response=json.loads(raw)
-        if response.get("protocol")!=SNAPSHOT_PROTOCOL or response.get("request_id")!=request_id:
-            self.last_error="mismatched renderer-snapshot response"
-            await self._ws.close(); self._ws=None
-            raise RuntimeError(self.last_error)
+        response = await self._exchange(envelope, SNAPSHOT_PROTOCOL)
         self.last_snapshot=response
         if not response.get("ok"):
             self.last_error=str(response.get("error") or "renderer snapshot rejected")
@@ -195,4 +246,5 @@ class RustCameraRuntime:
                 "voxel_camera_count":sum(c.transport==CameraTransport.VOXEL_3D for c in self.cameras.list_sources()),
                 "renderer_process_owned":bool(self._renderer_process and self._renderer_process.returncode is None),
                 "renderer_binary":str(self._renderer_binary()),
-                "last_ack":self.last_ack,"last_snapshot":self.last_snapshot,"last_error":self.last_error}
+                "last_ack":self.last_ack,"last_snapshot":self.last_snapshot,"last_error":self.last_error,
+                "camera_control_fault":self._control_fault}
