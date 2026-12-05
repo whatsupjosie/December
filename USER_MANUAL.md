@@ -95,6 +95,8 @@ If you may answer requests, your Cricket has a **Desk** above your own conversat
 - **Who or what it concerns** and **Record** correct who it is about. PubCast fills it in when exactly one person is named.
 - When several people seem to report the same problem, tick the box to send all of them the same answer, each privately. The match is a guess, so read them first.
 
+- A conversation marked **Talking-to** has no **Close it**. It ends with the decision under **Talking-tos**.
+
 **If something goes wrong**
 
 - **No Desk:** you have no position that answers requests, or the session was closed.
@@ -105,6 +107,8 @@ If you may answer requests, your Cricket has a **Desk** above your own conversat
 **Checked:** Answering was pressed in a simulated browser. The urgency list, Record, Close it and the group tick box were tested without pressing them.
 
 *Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit 76a70c8a. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026: talking-to conversations appear here. Code: branch claude/cricket-network-2026-12-04, commit bcaae483. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
 
 ---
 
@@ -247,6 +251,7 @@ On /positions, under **What each position can do** (owner only). This list is a 
 - **Moderator:** boot, mute, answer help requests.
 - An account already set up as a moderator counts as a moderator here and keeps the older moderator controls on the host panel.
 - **All four** can also send someone to the waiting room and bring them back, and ban for a day once the warnings allow it.
+- **Holding a talking-to** is for the owner, a host or a director, and anyone one of them appoints. A moderator or security manager can send someone, but holds the talk only if appointed.
 - **Ban someone for good** belongs to no position. Only the owner has it, until the owner gives it to someone with **Also give them…**. A moderator or admin account does not get it automatically.
 - Password requests belong to no position. The owner can add them with **Also give them…**.
 
@@ -261,6 +266,8 @@ On /positions, under **What each position can do** (owner only). This list is a 
 *Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026: banning for good was taken out of every preset. Code: branch claude/cricket-network-2026-12-04, commit 722c6d1b. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
 
 *Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026: added the waiting room and the day ban to all four positions. Code: branch claude/cricket-network-2026-12-04, commit f107245d. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026: added who holds a talking-to. Code: branch claude/cricket-network-2026-12-04, commit bcaae483. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
 
 ---
 
@@ -357,6 +364,9 @@ Open your Cricket. Notices are at the top. The owner, directors, hosts and secur
 - **Undo: let them back in** reverses it, if you are allowed to let people back in.
 - **Got it** clears the notice. It does not let them back in.
 
+- A notice that someone was put in the waiting room for a talking-to has no Undo. It ends with the decision under **Talking-tos**.
+- Someone let go from a talking-to shows as let go for the rest of the day.
+
 **If something goes wrong**
 
 - **No Undo button:** your position cannot let people back in. Ask the owner.
@@ -367,6 +377,8 @@ Open your Cricket. Notices are at the top. The owner, directors, hosts and secur
 *Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit 76a70c8a. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
 
 *Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026: notices now include the waiting room. Code: branch claude/cricket-network-2026-12-04, commit f107245d. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026: talking-to notices have no Undo. Code: branch claude/cricket-network-2026-12-04, commit bcaae483. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
 
 ---
 
@@ -482,6 +494,7 @@ These have no button because they do not exist yet.
 - Including studio door knocks, the line to get in, freezing or taking control in a position.
 - Muting someone only for yourself, a room-wide mute, and a ban from chat.
 - Silencing chat or microphones for someone in the waiting room.
+- Talking by voice, or walking into the waiting room, during a talking-to. It is typed only.
 - A timed ban of another length, such as six hours, as a button.
 - Warning or booting across several separate copies of PubCast at once.
 - Automatic security that acts by itself.
@@ -496,6 +509,8 @@ These have no button because they do not exist yet.
 
 *Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026: the waiting room is now part of positions; listed what is still missing. Code: branch claude/cricket-network-2026-12-04, commit f107245d. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
 
+*Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026: listed what the talking-to does not do yet. Code: branch claude/cricket-network-2026-12-04, commit bcaae483. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
 ---
 
 ## The waiting room for someone already inside
@@ -506,24 +521,30 @@ Open your Cricket, then **People here**. The owner and moderator accounts also h
 
 **How to use it**
 
-- Choose **Why**: Time-out, Talking-to, or Tune-up for help with a technical problem. Choose how long.
-- Type the **Warning** they will see, then press **Send to waiting room**.
-- A time-out or talking-to with a typed warning counts as a warning. A tune-up does not, and neither does a send with nothing typed.
-- Their screen shows your words. For a warned stay of five minutes or more it adds: “This is a warning. If it happens again today, after this cool-down, you can be banned for a day.”
-- **Bring back** (press twice in the Cricket) or **End waiting room** on the host panel lets them out early. Otherwise they come out when the time is up.
-- Directors, hosts, security managers, moderators and the owner can do this. The owner and whoever is in charge are told.
+- Choose **Why**:
+  - **Time-out:** for a set time (**How long**). Type the **Warning** they will see.
+  - **Talking-to:** no timer. They wait until someone has talked with them. See **Holding a talking-to**.
+  - **Tune-up:** for an avatar problem. No timer. They sort it out and bring themselves back. See **Tune-up**.
+- Press **Send to waiting room**.
+- A time-out with a typed warning counts as a warning. A time-out with nothing typed does not, and neither does a tune-up. A talking-to counts only if it ends in a last warning.
+- For a warned time-out of five minutes or more, their screen adds: “This is a warning. If it happens again today, after this cool-down, you can be banned for a day.”
+- **Bring back** (press twice in the Cricket) or **End waiting room** on the host panel ends a time-out or a tune-up early. Neither ends a talking-to.
+- Directors, hosts, security managers, moderators and the owner can send. The owner and whoever is in charge are told.
 
 **If something goes wrong**
 
 - **The person is not under People here:** they are not on the walking page, and cannot be sent from the Cricket.
 - **“Only the owner can do that to this person.” or “The owner made that decision.”:** ask the owner.
 - **“You can’t use the waiting room from here.”:** your position was taken back.
+- **“They are waiting for a talking-to. Let them in or let them go first.”:** that talk has to be decided before anything else.
 - **They can still be heard:** the waiting room does not silence chat or microphones yet. Use **Chat muted** for chat.
-- **PubCast was restarted:** everyone comes out, and a stay cut short that way does not count as sat out.
+- **PubCast was restarted:** time-outs and tune-ups end, and a time-out cut short that way does not count as sat out. A talking-to is still waiting.
 
 **Checked:** Send and Bring back in the Cricket were pressed in a simulated browser, and the host panel’s Send to waiting room by older automated tests (Linux). Not tried on Windows or a real phone.
 
 *Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit f107245d. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026: tune-up and talking-to now work differently from a time-out. Code: branch claude/cricket-network-2026-12-04, commit bcaae483. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
 
 ---
 
@@ -535,17 +556,21 @@ It appears by itself on the walking page, covering the studio.
 
 **How to use it**
 
-- Read what it says. It shows how long is left.
-- Press **Write back (your Cricket)** to answer or ask for someone.
-- You return when the time is up, or sooner if someone brings you back.
+- **Time-out:** read what it says. It shows how long is left. You return when the time is up, or sooner if someone brings you back.
+- **Talking-to:** there is no timer. Press **Write back (your Cricket)**; your talking-to is under **Your conversations**. Someone will talk with you, then let you in or let you go. Let go means you are banned for the rest of the day, not permanently.
+- **Let in with a last warning:** you see “This is your last warning. If this continues, you're going to be permanently banned.” Press **I understand**. It stays in your conversations.
+- **Tune-up:** see **Tune-up: sorting out your avatar**.
 
 **If something goes wrong**
 
-- **No Write back button:** your Cricket did not load. Reload the page; the waiting room comes back with the time that is left.
+- **No Write back button:** your Cricket did not load. Reload the page; the waiting room comes back.
+- **Nobody answers:** a talking-to stays until someone decides it. You can also use **Ask the owner** in your Cricket.
 
 **Checked:** Write back was pressed in a simulated browser and a message sent from it reached the host. Reloading during a stay was tested by older automated tests.
 
 *Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit f107245d. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026: added the talking-to and the last warning. Code: branch claude/cricket-network-2026-12-04, commit bcaae483. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
 
 ---
 
@@ -566,9 +591,68 @@ Open your Cricket, then **People here**, then the person. The owner and moderato
 **If something goes wrong**
 
 - **The button is greyed out, or “Not yet. A day ban needs a warning…”:** one of the three is missing.
-- **A warning did not count:** nothing was typed, it was a tune-up, or their walking page never received it.
+- **A warning did not count:** nothing was typed, it was a tune-up, their walking page never received it, or it was a talking-to that did not end in a last warning.
 - **Let them back sooner:** use **Let back in** under **Out right now**, if your position allows it, or ask the owner.
 
 **Checked:** The Cricket button was pressed in a simulated browser, and the rule tested by automated tests. The five-minute cool-down was simulated, not waited out. The host panel’s Ban for a day was not pressed.
 
 *Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit f107245d. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026: a talking-to counts only when it ends in a last warning. Code: branch claude/cricket-network-2026-12-04, commit bcaae483. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+---
+
+## Tune-up: sorting out your avatar
+
+**How to reach it**
+
+Someone on staff sends you, for example when something on your avatar is causing a technical problem. A **Tune-up** box appears at the top of the walking page.
+
+**How to use it**
+
+- The picture stays, with the avatar controls beside it: **Walk as**, **Your dog**, **3D avatar** and your saved avatars.
+- You can walk around in that picture to try your avatar. Doors and the room list are off.
+- Nobody can see you, and you don't see them.
+- Press **I'm sorted: take me back** when you are ready. There is no timer.
+- **Write to staff (your Cricket)** opens your Cricket.
+- A tune-up is never a warning.
+
+**If something goes wrong**
+
+- **“Not reached. Try again.”:** check your connection and press again.
+- **The box is gone after PubCast restarted:** the tune-up ended with it.
+- **Import a new avatar** opens in a new tab.
+
+**Checked:** Sending, loading the test mannequin, walking, the blocked door, not being seen, reloading and coming back were done in a simulated browser by automated tests (Linux). The import page was not opened during a tune-up. Not tried on Windows or a real phone.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit bcaae483. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+---
+
+## Holding a talking-to
+
+**How to reach it**
+
+Open your Cricket. **Talking-tos** is near the top, for the owner, a host or a director, and anyone one of them appoints.
+
+**How to use it**
+
+- Talk with them in the **Desk**, under the conversation marked **Talking-to**. Either side can write first.
+- To hand it to someone else, choose them and press **Appoint them to talk**. The list shows who is on the walking page now.
+- Then choose, pressing twice:
+  - **Let in: it was a glitch.** Nothing counts against them.
+  - **Let in: last warning.** They see “This is your last warning. If this continues, you're going to be permanently banned.” It counts as a warning for today.
+  - **Let go for the day.** They are banned until midnight on the computer running PubCast, not permanently.
+- Afterwards their card shows **Had a last warning on** and the date. Banning someone for good is still the owner’s decision, unless the owner has given it to you. PubCast never does it by itself.
+- If the owner sent them, only the owner, or someone the owner appoints, can hold the talk.
+
+**If something goes wrong**
+
+- **No Talking-tos:** you are not the owner, a host or a director, and have not been appointed.
+- **“They can't act on that person. The owner can.”:** the person you appointed may not act on them, for example when they are staff.
+- **Let go late at night:** the ban ends at midnight, so it can be very short.
+- **It is still there after a restart:** that is intended.
+
+**Checked:** Writing, appointing and **Let in: last warning** were pressed in a simulated browser. The other two choices, the owner-sent case and the restart were tested by automated tests, without pressing their buttons. Crossing midnight was not tested. Not tried on Windows or a real phone.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit bcaae483. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
