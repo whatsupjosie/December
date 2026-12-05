@@ -17,7 +17,7 @@
     ['password', 'Password help'],
     ['security', 'Flag security'],
   ];
-  const KIND = { help: 'Help', jeremy: 'For Jeremy', host: 'For whoever is in charge', owner: 'For the owner', password: 'Password', security: 'Security' };
+  const KIND = { help: 'Help', jeremy: 'For Jeremy', host: 'For whoever is in charge', owner: 'For the owner', password: 'Password', security: 'Security', talk: 'Talking-to' };
   const SEEN_KEY = 'pubcast.cricket.seen';
 
   const css = `
@@ -112,6 +112,8 @@
   };
   const waitingRoom = section('cricketWaiting', 'Waiting to be let in');
   const outNow = section('cricketOut', 'Out right now');
+  const talks = section('cricketTalks', 'Talking-tos');
+  let talksSeen = 0;
   let atDoor = [];                                           // the older waiting room's queue (owner and moderator accounts)
   const typed = new Map();                                   // half-typed boot reasons, kept across refreshes
   const mineHead = el('h3', { textContent: 'Your conversations' });
@@ -119,7 +121,7 @@
   const deskHead = el('h3', { textContent: 'Desk', hidden: true });
   const deskList = el('div', { className: 'cr-list', id: 'cricketDesk', hidden: true });
   const panel = el('div', { id: 'cricketPanel', hidden: true },
-    el('header', {}, title, shut), el('div', { className: 'cr-body' }, boots, manage, compose, deskHead, deskList, waitingRoom.box, people, outNow.box, mineHead, mineList));
+    el('header', {}, title, shut), el('div', { className: 'cr-body' }, boots, manage, talks.box, compose, deskHead, deskList, waitingRoom.box, people, outNow.box, mineHead, mineList));
   panel.setAttribute('role', 'dialog');
   panel.setAttribute('aria-labelledby', 'cricketTitle');
 
@@ -227,6 +229,7 @@
       card.allText.textContent = `Send my answer to all ${others + 1}, each privately`;
     }
     card.input.hidden = card.reply.hidden = card.done.hidden = r.status === 'closed';
+    if (r.kind === 'talk') { card.done.hidden = true; card.tags.hidden = true; }    // it ends with the decision
     if (r.status === 'closed') card.allRow.hidden = true;
     card.talk.replaceChildren(...r.messages.map(m => el('div', { className: 'cr-said' },
       el('b', { textContent: m.from + (m.staff ? ' (staff)' : '') + ':' }), el('span', { textContent: m.text }))));
@@ -253,16 +256,26 @@
     if (typing && typing.isConnected && host.contains(typing) && document.activeElement !== typing) typing.focus();
   }
 
-  const DONE_TO = { session: 'booted', temporary: 'banned for a day', permanent: 'banned', waiting: 'sent to the waiting room' };
+  const DONE_TO = { session: 'booted', temporary: 'banned for a day', permanent: 'banned', waiting: 'sent to the waiting room',
+                    talking: 'put in the waiting room for a talking-to' };
+  // Let go from a talking-to ends at midnight, so it is not called a ban "for a day" (the words are main.py's).
+  const doneTo = x => x.reason === 'Banned for the rest of the day, not permanently.' ? 'let go for the rest of the day' : (DONE_TO[x.kind] || 'banned');
+  const day = at => new Date(at * 1000).toLocaleDateString([], { month: 'short', day: 'numeric' });
 
   // The waiting room and the day ban for one person: what is true now, and what can be done about it.
   function waitingControls(p, may, row, typed, reason, confirm) {
     const record = p.record || { warnings: 0, cooled: false, ready: false };
     const parts = [el('div', { className: 'cr-meta', textContent: `Warnings today: ${record.warnings}. ` + (record.ready
       ? 'A day ban is allowed.' : record.cooled ? 'Cool-down sat out. A day ban needs one more warning.' : 'No cool-down sat out yet.') })];
-    if (may.has('waiting_room')) {
-      if (p.waiting_until * 1000 > Date.now()) {
-        parts.push(el('div', { textContent: `In the waiting room until ${new Date(p.waiting_until * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.` }));
+    if (record.last_warning) {
+      parts.push(el('div', { className: 'cr-meta', textContent: `Had a last warning on ${day(record.last_warning)}. A ban for good is the owner’s decision.` }));
+    }
+    if (may.has('waiting_room') && p.waiting_kind === 'talk') {
+      parts.push(el('div', { textContent: 'Waiting for a talking-to. It ends when they are let in or let go.' }));
+    } else if (may.has('waiting_room')) {
+      if (p.waiting_kind) {
+        const until = new Date(p.waiting_until * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+        parts.push(el('div', { textContent: p.waiting_kind === 'tuneup' ? 'In a tune-up, sorting out their avatar.' : `In the waiting room until ${until}.` }));
         confirm('waiting_room', 'Bring back', '/api/host/end-timeout', () => ({ user_id: p.user }), `${p.name} is out of the waiting room.`);
       }
       const keep = (name, field) => {
@@ -275,12 +288,16 @@
       const why = keep('Why', pick([['timeout', 'Time-out'], ['talk', 'Talking-to'], ['tuneup', 'Tune-up (not a warning)']]));
       const long = keep('How long', pick([['300', '5 minutes'], ['600', '10 minutes'], ['900', '15 minutes'], ['1800', '30 minutes'], ['3600', '1 hour']]));
       const warning = keep('Warning', el('input', { maxLength: 300, placeholder: 'Warning or note they will see' }));
+      const untimed = () => { long.disabled = why.value !== 'timeout'; };   // a talking-to and a tune-up have no timer
+      why.addEventListener('change', untimed);
+      untimed();
       const send = el('button', { type: 'button', textContent: 'Send to waiting room' });
       send.addEventListener('click', async () => {
         try {
           const words = warning.value.trim();                        // no words typed: a plain stay, not a warning
-          const note = !words && why.value !== 'tuneup' ? ' No warning typed, so this does not count toward a day ban.' : '';
-          await call('POST', '/api/host/timeout', { user_id: p.user, kind: words ? why.value : '', duration_seconds: Number(long.value), warning: words, reason: reason.value });
+          const note = !words && why.value === 'timeout' ? ' No warning typed, so this does not count toward a day ban.' : '';
+          const sentAs = why.value !== 'timeout' || words ? why.value : '';
+          await call('POST', '/api/host/timeout', { user_id: p.user, kind: sentAs, duration_seconds: Number(long.value), warning: words, reason: reason.value });
           typed.delete(`${p.user} Warning`); warning.value = '';
           peopleNote.textContent = `${p.name} was sent to the waiting room.${note}`; await refresh();
         } catch (error) { peopleNote.textContent = `Not done: ${error.message}`; }
@@ -308,8 +325,8 @@
         catch (error) { note.textContent = `Not done: ${error.message}`; }
       };
       const row = el('div', { className: 'cr-row' });
-      const waiting = n.kind === 'waiting';
-      if (!n.undone && may.has(waiting ? 'waiting_room' : 'unban')) {
+      const waiting = n.kind === 'waiting' || n.kind === 'talking';
+      if (!n.undone && n.kind !== 'talking' && may.has(waiting ? 'waiting_room' : 'unban')) {      // a talk is decided, not undone
         const undo = el('button', { type: 'button', textContent: waiting ? 'Undo: bring them back' : 'Undo: let them back in', className: 'cr-undo' });
         undo.addEventListener('click', () => run('undo'));
         row.append(undo);
@@ -318,7 +335,7 @@
       ok.addEventListener('click', () => run('seen'));
       row.append(ok);
       const card = el('div', { className: 'cr-card cr-boot' },
-        el('div', { textContent: `${n.target_name} was ${DONE_TO[n.kind] || 'banned'} by ${n.by_name}.${n.undone ? (waiting ? ' Since back.' : ' Since let back in.') : ''}` }),
+        el('div', { textContent: `${n.target_name} was ${doneTo(n)} by ${n.by_name}.${n.undone ? (waiting ? ' Since back.' : ' Since let back in.') : ''}` }),
         el('div', { className: 'cr-meta', textContent: `${n.reason || 'No reason given'} · ${new Date(n.at * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` }),
         row, note);
       card.dataset.urgent = n.undone ? '0' : '1';
@@ -333,14 +350,61 @@
     part.list.dataset.shape = shape;
     part.list.replaceChildren(...(items.length ? items.map(build) : [el('div', { className: 'cr-meta', textContent: empty })]));
   }
-  function press(part, label, path, body, done) {
+  function press(part, label, path, body, done) {      // `body` may be a function, read when pressed
     const button = el('button', { type: 'button', textContent: label });
     button.addEventListener('click', async () => {
       button.disabled = true;
-      try { await call('POST', path, body); part.note.textContent = done; await refresh(); }
+      try { await call('POST', path, typeof body === 'function' ? body() : body); part.note.textContent = done; await refresh(); if (typeof body === 'function') button.disabled = false; }
       catch (error) { part.note.textContent = `Not done: ${error.message}`; button.disabled = false; }
     });
     return button;
+  }
+
+  function renderTalks() {
+    const waitingFor = (mine && mine.talks) || [];
+    talks.box.hidden = !waitingFor.length && !talks.note.textContent;
+    talks.heading.textContent = `Talking-tos (${waitingFor.length})`;
+    if (waitingFor.length > talksSeen) talks.box.open = true;               // someone new is waiting: show it
+    talksSeen = waitingFor.length;
+    const around = ((mine && mine.inside) || []).map(p => ({ user: p.user, name: p.name }));
+    rows(talks, waitingFor.map(t => Object.assign({ around: around.filter(p => p.user !== t.user) }, t)), 'Nobody is waiting for one.', t => {
+      const card = el('div', { className: 'cr-card' }, el('div', { textContent: `${t.name} is waiting. Sent by ${t.by_name}.` }),
+        el('div', { className: 'cr-meta', textContent: t.note || 'No note' }));
+      card.dataset.person = t.user;
+      if (t.last_warning) card.append(el('div', { className: 'cr-meta', textContent: `Had a last warning on ${day(t.last_warning)}. A ban for good is the owner’s decision.` }));
+      if (t.appointee) card.append(el('div', { className: 'cr-meta', textContent: `Handed to ${t.appointee_name}.` }));
+      const path = what => `/api/positions/talks/${encodeURIComponent(t.user)}/${what}`;
+      if (t.may_decide) {
+        card.append(el('div', { className: 'cr-meta', textContent: 'Talk with them in the Desk, then choose.' }));
+        const decide = (outcome, label, done) => {
+          const button = el('button', { type: 'button', textContent: label });
+          button.dataset.outcome = outcome;
+          let armed = null;
+          button.addEventListener('click', async () => {
+            if (!armed) {
+              button.textContent = `Press again: ${label.toLowerCase()}`;
+              armed = setTimeout(() => { armed = null; button.textContent = label; }, 4000);
+              return;
+            }
+            clearTimeout(armed); armed = null; button.textContent = label;
+            try { await call('POST', path('decide'), { outcome }); talks.note.textContent = done; await refresh(); }
+            catch (error) { talks.note.textContent = `Not done: ${error.message}`; }
+          });
+          return button;
+        };
+        card.append(el('div', { className: 'cr-row' },
+          decide('glitch', 'Let in: it was a glitch', `${t.name} is back in.`),
+          decide('last_warning', 'Let in: last warning', `${t.name} is back in, with a last warning.`),
+          decide('let_go', 'Let go for the day', `${t.name} was let go, banned for the rest of the day.`)));
+      }
+      if (t.may_appoint && t.around.length) {
+        const who = el('select', {}, ...t.around.map(p => el('option', { value: p.user, textContent: p.name })));
+        who.setAttribute('aria-label', `Who should talk with ${t.name}`);
+        card.append(el('div', { className: 'cr-row' }, who,
+          press(talks, 'Appoint them to talk', path('appoint'), () => ({ appointee: who.value }), 'Handed over.')));
+      }
+      return card;
+    });
   }
 
   function renderOut() {
@@ -349,7 +413,7 @@
     outNow.heading.textContent = `Out right now (${list.length})`;
     rows(outNow, list, 'Nobody is out.', b => {
       const card = el('div', { className: 'cr-card' },
-        el('div', { textContent: `${b.name}: ${DONE_TO[b.kind] || 'banned'} by ${b.by_name}` }),
+        el('div', { textContent: `${b.name}: ${doneTo(b)} by ${b.by_name}` }),
         el('div', { className: 'cr-meta', textContent: b.reason || 'No reason given' }),
         b.owners_decision ? el('div', { className: 'cr-meta', textContent: 'The owner’s decision. Only the owner can undo it.' })
           : press(outNow, 'Let back in', '/api/governance/unban', { user_id: b.user }, `${b.name} can come back (they reload the page).`));
@@ -436,6 +500,7 @@
     manage.hidden = !(mine && (mine.owner || mine.authorities.includes('read_log')));
     renderBoots();
     renderPeople();
+    renderTalks();
     renderOut();
     renderWaitingRoom();
     send.disabled = !!state.cannot_send;
@@ -453,7 +518,7 @@
     const waiting = state.desk.filter(r => r.status === 'waiting').length;
     const parts = ['Cricket'];
     const booted = ((mine && mine.notices) || []).filter(n => !n.undone).length;
-    const sent = ((mine && mine.notices) || []).filter(n => !n.undone && n.kind === 'waiting').length;
+    const sent = ((mine && mine.notices) || []).filter(n => !n.undone && (n.kind === 'waiting' || n.kind === 'talking')).length;
     if (booted - sent) parts.push(`${booted - sent} booted`);
     if (sent) parts.push(`${sent} to the waiting room`);
     if (answers) parts.push(`${answers} answer${answers > 1 ? 's' : ''}`);
@@ -483,6 +548,16 @@
     timer = setTimeout(refresh, panel.hidden ? 15000 : 4000);
   }
 
+  // Opened from the waiting screen: bring their talking-to into view.
+  function showTalk() {
+    const find = () => {
+      const r = state && state.mine.find(x => x.kind === 'talk' && x.status !== 'closed');
+      const card = r && cards.get('m:' + r.id);
+      if (card) { card.node.scrollIntoView({ block: 'center' }); card.input.focus(); }
+      return !!card;
+    };
+    if (!find()) refresh().then(() => setTimeout(find, 300));
+  }
   function open() { panel.hidden = false; if (state) render(); refresh(); words.focus(); }
   function close() { panel.hidden = true; button.focus(); }
   button.addEventListener('click', () => (panel.hidden ? open() : close()));
@@ -500,6 +575,6 @@
     document.body.append(panel);
     refresh();
   }
-  window.PubCastCricket = Object.freeze({ open, close, refresh });
+  window.PubCastCricket = Object.freeze({ open, close, refresh, showTalk });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount); else mount();
 })();

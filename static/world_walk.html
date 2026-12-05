@@ -76,6 +76,12 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 #screen .sc-text { white-space: pre-line; font-size: 17px; line-height: 1.5; }
 #screen .sc-time { margin-top: 18px; color: #a3a8bd; }
 #screenReply { margin-top: 16px; }
+#screenOk { margin-top: 16px; }
+#tuneup { position: absolute; z-index: 17; left: 12px; right: 12px; top: 52px; margin: 0 auto; max-width: 520px; background: var(--panel); color: var(--ink); border: 2px solid var(--accent); border-radius: 14px; padding: 10px 12px; box-shadow: 0 10px 32px rgba(0,0,0,.5); }
+#tuneup[hidden] { display: none; }
+#tuneup .tu-title { font-weight: 600; }
+#tuneup .tu-text { white-space: pre-line; margin: 4px 0; }
+#tuneup .btnrow { margin-top: 8px; }
 #hostPanel[hidden], #hpPerson[hidden], #hpOut[hidden] { display: none; }
 .hp-ban { display: flex; align-items: center; gap: 8px; justify-content: space-between; margin: 4px 0; }
 .hp-ban > span { min-width: 0; overflow-wrap: anywhere; }
@@ -143,7 +149,11 @@ textarea { width: 100%; height: 90px; background: var(--bg); color: var(--ink); 
     <div id="bubble" hidden role="dialog" aria-live="polite"></div>
     <div id="toast" role="status"></div>
     <div id="hostBanner" hidden role="alert" aria-live="assertive"><div class="hb-title"></div><div class="hb-text"></div><div class="hb-time"></div></div>
-    <div id="screen" hidden role="alertdialog" aria-modal="true" aria-labelledby="screenTitle" aria-describedby="screenText"><div class="sc-box"><div class="sc-title" id="screenTitle"></div><div class="sc-text" id="screenText"></div><div class="sc-time" id="screenTime"></div><button type="button" id="screenReply" class="chip" hidden>Write back (your Cricket)</button></div></div>
+    <div id="screen" hidden role="alertdialog" aria-modal="true" aria-labelledby="screenTitle" aria-describedby="screenText"><div class="sc-box"><div class="sc-title" id="screenTitle"></div><div class="sc-text" id="screenText"></div><div class="sc-time" id="screenTime"></div><button type="button" id="screenReply" class="chip" hidden>Write back (your Cricket)</button><button type="button" id="screenOk" class="chip" hidden>I understand</button></div></div>
+    <div id="tuneup" hidden role="region" aria-label="Tune-up"><div class="tu-title">Tune-up</div><div class="tu-text" id="tuneupText"></div>
+      <div class="small">Nobody can see you, and you don't see them. Sort out your avatar with the controls, then come back.</div>
+      <div class="btnrow"><button type="button" id="tuneupDone">I'm sorted: take me back</button><button type="button" id="tuneupWrite" hidden>Write to staff (your Cricket)</button></div>
+      <div class="small" id="tuneupStatus" role="status" aria-live="polite"></div></div>
     <div id="doorstep" hidden role="dialog" aria-modal="true" aria-labelledby="dsTitle" aria-describedby="dsText"><div class="sc-box">
       <div class="sc-title" id="dsTitle">Waiting room</div>
       <div class="sc-text" id="dsText">This PubCast is invite only. You can knock and ask the host to let you in.</div>
@@ -575,6 +585,7 @@ function startPosition(view, fromRoomId) {
 async function setView(roomId, viewId, opts) {
   opts = opts || {};
   const room = S.rooms[roomId]; if (!room) return false;
+  if (!opts.force && S.host && S.host.timeout) { if (S.key) $("viewSel").value = S.key; return false; }   // not from the waiting room
   if (!opts.force && !doorOpen(roomId) && !(S.room && S.room.id === roomId)) { askToKnock(roomId, S.room && S.room.id); if (S.key) $("viewSel").value = S.key; return false; }
   const view = room.views.find(v => v.id === viewId) || room.views[0];
   if (!view) return false;
@@ -617,11 +628,13 @@ function openTwoiAtSeat(seated) {
   location.assign(TwoiStudioBridge.entry(S.room.id,view,seated));
 }
 function openCloseup(viewId) {
+  if (S.host.timeout) return;
   if(S.room?.id==="dressing_room"&&viewId==="typewriter_sitting"){openTwoiAtSeat(true);return;}
   S.history.push({ room: S.room.id, view: S.view.id, pos: S.pos.slice() });
   setView(S.room.id, viewId, {});
 }
 async function goBack() {
+  if (S.host.timeout) return;
   const h = S.history.pop(); if (!h) return;
   await setView(h.room, h.view, { instant: false });
   S.pos = h.pos; $("back").hidden = S.history.length === 0;
@@ -1041,7 +1054,8 @@ function nearestWalkable(v, p, maxR) {
 const atStation = () => !!(window.PubCastKeymap && window.PubCastKeymap.isOpen && window.PubCastKeymap.isOpen());
 /* The host can also take the avatar (possession) or put this person in the disciplinary waiting room (timeout): then their own keys and clicks do not walk either. */
 S.host = { possessed: false, until: 0, timeout: null, banned: false };
-const inputLocked = () => atStation() || (S.doors && S.doors.place !== "in") || S.host.possessed || !!S.host.timeout || S.host.banned || !!(window.PubCastLiarsDice && window.PubCastLiarsDice.isOpen()) || !!(window.PubCastMiniConsole && window.PubCastMiniConsole.isOpen());
+const inTuneUp = () => !!(S.host.timeout && S.host.timeout.kind === "tuneup");   // alone, but free to try things
+const inputLocked = () => atStation() || (S.doors && S.doors.place !== "in") || S.host.possessed || (!!S.host.timeout && !inTuneUp()) || S.host.banned || !!(window.PubCastLiarsDice && window.PubCastLiarsDice.isOpen()) || !!(window.PubCastMiniConsole && window.PubCastMiniConsole.isOpen());
 function setTarget(pt, byHost) {
   if (pt && !byHost && inputLocked()) return;
   S.stall = null;
@@ -1094,7 +1108,7 @@ function checkDoors() {
     if (dist(S.pos, g.at) <= reach) { near = g; break; }
   }
   if (!near) { S.armed = true; return; }
-  if (!S.armed) return;
+  if (!S.armed || S.host.timeout) return;
   if (S.bubbleFor === near) return;
   S.armed = false; showDoorBubble(near);
 }
@@ -1234,7 +1248,7 @@ canvas.addEventListener("pointerdown", e => {
     try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* older browsers */ }
     buildCans(); return;
   }
-  const hit = hitTest(p);
+  const hit = S.host.timeout ? null : hitTest(p);          // nothing opens and no door is used from the waiting room
   if (hit && hit.type === "hotspot") {
     if (S.view.zones.length && distanceToFloor(S.view, hit.h.at) > 40) { setTarget(snapToFloor(S.view, hit.h.at)); }
     showHotspotBubble(hit.h); return;
@@ -1455,7 +1469,7 @@ const screenEl = $("screen");
 function showScreen(title, text, until) {
   $("screenTitle").textContent = title; $("screenText").textContent = text || "";
   screenEl.dataset.until = until || 0; screenEl.hidden = false; tickScreen();
-  $("screenReply").hidden = true;
+  $("screenReply").hidden = $("screenOk").hidden = true;
   $("panel").inert = true;                                   // no dropdown, no button behind the screen
 }
 function hideScreen() { screenEl.hidden = true; $("panel").inert = false; }
@@ -1464,8 +1478,24 @@ function tickScreen() {
   $("screenTime").textContent = until ? "Time left " + Math.floor(left / 60) + ":" + String(left % 60).padStart(2, "0") : "";
 }
 setInterval(() => { if (!screenEl.hidden) tickScreen(); }, 1000);
-$("screenReply").addEventListener("click", () => { const b = $("cricketBtn"), p = $("cricketPanel"); if (b && (!p || p.hidden)) b.click(); });
+function openCricket() {
+  const b = $("cricketBtn"), p = $("cricketPanel");
+  if (b && (!p || p.hidden)) b.click();
+  if (window.PubCastCricket && window.PubCastCricket.showTalk) window.PubCastCricket.showTalk();
+}
+$("screenReply").addEventListener("click", openCricket);
 function stopWhereYouStand() { HELD.clear(); S.target = null; S.path = []; }
+$("screenOk").addEventListener("click", () => { if (!S.host.timeout && !S.host.banned) hideScreen(); });
+function leaveTuneUp() { $("tuneup").hidden = true; $("viewSel").disabled = false; $("tuneupStatus").textContent = ""; }
+$("tuneupDone").addEventListener("click", async () => {
+  $("tuneupDone").disabled = true; $("tuneupStatus").textContent = "";
+  try {
+    const res = await fetch("/api/host/sorted", { method: "POST", cache: "no-store" });
+    if (!res.ok) { const d = await res.json().catch(() => ({})); $("tuneupStatus").textContent = d.detail || ("The studio answered " + res.status + "."); }
+  } catch (e) { $("tuneupStatus").textContent = "Not reached. Try again."; }
+  $("tuneupDone").disabled = false;
+});
+$("tuneupWrite").addEventListener("click", openCricket);
 window.addEventListener("pubcast:host", e => {
   const m = e.detail || {}, h = S.host;
   if (m.type === "host_notice") {
@@ -1476,13 +1506,29 @@ window.addEventListener("pubcast:host", e => {
   } else if (m.type === "host_release") {
     h.possessed = false; if (!h.timeout) hideHostBanner(); toast("Your avatar is yours again");
   } else if (m.type === "host_teleport") {
-    h.timeout = { room: String(m.room || ""), until: Number.isFinite(m.until) ? m.until * 1000 : 0 }; stopWhereYouStand(); hideBubble();
-    showScreen("Waiting room", String(m.text || ""), h.timeout.until);
-    $("screenReply").hidden = !$("cricketBtn");              // someone sent here can still write to whoever sent them
+    h.timeout = { room: String(m.room || ""), kind: String(m.kind || ""), until: Number.isFinite(m.until) ? m.until * 1000 : 0 };
+    stopWhereYouStand(); hideBubble(); clearPeers(); leaveTuneUp();
+    if (inTuneUp()) {                                        // the picture and the avatar controls stay usable
+      if (!h.banned) hideScreen();
+      $("tuneupText").textContent = String(m.text || ""); $("tuneupText").hidden = !m.text;
+      $("tuneup").hidden = false; $("viewSel").disabled = true;
+      $("tuneupWrite").hidden = !$("cricketBtn");
+    } else if (h.timeout.kind === "talk") {
+      showScreen("Waiting room", [String(m.text || ""), "Someone will come and talk with you. There is no timer."].filter(Boolean).join("\n\n"), 0);
+      $("screenReply").hidden = !$("cricketBtn");
+    } else {
+      showScreen("Waiting room", String(m.text || ""), h.timeout.until);
+      $("screenReply").hidden = !$("cricketBtn");              // someone sent here can still write to whoever sent them
+    }
+    announceMe();                                            // the others stop seeing them at once
   } else if (m.type === "host_timeout_end") {
-    h.timeout = null; if (!h.banned) hideScreen(); if (!h.possessed) hideHostBanner(); toast("Your timeout is over");
+    const kind = h.timeout ? h.timeout.kind : "";
+    h.timeout = null; leaveTuneUp(); if (!h.banned) hideScreen(); if (!h.possessed) hideHostBanner();
+    if (m.text && !h.banned) { showScreen("You're back in", String(m.text), 0); $("screenOk").hidden = false; }
+    toast(kind === "tuneup" || kind === "talk" ? "You're back in" : "Your timeout is over");
+    announceMe();
   } else if (m.type === "banned") {
-    h.banned = true; h.timeout = null; stopWhereYouStand(); hideBubble(); hideHostBanner();
+    h.banned = true; h.timeout = null; leaveTuneUp(); stopWhereYouStand(); hideBubble(); hideHostBanner();
     showScreen("Removed from the server", String(m.reason || ""), 0);
   }
 });
@@ -1517,7 +1563,7 @@ function myAvatarId() {
 }
 /* While you walk, the others are told several times a second (and once more when you stop). */
 function sendMove() {
-  const L = window.PubCastLive; if (!L || !S.doors || !S.room || !S.view) return;
+  const L = window.PubCastLive; if (!L || !S.doors || !S.room || !S.view || S.host.timeout) return;
   const now = performance.now(), moving = !!S.moving || !!(window.PubCastPet && window.PubCastPet.busy && window.PubCastPet.busy());
   if (!moving && !S.moveWas) return;
   if (moving && now - S.moveSentAt < 100) return;
@@ -1538,7 +1584,7 @@ function peerInches(avatarId, char) {
 }
 function peerKey(u) { return String(u || "").toLowerCase(); }
 function upsertPeer(m) {
-  if (!S.room || !S.view || m.room !== S.room.id || m.view !== S.view.id || !Array.isArray(m.pos)) { dropPeer(m.user); return; }
+  if (S.host.timeout || !S.room || !S.view || m.room !== S.room.id || m.view !== S.view.id || !Array.isArray(m.pos)) { dropPeer(m.user); return; }
   const k = peerKey(m.user); let pr = S.peers.get(k);
   if (!pr) { pr = { key: k, dp: m.pos.slice(), petDp: null, glbFor: null, petFor: null }; S.peers.set(k, pr); }
   Object.assign(pr, { user: m.user, name: m.name || m.user, char: m.char, avatar: m.avatar || "", pos: m.pos.slice(),
@@ -1972,12 +2018,14 @@ const HostPanel = (() => {
       setDriving(true); status("Click the floor and they walk there. Click the button again to stop.");
     });
     $("hpTimeout").addEventListener("click", () => {
-      const warning = $("hpWarning").value.trim(), kind = warning ? $("hpWhy").value : "";   // no words typed: a plain stay
-      const note = !warning && $("hpWhy").value !== "tuneup" ? " No warning typed, so this does not count toward a day ban." : "";
+      const warning = $("hpWarning").value.trim(), why = $("hpWhy").value;
+      const kind = why !== "timeout" || warning ? why : "";             // a time-out with no words is a plain stay
+      const note = why === "timeout" && !warning ? " No warning typed, so this does not count toward a day ban." : "";
       act("Sending to the waiting room", "POST", "/api/host/timeout",
         { user_id: P.sel, reason: $("hpReason").value, duration_seconds: secs("hpTSecs"), kind, warning },
         d => (d.delivered ? "They are in the waiting room." : "Recorded, but nobody on the walker received it (they are not connected). It will show when they reconnect.") + note);
     });
+    $("hpWhy").addEventListener("change", () => { $("hpTSecs").disabled = $("hpWhy").value !== "timeout"; });   // the others have no timer
     $("hpEndTimeout").addEventListener("click", () => act("Ending the waiting room", "POST", "/api/host/end-timeout", { user_id: P.sel }, () => "They are out."));
     $("hpBoot").addEventListener("click", () => {
       if (!arm("boot", $("hpBoot"), "Click again to boot")) return;

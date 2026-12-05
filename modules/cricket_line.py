@@ -47,6 +47,10 @@ KIND_AUTHORITY: Dict[str, Optional[str]] = {
     "password": "answer_passwords", "security": "answer_security",
 }
 
+# A talking-to is a conversation the studio opens for someone in the waiting room. Nobody can send one as a report,
+# and who may answer it is decided for that one conversation (`CricketLine.may_talk`), not by a kind of authority.
+TALK = "talk"
+
 WAITING, ANSWERED, CLOSED = "waiting", "answered", "closed"
 CRITICAL, IMPORTANT, SMALL = "critical", "important", "small"
 URGENCIES = (CRITICAL, IMPORTANT, SMALL)
@@ -175,6 +179,7 @@ class CricketLine:
     def __init__(self, db_path: Path, clock: Callable[[], float] = time.time, log: Optional[Log] = None) -> None:
         """`log(action, actor, target, details)` writes to the security log. The words are not copied into it."""
         self.path, self.clock, self.log = Path(db_path), clock, log
+        self.may_talk: Callable[[str, str, bool], bool] = lambda report_id, user, is_owner: is_owner
         self._lock = threading.RLock()
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self._db() as db:
@@ -240,10 +245,11 @@ class CricketLine:
             raise CricketLineError(404, "There is no such report.")
         return row
 
-    @staticmethod
-    def _handles(row: sqlite3.Row, viewer: Viewer) -> bool:
+    def _handles(self, row: sqlite3.Row, viewer: Viewer) -> bool:
         if row["reporter_key"] == viewer.user.casefold():
             return False
+        if row["kind"] == TALK:
+            return self.may_talk(row["id"], viewer.user, viewer.is_owner)
         if viewer.is_owner:
             return True
         if row["restricted"] or (row["concerning"] and row["concerning"].casefold() == viewer.user.casefold()):
@@ -296,9 +302,9 @@ class CricketLine:
     def desk(self, viewer: Viewer) -> List[Dict[str, Any]]:
         """Other people's reports this viewer may answer: waiting ones in the order to take them, then answered ones,
         then recently closed ones."""
-        if not viewer.staff:
-            return []
         with self._db() as db:
+            if not viewer.staff and db.execute("SELECT 1 FROM reports WHERE kind = ? LIMIT 1", (TALK,)).fetchone() is None:
+                return []
             live = [r for r in db.execute("SELECT * FROM reports WHERE status != ? ORDER BY created", (CLOSED,))
                     if self._handles(r, viewer)]
             closed = [r for r in db.execute("SELECT * FROM reports WHERE status = ? ORDER BY updated DESC LIMIT 500",
@@ -338,7 +344,7 @@ class CricketLine:
                 if old is not None:
                     return {"report": self._view(db, old, None), "new": False, "grouped": 0}
             security = kind == "security"
-            same_queue = "kind = 'security'" if security else "kind != 'security'"
+            same_queue = "kind = 'security'" if security else "kind NOT IN ('security', 'talk')"
             count = db.execute(f"SELECT COUNT(*) FROM reports WHERE reporter_key = ? AND status != ? AND {same_queue}",
                                (key, CLOSED)).fetchone()[0]
             if security:
@@ -348,7 +354,8 @@ class CricketLine:
                 raise CricketLineError(429, "You already have several open. Add to one of those." if security else
                                        "You already have several open. Add to one of those, or close one.")
             if not security:
-                last = db.execute("SELECT MAX(created) FROM reports WHERE reporter_key = ?", (key,)).fetchone()[0]
+                last = db.execute("SELECT MAX(created) FROM reports WHERE reporter_key = ? AND kind != 'talk'",
+                                  (key,)).fetchone()[0]
                 if last is not None and now - last < MIN_GAP:
                     raise CricketLineError(429, "One moment, then send that again.")
             report_id = "C-" + secrets.token_hex(6)
@@ -364,6 +371,22 @@ class CricketLine:
             made = {"report": self._view(db, self._row(db, report_id), None), "new": True, "grouped": grouped}
         self.flush_log()
         return made
+
+    def open_talk(self, user: str, name: str, room: str = "") -> str:
+        """Open the private conversation for a talking-to. It starts empty; either side may write first."""
+        report_id, now = "C-" + secrets.token_hex(6), self.clock()
+        with self._db() as db:
+            db.execute("INSERT INTO reports (id, reporter_key, reporter, name, kind, room, view, status, created, updated,"
+                       " waiting_since, urgency, logged) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,1)",
+                       (report_id, user.casefold(), user, str(name or user)[:40], TALK, str(room or "")[:80], "",
+                        WAITING, now, now, now, IMPORTANT))          # the waiting room itself is in the security log
+        return report_id
+
+    def end_talk(self, report_id: str, by: str) -> None:
+        """The talking-to is over: its conversation is kept, closed."""
+        with self._db() as db:
+            db.execute("UPDATE reports SET status = ?, updated = ?, closed_by = ? WHERE id = ? AND kind = ?",
+                       (CLOSED, self.clock(), by, report_id, TALK))
 
     def _relate(self, db: sqlite3.Connection, report_id: str, key: str, kind: str, text: str, now: float) -> int:
         """Jeremy Cricket's pattern spotting, for help and security reports. Reports are only linked with others of
@@ -427,6 +450,8 @@ class CricketLine:
             self._access(row, viewer)
             if row["status"] == CLOSED:
                 return
+            if row["kind"] == TALK:
+                raise CricketLineError(409, "A talking-to ends when they are let in or let go.")
             db.execute("UPDATE reports SET status = ?, updated = ?, closed_by = ? WHERE id = ?",
                        (CLOSED, self.clock(), viewer.user, row["id"]))
         self._note("CASE_CLOSED", viewer.user, row["concerning"] or None, f"request={report_id}")
@@ -517,9 +542,10 @@ def create_cricket_router(line: CricketLine, host: LineHost) -> APIRouter:
         viewer = desk_viewer(identity)
         line.flush_log()
         charge = host.in_charge(room[:80])
-        return {"ok": True, "user": user, "name": name, "cricket": cricket_name(name), "staff": viewer.staff,
+        desk = line.desk(viewer)
+        return {"ok": True, "user": user, "name": name, "cricket": cricket_name(name), "staff": viewer.staff or bool(desk),
                 "in_charge": charge["title"], "cannot_send": host.may_send(user, role),
-                "mine": line.mine(user), "desk": line.desk(viewer)}
+                "mine": line.mine(user), "desk": desk}
 
     @router.post("/reports")
     async def report(request: Request, identity: Dict[str, Any] = Depends(current_identity)):

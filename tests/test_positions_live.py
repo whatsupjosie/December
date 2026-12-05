@@ -5,12 +5,17 @@ from __future__ import annotations
 import asyncio
 import os
 import sqlite3
+import subprocess
+import sys
+import time
 from pathlib import Path
 
+import httpx
 import pytest
 
+from modules import auth as auth_module
 from tests.test_cricket_line_live import line, sign_in
-from tests.test_two_player_world import Walker, api, host, tok  # noqa: F401  (host is the running-server fixture)
+from tests.test_two_player_world import ROOT, Walker, _free_port, api, host, tok  # noqa: F401  (host is the running-server fixture)
 
 SHOTS = os.environ.get("CRICKET_SHOTS", "")
 
@@ -532,10 +537,12 @@ def test_a_day_ban_needs_a_warning_a_cool_down_sat_out_and_another_warning(host)
         ok(back("modacct", "mod"))                                            # a moderator account may bring them back
         assert day_ban("hostie", "guest").status_code == 409                  # one warning is not "multiple"
         person = [p for p in ok(api(base, "GET", "/api/positions/me", "hostie", "guest"))["inside"] if p["user"] == "rex"][0]
-        assert person["record"] == {"warnings": 1, "cooled": True, "ready": False}
+        assert person["record"] == {"warnings": 1, "cooled": True, "ready": False, "last_warning": None}
 
         # second warning, after the cool-down: now it is allowed
-        ok(send("hostie", "guest", kind="talk", warning="That is the second time."))
+        # (Josie's later definition: a talking-to is its own thing that ends when the talk does, so the second warning
+        # here is a second time-out; the talking-to is tested below)
+        ok(send("hostie", "guest", warning="That is the second time."))
         ok(day_ban("hostie", "guest"))
         bans = ok(owner(base, "GET", "/api/host/bans"))["bans"]
         assert [(b["user_id"], b["kind"]) for b in bans if b["user_id"] == "rex"] == [("rex", "temporary")]
@@ -653,5 +660,374 @@ def test_on_the_real_pages_waiting_room_warning_then_ban_for_a_day(host):
         sync_api.expect(boss.locator("#hostPanel")).to_be_visible(timeout=30000)
         sync_api.expect(boss.locator("#hpDayBan")).not_to_have_attribute("hidden", "")
         sync_api.expect(boss.locator("#hpWhy")).to_have_count(1)
+        browser.close()
+        assert errors == [], errors
+
+
+LAST_WARNING = "This is your last warning. If this continues, you're going to be permanently banned."
+
+
+def seconds_to_midnight():
+    now = time.localtime()
+    return time.mktime((now.tm_year, now.tm_mon, now.tm_mday + 1, 0, 0, 0, 0, 0, -1)) - time.time()
+
+
+def waiting_room(base):
+    def send(who, role, target, kind, warning="", **body):
+        return api(base, "POST", "/api/host/timeout", who, role,
+                   json={"user_id": target, "kind": kind, "warning": warning, "duration_seconds": 300, **body})
+
+    def back(who, role, target):
+        return api(base, "POST", "/api/host/end-timeout", who, role, json={"user_id": target})
+
+    def decide(who, role, target, outcome):
+        return api(base, "POST", f"/api/positions/talks/{target}/decide", who, role, json={"outcome": outcome})
+
+    def appoint(who, role, target, appointee):
+        return api(base, "POST", f"/api/positions/talks/{target}/appoint", who, role, json={"appointee": appointee})
+
+    def me(who, role="guest"):
+        return ok(api(base, "GET", "/api/positions/me", who, role))
+
+    return send, back, decide, appoint, me
+
+
+def test_a_tune_up_has_no_timer_and_the_person_comes_back_when_sorted(host):
+    base, port, data = host
+    seed(data, "tuhost", "tia", "tom")
+    seed_owner(data)
+    invite(base, "tuhost", "tia", "tom")
+    send, back, decide, appoint, me = waiting_room(base)
+
+    def sorted_out(who):
+        return api(base, "POST", "/api/host/sorted", who, "guest")
+
+    async def run():
+        tia = await Walker.open(port, "pl-tia", "tia", "guest")
+        tom = await Walker.open(port, "pl-tom", "tom", "guest")
+        spot = {"type": "presence", "room": "monument", "view": "wide", "pos": [700, 800], "char": "pete"}
+        await tia.send(**spot)
+        await tom.send(**spot)
+        await tom.wait(lambda m: m["type"] in ("peer", "peers"))
+        event = ok(owner(base, "POST", "/api/positions/sessions", json={"name": "Tune day", "kind": "event", "rooms": []}), 201)["session"]
+        ok(owner(base, "POST", f"/api/positions/sessions/{event['id']}/grants", json={"user": "tuhost", "position": "host"}), 201)
+        assert sorted_out("tia").status_code == 409                          # not in one
+
+        ok(send("tuhost", "guest", "tia", "tuneup"))
+        shown = await tia.wait(lambda m: m["type"] == "host_teleport")
+        assert shown["kind"] == "tuneup" and shown["until"] == 0 and "banned" not in shown.get("text", "")
+        assert [p for p in me("tuhost")["inside"] if p["user"] == "tia"][0]["waiting_kind"] == "tuneup"
+        assert sorted_out("tom").status_code == 409                          # only your own
+        ok(sorted_out("tia"))
+        await tia.wait(lambda m: m["type"] == "host_timeout_end")
+        assert [p for p in me("tuhost")["inside"] if p["user"] == "tia"][0]["record"]["warnings"] == 0
+
+        # nobody lets themselves out of a time-out
+        ok(send("tuhost", "guest", "tia", "timeout", "Stop that."))
+        assert sorted_out("tia").status_code == 409
+        # a tune-up replaces a running time-out, and the old timer does not end it
+        ok(send("tuhost", "guest", "tia", "tuneup"))
+        ok(back("tuhost", "guest", "tia"))                                   # staff can still bring them back
+        for w in (tia, tom):
+            await w.ws.close()
+
+    asyncio.run(run())
+
+
+def test_a_talking_to_waits_for_the_talk_and_ends_in_let_in_or_let_go(host):
+    base, port, data = host
+    seed(data, "thost", "tmod", "tapt", "rue", "sol", "ned")
+    seed_owner(data)
+    invite(base, "thost", "tmod", "tapt", "rue", "sol", "ned")
+    send, back, decide, appoint, me = waiting_room(base)
+
+    def say(who, report, text, role="guest"):
+        return api(base, "POST", f"/api/cricket/reports/{report}/messages", who, role, json={"text": text})
+
+    def talk_of(who, target, role="guest"):
+        return next((t for t in me(who, role)["talks"] if t["user"] == target), None)
+
+    async def run():
+        walkers = {n: await Walker.open(port, f"pl-{n}", n, "guest") for n in ("thost", "tmod", "tapt", "rue", "sol", "ned")}
+        event = ok(owner(base, "POST", "/api/positions/sessions", json={"name": "Talk night", "kind": "gathering", "rooms": []}), 201)["session"]
+        grants = f"/api/positions/sessions/{event['id']}/grants"
+        ok(owner(base, "POST", grants, json={"user": "thost", "position": "host"}), 201)
+        ok(owner(base, "POST", grants, json={"user": "tmod", "position": "moderator"}), 201)
+
+        # a moderator may send someone; no warning has to be typed, and there is no timer
+        ok(send("tmod", "guest", "rue", "talk"))
+        shown = await walkers["rue"].wait(lambda m: m["type"] == "host_teleport")
+        assert shown["kind"] == "talk" and shown["until"] == 0
+        # ...but the moderator does not hold the talk
+        assert talk_of("tmod", "rue") is None
+        assert decide("tmod", "guest", "rue", "glitch").status_code == 403
+        assert appoint("tmod", "guest", "rue", "tapt").status_code == 403
+        # nothing else ends it
+        for refused in (back("tmod", "guest", "rue"), back("josie", "owner", "rue"),
+                        send("thost", "guest", "rue", "tuneup"),
+                        api(base, "POST", "/api/host/sorted", "rue", "guest")):
+            assert refused.status_code == 409, refused.text
+        assert decide("rue", "guest", "rue", "glitch").status_code == 403
+
+        held = talk_of("thost", "rue")
+        assert held["may_decide"] and held["may_appoint"] and held["report"]
+        report = held["report"]
+        # the private conversation: they write, the host answers, and the moderator cannot see it
+        ok(say("rue", report, "My mic looped. I did not mean it."))
+        assert say("tmod", report, "me too").status_code == 404
+        assert report not in [d["id"] for d in line(base, "tmod", "guest")["desk"]]
+        ok(say("thost", report, "Was this a glitch? What is going on?"))
+        mine = [r for r in line(base, "rue", "guest")["mine"] if r["id"] == report][0]
+        assert mine["kind"] == "talk" and [m["staff"] for m in mine["messages"]] == [False, True]
+        assert api(base, "POST", f"/api/cricket/reports/{report}/close", "rue", "guest").status_code == 409
+        assert api(base, "POST", f"/api/cricket/reports/{report}/close", "thost", "guest").status_code == 409
+
+        # the host hands it to someone with no position at all
+        assert talk_of("tapt", "rue") is None and say("tapt", report, "x").status_code == 404
+        assert appoint("thost", "guest", "rue", "rue").status_code == 400
+        ok(appoint("thost", "guest", "rue", "tapt"))
+        assert talk_of("tapt", "rue")["may_decide"] and not talk_of("tapt", "rue")["may_appoint"]
+        assert report in [d["id"] for d in line(base, "tapt", "guest")["desk"]] and line(base, "tapt", "guest")["staff"]
+        ok(say("tapt", report, "Here is what has to happen now."))
+
+        ok(decide("tapt", "guest", "rue", "last_warning"))
+        end = await walkers["rue"].wait(lambda m: m["type"] == "host_timeout_end")
+        assert end["text"] == LAST_WARNING
+        mine = [r for r in line(base, "rue", "guest")["mine"] if r["id"] == report][0]
+        assert mine["status"] == "closed" and mine["messages"][-1]["text"] == LAST_WARNING
+        assert decide("thost", "guest", "rue", "let_go").status_code == 404           # already over
+        person = [p for p in me("thost")["inside"] if p["user"] == "rue"][0]
+        assert person["waiting_kind"] == "" and person["record"]["last_warning"]
+        assert person["record"]["warnings"] == 1 and person["record"]["cooled"] and not person["record"]["ready"]
+        # a last warning is not a permanent ban by itself, and hosts still cannot give one
+        assert api(base, "POST", "/api/governance/ban", "thost", "guest",
+                   json={"user_id": "rue", "ban_type": "permanent"}).status_code == 403
+        # the next warning today opens the day ban
+        ok(send("thost", "guest", "rue", "timeout", "Again."))
+        assert [p for p in me("thost")["inside"] if p["user"] == "rue"][0]["record"]["ready"]
+        ok(back("thost", "guest", "rue"))
+
+        # a glitch counts for nothing
+        ok(send("thost", "guest", "ned", "talk", "Your avatar was flailing."))
+        ok(decide("thost", "guest", "ned", "glitch"))
+        end = await walkers["ned"].wait(lambda m: m["type"] == "host_timeout_end")
+        assert "text" not in end
+        record = [p for p in me("thost")["inside"] if p["user"] == "ned"][0]["record"]
+        assert record == {"warnings": 0, "cooled": False, "ready": False, "last_warning": None}
+
+        # let go: banned until midnight, never for good, and needing no earlier warnings
+        ok(send("thost", "guest", "sol", "talk", "We need to talk."))
+        ok(decide("thost", "guest", "sol", "let_go"))
+        await walkers["sol"].send(type="ping")
+        gone = await walkers["sol"].wait(lambda m: m["type"] == "banned")
+        assert gone["reason"] == "Banned for the rest of the day, not permanently."
+        ban = [b for b in ok(owner(base, "GET", "/api/host/bans"))["bans"] if b["user_id"] == "sol"][0]
+        assert ban["kind"] == "temporary" and abs(ban["until"] - time.time() - seconds_to_midnight()) < 30
+        note = [n for n in me("josie", "owner")["notices"] if n["target"] == "sol" and n["kind"] == "talking"][0]
+        assert note["undone"] is False                                       # they did not come back
+        assert api(base, "POST", f"/api/positions/notices/{note['id']}/undo", "josie", "owner").status_code == 409
+        ok(owner(base, "POST", "/api/governance/unban", json={"user_id": "sol"}))
+
+        # the owner's talking-to stays the owner's, or whoever the owner appoints
+        ok(send("josie", "owner", "ned", "talk"))
+        assert talk_of("thost", "ned") is None
+        assert decide("thost", "guest", "ned", "glitch").status_code == 403
+        assert appoint("thost", "guest", "ned", "tapt").status_code == 403
+        ok(appoint("josie", "owner", "ned", "tmod"))
+        ok(decide("tmod", "guest", "ned", "glitch"))
+        for w in walkers.values():
+            await w.ws.close()
+
+    asyncio.run(run())
+    actions = {e["action"] for e in ok(owner(base, "GET", "/api/positions/log?limit=500"))["entries"]}
+    assert {"TALK_APPOINT", "TALK_LAST_WARNING", "TALK_GLITCH", "TALK_LET_GO"} <= actions, actions
+
+
+def test_a_talking_to_is_still_waiting_after_pubcast_restarts(tmp_path):
+    data = tmp_path / "data"
+    data.mkdir()
+    port = _free_port()
+    base = f"http://127.0.0.1:{port}"
+    env = dict(os.environ, PUBCAST_DATA_DIR=str(data), PUBCAST_ENFORCE_AUTH="1",
+               PUBCAST_JWT_SECRET=auth_module._SECRET_KEY, PYTHONUNBUFFERED="1")
+
+    def start():
+        log = open(data / "host.log", "a", encoding="utf-8")
+        proc = subprocess.Popen([sys.executable, "-m", "uvicorn", "main:app", "--host", "127.0.0.1", "--port", str(port),
+                                 "--log-level", "warning"], cwd=str(ROOT), env=env, stdout=log, stderr=subprocess.STDOUT)
+        deadline = time.time() + 90
+        while time.time() < deadline:
+            assert proc.poll() is None, (data / "host.log").read_text(encoding="utf-8")[-3000:]
+            try:
+                if httpx.get(base + "/health", timeout=0.5).status_code == 200:
+                    return proc
+            except httpx.RequestError:
+                pass
+            time.sleep(0.2)
+        proc.kill()
+        raise AssertionError("PubCast host did not come up within 90 s")
+
+    def stop(proc):
+        proc.terminate()
+        try:
+            proc.wait(15)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait(5)
+
+    send, back, decide, appoint, me = waiting_room(base)
+    proc = start()
+    try:
+        seed(data, "kit", "lou")
+        seed_owner(data)
+        invite(base, "kit", "lou")
+        ok(send("josie", "owner", "kit", "talk", "Wait for me."))
+        ok(send("josie", "owner", "lou", "tuneup"))
+        report = me("josie", "owner")["talks"][0]["report"]
+        stop(proc)
+        proc = start()
+        assert [(t["user"], t["report"]) for t in me("josie", "owner")["talks"]] == [("kit", report)]
+
+        async def run():
+            kit = await Walker.open(port, "pl-kit", "kit", "guest")
+            shown = await kit.wait(lambda m: m["type"] == "host_teleport")
+            assert shown["kind"] == "talk" and "Wait for me." in shown["text"]
+            lou = await Walker.open(port, "pl-lou", "lou", "guest")          # the tune-up did not survive: nothing holds them
+            await lou.none(lambda m: m["type"] == "host_teleport")
+            assert back("josie", "owner", "kit").status_code == 409
+            ok(decide("josie", "owner", "kit", "glitch"))
+            await kit.wait(lambda m: m["type"] == "host_timeout_end")
+            for w in (kit, lou):
+                await w.ws.close()
+
+        asyncio.run(run())
+        stop(proc)
+        proc = start()
+        assert me("josie", "owner")["talks"] == []                           # and an ended one stays ended
+    finally:
+        stop(proc)
+
+
+def test_on_the_real_pages_tune_up_and_talking_to(host):
+    sync_api = pytest.importorskip("playwright.sync_api")
+    base, port, data = host
+    seed(data, "hope", "ava", "wit")
+    seed_owner(data)
+    invite(base, "hope", "ava", "wit")
+    ok(owner(base, "POST", "/api/positions/sessions", json={"name": "Fix night", "kind": "gathering", "rooms": []}), 201)
+    ok(owner(base, "POST", "/api/positions/saved", json={"user": "hope", "position": "host", "sessions": ["Fix night"]}), 201)
+    with sync_api.sync_playwright() as p:
+        try:
+            browser = p.chromium.launch()
+        except Exception as exc:
+            pytest.skip(f"no browser here: {exc}")
+        errors = []
+
+        def page_for(user, role):
+            context = browser.new_context(viewport={"width": 1280, "height": 820})
+            sign_in(context, user, role)
+            page = context.new_page()
+            page.on("pageerror", lambda e: errors.append(f"{user}: {e}"))
+            page.goto(base + "/walk")
+            page.wait_for_function("window.PubCastWhere && window.PubCastWhere().room === 'monument'", timeout=30000)
+            return page
+
+        hope, ava, wit = page_for("hope", "guest"), page_for("ava", "guest"), page_for("wit", "guest")
+        seen_by_wit = "async () => (await (await fetch('/api/positions/me')).json()).ok"
+        assert wit.evaluate(seen_by_wit)
+        hope.locator("#cricketBtn").click(timeout=20000)
+        hope.locator("#cricketPeople summary").click()
+        card = hope.locator("#cricketPeople .cr-card[data-person=ava]")
+        sync_api.expect(card).to_be_visible(timeout=30000)
+
+        # ---- tune-up
+        why, long = card.get_by_label("Why for Ava"), card.get_by_label("How long for Ava")
+        why.select_option("tuneup")
+        sync_api.expect(long).to_be_disabled()
+        card.get_by_role("button", name="Send to waiting room").click()
+        strip = ava.locator("#tuneup")
+        sync_api.expect(strip).to_be_visible(timeout=20000)
+        sync_api.expect(ava.locator("#screen")).to_be_hidden()                 # the picture is still there
+        assert ava.evaluate("document.getElementById('panel').inert") is False
+        sync_api.expect(ava.locator("#viewSel")).to_be_disabled()
+        ava.locator("#glbMannequin").click()                                  # an avatar control works
+        sync_api.expect(ava.locator("#glbInfo")).not_to_be_empty(timeout=30000)
+        where = ava.evaluate("window.PubCastWhere().room")
+        stood = ava.evaluate("window.PubCastWalk.S.pos.slice()")
+        for key in ("ArrowLeft", "ArrowRight"):                              # they can walk, to try the avatar out
+            ava.keyboard.down(key)
+            ava.wait_for_timeout(400)
+            ava.keyboard.up(key)
+            if ava.evaluate("window.PubCastWalk.S.pos.slice()") != stood:
+                break
+        assert ava.evaluate("window.PubCastWalk.S.pos.slice()") != stood
+        ava.evaluate("window.PubCastWalk.goTo('parking_lot')")              # but no door takes them anywhere
+        ava.wait_for_timeout(500)
+        assert ava.evaluate("window.PubCastWhere().room") == where
+        # they see nobody, and nobody sees them
+        wit.wait_for_function("!window.PubCastWalk.S.peers.has('ava') && window.PubCastWalk.S.peers.has('hope')", timeout=15000)
+        assert ava.evaluate("window.PubCastWalk.S.peers.size") == 0
+        sync_api.expect(card).to_contain_text("In a tune-up", timeout=20000)
+        if SHOTS:
+            ava.screenshot(path=str(Path(SHOTS) / "16_tune_up.png"))
+        hidden = lambda: [e for e in ok(owner(base, "GET", "/api/host/roster"))["people"] if e["user_id"] == "ava"][0]
+        deadline = time.time() + 10
+        while hidden()["pos"] is not None and time.time() < deadline:
+            time.sleep(0.3)
+        assert hidden()["pos"] is None and hidden()["room"] == "waiting_room_disciplinary"
+        ava.reload()                                                            # reloading does not lose it
+        sync_api.expect(strip).to_be_visible(timeout=30000)
+        ava.get_by_role("button", name="I'm sorted: take me back").click()
+        sync_api.expect(strip).to_be_hidden(timeout=20000)
+        sync_api.expect(ava.locator("#viewSel")).to_be_enabled()
+        deadline = time.time() + 10
+        while hidden()["pos"] is None and time.time() < deadline:
+            time.sleep(0.3)
+        assert hidden()["pos"] is not None
+
+        wit.wait_for_function("window.PubCastWalk.S.peers.has('ava')", timeout=15000)        # and is seen again
+        ava.wait_for_function("window.PubCastWalk.S.peers.has('wit')", timeout=15000)
+
+        # ---- talking-to
+        sync_api.expect(card).not_to_contain_text("In a tune-up", timeout=20000)
+        why.select_option("talk")
+        card.get_by_role("button", name="Send to waiting room").click()
+        sync_api.expect(ava.locator("#screen")).to_be_visible(timeout=20000)
+        sync_api.expect(ava.locator("#screenText")).to_contain_text("Someone will come and talk with you")
+        sync_api.expect(ava.locator("#screenTime")).to_be_empty()
+        ava.get_by_role("button", name="Write back (your Cricket)").click(timeout=10000)
+        theirs = ava.locator("#cricketMine .cr-card", has_text="Talking-to")
+        sync_api.expect(theirs).to_be_visible(timeout=20000)
+        sync_api.expect(theirs.get_by_role("button", name="Close")).to_be_hidden()
+        theirs.get_by_label("Add to this conversation").fill("It was the cape. It got stuck.")
+        theirs.get_by_role("button", name="Send").click()
+        talk = hope.locator("#cricketTalks .cr-card[data-person=ava]")
+        sync_api.expect(talk).to_be_visible(timeout=20000)
+        desk = hope.locator("#cricketDesk .cr-card", has_text="Ava · Talking-to")
+        sync_api.expect(desk).to_contain_text("It was the cape.", timeout=20000)
+        sync_api.expect(desk.get_by_role("button", name="Close it")).to_be_hidden()
+        desk.get_by_label("Your answer").fill("Understood. This is what has to happen now.")
+        desk.get_by_role("button", name="Answer").click()
+        sync_api.expect(theirs).to_contain_text("This is what has to happen now.", timeout=20000)
+        talk.locator("select").select_option("wit")
+        talk.get_by_role("button", name="Appoint them to talk").click()
+        sync_api.expect(talk).to_contain_text("Handed to Wit.", timeout=20000)
+        if SHOTS:
+            hope.screenshot(path=str(Path(SHOTS) / "17_host_talking_to.png"))
+            ava.screenshot(path=str(Path(SHOTS) / "18_waiting_for_a_talk.png"))
+        wit.locator("#cricketBtn").click(timeout=20000)
+        theirs_to_end = wit.locator("#cricketTalks .cr-card[data-person=ava]")
+        sync_api.expect(theirs_to_end).to_be_visible(timeout=20000)
+        theirs_to_end.get_by_role("button", name="Let in: last warning").click()
+        theirs_to_end.get_by_role("button", name="Press again: let in: last warning").click()
+        sync_api.expect(ava.locator("#screenTitle")).to_have_text("You're back in", timeout=20000)
+        sync_api.expect(ava.locator("#screenText")).to_have_text(LAST_WARNING)
+        ava.locator("#cricketPanel header button").click()
+        if SHOTS:
+            ava.screenshot(path=str(Path(SHOTS) / "19_last_warning.png"))
+        ava.get_by_role("button", name="I understand").click()
+        sync_api.expect(ava.locator("#screen")).to_be_hidden()
+        sync_api.expect(talk).to_have_count(0, timeout=20000)
+        sync_api.expect(card).to_contain_text("Had a last warning on", timeout=20000)
         browser.close()
         assert errors == [], errors

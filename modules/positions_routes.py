@@ -49,6 +49,9 @@ class PositionsHost:
     role_of: Callable[[str], Awaitable[str]]
     held: Callable[[str], Any]                                # their running stay in the waiting room, or None
     bring_back: Callable[[Dict[str, Any], str], Awaitable[None]]   # ends it, with the waiting room's own rules
+    talks: Callable[[Dict[str, Any]], Awaitable[List[Dict[str, Any]]]]   # the talking-tos this person may see to
+    appoint_talk: Callable[[Dict[str, Any], str, str], Awaitable[None]]  # (identity, target, appointee)
+    decide_talk: Callable[[Dict[str, Any], str, str], Awaitable[None]]   # (identity, target, outcome)
 
 
 def create_positions_router(positions: Positions, presence: Presence, host: PositionsHost) -> APIRouter:
@@ -90,6 +93,7 @@ def create_positions_router(positions: Positions, presence: Presence, host: Posi
                 if p["user"].casefold() != user.casefold():
                     stay = host.held(p["user"]) or {}
                     inside.append(dict(p, muted=host.muted(p["user"]), waiting_until=stay.get("until", 0),
+                                       waiting_kind=(stay.get("kind") or "hold") if stay else "",
                                        record=positions.warnings_today(p["user"])))
         mine = {p["user"].casefold(): p["name"] for p in await host.people()}
         out = []
@@ -102,7 +106,7 @@ def create_positions_router(positions: Positions, presence: Presence, host: Posi
                 "positions": [{"position": POSITION_NAMES[h["position"]], "session": h["session"], "saved": h["saved"]} for h in held],
                 "notices": [dict(n, target_name=mine.get(n["target"].casefold(), n["target"]),
                                  by_name=mine.get(n["by"].casefold(), n["by"])) for n in positions.notices_for(user, role)],
-                "inside": inside, "out": out,
+                "inside": inside, "out": out, "talks": await host.talks(identity),
                 "may_admit": role in ("mod", "admin", "owner")}     # the older waiting room is not delegable yet
 
     @router.get("")
@@ -197,9 +201,32 @@ def create_positions_router(positions: Positions, presence: Presence, host: Posi
         positions.mark_seen(notice_id, identity["user_id"])
         return {"ok": True}
 
+    @router.post("/talks/{target}/appoint")
+    async def appoint(target: str, request: Request, identity: Dict[str, Any] = Depends(person)):
+        body = await body_of(request)
+        user = await known(body.get("appointee"))
+        try:
+            await host.appoint_talk(identity, target, user)
+        except PositionError as exc:
+            raise refused(exc) from None
+        await host.changed()
+        return {"ok": True}
+
+    @router.post("/talks/{target}/decide")
+    async def decide(target: str, request: Request, identity: Dict[str, Any] = Depends(person)):
+        body = await body_of(request)
+        outcome = body.get("outcome")
+        if outcome not in ("glitch", "last_warning", "let_go"):
+            raise HTTPException(400, "outcome must be glitch, last_warning or let_go")
+        await host.decide_talk(identity, target, outcome)
+        await host.changed()
+        return {"ok": True}
+
     @router.post("/notices/{notice_id}/undo")
     async def undo(notice_id: str, identity: Dict[str, Any] = Depends(person)):
         note = my_notice(notice_id, identity)
+        if note["kind"] == "talking":
+            raise HTTPException(409, "A talking-to ends when they are let in or let go.")
         waiting = note["kind"] == "waiting"
         if not positions.can(identity["user_id"], identity.get("role"), "waiting_room" if waiting else "unban"):
             raise HTTPException(403, "Your position can't let people back in. Ask the owner.")

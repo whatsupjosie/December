@@ -64,12 +64,12 @@ from modules.production_routes import create_production_router
 from modules.studio_slate import SlateOverlayMiddleware, create_slate_router
 from modules.program_audio import ProgramAudioState, apply_audio_event
 from modules.studio25d_media_routes import create_studio25d_media_router
-from modules.governance import GovernanceEngine
+from modules.governance import BanType, GovernanceEngine
 from modules.governance_routes import create_governance_router
 from modules.host_control import create_host_control_router
 from modules.production_notes import create_production_notes_router
 from modules.pubworld_private import PubWorldPrivate
-from modules.cricket_line import CricketLine, KIND_WORDS, LineHost, Viewer, create_cricket_router
+from modules.cricket_line import CricketLine, CricketLineError, KIND_WORDS, LineHost, Viewer, create_cricket_router
 from modules.positions import Positions, STANDING_ACCOUNT_ROLES
 from modules.positions_routes import PositionsHost, Presence, create_positions_router
 from modules.avatar_studio_bridge import AvatarStudioBridge, create_avatar_studio_router
@@ -1380,12 +1380,19 @@ async def lifespan(application: FastAPI):
         standing=lambda: [{"user": b.user_id, "kind": b.ban_type.value, "reason": b.reason, "by": b.issued_by}
                           for b in governance.active_bans()],
         held=lambda user: host_router.host.timeouts.get(user.casefold()),
-        bring_back=lambda identity, target: _bring_back(host_router.host, identity, target))))
+        bring_back=lambda identity, target: _bring_back(host_router.host, identity, target),
+        talks=lambda identity: _talks_for(host_router.host, identity),
+        appoint_talk=_appoint_talk,
+        decide_talk=lambda identity, target, outcome: _decide_talk(host_router.host, identity, target, outcome))))
     application.state.slate_router.store.may_open = lambda user: (not _cricket_barred(user)
                                                                  and positions.can(user, None, "open_production"))
     host_router = create_host_control_router(governance, hub, DATA_DIR, senders=[pubworld_private.send], roster=pubworld_private.roster,
                                              may_hold=_may_hold, guard_hold=_guard_hold)   # possession, timeout, profile, gifts, tracker log, roster
     host_router.host.on_hold = _on_hold
+    global _host_control
+    _host_control = host_router.host
+    if positions is not None:                         # a talking-to is not over until somebody has had the talk
+        host_router.host.restore(positions.open_talks())
     pubworld_private.on_room_change = host_router.host.on_room_change
     pubworld_private.pending_for = host_router.host.pending_for
     application.include_router(host_router)
@@ -1395,6 +1402,7 @@ async def lifespan(application: FastAPI):
     # Everyone's private line through their own Cricket (help, Jeremy, whoever is in charge, the owner, security).
     global cricket_line
     cricket_line = CricketLine(DATA_DIR / "cricket_line.db", log=governance._audit)
+    cricket_line.may_talk = _may_talk_report
     cricket_line.flush_log()
     application.include_router(create_cricket_router(cricket_line, LineHost(
         viewer=_cricket_viewer, may_send=_cricket_may_send, barred=_cricket_barred, name_of=_cricket_name_of,
@@ -4772,6 +4780,7 @@ async def _jeremy(text: str, actions: Optional[List[Dict[str, Any]]] = None, ref
 
 cricket_line: Optional[CricketLine] = None
 positions: Optional[Positions] = None
+_host_control: Any = None                      # who is in the waiting room right now (modules/host_control.py)
 presence: Optional[Presence] = None
 
 
@@ -4919,18 +4928,21 @@ async def _bring_back(host: Any, identity: Dict[str, Any], target: str) -> None:
 
 
 def _on_hold(what: str, target: str, by: str = "", kind: str = "", warning: str = "", seconds: int = 0,
-             reason: str = "") -> None:
+             reason: str = "", room: str = "", by_owner: bool = False) -> None:
     """Keep the waiting-room record (warnings, cool-downs) and tell whoever is in charge."""
     if positions is None:
         return
     if what == "seen":
         positions.wait_seen(target)
     elif what == "sent":
-        wait_id = positions.record_wait(target, by, kind, warning, seconds)
-        positions.record_boot(wait_id, target, by, "waiting", reason or warning)
+        wait_id = positions.record_wait(target, by, kind, warning, seconds, room, reason, by_owner)
+        positions.record_boot(wait_id, target, by, "talking" if kind == "talk" else "waiting", reason or warning)
+        if kind == "talk" and cricket_line is not None:       # their private conversation with whoever comes to talk
+            positions.set_talk_report(wait_id, cricket_line.open_talk(target, pubworld_private.name_of(target), room))
     else:
         positions.end_wait(target, by)
-        positions.mark_undone(target, by, waiting=True)
+        if not _cricket_barred(target):                      # let go from a talking-to: they did not come back
+            positions.mark_undone(target, by, waiting=True)
     try:
         loop = asyncio.get_running_loop()
     except RuntimeError:                                 # outside the server loop: pages see it on their timer
@@ -4940,6 +4952,109 @@ def _on_hold(what: str, target: str, by: str = "", kind: str = "", warning: str 
              and (str(pubworld_private.role(u)) == "owner" or positions.hears_of_boots(u)
                   or positions.can(u, pubworld_private.role(u), "waiting_room"))]
     loop.create_task(pubworld_private.send(staff, {"type": "cricket_changed", "id": ""}))
+
+
+# ---- the talking-to: someone waits until the host, or someone the host appoints, has talked with them ------------
+LAST_WARNING_LINE = "This is your last warning. If this continues, you're going to be permanently banned."  # Josie's words
+LET_GO_REASON = "Banned for the rest of the day, not permanently."
+
+
+def _in_waiting_room(user: str) -> bool:
+    return bool(_host_control is not None and user.casefold() in _host_control.timeouts)
+
+
+def _may_talk_report(report_id: str, user: str, is_owner: bool) -> bool:
+    """Who may read and answer one talking-to conversation."""
+    if positions is None:
+        return is_owner
+    talk = positions.talk_by_report(report_id)
+    if talk is None or _cricket_barred(user) or _in_waiting_room(user):
+        return False
+    return positions.may_talk(user, "owner" if is_owner else None, talk)
+
+
+async def _talks_for(host: Any, identity: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """The open talking-tos this person may hold or hand to someone."""
+    if positions is None:
+        return []
+    user, role = str(identity["user_id"]), identity.get("role")
+    if _cricket_barred(user) or _in_waiting_room(user):
+        return []
+    out = []
+    for talk in positions.open_talks():
+        decides = positions.may_talk(user, role, talk)
+        appoints = (talk["user_key"] != user.casefold()
+                    and (role == "owner" or (not talk["owner_sent"] and positions.hosts_talks(user, role))))
+        if not (decides or appoints):
+            continue
+        out.append({"user": talk["user"], "name": await _cricket_name_of(talk["user"]), "since": talk["at"],
+                    "by_name": await _cricket_name_of(talk["sent_by"]), "note": talk["warning"] or talk["reason"],
+                    "report": talk["talk_report"], "appointee": talk["appointee"],
+                    "appointee_name": await _cricket_name_of(talk["appointee"]) if talk["appointee"] else "",
+                    "may_decide": decides, "may_appoint": appoints,
+                    "last_warning": positions.warnings_today(talk["user"])["last_warning"]})
+    return out
+
+
+async def _appoint_talk(identity: Dict[str, Any], target: str, appointee: str) -> None:
+    user, role = str(identity["user_id"]), identity.get("role")
+    talk = positions.open_talk(target)
+    if talk is None:
+        raise HTTPException(404, "They are not waiting for a talking-to.")
+    if (_in_waiting_room(user) or talk["user_key"] == user.casefold()
+            or not (role == "owner" or (not talk["owner_sent"] and positions.hosts_talks(user, role)))):
+        raise HTTPException(403, "Only the host or the owner can appoint someone to hold this talking-to.")
+    if appointee.casefold() == talk["user_key"]:
+        raise HTTPException(400, "Nobody can hold their own talking-to.")
+    if _cricket_barred(appointee) or _in_waiting_room(appointee):
+        raise HTTPException(409, "They can't take this on right now.")
+    if not positions.may_act_on(appointee, await _role_of(appointee), talk["user"], await _role_of(talk["user"])):
+        raise HTTPException(400, "They can't act on that person. The owner can.")
+    positions.appoint(talk["user"], appointee, user)
+    await pubworld_private.send([appointee], {"type": "cricket_changed", "id": talk["talk_report"]})
+
+
+async def _decide_talk(host: Any, identity: Dict[str, Any], target: str, outcome: str) -> None:
+    """Let them in (it was a glitch, or with a last warning), or let them go: banned for the rest of the day."""
+    user, role = str(identity["user_id"]), identity.get("role")
+    first = positions.open_talk(target)
+    if first is None:
+        raise HTTPException(404, "They are not waiting for a talking-to.")
+    if not positions.may_talk(user, role, first) or _in_waiting_room(user):
+        raise HTTPException(403, "Only the host, or someone the host or owner appoints, can end this talking-to.")
+    if not positions.may_act_on(user, role, first["user"], await _role_of(first["user"])):
+        raise HTTPException(403, "Only the owner can do that to this person.")
+    name = await _cricket_name_of(user)
+    talk = positions.open_talk(target)                       # looked at again: nothing below waits on anything
+    if talk is None or talk["id"] != first["id"]:
+        raise HTTPException(409, "That talking-to has already ended.")
+    person, report = talk["user"], talk["talk_report"]
+    governance._audit("TALK_" + outcome.upper(), user, person, f"talking_to={talk['id']}")
+    if cricket_line is not None and report:
+        if outcome == "last_warning":                        # kept in their conversation, so they can read it again
+            reach = positions.reach(user, role)
+            try:
+                cricket_line.reply(report, Viewer(user, is_owner=role == "owner", reach=reach), name, LAST_WARNING_LINE)
+            except CricketLineError:
+                logger.warning("the last warning could not be added to a full conversation")
+        cricket_line.end_talk(report, user)
+    positions.settle_talk(person, user, outcome)
+    if outcome == "let_go" and not governance.is_banned(person)[0]:      # never shorten a ban already standing
+        now = time.localtime()
+        midnight = time.mktime((now.tm_year, now.tm_mon, now.tm_mday + 1, 0, 0, 0, 0, 0, -1))
+        governance.ban_user(person, LET_GO_REASON, user, BanType.TEMPORARY, max(1.0, midnight - time.time()) / 3600.0)
+        if hub is not None:
+            asyncio.create_task(hub.broadcast_system_event({"type": "user_banned", "payload": {"user_id": person}}))
+    if (host.timeouts.get(person.casefold()) or {}).get("kind") == "talk":
+        await host.end_timeout(user, person, talked=True, tell=False)
+    if outcome != "let_go":
+        back = {"type": "host_timeout_end", "room": talk["room"]}
+        if outcome == "last_warning":
+            back["text"] = LAST_WARNING_LINE
+        await pubworld_private.send([person], back)
+    if report and cricket_line is not None:
+        await _cricket_changed("closed", report, {})
+    await _positions_changed()
 
 
 def _knock_words(kn: Dict[str, Any]) -> str:

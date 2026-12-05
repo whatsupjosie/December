@@ -133,9 +133,14 @@ class Positions:
                     sent_by TEXT NOT NULL, kind TEXT NOT NULL, warning TEXT NOT NULL, seconds INTEGER NOT NULL,
                     until REAL NOT NULL, seen REAL, ended REAL, ended_by TEXT NOT NULL DEFAULT '');
             """)
-            # a restart lets everyone out of the waiting room, so a stay it cut short was not sat out
-            db.execute("UPDATE waiting SET ended = ?, ended_by = 'restart' WHERE ended IS NULL AND until > ?",
-                       (self.clock(), self.clock()))
+            have = {r["name"] for r in db.execute("PRAGMA table_info(waiting)")}
+            for column in ("room", "reason", "appointee", "outcome", "talk_report", "owner_sent"):
+                if column not in have:
+                    db.execute(f"ALTER TABLE waiting ADD COLUMN {column} TEXT NOT NULL DEFAULT ''")
+            # A restart lets everyone out of a timed stay, so one it cut short was not sat out. A talking-to has no
+            # timer and is not over until somebody has had the talk, so it stays open.
+            db.execute("UPDATE waiting SET ended = ?, ended_by = 'restart' WHERE ended IS NULL AND kind != 'talk'"
+                       " AND (until > ? OR until = 0)", (self.clock(), self.clock()))
 
     @contextmanager
     def _db(self) -> Iterator[sqlite3.Connection]:
@@ -401,47 +406,109 @@ class Positions:
             db.execute("INSERT OR IGNORE INTO notice_seen VALUES (?,?)", (notice_id, str(user).casefold()))
 
     def mark_undone(self, target: str, by: str, waiting: bool = False) -> None:
-        """Close the notices that were undone: boots and bans, or (``waiting``) stays in the waiting room."""
+        """Close the notices that were undone: boots and bans, or (``waiting``) stays in the waiting room, a
+        talking-to included."""
         with self._db() as db:
             db.execute("UPDATE notices SET undone = ?, undone_by = ? WHERE target = ? COLLATE NOCASE AND undone IS NULL"
-                       f" AND kind {'=' if waiting else '!='} 'waiting'", (self.clock(), by, target))
+                       f" AND kind {'IN' if waiting else 'NOT IN'} ('waiting', 'talking')", (self.clock(), by, target))
 
     # ---- the waiting room: warnings and cool-downs ------------------------------------------------------------
-    def record_wait(self, target: str, by: str, kind: str, warning: str, seconds: int) -> str:
+    # A stay with until = 0 has no timer: a talking-to ends when the talk does, a tune-up when they are sorted.
+    def record_wait(self, target: str, by: str, kind: str, warning: str, seconds: int, room: str = "",
+                    reason: str = "", owner_sent: bool = False) -> str:
         wait_id, now = "W-" + secrets.token_hex(5), self.clock()
         with self._db() as db:
-            db.execute("UPDATE waiting SET ended = ?, ended_by = ? WHERE user_key = ? AND ended IS NULL AND until > ?",
-                       (now, by, target.casefold(), now))                  # sent again before the last stay ran out
-            db.execute("INSERT INTO waiting (id, at, user_key, user, sent_by, kind, warning, seconds, until)"
-                       " VALUES (?,?,?,?,?,?,?,?,?)",
-                       (wait_id, now, target.casefold(), target, by, kind, str(warning or "")[:512], seconds, now + seconds))
+            db.execute("UPDATE waiting SET ended = ?, ended_by = ? WHERE user_key = ? AND ended IS NULL"
+                       " AND (until > ? OR until = 0)", (now, by, target.casefold(), now))   # sent again before it ended
+            db.execute("INSERT INTO waiting (id, at, user_key, user, sent_by, kind, warning, seconds, until, room, reason,"
+                       " owner_sent) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                       (wait_id, now, target.casefold(), target, by, kind, str(warning or "")[:512], seconds,
+                        now + seconds if seconds else 0, str(room or "")[:80], str(reason or "")[:512],
+                        "1" if owner_sent else ""))
         return wait_id
 
     def wait_seen(self, target: str) -> None:
         """Their page received the waiting-room screen, so they have been given the warning."""
         now = self.clock()
         with self._db() as db:
-            db.execute("UPDATE waiting SET seen = ? WHERE user_key = ? AND seen IS NULL AND ended IS NULL AND until > ?",
-                       (now, target.casefold(), now))
+            db.execute("UPDATE waiting SET seen = ? WHERE user_key = ? AND seen IS NULL AND ended IS NULL"
+                       " AND (until > ? OR until = 0)", (now, target.casefold(), now))
 
     def end_wait(self, target: str, by: str) -> None:
         with self._db() as db:
             db.execute("UPDATE waiting SET ended = ?, ended_by = ? WHERE user_key = ? AND ended IS NULL",
                        (self.clock(), by, target.casefold()))
 
+    def open_talks(self) -> List[Dict[str, Any]]:
+        """Everyone still waiting for a talking-to, oldest first."""
+        with self._db() as db:
+            return [dict(r) for r in db.execute("SELECT * FROM waiting WHERE kind = 'talk' AND ended IS NULL ORDER BY at")]
+
+    def open_talk(self, target: str) -> Optional[Dict[str, Any]]:
+        return next((t for t in self.open_talks() if t["user_key"] == str(target).casefold()), None)
+
+    def talk_by_report(self, report_id: str) -> Optional[Dict[str, Any]]:
+        with self._db() as db:
+            row = db.execute("SELECT * FROM waiting WHERE talk_report = ? AND kind = 'talk'", (str(report_id),)).fetchone()
+        return dict(row) if row else None
+
+    def set_talk_report(self, wait_id: str, report_id: str) -> None:
+        with self._db() as db:
+            db.execute("UPDATE waiting SET talk_report = ? WHERE id = ?", (report_id, wait_id))
+
+    def hosts_talks(self, user: str, role: Optional[str]) -> bool:
+        """The owner, or the host of anything open (its director, during a shoot): they hold talking-tos and may
+        appoint someone else to hold one. No other position does, unless appointed."""
+        return role == "owner" or any(h["position"] in (HOST, DIRECTOR) for h in self.held(user))
+
+    def may_talk(self, user: str, role: Optional[str], talk: Dict[str, Any]) -> bool:
+        """May this person talk with them and decide? An owner-sent talking-to is the owner's, or whoever the owner
+        appoints. Nobody holds their own."""
+        if str(user).casefold() == talk["user_key"]:
+            return False
+        if role == "owner" or str(user).casefold() == str(talk["appointee"]).casefold():
+            return True
+        return not talk["owner_sent"] and self.hosts_talks(user, role)
+
+    def appoint(self, target: str, appointee: str, by: str) -> None:
+        talk = self.open_talk(target)
+        if talk is None:
+            raise PositionError(404, "They are not waiting for a talking-to.")
+        if appointee.casefold() == talk["user_key"]:
+            raise PositionError(400, "Nobody can hold their own talking-to.")
+        self.audit("TALK_APPOINT", by, talk["user"], f"appointee={appointee}")
+        with self._db() as db:
+            db.execute("UPDATE waiting SET appointee = ? WHERE id = ?", (appointee, talk["id"]))
+
+    def settle_talk(self, target: str, by: str, outcome: str) -> None:
+        """How a talking-to ended: 'glitch', 'last_warning' or 'let_go'."""
+        with self._db() as db:
+            db.execute("UPDATE waiting SET ended = ?, ended_by = ?, outcome = ? WHERE user_key = ? AND kind = 'talk'"
+                       " AND ended IS NULL", (self.clock(), by, outcome, str(target).casefold()))
+
     def warnings_today(self, target: str) -> Dict[str, Any]:
         """Today's warnings for one person, whether a cool-down was sat out, and whether a day ban is now allowed:
-        a warning, a cool-down they sat out, and then another warning after it."""
+        a warning, a cool-down they sat out, and then another warning after it. A talking-to that ended in a last
+        warning counts as a warning that was sat out. `last_warning` is when they last had one, on any day."""
         now = self.clock()
         today = time.localtime(now)[:3]
         with self._db() as db:
             rows = db.execute("SELECT * FROM waiting WHERE user_key = ? ORDER BY at", (str(target).casefold(),)).fetchall()
-        warned = [r for r in rows if r["kind"] in WARNING_KINDS and r["warning"] and r["seen"] is not None
-                  and time.localtime(r["at"])[:3] == today]
-        sat = [r for r in warned if r["seconds"] >= COOL_DOWN_SECONDS and now >= r["until"]
-               and (r["ended"] is None or r["ended"] >= r["until"] - 2)]
-        ready = any(later["id"] != first["id"] and later["at"] >= first["until"] - 2 for first in sat for later in warned)
-        return {"warnings": len(warned), "cooled": bool(sat), "ready": ready}
+        warned = []                                       # (when it was given, when its cool-down was sat out or None, id)
+        last = None
+        for r in rows:
+            if r["kind"] == "talk" and r["outcome"] == "last_warning":
+                last = r["ended"]
+                if time.localtime(r["ended"])[:3] == today:
+                    warned.append((r["ended"], r["ended"], r["id"]))
+            elif (r["kind"] in WARNING_KINDS and r["kind"] != "talk" and r["warning"] and r["seen"] is not None
+                  and time.localtime(r["at"])[:3] == today):
+                sat = (r["seconds"] >= COOL_DOWN_SECONDS and now >= r["until"]
+                       and (r["ended"] is None or r["ended"] >= r["until"] - 2))
+                warned.append((r["at"], r["until"] if sat else None, r["id"]))
+        sat_out = [w for w in warned if w[1] is not None]
+        ready = any(later[2] != first[2] and later[0] >= first[1] - 2 for first in sat_out for later in warned)
+        return {"warnings": len(warned), "cooled": bool(sat_out), "ready": ready, "last_warning": last}
 
 
 __all__ = ["Positions", "PositionError", "AUTHORITIES", "PRESETS", "POSITION_NAMES", "SESSION_KINDS", "LEAD",
