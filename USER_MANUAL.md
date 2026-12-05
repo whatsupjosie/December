@@ -186,7 +186,7 @@ On /positions, inside the card for an open session (owner only).
 **How to use it**
 
 - Choose the person and the position, then press **Give position**.
-- **Also give them…** adds single abilities to that position, for that session.
+- **Also give them…** adds single abilities to that position, for that session. This is how the owner lets someone ban for good. The person’s line then reads **also:** and what was added.
 - A position covers one session. For three sessions, give it three times or save it.
 - **Take back** stops it at once.
 - The owner keeps every ability, whatever is handed out.
@@ -201,6 +201,8 @@ On /positions, inside the card for an open session (owner only).
 
 *Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit 76a70c8a. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
 
+*Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026: the lists now show what extra was given. Code: branch claude/cricket-network-2026-12-04, commit 722c6d1b. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
 ---
 
 ## Saved assignments
@@ -213,7 +215,8 @@ On /positions, under **Saved assignments** (owner only).
 
 - Choose the person and position, tick the sessions it covers or **All my sessions**, and press **Save**. You can also type a session name you have not opened yet.
 - It is then given by itself in those sessions. A saved director applies only to shoots; a saved host only to gatherings and other events.
-- Saving the same person and position again replaces the earlier choice.
+- **Also give them…** adds single abilities, such as banning for good, wherever this saved assignment applies. The ticks clear after each save, so they are not carried to the next person.
+- Saving the same person and position again replaces the earlier choice, including what was added.
 - **Remove** stops it at once.
 
 **If something goes wrong**
@@ -222,9 +225,11 @@ On /positions, under **Saved assignments** (owner only).
 - **It is not being given:** the session name must match, and the kind of session must suit the position.
 - **The single ticks are greyed out:** All my sessions is on, and already includes them.
 
-**Checked:** Save and All my sessions were pressed in a simulated browser. Remove was tested without pressing it.
+**Checked:** Save, All my sessions and Also give them were pressed in a simulated browser. Remove was tested without pressing it.
 
 *Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit 76a70c8a. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026: added Also give them to saved assignments. Code: branch claude/cricket-network-2026-12-04, commit 722c6d1b. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
 
 ---
 
@@ -238,9 +243,10 @@ On /positions, under **What each position can do** (owner only). This list is a 
 
 - **Director:** boot, let back in, mute, open a production, answer help requests, answer requests for whoever is in charge.
 - **Host:** the same as the director, except opening a production.
-- **Security manager:** boot, ban, let back in, mute, answer security flags, read the log.
+- **Security manager:** boot, let back in, mute, answer security flags, read the log.
 - **Moderator:** boot, mute, answer help requests.
 - An account already set up as a moderator counts as a moderator here and keeps the older moderator controls on the host panel.
+- **Ban someone for good** belongs to no position. Only the owner has it, until the owner gives it to someone with **Also give them…**. A moderator or admin account does not get it automatically.
 - Password requests belong to no position. The owner can add them with **Also give them…**.
 
 **If something goes wrong**
@@ -250,6 +256,8 @@ On /positions, under **What each position can do** (owner only). This list is a 
 **Checked:** Tested by automated tests that call the program directly; the button itself was not pressed in a test.
 
 *Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit 76a70c8a. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026: banning for good was taken out of every preset. Code: branch claude/cricket-network-2026-12-04, commit 722c6d1b. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
 
 ---
 
@@ -310,19 +318,25 @@ Open your Cricket, then **People here**.
 
 - Type a reason if you like. It is kept in the security log, and the person removed sees it. The rest of the room is not told it.
 - **Boot** puts them out until PubCast restarts. **Ban** puts them out for good, until someone lets them back in.
+- **Only the owner can ban for good**, unless the owner has given that to someone. Everyone else is not shown **Ban**. The host panel’s **Ban for good** button follows the same rule.
 - Each needs a second press within four seconds.
 - Both remove the person from this whole copy of PubCast, not from one session.
 - On the walking studio the person sees “Removed from the server.”
 
 **If something goes wrong**
 
-- **No Boot or Ban button:** your position does not include it. The owner and moderator accounts also have the host panel on the walking page.
+- **No Boot or Ban button:** your position does not include it. No position includes Ban; ask the owner.
+- **“Only the owner can ban someone for good, unless the owner has given you that.”:** you tried a ban with no end, or longer than 24 hours.
+- **A ban for 6 hours or a day:** there is no button for a timed ban yet.
+- **Where the host panel is:** the owner and moderator accounts also have the host panel on the walking page.
 - **“Only the owner can do that to this person.”:** they are the owner, or you act through a position and they are a moderator or hold a position.
 - **“mod role or a position that allows this is required”:** your position was taken back or never included it.
 
-**Checked:** Boot was pressed in a simulated browser. Ban was tested without pressing its button.
+**Checked:** Boot was pressed in a simulated browser. Ban was tested without pressing its button. Who is refused a lasting ban was tested by automated tests. The host panel’s Ban for good was checked as shown or hidden in a simulated browser, not pressed.
 
 *Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit 76a70c8a. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026: banning for good is the owner’s unless the owner gives it to someone. Code: branch claude/cricket-network-2026-12-04, commit 722c6d1b. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
 
 ---
 
