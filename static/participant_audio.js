@@ -72,7 +72,10 @@ class ParticipantAudio {
    this.source=this.context.createMediaStreamSource(media);this.node=new AudioWorkletNode(this.context,'blackbox-pcm',{processorOptions:{measure:true}});
    this.worker.postMessage({type:'send',port:this.node.port},[this.node.port]);
    this.source.connect(this.node);this.node.connect(this.context.destination);
-   media.getAudioTracks().forEach(t=>t.addEventListener('ended',()=>this.close().catch(()=>{}),{once:true}));
+   media.getAudioTracks().forEach(t=>t.addEventListener('ended',()=>{
+    // A queued event from a retired microphone must not close its replacement.
+    if(!this.closed&&generation===this.generation&&this.stream===media)this.close().catch(()=>{});
+   },{once:true}));
    this.report('Microphone connected. The director can record your voice.');
   }catch(e){if(generation===this.generation)await this.close();throw e;}
  }
