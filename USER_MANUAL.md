@@ -807,7 +807,7 @@ Two places. On the **World Chat** page (and the host line), each line from anoth
 - **Their lines are still there:** refresh the page; if it persists, tell the owner.
 - **This does not mute their microphone:** it hides their chat for you only. Microphones in a production are the production’s, and staff mute those.
 
-**Checked:** On a real running PubCast with sign-in required, with three signed-in people on real chat connections: the person who muted heard nothing from the muted one, in new lines or in reloaded history, while everyone else and the muted person were unaffected. The Mute and Unmute buttons were pressed in a real browser (Chromium). Not tried on Windows or a real phone.
+**Checked:** On a real running PubCast with sign-in required, with three signed-in people on real chat connections: the person who muted heard nothing from the muted one, in new lines or in reloaded history, while everyone else and the muted person were unaffected. The Mute and Unmute buttons were pressed in a real browser (Chromium). Keeping the list through a restart was tested at the program's own level, not by restarting the whole host. Not tried on Windows or a real phone.
 
 *Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 6, 2026. Code: branch claude/cricket-network-2026-12-04, commit 473d3200. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
 
