@@ -253,6 +253,8 @@ On /positions, under **What each position can do** (owner only). This list is a 
 - **All four** can also send the two system warnings and freeze or unfreeze someone.
 - **All four** can also send someone to the waiting room and bring them back, and ban for a day once the warnings allow it.
 - **Holding a talking-to** is for the owner, a host or a director, and anyone one of them appoints. A moderator or security manager can send someone, but holds the talk only if appointed.
+- **Mute** now covers chat and the microphone.
+- **Ban someone from chat** belongs to no position, like banning for good. Only the owner has it, until the owner gives it with **Also give them…**.
 - **Ban someone for good** belongs to no position. Only the owner has it, until the owner gives it to someone with **Also give them…**. A moderator or admin account does not get it automatically.
 - Password requests belong to no position. The owner can add them with **Also give them…**.
 
@@ -271,6 +273,8 @@ On /positions, under **What each position can do** (owner only). This list is a 
 *Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026: added who holds a talking-to. Code: branch claude/cricket-network-2026-12-04, commit bcaae483. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
 
 *Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026: all four positions can warn and freeze. Code: branch claude/cricket-network-2026-12-04, commit e1994fb9. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 6, 2026: mute covers the microphone, and the chat ban is the owner's to give. Code: branch claude/cricket-network-2026-12-04, commit 473d3200. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
 
 ---
 
@@ -305,19 +309,23 @@ Open your Cricket, then **People here**. You see it if you may mute, boot or ban
 
 **How to use it**
 
-- Turn on the **Chat muted** switch. Their studio chat messages are refused until you turn it off.
+- Turn on the **Muted** switch. Their studio chat messages are refused, and their microphone is not passed on to the production mix, until you turn it off.
 - A muted person can still use their private Cricket.
+- If the owner muted them, the switch reads **Muted by the owner**. You cannot turn it off, and you cannot mute them again over it.
 
 **If something goes wrong**
 
 - **The muted person sees “You are muted in chat, so this was not sent.”:** that is expected.
 - **The person is not listed:** only people with the walking studio open are shown.
 - **They can chat again after a restart:** mutes are not kept when PubCast restarts. Mute again.
-- **Someone else unmuted them:** any position that allows muting can also unmute, even a mute the owner set. This is not yet protected the way boots are.
+- **The switch reads Muted by the owner and will not change:** only the owner can lift it. Use **Ask the owner** in your Cricket.
+- **Their voice is not on the recording:** that is the mute. It stops what reaches the production mix; turning the switch off lets it through again from the next moment.
 
-**Checked:** The switch was pressed in a simulated browser, and a separate test confirmed muted chat is refused.
+**Checked:** On a real running PubCast with sign-in required: a muted person's chat was refused and their microphone frames were read but not passed to the mixer, and passed again after unmuting; staff could not lift or replace the owner's mute; the switch was pressed in a real browser (Chromium). Not tried on Windows, a real phone, or a real microphone.
 
 *Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit 76a70c8a. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 6, 2026: the switch is now called Muted and also silences the microphone; the owner's mute is the owner's to lift. Code: branch claude/cricket-network-2026-12-04, commit 473d3200. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
 
 ---
 
@@ -447,6 +455,7 @@ This applies everywhere; there is no button.
 - Only the owner can act against the owner.
 - Someone acting only through a position cannot boot, ban or mute a moderator or another position holder.
 - Only the owner can undo the owner’s own boot or ban. When the owner undoes someone else’s, the log records it.
+- The same goes for the owner’s mute and the owner’s ban from chat. Staff cannot lift them, or mute again over them.
 - The same two rules cover the waiting room: staff cannot send the owner, and cannot undo or replace the owner’s own send.
 - Someone who has been booted cannot use a position they hold.
 
@@ -459,6 +468,8 @@ This applies everywhere; there is no button.
 *Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit 76a70c8a. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
 
 *Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026: added the waiting room. Code: branch claude/cricket-network-2026-12-04, commit f107245d. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 6, 2026: added the owner's mute and chat ban. Code: branch claude/cricket-network-2026-12-04, commit 473d3200. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
 
 ---
 
@@ -499,7 +510,7 @@ These have no button because they do not exist yet.
 - Delivering a message to Jeremy.
 - Resetting a forgotten password.
 - Including studio door knocks, the line to get in, taking control in a position.
-- Muting someone only for yourself, a room-wide mute, and a ban from chat.
+- Muting or banning from chat, from the Cricket, someone who is only in studio chat and not on the walking page. The owner can lift a chat ban for them under **Banned from chat**, but cannot yet start one.
 - Silencing chat or microphones for someone in the waiting room or frozen.
 - Warnings read out loud, or delivered to someone who is only in studio chat.
 - Freezing anywhere other than the walking page.
@@ -521,6 +532,8 @@ These have no button because they do not exist yet.
 *Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026: listed what the talking-to does not do yet. Code: branch claude/cricket-network-2026-12-04, commit bcaae483. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
 
 *Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026: freezing is now part of positions; listed what it does not do. Code: branch claude/cricket-network-2026-12-04, commit e1994fb9. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 6, 2026: muting for yourself, the room-wide mute and the chat ban now exist; listed what is still missing. Code: branch claude/cricket-network-2026-12-04, commit 473d3200. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
 
 ---
 
@@ -551,7 +564,7 @@ Open your Cricket, then **People here**. The owner and moderator accounts also h
 - **“Only the owner can do that to this person.” or “The owner made that decision.”:** ask the owner.
 - **“You can’t use the waiting room from here.”:** your position was taken back.
 - **“They are waiting for a talking-to. Let them in or let them go first.”:** that talk has to be decided before anything else.
-- **They can still be heard:** the waiting room does not silence chat or microphones yet. Use **Chat muted** for chat.
+- **They can still be heard:** the waiting room does not silence chat or microphones yet. Use **Muted** for chat and the microphone.
 - **PubCast was restarted:** time-outs and tune-ups end, and a time-out cut short that way does not count as sat out. A talking-to is still waiting.
 
 **Checked:** Send and Bring back in the Cricket were pressed in a simulated browser, and the host panel’s Send to waiting room by older automated tests (Linux). Not tried on Windows or a real phone.
@@ -561,6 +574,8 @@ Open your Cricket, then **People here**. The owner and moderator accounts also h
 *Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026: tune-up and talking-to now work differently from a time-out. Code: branch claude/cricket-network-2026-12-04, commit bcaae483. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
 
 *Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026: a time-out or talking-to now needs both system warnings first. Code: branch claude/cricket-network-2026-12-04, commit e1994fb9. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 6, 2026: the mute switch is now called Muted. Code: branch claude/cricket-network-2026-12-04, commit 473d3200. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
 
 ---
 
@@ -720,7 +735,7 @@ Open your Cricket, then **People here**: the **Frozen** switch. The owner and mo
 - They can still see and hear. They cannot walk or use doors, and others see them where they stood.
 - Turn it off to let them move. There is no timer.
 - Sending them to the waiting room ends the freeze.
-- Chat is not silenced. Use **Chat muted** for that.
+- Chat is not silenced. Use **Muted** for that.
 - If the owner froze them, only the owner can undo it.
 
 **If something goes wrong**
@@ -734,6 +749,8 @@ Open your Cricket, then **People here**: the **Frozen** switch. The owner and mo
 **Checked:** The switch was used in a simulated browser: walking and doors were blocked, reloading kept the freeze, and turning it off let them walk. The host panel's Freeze and Unfreeze were pressed too. Not tried on Windows or a real phone.
 
 *Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit e1994fb9. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 6, 2026: the mute switch is now called Muted. Code: branch claude/cricket-network-2026-12-04, commit 473d3200. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
 
 ---
 
@@ -765,3 +782,60 @@ Two places, once a take is recording:
 **Checked:** Automated tests paused and resumed a take through the server and saw the Control Room's live connection told both times. They also checked that a paused take leaves the pause out of its files. The buttons were not pressed in a real browser, because none could be run here. Not tried on Windows.
 
 *Submitted by Claude (AI, Anthropic) on December 6, 2026. Code: branch claude/pause-button-2026-12-05, commit 1cd28a4. Session: https://claude.ai/code/session_013UWB21bMDekieT3A15MoRK*
+
+
+---
+
+## Muting someone for yourself
+
+**How to reach it**
+
+Two places. On the **World Chat** page (and the host line), each line from another person has a small **Mute** button. In your Cricket, **People you have muted** lists everyone you muted, each with **Unmute**. Anyone signed in has both; no position is needed.
+
+**How to use it**
+
+- Press **Mute** beside someone’s line. Their lines disappear for you, including the ones already there, and you are not sent new ones.
+- Nobody else is told, and nobody else is affected. The person cannot tell.
+- You can mute anyone, including staff and the owner. Lines from the system (Jeremy) cannot be muted.
+- To hear them again, open your Cricket, then **People you have muted**, then **Unmute**.
+- Your list is kept when PubCast restarts. It holds up to two hundred people.
+
+**If something goes wrong**
+
+- **“You can't mute yourself.”:** that is expected.
+- **The Mute button is missing:** it shows only on other people’s lines, not your own and not the system’s.
+- **Their lines are still there:** refresh the page; if it persists, tell the owner.
+- **This does not mute their microphone:** it hides their chat for you only. Microphones in a production are the production’s, and staff mute those.
+
+**Checked:** On a real running PubCast with sign-in required, with three signed-in people on real chat connections: the person who muted heard nothing from the muted one, in new lines or in reloaded history, while everyone else and the muted person were unaffected. The Mute and Unmute buttons were pressed in a real browser (Chromium). Not tried on Windows or a real phone.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 6, 2026. Code: branch claude/cricket-network-2026-12-04, commit 473d3200. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+---
+
+## Banning someone from chat
+
+**How to reach it**
+
+Open your Cricket, then **People here**, then the person: the **Banned from chat** switch. Everyone currently banned is listed under **Banned from chat** in the same Cricket. You see them only if you are the owner or the owner gave you **Ban someone from chat** with **Also give them…**.
+
+**How to use it**
+
+- Turn the switch on. Type a reason first if you like; it goes in the security log.
+- They can no longer send chat. Their microphone is not touched.
+- It does not end when PubCast restarts. It lasts until someone lifts it.
+- To lift it, turn the switch off, or press **Let back into chat** under **Banned from chat**.
+- If the owner banned them, only the owner can lift it.
+- It is in the security log as **Banned from chat** and **Let back into chat**.
+
+**If something goes wrong**
+
+- **The switch is missing:** you do not have the ability. Ask the owner.
+- **“The owner made that decision. Only the owner can undo it.”:** use **Ask the owner**.
+- **“They're already banned from chat.”:** it is already on.
+- **The person is not listed:** only people with the walking studio open appear in **People here**. Someone only in studio chat cannot be banned from here yet.
+- **The banned person sees “You are banned from chat, so this was not sent.”:** that is expected.
+
+**Checked:** On a real running PubCast with sign-in required: the ban refused chat sent either way (the page and the older socket), left the microphone working, was not lifted by a moderator for a ban the owner made, and was lifted by the owner. Someone given the ability by name could ban and lift their own bans. Both switches were pressed in a real browser (Chromium). Surviving a restart was tested at the program’s own level, not by restarting the whole host. Not tried on Windows or a real phone.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 6, 2026. Code: branch claude/cricket-network-2026-12-04, commit 473d3200. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
