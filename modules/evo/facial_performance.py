@@ -166,6 +166,8 @@ class PerformerFacialAnalyzer:
         self.smoothing_window = smoothing_window
         self._history: List[EmotionalState] = []
         self._face_mesh = None
+        self._previous_expression = None
+        self.observations = {}
 
         if MEDIAPIPE_AVAILABLE:
             mp_face = mp.solutions.face_mesh
@@ -177,36 +179,47 @@ class PerformerFacialAnalyzer:
                 min_tracking_confidence=0.5,
             )
 
-    def analyze(self, frame: np.ndarray) -> EmotionalState:
+    def analyze(self, frame: np.ndarray, *, performance_intent: Optional[Dict[str, Any]] = None) -> EmotionalState:
         """
         Analyze performer's face frame.
         Returns EmotionalState for ProsodyEngine consumption.
         """
         start = time.time()
         state = EmotionalState()
+        self.observations = {"intent_source": "director" if performance_intent is not None else "unspecified",
+                             "face_observed": False, "expression_velocity": None,
+                             "breathing_rate_bpm": None, "breathing_source": "unmeasured"}
+        # Context is authored, not inferred from the performer's identity or face.
+        if performance_intent is not None:
+            for key in ('valence', 'arousal', 'dominance'):
+                value = performance_intent.get(key)
+                if isinstance(value, (float, int)) and np.isfinite(value):
+                    setattr(state, key, float(np.clip(value, 0, 1)))
+            self.observations['performance_intent'] = dict(performance_intent)
 
         try:
-            # ── DeepFace emotion analysis ─────────────────────────────────────
-            if DEEPFACE_AVAILABLE:
-                df_result = self._run_deepface(frame)
-                if df_result:
-                    pad = _emotion_to_pad(df_result.dominant_emotion)
-                    state.valence    = pad["valence"]
-                    state.arousal    = pad["arousal"]
-                    state.dominance  = pad["dominance"]
+            # Classifier output is optional diagnostic evidence, not an instruction
+            # to change the actor's performance or a claim about their feelings.
+            # Do not invoke DeepFace on every frame: it adds latency to live capture.
 
             # ── MediaPipe landmark analysis ───────────────────────────────────
             if MEDIAPIPE_AVAILABLE and self._face_mesh:
                 landmarks = self._run_face_mesh(frame)
                 if landmarks:
+                    self.observations['face_observed'] = True
                     state.tension_score        = self._calc_tension(landmarks)
                     state.forward_lean         = self._calc_forward_lean(landmarks)
-                    state.expression_velocity  = self._calc_expression_velocity(landmarks)
-                    state.micro_expression_active = state.expression_velocity > 0.6
+                    velocity = self._calc_expression_velocity(landmarks)
+                    self.observations['expression_velocity'] = velocity
+                    if velocity is not None:
+                        state.expression_velocity = velocity
+                        state.micro_expression_active = velocity > 0.6
+                else:
+                    self._previous_expression = None
 
             # ── Breathing estimation (from shoulder movement in landmarks) ────
-            state.breathing_rate_bpm = self._estimate_breathing(frame)
-            state.breathing_depth    = min(1.0, state.arousal * 0.8 + 0.2)
+            # Keep the prosody default as a synthesis parameter, not a measurement.
+            state.breathing_depth = min(1.0, state.arousal * 0.8 + 0.2)
 
         except Exception as e:
             logger.warning(f"[PerformerFacial] Analysis error: {e} — using baseline")
@@ -286,11 +299,29 @@ class PerformerFacialAnalyzer:
         except Exception:
             return 0.0
 
-    def _calc_expression_velocity(self, landmarks) -> float:
-        """Estimate how fast the face is moving (expression velocity)."""
-        # Would compare against previous frame landmarks
-        # Simplified: return 0 if no history
-        return 0.0
+    def _calc_expression_velocity(self, landmarks) -> Optional[float]:
+        """Measure change in normalized facial geometry, not emotional intensity."""
+        indices = (33, 263, 159, 145, 386, 374, 13, 14, 61, 291, 105, 334)
+        if len(landmarks) <= max(indices):
+            self._previous_expression = None
+            return None
+        p = {i: np.array([landmarks[i].x, landmarks[i].y, landmarks[i].z])
+             for i in indices}
+        if not all(np.isfinite(v).all() for v in p.values()):
+            self._previous_expression = None
+            return None
+        scale = float(np.linalg.norm(p[33] - p[263]))
+        if scale < 1e-6:
+            self._previous_expression = None
+            return None
+        pairs = ((159,145), (386,374), (13,14), (61,291), (105,33), (334,263))
+        features = np.array([np.linalg.norm(p[a] - p[b]) / scale for a,b in pairs])
+        now = time.monotonic()
+        previous, self._previous_expression = self._previous_expression, (now, features)
+        if previous is None or not 0.001 <= now - previous[0] <= 0.5:
+            return None
+        speed = np.max(np.abs(features - previous[1])) / (now - previous[0])
+        return float(np.clip(speed / 3.0, 0, 1))
 
     def _estimate_breathing(self, frame: np.ndarray) -> float:
         """Estimate breathing rate — placeholder for full shoulder tracking."""
@@ -534,6 +565,7 @@ class FacialPerformanceOrchestrator:
         self,
         performer_frame: np.ndarray,
         audience_frame: Optional[np.ndarray] = None,
+        *, performance_intent: Optional[Dict[str, Any]] = None,
     ) -> FacialPerformanceTick:
         """
         Analyze one frame cycle.
@@ -541,7 +573,7 @@ class FacialPerformanceOrchestrator:
         """
         start = time.time()
 
-        performer_state = self.performer_analyzer.analyze(performer_frame)
+        performer_state = self.performer_analyzer.analyze(performer_frame, performance_intent=performance_intent)
 
         if audience_frame is not None:
             audience_signals = self.audience_analyzer.analyze_frame(audience_frame)
@@ -553,6 +585,8 @@ class FacialPerformanceOrchestrator:
         return FacialPerformanceTick(
             performer_state  = performer_state,
             audience_signals = audience_signals,
+            performer_raw    = dict(self.performer_analyzer.observations),
+            audience_raw     = {'source': 'camera' if audience_frame is not None else 'simulated'},
             processing_ms    = (time.time() - start) * 1000,
             timestamp        = time.time(),
         )
