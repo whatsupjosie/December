@@ -24,7 +24,7 @@ Scope I took: the Studio-area tests (38 test files: production25d, studio25d, re
    RAN: a picture of Pete as drawn (with and without the pelvis) shows the body parts scattered, the legs and forearms detached, and a large pelvis shape covering the torso and head. This matches the earlier report that his model has identity bind matrices and inside-out meshes. The model file is unchanged since the test was written (blob b0b21ea0bf12fcc1e6d33dd1916cc9716e3ba51e at both 6707e7c and now), so I do not know how the test passed on the earlier machine. GUESS: it was checking something else, or ran on a different model.
    Not changed: she has said there is no good Pete 3D model and to treat it as her call. Choices: rebuild Pete's skin (the re-rig tool that fixed Walking girl may apply), or cast a different avatar for the speech test. Hiding the pelvis in code would hide the fault, not fix it, and I did not do it.
 
-3. tests/test_recording_modes_e2e.py::test_data_only_records_no_picture_every_sound_and_the_show_data fails about 1 run in 3 here: the sound file is 7.06 s and the test allows 7.0 s for a take stopped at 6.0 s (RAN: 2 passes, 1 fail on 3 repeats; the failing value was 7.061333 both times it failed). It fails the same way without my change. GUESS: the encoder's stop takes just over a second on this 2-processor machine; I did not find an app fault. I did not widen the limit. If you want it widened, 8.0 would still catch a runaway file.
+3. FIXED (second fix, requested by Josie 2026-12-06): tests/test_recording_modes_e2e.py::test_data_only_records_no_picture_every_sound_and_the_show_data failed about 1 run in 3 here: the sound file is 7.06 s and the test allows 7.0 s for a take stopped at 6.0 s (RAN: 2 passes, 1 fail on 3 repeats; the failing value was 7.061333 both times it failed). It fails the same way without my change. GUESS: the encoder's stop takes just over a second on this 2-processor machine; I did not find an app fault. I did not widen the limit. If you want it widened, 8.0 would still catch a runaway file.
 
 ## Not a fault
 
@@ -41,3 +41,13 @@ Scope I took: the Studio-area tests (38 test files: production25d, studio25d, re
 - Her decision on item 2 (Pete's model).
 - Her decision on item 3 (widen the limit or leave it).
 - Run the same two recording tests on her laptop to see whether the save was ever slow there.
+
+## Update: item 3 fixed, item 2 dropped
+
+- Item 2 (Pete's model): Josie said not to worry about it; the model will not be used again. Nothing changed.
+- Item 3, real cause (RAN, timed with a scratch test): ModeTake.end stopped each camera's sound file one after another, after the picture files. A later camera's sound kept recording past the end of the take: the second file ended 0.17 to 0.62 s after the stop call and was up to 7.06 s long for a take stopped at 6.0 s. One slow encoder would also have held every source behind it back (up to 8 + 5 s). It was a real defect, not only a tight test.
+- Fix: modules/recording_modes.py, ModeTake.end now closes picture segments, every sound source and the microphone in one asyncio.gather, then collects media in the old order. Every stop is tried before any failure is raised.
+- After (RAN): sound files end 0 to 0.32 s after the stop call; longest file 6.74 s (was 7.06). The data-only test passed 5 of 5 repeats (was failing 1 in 3). New unit test tests/test_recording_modes_unit.py::test_sound_sources_and_microphone_are_stopped_together_not_one_after_another failed on the old code (stops began 0.80 s apart) and passes now.
+- Regression (RAN): 85 passed across test_recording_modes_e2e (all modes, pause included), test_recording_modes_unit, test_capture_engine_safety, test_recording_pipeline_e2e, test_camera_capture_cleanup, test_segmented_capture_and_preservation, test_studio_console_action_routes, test_studio_console_actions.
+- NOT tested: Windows, more than two cameras, a real microphone take (the microphone path was changed the same way; READ and covered by the shared code, not run against a real input).
+- Remaining spread: the two files still differ by about 0.1 s from encoder jitter. The files also start 0.1 to 0.6 s before the start call returns (they begin when the encoder is launched); this was not changed.

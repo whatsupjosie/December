@@ -795,6 +795,7 @@ Press **STOP** on a recording take, in the Studio, the Control Room or the Direc
 **What you will see**
 
 - After you press **STOP**, the Studio's own Program and Preview pictures update only a few times a second until the take is saved. This is on purpose: it gives the save the computer's attention. When the status line says the take is saved, the pictures go back to normal.
+- In a **data only** or **main camera only** take, every camera's sound file and the microphone now stop at the same moment as the rest of the take. Before, they were stopped one after another, so a later camera's sound ran a fraction of a second (0.2 to 0.4 seconds each, measured) past the stop.
 - On the test computer (no graphics card), saving a 30 second take with three voices used to take about 20 seconds. The change is meant to shorten that wait; its exact new time was not measured, only that the tests that used to time out now pass.
 
 **If something goes wrong**
@@ -805,6 +806,8 @@ Press **STOP** on a recording take, in the Studio, the Control Room or the Direc
 **Checked:** Two real-browser tests that used to fail because saving took too long (the two-performer audio take and the admitted-guest take) now pass. A fast computer or a real graphics card was not tried, and neither was Windows.
 
 *Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 6, 2026. Code: branch claude/studio-debug-2026-12-06, commit b4e34cf. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB22DkUAX7DhTS2VsM4w*
+
+*Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 6, 2026: sound files and the microphone stop together. Code: branch claude/studio-debug-2026-12-06, commit 3004bdc. Not yet in main-assembly. Tested: a real host with two live cameras, five data-only takes, plus 85 recording and capture tests; the new unit test fails on the old code. Not tried on Windows or with more than two cameras. Session: https://claude.ai/code/session_013UWB22DkUAX7DhTS2VsM4w*
 
 
 ---
