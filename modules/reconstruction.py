@@ -455,13 +455,20 @@ def probe(path: Path) -> Dict[str, Any]:
                                              "duration": float(audio.get("duration") or 0.0)}}
 
 
-def decode_check(path: Path) -> Dict[str, Any]:
-    """Decode every frame and sample; any decoder error fails the file."""
+def decode_check(path: Path, seconds: float = 0.0) -> Dict[str, Any]:
+    """Decode every frame and sample; any decoder error fails the file.
+
+    It is given an hour, or four times the take's length if that is longer, so a long 4K take is not refused only for
+    taking long to read back; running out of time fails the check instead of stopping the job with an error."""
     tool = _ffmpeg()
     if not tool:
         return {"ok": False, "error": "ffmpeg is not installed"}
-    run = subprocess.run([tool, "-v", "error", "-nostdin", "-i", str(path), "-f", "null", "-"],
-                         capture_output=True, text=True, timeout=3600)
+    limit = max(3600.0, 4.0 * float(seconds or 0.0))
+    try:
+        run = subprocess.run([tool, "-v", "error", "-nostdin", "-i", str(path), "-f", "null", "-"],
+                             capture_output=True, text=True, timeout=limit)
+    except subprocess.TimeoutExpired:
+        return {"ok": False, "errors": f"reading the whole file back took longer than {limit:.0f} seconds"}
     errors = run.stderr.strip()
     return {"ok": run.returncode == 0 and not errors, "errors": errors[:1000]}
 
@@ -625,6 +632,11 @@ async def reconstruct(take_dir: Path, request: Request, *, progress: Optional[Ca
         cmd += ["-filter_complex", ";".join(graph), "-map", "0:v", "-map", "[a]", "-c:a", "aac", "-b:a", "192k"]
     else:
         cmd += ["-map", "0:v"]
+    # Colors: the frames are converted with the HD (BT.709) matrix and the file says so. Left to FFmpeg's default, the
+    # older SD matrix is used and nothing is written down, players read it as HD, and greens and reds come out wrong
+    # (a green of 30,140,60 played back as 19,123,56; measured 2026-12-06).
+    cmd += ["-vf", "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p",
+            "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv"]
     cmd += ["-c:v", "libx264", "-preset", settings["preset"], "-crf", str(settings["crf"]), "-pix_fmt", "yuv420p",
             "-r", str(fps), "-frames:v", str(total), "-movflags", "+faststart", str(partial)]
 
@@ -706,9 +718,11 @@ async def reconstruct(take_dir: Path, request: Request, *, progress: Optional[Ca
         partial.unlink(missing_ok=True)
         raise
 
-    info = probe(partial)
-    decoded = decode_check(partial)
+    # These read the whole file, which takes minutes for a long 4K take: they run beside the server, not on it, so
+    # the studio stays answering while they do.
     expected = total / fps
+    info = await asyncio.to_thread(probe, partial)
+    decoded = await asyncio.to_thread(decode_check, partial, expected)
     problems = []
     if not info.get("ok"):
         problems.append(f"ffprobe could not read the file: {info.get('error')}")
@@ -722,7 +736,7 @@ async def reconstruct(take_dir: Path, request: Request, *, progress: Optional[Ca
         if sound and not info.get("audio"):
             problems.append("the take's sound is missing from the file")
     if not decoded["ok"]:
-        problems.append(f"the file does not decode cleanly: {decoded['errors'][:300]}")
+        problems.append(f"the file does not decode cleanly: {(decoded.get('errors') or decoded.get('error') or '')[:300]}")
     if problems:
         bad = take_dir / f".{final.stem}.rejected.mp4"
         os.replace(partial, bad)
@@ -738,8 +752,9 @@ async def reconstruct(take_dir: Path, request: Request, *, progress: Optional[Ca
     for s in stretches:
         if s["shows"].startswith("black"):
             s["black"] = True
+    final_sha = await asyncio.to_thread(_sha256, final)
     manifest = {
-        "schema": SCHEMA, "file": final.name, "sha256": _sha256(final), "made_utc": time.time(),
+        "schema": SCHEMA, "file": final.name, "sha256": final_sha, "made_utc": time.time(),
         "request": {"camera": request.camera, "fps": fps, "quality": request.quality, "audio": request.audio,
                     "size": request.size, "width": width, "height": height},
         "take": {"session_id": timeline.header.get("session_id"), "mode": timeline.header.get("mode"),

@@ -21,8 +21,9 @@ function recorder(name, trace) {
 function fakeGLB(trace) {
   return {has: () => true, draw: (c, id, x, y, h, m) => trace.push(["actor", id, x, y, h, m.pxScale])};
 }
-function draw(pkg, shotId, extra) {
+function draw(pkg, shotId, extra, k = 1) {
   const trace = [], world = recorder("world", trace), out = recorder("out", trace);
+  world.width = out.width = R.W * k; world.height = out.height = R.H * k;
   const state = {performers: pkg.performers.map(p => ({id: p.id, position: p.position})), lowerThird: true,
     lowerText: "SCALE CHECK", scores: [3, 4], assets: {}, avatarBridge: fakeGLB(trace), ...extra};
   R.renderCamera(out.ctx, pkg, C.shot(pkg, shotId), state, world, 1 / 30);
@@ -39,31 +40,48 @@ test("left out or 1, the drawing calls are exactly the same", () => {
 });
 
 for (const k of [1.5, 2, 3]) {
-  test(`at ${k}x only the scale and the camera crop change`, () => {
+  test(`at ${k}x each camera is drawn straight at its crop, landing where the live studio puts it`, () => {
     for (const [pkg, shot] of cases) {
-      const base = draw(pkg, shot, {pixelScale: k}), big = draw(pkg, shot, {renderScale: k, pixelScale: k});
-      assert.equal(big.length, base.length, pkg.id + " " + shot);
+      const base = draw(pkg, shot, {pixelScale: k}), big = draw(pkg, shot, {renderScale: k, pixelScale: k}, k);
+      const v = R.viewport(C.shot(pkg, shot)), zoom = R.W / v.w, s = k * zoom;
+      // The world canvas is first wiped whole, in its own pixels.
+      assert.deepEqual(big.slice(0, 2), [["world", "setTransform", 1, 0, 0, 1, 0, 0], ["world", "clearRect", 0, 0, R.W * k, R.H * k]]);
+      const rest = big.slice(2);
+      assert.equal(rest.length, base.length, pkg.id + " " + shot);
       const changed = [];
-      big.forEach((call, i) => { if (JSON.stringify(call) !== JSON.stringify(base[i])) changed.push([base[i], call]); });
-      // world and out each get one setTransform to the scale; out's drawImage takes its crop from the bigger world
-      assert.equal(changed.length, 3, pkg.id + " " + shot + " " + JSON.stringify(changed));
-      const [worldT, outT, crop] = changed;
-      assert.deepEqual(worldT[1], ["world", "setTransform", k, 0, 0, k, 0, 0]);
-      assert.deepEqual(outT[1], ["out", "setTransform", k, 0, 0, k, 0, 0]);
-      const [, , img, sx, sy, sw, sh, dx, dy, dw, dh] = crop[1], was = crop[0];
-      assert.equal(img, "world");
-      assert.deepEqual([sx, sy, sw, sh], [was[3] * k, was[4] * k, was[5] * k, was[6] * k]);
-      assert.deepEqual([dx, dy, dw, dh], [0, 0, R.W, R.H]);            // drawn over the whole picture, in its units
-      const v = R.viewport(C.shot(pkg, shot));
-      assert.ok(sx + sw <= R.W * k + 1e-9 && sy + sh <= R.H * k + 1e-9, "crop stays inside the bigger world");
-      assert.deepEqual([was[3], was[4], was[5], was[6]], [v.x, v.y, v.w, v.h]);
+      rest.forEach((call, i) => { if (JSON.stringify(call) !== JSON.stringify(base[i])) changed.push([base[i], call]); });
+      // Only these differ: the world's transform, each actor's pixel scale, out's transform and out's copy of the world.
+      // (a whole-picture camera already rendered its actors at the picture's scale, so theirs stay the same)
+      const actors = Math.abs(zoom - 1) > 1e-12 ? base.filter(c => c[0] === "actor").length : 0;
+      assert.equal(changed.length, 3 + actors, pkg.id + " " + shot + " " + JSON.stringify(changed));
+      const worldT = changed.find(c => c[1][0] === "world" && c[1][1] === "setTransform")[1];
+      assert.deepEqual(worldT, ["world", "setTransform", s, 0, 0, s, 0 - v.x * s, 0 - v.y * s]);
+      for (const [was, now] of changed.filter(c => c[1][0] === "actor")) {
+        assert.deepEqual(now.slice(0, 5), was.slice(0, 5));            // same actor, same place, same height
+        assert.ok(Math.abs(now[5] - k * zoom) < 1e-9, "actor rendered at the pixels it covers: " + now[5]);
+      }
+      assert.deepEqual(changed.find(c => c[1][0] === "out" && c[1][1] === "setTransform")[1], ["out", "setTransform", k, 0, 0, k, 0, 0]);
+      const copy = changed.find(c => c[1][0] === "out" && c[1][1] === "drawImage");
+      assert.deepEqual(copy[1], ["out", "drawImage", "world", 0, 0, R.W * k, R.H * k, 0, 0, R.W, R.H]);
+      assert.deepEqual(copy[0].slice(3), [v.x, v.y, v.w, v.h, 0, 0, R.W, R.H]);
+      // Where a world point lands in the output's pixels: the live way (crop, then stretch) and this way agree.
+      for (const [px, py] of [[v.x, v.y], [v.x + v.w, v.y + v.h], [v.x + v.w * 0.37, v.y + v.h * 0.81]]) {
+        const live = [(px - v.x) * (R.W / v.w) * k, (py - v.y) * (R.H / v.h) * k];
+        const here = [(px - v.x) * s, (py - v.y) * s];
+        assert.ok(Math.abs(live[0] - here[0]) < 1e-6 && Math.abs(live[1] - here[1]) < 1e-6, JSON.stringify([live, here]));
+      }
+      // The crop fills the output exactly: no stretch, no gap.
+      assert.ok(Math.abs(v.w * s - R.W * k) < 1e-6 && Math.abs(v.h * s - R.H * k) < 1e-6);
     }
   });
 }
 
-test("actors are drawn at the picture's pixel scale", () => {
-  const [pkg, shot] = cases[0];
-  const actors = draw(pkg, shot, {renderScale: 2, pixelScale: 2}).filter(c => c[0] === "actor");
-  assert.ok(actors.length >= 2);
-  for (const a of actors) assert.equal(a[5], 2);
+test("a close-up at 1080p is rendered with the detail of the 1080p picture, not enlarged from it", () => {
+  const pkg = Object.values(C.PACKAGES).find(p => p.cameras.some(c => c.zoom > 1.5));
+  const cam = pkg.cameras.reduce((a, b) => (b.zoom > a.zoom ? b : a));
+  const trace = draw(pkg, cam.id, {renderScale: 1.5, pixelScale: 1.5}, 1.5);
+  const zoom = R.W / R.viewport(C.shot(pkg, cam.id)).w;
+  const actors = trace.filter(c => c[0] === "actor");
+  assert.ok(actors.length >= 1);
+  for (const a of actors) assert.ok(Math.abs(a[5] - 1.5 * zoom) < 1e-9 && a[5] > 1.5, String(a[5]));
 });

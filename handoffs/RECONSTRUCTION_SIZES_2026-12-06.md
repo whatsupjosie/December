@@ -50,3 +50,24 @@ New work in this session, on the existing reconstruction (modules/reconstruction
 
 - A real render at each size, looked at, on a machine with a browser (on Windows the reconstruction uses Microsoft Edge).
 - No screen asks for a reconstruction; it is reached through the server only. The manual entry says so.
+
+## Second review (December 6, 2026, Claude)
+
+Josie asked for the work to be gone over three times, looking especially for the mistakes commonly made in this kind of work, before it goes into main-assembly. Three problems were found and fixed. Previous versions of each changed file are at commit 7fb6415 on this branch.
+
+1. Close shots were not really sharper. The bigger picture was drawn whole, then a close camera cut out part of it and enlarged it, so a 1080p close-up at zoom 2.5 had about 432 lines of real detail. Now, at 1080p and above, `renderCamera` in `static/production25d_renderer.js` draws the world straight at the camera's framing (`paintWorld`, scale = size scale x zoom, shifted by the crop's corner) and copies it across one to one, and the actors are rendered at the pixels they really cover (`pxScale` x zoom). Where everything lands is the same as before; tested to within a millionth of a pixel for every camera. 720p is untouched, so a 720p reconstruction still draws exactly what the live studio draws.
+2. Colors were off in most players, at every size including 720p (this was there before the size work). FFmpeg converted the frames with the SD color matrix and wrote nothing about it into the file, and players read an untagged HD file as HD. Measured: a green drawn as 30,140,60 played back as 19,123,56. `modules/reconstruction.py` now converts with the HD (BT.709) matrix and writes it into the file.
+3. The final read-back of the file (ffprobe, then decoding every frame, then the checksum) ran on the server's own loop. For a long take, and far longer at 4K, the whole studio server would stop answering until it finished. Those now run beside the loop (`asyncio.to_thread`). Running out of time on the read-back used to stop the job with an unhandled error and leave the half-made file; it now refuses the file cleanly and sets it aside. The time allowed is an hour or four times the take's length, whichever is longer.
+
+Also checked and found sound: canvas sizes are exact (no rounding at 1.5x); a dissolve's second camera is blended at the right size; text and lines are drawn at the new size; no blur or shadow settings that a scale would miss; the browser's largest canvas is far above 4K; H.264 at 4K picks a valid level; picture sizes are even.
+
+Known limit, not changed: the 3D actor renderer (`static/world_walk_glb.js`) never renders an actor taller than 1100 pixels. At 1080p and 1440p that is never reached in a normal shot. At 4K, the closest shots draw the performers at 1100 and enlarge them up to about 1.6 times. Raising it means changing the live actor renderer, which could not be checked without a browser, so it was left alone.
+
+### Tests, second review
+
+- RAN: `node --test tests/test_production25d_render_scale.cjs`: 5 passed (rewritten for the new close-shot drawing: every camera of every package at 1.5x, 2x and 3x; only the world's transform, the actors' pixel scale, the output's transform and the copy change; points land in the same place).
+- RAN, once, not kept in the repo: the live studio's drawing (no size given) compared call for call with the renderer as it was at 92e44a6, for every camera, with and without a pixel scale and with actor-frame reuse: identical in all 126 cases.
+- RAN: `pytest tests/test_reconstruction_sizes.py`: 13 passed. New: colors play back as drawn at 720p and 1080p, standard and master quality (fails without the fix: the file was untagged or tagged as SD); the server keeps answering while the file is read back (fails without the fix: it stood still 1.13 seconds against a 1-second read); a read-back that runs out of time refuses the file and adds nothing.
+- RAN: `node tests/production25d.test.cjs` (47 assertions) and the production25d core, wiring, capture, archive and switcher bridge tests (26 passed); `pytest tests/test_camera_cadet_renderer_gate.py` (5 passed).
+- NOT RUN, unrelated and unchanged: `tests/test_packaged_renderer_bridge.py` needs the `websockets` library, not installed here; same with and without this work.
+- STILL NOT RUN: `tests/test_reconstruction_e2e.py` and any real drawing in a browser. No browser is on this machine and one cannot be installed here. Windows not tried.

@@ -171,3 +171,78 @@ def _role_dependencies(factory):
         if isinstance(route, APIRoute):
             for dep in route.dependant.dependencies:
                 yield dep.call
+
+
+def _bars(width: int, height: int, fmt: str) -> bytes:
+    """Three bars of known color (red, a skin tone, a green), as the browser would hand them back."""
+    key = ("bars", width, height, fmt)
+    if key not in _FRAMES:
+        third = width // 3
+        graph = (f"color=c=0xff0000:s={third}x{height}[a];color=c=0xe0ac8c:s={third}x{height}[b];"
+                 f"color=c=0x1e8c3c:s={width - 2 * third}x{height}[c];[a][b][c]hstack=inputs=3")
+        _FRAMES[key] = subprocess.run(
+            ["ffmpeg", "-v", "error", "-nostdin", "-f", "lavfi", "-i", graph, "-frames:v", "1", "-f", "image2pipe",
+             "-q:v", "1", "-c:v", "mjpeg" if fmt == "jpeg" else "png", "-"],
+            capture_output=True, check=True, timeout=60).stdout
+    return _FRAMES[key]
+
+
+@pytest.mark.parametrize("quality", ["standard", "master"])
+@pytest.mark.parametrize("size", ["720p", "1080p"])
+def test_colors_play_back_as_they_were_drawn(tmp_path, stand_in, monkeypatch, quality, size):
+    async def render(self, frames, *, fmt, quality):
+        data = base64.b64encode(_bars(*self.size, fmt)).decode()
+        return [{"stamp": f["stamp"], "data": data, "notes": []} for f in frames]
+    monkeypatch.setattr(StandInHost, "render", render)
+    take = _take(tmp_path / "take")
+    manifest = asyncio.run(rc.reconstruct(take, rc.Request(fps=24, size=size, audio="none", quality=quality)))
+    path = take / manifest["file"]
+    tags = json.loads(subprocess.check_output(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                                               "stream=color_space,color_primaries,color_transfer,color_range",
+                                               "-of", "json", str(path)], timeout=60))["streams"][0]
+    assert tags == {"color_space": "bt709", "color_primaries": "bt709", "color_transfer": "bt709", "color_range": "tv"}
+    w, h = rc.SIZES[size]
+    # Decoded the way a player reads an HD file: the BT.709 matrix, video range.
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-i", str(path), "-frames:v", "1", "-vf",
+                          "scale=in_color_matrix=bt709:in_range=tv,format=rgb24", "-f", "rawvideo", "-"],
+                         capture_output=True, check=True, timeout=60).stdout
+    for x, want in [(w // 6, (255, 0, 0)), (w // 2, (224, 172, 140)), (w * 5 // 6, (30, 140, 60))]:
+        i = ((h // 2) * w + x) * 3
+        got = tuple(raw[i:i + 3])
+        assert all(abs(g - e) <= 6 for g, e in zip(got, want)), f"{quality} {size}: drawn {want}, plays back {got}"
+
+
+def test_reading_the_file_back_does_not_freeze_the_studio(tmp_path, stand_in, monkeypatch):
+    """The whole-file checks take minutes on a long 4K take; the server must keep answering while they run."""
+    import time
+    real = rc.decode_check
+
+    def slow_decode(path, seconds=0.0):
+        time.sleep(1.0)                      # stands in for a long read of the file
+        return real(path, seconds)
+    monkeypatch.setattr(rc, "decode_check", slow_decode)
+    ticks = []
+
+    async def both():
+        async def ticker():
+            while True:
+                ticks.append(time.monotonic())
+                await asyncio.sleep(0.05)
+        t = asyncio.create_task(ticker())
+        try:
+            return await rc.reconstruct(_take(tmp_path / "take"), rc.Request(fps=24, size="1080p", audio="none"))
+        finally:
+            t.cancel()
+    manifest = asyncio.run(both())
+    assert manifest["frames"] == 24
+    gaps = [b - a for a, b in zip(ticks, ticks[1:])]
+    assert max(gaps) < 0.5, f"the server stood still for {max(gaps):.2f} s"
+
+
+def test_a_read_back_that_runs_out_of_time_refuses_the_file_cleanly(tmp_path, stand_in, monkeypatch):
+    monkeypatch.setattr(rc, "decode_check", lambda path, seconds=0.0: {"ok": False, "errors": "reading the whole file back took longer than 3600 seconds"})
+    take = _take(tmp_path / "take")
+    with pytest.raises(rc.ReconstructionError, match="took longer than 3600 seconds"):
+        asyncio.run(rc.reconstruct(take, rc.Request(fps=24, size="1080p", audio="none")))
+    assert not list(take.glob("reconstruct_*.mp4"))                # nothing added to the take
+    assert list(take.glob(".reconstruct_*.rejected.mp4"))          # the refused file is kept aside, not deleted
