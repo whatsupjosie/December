@@ -20,7 +20,7 @@ base64            = "0.22"
 bytemuck          = { version = "1.18", features = ["derive"] }
 png               = "0.17"
 sha2              = "0.10"
-wgpu              = { version = "0.19", default-features = false, features = ["wgsl"] }
+wgpu              = { version = "0.19", default-features = false, features = ["wgsl", "dx12"] }
 
 [dev-dependencies]
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }

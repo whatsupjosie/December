@@ -62,6 +62,56 @@ mod camera_control;
 use camera_control::{CameraControlEnvelope, CameraFleet};
 mod native_frame;
 use native_frame::{NativeFrame, NativeFrameRenderer};
+mod program_stream;
+use program_stream::{ProgramStream, StreamRequest};
+mod glb;
+mod stage;
+use stage::{StageRequest, StageStore, STAGE_PROTOCOL};
+mod stage_gpu;
+
+/// How long a live joint rotation outranks the performer's animation clip.
+const MOCAP_FRESH: Duration = Duration::from_secs(1);
+
+/// Draws what is on air: the 2.5D stage when the host has set one, otherwise
+/// the block view of the scene and performer joints.
+#[derive(Clone)]
+pub struct Painter {
+    renderer: Arc<NativeFrameRenderer>,
+    stages:   StageStore,
+    registry: AvatarRegistry,
+}
+
+impl Painter {
+    pub async fn draw(&self, camera: &camera_control::FrameCameraState, world: &RenderTick) -> anyhow::Result<NativeFrame> {
+        match self.stages.current().await {
+            None => self.renderer.render(camera, world).await,
+            Some(stage) => {
+                let seconds = stage.since.elapsed().as_secs_f32();
+                let mocap = self.registry.live_poses(MOCAP_FRESH).await;
+                self.renderer.render_stage(camera, stage, seconds, mocap).await
+            }
+        }
+    }
+
+    async fn stage_request(&self, text: &str, fleet: &CameraFleet) -> String {
+        let reply = |request_id: &str, error: Option<String>| serde_json::json!({
+            "protocol": STAGE_PROTOCOL, "request_id": request_id, "ok": error.is_none(), "error": error,
+        }).to_string();
+        let request: StageRequest = match serde_json::from_str(text) {
+            Ok(request) => request,
+            Err(error) => return reply("", Some(error.to_string())),
+        };
+        let id = request.request_id.clone();
+        if request.protocol != STAGE_PROTOCOL {
+            return reply(&id, Some("unsupported protocol".to_string()));
+        }
+        if !fleet.authorized(&request.token) {
+            return reply(&id, Some("unauthorized".to_string()));
+        }
+        let result = self.stages.apply(&request.action, request.stage).await;
+        reply(&id, result.err().map(|error| format!("{error:#}")))
+    }
+}
 
 // Re-use types from the animation crate
 use pubcast_animation::{BridgeMotionPayload, SkeletalAnimator, SkeletonHierarchy};
@@ -225,6 +275,8 @@ struct LiveAvatar {
     blendshapes:    HashMap<String, f32>,
     /// Joint names in hierarchy order (cached for output)
     joint_names:    Vec<String>,
+    /// Local rotations (x, y, z, w) that arrived live, and when.
+    driven:         HashMap<String, ([f32; 4], Instant)>,
 }
 
 impl LiveAvatar {
@@ -250,6 +302,7 @@ impl LiveAvatar {
             frame_count: 0,
             blendshapes: HashMap::new(),
             joint_names,
+            driven: HashMap::new(),
         }
     }
 
@@ -275,6 +328,9 @@ impl LiveAvatar {
             .collect();
 
         self.animator.apply_motion_capture_frame(&bone_data);
+        let now = Instant::now();
+        self.driven.extend(bone_data.iter().filter(|(_, v)| v.len() >= 7)
+            .map(|(name, v)| (name.clone(), ([v[3], v[4], v[5], v[6]], now))));
         self.blendshapes.extend(bs_data);
         self.last_update = Instant::now();
         self.frame_count += 1;
@@ -367,8 +423,26 @@ impl AvatarRegistry {
         frame_count
     }
 
+    /// Joint rotations that arrived within `fresh`, per avatar.
+    async fn live_poses(&self, fresh: Duration) -> stage_gpu::Mocap {
+        self.inner.read().await.iter().filter_map(|(id, avatar)| {
+            let joints: HashMap<String, [f32; 4]> = avatar.driven.iter()
+                .filter(|(_, (_, at))| at.elapsed() <= fresh)
+                .map(|(name, (rotation, _))| (name.clone(), *rotation))
+                .collect();
+            (!joints.is_empty()).then(|| (id.clone(), joints))
+        }).collect()
+    }
+
     /// Build render tick output — world matrices for all avatars.
     async fn render_tick(&self, tick: u64) -> RenderTick {
+        self.scene.write().await.update(1.0 / self.cfg.render_fps as f32);
+        self.observe(tick).await
+    }
+
+    /// The same picture of the world without advancing scene time. Frame requests
+    /// use this: only the render tick loop owns the clock.
+    async fn observe(&self, tick: u64) -> RenderTick {
         let mut map = self.inner.write().await;
         let timestamp = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -394,8 +468,7 @@ impl AvatarRegistry {
 
         drop(map);
 
-        let mut manager = self.scene.write().await;
-        manager.update(1.0 / self.cfg.render_fps as f32);
+        let manager = self.scene.read().await;
         let scene = manager.get_active_scene().map(|active| {
             let objects = active.get_visible_objects().into_iter().map(|object| {
                 let (kind, mesh_id, material_id) = match &object.object_type {
@@ -436,7 +509,7 @@ async fn handle_connection(
     peer:     SocketAddr,
     registry: AvatarRegistry,
     camera_fleet: CameraFleet,
-    native_renderer: Arc<NativeFrameRenderer>,
+    painter: Painter,
     mut shutdown: broadcast::Receiver<()>,
 ) {
     let ws = match accept_async(stream).await {
@@ -449,13 +522,38 @@ async fn handle_connection(
 
     info!("WebSocket connected: {peer}");
     let (mut tx, mut rx) = ws.split();
+    let mut stream: Option<ProgramStream> = None;
 
     loop {
         tokio::select! {
+            // One frame is in flight at most: the next is not drawn until this
+            // one is handed to the socket, and missed slots are skipped.
+            slot = program_stream::next_slot(&mut stream) => {
+                let Some(active) = stream.as_mut() else { continue };
+                let world = registry.observe(slot).await;
+                let program = camera_fleet.program_camera().await;
+                let message = active.frame_message(slot, program, &world, &painter).await;
+                if let Some(message) = message {
+                    if tx.send(Message::Text(message)).await.is_err() { break; }
+                }
+            }
+
             msg = rx.next() => {
                 match msg {
                     Some(Ok(Message::Text(text))) => {
                         let t_recv = Instant::now();
+
+                        if StageRequest::looks_like(&text) {
+                            let reply = painter.stage_request(&text, &camera_fleet).await;
+                            if tx.send(Message::Text(reply)).await.is_err() { break; }
+                            continue;
+                        }
+
+                        if StreamRequest::looks_like(&text) {
+                            let reply = program_stream::handle(&text, &camera_fleet, &mut stream);
+                            if tx.send(Message::Text(reply)).await.is_err() { break; }
+                            continue;
+                        }
 
                         if SnapshotRequest::looks_like(&text) {
                             let response = match serde_json::from_str::<SnapshotRequest>(&text) {
@@ -493,7 +591,7 @@ async fn handle_connection(
                                     error: Some("unsupported action".to_string()),
                                 },
                                 Ok(req) => {
-                                    let render = registry.render_tick(0).await;
+                                    let render = registry.observe(0).await;
                                     match camera_fleet.program_camera().await {
                                         None => SnapshotResponse {
                                             protocol: SNAPSHOT_PROTOCOL,
@@ -506,7 +604,7 @@ async fn handle_connection(
                                             frame: None,
                                             error: Some("no Program camera registered".to_string()),
                                         },
-                                        Some(camera) => match native_renderer.render(&camera, &render).await {
+                                        Some(camera) => match painter.draw(&camera, &render).await {
                                             Ok(frame) => SnapshotResponse {
                                                 protocol: SNAPSHOT_PROTOCOL,
                                                 request_id: req.request_id,
@@ -706,7 +804,11 @@ pub async fn run_server(cfg: RendererConfig) -> anyhow::Result<()> {
     let cfg = Arc::new(cfg);
     let registry = AvatarRegistry::new(Arc::clone(&cfg));
     let camera_fleet = CameraFleet::from_env();
-    let native_renderer = Arc::new(NativeFrameRenderer::new().await?);
+    let painter = Painter {
+        renderer: Arc::new(NativeFrameRenderer::new().await?),
+        stages:   StageStore::default(),
+        registry: registry.clone(),
+    };
 
     let listener = TcpListener::bind(cfg.listen_addr).await?;
     info!("PubCast WS Renderer listening on {}", cfg.listen_addr);
@@ -742,10 +844,10 @@ pub async fn run_server(cfg: RendererConfig) -> anyhow::Result<()> {
                     Ok((stream, peer)) => {
                         let reg  = registry.clone();
                         let fleet = camera_fleet.clone();
-                        let renderer = Arc::clone(&native_renderer);
+                        let painter = painter.clone();
                         let rx   = shutdown_tx.subscribe();
                         tokio::spawn(async move {
-                            handle_connection(stream, peer, reg, fleet, renderer, rx).await;
+                            handle_connection(stream, peer, reg, fleet, painter, rx).await;
                         });
                     }
                     Err(e) => {
@@ -943,7 +1045,7 @@ mod tests {
         let reg = AvatarRegistry::new(cfg);
 
         // Feed 10 frames
-        for i in 0..10 {
+        for _ in 0..10 {
             reg.apply_payload(&make_payload("av_inc")).await;
         }
 

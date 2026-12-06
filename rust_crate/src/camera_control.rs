@@ -79,9 +79,23 @@ impl CameraFleet {
                 fleet.insert(id,CameraControlState{name:req.name.clone().unwrap_or_else(||"camera".into()),mode:"Donor".into(),pose:Pose{position:req.position,rotation:req.rotation,fov:req.fov,focus:req.focus},revision:rev});
             }
             "set_mode" => {
-                let Some(state)=fleet.get_mut(&id) else { return Self::ack(&req,false,Some("camera not registered".into())); };
+                if !fleet.contains_key(&id) { return Self::ack(&req,false,Some("camera not registered".into())); }
                 let mode=req.mode.as_deref().unwrap_or("");
                 if !matches!(mode,"Program"|"Preview"|"Donor") { return Self::ack(&req,false,Some("invalid mode".into())); }
+                // Promote and demote under one write lock. Even a residual slot
+                // unknown to a reconnecting host cannot retain the selected role.
+                if mode != "Donor" {
+                    if fleet.iter().any(|(other, state)| other != &id && state.mode == mode && rev <= state.revision) {
+                        return Self::ack(&req,false,Some("stale role selection".into()));
+                    }
+                    for (other, state) in fleet.iter_mut() {
+                        if other != &id && state.mode == mode {
+                            state.mode = "Donor".into();
+                            state.revision = rev;
+                        }
+                    }
+                }
+                let state = fleet.get_mut(&id).expect("camera exists under write lock");
                 state.mode=mode.into(); state.pose=Pose{position:req.position.or(state.pose.position),rotation:req.rotation.or(state.pose.rotation),fov:req.fov.or(state.pose.fov),focus:req.focus.or(state.pose.focus)}; state.revision=rev;
             }
             "update_pose" => {
@@ -102,13 +116,17 @@ impl CameraFleet {
     /// Return the authoritative Program camera consumed by a frame snapshot.
     /// Preview and Donor cameras are deliberately not substituted for Program.
     pub async fn program_camera(&self) -> Option<FrameCameraState> {
-        self.inner.read().await.iter().find_map(|(camera_id, state)| {
-            (state.mode == "Program").then(|| FrameCameraState {
-                camera_id: camera_id.clone(),
-                mode: state.mode.clone(),
-                pose: state.pose.clone(),
-                revision: state.revision,
-            })
+        let fleet = self.inner.read().await;
+        let mut selected = fleet.iter().filter(|(_, state)| state.mode == "Program");
+        let (camera_id, state) = selected.next()?;
+        // Fail closed rather than selecting an arbitrary HashMap entry if
+        // an invariant violation ever introduces another Program camera.
+        if selected.next().is_some() { return None; }
+        Some(FrameCameraState {
+            camera_id: camera_id.clone(),
+            mode: state.mode.clone(),
+            pose: state.pose.clone(),
+            revision: state.revision,
         })
     }
 }
@@ -159,6 +177,58 @@ mod tests {
         assert_eq!(frame.camera_id,"c");
         assert_eq!(frame.revision,2);
         assert_eq!(frame.pose.focus,Some(5.0));
+    }
+
+    #[tokio::test]
+    async fn selecting_role_atomically_demotes_residual_slot_and_rejects_stale_cut() {
+        let f = CameraFleet {
+            inner: Arc::new(RwLock::new(HashMap::new())),
+            token: Some("t".into()),
+        };
+        let mut old = env("old-register", "register", 1, None);
+        old.camera_id = Some("residual".into());
+        assert!(f.handle(old).await.ok);
+        assert!(f.handle(env("new-register", "register", 2, None)).await.ok);
+        let mut old_program = env("old-program", "set_mode", 4, None);
+        old_program.camera_id = Some("residual".into());
+        old_program.mode = Some("Program".into());
+        assert!(f.handle(old_program).await.ok);
+        let mut cut = env("cut", "set_mode", 3, None);
+        cut.mode = Some("Program".into());
+        assert!(!f.handle(cut.clone()).await.ok);
+        assert_eq!(f.program_camera().await.unwrap().camera_id, "residual");
+        cut.revision = Some(5);
+        assert!(f.handle(cut).await.ok);
+        assert_eq!(f.program_camera().await.unwrap().camera_id, "c");
+        {
+            let fleet = f.inner.read().await;
+            assert_eq!(fleet["residual"].mode, "Donor");
+            assert_eq!(fleet["residual"].revision, 5);
+        }
+        let mut old_preview = env("old-preview", "set_mode", 6, None);
+        old_preview.camera_id = Some("residual".into());
+        old_preview.mode = Some("Preview".into());
+        assert!(f.handle(old_preview).await.ok);
+        let mut new_preview = env("new-preview", "set_mode", 7, None);
+        new_preview.mode = Some("Preview".into());
+        assert!(f.handle(new_preview).await.ok);
+        assert!(f.program_camera().await.is_none());
+        assert_eq!(f.inner.read().await["residual"].mode, "Donor");
+    }
+
+    #[tokio::test]
+    async fn ambiguous_program_state_fails_closed() {
+        let mut states = HashMap::new();
+        for id in ["a", "b"] {
+            states.insert(id.into(), CameraControlState {
+                mode: "Program".into(), ..CameraControlState::default()
+            });
+        }
+        let f = CameraFleet {
+            inner: Arc::new(RwLock::new(states)),
+            token: Some("t".into()),
+        };
+        assert!(f.program_camera().await.is_none());
     }
 
     #[test]

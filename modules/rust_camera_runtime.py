@@ -20,6 +20,7 @@ from modules.cameras import CameraManager, CameraPoseEvent, CameraSource, Camera
 
 PROTOCOL = "pubcast.camera.control.v1"
 SNAPSHOT_PROTOCOL = "pubcast.renderer.snapshot.v1"
+STAGE_PROTOCOL = "pubcast.renderer.stage.v1"
 
 class RustCameraRuntime:
     def __init__(self, cameras:CameraManager, *, url:Optional[str]=None, token:Optional[str]=None, enabled:Optional[bool]=None):
@@ -31,6 +32,12 @@ class RustCameraRuntime:
             raise RuntimeError("PUBCAST_CAMERA_CONTROL_TOKEN is required when Rust camera control is enabled")
         self._ws=None; self._lock=asyncio.Lock(); self._sub=None; self._last_revision=0
         self._renderer_process=None
+        self.recorder=None   # finalized before the renderer it reads from goes away
+        # The 2.5D stage the host asked for (modules/rust_stage.py); sent again after a reconnect.
+        self._stage = None
+        self.stage_info:Optional[dict]=None
+        self.stage_error:Optional[str]=None
+        self.stage_rules:dict={}   # stage id -> recording rule, for the recorder
         self._registered_sources = {}
         self._mirrored_modes = {}
         self._mirrored_poses = {}
@@ -39,6 +46,8 @@ class RustCameraRuntime:
         self._program_epoch = 0
         self._control_fault = None
         self._tasks:set=set()  # strong references: a bare create_task can be garbage collected mid-flight
+        self._mirror_dirty = False   # canonical camera state changed since the last reconciliation began
+        self._reconciler = None      # the one running reconciliation task, if any
         self.last_ack:Optional[dict]=None; self.last_snapshot:Optional[dict]=None; self.last_error:Optional[str]=None
         self.ensure_minimum_voxel_cameras()
 
@@ -67,12 +76,12 @@ class RustCameraRuntime:
         self.last_ack = self.last_snapshot = self.last_error = None
         import websockets
         try:
-            self._ws=await websockets.connect(self.url)
+            self._ws=await websockets.connect(self.url, max_size=8*1024**2)
         except OSError:
             await self._start_local_renderer()
             for _ in range(100):
                 try:
-                    self._ws=await websockets.connect(self.url)
+                    self._ws=await websockets.connect(self.url, max_size=8*1024**2)
                     break
                 except OSError:
                     if self._renderer_process and self._renderer_process.returncode is not None:
@@ -89,16 +98,25 @@ class RustCameraRuntime:
                 self._sub = self.cameras.subscribe(self._on_camera_event)
             async with self._state_lock:
                 await self._reconcile_cameras()
+            if self._stage is not None:
+                try:
+                    await self._send_stage("set", self._stage)
+                    self.stage_error = None
+                except Exception as exc:
+                    self.stage_error = f"the room could not be restored: {exc}"
             return self.status()
         except BaseException:
             await self.stop()
             raise
 
     async def stop(self)->None:
+        if self.recorder is not None:
+            await self.recorder.stop()
         if self._sub is not None: self.cameras.unsubscribe(self._sub); self._sub=None
         pending=list(self._tasks)
         for task in pending: task.cancel()
         if pending: await asyncio.gather(*pending,return_exceptions=True)
+        self._mirror_dirty = False; self._reconciler = None
         ws, self._ws = self._ws, None
         self._clear_mirror_state()
         self.last_snapshot = None
@@ -107,6 +125,38 @@ class RustCameraRuntime:
                 await asyncio.wait_for(ws.close(), timeout=3)
         finally:
             await self._stop_local_renderer()
+
+    async def _send_stage(self, action:str, stage:Optional[dict])->None:
+        """One request on its own socket, so camera control is never disturbed."""
+        import websockets
+        request_id = uuid.uuid4().hex
+        message = {"protocol":STAGE_PROTOCOL,"token":self.token,"request_id":request_id,"action":action}
+        if stage is not None:
+            message["stage"] = stage
+        try:
+            async with websockets.connect(self.url) as ws:
+                await asyncio.wait_for(ws.send(json.dumps(message,separators=(",",":"))), timeout=5)
+                reply = json.loads(await asyncio.wait_for(ws.recv(), timeout=20))
+        except (OSError, asyncio.TimeoutError, websockets.WebSocketException, ValueError) as exc:
+            raise RuntimeError(f"the renderer did not answer the room request: {type(exc).__name__}") from exc
+        if reply.get("protocol") != STAGE_PROTOCOL:
+            raise RuntimeError("this renderer is an older build without rooms; rebuild it")
+        if reply.get("request_id") != request_id or reply.get("ok") is not True:
+            raise RuntimeError(reply.get("error") or "the renderer refused the room")
+
+    async def set_stage(self, stage:dict, info:dict)->None:
+        if not self.enabled or not self.status().get("connected"):
+            raise RuntimeError("The Rust renderer is not connected")
+        # Known before it can appear on a frame, so the recorder can never meet an unlabelled room.
+        self.stage_rules[stage["id"]] = info["recording"]
+        await self._send_stage("set", stage)
+        self._stage, self.stage_info, self.stage_error = stage, info, None
+
+    async def clear_stage(self)->None:
+        if not self.enabled or not self.status().get("connected"):
+            raise RuntimeError("The Rust renderer is not connected")
+        await self._send_stage("clear", None)
+        self._stage = self.stage_info = self.stage_error = None
 
     def _renderer_binary(self)->Path:
         configured=os.getenv("PUBCAST_RENDERER_BINARY","").strip()
@@ -153,24 +203,35 @@ class RustCameraRuntime:
         if isinstance(event, CameraSwitchEvent) and event.destination == "program":
             self._program_epoch += 1
             self.last_snapshot = None
-        try: task=asyncio.get_running_loop().create_task(self._mirror(event))
-        except RuntimeError: return
+        # Newest state wins. Reconciliation always sends the current canonical state and skips what
+        # the receiver already holds, so one running reconciler serves every event: an event that
+        # arrives while it runs only asks for one more pass. Nothing queues, and nothing waits.
+        self._mirror_dirty = True
+        if self._reconciler is not None:
+            return
+        try: task=asyncio.get_running_loop().create_task(self._mirror())
+        except RuntimeError:
+            self._mirror_dirty = False
+            return
+        self._reconciler = task
         self._tasks.add(task); task.add_done_callback(self._tasks.discard)
 
-    async def _mirror(self,event:Any)->None:
-        """Mirror one event; a failure is recorded in status, not lost as an unretrieved task error."""
-        try: await self._mirror_event(event)
+    async def _mirror(self)->None:
+        """Reconcile until no newer change is waiting; a failure is recorded in status, not lost."""
+        try:
+            while self._mirror_dirty:
+                self._mirror_dirty = False
+                # Reconcile from current canonical truth, not historical event destinations.
+                # A cut to a non-native source must demote the old native Program too.
+                async with self._state_lock:
+                    await self._reconcile_cameras()
         except asyncio.CancelledError: raise
         except Exception as exc:
             self.last_error = self._control_fault = f"camera mirror failed: {exc}"
-
-    async def _mirror_event(self,event:Any)->None:
-        if not isinstance(event, (CameraSwitchEvent, CameraPoseEvent)):
-            return
-        # Reconcile from current canonical truth, not historical event destinations.
-        # A cut to a non-native source must demote the old native Program too.
-        async with self._state_lock:
-            await self._reconcile_cameras()
+        finally:
+            # No await between the loop's last check and here, so no change can slip past unsent.
+            if self._reconciler is asyncio.current_task():
+                self._reconciler = None
 
     def _clear_mirror_state(self):
         self._registered_sources.clear()
@@ -270,7 +331,8 @@ class RustCameraRuntime:
                 and self._registered_sources.get(source_id) is source)
 
     def camera_mirror_busy(self) -> bool:
-        return bool(self._tasks) or self._lock.locked() or self._state_lock.locked()
+        """Report only. The Camera Cadet never waits on this; mirroring cannot build a backlog."""
+        return self._reconciler is not None or self._lock.locked() or self._state_lock.locked()
 
     async def _exchange(self, envelope: dict, protocol: str) -> dict:
         """Bound a request and discard an ambiguous socket before another request."""
