@@ -766,7 +766,7 @@ class AvatarPerformer:
         self._frame_count += 1
 
         confidence = mocap_frame.global_confidence
-        self.stack.update(dt, has_live_mocap=True, mocap_confidence=confidence)
+        self.stack.update(dt, has_live_mocap=bool(mocap_frame.joint_poses), mocap_confidence=confidence)
 
         live_poses = self.retargeter.retarget(mocap_frame)
         idle_poses = self.idle.get_pose()
