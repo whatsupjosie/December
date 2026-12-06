@@ -216,12 +216,14 @@ def take(tmp_path_factory):
                            "right": {"camera": {"center": [0.7, 0.5], "zoom": 1}, "fps": 24, "label": "right"},
                            "program_1080": {"camera": "program", "fps": 30, "size": "1080p", "label": "program-1080"},
                            "guest_1440": {"camera": "p25d_late_night_guest", "fps": 24, "size": "1440p",
-                                          "label": "guest-1440"}}.items():
+                                          "label": "guest-1440"},
+                           "guest_2160": {"camera": "p25d_late_night_guest", "fps": 24, "size": "2160p",
+                                          "label": "guest-2160"}}.items():
             r = c.post(f"/api/recording/{sid}/reconstruct", json=body)
             assert r.status_code == 200, r.text
             jobs[name] = r.json()["job_id"]
         results = {}
-        deadline = time.time() + 1200
+        deadline = time.time() + 3600         # eight renders, one of them 4K, on whatever machine runs this
         for name, job_id in jobs.items():
             while True:
                 job = c.get(f"/api/reconstruction/jobs/{job_id}").json()
@@ -441,9 +443,10 @@ def edge_energy(img):
     return float(np.abs(np.diff(g, axis=1)).mean() + np.abs(np.diff(g, axis=0)).mean())
 
 
-@pytest.mark.parametrize("big,small,size", [("program_1080", "program", (1920, 1080)), ("guest_1440", "guest", (2560, 1440))])
+@pytest.mark.parametrize("big,small,size", [("program_1080", "program", (1920, 1080)), ("guest_1440", "guest", (2560, 1440)),
+                                            ("guest_2160", "guest", (3840, 2160))])
 def test_a_bigger_size_is_the_same_picture_drawn_with_more_detail(take, big, small, size):
-    assert take.manifests[big]["request"]["size"] in ("1080p", "1440p")
+    assert take.manifests[big]["request"]["size"] in ("1080p", "1440p", "2160p")
     assert [s["shows"] for s in take.manifests[big]["stretches"]] == [s["shows"] for s in take.manifests[small]["stretches"]]
     for t in (0.5, 4.0):
         shrunk = frame_at(take.files[big], t, scale_to=(W, H))
