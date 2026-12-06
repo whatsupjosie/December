@@ -1228,7 +1228,9 @@ async def lifespan(application: FastAPI):
     else:
         logger.info("[5b/12] IRM engine monitor — not available")
     if _HAS_AVATAR_PERFORMER and AvatarPerformerManager is not None:
-        performer_manager = AvatarPerformerManager()
+        # The same renderer the Rust camera runtime talks to (PUBCAST_RUST_CAMERA_CONTROL_URL), not a second address.
+        performer_manager = AvatarPerformerManager(
+            ws_url=os.getenv("PUBCAST_RUST_CAMERA_CONTROL_URL", "ws://127.0.0.1:8765"))
         # Fire-and-forget: PerformerStreamer.connect() already retries forever
         # with backoff (see modules/avatar_performer.py). Awaiting it directly
         # here would block boot indefinitely whenever no Rust renderer is
@@ -2122,6 +2124,17 @@ async def lifespan(application: FastAPI):
             await pete_enhanced.shutdown_twin_engine_system()
         except Exception:
             logger.debug("e-PETE shutdown failed", exc_info=True)
+    # The performer link goes before the renderer it talks to: end its background connect or
+    # reconnect first, so nothing is left retrying against a renderer that is being stopped.
+    _performer_connect = getattr(application.state, "avatar_performer_connect_task", None)
+    if _performer_connect is not None and not _performer_connect.done():
+        _performer_connect.cancel()
+        await asyncio.gather(_performer_connect, return_exceptions=True)
+    if performer_manager is not None:
+        try:
+            await performer_manager.stop()
+        except Exception:
+            logger.debug("AvatarPerformerManager shutdown failed", exc_info=True)
     rust_camera_runtime = getattr(application.state, "rust_camera_runtime", None)
     camera_pool = getattr(application.state, "camera_pool", None)
     if camera_pool is not None:

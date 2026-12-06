@@ -68,17 +68,19 @@ mod glb;
 mod stage;
 use stage::{StageRequest, StageStore, STAGE_PROTOCOL};
 mod stage_gpu;
+mod camera_video;
+use camera_video::VideoHub;
 
 /// How long a live joint rotation outranks the performer's animation clip.
-const MOCAP_FRESH: Duration = Duration::from_secs(1);
+pub(crate) const MOCAP_FRESH: Duration = Duration::from_secs(1);
 
 /// Draws what is on air: the 2.5D stage when the host has set one, otherwise
 /// the block view of the scene and performer joints.
 #[derive(Clone)]
 pub struct Painter {
-    renderer: Arc<NativeFrameRenderer>,
-    stages:   StageStore,
-    registry: AvatarRegistry,
+    pub(crate) renderer: Arc<NativeFrameRenderer>,
+    pub(crate) stages:   StageStore,
+    pub(crate) registry: AvatarRegistry,
 }
 
 impl Painter {
@@ -361,7 +363,7 @@ impl LiveAvatar {
 
 /// Thread-safe registry of all live avatars.
 #[derive(Clone)]
-struct AvatarRegistry {
+pub(crate) struct AvatarRegistry {
     inner: Arc<RwLock<HashMap<String, LiveAvatar>>>,
     scene: Arc<RwLock<SceneManager>>,
     cfg:   Arc<RendererConfig>,
@@ -424,7 +426,7 @@ impl AvatarRegistry {
     }
 
     /// Joint rotations that arrived within `fresh`, per avatar.
-    async fn live_poses(&self, fresh: Duration) -> stage_gpu::Mocap {
+    pub(crate) async fn live_poses(&self, fresh: Duration) -> stage_gpu::Mocap {
         self.inner.read().await.iter().filter_map(|(id, avatar)| {
             let joints: HashMap<String, [f32; 4]> = avatar.driven.iter()
                 .filter(|(_, (_, at))| at.elapsed() <= fresh)
@@ -442,7 +444,7 @@ impl AvatarRegistry {
 
     /// The same picture of the world without advancing scene time. Frame requests
     /// use this: only the render tick loop owns the clock.
-    async fn observe(&self, tick: u64) -> RenderTick {
+    pub(crate) async fn observe(&self, tick: u64) -> RenderTick {
         let mut map = self.inner.write().await;
         let timestamp = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -510,6 +512,7 @@ async fn handle_connection(
     registry: AvatarRegistry,
     camera_fleet: CameraFleet,
     painter: Painter,
+    video: VideoHub,
     mut shutdown: broadcast::Receiver<()>,
 ) {
     let ws = match accept_async(stream).await {
@@ -542,6 +545,12 @@ async fn handle_connection(
                 match msg {
                     Some(Ok(Message::Text(text))) => {
                         let t_recv = Instant::now();
+
+                        if VideoHub::looks_like(&text) {
+                            let reply = video.handle(&text);
+                            if tx.send(Message::Text(reply)).await.is_err() { break; }
+                            continue;
+                        }
 
                         if StageRequest::looks_like(&text) {
                             let reply = painter.stage_request(&text, &camera_fleet).await;
@@ -812,6 +821,7 @@ pub async fn run_server(cfg: RendererConfig) -> anyhow::Result<()> {
 
     let listener = TcpListener::bind(cfg.listen_addr).await?;
     info!("PubCast WS Renderer listening on {}", cfg.listen_addr);
+    let video = VideoHub::new(painter.clone(), registry.clone(), camera_fleet.clone());
     info!("Render target: {}fps  Max avatars: {}", cfg.render_fps, cfg.max_avatars);
 
     // Shutdown broadcast: send () to all tasks to begin clean teardown
@@ -825,6 +835,16 @@ pub async fn run_server(cfg: RendererConfig) -> anyhow::Result<()> {
         tokio::spawn(async move {
             render_tick_loop(reg, rx, fps).await;
         });
+    }
+
+    // Camera video for the studio's recorder, on 127.0.0.1 only.
+    {
+        let port = std::env::var("PUBCAST_VIDEO_PORT").ok()
+            .and_then(|v| v.parse::<u16>().ok())
+            .unwrap_or_else(|| cfg.listen_addr.port().wrapping_add(1));
+        let hub = video.clone();
+        let rx  = shutdown_tx.subscribe();
+        tokio::spawn(async move { hub.serve(port, rx).await; });
     }
 
     // Spawn stats logger
@@ -845,9 +865,10 @@ pub async fn run_server(cfg: RendererConfig) -> anyhow::Result<()> {
                         let reg  = registry.clone();
                         let fleet = camera_fleet.clone();
                         let painter = painter.clone();
+                        let video = video.clone();
                         let rx   = shutdown_tx.subscribe();
                         tokio::spawn(async move {
-                            handle_connection(stream, peer, reg, fleet, painter, rx).await;
+                            handle_connection(stream, peer, reg, fleet, painter, video, rx).await;
                         });
                     }
                     Err(e) => {

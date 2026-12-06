@@ -12,6 +12,7 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional
 
 from .cameras import CameraManager, CameraSource, CameraStatus, CameraTransport
 from .recording import RecordingService
+from . import native_video
 
 
 def _issue(code: str, message: str, severity: str = "error") -> Dict[str, str]:
@@ -34,8 +35,10 @@ def camera_visibility_report(camera: CameraSource, status: Optional[CameraStatus
     online = bool(status.online) if status is not None else True
 
     native_control = camera.transport == CameraTransport.VOXEL_3D and camera.endpoint.startswith("rust://")
-    if native_control:
-        issues.append(_issue("native_media_unavailable", "Native voxel camera is registered for pose control only. No media stream is available."))
+    native_video_ready = native_control and native_video.available()
+    if native_control and not native_video_ready:
+        issues.append(_issue("native_media_unavailable", "Rust camera video is not connected: the renderer is not running "
+                                                         "with Rust camera control on, so this camera cannot be recorded."))
     if not online:
         issues.append(_issue("camera_offline", "Camera status is offline."))
     if "studio25d" in camera.tags and str(camera.endpoint).startswith("virtual://"):
@@ -54,7 +57,9 @@ def camera_visibility_report(camera: CameraSource, status: Optional[CameraStatus
         warnings.append(_issue("private_source", "Camera is marked private; recording needs policy approval.", "warning"))
 
     confidence = "status_only"
-    if native_control:
+    if native_video_ready:
+        confidence = "native_video"
+    elif native_control:
         confidence = "control_only"
     elif camera.transport == CameraTransport.VIRTUAL:
         confidence = "synthetic_virtual_frame"

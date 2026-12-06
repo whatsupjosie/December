@@ -16,11 +16,13 @@ from pathlib import Path
 from typing import Any, Optional
 from urllib.parse import urlparse
 
+from modules import native_video
 from modules.cameras import CameraManager, CameraPoseEvent, CameraSource, CameraSwitchEvent, CameraTransport
 
 PROTOCOL = "pubcast.camera.control.v1"
 SNAPSHOT_PROTOCOL = "pubcast.renderer.snapshot.v1"
 STAGE_PROTOCOL = "pubcast.renderer.stage.v1"
+VIDEO_PROTOCOL = native_video.PROTOCOL
 
 class RustCameraRuntime:
     def __init__(self, cameras:CameraManager, *, url:Optional[str]=None, token:Optional[str]=None, enabled:Optional[bool]=None):
@@ -49,6 +51,9 @@ class RustCameraRuntime:
         self._mirror_dirty = False   # canonical camera state changed since the last reconciliation began
         self._reconciler = None      # the one running reconciliation task, if any
         self.last_ack:Optional[dict]=None; self.last_snapshot:Optional[dict]=None; self.last_error:Optional[str]=None
+        # Camera video for the studio's recorder (modules/native_video.py): open once the renderer answers hello.
+        self.video_error:Optional[str]=None
+        native_video.set_room_source(lambda: self.stage_info)
         self.ensure_minimum_voxel_cameras()
 
     def ensure_minimum_voxel_cameras(self, minimum:int=2)->None:
@@ -98,6 +103,7 @@ class RustCameraRuntime:
                 self._sub = self.cameras.subscribe(self._on_camera_event)
             async with self._state_lock:
                 await self._reconcile_cameras()
+            await self._open_video()
             if self._stage is not None:
                 try:
                     await self._send_stage("set", self._stage)
@@ -109,7 +115,31 @@ class RustCameraRuntime:
             await self.stop()
             raise
 
+    async def _open_video(self)->None:
+        """Ask the renderer where its camera video is served, so Rust cameras can be recorded.
+
+        A renderer without the video service still gives pose control and the Program stream; only recording
+        a Rust camera is refused then, with this error in the status.
+        """
+        import websockets
+        request_id = uuid.uuid4().hex
+        envelope = {"protocol": VIDEO_PROTOCOL, "token": self.token, "request_id": request_id, "action": "key"}
+        try:
+            # Its own socket, as for the stage: an older renderer that does not know this request must not
+            # cost the camera-control connection.
+            async with websockets.connect(self.url) as ws:
+                await asyncio.wait_for(ws.send(json.dumps(envelope, separators=(",", ":"))), timeout=5)
+                reply = json.loads(await asyncio.wait_for(ws.recv(), timeout=5))
+            if not isinstance(reply, dict) or reply.get("protocol") != VIDEO_PROTOCOL or reply.get("request_id") != request_id:
+                raise RuntimeError("this renderer does not serve camera video (rebuild it from rust_crate)")
+            native_video.set_provider(reply)
+            self.video_error = None
+        except Exception as exc:
+            native_video.clear_provider()
+            self.video_error = f"camera video unavailable: {exc}"
+
     async def stop(self)->None:
+        native_video.clear_provider()
         if self.recorder is not None:
             await self.recorder.stop()
         if self._sub is not None: self.cameras.unsubscribe(self._sub); self._sub=None
@@ -441,4 +471,6 @@ class RustCameraRuntime:
                 "renderer_process_owned":bool(self._renderer_process and self._renderer_process.returncode is None),
                 "renderer_binary":str(self._renderer_binary()),
                 "last_ack":self.last_ack,"last_snapshot":self.last_snapshot,"last_error":self.last_error,
-                "camera_control_fault":self._control_fault}
+                "camera_control_fault":self._control_fault,
+                "camera_video":(dict(native_video.provider().public(), ready=True) if native_video.available()
+                                else {"ready":False,"error":self.video_error})}

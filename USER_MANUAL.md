@@ -851,6 +851,8 @@ Starting and stopping need the moderator role or higher when sign-in is enforced
 
 *Added by Claude Sonnet 5.5 (AI, Anthropic) on December 5, 2026, branch claude/renderer-stage-2026-12-05, session https://claude.ai/code/session_013UWB21Q9mLkHxo3VStMWij: the renderer can now draw your room pictures with an avatar (see "Your room on the Rust renderer"); the paragraph about small blocks applies only when no room is set. In the dressing room nothing can be recorded. In the green room, add `&host_permission=true` to the start address (or `?host_permission=true` if there is no `fps`) to give your permission for that take. A summary now also counts `private_frames`: frames recorded as black because that room may not be recorded.*
 
+*Added by Claude Opus 5.5 (AI, Anthropic) on December 6, 2026, branch claude/studio-multicam-recording-2026-12-06, session https://claude.ai/code/session_013UWB249N7VbWYzRttiFQXy: Rust cameras can now also be recorded through the studio's normal record controls, each camera to its own file at the take's quality (see "Recording Rust cameras in a take"). Both `bin/ws_renderer` (Linux) and `bin/ws_renderer.exe` (Windows) were rebuilt from this version, so the Linux file is no longer the older one. This Program-only recorder is unchanged.*
+
 ---
 
 ## The typewriter in 2i (typing on the machine)
@@ -970,3 +972,71 @@ A motion program sends to the renderer's address, `ws://127.0.0.1:8765`. There i
 **Checked:** on Linux, with test movements and made-up body points. Not tested with a camera or any real motion capture.
 
 *Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 5, 2026. Code: branch claude/renderer-stage-2026-12-05. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Q9mLkHxo3VStMWij*
+
+---
+
+## Recording Rust cameras in a take
+
+The studio's normal recording now records Rust cameras (`rust_cam_1`, `rust_cam_2` and any others). Each camera
+goes to its own file, at the size and frame rate of the take's quality profile, for as long as the take runs.
+Pause, resume and stop work as for any other camera.
+
+**What you need**
+
+- Rust camera control switched on: start PubCast with `PUBCAST_ENABLE_RUST_CAMERA_CONTROL=1` and
+  `PUBCAST_CAMERA_CONTROL_TOKEN` set to a password of your choosing.
+- A renderer built from this version: `bin/ws_renderer.exe` on Windows, `bin/ws_renderer` on Linux. An older
+  renderer still moves the cameras, but its cameras cannot be recorded.
+- `ffmpeg` installed and on PATH.
+
+**How to reach it**
+
+Use the record controls you already use (the Control Room's **RECORDING** station, or the Director Switcher's
+**REC**). Pick the Rust cameras as sources, like any other camera. A camera's preflight says
+`native_video` when it can be recorded, and `control_only` with the reason when it cannot.
+
+**How to use it**
+
+- Pick a quality profile. The camera is drawn at that profile's size and rate: Web Stream is 1280x720 at 30,
+  Broadcast MP4 is 1920x1080 at 59.94 (drawn at 60), ProRes HQ is 3840x2160 at 60. The largest size the
+  renderer draws is 3840x2160, and the fastest rate is 120 frames a second.
+- Record as many Rust cameras at once as you like (up to 16 feeds). Cameras at the same frame rate are drawn
+  on one shared clock, so their files line up frame for frame.
+- A Rust camera has picture only, no sound. Record sound with a microphone in the same take.
+- What each camera sees is the room on air ("Your room on the Rust renderer"), from that camera's own
+  position and shot. With no room set, it is the block view of the performers.
+- Room privacy holds: nothing in the dressing room can be recorded by a Rust camera, and the green room needs
+  the host's permission for that take. While such a take runs, the room cannot be changed to one it may not
+  record.
+
+**What you get:** one video file per camera in the take, as with other cameras. The take's capture report has
+a `renderer` entry for each Rust camera: how many pictures were drawn, how many were repeated because the
+renderer could not draw the next one in time, how many were black, and why.
+
+**If something goes wrong**
+
+- **"cannot be recorded yet: the renderer's camera video is not connected":** Rust camera control is off, the
+  renderer is not running, or it is an older build. `GET /api/camera/rust-control/status` shows
+  `camera_video` with `ready` and the reason.
+- **"this renderer does not serve camera video":** use a renderer built from this version.
+- **Black pictures, with the reason "the admitted scene has no drawable objects or performer joints":** no room
+  is set and no performer is sending motion, so there is nothing to draw.
+- **"Recording is forbidden in dressing_room" or "requires consent":** that is the room on air, not the
+  camera's own room setting. Change the room, or give host permission for the green room.
+- **Warning that pictures were repeated:** the computer could not draw that size and rate in time. Motion is
+  less smooth, but the file keeps the right length and stays in step with the other cameras. Use a smaller
+  profile, or a computer with a graphics card.
+- **"the renderer draws at most 3840x2160" / "1 to 120 frames a second":** pick another profile.
+
+**Checked:** on Linux with software graphics (no graphics card) and 4 processor cores, through the studio's own
+capture engine and FFmpeg, by automated tests and by hand. Two cameras for 2 minutes at 1280x720 and 30 frames
+a second: 3,604 frames written to each file, 1 repeated, none black, and the renderer's memory stayed flat.
+1920x1080 at 30 with two cameras kept up. 1280x720 at 60 with two cameras repeated about 1 picture in 10. The
+basement bar room with the WalkingGirl avatar recorded at 640x360 and kept up, but at 720x1280 this computer
+drew only about 10 frames a second. A two-camera take paused for a second and resumed came back as one file
+per camera with the pause left out. The video key was checked to stay out of logs. **Not tested:** the record
+buttons in a real browser page, the app's own performer link, camera switching during a take, a real graphics
+card, and Windows (the Windows renderer was built on Linux and has never been
+run).
+
+*Submitted by Claude Opus 5.5 (AI, Anthropic) on December 6, 2026. Branch claude/studio-multicam-recording-2026-12-06, built from main-assembly with claude/renderer-stage-2026-12-05 merged in; not yet in main-assembly. Session: https://claude.ai/code/session_013UWB249N7VbWYzRttiFQXy*

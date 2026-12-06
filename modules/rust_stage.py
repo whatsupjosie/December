@@ -300,8 +300,28 @@ class StageDirector:
         stage, info = self.build(request, owner)
         if self.recorder is not None and not self.recorder.allows(info["recording"]):
             raise StageError(f"stop the recording first: {info['room']} may not be recorded by this take")
+        take = self._rust_take_refusing(info["recording"])
+        if take is not None:
+            raise StageError(f"stop the recording first: {info['room']} may not be recorded by take {take}")
         await self.runtime.set_stage(stage, info)
         return self.status()
+
+    def _rust_take_refusing(self, rule: str) -> Optional[str]:
+        """A running studio take with a Rust camera that may not show a room with this rule, if there is one.
+
+        A Rust camera's picture is the room on air, so changing the room changes what such a take records.
+        """
+        if self.recording is None or rule not in (NEVER, WITH_PERMISSION):
+            return None
+        live = {"requested", "countdown", "active", "paused"}
+        for session in self.recording.list_sessions():
+            if str(getattr(session.state, "value", session.state)) not in live:
+                continue
+            rust = any(str(getattr(self.recording.cameras.get(source), "endpoint", "")).startswith("rust://")
+                       for source in session.sources)
+            if rust and (rule == NEVER or not session.host_override):
+                return session.session_id
+        return None
 
     async def clear(self) -> dict:
         await self.runtime.clear_stage()

@@ -31,6 +31,8 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 from urllib.parse import urlsplit, urlunsplit
 
+from . import native_video
+
 logger = logging.getLogger(__name__)
 
 # ── FFmpeg resolution ──────────────────────────────────────────────────────────
@@ -83,8 +85,11 @@ def _webcam_input(endpoint: str) -> List[str]:
     return ["-f", "dshow", "-i", device]
 
 
-def _build_ffmpeg_input(transport: str, endpoint: str) -> List[str]:
-    """Return the FFmpeg input argument list for a given camera source."""
+def _build_ffmpeg_input(transport: str, endpoint: str, profile: Any = None) -> List[str]:
+    """Return the FFmpeg input argument list for a given camera source.
+
+    ``profile`` sets the size and frame rate a Rust camera is drawn at; other sources ignore it.
+    """
     t = transport.lower()
 
     if t == "virtual":
@@ -114,7 +119,8 @@ def _build_ffmpeg_input(transport: str, endpoint: str) -> List[str]:
 
     if t == "voxel_3d":
         if endpoint.startswith("rust://"):
-            raise ValueError("Native voxel camera is registered for pose control only")
+            # Drawn by the Rust renderer for this recording (modules/native_video.py).
+            return native_video.ffmpeg_input(endpoint, profile)
         return ["-i", endpoint]
 
     # Unknown — try as raw input and hope for the best
@@ -576,7 +582,7 @@ class FFmpegCaptureEngine:
             ext = profile.container.value          # mp4 / webm / wav / mov
             out_path = _reserve_output_path(session_dir, _file_stem(src.source_id), ext, reserved_names)
 
-            input_args  = _build_ffmpeg_input(src.transport.value, src.endpoint)
+            input_args  = _build_ffmpeg_input(src.transport.value, src.endpoint, profile)
             if mic_pending:
                 mic_pending = False
                 # Two sources cannot both open one microphone, so it goes to the first. Picture from input 0,
@@ -652,7 +658,7 @@ class FFmpegCaptureEngine:
 
     async def _spawn(self, cmd: List[str], source_id: str, out_path: Path) -> Optional["_CaptureProcess"]:
         """Start one FFmpeg process writing ``out_path``, with its log kept beside it."""
-        logger.info("FFmpeg cmd for %s: %s", source_id, " ".join(cmd))
+        logger.info("FFmpeg cmd for %s: %s", source_id, " ".join(native_video.redact(cmd)))
         log_path = out_path.with_name(out_path.name + ".ffmpeg.log")
         # Progress reports on stdout, timestamped as they arrive, say where the recording sits on the clock.
         run = cmd if "-progress" in cmd else cmd[:1] + _PROGRESS_ARGS + cmd[1:]
@@ -838,9 +844,24 @@ class FFmpegCaptureEngine:
                                if not isinstance(result, BaseException) and cp.proc.returncode is not None),
                              return_exceptions=True)
         reports = self._reports.setdefault(session_id, [])
-        for cp, result in zip(procs, results):
+        # A Rust camera's renderer keeps its own account of every picture: drawn, repeated to hold time, or black.
+        accounts = await asyncio.gather(*(asyncio.to_thread(native_video.feed_account, cp.cmd, cp.started_at)
+                                          if native_video.uses_native(cp.cmd) else asyncio.sleep(0, None)
+                                          for cp in procs), return_exceptions=True)
+        for cp, result, account in zip(procs, results, accounts):
             error = result if isinstance(result, BaseException) else None
             report = self._report_for(cp)
+            if isinstance(account, dict):
+                report["renderer"] = account
+                if account.get("black"):
+                    report.setdefault("warnings", []).append(
+                        f"{account['black']} pictures from the renderer were black: "
+                        + "; ".join(account.get("black_reasons") or ["the camera could not be drawn"]))
+                if account.get("written") and account.get("duplicated", 0) > 0.05 * account["written"]:
+                    report.setdefault("warnings", []).append(
+                        f"The renderer could not draw {account['duplicated']} of {account['written']} pictures in time, "
+                        "so the one before was repeated to keep the clock: motion is less smooth there. "
+                        "A smaller size or lower frame rate draws faster.")
             failure = self._stop_failure(cp, report, error)
             if failure:
                 report["failed"] = True
@@ -1008,6 +1029,9 @@ class FFmpegCaptureEngine:
         path = _reserve_output_path(folder, f"{cp.output_path.stem}.part{len(cp.pieces) + 1:03d}",
                                     cp.output_path.suffix.lstrip("."), self._reserved_names(folder))
         cmd = cp.cmd[:-1] + [str(path)]
+        if native_video.uses_native(cmd):
+            # The renderer may have restarted during the pause, with a new key.
+            cmd = native_video.refresh(cmd)
         if "-re" in cmd:
             # A file camera plays on while the take is paused, as a live one does: it comes back where it has got to.
             at = cmd.index("-re") + 1

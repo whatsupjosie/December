@@ -24,6 +24,7 @@ from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED, ZIP_STORED
 
 from .cameras import CameraManager, CameraSource, CameraTransport
 from .persistence import write_json
+from . import native_video
 
 logger = logging.getLogger(__name__)
 
@@ -259,7 +260,12 @@ class RecordingService:
                     "use the local full-resolution recorder until media ingest is connected"
                 )
             if camera.transport == CameraTransport.VOXEL_3D and camera.endpoint.startswith("rust://"):
-                raise ValueError(f"Native voxel source '{source_id}' has pose control only and no recordable media.")
+                # The Rust renderer draws this camera for the take (modules/native_video.py) once it is connected.
+                if not native_video.available():
+                    raise ValueError(f"Rust camera '{source_id}' cannot be recorded yet: the renderer's camera video "
+                                     "is not connected. Turn on Rust camera control and start the renderer.")
+                # Its picture is the room on air, whatever room the camera is filed under.
+                native_video.check_room(host_override)
             policy = self.room_policy(camera.location)
             rule = policy.get("recording", "allowed")
             if rule == "never" and not host_override:

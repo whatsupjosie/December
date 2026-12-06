@@ -698,6 +698,8 @@ class PerformerStreamer:
         self._buf:       Deque[str] = deque(maxlen=self.MAX_BUFFER)
         self._connected = False
         self._reconnect_delay = 2.0
+        self._reconnect_task: Optional[asyncio.Task] = None
+        self._closed = False   # set by close(): no reconnect may start afterwards
 
     async def connect(self, max_attempts: Optional[int] = None):
         """
@@ -712,7 +714,7 @@ class PerformerStreamer:
                              is running, which is the normal case.
         """
         attempt = 0
-        while True:
+        while not self._closed:
             try:
                 self._ws = await websockets.connect(self._url)
                 self._connected = True
@@ -731,6 +733,7 @@ class PerformerStreamer:
                     f"retry in {self._reconnect_delay}s"
                 )
                 await asyncio.sleep(self._reconnect_delay)
+        raise ConnectionError("PerformerStreamer was closed before it connected")
 
     async def send_frame(self, frame: PerformedFrame):
         payload = {
@@ -745,29 +748,47 @@ class PerformerStreamer:
             self._buf.append(msg)
             return
 
+        # Older frames go first. A frame leaves the buffer only once it was sent,
+        # so a failed send keeps it, and the new frame waits behind it in order.
         while self._buf:
             try:
-                await self._ws.send(self._buf.popleft())
+                await self._ws.send(self._buf[0])
             except (websockets.exceptions.ConnectionClosed, Exception):
                 self._connected = False
-                self._buf.appendleft(msg)
-                self._reconnect_task = asyncio.create_task(self._reconnect())
+                self._buf.append(msg)
+                self._schedule_reconnect()
                 return
+            self._buf.popleft()
 
         try:
             await self._ws.send(msg)
         except (websockets.exceptions.ConnectionClosed, Exception):
             self._connected = False
             self._buf.append(msg)
-            self._reconnect_task = asyncio.create_task(self._reconnect())
+            self._schedule_reconnect()
+
+    def _schedule_reconnect(self) -> None:
+        """One reconnect at a time, and none once closed."""
+        if self._closed or (self._reconnect_task is not None and not self._reconnect_task.done()):
+            return
+        self._reconnect_task = asyncio.create_task(self._reconnect())
 
     async def _reconnect(self):
         await asyncio.sleep(self._reconnect_delay)
         await self.connect()
 
     async def close(self):
+        """Close the socket and end any reconnect still trying, so shutdown leaves nothing running."""
+        self._closed = True
+        task, self._reconnect_task = self._reconnect_task, None
+        if task is not None and not task.done() and task is not asyncio.current_task():
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
         if self._ws:
-            await self._ws.close()
+            try:
+                await self._ws.close()
+            except Exception:
+                logger.debug("PerformerStreamer socket close failed", exc_info=True)
         self._connected = False
 
 

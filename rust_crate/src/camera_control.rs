@@ -113,6 +113,19 @@ impl CameraFleet {
         self.token.as_deref().is_some_and(|expected| expected == token)
     }
 
+    /// Any registered camera, whatever its role: a recording follows its own camera,
+    /// not whichever one is on Program.
+    pub async fn camera(&self, camera_id: &str) -> Option<FrameCameraState> {
+        let fleet = self.inner.read().await;
+        let state = fleet.get(camera_id)?;
+        Some(FrameCameraState {
+            camera_id: camera_id.to_string(),
+            mode: state.mode.clone(),
+            pose: state.pose.clone(),
+            revision: state.revision,
+        })
+    }
+
     /// Return the authoritative Program camera consumed by a frame snapshot.
     /// Preview and Donor cameras are deliberately not substituted for Program.
     pub async fn program_camera(&self) -> Option<FrameCameraState> {
