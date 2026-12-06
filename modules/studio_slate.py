@@ -33,6 +33,7 @@ class SlateStore:
     def __init__(self, path: Path):
         path.parent.mkdir(parents=True, exist_ok=True)
         self.path = path
+        self.may_open = None            # (account) -> bool: a position the owner gave allows opening a production
         with self.connect() as db:
             db.execute('CREATE TABLE IF NOT EXISTS slates (id TEXT PRIMARY KEY, state TEXT NOT NULL)')
             db.execute('CREATE TABLE IF NOT EXISTS slate_takes (id TEXT PRIMARY KEY, slate_id TEXT NOT NULL, entry TEXT NOT NULL)')
@@ -75,7 +76,7 @@ class SlateStore:
         s = json.loads(row[0]) if row else None
         action, data = command.action, command.data
         if action == 'create':
-            if not role_gte(identity['role'], 'mod'):
+            if not role_gte(identity['role'], 'mod') and not (self.may_open and self.may_open(actor)):
                 raise HTTPException(403, 'Director privileges required to open a production')
             if s and s['phase'] != 'ended':
                 raise HTTPException(409, 'The current director must end the active production first')
@@ -232,7 +233,7 @@ def create_slate_router(path: Path):
                 'server_time': time.time(), 'user_id': identity['user_id'],
                 'can_edit': bool(s and (identity['user_id'] == s['director_id'] or identity['user_id'] in s['editors'])),
                 'is_director': bool(s and identity['user_id'] == s['director_id']),
-                'floor_crew': floor_crew(s, identity)}
+                'floor_crew': floor_crew(s, identity) or bool(store.may_open and store.may_open(identity['user_id']))}
 
     async def send(peer, message):
         async def write():

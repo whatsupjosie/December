@@ -25,7 +25,30 @@
     const input = root.querySelector('[data-world-input]');
     const send = root.querySelector('[data-world-send]');
     let previous = '', inflight = false, sending = false, socket = null, pendingSend = null;
+    let notice = '', noticeUntil = 0;                // what a Mute just did, kept in view past the next refresh
     function visible() { return root.getClientRects().length > 0 && (!root.closest('details') || root.closest('details').open); }
+    // Josie: "any user, any guest can mute any individual that they want, only to them though, not to the whole room."
+    function muteLink(message) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'world-mute';
+      button.textContent = 'Mute';
+      button.title = `Stop hearing ${message.user || 'this person'}. Only you are affected; nobody is told.`;
+      button.setAttribute('aria-label', `Mute ${message.user || 'this person'} for yourself`);
+      button.addEventListener('click', async () => {
+        button.disabled = true;
+        try {
+          await fetchRoom('/api/speech/mutes', { method: 'POST', headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ user_id: message.user_id, name: String(message.user || message.user_id) }) });
+          notice = `${message.user || 'They'} is muted for you only. Unmute from your Cricket.`;
+          noticeUntil = Date.now() + 8000;
+          status.textContent = notice;
+          previous = '';
+          await refresh();
+        } catch (error) { status.textContent = `Not muted: ${error.message}`; button.disabled = false; }
+      });
+      return button;
+    }
     async function refresh() {
       if (inflight || !visible() || document.hidden) return;
       inflight = true;
@@ -46,6 +69,7 @@
             const text = document.createElement('span');
             text.textContent = String(message.text ?? '');
             entry.append(who, text);
+            if (message.system !== true && message.user_id && message.user_id !== clientName()) entry.append(muteLink(message));
             if (message.system === true) {
               entry.dataset.system = 'true';
               if (Array.isArray(message.actions)) entry.append(actionsFor(message, settled.has(message.ref)));
@@ -57,7 +81,8 @@
           if (pinned) log.scrollTop = log.scrollHeight;
         }
         const connected = socket && socket.readyState === WebSocket.OPEN;
-        status.textContent = `${LABEL} · ${entries.length} recent messages · ${connected ? 'live' : 'reconnecting / refresh'}`;
+        status.textContent = notice && Date.now() < noticeUntil ? notice
+          : `${LABEL} · ${entries.length} recent messages · ${connected ? 'live' : 'reconnecting / refresh'}`;
       } catch (error) { status.textContent = `${LABEL} unavailable: ${error.message}`; }
       finally { inflight = false; }
     }
@@ -185,7 +210,10 @@
         if (receipt.duplicate) status.textContent = 'Message was already saved · no duplicate sent.';
         if (receipt.warnings?.length) status.textContent = `Message saved · ${receipt.warnings.join('; ')}`;
         input.focus();
-      } catch (error) { status.textContent = `Delivery unconfirmed: ${error.message}. Check room history before resending; your draft is still here.`; }
+      } catch (error) {
+        status.textContent = /(muted|banned from) (in )?chat/.test(error.message) ? error.message   // refused outright: nothing to check
+          : `Delivery unconfirmed: ${error.message}. Check room history before resending; your draft is still here.`;
+      }
       finally { sending = false; send.disabled = false; }
     });
     input.addEventListener('keydown', event => {

@@ -107,6 +107,7 @@
       // walk while it is in control, the disciplinary waiting room (timeout), and the end of each. The walker listens for
       // "pubcast:host" and decides what to show; this file only passes them on.
       case "host_notice": case "host_drive": case "host_release": case "host_teleport": case "host_timeout_end":
+      case "host_warning": case "host_freeze": case "host_unfreeze":
         global.dispatchEvent(new CustomEvent("pubcast:host", { detail: msg })); break;
       // Removed by the host (boot or ban): do not reconnect; the walker shows the reason the host gave.
       case "banned": stopped = true; clearTimeout(reconnectTimer); setOnline(false); global.dispatchEvent(new CustomEvent("pubcast:host", { detail: msg })); break;
@@ -115,7 +116,7 @@
       // The other players and the doors (main.py, modules/pubworld_doors.py): who is standing in this picture, who left
       // it, which doors are open to this person, knocks and their answers. The walker listens for "pubcast:world".
       case "peer": case "peers": case "peer_left": case "doors": case "door_closed":
-      case "knock_result": case "door_knock": case "door_knock_done": case "ask_host_result": case "host_asked":
+      case "knock_result": case "door_knock": case "door_knock_done": case "ask_host_result": case "host_asked": case "cricket_changed":
         global.dispatchEvent(new CustomEvent("pubcast:world", { detail: msg })); break;
       default: break;                                         // pong, room_ack, hotspot_result: nothing to do
     }
@@ -133,6 +134,8 @@
     catch (e) { schedule(); return; }
     ws.onopen = () => {
       state.ready = false;
+      // a new connection: forget any freeze, the host says again right away if this person is still frozen
+      global.dispatchEvent(new CustomEvent("pubcast:host", { detail: { type: "host_unfreeze" } }));
       const t = token();
       if (t) ws.send(JSON.stringify({ type: "auth", token: t }));
       else markReady();
