@@ -448,6 +448,11 @@ class PoseProcessor:
             return {}
 
         wl = world_landmarks.landmark
+        nl = normalized_landmarks.landmark if normalized_landmarks is not None else wl
+        def visibility(idx):
+            source = nl[idx] if idx < len(nl) else wl[idx]
+            value = float(getattr(source, "visibility", 0.5))
+            return float(np.clip(value, 0, 1)) if math.isfinite(value) else 0.0
         poses: Dict[str, JointPose] = {}
 
         # Direct landmark → joint
@@ -455,7 +460,7 @@ class PoseProcessor:
             if lm_idx >= len(wl):
                 continue
             lm   = wl[lm_idx]
-            conf = float(getattr(lm, 'visibility', 0.5))
+            conf = visibility(lm_idx)
             pos  = np.array([lm.x, lm.y, lm.z])
             if np.all(np.isfinite(pos)):
                 poses[joint_name] = JointPose(pos, Quaternion.identity(), conf)
@@ -473,10 +478,7 @@ class PoseProcessor:
             ])
             if not np.all(np.isfinite(pos)):
                 continue
-            conf = float(min(
-                getattr(lm_a, 'visibility', 0.5),
-                getattr(lm_b, 'visibility', 0.5),
-            ))
+            conf = min(visibility(idx_a), visibility(idx_b))
             poses[joint_name] = JointPose(pos, Quaternion.identity(), conf)
 
         # FIX-4: Clavicle_L/R synthesized from Spine_03 midpoint to each shoulder
@@ -487,7 +489,7 @@ class PoseProcessor:
                     lm  = wl[lm_idx]
                     pos = np.array([lm.x, lm.y, lm.z])
                     if np.all(np.isfinite(pos)):
-                        conf = float(getattr(lm, 'visibility', 0.5))
+                        conf = min(visibility(lm_idx), spine3_pos.confidence)
                         # Clavicle is between spine3 and shoulder, weight 0.3
                         cl_pos = spine3_pos.position * 0.3 + pos * 0.7
                         poses[side_name] = JointPose(cl_pos, Quaternion.identity(), conf)
@@ -503,12 +505,14 @@ class PoseProcessor:
             if not (np.all(np.isfinite(pp)) and np.all(np.isfinite(cp))):
                 continue
 
+            endpoints = (parent_idx, child_idx)
             if joint_name in ("Spine_01", "Spine_03", "Neck_01") and len(wl) > 24:
                 def point(i):
                     return np.array([wl[i].x, wl[i].y, wl[i].z])
                 shoulders = (point(11) + point(12)) / 2
                 hips = (point(23) + point(24)) / 2
                 pp, cp = (shoulders, point(0)) if joint_name == "Neck_01" else (hips, shoulders)
+                endpoints = (11, 12, 0) if joint_name == "Neck_01" else (11, 12, 23, 24)
             direction = cp - pp
             if not np.all(np.isfinite(direction)):
                 continue
@@ -524,7 +528,7 @@ class PoseProcessor:
                 poses[joint_name] = JointPose(
                     poses[joint_name].position,
                     rotation,
-                    poses[joint_name].confidence,
+                    min(poses[joint_name].confidence, *(visibility(i) for i in endpoints)),
                 )
 
         return poses
@@ -817,6 +821,9 @@ class MocapPrecisionCapture:
         self._proc_count   = 0
         self._start_time   = 0.0
         self._last_fps_log = 0.0
+        self._isolation = {name: 0 for name in ('frames', 'face_only', 'body_only', 'both', 'neither', 'face_model_errors', 'queue_drops')}
+        self._stage_ms = {}
+        self._capture_error = None
 
     def add_frame_callback(self, cb: Callable[[PrecisionMocapFrame], None]):
         self._callbacks.append(cb)
@@ -832,6 +839,13 @@ class MocapPrecisionCapture:
         )
         self._stop_event.clear()
         self._face_proc.reset()
+        self._filter_bank.reset()
+        self._decay = ConfidenceDecay(decay_sec=self.cfg.conf_decay_sec)
+        self._frame_count = self._proc_count = 0
+        self._isolation = dict.fromkeys(self._isolation, 0)
+        self._stage_ms = {}
+        self._capture_error = None
+        self._cap_queue = queue.Queue(maxsize=4)
         self._face_timestamp = -1
         self._enhancer = CaptureImageEnhancer()
         self._start_time = time.monotonic()
@@ -900,6 +914,9 @@ class MocapPrecisionCapture:
 
         if not cap.isOpened():
             logger.error(f"Cannot open camera {self.cfg.camera_index}")
+            self._capture_error = "camera_open_failed"
+            self._stop_event.set()
+            cap.release()
             return
 
         logger.info(
@@ -925,6 +942,7 @@ class MocapPrecisionCapture:
             try:
                 self._cap_queue.put_nowait((frame, ts))
             except queue.Full:
+                self._isolation['queue_drops'] += 1
                 try:
                     self._cap_queue.get_nowait()
                 except queue.Empty:
@@ -950,12 +968,26 @@ class MocapPrecisionCapture:
                 continue
 
             t = time.monotonic()
+            self._isolation['frames'] += 1
+            self._stage_ms['queue_age'] = max(0.0, (time.time() - ts) * 1000)
 
             inference_frame = self._enhancer.process(frame) if self.cfg.enhance_low_light else frame
             rgb = cv2.cvtColor(inference_frame, cv2.COLOR_BGR2RGB)
+            self._stage_ms['preprocess'] = (time.monotonic() - t) * 1000
+            stage_start = time.monotonic()
             rgb.flags.writeable = False
-            results = self._holistic.process(rgb)
-            rgb.flags.writeable = True
+            try:
+                results = self._holistic.process(rgb)
+            except Exception:
+                logger.exception('Holistic frame failed; preserving capture timeline')
+                from types import SimpleNamespace
+                results = SimpleNamespace(pose_world_landmarks=None, pose_landmarks=None,
+                                          left_hand_landmarks=None, right_hand_landmarks=None,
+                                          face_landmarks=None)
+            finally:
+                rgb.flags.writeable = True
+            self._stage_ms['holistic'] = (time.monotonic() - stage_start) * 1000
+            stage_start = time.monotonic()
 
             joint_poses: Dict[str, JointPose] = {}
 
@@ -977,27 +1009,30 @@ class MocapPrecisionCapture:
                         self._hand_proc.process(results.right_hand_landmarks, "_R")
                     )
 
+            self._stage_ms['body_hands'] = (time.monotonic() - stage_start) * 1000
+            stage_start = time.monotonic()
             blendshapes: Dict[str, float] = {}
             if self.cfg.enable_face:
                 if self._face_task is not None:
                     stamp = max(self._face_timestamp + 1, int(ts * 1000))
                     self._face_timestamp = stamp
-                    face = self._face_task.detect_for_video(
-                        mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb), stamp)
-                    if face.face_blendshapes:
-                        blendshapes = {
-                            c.category_name: float(np.clip(c.score, 0, 1))
-                            for c in face.face_blendshapes[0]
-                            if c.category_name and c.category_name != "_neutral"
-                            and math.isfinite(c.score)
-                        }
-                else:
+                    try:
+                        face = self._face_task.detect_for_video(
+                            mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb), stamp)
+                        if face.face_blendshapes:
+                            blendshapes = {
+                                c.category_name: float(np.clip(c.score, 0, 1))
+                                for c in face.face_blendshapes[0]
+                                if c.category_name and c.category_name != "_neutral"
+                                and math.isfinite(c.score)
+                            }
+                    except Exception:
+                        self._isolation['face_model_errors'] += 1
+                        logger.exception("Face model frame failed; retaining body and trying fallback")
+                if not blendshapes:
                     blendshapes = self._face_proc.process(
                         results.face_landmarks, frame.shape[1] / frame.shape[0])
-
-            if not joint_poses and not blendshapes:
-                self._dispatch_dropout()
-                continue
+            self._stage_ms['face'] = (time.monotonic() - stage_start) * 1000
 
             joint_poses = self._decay.apply_to_all(joint_poses, t)
             joint_poses = {
@@ -1005,8 +1040,11 @@ class MocapPrecisionCapture:
                 if p.confidence >= self.cfg.min_joint_conf
             }
 
+            outcome = ('both' if blendshapes else 'body_only') if joint_poses else (
+                'face_only' if blendshapes else 'neither')
+            self._isolation[outcome] += 1
             if not joint_poses and not blendshapes:
-                self._dispatch_dropout()
+                self._dispatch_dropout(ts)
                 continue
 
             joint_poses = self._filter_bank.filter_all(joint_poses, t)
@@ -1044,10 +1082,11 @@ class MocapPrecisionCapture:
 
         logger.info("Processing thread exited")
 
-    def _dispatch_dropout(self):
+    def _dispatch_dropout(self, timestamp=None):
+        self._proc_count += 1
         dropout_frame = PrecisionMocapFrame(
             avatar_id=self.cfg.avatar_id,
-            timestamp=time.time(),
+            timestamp=time.time() if timestamp is None else timestamp,
             frame_index=self._proc_count,
             joint_poses={},
             blendshapes={},
@@ -1108,6 +1147,9 @@ class MocapPrecisionCapture:
             "input_luminance": self._enhancer.luminance,
             "low_light_strength": self._enhancer.strength,
             "face_backend": "landmarker" if self._face_task is not None else "geometric",
+            "isolation": dict(self._isolation),
+            "stage_ms": dict(self._stage_ms),
+            "capture_error": self._capture_error,
         }
 
 
