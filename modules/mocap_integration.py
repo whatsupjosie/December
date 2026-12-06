@@ -136,7 +136,9 @@ class MocapFrame:
             joints=joints,
             frame_number=data.get("frameNumber"),
             fps=data.get("fps"),
-            quality=MocapQuality(data.get("quality", "medium"))
+            quality=MocapQuality(data.get("quality", "medium")),
+            hands=data.get("hands"),
+            face=data.get("face")
         )
     
     def to_dict(self) -> Dict[str, Any]:
@@ -147,7 +149,9 @@ class MocapFrame:
             "joints": {name: joint.to_dict() for name, joint in self.joints.items()},
             "frameNumber": self.frame_number,
             "fps": self.fps,
-            "quality": self.quality.value
+            "quality": self.quality.value,
+            **({"hands": self.hands} if self.hands is not None else {}),
+            **({"face": self.face} if self.face is not None else {}),
         }
 
 
@@ -461,7 +465,7 @@ class MocapStreamManager:
         
         This is called for every frame received from the stream.
         """
-        if self.status is MocapStreamStatus.CONNECTED and frame.joints:
+        if self.status is MocapStreamStatus.CONNECTED and (frame.joints or frame.face or frame.hands):
             self.status = MocapStreamStatus.STREAMING
 
         # Update metrics
