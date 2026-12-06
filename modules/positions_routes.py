@@ -53,6 +53,9 @@ class PositionsHost:
     appoint_talk: Callable[[Dict[str, Any], str, str], Awaitable[None]]  # (identity, target, appointee)
     decide_talk: Callable[[Dict[str, Any], str, str], Awaitable[None]]   # (identity, target, outcome)
     frozen: Callable[[str], bool] = lambda _user: False      # frozen by staff right now
+    chat_banned: Callable[[str], bool] = lambda _user: False  # out of text chat until lifted
+    chat_bans: Callable[[], List[Dict[str, Any]]] = lambda: []   # everyone out of chat now: [{"user", "by", "reason"}]
+    muted_by: Callable[[str], Any] = lambda _user: None      # who muted them, while it stands
 
 
 def create_positions_router(positions: Positions, presence: Presence, host: PositionsHost) -> APIRouter:
@@ -89,11 +92,14 @@ def create_positions_router(positions: Positions, presence: Presence, host: Posi
         held = positions.held(user)
         can = positions.authorities(user, role)
         inside = []
-        if {"boot", "ban", "ban_day", "mute", "waiting_room"} & can:
+        if {"boot", "ban", "ban_day", "mute", "waiting_room", "chat_ban"} & can:
             for p in host.inside():
                 if p["user"].casefold() != user.casefold():
                     stay = host.held(p["user"]) or {}
+                    muter = host.muted_by(p["user"]) if host.muted(p["user"]) else None
                     inside.append(dict(p, muted=host.muted(p["user"]), waiting_until=stay.get("until", 0),
+                                       chat_banned=host.chat_banned(p["user"]),
+                                       owners_mute=bool(muter and role != "owner" and await host.role_of(str(muter)) == "owner"),
                                        waiting_kind=(stay.get("kind") or "hold") if stay else "",
                                        record=positions.warnings_today(p["user"]),
                                        system_warnings=positions.system_warnings_today(p["user"]),
@@ -106,7 +112,13 @@ def create_positions_router(positions: Positions, presence: Presence, host: Posi
                 owners = role != "owner" and await host.role_of(ban["by"]) == "owner"
                 out.append(dict(ban, name=mine.get(ban["user"].casefold(), ban["user"]),
                                 by_name=mine.get(ban["by"].casefold(), ban["by"]), owners_decision=owners))
-        return {"ok": True, "owner": role == "owner", "authorities": sorted(can),
+        chat_out = []
+        if "chat_ban" in can:
+            for ban in host.chat_bans():
+                owners = role != "owner" and await host.role_of(ban["by"]) == "owner"
+                chat_out.append(dict(ban, name=mine.get(ban["user"].casefold(), ban["user"]),
+                                     by_name=mine.get(ban["by"].casefold(), ban["by"]), owners_decision=owners))
+        return {"ok": True, "owner": role == "owner", "authorities": sorted(can), "chat_out": chat_out,
                 "positions": [{"position": POSITION_NAMES[h["position"]], "session": h["session"], "saved": h["saved"]} for h in held],
                 "notices": [dict(n, target_name=mine.get(n["target"].casefold(), n["target"]),
                                  by_name=mine.get(n["by"].casefold(), n["by"])) for n in positions.notices_for(user, role)],

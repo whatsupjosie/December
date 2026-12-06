@@ -112,6 +112,9 @@
   };
   const waitingRoom = section('cricketWaiting', 'Waiting to be let in');
   const outNow = section('cricketOut', 'Out right now');
+  const outChat = section('cricketOutChat', 'Banned from chat');
+  const iMuted = section('cricketMuted', 'People you have muted');        // anyone's own list: only they are affected
+  let myMutes = [];
   const talks = section('cricketTalks', 'Talking-tos');
   let talksSeen = 0;
   let atDoor = [];                                           // the older waiting room's queue (owner and moderator accounts)
@@ -121,7 +124,7 @@
   const deskHead = el('h3', { textContent: 'Desk', hidden: true });
   const deskList = el('div', { className: 'cr-list', id: 'cricketDesk', hidden: true });
   const panel = el('div', { id: 'cricketPanel', hidden: true },
-    el('header', {}, title, shut), el('div', { className: 'cr-body' }, boots, manage, talks.box, compose, deskHead, deskList, waitingRoom.box, people, outNow.box, mineHead, mineList));
+    el('header', {}, title, shut), el('div', { className: 'cr-body' }, boots, manage, talks.box, compose, deskHead, deskList, waitingRoom.box, people, outNow.box, outChat.box, iMuted.box, mineHead, mineList));
   panel.setAttribute('role', 'dialog');
   panel.setAttribute('aria-labelledby', 'cricketTitle');
 
@@ -350,11 +353,11 @@
     part.list.dataset.shape = shape;
     part.list.replaceChildren(...(items.length ? items.map(build) : [el('div', { className: 'cr-meta', textContent: empty })]));
   }
-  function press(part, label, path, body, done) {      // `body` may be a function, read when pressed
+  function press(part, label, path, body, done, method = 'POST') {      // `body` may be a function, read when pressed
     const button = el('button', { type: 'button', textContent: label });
     button.addEventListener('click', async () => {
       button.disabled = true;
-      try { await call('POST', path, typeof body === 'function' ? body() : body); part.note.textContent = done; await refresh(); if (typeof body === 'function') button.disabled = false; }
+      try { await call(method, path, typeof body === 'function' ? body() : body); part.note.textContent = done; await refresh(); if (typeof body === 'function') button.disabled = false; }
       catch (error) { part.note.textContent = `Not done: ${error.message}`; button.disabled = false; }
     });
     return button;
@@ -422,6 +425,33 @@
     });
   }
 
+  function renderChatOut() {
+    const list = (mine && mine.chat_out) || [];
+    outChat.box.hidden = !(mine && mine.authorities.includes('chat_ban'));
+    outChat.heading.textContent = `Banned from chat (${list.length})`;
+    rows(outChat, list, 'Nobody is banned from chat.', b => {
+      const card = el('div', { className: 'cr-card' },
+        el('div', { textContent: `${b.name}: banned from chat by ${b.by_name}` }),
+        el('div', { className: 'cr-meta', textContent: b.reason || 'No reason given' }),
+        b.owners_decision ? el('div', { className: 'cr-meta', textContent: 'The owner’s decision. Only the owner can undo it.' })
+          : press(outChat, 'Let back into chat', '/api/governance/chat-unban', { user_id: b.user }, `${b.name} can use chat again.`));
+      card.dataset.person = b.user;
+      return card;
+    });
+  }
+
+  function renderMyMutes() {                                  // everyone has this; it changes only what they themselves hear
+    iMuted.box.hidden = !myMutes.length && !iMuted.note.textContent;
+    iMuted.heading.textContent = `People you have muted (${myMutes.length})`;
+    rows(iMuted, myMutes.map(m => ({ id: m.user, name: m.name || m.user })), 'You have not muted anyone.', m => {
+      const card = el('div', { className: 'cr-card' }, el('div', { textContent: m.name }),
+        el('div', { className: 'cr-meta', textContent: 'Only you don’t hear them. Nobody else is told.' }),
+        press(iMuted, 'Unmute', `/api/speech/mutes/${encodeURIComponent(m.id)}`, null, `You can hear ${m.name} again.`, 'DELETE'));
+      card.dataset.person = m.id;
+      return card;
+    });
+  }
+
   function renderWaitingRoom() {
     waitingRoom.box.hidden = !(mine && mine.may_admit) || (!atDoor.length && !waitingRoom.note.textContent);
     waitingRoom.heading.textContent = `Waiting to be let in (${atDoor.length})`;
@@ -439,7 +469,7 @@
   function renderPeople() {
     const may = new Set((mine && mine.authorities) || []);
     const inside = (mine && mine.inside) || [];
-    people.hidden = !['boot', 'ban', 'ban_day', 'mute', 'waiting_room'].some(a => may.has(a));
+    people.hidden = !['boot', 'ban', 'ban_day', 'mute', 'waiting_room', 'chat_ban'].some(a => may.has(a));
     if (people.hidden) return;
     const shape = JSON.stringify([inside, [...may]]);
     if (peopleList.dataset.shape === shape) return;
@@ -471,19 +501,35 @@
         return button;
       };
       if (may.has('mute')) {                                 // muted is a state, so it is a switch: it shows what is true
-        const box = el('input', { type: 'checkbox', className: 'cr-switch', checked: !!p.muted });
+        const box = el('input', { type: 'checkbox', className: 'cr-switch cr-mute', checked: !!p.muted });
         box.setAttribute('role', 'switch');
+        box.disabled = !!p.owners_mute;                       // the owner's mute is the owner's to lift (the server holds it too)
         box.addEventListener('change', async () => {
           const on = box.checked;
           box.disabled = true;
           try {
             await call('POST', `/api/governance/${on ? 'mute' : 'unmute'}`, { user_id: p.user });
-            peopleNote.textContent = on ? `${p.name} is muted.` : `${p.name} can chat again.`;
+            peopleNote.textContent = on ? `${p.name} is muted. No chat, and their microphone is not passed on.` : `${p.name} can speak again.`;
           } catch (error) { box.checked = !on; peopleNote.textContent = `Not done: ${error.message}`; }
           box.disabled = false;
           await refresh();
         });
-        row.append(el('label', { className: 'cr-toggle' }, box, document.createTextNode('Chat muted')));
+        row.append(el('label', { className: 'cr-toggle' }, box, document.createTextNode(p.owners_mute ? 'Muted by the owner' : 'Muted')));
+      }
+      if (may.has('chat_ban')) {                              // out of text chat until lifted; the microphone is not touched
+        const box = el('input', { type: 'checkbox', className: 'cr-switch cr-chatban', checked: !!p.chat_banned });
+        box.setAttribute('role', 'switch');
+        box.addEventListener('change', async () => {
+          const on = box.checked;
+          box.disabled = true;
+          try {
+            await call('POST', `/api/governance/${on ? 'chat-ban' : 'chat-unban'}`, { user_id: p.user, reason: reason.value });
+            peopleNote.textContent = on ? `${p.name} is banned from chat.` : `${p.name} can use chat again.`;
+          } catch (error) { box.checked = !on; peopleNote.textContent = `Not done: ${error.message}`; }
+          box.disabled = false;
+          await refresh();
+        });
+        row.append(el('label', { className: 'cr-toggle' }, box, document.createTextNode('Banned from chat')));
       }
       const sys = p.system_warnings || { sent: 0, received: 0 };
       if (may.has('waiting_room') || may.has('boot')) {        // the two messages from the system come first
@@ -539,6 +585,8 @@
     renderPeople();
     renderTalks();
     renderOut();
+    renderChatOut();
+    renderMyMutes();
     renderWaitingRoom();
     send.disabled = !!state.cannot_send;
     if (state.cannot_send) receipt.textContent = refusal = state.cannot_send;
@@ -574,6 +622,7 @@
         const where = (window.PubCastWhere && window.PubCastWhere()) || {};
         state = await call('GET', '/api/cricket' + (where.room ? `?room=${encodeURIComponent(where.room)}` : ''));
         try { mine = await call('GET', '/api/positions/me'); } catch (_) { mine = null; }   // someone booted holds nothing
+        try { myMutes = (await call('GET', '/api/speech/mutes')).mutes; } catch (_) { myMutes = []; }
         try { atDoor = mine && mine.may_admit ? (await call('GET', '/api/governance/waiting-room')).waiting : []; }
         catch (_) { atDoor = []; }
         button.hidden = false;

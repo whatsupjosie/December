@@ -92,7 +92,7 @@
       el('div', { className: 'meta', textContent: p.authorities.map(a => data.authorities[a]).join(' · ') }))));
   }
 
-  const ACTIONS = { LOG_READ: 'Looked at the log', BAN: 'Booted or banned', UNBAN: 'Let back in', MUTE: 'Muted', UNMUTE: 'Unmuted',
+  const ACTIONS = { LOG_READ: 'Looked at the log', BAN: 'Booted or banned', UNBAN: 'Let back in', MUTE: 'Muted', UNMUTE: 'Unmuted', CHAT_BAN: 'Banned from chat', CHAT_UNBAN: 'Let back into chat',
                     TIMEOUT: 'Sent to the waiting room', TIMEOUT_END: 'Out of the waiting room',
                     SYSTEM_WARNING: 'Warning from the system', FREEZE: 'Frozen', UNFREEZE: 'Unfrozen',
                     TALK_APPOINT: 'Appointed to a talking-to', TALK_GLITCH: 'Talking-to: let in, a glitch',

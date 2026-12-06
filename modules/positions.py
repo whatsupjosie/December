@@ -46,7 +46,8 @@ AUTHORITIES: Dict[str, str] = {
     "ban_day": "Ban someone for a day, after warnings",
     "waiting_room": "Send someone to the waiting room, and bring them back",
     "unban": "Let a booted or banned person back in",
-    "mute": "Mute and unmute someone's chat",
+    "mute": "Mute and unmute someone (their chat and their microphone)",
+    "chat_ban": "Ban someone from chat, and lift it",
     "open_production": "Open a production slate",
     "answer_help": "Read and answer requests for help",
     "answer_host": "Read and answer requests for whoever is in charge",
@@ -55,7 +56,7 @@ AUTHORITIES: Dict[str, str] = {
     "read_log": "Read the security log",
 }
 
-# No position comes with "ban": banning for good is the owner's, unless the owner gives it to someone by name.
+# No position comes with "ban" or "chat_ban": those are the owner's, unless the owner gives them to someone by name.
 PRESETS: Dict[str, frozenset] = {
     DIRECTOR: frozenset({"boot", "unban", "mute", "waiting_room", "ban_day", "open_production", "answer_help", "answer_host"}),
     HOST: frozenset({"boot", "unban", "mute", "waiting_room", "ban_day", "answer_help", "answer_host"}),

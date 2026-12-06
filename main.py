@@ -1366,17 +1366,26 @@ async def lifespan(application: FastAPI):
     # Who may decide what: the owner, and the positions the owner hands out (modules/positions.py).
     global positions, presence
     positions = Positions(DATA_DIR / "positions.db", audit=governance._audit)
+    from modules.speech_limits import SpeechLimits
+    from modules.mute_routes import create_mute_router
+    from modules import participant_audio as participant_audio_module
+    speech = SpeechLimits(DATA_DIR / "speech_limits.db", audit=governance._audit)
+    application.include_router(create_mute_router(speech, name_of=pubworld_private.name_of))
+    participant_audio_module.SILENCED = governance.is_muted      # a muted person's microphone is not passed on
     presence = Presence(also=lambda user: user.casefold() in {p.casefold() for p in pubworld_private.people()})
     governance.ban_listeners.append(_on_boot)
     governance_router = create_governance_router(governance, hub, authority_bridge=alex_bridge, authority_store=pub_manager_authority,
-                                                 positions=positions, role_of=_role_of, deliver=_deliver_discipline)
+                                                 positions=positions, role_of=_role_of, deliver=_deliver_discipline, limits=speech)
     application.include_router(governance_router)
     if hub is not None:                              # "Chat muted" has to silence the studio chat itself
         hub.muted_check = governance.is_muted
+        hub.chat_ban_check = speech.chat_banned
+        hub.hides_chat = speech.hides
     application.include_router(create_positions_router(positions, presence, PositionsHost(
         people=_account_people, inside=_people_inside, lift=governance_router.lift, read_log=governance.get_audit_log,
         write_log=governance._audit, verify_log=governance.verify_audit, barred=_cricket_barred,
         changed=_positions_changed, muted=governance.is_muted, role_of=_role_of, frozen=_is_held_still,
+        chat_banned=speech.chat_banned, chat_bans=speech.chat_bans, muted_by=governance.muted_by,
         standing=lambda: [{"user": b.user_id, "kind": b.ban_type.value, "reason": b.reason, "by": b.issued_by}
                           for b in governance.active_bans()],
         held=lambda user: host_router.host.timeouts.get(user.casefold()),

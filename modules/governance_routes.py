@@ -25,6 +25,7 @@ from modules.governance import (
 from modules import security_log
 from modules.auth import role_gte
 from modules.route_security import auth_enforced, bound_actor, current_identity, require_role
+from modules.speech_limits import SpeechError
 
 logger = logging.getLogger("pubcast.governance_routes")
 
@@ -174,7 +175,7 @@ def _require_bridge_authority(
 
 
 def create_governance_router(gov: GovernanceEngine, hub: Any = None, authority_bridge: Any = None, authority_store: Any = None,
-                             positions: Any = None, role_of: Any = None, deliver: Any = None) -> APIRouter:
+                             positions: Any = None, role_of: Any = None, deliver: Any = None, limits: Any = None) -> APIRouter:
     """`positions` (modules/positions.py) lets someone the owner gave a position moderate without a moderator account.
     `role_of(user)` is that account's role, used so nobody but the owner can act against the owner."""
     router = APIRouter(prefix="/api/governance", tags=["Governance"])
@@ -522,6 +523,10 @@ def create_governance_router(gov: GovernanceEngine, hub: Any = None, authority_b
         user_id = _string_field(body, "user_id", required=True, max_length=128)
         muted_by = bound_actor(request=request, identity=identity, explicit_value=body.get("muted_by"), field_name="muted_by")
         await protect(identity, user_id)
+        decided = getattr(gov, "muted_by", lambda _u: None)(user_id)     # muting again must not take the owner's mute over
+        if decided and role_of is not None and identity.get("authenticated") and identity.get("role") != "owner" \
+                and await role_of(decided) == "owner":
+            raise HTTPException(403, "The owner made that decision. Only the owner can undo it.")
         duration = _optional_non_negative_number(body, "duration_seconds") or 0
         authority_context = _require_bridge_authority(
             body=body,
@@ -548,7 +553,43 @@ def create_governance_router(gov: GovernanceEngine, hub: Any = None, authority_b
         body = await _json_dict(request)
         user_id = _string_field(body, "user_id", required=True, max_length=128)
         unmuted_by = bound_actor(request=request, identity=identity, explicit_value=body.get("unmuted_by"), field_name="unmuted_by")
+        decided = getattr(gov, "muted_by", lambda _u: None)(user_id)
+        if decided and role_of is not None and identity.get("authenticated") and identity.get("role") != "owner" \
+                and await role_of(decided) == "owner":
+            raise HTTPException(403, "The owner made that decision. Only the owner can undo it.")
         gov.unmute_user(user_id, unmuted_by)
+        return {"ok": True}
+
+    @router.post("/chat-ban")
+    async def chat_ban(request: Request, identity: Dict[str, Any] = Depends(moderator("chat_ban"))):
+        """Out of text chat for good, until lifted. Their microphone is not touched."""
+        if limits is None:
+            raise HTTPException(404, "Chat bans are not set up here.")
+        body = await _json_dict(request)
+        user_id = _string_field(body, "user_id", required=True, max_length=128)
+        by = bound_actor(request=request, identity=identity, explicit_value=body.get("banned_by"), field_name="banned_by")
+        await protect(identity, user_id)
+        reason = _string_field(body, "reason", default="", max_length=512)
+        try:
+            limits.chat_ban(user_id, by, reason)
+        except SpeechError as exc:
+            raise HTTPException(exc.status, exc.message) from None
+        note_actor(identity, by, user_id)
+        return {"ok": True}
+
+    @router.post("/chat-unban")
+    async def chat_unban(request: Request, identity: Dict[str, Any] = Depends(moderator("chat_ban"))):
+        if limits is None:
+            raise HTTPException(404, "Chat bans are not set up here.")
+        body = await _json_dict(request)
+        user_id = _string_field(body, "user_id", required=True, max_length=128)
+        by = bound_actor(request=request, identity=identity, explicit_value=body.get("unbanned_by"), field_name="unbanned_by")
+        decided = limits.ban_decided_by(user_id)
+        if decided and role_of is not None and identity.get("authenticated") and identity.get("role") != "owner" \
+                and await role_of(decided) == "owner":
+            raise HTTPException(403, "The owner made that decision. Only the owner can undo it.")
+        if not limits.chat_unban(user_id, by):
+            raise HTTPException(404, "They are not banned from chat.")
         return {"ok": True}
 
     @router.post("/kick")

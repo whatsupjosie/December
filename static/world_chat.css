@@ -17,3 +17,5 @@
 .world-chat-widget .world-action-note{display:flex;gap:5px;flex-basis:100%}
 .world-chat-widget .world-action-note[hidden]{display:none}
 .world-chat-widget .world-action-note input{flex:1;min-width:0;font:inherit;border-radius:6px;padding:5px 7px;background:rgba(0,0,0,.2);color:inherit;border:1px solid rgba(180,170,145,.35)}
+.world-chat-widget .world-entry .world-mute{float:right;margin:-2px 0 0 8px;font:11px system-ui,sans-serif;background:transparent;color:#9aa0b4;border:1px solid rgba(160,155,145,.35);border-radius:5px;padding:1px 7px;cursor:pointer}
+.world-chat-widget .world-entry .world-mute:hover,.world-chat-widget .world-entry .world-mute:focus-visible{color:#eee8dd;border-color:#d7b36c}

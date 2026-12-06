@@ -383,7 +383,7 @@ def test_every_control_has_a_button_unmute_let_back_in_and_the_waiting_room(host
         boss.locator("#cricketPeople summary").click()
         person = boss.locator("#cricketPeople .cr-card[data-person=una]")
         sync_api.expect(person).to_be_visible(timeout=30000)
-        muted = person.get_by_role("switch", name="Chat muted")
+        muted = person.get_by_role("switch", name="Muted")
         inside = lambda: {x["user"]: x["muted"] for x in ok(owner(base, "GET", "/api/positions/me"))["inside"]}
         sync_api.expect(muted).not_to_be_checked()
         muted.click()
@@ -394,7 +394,7 @@ def test_every_control_has_a_button_unmute_let_back_in_and_the_waiting_room(host
             boss.screenshot(path=str(Path(SHOTS) / "10b_mute_switch.png"))
         sync_api.expect(muted).to_be_enabled()
         muted.click()
-        sync_api.expect(boss.locator("#cricketPeople [role=status]")).to_contain_text("Una can chat again.")
+        sync_api.expect(boss.locator("#cricketPeople [role=status]")).to_contain_text("Una can speak again.")
         sync_api.expect(muted).not_to_be_checked()
         assert inside()["una"] is False
 

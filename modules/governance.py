@@ -203,6 +203,7 @@ class GovernanceEngine:
         self._bans: Dict[str, BanRecord] = {}
         self._freezes: Dict[str, FreezeState] = {}
         self._mutes: Dict[str, float] = {}  # user_id → mute_until (0 = indefinite)
+        self._muted_by: Dict[str, str] = {}  # user_id → who muted them (the owner's mute is the owner's to undo)
         self._consents: Dict[str, Dict[str, ConsentRecord]] = {}
 
         self._init_db()
@@ -411,15 +412,21 @@ class GovernanceEngine:
         """Mute a user. 0 = indefinite."""
         until = time.time() + duration_seconds if duration_seconds > 0 else 0
         self._mutes[user_id] = until
+        self._muted_by[user_id] = muted_by
         self._audit("MUTE", muted_by, user_id,
                      f"duration={'indefinite' if not duration_seconds else f'{duration_seconds}s'}")
 
     def unmute_user(self, user_id: str, unmuted_by: str) -> bool:
         if user_id in self._mutes:
             del self._mutes[user_id]
+            self._muted_by.pop(user_id, None)
             self._audit("UNMUTE", unmuted_by, user_id, "")
             return True
         return False
+
+    def muted_by(self, user_id: str) -> Optional[str]:
+        """Who muted them, while the mute stands."""
+        return self._muted_by.get(user_id) if self.is_muted(user_id) else None
 
     def is_muted(self, user_id: str) -> bool:
         until = self._mutes.get(user_id)
@@ -430,6 +437,7 @@ class GovernanceEngine:
         if time.time() < until:
             return True
         del self._mutes[user_id]
+        self._muted_by.pop(user_id, None)
         return False
 
     # ═══ CONSENT ═══════════════════════════════════════════════════════════════
