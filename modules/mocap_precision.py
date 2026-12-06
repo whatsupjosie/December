@@ -778,6 +778,7 @@ class CaptureConfig:
     enable_hands:      bool  = True
     show_preview:      bool  = False
     enhance_low_light: bool  = True
+    face_model_path: Optional[str] = None  # local Face Landmarker .task asset
 
 
 class MocapPrecisionCapture:
@@ -794,6 +795,8 @@ class MocapPrecisionCapture:
         self._pose_proc   = PoseProcessor()
         self._face_proc   = FaceProcessor()
         self._enhancer = CaptureImageEnhancer()
+        self._face_task = None
+        self._face_timestamp = -1
         self._hand_proc   = HandProcessor()
         self._filter_bank = OneEuroFilterBank(
             pos_min_cutoff=self.cfg.pos_min_cutoff,
@@ -829,6 +832,7 @@ class MocapPrecisionCapture:
         )
         self._stop_event.clear()
         self._face_proc.reset()
+        self._face_timestamp = -1
         self._enhancer = CaptureImageEnhancer()
         self._start_time = time.monotonic()
 
@@ -841,6 +845,20 @@ class MocapPrecisionCapture:
             min_detection_confidence=0.5,
             min_tracking_confidence=0.5,
         )
+
+        if self.cfg.enable_face and self.cfg.face_model_path:
+            try:
+                from mediapipe.tasks import python as tasks
+                from mediapipe.tasks.python import vision
+                self._face_task = vision.FaceLandmarker.create_from_options(
+                    vision.FaceLandmarkerOptions(
+                        base_options=tasks.BaseOptions(model_asset_path=self.cfg.face_model_path),
+                        running_mode=vision.RunningMode.VIDEO,
+                        num_faces=1, output_face_blendshapes=True,
+                    ))
+            except Exception:
+                logger.exception("Detailed face model unavailable; using geometric tracker")
+                self._face_task = None
 
         self._cap_thread = threading.Thread(
             target=self._capture_loop, name="mocap-capture", daemon=True
@@ -859,6 +877,9 @@ class MocapPrecisionCapture:
             self._cap_thread.join(timeout=3.0)
         if self._proc_thread:
             self._proc_thread.join(timeout=3.0)
+        if self._face_task is not None:
+            self._face_task.close()
+            self._face_task = None
         if self._holistic:
             self._holistic.close()
             self._holistic = None
@@ -958,7 +979,21 @@ class MocapPrecisionCapture:
 
             blendshapes: Dict[str, float] = {}
             if self.cfg.enable_face:
-                blendshapes = self._face_proc.process(results.face_landmarks, frame.shape[1] / frame.shape[0])
+                if self._face_task is not None:
+                    stamp = max(self._face_timestamp + 1, int(ts * 1000))
+                    self._face_timestamp = stamp
+                    face = self._face_task.detect_for_video(
+                        mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb), stamp)
+                    if face.face_blendshapes:
+                        blendshapes = {
+                            c.category_name: float(np.clip(c.score, 0, 1))
+                            for c in face.face_blendshapes[0]
+                            if c.category_name and c.category_name != "_neutral"
+                            and math.isfinite(c.score)
+                        }
+                else:
+                    blendshapes = self._face_proc.process(
+                        results.face_landmarks, frame.shape[1] / frame.shape[0])
 
             if not joint_poses and not blendshapes:
                 self._dispatch_dropout()
@@ -1072,6 +1107,7 @@ class MocapPrecisionCapture:
             "elapsed_sec":      elapsed,
             "input_luminance": self._enhancer.luminance,
             "low_light_strength": self._enhancer.strength,
+            "face_backend": "landmarker" if self._face_task is not None else "geometric",
         }
 
 
