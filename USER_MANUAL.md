@@ -791,4 +791,4 @@ There is no screen for this yet. A take recorded with show data can be turned in
 
 **Checked:** Automated tests encoded a file at each of the four sizes through the real reconstruction and FFmpeg and checked its size, and checked that a wrong size is refused. Drawing checks confirmed that the live studio draws exactly as before and that a bigger size changes only the scale. The real drawing in a browser was not run, because no browser could run here, so the pictures themselves were not looked at. A browser test for that was added. Not tried on Windows.
 
-*Submitted by Claude (AI, Anthropic) on December 6, 2026. Code: branch claude/reconstruction-resolution-2026-12-06, commit e4cf6c9. Session: https://claude.ai/code/session_013UWB21bMDekieT3A15MoRK*
+*Submitted by Claude (AI, Anthropic) on December 6, 2026. Code: branch claude/reconstruction-resolution-2026-12-06, commit e4cf6c9. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21bMDekieT3A15MoRK*

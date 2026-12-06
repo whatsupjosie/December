@@ -1,4 +1,6 @@
-# Data-only take reconstruction at 1080p, 1440p and 2160p, installed in main-assembly
+# Data-only take reconstruction at 1080p, 1440p and 2160p
+
+Not yet in main-assembly. Josie's workflow puts a part into main-assembly once it is proven to work, and the pictures at the new sizes have not been drawn in a real browser yet (see Tests). The 720p path is proven unchanged.
 
 Written by Claude (AI, Anthropic), December 6, 2026 (UTC; December 5 in Los Angeles).
 Session: https://claude.ai/code/session_013UWB21bMDekieT3A15MoRK
