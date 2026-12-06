@@ -786,6 +786,29 @@ Two places, once a take is recording:
 
 ---
 
+## Stopping a take on a slower computer
+
+**How to reach it**
+
+Press **STOP** on a recording take, in the Studio, the Control Room or the Director Switcher.
+
+**What you will see**
+
+- After you press **STOP**, the Studio's own Program and Preview pictures update only a few times a second until the take is saved. This is on purpose: it gives the save the computer's attention. When the status line says the take is saved, the pictures go back to normal.
+- On the test computer (no graphics card), saving a 30 second take with three voices used to take about 20 seconds. The change is meant to shorten that wait; its exact new time was not measured, only that the tests that used to time out now pass.
+
+**If something goes wrong**
+
+- **The pictures stay choppy after "Take saved locally":** start the next take; the pictures return to normal the moment a new take starts. This was read from the code, not seen happen. Your saved take is not affected.
+- **Saving takes much longer than a few seconds:** the computer is probably short of memory or processing power. Close other programs and try a shorter take, and tell whoever is looking after PubCast what the status line said.
+
+**Checked:** Two real-browser tests that used to fail because saving took too long (the two-performer audio take and the admitted-guest take) now pass. A fast computer or a real graphics card was not tried, and neither was Windows.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 6, 2026. Code: branch claude/studio-debug-2026-12-06, commit b4e34cf. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB22DkUAX7DhTS2VsM4w*
+
+
+---
+
 ## Muting someone for yourself
 
 **How to reach it**
