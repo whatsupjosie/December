@@ -397,7 +397,9 @@ class MocapRetargeter:
             return {}
 
         scale = self._compute_scale_factor(poses)
-        poses = self._apply_bilateral_confidence(poses)
+        # Do not fabricate the hidden half of an asymmetric performance.
+        # Mirroring is available explicitly for preview/debug, not capture.
+        poses = dict(poses)
         retargeted: Dict[str, JointPose] = {}
 
         for joint_name, (parent_lm, child_lm) in self.BONE_LANDMARK_PAIRS.items():
@@ -464,6 +466,8 @@ class MocapRetargeter:
                         0.9 * self._measured_shoulder_width + 0.1 * measured
                     )
                 return self._avatar_shoulder_width / self._measured_shoulder_width
+        if self._measured_shoulder_width is not None:
+            return self._avatar_shoulder_width / self._measured_shoulder_width
         return self.binding.dna.get("scale", 1.0)
 
     def _apply_bilateral_confidence(
@@ -755,6 +759,8 @@ class AvatarPerformer:
         self.streamer   = streamer
         self._last_update = time.monotonic()
         self._frame_count = 0
+        self._last_face = {}
+        self._face_seen_at = None
 
         logger.info(f"AvatarPerformer created: {avatar_id} [{preset}]")
 
@@ -786,11 +792,26 @@ class AvatarPerformer:
         # FIX-4: blendshapes merged into motion_data with bs_ prefix
         # skeleton.rs apply_motion_capture_frame() strips the bs_ prefix and
         # routes to SkeletonState.set_blendshape() (0.0–1.0 float, index 0 of data)
-        for bs_name, bs_weight in mocap_frame.blendshapes.items():
+        measured = {k: float(np.clip(v, 0, 1)) for k, v in mocap_frame.blendshapes.items()
+                    if np.isfinite(v)}
+        if measured:
+            # Explicitly clear channels missing when the face backend changes.
+            weights = {k: 0.0 for k in self._last_face}
+            weights.update(measured)
+            self._last_face = measured
+            self._face_seen_at = now
+            provenance = 1.0
+        else:
+            # Hold a very short gap, then fade to neutral; never claim it was measured.
+            age = now - self._face_seen_at if self._face_seen_at is not None else float("inf")
+            fade = float(np.clip(1.0 - max(0.0, age - .08) / .20, 0, 1))
+            weights = {k: v * fade for k, v in self._last_face.items()}
+            provenance = 0.0
+        for bs_name, bs_weight in weights.items():
             motion_data[f"bs_{bs_name}"] = {
-                "position":   [float(np.clip(bs_weight, 0.0, 1.0))],
-                "rotation":   [0.0, 0.0, 0.0, 1.0],
-                "confidence": 1.0,
+                "position": [bs_weight],
+                "rotation": [0.0, 0.0, 0.0, 1.0],
+                "confidence": provenance if bs_name in measured else 0.0,
             }
 
         performed = PerformedFrame(
