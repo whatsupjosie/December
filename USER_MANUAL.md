@@ -765,3 +765,30 @@ Two places, once a take is recording:
 **Checked:** Automated tests paused and resumed a take through the server and saw the Control Room's live connection told both times. They also checked that a paused take leaves the pause out of its files. The buttons were not pressed in a real browser, because none could be run here. Not tried on Windows.
 
 *Submitted by Claude (AI, Anthropic) on December 6, 2026. Code: branch claude/pause-button-2026-12-05, commit 1cd28a4. Session: https://claude.ai/code/session_013UWB21bMDekieT3A15MoRK*
+
+---
+
+## Rendering a data-only take at a chosen size
+
+**How to reach it**
+
+There is no screen for this yet. A take recorded with show data can be turned into video after it has stopped, by asking the server at `/api/recording/<take id>/reconstruct` while signed in as a moderator or above. `/api/reconstruction/capabilities` lists the choices.
+
+**How to use it**
+
+- Add `"size"` to the request: `"720p"` (1280 by 720), `"1080p"` (1920 by 1080), `"1440p"` (2560 by 1440, often called 2K) or `"2160p"` (3840 by 2160, 4K).
+- Left out, the size is 720p, as before.
+- Every size is the same studio picture drawn at more pixels, not a small picture stretched. The sets, the lines, the lettering and the performers are all drawn at the chosen size.
+- The file is named for its size, for example `reconstruct_program_1080p_001.mp4`. A 720p file keeps the old name, `reconstruct_program_001.mp4`. A label you give replaces the name.
+- The size goes with the other choices: camera, frame rate (24, 25 or 30), quality (standard or master) and sound.
+
+**If something goes wrong**
+
+- **“size must be one of …”:** use one of the four sizes above, written exactly as shown.
+- **“picture is …, expected …”:** the drawing came back at the wrong size. Nothing was added to the take.
+- **It takes much longer than 720p:** expected. 1080p has about twice the pixels of 720p, 1440p four times and 2160p nine times. How long each one takes has not been measured.
+- **A close shot looks soft:** a zoomed camera enlarges part of the picture. At bigger sizes it is sharper than at 720p, but the closest shots still enlarge what was drawn.
+
+**Checked:** Automated tests encoded a file at each of the four sizes through the real reconstruction and FFmpeg and checked its size, and checked that a wrong size is refused. Drawing checks confirmed that the live studio draws exactly as before and that a bigger size changes only the scale. The real drawing in a browser was not run, because no browser could run here, so the pictures themselves were not looked at. A browser test for that was added. Not tried on Windows.
+
+*Submitted by Claude (AI, Anthropic) on December 6, 2026. Code: branch claude/reconstruction-resolution-2026-12-06, commit e4cf6c9. Session: https://claude.ai/code/session_013UWB21bMDekieT3A15MoRK*
