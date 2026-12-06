@@ -280,7 +280,7 @@ Limits: the waiting room does **not** silence studio chat or microphones. Warnin
 A PubCast restart empties the waiting room, and a stay cut short that way does not count. Boot still needs no
 warnings, and lasts until PubCast restarts, which can be longer than a day.
 
-Her personal-mute, room-mute and chat-ban rules are **not built**.
+Her personal-mute, room-mute and chat-ban rules were **not built** at that point; they were built 2026-12-06 (see "Added after that: mutes and the chat ban" below).
 
 ### Added after that: the tune-up and the talking-to (22:28)
 Reason: Josie's definitions (section 8, "Night"). Commit `bcaae483`.
@@ -338,6 +338,60 @@ Changed: `main.py`, `modules/governance_routes.py`, `modules/host_control.py`, `
 - NOT RUN: Windows, real phones, screen reader, crossing midnight. A person who is only in studio chat, not on the
   walking page, cannot receive a warning, so staff cannot Boot them until they do (the owner can).
 
+### Added after that: mutes and the chat ban (2026-12-06)
+Reason: Josie's 18:24 words of 2026-12-04 (section 8, "Later again, on muting and banning") and, 2026-12-06 09:36,
+"I would love to get the communication network up and functioning." Commit `473d3200`.
+New: `modules/speech_limits.py`, `modules/mute_routes.py`, `tests/test_speech_limits.py`, `tests/test_speech_limits_live.py`.
+Changed: `main.py`, `modules/hub.py`, `modules/chat_rooms.py`, `modules/governance.py`, `modules/governance_routes.py`,
+`modules/participant_audio.py`, `modules/positions.py`, `modules/positions_routes.py`, `static/cricket_line.js`,
+`static/world_chat_widget.js`, `static/world_chat.css`, `static/positions.js`, `tests/test_positions_live.py`.
+Previous versions are in git at `e1994fb9` (copies of the changed files also in /tmp/prevspeech in that session).
+A new routes file first overwrote the existing `modules/speech_routes.py` (speech-to-text/text-to-speech) by name
+clash; it was restored from git before anything else ran (`git diff` on it is empty) and mine is `modules/mute_routes.py`.
+
+What it does:
+- **Personal mute:** any signed-in person presses **Mute** beside another person's chat line (World Chat page and host
+  line). Their lines are not sent to that person any more, nor in reloaded history. Nobody else is told. Kept in
+  `speech_limits.db`. Listed in the Cricket under "People you have muted" with Unmute. System lines are never hidden.
+- **Staff and owner mute** (the existing switch, now "Muted"): chat refused as before, and now the guest's microphone
+  frames are read and counted but not passed to the production mix (`participant_audio.SILENCED`).
+- **The owner's mute is the owner's:** staff can neither lift it nor mute again over it ("The owner made that
+  decision. Only the owner can undo it."). The switch reads "Muted by the owner" and is greyed for staff.
+- **Chat ban:** new authority `chat_ban` ("Ban someone from chat, and lift it"), in no preset: the owner's unless given
+  by name. Text only, microphone untouched, kept across restart, in the log as CHAT_BAN / CHAT_UNBAN. The owner's ban
+  is the owner's to lift. Cricket: "Banned from chat" switch beside the person, and a "Banned from chat" list.
+- Chat is refused for muted or banned people on every road in: the page's send, the keyed and unkeyed sockets.
+
+Readings made by Claude, **[C]**, hers to change:
+- "Mute someone" by host, moderator or security = the existing room mute, now also silencing the microphone. Her words
+  give the owner "mute somebody for the whole room, making them unable to speak at all" and separately "ban them from
+  chat"; I built the owner's mute as the same switch with extra protection, and the chat ban as its own, longer lasting,
+  text-only thing. If she meant staff to have only chat mute and the owner alone to silence the microphone, that is a
+  small change.
+- This answers the open question "Should the owner's mute be protected like the owner's boot": built as yes.
+- A personal mute hides chat lines only. I found no voice between people walking in the world in the code (the only
+  microphone path found is a guest's microphone into the production mix); so there is nothing else to mute for yourself.
+- A staff or owner mute still ends when PubCast restarts (as before). A chat ban and a personal mute do not.
+- All four positions can mute (already so); none gets the chat ban.
+- Words that are Claude's: "Muted", "Muted by the owner", "Banned from chat", "Let back into chat", "People you have
+  muted", "Only you don't hear them. Nobody else is told.", "You are banned from chat, so this was not sent."
+- Two earlier checks were changed on purpose (switch name "Chat muted" to "Muted"; "can chat again" to "can speak again").
+
+RAN (Claude's Linux workspace, real `uvicorn main:app` with sign-in required, real chat/audio sockets, real Chromium):
+- Cricket, positions and speech suites with the audio suite: 53 passed. New: 6 rule-level, 3 on the real host
+  (personal mute with three people on real chat sockets; staff and owner mute with a real audio desk and microphone;
+  chat ban with a real microphone, both chat roads, and a position holder given the ability), 1 in real pages.
+- Older features (76 files): 630 passed, 2 skipped, 1 failed
+  (`tests/test_admitted_guest_recording_browser.py::test_independently_admitted_guests_mix_record_reconnect_and_export`,
+  failing before this work too).
+- Screenshots looked at: owner's Cricket (switches and list), host's Cricket ("Muted by the owner" greyed).
+NOT RUN: Windows and PowerShell 5, real phones, a real microphone, a screen reader, restarting the whole host with a
+chat ban or personal mute in place (only tested at the module level), more than a handful of people.
+
+Limits: someone only in studio chat (not on the walking page) is not in "People here", so staff cannot mute or chat-ban
+them from the Cricket (the routes accept it). Nothing silences a person's microphone in the waiting room.
+Warnings still reach only the walking page.
+
 ## To-do, 2026-12-05 (added by Claude Sonnet 5.5)
 
 Her words are in section 8 below, under 2026-12-05.
@@ -346,8 +400,8 @@ Her words are in section 8 below, under 2026-12-05.
 2. [Josie decides] Switch off, or keep, the automatic checks "Camera Cadet integration gate" and "Rust receiver
    authority gate". In a browser: repository, Actions, click the check's name, the three-dot button,
    Disable workflow. Claude tried to switch them off; the session's permission check refused it. Nothing was changed.
-3. [Claude, waiting for her GO] From her 18:24 words: personal mute (only for the person muting), room-wide
-   mute (host, moderator, security, owner), chat ban.
+3. [Claude, DONE 2026-12-06, commit 473d3200] From her 18:24 words: personal mute (only for the person muting), room-wide
+   mute (host, moderator, security, owner), chat ban. Her readings to check are in the ledger above.
 4. [Claude, waiting for her GO] Let the system warnings reach someone who is only in studio chat. Today they
    reach only people on the walking page, so staff cannot Boot a chat-only person.
 
@@ -489,6 +543,10 @@ RAN 2026-12-05, on Claude's own Linux workspace (not GitHub, not Windows):
 2026-12-05, 12:56, answering whether the Camera Cadet check should only run when she starts it:
 
 > I don't know, just do whatever you think is best. And can you bundle it with a couple of other tasks to make it a to-do?
+
+2026-12-06, 09:36, with nothing else in the message:
+
+> I would love to get the communication network up and functioning.
 
 ## 9. Outside practice consulted
 
