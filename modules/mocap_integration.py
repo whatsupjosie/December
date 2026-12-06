@@ -136,7 +136,9 @@ class MocapFrame:
             joints=joints,
             frame_number=data.get("frameNumber"),
             fps=data.get("fps"),
-            quality=MocapQuality(data.get("quality", "medium"))
+            quality=MocapQuality(data.get("quality", "medium")),
+            hands=data.get("hands"),
+            face=data.get("face")
         )
     
     def to_dict(self) -> Dict[str, Any]:
@@ -147,7 +149,9 @@ class MocapFrame:
             "joints": {name: joint.to_dict() for name, joint in self.joints.items()},
             "frameNumber": self.frame_number,
             "fps": self.fps,
-            "quality": self.quality.value
+            "quality": self.quality.value,
+            "hands": self.hands,
+            "face": self.face
         }
 
 
