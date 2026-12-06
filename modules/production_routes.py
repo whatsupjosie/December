@@ -920,6 +920,16 @@ def create_production_router(
         if problems:
             # Named here as well as kept with the take: a camera that did not come back after a pause is not recording.
             reply["pause_problems"] = problems
+        if hub:
+            # Every connected screen is told, so a page showing this take changes at once instead of at its next check.
+            try:
+                await hub.broadcast_system_event({
+                    "type": "recording_paused" if paused else "recording_resumed",
+                    "payload": {"session_id": session.session_id, "state": session.state.value,
+                                "paused": paused, "pause_problems": problems},
+                })
+            except Exception:
+                logger.exception("The take %s was %s, but the screens could not be told", session_id, word)
         return reply
 
     @router.post("/api/recording/{session_id}/marker")

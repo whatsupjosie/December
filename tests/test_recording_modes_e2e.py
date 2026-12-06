@@ -141,7 +141,8 @@ def _start_host(data):
     login = httpx.post(base + "/api/auth/login", json={"username": "owner", "password": password}, timeout=10)
     assert login.status_code == 200, login.text
     client = httpx.Client(base_url=base, headers={"Authorization": "Bearer " + login.json()["access_token"]}, timeout=300)
-    return SimpleNamespace(base=base, client=client, proc=proc, log=log, data=data / "data")
+    return SimpleNamespace(base=base, client=client, proc=proc, log=log, data=data / "data",
+                           cookie="; ".join(f"{k}={v}" for k, v in login.cookies.items()))
 
 
 @pytest.fixture(scope="module")
@@ -426,6 +427,35 @@ def pause(host, session_id, paused=True):
     assert r.json()["state"] == ("paused" if paused else "active"), r.json()
     assert not r.json().get("pause_problems"), r.json()["pause_problems"]
     return r.json()
+
+
+def test_every_screen_is_told_when_a_take_pauses_and_resumes(host):
+    # The Control Room listens on its live socket; pressing Pause anywhere must reach it, not only the screen pressed.
+    import asyncio
+    import websockets
+
+    async def watch(kinds, act):
+        url = host.base.replace("http://", "ws://") + "/ws/controlroom"
+        async with websockets.connect(url, additional_headers={"Cookie": host.cookie, "Origin": host.base}) as ws:
+            await asyncio.sleep(0.3)
+            await asyncio.to_thread(act)
+            seen = []
+            deadline = time.time() + 20
+            while time.time() < deadline and len(seen) < len(kinds):
+                message = json.loads(await asyncio.wait_for(ws.recv(), timeout=deadline - time.time()))
+                if message.get("type") in kinds:
+                    seen.append(message)
+            return seen
+
+    program(host, "live_red")
+    start(host, "pause_told", "camcorder", sources=["live_red"])
+    time.sleep(2.0)
+    [paused] = asyncio.run(watch({"recording_paused"}, lambda: pause(host, "pause_told")))
+    assert paused["payload"]["session_id"] == "pause_told" and paused["payload"]["state"] == "paused", paused
+    [resumed] = asyncio.run(watch({"recording_resumed"}, lambda: pause(host, "pause_told", False)))
+    assert resumed["payload"]["session_id"] == "pause_told" and resumed["payload"]["state"] == "active", resumed
+    time.sleep(1.0)
+    stop(host, "pause_told")
 
 
 def test_a_paused_camcorder_take_leaves_the_pause_out_of_its_files(host):
