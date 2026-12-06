@@ -19,8 +19,8 @@ from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Request as HTTPRequest
 
 from modules.recording import RecordingState
-from modules.reconstruction import (FPS_CHOICES, QUALITY, ReconstructionError, Request, check_camera,
-                                    find_browser, reconstruct)
+from modules.reconstruction import (DEFAULT_SIZE, FPS_CHOICES, QUALITY, SIZES, ReconstructionError, Request,
+                                    check_camera, find_browser, reconstruct)
 from modules.route_security import require_role
 
 logger = logging.getLogger("pubcast.reconstruction_routes")
@@ -41,6 +41,7 @@ class ReconstructionService:
         import shutil
         return {"browser": browser, "ffmpeg": bool(shutil.which("ffmpeg")), "ffprobe": bool(shutil.which("ffprobe")),
                 "fps": list(FPS_CHOICES), "quality": list(QUALITY), "audio": ["take", "none"],
+                "size": {name: {"width": w, "height": h} for name, (w, h) in SIZES.items()},
                 "cameras": ["program", "p25d_<package>_<shot>", {"center": "[x, y] 0..1", "zoom": "1..4"}]}
 
     def submit(self, session_id: str, request: Request, *, actor: str) -> Dict[str, Any]:
@@ -51,7 +52,7 @@ class ReconstructionService:
         job_id = uuid.uuid4().hex[:16]
         job = {"job_id": job_id, "session_id": session_id, "state": "queued", "actor": actor,
                "request": {"camera": request.camera, "fps": request.fps, "quality": request.quality,
-                           "audio": request.audio, "label": request.label},
+                           "audio": request.audio, "label": request.label, "size": request.size},
                "queued_utc": time.time(), "progress": None, "result": None, "error": None}
         self.jobs[job_id] = job
         self._trim()
@@ -125,15 +126,15 @@ def create_reconstruction_router(service: ReconstructionService) -> APIRouter:
             body = await request.json()
         except ValueError:
             raise HTTPException(400, "Body must be JSON") from None
-        if not isinstance(body, dict) or set(body) - {"camera", "fps", "quality", "audio", "label"}:
-            raise HTTPException(400, "Fields: camera, fps, quality, audio, label")
+        if not isinstance(body, dict) or set(body) - {"camera", "fps", "quality", "audio", "label", "size"}:
+            raise HTTPException(400, "Fields: camera, fps, quality, audio, label, size")
         fps = body.get("fps", 30)
         if isinstance(fps, bool) or not isinstance(fps, int):
             raise HTTPException(400, "fps must be an integer")
         try:
             req = Request(camera=check_camera(body.get("camera", "program")), fps=fps,
                           quality=str(body.get("quality", "standard")), audio=str(body.get("audio", "take")),
-                          label=str(body.get("label", "")))
+                          label=str(body.get("label", "")), size=str(body.get("size", DEFAULT_SIZE)))
             return service.submit(session_id, req, actor=str(identity.get("user_id") or "operator"))
         except KeyError:
             raise HTTPException(404, "Take not found") from None

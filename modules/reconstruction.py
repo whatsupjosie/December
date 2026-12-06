@@ -57,7 +57,10 @@ RENDERER_FILES = ("static/production25d_core.js", "static/production25d_renderer
                   "modules/render_host/reconstruct.html", "modules/render_host/reconstruct.js")
 STUDIO25D_PREFIX = "p25d_"
 FPS_CHOICES = (24, 25, 30)
-BATCH = 12
+# Picture sizes. Each one is the studio's 1280x720 picture drawn at more pixels, not stretched afterwards.
+SIZES = {"720p": (1280, 720), "1080p": (1920, 1080), "1440p": (2560, 1440), "2160p": (3840, 2160)}
+DEFAULT_SIZE = "720p"
+BATCH = 12                    # frames per trip to the browser at 720p; fewer at bigger sizes, so a trip stays the same size
 QUALITY = {"standard": {"format": "jpeg", "quality": 0.95, "preset": "veryfast", "crf": 18},
            "master": {"format": "png", "quality": 1.0, "preset": "medium", "crf": 14}}
 BROWSER_ARGS = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist",
@@ -332,8 +335,10 @@ class RenderHost:
                 pass
         self._browser = self._pw = self.page = None
 
-    async def prepare(self, stage: Dict[str, Any]) -> Dict[str, Any]:
+    async def prepare(self, stage: Dict[str, Any], size: str = DEFAULT_SIZE) -> Dict[str, Any]:
+        width, height = SIZES[size]
         spec = {"package": stage.get("package"), "hologram": bool(stage.get("hologram")),
+                "width": width, "height": height,
                 "assets": stage.get("assets") or {},
                 "performers": [{k: p[k] for k in ("id", "slot", "avatar", "avatar_url") if p.get(k) is not None}
                                for p in stage.get("performers") or []]}
@@ -529,6 +534,7 @@ class Request:
     quality: str = "standard"
     audio: str = "take"                 # "take" (its microphone and camera sound, mixed) or "none"
     label: str = ""
+    size: str = DEFAULT_SIZE            # one of SIZES
 
     def checked(self) -> "Request":
         camera = check_camera(self.camera)
@@ -538,17 +544,16 @@ class Request:
             raise ReconstructionError(f"quality must be one of {tuple(QUALITY)}")
         if self.audio not in ("take", "none"):
             raise ReconstructionError("audio must be \"take\" or \"none\"")
+        if self.size not in SIZES:
+            raise ReconstructionError(f"size must be one of {tuple(SIZES)}")
         label = "".join(ch if ch.isalnum() or ch in "-_" else "-" for ch in str(self.label or ""))[:40]
-        return Request(camera, self.fps, self.quality, self.audio, label)
+        return Request(camera, self.fps, self.quality, self.audio, label, self.size)
 
     def slug(self) -> str:
         if self.label:
             return self.label
-        if self.camera == "program":
-            return "program"
-        if isinstance(self.camera, str):
-            return self.camera
-        return "framing"
+        base = "program" if self.camera == "program" else self.camera if isinstance(self.camera, str) else "framing"
+        return base if self.size == DEFAULT_SIZE else f"{base}_{self.size}"
 
 
 async def reconstruct(take_dir: Path, request: Request, *, progress: Optional[Callable[[Dict[str, Any]], None]] = None,
@@ -573,6 +578,8 @@ async def reconstruct(take_dir: Path, request: Request, *, progress: Optional[Ca
     if total < 1:
         raise ReconstructionError("The take is shorter than one frame")
     settings = QUALITY[request.quality]
+    width, height = SIZES[request.size]
+    batch_frames = max(1, BATCH * SIZES[DEFAULT_SIZE][0] * SIZES[DEFAULT_SIZE][1] // (width * height))
     sound = take_sound(take_dir) if request.audio == "take" else []
 
     stem = f"reconstruct_{request.slug()}"
@@ -640,7 +647,7 @@ async def reconstruct(take_dir: Path, request: Request, *, progress: Optional[Ca
                     raise ReconstructionError("Cancelled")
                 batch: List[Dict[str, Any]] = []
                 batch_stage: Optional[str] = None
-                while i < total and len(batch) < BATCH:
+                while i < total and len(batch) < batch_frames:
                     take_t = i / fps
                     stage, shot, what = plan_frame(timeline, request.camera, take_t, host.packages)
                     show_t = timeline.show_time(take_t)
@@ -651,7 +658,7 @@ async def reconstruct(take_dir: Path, request: Request, *, progress: Optional[Ca
                             break        # the cast or set changes: draw what we have, then load the new one
                         if batch_stage is None:
                             batch_stage = key
-                            report = await host.prepare(stage)
+                            report = await host.prepare(stage, request.size)
                             if report:
                                 prepared.append({"at": round(take_t, 3), **report})
                     fired = []
@@ -673,7 +680,7 @@ async def reconstruct(take_dir: Path, request: Request, *, progress: Optional[Ca
                 if batch_stage is None and host._prepared is None:
                     # Nothing to draw yet and nothing loaded: the renderer still needs a set to paint black over.
                     first = timeline.stages[0]
-                    await host.prepare({**first, "performers": []})
+                    await host.prepare({**first, "performers": []}, request.size)
                 results = await host.render(batch, fmt=settings["format"], quality=settings["quality"])
                 for result in results:
                     if result.get("error"):
@@ -708,6 +715,8 @@ async def reconstruct(take_dir: Path, request: Request, *, progress: Optional[Ca
     else:
         if not info.get("video") or info["video"]["codec"] != "h264":
             problems.append("no H.264 picture in the file")
+        elif (info["video"]["width"], info["video"]["height"]) != (width, height):
+            problems.append(f"picture is {info['video']['width']}x{info['video']['height']}, expected {width}x{height}")
         if abs(info["duration"] - expected) > max(2.0 / fps, 0.1):
             problems.append(f"length {info['duration']:.3f}s, expected {expected:.3f}s")
         if sound and not info.get("audio"):
@@ -731,7 +740,8 @@ async def reconstruct(take_dir: Path, request: Request, *, progress: Optional[Ca
             s["black"] = True
     manifest = {
         "schema": SCHEMA, "file": final.name, "sha256": _sha256(final), "made_utc": time.time(),
-        "request": {"camera": request.camera, "fps": fps, "quality": request.quality, "audio": request.audio},
+        "request": {"camera": request.camera, "fps": fps, "quality": request.quality, "audio": request.audio,
+                    "size": request.size, "width": width, "height": height},
         "take": {"session_id": timeline.header.get("session_id"), "mode": timeline.header.get("mode"),
                  "show_data": show.name, "show_data_sha256": _sha256(show), "show_data_complete": timeline.complete,
                  "duration": round(duration, 4), "paused_seconds": round(timeline.paused_seconds, 4),
@@ -764,5 +774,5 @@ def _unique(directory: Path, stem: str, suffix: str) -> Path:
         n += 1
 
 
-__all__ = ["ShowTimeline", "RenderHost", "Request", "ReconstructionError", "reconstruct", "find_browser",
+__all__ = ["ShowTimeline", "RenderHost", "Request", "SIZES", "ReconstructionError", "reconstruct", "find_browser",
            "check_camera", "plan_frame", "probe", "decode_check", "take_sound", "sound_placement", "SoundTrack"]

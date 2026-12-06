@@ -153,8 +153,13 @@ function drawVoxelProp(ctx,prop,shift){
  ctx.restore();
 }
 
+// renderScale draws the same 1280x720 picture at more pixels (2 gives 2560x1440): every shape, line and letter is
+// drawn at that size, not stretched afterwards. The canvases passed in must be W*scale by H*scale. Left out, it is 1,
+// and the drawing calls are exactly the ones the live studio has always made.
+function scaleOf(state){const k=Number(state&&state.renderScale);return Number.isFinite(k)&&k>0?k:1;}
 function renderWorld(c,pkg,state,shot,dt){
- c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,W,H);
+ const k=scaleOf(state);
+ c.setTransform(k,0,0,k,0,0);c.clearRect(0,0,W,H);
  const shift=(shot.center[0]-.5)*100;
  const assets=state.assets||{};
  drawBack(c,pkg,assets,shift);
@@ -173,9 +178,9 @@ function renderWorld(c,pkg,state,shot,dt){
 }
 function renderCamera(c,pkg,shot,state,world,dt){
  renderWorld(world.getContext("2d"),pkg,state,shot,dt);
- const source=PubShot(shot);
- c.save();c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,W,H);
- c.drawImage(world,source.x,source.y,source.w,source.h,0,0,W,H);
+ const source=PubShot(shot),k=scaleOf(state);
+ c.save();c.setTransform(k,0,0,k,0,0);c.clearRect(0,0,W,H);
+ c.drawImage(world,source.x*k,source.y*k,source.w*k,source.h*k,0,0,W,H);
  drawOverlay(c,pkg,state);c.restore();
 }
 function PubShot(s){

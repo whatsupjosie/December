@@ -213,7 +213,10 @@ def take(tmp_path_factory):
                            "guest": {"camera": "p25d_late_night_guest", "fps": 24, "label": "guest-a"},
                            "guest_again": {"camera": "p25d_late_night_guest", "fps": 24, "label": "guest-b"},
                            "left": {"camera": {"center": [0.3, 0.5], "zoom": 1}, "fps": 24, "label": "left"},
-                           "right": {"camera": {"center": [0.7, 0.5], "zoom": 1}, "fps": 24, "label": "right"}}.items():
+                           "right": {"camera": {"center": [0.7, 0.5], "zoom": 1}, "fps": 24, "label": "right"},
+                           "program_1080": {"camera": "program", "fps": 30, "size": "1080p", "label": "program-1080"},
+                           "guest_1440": {"camera": "p25d_late_night_guest", "fps": 24, "size": "1440p",
+                                          "label": "guest-1440"}}.items():
             r = c.post(f"/api/recording/{sid}/reconstruct", json=body)
             assert r.status_code == 200, r.text
             jobs[name] = r.json()["job_id"]
@@ -254,11 +257,14 @@ def probe(path):
                            fps=v["avg_frame_rate"], audio=a, audio_seconds=float(a["duration"]) if a else 0.0)
 
 
-def frame_at(path, t, *, gray=False):
+def frame_at(path, t, *, gray=False, size=(W, H), scale_to=None):
+    """One decoded frame; scale_to=(w, h) resizes it in FFmpeg (area average) before it is read."""
     fmt, ch = ("gray", 1) if gray else ("rgb24", 3)
+    resize = ["-vf", f"scale={scale_to[0]}:{scale_to[1]}:flags=area"] if scale_to else []
+    w, h = scale_to or size
     raw = subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-ss", f"{t:.3f}", "-i", str(path), "-frames:v", "1",
-                          "-f", "rawvideo", "-pix_fmt", fmt, "-"], capture_output=True, check=True, timeout=60).stdout
-    return np.frombuffer(raw, np.uint8).reshape(H, W, ch).astype(float)
+                          *resize, "-f", "rawvideo", "-pix_fmt", fmt, "-"], capture_output=True, check=True, timeout=60).stdout
+    return np.frombuffer(raw, np.uint8).reshape(h, w, ch).astype(float)
 
 
 def dominant_hz(path, start=1.0, seconds=2.0):
@@ -322,7 +328,7 @@ def test_every_reconstruction_is_valid_decodable_media_of_the_take_length(take):
     for name, path in take.files.items():
         info = probe(path)
         m = take.manifests[name]
-        assert (info.codec, info.w, info.h) == ("h264", W, H), name
+        assert (info.codec, info.w, info.h) == ("h264", m["request"]["width"], m["request"]["height"]), name
         assert info.seconds == pytest.approx(m["frames"] / m["request"]["fps"], abs=0.1), name
         assert info.seconds == pytest.approx(expected, abs=0.1), name
         assert m["verification"]["decode"]["ok"], (name, m["verification"])
@@ -427,6 +433,27 @@ def test_parallax_the_desk_moves_further_than_the_back_wall(take):
     # renderer: shift = (center.x - 0.5) * 100; back wall x0.17, desk x0.82; the framings differ by 0.4.
     assert abs(wall) == pytest.approx(0.17 * 40, abs=3)
     assert abs(desk) == pytest.approx(0.82 * 40, abs=4)
+
+
+def edge_energy(img):
+    """Mean brightness step between neighbouring pixels: how much fine detail a picture holds."""
+    g = img.mean(axis=2)
+    return float(np.abs(np.diff(g, axis=1)).mean() + np.abs(np.diff(g, axis=0)).mean())
+
+
+@pytest.mark.parametrize("big,small,size", [("program_1080", "program", (1920, 1080)), ("guest_1440", "guest", (2560, 1440))])
+def test_a_bigger_size_is_the_same_picture_drawn_with_more_detail(take, big, small, size):
+    assert take.manifests[big]["request"]["size"] in ("1080p", "1440p")
+    assert [s["shows"] for s in take.manifests[big]["stretches"]] == [s["shows"] for s in take.manifests[small]["stretches"]]
+    for t in (0.5, 4.0):
+        shrunk = frame_at(take.files[big], t, scale_to=(W, H))
+        same = frame_at(take.files[small], t)
+        # Brought down to 720p it is the 720p picture: same set, same people in the same places.
+        assert np.abs(shrunk - same).mean() < 6, (big, t, np.abs(shrunk - same).mean())
+        # At full size it holds more detail than the 720p picture blown up to that size: drawn, not stretched.
+        native = frame_at(take.files[big], t, size=size)
+        stretched = frame_at(take.files[small], t, scale_to=size)
+        assert edge_energy(native) > 1.15 * edge_energy(stretched), (big, t, edge_energy(native), edge_energy(stretched))
 
 
 def test_rendering_twice_gives_the_same_frames(take):
