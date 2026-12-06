@@ -491,7 +491,7 @@ async function startRecording(){
  const mime=recordedMime(),sess=state.session,media={},op={cancelled:false,media};
  const slateApi=window.PubCastSlate;
  const slateLookup=slateApi?.read().catch(error=>({error}));
- state.recordingStarting=op;state.mediaError=null;state.recordingHasData=false;state.recordingStopImmediate=false;setControls();
+ state.recordingStarting=op;state.mediaError=null;state.recordingHasData=false;state.recordingStopImmediate=false;state.finalizingTake=false;setControls();
  const check=()=>{
    if(op.cancelled||state.recordingStarting!==op||state.session!==sess)
      throw new DOMException("Recording start canceled","AbortError");
@@ -646,7 +646,7 @@ async function finishRecording(rec,writer,capture,sess){
    log("REC FAILED "+e.message+(state.recovery?"; unsaved media remains available for recovery":"; committed journal chunks are retained"));
    throw e;
  }finally{
-   state.sourceRecordings=null;
+   state.sourceRecordings=null;state.finalizingTake=false;
    cleanupMedia();state.recorder=null;state.recordingPromise=null;state.recordingComplete=null;state.captureWriter=null;syncSlateSetup();setControls();
  }
 }
@@ -679,7 +679,7 @@ async function stopRecording(options){
   // timers in background tabs to one second or more. Stop the encoder now;
   // onstop is guarded, so the waiting ordinary Stop finishes the same take once.
   if(options?.immediate===true&&state.recorder&&state.recorder.state==="recording"){
-   const live=state.recorder;
+   const live=state.recorder;state.finalizingTake=true;
    try{live.stop();}catch(e){state.mediaError=e;live.onstop();}
   }
   return state.recordingPromise;
@@ -689,6 +689,7 @@ async function stopRecording(options){
  state.recordingPromise=completion;setControls();
  try{
   if(!state.recordingStopImmediate&&rec.state==="recording")await waitForFirstData(rec,3000);
+  state.finalizingTake=true;
   if(rec.state==="inactive")rec.onstop();else rec.stop();
  }catch(e){state.mediaError=e;rec.onstop();}
  return completion;
@@ -904,9 +905,15 @@ function updatePeteMouth(){
  const rms=Math.sqrt(samples.reduce((sum,sample)=>sum+sample*sample,0)/samples.length);
  state.avatarBridge.setJaw(state.peteActor,(rms-.012)*8);
 }
+// While a take is being saved the stage is redrawn at most four times a second.
+// The encoders have already been told to stop, so no frame is needed for the
+// take, but on a computer that draws the 3D stage in software the redraws kept
+// the page's thread busy and made saving wait behind them (about 20 seconds for
+// a 30 second take with three voices; 0.1 seconds with the redraws eased).
+const SAVE_FRAME_MS=250;
 function frame(now){
  window.requestAnimationFrame(frame);
- if(document.hidden||now-state.lastTick<32)return;
+ if(document.hidden||now-state.lastTick<(state.finalizingTake?SAVE_FRAME_MS:32))return;
  const dt=state.lastTick?Math.min(.1,(now-state.lastTick)/1000):0;state.lastTick=now;
  for(const p of state.performers)if(p.moving&&now>=p.motionUntil){p.moving=false;p.vx=0;p.vy=0;}
  const pkg=state.pkg;if(!pkg)return;
