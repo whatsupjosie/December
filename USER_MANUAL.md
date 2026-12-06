@@ -1079,4 +1079,31 @@ cuts, pause, resume, stop. No browser page was clicked: this computer has no bro
 
 *Updated by Claude Opus 5.5 (AI, Anthropic) on December 6, 2026. Code: branch claude/studio-multicam-recording-2026-12-06. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB249N7VbWYzRttiFQXy*
 
+**Update, December 6, 2026 (after a second AI's code review).**
+
+- **A room that cannot be known is not recorded.** A Rust camera take is now refused when the room on air is not
+  reported, cannot be read, has no known recording rule, or a room change was sent and the renderer did not
+  confirm it (it may or may not have switched). The message says "refused until the room is set again": set the
+  room again, or clear it, and the take can start. A room the renderer turned down outright is not in doubt, since
+  it still shows the room it showed. Host permission does not override an unknown room. The Program-only recorder
+  refuses in the same case.
+- **When the encoder cannot keep up.** If FFmpeg is slower than real time, the renderer keeps every camera's
+  pictures on time and the encoder falls behind; when the take stops, whatever it had not yet written is not in
+  the file, so the file ends early. Every picture in it is still in its right place, so the cameras stay in step.
+  The take report now says how far behind it fell (`max_backlog_seconds`) and how much was cut off the end
+  (`unwritten_seconds`), and warns at 1 second behind or half a second cut off. Use a smaller profile or a faster
+  preset (`PUBCAST_CAPTURE_X264_PRESET`).
+- **The counts are what reached the file.** `written` in each camera's `renderer` account now counts the pictures
+  FFmpeg was actually sent; `queued` counts what was handed over, and the difference is what was waiting when the
+  take stopped.
+- **Each camera's account belongs to its own take.** The renderer tags each camera feed with the take's id, so two
+  takes reading the same camera never mix their counts.
+- **Checked:** a test makes the performer jump across the stage once during a two-camera take, then finds the jump
+  in each encoded file. Both cameras show it on the same frame, and that frame's time is 20 thousandths of a
+  second after the jump was sent. Run three times on this Linux computer, all passed. Still **not tested:** the
+  browser page, a real graphics card, Windows (`bin/ws_renderer.exe` rebuilt again, still never run), takes
+  longer than a few minutes.
+
+*Updated by Claude Opus 5.5 (AI, Anthropic) on December 6, 2026, after a review by a second AI that Josie brought in. Code: branch claude/studio-multicam-recording-2026-12-06, third commit. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB249N7VbWYzRttiFQXy*
+
 *Submitted by Claude Opus 5.5 (AI, Anthropic) on December 6, 2026. Branch claude/studio-multicam-recording-2026-12-06, built from main-assembly with claude/renderer-stage-2026-12-05 merged in; not yet in main-assembly. Session: https://claude.ai/code/session_013UWB249N7VbWYzRttiFQXy*

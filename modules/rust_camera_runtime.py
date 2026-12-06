@@ -22,7 +22,14 @@ from modules.cameras import CameraManager, CameraPoseEvent, CameraSource, Camera
 PROTOCOL = "pubcast.camera.control.v1"
 SNAPSHOT_PROTOCOL = "pubcast.renderer.snapshot.v1"
 STAGE_PROTOCOL = "pubcast.renderer.stage.v1"
+
+
+class StageRefused(RuntimeError):
+    """The renderer answered and said no: it still shows the room it showed, so nothing is in doubt."""
+
+
 VIDEO_PROTOCOL = native_video.PROTOCOL
+
 
 class RustCameraRuntime:
     def __init__(self, cameras:CameraManager, *, url:Optional[str]=None, token:Optional[str]=None, enabled:Optional[bool]=None):
@@ -53,7 +60,7 @@ class RustCameraRuntime:
         self.last_ack:Optional[dict]=None; self.last_snapshot:Optional[dict]=None; self.last_error:Optional[str]=None
         # Camera video for the studio's recorder (modules/native_video.py): open once the renderer answers hello.
         self.video_error:Optional[str]=None
-        native_video.set_room_source(lambda: self.stage_info)
+        native_video.set_room_source(self.room_on_air)
         self.ensure_minimum_voxel_cameras()
 
     def ensure_minimum_voxel_cameras(self, minimum:int=2)->None:
@@ -170,22 +177,44 @@ class RustCameraRuntime:
         except (OSError, asyncio.TimeoutError, websockets.WebSocketException, ValueError) as exc:
             raise RuntimeError(f"the renderer did not answer the room request: {type(exc).__name__}") from exc
         if reply.get("protocol") != STAGE_PROTOCOL:
-            raise RuntimeError("this renderer is an older build without rooms; rebuild it")
-        if reply.get("request_id") != request_id or reply.get("ok") is not True:
-            raise RuntimeError(reply.get("error") or "the renderer refused the room")
+            raise StageRefused("this renderer is an older build without rooms; rebuild it")
+        if reply.get("request_id") != request_id:
+            raise RuntimeError("the renderer's answer was for another room request")
+        if reply.get("ok") is not True:
+            raise StageRefused(reply.get("error") or "the renderer refused the room")
+
+    def room_on_air(self)->dict:
+        """For the recorder (modules/native_video.py): the room the renderer shows, and whether that is in doubt.
+
+        In doubt after a room change the renderer did not confirm (it may or may not have switched) and after a
+        room that could not be restored on reconnect, until a room is set or cleared again.
+        """
+        return {"on_air": self.stage_info, "in_doubt": self.stage_error}
 
     async def set_stage(self, stage:dict, info:dict)->None:
         if not self.enabled or not self.status().get("connected"):
             raise RuntimeError("The Rust renderer is not connected")
         # Known before it can appear on a frame, so the recorder can never meet an unlabelled room.
         self.stage_rules[stage["id"]] = info["recording"]
-        await self._send_stage("set", stage)
+        try:
+            await self._send_stage("set", stage)
+        except StageRefused:
+            raise                     # the renderer said no: it still shows what it showed
+        except Exception as exc:
+            self.stage_error = f"the change to {info.get('room') or stage.get('id')} was not confirmed ({exc})"
+            raise
         self._stage, self.stage_info, self.stage_error = stage, info, None
 
     async def clear_stage(self)->None:
         if not self.enabled or not self.status().get("connected"):
             raise RuntimeError("The Rust renderer is not connected")
-        await self._send_stage("clear", None)
+        try:
+            await self._send_stage("clear", None)
+        except StageRefused:
+            raise
+        except Exception as exc:
+            self.stage_error = f"clearing the room was not confirmed ({exc})"
+            raise
         self._stage = self.stage_info = self.stage_error = None
 
     def _renderer_binary(self)->Path:

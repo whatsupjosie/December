@@ -85,10 +85,11 @@ def _webcam_input(endpoint: str) -> List[str]:
     return ["-f", "dshow", "-i", device]
 
 
-def _build_ffmpeg_input(transport: str, endpoint: str, profile: Any = None) -> List[str]:
+def _build_ffmpeg_input(transport: str, endpoint: str, profile: Any = None, take: Optional[str] = None) -> List[str]:
     """Return the FFmpeg input argument list for a given camera source.
 
-    ``profile`` sets the size and frame rate a Rust camera is drawn at; other sources ignore it.
+    ``profile`` sets the size and frame rate a Rust camera is drawn at, and ``take`` tags its feed so the
+    take's report reads its own account; other sources ignore both.
     """
     t = transport.lower()
 
@@ -120,7 +121,7 @@ def _build_ffmpeg_input(transport: str, endpoint: str, profile: Any = None) -> L
     if t == "voxel_3d":
         if endpoint.startswith("rust://"):
             # Drawn by the Rust renderer for this recording (modules/native_video.py).
-            return native_video.ffmpeg_input(endpoint, profile)
+            return native_video.ffmpeg_input(endpoint, profile, take)
         return ["-i", endpoint]
 
     # Unknown — try as raw input and hope for the best
@@ -582,7 +583,7 @@ class FFmpegCaptureEngine:
             ext = profile.container.value          # mp4 / webm / wav / mov
             out_path = _reserve_output_path(session_dir, _file_stem(src.source_id), ext, reserved_names)
 
-            input_args  = _build_ffmpeg_input(src.transport.value, src.endpoint, profile)
+            input_args  = _build_ffmpeg_input(src.transport.value, src.endpoint, profile, take=session_id)
             if mic_pending:
                 mic_pending = False
                 # Two sources cannot both open one microphone, so it goes to the first. Picture from input 0,
@@ -862,6 +863,12 @@ class FFmpegCaptureEngine:
                         f"The renderer could not draw {account['duplicated']} of {account['written']} pictures in time, "
                         "so the one before was repeated to keep the clock: motion is less smooth there. "
                         "A smaller size or lower frame rate draws faster.")
+                if account.get("unwritten_seconds", 0) >= 0.5 or account.get("max_backlog_seconds", 0) >= 1.0:
+                    report.setdefault("warnings", []).append(
+                        f"The encoder fell up to {account.get('max_backlog_seconds', 0)} s behind the cameras, and "
+                        f"{account.get('unwritten_seconds', 0)} s of pictures were still owed when the take stopped, "
+                        "so this file ends that much early. Every picture it has is on time, so cameras stay in step. "
+                        "A smaller size, lower frame rate or faster preset keeps up.")
             failure = self._stop_failure(cp, report, error)
             if failure:
                 report["failed"] = True

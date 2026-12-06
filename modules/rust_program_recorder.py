@@ -74,6 +74,8 @@ class RustProgramRecorder:
                 raise RuntimeError("A native Program recording is already running")
             if not isinstance(fps, int) or not 1 <= fps <= 60:
                 raise ValueError("fps must be a whole number from 1 to 60")
+            if getattr(self.runtime, "stage_error", None):
+                raise RuntimeError(f"The room on air is not known, so it cannot be recorded: {self.runtime.stage_error}")
             room = self.runtime.stage_info if getattr(self.runtime, "stage_info", None) else None
             if room and room["recording"] == "never":
                 raise RuntimeError("The dressing room is never recorded")

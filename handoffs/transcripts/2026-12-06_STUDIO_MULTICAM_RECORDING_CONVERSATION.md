@@ -78,3 +78,17 @@ Her answer on installing the studio's requirements, which step 5 (the real page)
 - Claude ran the real server with Rust camera control on, recorded a two-camera take and a main-camera take with
   live cuts, pause and resume, looked at stills, and found and fixed three faults in how poses reach the figure plus
   a diagnostic figure that showed in every shot. Details and tests are in the handoff's "Second session" section.
+
+## Third session (Dec 6, 2026, about 6 to 7 PM Pacific)
+
+- Josie: "I want to have chat DPP test it could you explain what you did so they can check it out and collab with
+  you on it"
+- Claude wrote a note for the other AI: where the work is, what changed and why, what is and isn't proven, how to
+  check it, and her repo rules.
+- Josie: "I need it all to be one block."
+- Claude sent the same note as one block with no blank lines, and attached it as note-for-reviewing-ai.txt.
+- Josie pasted the other AI's review. It read the branch on GitHub (it could not check it out or run cargo),
+  recommended keeping the design and hardening it, and listed five findings plus a ladder of longer tests.
+- Claude: "Good review. I'll check each of its five findings against the code, fix the real ones on the same branch
+  and tell you what I find."
+- Claude checked and fixed them; details in the handoff's "Third session" section.

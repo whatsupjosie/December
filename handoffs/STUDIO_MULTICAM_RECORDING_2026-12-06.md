@@ -168,3 +168,65 @@ incomplete `vendor/`.
 
 Still not known: a browser page clicking these buttons; live playback in a page; the camera capture's vertical
 axis; a real graphics card; Windows.
+
+## Third session: a second AI's code review (Dec 6, 2026, evening)
+
+Josie asked for a note so another AI could check this work ("I want to have chat DPP test it could you explain what
+you did so they can check it out and collab with you on it"; Claude took "chat DPP" to mean ChatGPT, unconfirmed).
+The note is `/mnt/project-files/studio-recording-2026-12-06/note-for-reviewing-ai.txt` (project files, not the
+repo). That AI read the branch on GitHub but could not check it out or run cargo, so it did not run anything. It
+recommended keeping this design and hardening it, and found five things. Each was checked against the code:
+
+1. **High: "Frame statistics count pictures queued for transmission as pictures written."** True. `written` went up
+   when a picture entered the two-deep channel, before the socket took it. Also found while fixing it: when the reader
+   was slow from its very first slot, the repeats for that slot were counted but never written. Fix in
+   `rust_crate/src/camera_video.rs`: the writer counts each picture the socket took (`Feed.sent`, an atomic);
+   `FeedStats.written` reads it; the old count is now `queued`; a delivery with repeats and no earlier picture
+   repeats its own picture. A live run showed the difference: `written` 95, `queued` 96 per piece.
+2. **High: "A slow encoder can accumulate an increasingly large backlog of repeated frames."** Partly true. Memory is
+   bounded: a repeat is a counter, not a copy, and the channel holds two pictures. Delay is not bounded: if FFmpeg is
+   slower than real time, the owed repeats grow, and whatever is still owed when the take stops is not written, so
+   the file ends early (the 0.28 s short camcorder files in the second session were this). Also, the module comment
+   said those slots were dropped, but the code repeats them; the comment is corrected. **Not capped, on purpose:**
+   capping would drop slots in the middle of a take, so each camera's file would lose different moments and the
+   cameras would fall out of step; keeping every slot keeps them in step and loses only the end. This is a design
+   choice for Josie, not a settled matter. What was added instead: `backlog`, `max_backlog`, `unwritten_at_end` in
+   `FeedStats`; `max_backlog_seconds` and `unwritten_seconds` in the take report (`modules/native_video.py`
+   `feed_account`); a warning in `modules/capture.py` at 1 s behind or 0.5 s cut off.
+3. **High: "Recording privacy checks currently allow recording when room information is unavailable."** True.
+   `native_video.check_room` returned (allowed) when no room source was set, when it raised, and when the rule was
+   missing (defaulted to "allowed"). Also: a room change that timed out left `stage_info` on the old room while the
+   renderer might have switched. Fix: the source is now `RustCameraRuntime.room_on_air()`, answering
+   `{"on_air": stage_info, "in_doubt": stage_error}`; `check_room` refuses when no source is set, it raises, it
+   answers something unreadable, `in_doubt` is set, or the rule is not one of allowed/with_permission/never. Host
+   override does not lift these. `set_stage` and `clear_stage` set `stage_error` when the renderer's answer did not
+   arrive (in doubt), but not when the renderer answered no (new `StageRefused`, a `RuntimeError`, so callers that
+   catch `RuntimeError` are unchanged). `rust_program_recorder.start` also refuses while `stage_error` is set. A
+   confirmed "no room" (`stage_info` None, no error) still records the block view, as before.
+4. **Medium: "Multicamera synchronization needs verification against actual encoded frame timestamps."** Fair.
+   Added to the end-to-end test in `tests/test_native_video_recording.py`: the performer stands still, then jumps
+   across the stage once; the test decodes each file, finds the biggest picture change, and turns its frame number
+   plus the piece's `first_slot_unix` into a time. Both cameras must give the same frame slot, and it must be 0 to
+   0.25 s after the jump was sent. Seen: identical times, 0.020 s after the jump. Passed three of three runs.
+5. **Medium: "Recording reports identify feeds by camera and approximate start time rather than a unique take
+   identifier."** True. Fix: `ffmpeg_input(..., take=session_id)` adds `&take=<id>` to the feed address (letters,
+   digits, `-_.`, at most 128; others become `_`); the renderer keeps it in `FeedStats.take` (refuses a bad one with
+   400); `feed_account` matches on camera and take, and falls back to the old time rule only for a command with no
+   take. A resumed piece reuses the same command, so it keeps the tag.
+
+Its suggested longer tests (2 min 720p30 two cameras, 5 min 1080p30, 30 min 1080p60, 60 min four cameras 1080p30)
+were not run: this computer has no graphics card, and the second session already showed 1080p60 two cameras can't keep
+up in software. They belong on Josie's PC.
+
+Tests: `cargo test --release`: 28 + 31 passed (3 new in `camera_video`). Python: `test_native_video_recording.py` 11
+passed (4 new), `test_rust_stage_2026_12_05.py` passed with its renderer test skipped. Wider run of every test file
+named for recording, capture, rust, native, mocap, performer, stage, camera or program: 438 passed, 16 failed, 42
+skipped; the same 16 fail with these changes stashed (12 in `test_segmented_capture_and_preservation.py`, 2 in
+`test_camera_pool.py`, `test_recording_modes_e2e.py::test_data_only_records_no_picture_every_sound_and_the_show_data`,
+`test_rust_native_renderer_launcher.py::test_launcher_starts_packaged_renderer_and_reads_program_pixels`); not
+looked into.
+
+Rebuilt: `bin/ws_renderer` (Linux, sha256 a91e6130...), used for the tests above; `bin/ws_renderer.exe` (Windows,
+sha256 451d4700...), never run.
+
+Next step: Josie's two-camera take on her Windows PC, from the real Control Room page; then the longer tests above.

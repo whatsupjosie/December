@@ -16,10 +16,23 @@
 //! wall clock:
 //! * when drawing falls behind (a slow GPU), the slots it could not draw are
 //!   filled with the previous picture (`duplicated` in the stats);
-//! * when the reader falls behind (an encoder slower than real time), slots it
-//!   cannot take are dropped (`dropped`), because filling them would only put
-//!   it further behind. FFmpeg's own speed report shows the same thing.
+//! * when the reader falls behind (an encoder slower than real time), a slot
+//!   it cannot take now (`dropped`, its picture not delivered) is still kept:
+//!   the previous picture is written for it later, so every camera's file has
+//!   one picture per slot and the cameras stay in step. The cost is delay, not
+//!   memory (a repeat is a count, not a copy): `backlog` is how many slots the
+//!   reader is behind now, `max_backlog` the most it ever was, and
+//!   `unwritten_at_end` the slots still owed when the reader hung up, which is
+//!   how much shorter than the clock the file came out.
 //! * a camera that cannot be drawn (unregistered, no pose) is black (`black`).
+//!
+//! `written` counts pictures the reader was actually sent (the socket took
+//! them), counted where they are written; `queued` counts what the clock
+//! handed to the writer, repeats included. They differ by what was still
+//! waiting when the feed ended.
+//!
+//! A reader may tag its feed with `&take=<id>` so the recorder can find the
+//! account of its own take, not just of a camera.
 //!
 //! Access: only from this machine, and only with the video key, which is random
 //! for every renderer run and given out on the authenticated control socket.
@@ -62,10 +75,19 @@ pub struct FeedStats {
     /// The clock slot of the feed's first picture: line two files up by it.
     pub first_slot: Option<u64>,
     pub first_slot_unix: Option<f64>,
+    /// The recorder's take this feed belongs to (`&take=`), if it said.
+    pub take: Option<String>,
     pub started_unix: f64,
     pub ended_unix: Option<f64>,
-    /// Pictures written to the reader, duplicates and black included.
+    /// Pictures the reader was actually sent, repeats and black included.
     pub written: u64,
+    /// Pictures handed to the writer, repeats included (`written` plus what was still waiting).
+    pub queued: u64,
+    /// Slots the reader is behind the clock now, and the most it ever was.
+    pub backlog: u64,
+    pub max_backlog: u64,
+    /// Slots owed when the feed ended: how much shorter than the clock the file is.
+    pub unwritten_at_end: Option<u64>,
     pub drawn: u64,
     pub duplicated: u64,
     pub dropped: u64,
@@ -87,6 +109,8 @@ struct Feed {
     height: u32,
     fps: u32,
     tx: mpsc::Sender<Delivery>,
+    /// Pictures the writer got onto the socket. Counted by the writer, read by the clock.
+    sent: AtomicU64,
     state: Mutex<FeedState>,
 }
 
@@ -108,11 +132,15 @@ impl Feed {
         }
         state.pending_fill += skipped;
         let fill = state.pending_fill;
+        let due = state.stats.first_slot.map(|first| slot.saturating_sub(first) + 1).unwrap_or(1);
+        let behind = due.saturating_sub(self.sent.load(Ordering::Relaxed));
+        state.stats.backlog = behind;
+        state.stats.max_backlog = state.stats.max_backlog.max(behind);
         match self.tx.try_send(Delivery { picture, fill }) {
             Ok(()) => {
                 state.pending_fill = 0;
                 state.stats.duplicated += fill;
-                state.stats.written += fill + 1;
+                state.stats.queued += fill + 1;
                 match gap {
                     None => state.stats.drawn += 1,
                     Some(reason) => {
@@ -135,7 +163,24 @@ impl Feed {
     }
 
     fn stats(&self) -> FeedStats {
-        self.state.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).stats.clone()
+        let state = self.state.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut stats = state.stats.clone();
+        stats.written = self.sent.load(Ordering::Relaxed);
+        stats
+    }
+
+    /// The account when the reader is gone: every slot from the first to the last is owed a picture.
+    fn final_stats(&self) -> FeedStats {
+        let state = self.state.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut stats = state.stats.clone();
+        stats.written = self.sent.load(Ordering::Relaxed);
+        let due = match (stats.first_slot, state.last_slot) {
+            (Some(first), Some(last)) => last.saturating_sub(first) + 1,
+            _ => 0,
+        };
+        stats.unwritten_at_end = Some(due.saturating_sub(stats.written));
+        stats.backlog = 0;
+        stats
     }
 }
 
@@ -303,12 +348,17 @@ impl VideoHub {
         if self.inner.fleet.camera(&camera_id).await.is_none() {
             return respond(&mut stream, 404, "that camera is not registered with the renderer").await;
         }
+        let take = match request.query.get("take").map(|value| percent_decode(value)) {
+            None => None,
+            Some(Some(take)) if valid_take(&take) => Some(take),
+            Some(_) => return respond(&mut stream, 400, "take must be 1 to 128 letters, digits, '-', '_' or '.'").await,
+        };
         let (tx, rx) = mpsc::channel(FEED_DEPTH);
         let feed = Arc::new(Feed {
             id: self.inner.next_id.fetch_add(1, Ordering::Relaxed),
-            camera_id: camera_id.clone(), width, height, fps, tx,
+            camera_id: camera_id.clone(), width, height, fps, tx, sent: AtomicU64::new(0),
             state: Mutex::new(FeedState { stats: FeedStats {
-                camera_id, width, height, fps, started_unix: unix_now(), ..Default::default() }, ..Default::default() }),
+                camera_id, width, height, fps, take, started_unix: unix_now(), ..Default::default() }, ..Default::default() }),
         });
         feed.state.lock().unwrap_or_else(|p| p.into_inner()).stats.feed = feed.id;
         let admitted = {
@@ -333,15 +383,17 @@ impl VideoHub {
         let ended = if stream.write_all(head.as_bytes()).await.is_err() {
             "the reader hung up before the first picture".to_string()
         } else {
-            write_pictures(&mut stream, rx, shutdown).await
+            write_pictures(&mut stream, rx, &feed.sent, shutdown).await
         };
         let mut board = self.board();
         board.feeds.retain(|other| other.id != feed.id);
-        let mut stats = feed.stats();
+        let mut stats = feed.final_stats();
         stats.ended_unix = Some(unix_now());
         stats.ended_because = Some(ended);
-        info!(feed = stats.feed, written = stats.written, duplicated = stats.duplicated, dropped = stats.dropped,
-              black = stats.black, "camera video feed ended: {}", stats.ended_because.as_deref().unwrap_or(""));
+        info!(feed = stats.feed, written = stats.written, queued = stats.queued, duplicated = stats.duplicated,
+              dropped = stats.dropped, black = stats.black, max_backlog = stats.max_backlog,
+              unwritten_at_end = stats.unwritten_at_end.unwrap_or(0),
+              "camera video feed ended: {}", stats.ended_because.as_deref().unwrap_or(""));
         board.finished.push(stats);
         let excess = board.finished.len().saturating_sub(64);
         board.finished.drain(..excess);
@@ -431,23 +483,27 @@ impl VideoHub {
     }
 }
 
-async fn write_pictures(stream: &mut TcpStream, mut rx: mpsc::Receiver<Delivery>,
+/// Write each delivery (its repeats first) and count every picture the socket took.
+async fn write_pictures(stream: &mut TcpStream, mut rx: mpsc::Receiver<Delivery>, sent: &AtomicU64,
                         mut shutdown: broadcast::Receiver<()>) -> String {
     let mut last: Option<Arc<Vec<u8>>> = None;
     loop {
         tokio::select! {
             delivery = rx.recv() => {
                 let Some(delivery) = delivery else { return "the renderer stopped the feed".into() };
-                if let Some(previous) = last.as_ref() {
-                    for _ in 0..delivery.fill {
-                        if stream.write_all(previous).await.is_err() {
-                            return "the reader hung up".into();
-                        }
+                // Repeats stand for slots before this one. With nothing sent yet (the reader was slow from its
+                // very first slot) this picture stands in for them, so the file still has one per slot.
+                let repeat = Arc::clone(last.as_ref().unwrap_or(&delivery.picture));
+                for _ in 0..delivery.fill {
+                    if stream.write_all(&repeat).await.is_err() {
+                        return "the reader hung up".into();
                     }
+                    sent.fetch_add(1, Ordering::Relaxed);
                 }
                 if stream.write_all(&delivery.picture).await.is_err() {
                     return "the reader hung up".into();
                 }
+                sent.fetch_add(1, Ordering::Relaxed);
                 last = Some(delivery.picture);
             }
             _ = shutdown.recv() => return "the renderer is shutting down".into(),
@@ -542,6 +598,10 @@ fn random_key() -> String {
     format!("{:x}", digest.finalize())
 }
 
+fn valid_take(take: &str) -> bool {
+    (1..=128).contains(&take.len()) && take.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+}
+
 fn unix_now() -> f64 {
     SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs_f64()
 }
@@ -571,7 +631,8 @@ mod tests {
 
     fn feed(depth: usize) -> (Feed, mpsc::Receiver<Delivery>) {
         let (tx, rx) = mpsc::channel(depth);
-        (Feed { id: 1, camera_id: "c".into(), width: 2, height: 2, fps: 30, tx, state: Mutex::new(FeedState::default()) }, rx)
+        (Feed { id: 1, camera_id: "c".into(), width: 2, height: 2, fps: 30, tx, sent: AtomicU64::new(0),
+                state: Mutex::new(FeedState::default()) }, rx)
     }
 
     #[test]
@@ -586,7 +647,8 @@ mod tests {
         feed.offer(15, 0.0, picture.clone(), None);
         feed.offer(16, 0.0, picture.clone(), Some("gone"));   // the reader holds two: not delivered
         let stats = feed.stats();
-        assert_eq!((stats.written, stats.duplicated, stats.dropped, stats.drawn, stats.black), (6, 2, 1, 4, 0));
+        assert_eq!((stats.queued, stats.duplicated, stats.dropped, stats.drawn, stats.black), (6, 2, 1, 4, 0));
+        assert_eq!(stats.written, 0, "nothing has reached a socket yet, so nothing counts as written");
         assert_eq!(stats.first_slot, Some(10));
         let _ = rx.try_recv();
         feed.offer(18, 0.0, picture, Some("gone"));          // 17 skipped by the clock
@@ -595,6 +657,35 @@ mod tests {
         // 16 (undelivered) and 17 (skipped) are both repeats, so slots 10..=18 are all written.
         assert_eq!(delivered.fill, 2);
         let stats = feed.stats();
-        assert_eq!((stats.written, stats.duplicated, stats.black), (9, 4, 1));
+        assert_eq!((stats.queued, stats.duplicated, stats.black), (9, 4, 1));
+        // Nothing was written, and slots 10..=18 were due: the reader is nine behind.
+        assert_eq!((stats.backlog, stats.max_backlog), (9, 9));
+        let ended = feed.final_stats();
+        assert_eq!((ended.written, ended.unwritten_at_end), (0, Some(9)));
+    }
+
+    #[test]
+    fn written_counts_what_the_socket_took_and_backlog_follows_the_reader() {
+        let (feed, _rx) = feed(64);
+        let picture = black(2, 2);
+        feed.offer(0, 0.0, picture.clone(), None);
+        feed.offer(1, 0.0, picture.clone(), None);
+        feed.sent.store(2, Ordering::Relaxed);               // the writer got both out
+        feed.offer(2, 0.0, picture.clone(), None);
+        assert_eq!(feed.stats().backlog, 1, "slot 2 is due and not yet written");
+        feed.offer(5, 0.0, picture, None);                   // two slots repeated before slot 5
+        let stats = feed.stats();
+        assert_eq!((stats.written, stats.queued, stats.backlog, stats.max_backlog), (2, 6, 4, 4));
+        feed.sent.store(6, Ordering::Relaxed);
+        let ended = feed.final_stats();
+        assert_eq!((ended.written, ended.unwritten_at_end), (6, Some(0)));
+    }
+
+    #[test]
+    fn take_tags_are_plain_names() {
+        assert!(valid_take("claude-take_2026.12.06"));
+        assert!(!valid_take(""));
+        assert!(!valid_take("a/b"));
+        assert!(!valid_take(&"x".repeat(129)));
     }
 }

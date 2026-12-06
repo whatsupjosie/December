@@ -118,15 +118,107 @@ def test_recording_accepts_a_rust_camera_once_connected_and_keeps_room_privacy(t
     with pytest.raises(ValueError, match="cannot be recorded yet"):
         service._validate_sources(["rust_cam_1"], host_override=False)
     native_video.set_provider(_reply())
-    service._validate_sources(["rust_cam_1"], host_override=False)
+    # Nobody reports the room on air: that is not known, so it is refused.
+    with pytest.raises(PermissionError, match="not reported"):
+        service._validate_sources(["rust_cam_1"], host_override=True)
+    state = {"on_air": None, "in_doubt": None}
+    native_video.set_room_source(lambda: state)
+    service._validate_sources(["rust_cam_1"], host_override=False)      # confirmed: no room on air
     room = {"room": "dressing_room", "recording": "never"}
-    native_video.set_room_source(lambda: room)
+    state["on_air"] = room
     with pytest.raises(PermissionError, match="forbidden"):
         service._validate_sources(["rust_cam_1"], host_override=True)
     room.update(room="green_room", recording="with_permission")
     with pytest.raises(PermissionError, match="consent"):
         service._validate_sources(["rust_cam_1"], host_override=False)
     service._validate_sources(["rust_cam_1"], host_override=True)
+
+
+def test_an_unknown_room_on_air_fails_closed(tmp_path):
+    service = _service(tmp_path)
+    native_video.set_provider(_reply())
+    allowed = {"room": "lobby", "recording": "allowed"}
+
+    def broken():
+        raise ConnectionError("renderer gone")
+
+    for source, reason in [
+        (broken, "could not be read"),
+        (lambda: "lobby", "could not be read"),
+        (lambda: {"on_air": allowed, "in_doubt": "the change to dressing_room was not confirmed"}, "set again"),
+        (lambda: {"on_air": {"room": "lobby"}, "in_doubt": None}, "no known recording rule"),
+        (lambda: {"on_air": {"room": "lobby", "recording": "sometimes"}, "in_doubt": None}, "no known recording rule"),
+    ]:
+        native_video.set_room_source(source)
+        for host in (False, True):
+            with pytest.raises(PermissionError, match=reason):
+                service._validate_sources(["rust_cam_1"], host_override=host)
+    native_video.set_room_source(lambda: {"on_air": allowed, "in_doubt": None})
+    service._validate_sources(["rust_cam_1"], host_override=False)
+
+
+def test_a_room_change_the_renderer_did_not_confirm_is_in_doubt_until_set_again():
+    from modules.rust_camera_runtime import RustCameraRuntime, StageRefused
+    runtime = RustCameraRuntime(CameraManager(), enabled=True, token="t")
+    runtime.status = lambda: {"connected": True}
+    lobby, lobby_info = {"id": "lobby"}, {"room": "lobby", "recording": "allowed"}
+    dressing, dressing_info = {"id": "dressing_room"}, {"room": "dressing_room", "recording": "never"}
+    answers = []
+
+    async def send(action, stage):
+        answer = answers.pop(0)
+        if answer is not None:
+            raise answer
+
+    runtime._send_stage = send
+    answers.append(None)
+    asyncio.run(runtime.set_stage(lobby, lobby_info))
+    assert runtime.room_on_air() == {"on_air": lobby_info, "in_doubt": None}
+    # The renderer answered no: it still shows the lobby, so nothing is in doubt.
+    answers.append(StageRefused("no such room"))
+    with pytest.raises(StageRefused):
+        asyncio.run(runtime.set_stage(dressing, dressing_info))
+    assert runtime.room_on_air() == {"on_air": lobby_info, "in_doubt": None}
+    # No answer: it may now show the dressing room. Recording is refused until a room is confirmed.
+    answers.append(RuntimeError("the renderer did not answer the room request: TimeoutError"))
+    with pytest.raises(RuntimeError):
+        asyncio.run(runtime.set_stage(dressing, dressing_info))
+    assert "dressing_room" in runtime.room_on_air()["in_doubt"]
+    native_video.set_room_source(runtime.room_on_air)
+    with pytest.raises(PermissionError, match="set again"):
+        native_video.check_room(host_override=True)
+    answers.append(None)
+    asyncio.run(runtime.clear_stage())
+    assert runtime.room_on_air() == {"on_air": None, "in_doubt": None}
+    native_video.check_room(host_override=False)
+
+
+def test_each_feed_is_tagged_with_its_take_and_the_report_reads_only_that_take(monkeypatch):
+    native_video.set_provider(_reply())
+    args = native_video.ffmpeg_input("rust://rust_cam_1", _profile("1280x720", "30"), take="claude take/1")
+    url = args[args.index("-i") + 1]
+    assert url.endswith("&take=claude_take_1")
+    feeds = {"finished": [
+        {"camera_id": "rust_cam_1", "take": "other_take", "fps": 30, "started_unix": 100.0, "written": 999},
+        {"camera_id": "rust_cam_1", "take": "claude_take_1", "fps": 30, "started_unix": 101.0, "written": 60,
+         "queued": 60, "max_backlog": 45, "unwritten_at_end": 15, "first_slot_unix": 101.5},
+        {"camera_id": "rust_cam_2", "take": "claude_take_1", "fps": 30, "started_unix": 101.0, "written": 7},
+    ], "live": []}
+
+    class Answer:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def read(self):
+            return json.dumps(feeds).encode()
+
+    monkeypatch.setattr(native_video.urllib.request, "urlopen", lambda request, timeout: Answer())
+    account = native_video.feed_account(args + ["out.mp4"], started_at=0.0)
+    assert account["take"] == "claude_take_1" and account["written"] == 60 and len(account["pieces"]) == 1
+    assert (account["max_backlog_seconds"], account["unwritten_seconds"]) == (1.5, 0.5)
 
 
 def test_preflight_says_a_connected_rust_camera_is_recordable():
@@ -200,6 +292,20 @@ def _free_port_pair():
     pytest.skip("no free pair of ports")
 
 
+def _gray_frames(path, size=(64, 36)):
+    """Every encoded picture of the file, shrunk to grey, in order."""
+    w, h = size
+    out = subprocess.run(["ffmpeg", "-v", "error", "-i", str(path), "-vf", f"scale={w}:{h},format=gray",
+                          "-f", "rawvideo", "-"], capture_output=True, check=True).stdout
+    return [out[i:i + w * h] for i in range(0, len(out) - w * h + 1, w * h)]
+
+
+def _biggest_change(frames):
+    """Index of the encoded picture that differs most from the one before it."""
+    diffs = [sum(abs(a - b) for a, b in zip(frames[i - 1], frames[i])) for i in range(1, len(frames))]
+    return 1 + max(range(len(diffs)), key=diffs.__getitem__)
+
+
 def _frames(path):
     out = subprocess.run(["ffprobe", "-v", "error", "-count_frames", "-select_streams", "v:0", "-show_entries",
                           "stream=nb_read_frames,width,height", "-of", "json", str(path)],
@@ -244,13 +350,16 @@ def test_two_rust_cameras_record_in_step_and_pause_through_the_studio_capture_en
         # and the renderer says so by sending black pictures with the reason.
         performer = _WS(port)
 
+        # The performer stands still, then jumps across the stage once, like a clapperboard: the encoded
+        # picture where each camera sees the jump says whether the cameras' files are in step.
+        jump = {"at": None}
+
         async def perform(stop):
-            started = time.time()
             while not stop.is_set():
-                x = 0.8 * ((time.time() - started) % 2.0 - 1.0)
+                x = -0.8 if jump["at"] is None or time.time() < jump["at"] else 0.8
                 performer.send({"avatar_id": "test_performer", "timestamp": time.time(),
                                 "motion_data": {"Pelvis": {"position": [x, 0.95, 0.0], "rotation": [0, 0, 0, 1]}}})
-                await asyncio.sleep(1 / 60)
+                await asyncio.sleep(1 / 120)
 
         async def take():
             stop = asyncio.Event()
@@ -258,7 +367,9 @@ def test_two_rust_cameras_record_in_step_and_pause_through_the_studio_capture_en
             await asyncio.sleep(0.3)
             engine = FFmpegCaptureEngine()
             paths = await engine.start("take", sources, profile, tmp_path)
-            await asyncio.sleep(2.5)
+            await asyncio.sleep(1.2)
+            jump["at"] = time.time()
+            await asyncio.sleep(1.3)
             # A pause ends each camera's piece; a resume opens a new feed, which stop joins back on.
             assert await engine.pause("take") == []
             await asyncio.sleep(1.0)
@@ -287,6 +398,21 @@ def test_two_rust_cameras_record_in_step_and_pause_through_the_studio_capture_en
         assert abs(counts[0] - counts[1]) <= 6, (counts, [(e.get("wall_seconds"), e.get("paused_seconds"), [(f.get("written"), f.get("drawn"), f.get("duplicated"), f.get("dropped"), f.get("started_unix"), f.get("first_slot_unix"), f.get("ended_unix")) for f in (e.get("renderer") or {}).get("pieces", [])]) for e in report])
         accounts = [entry.get("renderer") for entry in report]
         assert all(a and len(a["pieces"]) == 2 and a["black"] == 0 and a["drawn"] > 0 for a in accounts), [(e.get("renderer"), e.get("warnings")) for e in report]
+        # Each feed's account belongs to this take, and counts what reached FFmpeg, not just what was queued.
+        for account in accounts:
+            assert account["take"] == "take"
+            for piece in account["pieces"]:
+                assert piece["take"] == "take" and piece["written"] <= piece["queued"]
+                assert piece["unwritten_at_end"] is not None
+        # Sync, from the encoded pictures themselves: the jump is in the first piece. Its encoded frame number
+        # plus that piece's first clock slot gives the moment each camera shows it; both must be the same slot,
+        # and that slot must be when the jump was sent.
+        seen = []
+        for path, account in zip(paths, accounts):
+            index = _biggest_change(_gray_frames(path))
+            seen.append(account["pieces"][0]["first_slot_unix"] + index / 30)
+        assert round((seen[0] - seen[1]) * 30) == 0, ("the cameras show the jump on different frames", seen)
+        assert 0.0 <= seen[0] - jump["at"] <= 0.25, ("the jump is not where the clock says", seen, jump["at"])
         logs = "".join(p.read_text(errors="replace") for p in tmp_path.glob("*.ffmpeg.log"))
         assert token not in logs and native_video.provider().key not in logs
     finally:
