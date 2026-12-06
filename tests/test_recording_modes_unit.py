@@ -455,3 +455,51 @@ def test_cut_following_never_leaves_a_camera_recording_it_should_not(tmp_path, m
 
     for run in range(60):
         asyncio.run(scenario(run, armed=bool(run % 2)))
+
+
+# --- stopping: every sound source and the microphone stop together -------------------------------------------------
+def test_sound_sources_and_microphone_are_stopped_together_not_one_after_another(tmp_path, monkeypatch):
+    """A source stopped after another kept recording past the end of the take (found 2026-12-06: the second camera's
+    sound file ran 0.2 to 0.4 seconds longer than the first, and a slow encoder held back every source behind it)."""
+    import modules.recording_modes as modes
+    monkeypatch.setattr(modes, "probe_media", lambda path: {"duration": 1.0, "video": False, "audio": True})
+    names = ["cam_a", "cam_b", "cam_c"]
+    cameras = CameraManager()
+    for sid in names:
+        cameras.register(CameraSource(source_id=sid, name=sid, location="studio", description="",
+                                      transport=CameraTransport.FILE, endpoint=f"/x/{sid}.mp4"))
+
+    class SlowStopEngine(_FakeEngine):
+        def __init__(self):
+            super().__init__()
+            self.stop_began = {}
+
+        async def start(self, key, sources, profile, folder, audio_input=None):
+            path = Path(folder) / f"{sources[0].source_id}.wav"
+            path.write_bytes(b"sound")
+            self.running_keys[key] = (time.time(), path)
+            return [path]
+
+        async def stop(self, key):
+            self.stop_began[key] = time.time()
+            await asyncio.sleep(0.4)             # an encoder that takes a moment to finish its file
+            return await super().stop(key)
+
+    async def scenario():
+        rec = create_recording_service(tmp_path, cameras)
+        engine = SlowStopEngine()
+        controller = modes.RecordingModeController(cameras=cameras, recording=rec, capture_engine=engine)
+        session = rec.start_session("together", list(names), profile_id="web_stream", operator="t",
+                                    mode="data_only", countdown_seconds=0)
+        await controller.begin(session)
+        assert len(engine.running_keys) == 3, engine.running_keys
+        began = time.time()
+        await controller.end(session.session_id)
+        rec.stop_session(session.session_id)
+        return engine, time.time() - began
+
+    engine, took = asyncio.run(scenario())
+    starts = sorted(engine.stop_began.values())
+    assert len(starts) == 3, engine.stop_began
+    assert starts[-1] - starts[0] < 0.15, f"stops began {starts[-1] - starts[0]:.2f} s apart (one after another)"
+    assert took < 1.0, f"three 0.4 s stops took {took:.2f} s in all"

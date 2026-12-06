@@ -1061,24 +1061,26 @@ class ModeTake:
         self._end_current(at=self.stopped_at)
         engine = self.controller.capture_engine
         media: List[Dict[str, Any]] = []
-        for index in list(self.segments):
-            await self._close_segment(index)
-        for seg in self.segments.values():
-            if seg.state == "stopped" and seg.file.is_file() and seg.file.stat().st_size > 0:
-                media.append({"path": seg.file, "synthetic": seg.synthetic})
-        for entry in self.sound:
+
+        async def close_segments() -> None:
+            for index in list(self.segments):
+                await self._close_segment(index)
+
+        async def stop_sound(entry: Dict[str, Any]) -> Optional[Dict[str, Any]]:
             key = entry.pop("key", None)
-            if key and engine is not None:
-                await engine.stop(key)
-                report = engine.report(key)
-                entry["report"] = report[0] if report else {}
-                path = self.dir / entry["file"] if entry.get("file") else None
-                if path is not None and path.is_file() and path.stat().st_size > 0:
-                    entry["state"] = "recorded"
-                    media.append({"path": path, "synthetic": False})
-                else:
-                    entry["state"] = "empty"
-        if self.microphone and self.microphone.get("state") == "recording":
+            if not (key and engine is not None):
+                return None
+            await engine.stop(key)
+            report = engine.report(key)
+            entry["report"] = report[0] if report else {}
+            path = self.dir / entry["file"] if entry.get("file") else None
+            if path is not None and path.is_file() and path.stat().st_size > 0:
+                entry["state"] = "recorded"
+                return {"path": path, "synthetic": False}
+            entry["state"] = "empty"
+            return None
+
+        async def stop_microphone() -> Optional[Dict[str, Any]]:
             stop_at = time.time()
             await engine.stop(self.microphone["key"])
             report = engine.report(self.microphone["key"])
@@ -1089,9 +1091,24 @@ class ModeTake:
                 self.microphone["_stop_at"] = stop_at
                 info = await asyncio.to_thread(probe_media, path)
                 self.microphone["duration"] = info.get("duration")
-                media.append({"path": path, "synthetic": False})
-            else:
-                self.microphone["state"] = "empty"
+                return {"path": path, "synthetic": False}
+            self.microphone["state"] = "empty"
+            return None
+
+        # Every sound source and the microphone are told to stop at the same moment as the pictures, not one
+        # after another: a source stopped later kept recording past the end of the take (0.2 to 0.4 seconds per
+        # camera ahead of it on a small computer), and one slow encoder held every source behind it back.
+        jobs: List[Any] = [close_segments(), *(stop_sound(entry) for entry in self.sound)]
+        if self.microphone and self.microphone.get("state") == "recording":
+            jobs.append(stop_microphone())
+        results = await asyncio.gather(*jobs, return_exceptions=True)
+        failure = next((r for r in results if isinstance(r, BaseException)), None)
+        if failure is not None:
+            raise failure
+        for seg in self.segments.values():
+            if seg.state == "stopped" and seg.file.is_file() and seg.file.stat().st_size > 0:
+                media.append({"path": seg.file, "synthetic": seg.synthetic})
+        media += [item for item in results[1:] if item]
         if self.data is not None:
             self.data.close()
         self.state = "stopped"
