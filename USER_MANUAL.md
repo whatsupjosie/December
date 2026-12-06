@@ -734,3 +734,34 @@ Open your Cricket, then **People here**: the **Frozen** switch. The owner and mo
 **Checked:** The switch was used in a simulated browser: walking and doors were blocked, reloading kept the freeze, and turning it off let them walk. The host panel's Freeze and Unfreeze were pressed too. Not tried on Windows or a real phone.
 
 *Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit e1994fb9. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+---
+
+## Pausing a take
+
+**How to reach it**
+
+Two places, once a take is recording:
+
+- **Control Room:** open the **RECORDING** station. **PAUSE** sits next to **STOP**.
+- **Director Switcher:** **PAUSE** is in the row with **REC**, **CUT** and **MARK**.
+
+**How to use it**
+
+- Press **PAUSE**. Each camera closes the file it was writing, and the button turns to **RESUME**. The Control Room's badge shows **PAUSED**.
+- Press **RESUME** to carry on. Each camera starts a new piece of the same take.
+- Press **STOP** when you're done. The pieces are joined into one file per camera, with the paused time left out.
+- The pieces are deleted only after the joined file has been checked. If PubCast can't check it, every piece is kept with the take.
+- Pausing or resuming now tells every open studio screen at once. The Control Room page that holds the take changes straight away instead of at its next check.
+- Only the page that started a take can pause it. Another page, or another tab, does not hold that take.
+
+**If something goes wrong**
+
+- **PAUSE is greyed out:** this page didn't start the take, the take isn't confirmed yet, or another step is still working. Wait a moment, or use **CHECK TAKE STATUS**.
+- **“The take could not be paused” or “could not be resumed”:** the message says why. PubCast tries to put the cameras back the way they were, so the take should still be recording, or still paused. Press **CHECK TAKE STATUS** to see which.
+- **A camera is named after you resume:** it did not come back. That camera is not recording. Stop the take and start again.
+- **Extra pieces are left with the take:** the joined file couldn't be checked, so nothing was deleted.
+
+**Checked:** Automated tests paused and resumed a take through the server and saw the Control Room's live connection told both times. They also checked that a paused take leaves the pause out of its files. The buttons were not pressed in a real browser, because none could be run here. Not tried on Windows.
+
+*Submitted by Claude (AI, Anthropic) on December 6, 2026. Code: branch claude/pause-button-2026-12-05, commit 1cd28a4. Session: https://claude.ai/code/session_013UWB21bMDekieT3A15MoRK*
