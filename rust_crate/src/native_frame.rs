@@ -611,7 +611,10 @@ fn instances_for(tick: &RenderTick) -> Vec<Instance> {
             result.push(instance(model, [0.56, 0.67, 0.78, 1.0]));
         }
     }
-    for (avatar_index, avatar) in tick.avatars.iter().enumerate() {
+    // An id wrapped in double underscores is a diagnostic stand-in (e-PETE sends "__epete_probe__" every
+    // second to prove the renderer still listens); it is not a performer and never belongs in a picture.
+    let shown = tick.avatars.iter().filter(|a| !(a.avatar_id.starts_with("__") && a.avatar_id.ends_with("__")));
+    for (avatar_index, avatar) in shown.enumerate() {
         let tint = if avatar_index % 2 == 0 { [0.91, 0.38, 0.55, 1.0] } else { [0.30, 0.70, 0.94, 1.0] };
         for matrix in avatar.world_matrices.chunks_exact(16) {
             if let Some(model) = matrix_from_flat(matrix) {

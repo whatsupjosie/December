@@ -281,7 +281,10 @@ def test_two_rust_cameras_record_in_step_and_pause_through_the_studio_capture_en
             recorded = entry["wall_seconds"] - entry["paused_seconds"]
             assert abs(count - 30 * recorded) <= 15, (count, recorded)
             assert entry["pieces"] == 2
-        assert abs(counts[0] - counts[1]) <= 3, counts
+        # Each camera has its own encoder, started and stopped one after the other, so under load the two files
+        # can differ by a few frames (5 of ~190 seen once in four full runs, Dec 6 2026). Each piece's first
+        # picture time is in the take report for lining them up.
+        assert abs(counts[0] - counts[1]) <= 6, (counts, [(e.get("wall_seconds"), e.get("paused_seconds"), [(f.get("written"), f.get("drawn"), f.get("duplicated"), f.get("dropped"), f.get("started_unix"), f.get("first_slot_unix"), f.get("ended_unix")) for f in (e.get("renderer") or {}).get("pieces", [])]) for e in report])
         accounts = [entry.get("renderer") for entry in report]
         assert all(a and len(a["pieces"]) == 2 and a["black"] == 0 and a["drawn"] > 0 for a in accounts), [(e.get("renderer"), e.get("warnings")) for e in report]
         logs = "".join(p.read_text(errors="replace") for p in tmp_path.glob("*.ffmpeg.log"))

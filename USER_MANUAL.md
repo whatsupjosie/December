@@ -973,6 +973,27 @@ A motion program sends to the renderer's address, `ws://127.0.0.1:8765`. There i
 
 *Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 5, 2026. Code: branch claude/renderer-stage-2026-12-05. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Q9mLkHxo3VStMWij*
 
+**Update, December 6, 2026.** Three fixes, checked in the running studio with the cameras recording:
+
+- **Sending movement over the web:** a program can also post body points to the studio at
+  `POST /api/performance/avatar/<avatar id>/frame`, as `{"joints": {"hips": [x, y, z], "left_shoulder": [...], ...}}`
+  (tracker words such as `left_elbow`, `right_knee`, `head`, or the 33 MediaPipe points as a list). Before this
+  update the points arrived but no joint turned: the studio passed on names the converter does not read. It now
+  names them the way the camera capture does, so the figure follows.
+- **Legs:** the converter measured each leg bone from the bone above it, so a standing figure folded its legs up.
+  Each leg bone is now measured from its own start (hip to knee is the thigh), the same as the camera capture.
+  This also fixes the leg naming problem listed above for the camera capture.
+- **A figure falling apart:** with a whole body moving, the renderer took each joint's reported point as its
+  distance from the joint above, and the figure came apart into scattered blocks. Only the body's root is placed
+  now; every other joint turns and keeps its own length.
+
+Also: the renderer no longer draws e-PETE's test figure (a still figure with arms out that appeared in every
+shot). **Checked:** Linux, software graphics, posting a made-up waving pose for 14 seconds while two Rust cameras
+recorded; stills show one standing figure that sways and waves. **Not tested:** the camera capture itself (the
+downward vertical axis noted above is still unchecked), a real performer, Windows.
+
+*Updated by Claude Opus 5.5 (AI, Anthropic) on December 6, 2026. Code: branch claude/studio-multicam-recording-2026-12-06. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB249N7VbWYzRttiFQXy*
+
 ---
 
 ## Recording Rust cameras in a take
@@ -1038,5 +1059,24 @@ per camera with the pause left out. The video key was checked to stay out of log
 buttons in a real browser page, the app's own performer link, camera switching during a take, a real graphics
 card, and Windows (the Windows renderer was built on Linux and has never been
 run).
+
+**Update, December 6, 2026.** Run in the real studio server (main.py started with Rust camera control on), through
+the same calls the Control Room's record controls and switcher buttons make: readiness check, start (confirmed),
+cuts, pause, resume, stop. No browser page was clicked: this computer has no browser and could not download one.
+
+- **Every camera to its own file (Normal camcorder):** two Rust cameras at Broadcast MP4 (1920x1080, 59.94), a
+  pause and a resume: one file per camera, the pause left out, the take report with each camera's renderer count.
+- **Camera switching (Main camera only):** started on `rust_cam_1`, cut to `rust_cam_2`, back, and again, paused,
+  resumed, cut once more, stopped. Five pieces, one per cut, joined into `program.mp4` of 12.8 seconds for a take
+  of 12.9 seconds with the pause taken out. Each cut landed 0.1 to 0.25 seconds after the button (the take's
+  `recording_mode.json` lists how late each one was). Stills show each cut on the right camera.
+- **The performer link starts with the app and closes with it:** confirmed in the server log; nothing left running.
+- **Speed on this computer:** at 1920x1080 and 60 frames a second, two cameras and the rest of the studio running,
+  software graphics drew about 1 picture in 3 and repeated the rest (the warning says so). The files still keep
+  the take's length. Use Web Stream (1280x720, 30) on a computer with no graphics card.
+- **Two cameras' files:** each camera has its own encoder, started one after the other, so their lengths can differ
+  by a few frames under heavy load (5 frames seen once). The take report gives each piece's first picture time.
+
+*Updated by Claude Opus 5.5 (AI, Anthropic) on December 6, 2026. Code: branch claude/studio-multicam-recording-2026-12-06. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB249N7VbWYzRttiFQXy*
 
 *Submitted by Claude Opus 5.5 (AI, Anthropic) on December 6, 2026. Branch claude/studio-multicam-recording-2026-12-06, built from main-assembly with claude/renderer-stage-2026-12-05 merged in; not yet in main-assembly. Session: https://claude.ai/code/session_013UWB249N7VbWYzRttiFQXy*

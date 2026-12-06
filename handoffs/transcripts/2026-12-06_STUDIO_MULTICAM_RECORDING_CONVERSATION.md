@@ -60,3 +60,21 @@ page test still waits on the install question."
 
 ## Open at the end of this record
 Her answer on installing the studio's requirements, which step 5 (the real page) waits on.
+
+## Second session, same day (after the context was summarized)
+
+- Josie, relayed by the coordinator: "Install them" (yes to installing the studio's own `requirements.txt` on the
+  cloud computer). Coordinator's note: install, then run the real page test of recording and camera switching
+  through Chromium, and report what was proven.
+- Claude installed the packages into a separate venv. Chromium could not be installed: this computer blocks
+  Playwright's browser download, has no browser on disk, and apt has no chromium package.
+- Josie: "Go for it".
+- Claude: "On it. Chromium can't be downloaded here because this computer blocks browser downloads, so I'll drive
+  the studio server through the same calls the Control Room page makes."
+- Coordinator's note: try other ways to get a headless browser first (on-disk caches, apt, another Playwright
+  download host, Firefox/WebKit); if none works the API-driven test is fine, but say plainly that no page button
+  was pressed and what the page's script does that the test skipped. Checked: no cache, no apt package; changing
+  the download host was not tried because the block is this environment's own setting.
+- Claude ran the real server with Rust camera control on, recorded a two-camera take and a main-camera take with
+  live cuts, pause and resume, looked at stills, and found and fixed three faults in how poses reach the figure plus
+  a diagnostic figure that showed in every shot. Details and tests are in the handoff's "Second session" section.

@@ -377,12 +377,16 @@ class MocapRetargeter:
         "UpperArm_R": ("Clavicle_R", "UpperArm_R"),
         "LowerArm_R": ("UpperArm_R", "LowerArm_R"),
         "Hand_R":     ("LowerArm_R", "Hand_R"),
-        "Thigh_L":    ("Pelvis",     "Thigh_L"),
-        "Calf_L":     ("Thigh_L",    "Calf_L"),
-        "Foot_L":     ("Calf_L",     "Foot_L"),
-        "Thigh_R":    ("Pelvis",     "Thigh_R"),
-        "Calf_R":     ("Thigh_R",    "Calf_R"),
-        "Foot_R":     ("Calf_R",     "Foot_R"),
+        # Legs: the capture names each leg point for the bone that STARTS there (hip = Thigh, knee = Calf,
+        # ankle = Foot, toe = Toe; mocap_precision.POSE_LANDMARK_MAP), and PoseProcessor turns the thigh
+        # from hip to knee. Measuring Thigh from Pelvis to the hip turned it sideways and each lower bone by
+        # the one above it, so a standing figure folded its legs up (studio take, Dec 6 2026).
+        "Thigh_L":    ("Thigh_L",    "Calf_L"),
+        "Calf_L":     ("Calf_L",     "Foot_L"),
+        "Foot_L":     ("Foot_L",     "Toe_L"),
+        "Thigh_R":    ("Thigh_R",    "Calf_R"),
+        "Calf_R":     ("Calf_R",     "Foot_R"),
+        "Foot_R":     ("Foot_R",     "Toe_R"),
     }
 
     def __init__(self, binding: AvatarBinding):
