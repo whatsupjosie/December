@@ -41,6 +41,7 @@ class Hub:
         self._chat_commit_store = None  # Lazy, installation-local SQLite receipts.
         self.muted_check = None  # (user_id) -> bool, set by the host: a muted person's chat is not accepted.
         self.chat_ban_check = None  # (user_id) -> bool, set by the host: someone banned from chat cannot send.
+        self.removed_check = None  # (user_id) -> bool, set by the host: someone banned or booted from the event cannot send either.
         self.hides_chat = None  # (listener_id, author_id) -> bool: this listener muted this author for themselves.
 
     def get_production_state(self) -> Dict[str, Any]:
@@ -456,6 +457,10 @@ class Hub:
             return "You are muted in chat, so this was not sent."
         if self.chat_ban_check is not None and self.chat_ban_check(user_id):
             return "You are banned from chat, so this was not sent."
+        # Added 2026-12-06 (every-system debugging pass). A ban or a boot removes someone from the whole event, which
+        # includes chat. The walker and the old chat socket already refused them; REST send and /ws/chat did not.
+        if self.removed_check is not None and self.removed_check(user_id):
+            return "You have been removed from this event, so this was not sent."
         return ""
 
     async def post_chat_message(self, room: str, user_id: str, text: str,

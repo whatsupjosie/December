@@ -437,7 +437,7 @@ def test_naming_two_people_one_of_them_staff_reaches_the_owner_alone(host):
     async def run():
         walkers = [await Walker.open(port, f"pl-{n}", n, "owner" if n == "josie" else "guest")
                    for n in ("josie", "dee", "vic", "robin")]
-        shoot = ok(owner(base, "POST", "/api/positions/sessions", json={"name": "Friday shoot", "kind": "shoot", "rooms": []}), 201)["session"]
+        shoot = ok(owner(base, "POST", "/api/positions/sessions", json={"name": "Naming shoot", "kind": "shoot", "rooms": []}), 201)["session"]
         ok(owner(base, "POST", f"/api/positions/sessions/{shoot['id']}/grants", json={"user": "dee", "position": "director"}), 201)
         sent = ok(api(base, "POST", "/api/cricket/reports", "vic", "guest",
                       json={"kind": "help", "text": "Dee and Robin are arguing beside my mic"}))
@@ -461,7 +461,7 @@ def test_the_chat_muted_switch_really_silences_the_studio_chat(host):
         return api(base, "POST", "/api/chat/rooms/world/send", "vic", "guest", json={"text": text})
 
     async def run():
-        vic = await Walker.open(port, "pl-vic", "vic", "guest")
+        vic = await Walker.open(port, "pl-vic-chat", "vic", "guest")
         ok(say("before the mute"))
         ok(owner(base, "POST", "/api/governance/mute", json={"user_id": "vic"}))
         refused = say("while muted")
@@ -477,18 +477,18 @@ def test_the_chat_muted_switch_really_silences_the_studio_chat(host):
 
 def test_only_the_owner_bans_for_good_until_the_owner_gives_that_to_someone(host):
     base, port, data = host
-    seed(data, "sec", "vic")
+    seed(data, "sec", "vera")
     seed_owner(data)
-    invite(base, "sec", "vic")
+    invite(base, "sec", "vera")
 
     def ban(who, role, **body):
-        return api(base, "POST", "/api/governance/ban", who, role, json={"user_id": "vic", "reason": "test", **body})
+        return api(base, "POST", "/api/governance/ban", who, role, json={"user_id": "vera", "reason": "test", **body})
 
     def lift():
-        ok(owner(base, "POST", "/api/governance/unban", json={"user_id": "vic"}))
+        ok(owner(base, "POST", "/api/governance/unban", json={"user_id": "vera"}))
 
     async def run():
-        vic = await Walker.open(port, "pl-vic", "vic", "guest")
+        vic = await Walker.open(port, "pl-vera-ban", "vera", "guest")
         event = ok(owner(base, "POST", "/api/positions/sessions", json={"name": "Big day", "kind": "event", "rooms": []}), 201)["session"]
         grants = f"/api/positions/sessions/{event['id']}/grants"
         first = ok(owner(base, "POST", grants, json={"user": "sec", "position": "security_manager"}), 201)["id"]
@@ -503,7 +503,7 @@ def test_only_the_owner_bans_for_good_until_the_owner_gives_that_to_someone(host
         assert ban("modacct", "mod", ban_type="temporary", duration_hours=6).status_code == 409
         early = ban("modacct", "mod")                                             # a session ban is a boot
         assert early.status_code == 409 and "both system warnings" in early.json()["detail"], early.text
-        warned(base, data, "vic")
+        warned(base, data, "vera")
         ok(ban("modacct", "mod"))                                                 # a boot, as before
         lift()
         ok(owner(base, "POST", f"/api/positions/grants/{first}/revoke"))

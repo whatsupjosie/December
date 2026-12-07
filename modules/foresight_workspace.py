@@ -43,6 +43,8 @@ def create_workspace_router(data_dir):
 
     def target(identity, name):
         relative = PurePosixPath(name.replace("\\", "/"))
+        if len(name) > 1024 or any(len(part.encode("utf-8", "replace")) > 200 for part in relative.parts):
+            raise HTTPException(422, "Workspace path or file name is too long")
         if (
             relative.is_absolute()
             or ".." in relative.parts
@@ -134,6 +136,15 @@ def create_workspace_router(data_dir):
                     409,
                     "The previously saved file was removed. Choose a new destination.",
                 )
+            # A folder in the path that is already a file (saving "a/b" after "a" exists) would make mkdir fail with
+            # a server error; say so plainly instead.
+            for folder in (p.parent, *p.parent.parents):
+                if folder == base.parent or not folder.is_relative_to(base):
+                    break
+                if folder.exists() and not folder.is_dir():
+                    raise HTTPException(
+                        409, f"'{folder.relative_to(base).as_posix()}' is a file, so nothing can be saved inside it."
+                    )
             p.parent.mkdir(parents=True, exist_ok=True)
             temporary = None
             try:

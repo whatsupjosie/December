@@ -14,6 +14,7 @@ import pytest
 from modules import camera_config_io
 from modules.cameras import CameraManager, CameraSource as SimpleSource, CameraTransport as SimpleTransport
 from modules.rust_camera_runtime import PROTOCOL, SNAPSHOT_PROTOCOL, RustCameraRuntime
+from tests.fake_rust_receiver import FakeRustReceiver
 
 MODULES = ["modules.cameras_advanced", "modules.evo.camera_manager"]
 
@@ -319,12 +320,20 @@ def _runtime():
 
 
 def test_pose_switch_and_register_all_carry_focus():
+    # Updated 2026-12-06. The runtime now reconciles from the switcher's current state (commit 5120bb06): a new camera is
+    # registered with its pose, a role change is one set_mode that also carries the pose, and update_pose is sent only
+    # when the pose changes on a camera that is already registered in the right role. So the focus is set first
+    # (register and set_mode carry 7.5), then changed on the registered Program camera (update_pose carries 9.0).
     async def scenario():
         cameras, runtime = _runtime()
-        runtime._ws = _FakeSocket()
+        runtime._ws = FakeRustReceiver()
         cameras.update_pose("rust_cam_1", focus=7.5)
         cameras.set_program_source("rust_cam_1")
         await runtime._register(cameras.get("rust_cam_1"))
+        for _ in range(3):
+            await asyncio.sleep(0)
+        await asyncio.gather(*list(runtime._tasks))
+        cameras.update_pose("rust_cam_1", focus=9.0)
         for _ in range(3):
             await asyncio.sleep(0)
         await asyncio.gather(*list(runtime._tasks))
@@ -332,7 +341,10 @@ def test_pose_switch_and_register_all_carry_focus():
     sent = asyncio.run(scenario())
     by_action = {m["action"]: m for m in sent}
     assert {"update_pose", "set_mode", "register"} <= set(by_action)
-    assert all(m["focus"] == 7.5 for m in sent)
+    mine = [m for m in sent if m["camera_id"] == "rust_cam_1"]      # the reconcile also registers the other native cameras
+    assert all(m["focus"] == 7.5 for m in mine if m["action"] in ("register", "set_mode"))
+    assert by_action["update_pose"]["focus"] == 9.0
+    assert all(m["focus"] != 7.5 for m in sent if m["camera_id"] != "rust_cam_1"), "another camera must keep its own focus"
 
 
 def test_mirror_failure_is_recorded_not_lost():
@@ -368,29 +380,32 @@ def test_status_still_never_claims_frame_proof():
     assert runtime.status()["frame_path_proven"] is False
 
 
-def test_renderer_snapshot_is_authenticated_stage_two_without_claiming_pixels():
-    class SnapshotSocket(_FakeSocket):
-        async def recv(self):
-            return json.dumps({"protocol": SNAPSHOT_PROTOCOL,
-                               "request_id": self._last["request_id"], "ok": True,
-                               "stage": 2, "frame_path_proven": False,
-                               "camera": {"camera_id": "rust_cam_1", "mode": "Program"},
-                               "render": {"scene": {"scene_name": "Studio", "objects": []},
-                                          "avatars": []}})
-
+def test_renderer_snapshot_is_authenticated_and_a_failed_render_never_claims_pixels():
+    # Updated 2026-12-06. This test used to feed an "ok, stage 2, no frame" answer, which the real receiver never gives
+    # (rust_crate/src/ws_renderer.rs answers ok only with a stage 3 frame, and ok false with an error when a render
+    # fails) and which the hardened client now refuses. It now checks the real failure shape: the snapshot is sent with
+    # the token, the failure is raised and recorded, and nothing claims pixels or a proven scene queue.
     async def scenario():
-        _, runtime = _runtime()
-        runtime._ws = SnapshotSocket()
-        result = await runtime.snapshot()
-        return runtime, result, runtime._ws.sent[-1]
+        cameras, runtime = _runtime()
+        runtime._ws = FakeRustReceiver(render_works=False)
+        cameras.set_program_source("rust_cam_1")
+        await asyncio.gather(*list(runtime._tasks))
+        try:
+            await runtime.snapshot()
+            raised = None
+        except RuntimeError as exc:
+            raised = str(exc)
+        return runtime, raised, runtime._ws.sent[-1]
 
-    runtime, result, sent = asyncio.run(scenario())
+    runtime, raised, sent = asyncio.run(scenario())
+    assert raised and "native frame render failed" in raised
     assert sent["protocol"] == SNAPSHOT_PROTOCOL
     assert sent["token"] == "t"
-    assert result["render"]["scene"]["scene_name"] == "Studio"
-    assert runtime.status()["scene_queue_proven"] is True
-    assert runtime.status()["stage"] == 2
-    assert runtime.status()["frame_path_proven"] is False
+    status = runtime.status()
+    assert status["frame_path_proven"] is False
+    assert status["scene_queue_proven"] is False
+    assert status["stage"] == 1
+    assert "native frame render failed" in status["last_error"]
 
 
 # --- capture engine: test-pattern recordings are labeled ------------------------

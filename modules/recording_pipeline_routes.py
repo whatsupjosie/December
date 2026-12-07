@@ -37,7 +37,7 @@ def unregister_pipeline_session(session_id: str):
 # ═══════════════════════════════════════════════════════════════════════════
 
 @router.get("/{session_id}/export/edl")
-async def export_edl(session_id: str):
+async def export_edl(session_id: str, identity: Dict[str, Any] = Depends(require_role("mod"))):
     """Export recording session as EDL (Edit Decision List)."""
     if session_id not in _pipeline_sessions:
         raise HTTPException(404, f"Session '{session_id}' not found or not recordable")
@@ -60,7 +60,7 @@ async def export_edl(session_id: str):
         raise HTTPException(500, f"Export failed: {str(e)}")
 
 @router.get("/{session_id}/export/fcpxml")
-async def export_fcpxml(session_id: str):
+async def export_fcpxml(session_id: str, identity: Dict[str, Any] = Depends(require_role("mod"))):
     """Export recording session as Final Cut Pro XML."""
     if session_id not in _pipeline_sessions:
         raise HTTPException(404, f"Session '{session_id}' not found or not recordable")
@@ -83,7 +83,7 @@ async def export_fcpxml(session_id: str):
         raise HTTPException(500, f"Export failed: {str(e)}")
 
 @router.get("/{session_id}/summary")
-async def get_session_summary(session_id: str):
+async def get_session_summary(session_id: str, identity: Dict[str, Any] = Depends(require_role("mod"))):
     """Get detailed session summary with event counts."""
     if session_id not in _pipeline_sessions:
         raise HTTPException(404, f"Session '{session_id}' not found")
@@ -112,7 +112,11 @@ async def add_marker(
     }
 
 @router.get("/{session_id}/events")
-async def get_session_events(session_id: str, limit: int = Query(100, ge=1, le=1000)):
+async def get_session_events(
+    session_id: str,
+    limit: int = Query(100, ge=1, le=1000),
+    identity: Dict[str, Any] = Depends(require_role("mod")),
+):
     """Get recent events from recording session."""
     if session_id not in _pipeline_sessions:
         raise HTTPException(404, f"Session '{session_id}' not found")

@@ -14,7 +14,7 @@ assert.equal(new Int16Array(packets[0])[0],16384);
 
 const source=fs.readFileSync('static/stage.html','utf8');
 const start=source.indexOf('// DOM stages need actual tab capture;');
-const end=source.indexOf('// â•',start);
+const end=source.indexOf('// ═',start);
 assert(start>0&&end>start);
 function environment(valid=true,withAudio=true){
  const elements={};let stopped=0,downloads=0;

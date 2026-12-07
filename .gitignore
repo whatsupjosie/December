@@ -32,3 +32,25 @@ data/pubpartner/stones/
 # Data-folder lock (modules/data_folder_lock.py): runtime only
 data/.data_folder.lock
 data/.data_folder.lock.json
+
+# Runtime data written by a normal start-up on the repo's own data folder (found 2026-12-06).
+# Runtime data is not code and must never reach a public commit (CLAUDE.md). The .gitkeep
+# placeholders in these folders stay tracked; only what the running host writes is ignored.
+# data/byok/secure/master.key is an encryption key.
+data/byok/secure/*
+!data/byok/secure/.gitkeep
+data/**/*.sqlite3
+data/**/*.sqlite3-shm
+data/**/*.sqlite3-wal
+data/**/*.db
+data/**/*.db-shm
+data/**/*.db-wal
+data/emergency_bridge/bridge_control.json
+data/emergency_bridge/commands/*
+!data/emergency_bridge/commands/.gitkeep
+data/emergency_bridge/responses/*
+!data/emergency_bridge/responses/.gitkeep
+data/global/*.json
+data/logs/*.jsonl
+data/notes/
+data/pubpartner/profiles/users/

@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import Path as PathParam
 from pydantic import BaseModel, Field, field_validator
 
 from .route_security import current_identity
@@ -175,7 +176,7 @@ def create_writers_room_router(data_dir: Path) -> APIRouter:
                 "next_before":rows[-1]["revision"] if more else None}
 
     @router.get("/documents/{doc_id}/revisions/{number}")
-    async def read_revision(doc_id: str, number: int, identity=Depends(current_identity)):
+    async def read_revision(doc_id: str, number: int = PathParam(..., ge=0, le=2**31 - 1), identity=Depends(current_identity)):
         doc_id = document_id(doc_id)
         with connect() as db:
             row = db.execute("""SELECT revision,payload,digest,updated FROM document_revisions

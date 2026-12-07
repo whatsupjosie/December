@@ -16,13 +16,16 @@ any mic is gated.
 from __future__ import annotations
 
 import logging
+import re
 import time
 from pathlib import Path
 from typing import Any, Dict, Optional
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
+
+from modules.route_security import require_role
 
 logger = logging.getLogger(__name__)
 
@@ -31,6 +34,10 @@ router = APIRouter(prefix="/api/mic", tags=["mic"])
 # ── Active cough state (in-memory, per server lifetime) ───────────────────
 # { user_id: { active: bool, since: float } }
 _cough_state: Dict[str, Dict] = {}
+_COUGH_STATE_LIMIT = 256
+
+# Profile ids are used as file names, so only plain id characters are allowed (the page makes "mic_<digits>").
+_PROFILE_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 
 
 # ── Models ────────────────────────────────────────────────────────────────
@@ -50,7 +57,11 @@ class MicProfile(BaseModel):
 # ── Cough endpoint ────────────────────────────────────────────────────────
 
 @router.post("/cough")
-async def mic_cough(request: Request, event: CoughEvent):
+async def mic_cough(
+    request: Request,
+    event: CoughEvent,
+    identity: Dict[str, Any] = Depends(require_role("mod")),
+):
     """
     Record a cough event and broadcast to the hub.
 
@@ -62,12 +73,21 @@ async def mic_cough(request: Request, event: CoughEvent):
     """
     payload = event.payload
     user_id = payload.get("user_id", "unknown")
-    active = bool(payload.get("active", False))
     display_name = payload.get("display_name", user_id)
+    if not isinstance(user_id, str) or not _PROFILE_ID.fullmatch(user_id):
+        raise HTTPException(400, "user_id must be a mic profile id")
+    if not isinstance(display_name, str):
+        raise HTTPException(400, "display_name must be text")
+    display_name = display_name.strip()[:80] or user_id
+    active = payload.get("active", False)
+    if not isinstance(active, bool):
+        raise HTTPException(400, "active must be true or false")
 
     now = time.time()
 
     if active:
+        if user_id not in _cough_state and len(_cough_state) >= _COUGH_STATE_LIMIT:
+            _cough_state.pop(next(iter(_cough_state)))
         _cough_state[user_id] = {"active": True, "since": now, "name": display_name}
         logger.info("🔇 Cough active: %s (%s)", display_name, user_id)
     else:
@@ -106,6 +126,8 @@ async def cough_status():
 @router.post("/profiles")
 async def save_mic_profile(request: Request, profile: MicProfile):
     """Save a mic profile to disk (server-side backup)."""
+    if not _PROFILE_ID.fullmatch(profile.id):
+        raise HTTPException(400, "profile id may use only letters, digits, underscore and hyphen (1-64)")
     data_dir = _get_data_dir(request)
     profile_path = data_dir / f"{profile.id}.json"
     profile_path.write_text(profile.model_dump_json(), encoding="utf-8")

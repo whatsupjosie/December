@@ -24,7 +24,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 
 from . import session_runtime, memory_engine
-from .route_security import current_identity
+from .route_security import bound_actor, current_identity
 
 logger = logging.getLogger("pubcast.hotspots")
 
@@ -84,7 +84,8 @@ def get_hotspots(room_id: str) -> List[Dict[str, Any]]:
 
 # In-memory state for lightweight interactive features
 _script_drafts: Dict[str, Dict[str, Any]] = {}  # client_id -> draft
-_tv_state: Dict[str, str] = {}  # room -> channel
+_tv_state: Dict[str, str] = {}  # room -> channel; keeps the most recently used TV_STATE_LIMIT rooms (2026-12-06: it had no limit)
+TV_STATE_LIMIT = 256
 DEFAULT_TV_CHANNELS = ['off', 'stage_feed', 'crew_chatter', 'uploaded_dailies', 'previs', 'teaser_trailer', 'pitch_presentation', 'director_inspiration', 'my_media', 'my_music', 'pubcast_ai_channel']
 
 
@@ -164,7 +165,10 @@ def _handle_tv(client_id: str, room: str, data: Dict[str, Any]) -> Dict[str, Any
     channels = list(data.get('channels') or DEFAULT_TV_CHANNELS)
     idx = channels.index(current) if current in channels else 0
     next_channel = channels[(idx + 1) % len(channels)]
-    _tv_state[room] = next_channel
+    _tv_state.pop(room, None)
+    _tv_state[room] = next_channel                  # most recent last
+    while len(_tv_state) > TV_STATE_LIMIT:
+        _tv_state.pop(next(iter(_tv_state)))
     return {
         "status": "ok",
         "result": {
@@ -266,8 +270,13 @@ def create_hotspot_router(data_dir: Path) -> APIRouter:
             body = await request.json()
         except Exception:
             return JSONResponse({"status": "error", "message": "Invalid JSON"}, status_code=400)
+        if not isinstance(body, dict):
+            return JSONResponse({"status": "error", "message": "The request body must be a JSON object"}, status_code=400)
 
-        client_id = body.get("client_id", "anon")
+        # 2026-12-06: the caller is who the token says. A body that names someone else is refused for a guest (403) and
+        # allowed for staff, the same rule every other route uses. It was used as sent, so a guest could write events
+        # into another person's memory record.
+        client_id = bound_actor(request=request, identity=identity, explicit_value=body.get("client_id"), field_name="client_id")
         room = body.get("room", "")
         action = body.get("action", "")
         action_data = body.get("data", {})

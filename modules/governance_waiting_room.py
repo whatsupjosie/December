@@ -217,7 +217,7 @@ async def deny_entry(
         raise HTTPException(400, str(e))
 
 @router.get("/pending")
-async def get_pending():
+async def get_pending(identity: Dict[str, Any] = Depends(require_role("mod"))):
     """Get all pending entries (for host dashboard)."""
     wm = get_waiting_room()
     
@@ -283,7 +283,7 @@ def create_full_host_waiting_room_router(governance: Any) -> APIRouter:
         return response
 
     @full.get("/api/governance/waiting-room/pending")
-    async def full_host_pending_entries():
+    async def full_host_pending_entries(identity: Dict[str, Any] = Depends(require_role("mod"))):
         entries = governance.list_waiting()
         return {
             "pending": [

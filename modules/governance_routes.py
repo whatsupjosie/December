@@ -15,16 +15,18 @@ from __future__ import annotations
 
 import json
 import logging
-from typing import Any, Dict
+import re
+from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.security import HTTPAuthorizationCredentials
 
 from modules.governance import (
     GovernanceEngine, BanType, ConsentType, EntryStatus,
 )
 from modules import security_log
 from modules.auth import role_gte
-from modules.route_security import auth_enforced, bound_actor, current_identity, require_role
+from modules.route_security import auth_enforced, bound_actor, current_identity, require_role, security
 from modules.speech_limits import SpeechError
 
 logger = logging.getLogger("pubcast.governance_routes")
@@ -174,6 +176,33 @@ def _require_bridge_authority(
         raise HTTPException(503, "Authority bridge check failed") from exc
 
 
+# Added 2026-12-06 (every-system debugging pass). The airlock page (static/waiting_room.html) makes a random id in the
+# browser, "user_" plus eight letters or digits, and records that visitor's consent before anyone has signed in.
+AIRLOCK_VISITOR_ID = re.compile(r"user_[a-z0-9]{8}")
+
+
+async def consent_caller(request: Request, credentials: Optional[HTTPAuthorizationCredentials] = Depends(security)) -> Dict[str, Any]:
+    """Who is asking, where an airlock visitor with no account may ask too. A bad or expired token is still refused."""
+    if credentials is None:
+        return {"user_id": "", "role": "guest", "authenticated": False}
+    return await current_identity(request, credentials)
+
+
+def may_answer_for(caller: Dict[str, Any], user_id: str) -> None:
+    """Consent is a person's own answer. Someone signed in answers only for themself (staff, for anyone); someone with
+    no sign-in only for the airlock's own random visitor id, never for a named account. Open only when sign-in is not
+    enforced (local development), as before."""
+    if not auth_enforced():
+        return
+    if caller.get("authenticated"):
+        if caller.get("user_id") == user_id or role_gte(str(caller.get("role") or "guest"), "mod"):
+            return
+        raise HTTPException(403, "You can only answer for yourself.")
+    if AIRLOCK_VISITOR_ID.fullmatch(user_id):
+        return
+    raise HTTPException(401, "Sign in to do that.")
+
+
 def create_governance_router(gov: GovernanceEngine, hub: Any = None, authority_bridge: Any = None, authority_store: Any = None,
                              positions: Any = None, role_of: Any = None, deliver: Any = None, limits: Any = None) -> APIRouter:
     """`positions` (modules/positions.py) lets someone the owner gave a position moderate without a moderator account.
@@ -260,9 +289,10 @@ def create_governance_router(gov: GovernanceEngine, hub: Any = None, authority_b
         return {"disclosure": gov.get_ai_disclosure(bot_names)}
 
     @router.post("/consent")
-    async def record_consent(request: Request):
+    async def record_consent(request: Request, caller: Dict[str, Any] = Depends(consent_caller)):
         body = await _json_dict(request)
         user_id = _string_field(body, "user_id", required=True, max_length=128)
+        may_answer_for(caller, user_id)
         consent_type = _string_field(body, "consent_type", required=True, max_length=64)
         granted = _bool_field(body, "granted", default=False)
         try:
@@ -273,11 +303,13 @@ def create_governance_router(gov: GovernanceEngine, hub: Any = None, authority_b
         return {"ok": True, "consent_type": ct.value, "granted": granted}
 
     @router.get("/consent/{user_id}")
-    async def get_consents(user_id: str):
+    async def get_consents(user_id: str, caller: Dict[str, Any] = Depends(consent_caller)):
+        may_answer_for(caller, user_id)
         return gov.get_all_consents(user_id)
 
     @router.get("/consent/{user_id}/check")
-    async def check_entry(user_id: str):
+    async def check_entry(user_id: str, caller: Dict[str, Any] = Depends(consent_caller)):
+        may_answer_for(caller, user_id)
         allowed, msg = gov.can_enter(user_id)
         missing = gov.get_missing_consents(user_id)
         return {
@@ -313,7 +345,8 @@ def create_governance_router(gov: GovernanceEngine, hub: Any = None, authority_b
         return {"ok": True, "entry_id": entry.entry_id, "status": entry.status.value}
 
     @router.get("/waiting-room")
-    async def list_waiting(room: str | None = Query(None, max_length=128)):
+    async def list_waiting(room: str | None = Query(None, max_length=128),
+                           identity: Dict[str, Any] = Depends(require_role("mod"))):
         entries = gov.list_waiting(room)
         return {
             "waiting": [

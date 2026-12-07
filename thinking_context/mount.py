@@ -255,7 +255,13 @@ def mount(
 
         @router.get("/status")
         async def status(request: Request):
-            tc = get_thinking_context(request)
+            # 2026-12-06: a host that has just started has not run this library's own start-up wrapper yet (see the
+            # note at the mount call in main.py), so there is no ThinkingContext to report. That is an answer, not a
+            # crash. The dependency helper above is unchanged.
+            tc = getattr(request.app.state, "thinking_context", None)
+            if tc is None:
+                from fastapi import HTTPException
+                raise HTTPException(503, "The thinking context is not running yet. It starts on the next app start.")
             return tc.stats()
 
         app.include_router(router)

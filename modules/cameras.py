@@ -11,6 +11,8 @@ and future integration with Rust rendering core for 3D voxel cameras.
 
 from __future__ import annotations
 
+from urllib.parse import urlsplit
+
 import logging
 import math
 import time
@@ -422,3 +424,26 @@ def create_default_cameras() -> CameraManager:
     manager.set_preview_source("medium_shot")
     
     return manager
+
+
+def public_endpoint(endpoint: Any, transport: str = "") -> str:
+    """What the public camera list may say about where a camera is.
+
+    A network camera's address often carries its login (rtsp://user:password@host/...) and a token in the query, and a
+    file camera's address is a path on the host machine. The public list never shows those: it keeps the scheme, host,
+    port and path of a network address, and only the file name of a file. (2026-12-06: it used to show the address as
+    registered, to anyone, with no sign-in.)
+    """
+    text = str(endpoint or "")
+    if transport == "file":
+        return text.replace("\\", "/").rsplit("/", 1)[-1]
+    try:
+        parts = urlsplit(text)
+        if parts.scheme and parts.netloc:
+            host = parts.hostname or ""
+            host = f"[{host}]" if ":" in host else host
+            port = f":{parts.port}" if parts.port else ""
+            return f"{parts.scheme}://{host}{port}{parts.path}"
+    except ValueError:
+        return "(address hidden)"
+    return text

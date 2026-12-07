@@ -839,3 +839,173 @@ Open your Cricket, then **People here**, then the person: the **Banned from chat
 **Checked:** On a real running PubCast with sign-in required: the ban refused chat sent either way (the page and the older socket), left the microphone working, was not lifted by a moderator for a ban the owner made, and was lifted by the owner. Someone given the ability by name could ban and lift their own bans. Both switches were pressed in a real browser (Chromium). Surviving a restart was tested at the program’s own level, not by restarting the whole host. Not tried on Windows or a real phone.
 
 *Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 6, 2026. Code: branch claude/cricket-network-2026-12-04, commit 473d3200. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+---
+
+## Opening documents in the Counter (the converter)
+
+**How to reach it**
+
+In the Foresight Counter, open a Word (.docx), OpenDocument (.odt, .ods, .odp), PowerPoint (.pptx), Excel (.xlsx), PDF, RTF or EPUB file. PubCast makes an editable text copy and leaves your original alone. Anyone signed in can do this.
+
+**How to use it**
+
+- The file can be up to twenty-four megabytes. A spreadsheet can have up to two hundred thousand cells, a PDF up to five hundred pages, and the text copy up to five megabytes.
+- Locked (encrypted) files must be unlocked first.
+- A hand-made file that claims impossible repeats (a row repeated a billion times, or a repeat of zero or less) is refused. Repeat counts below one are treated as one.
+
+**If something goes wrong**
+
+- **“Extracted text exceeds 5 MB editor limit”:** the file would make a text copy bigger than the editor accepts. Split it.
+- **“Spreadsheet exceeds 200,000-cell conversion limit”:** save a smaller range or sheet.
+- **“This document could not be converted…”:** the file is damaged, locked or not what its name says. The original is untouched.
+
+**Checked:** On a real running PubCast with sign-in required: a spreadsheet of a few hundred bytes with a row repeated a billion times used to make the host run out of memory and be shut down by the operating system; it is now refused at once with the message above and the host keeps running. The tests that build such files run the converter with a memory ceiling. Ordinary files passed the existing format tests: every one in Google Chrome, and in the plain test browser every one except three audio and video playback tests, which that browser cannot decode (they pass in Chrome). Not tried with files saved by a real Word or LibreOffice on this change, not on Windows or a real phone.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 6, 2026. Code: branch claude/debug-all-systems-2026-12-06 (its latest commit when this entry is read; details in handoffs/DEBUG_ALL_SYSTEMS_2026-12-06.md). Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+---
+
+## Saving files in your workspace
+
+**How to reach it**
+
+In the Foresight Counter, **Save** a file to your workspace (a private folder on the PubCast computer; every signed-in person has their own).
+
+**How to use it**
+
+- Use a relative name such as **Scripts/example.py**. Folders are made for you. A file can be up to thirty-two megabytes.
+- Saving over a file that exists needs the revision you opened, so a change made elsewhere is never replaced without your knowing.
+
+**If something goes wrong**
+
+- **“'Notes' is a file, so nothing can be saved inside it.”:** you tried to save **Notes/draft.txt** while a file named **Notes** exists. Choose another name or another folder. (This used to be a server error.)
+- **“File changed or already exists…”:** open the file again, or choose another name.
+- **“Workspace path or file name is too long”:** a name part over two hundred bytes, or a whole path over 1,024 characters.
+
+**Checked:** On a real running PubCast with sign-in required: saving **Notes** and then **Notes/draft.txt** and **Notes/deeper/draft.txt** each answer with the message above, the original file is untouched, and an ordinary nested save (**Scripts/a/b.py**) still works. A twenty-megabyte save worked; thirty-three was refused. Not tried on Windows (where some names are also refused for portability) or a real phone.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 6, 2026. Code: branch claude/debug-all-systems-2026-12-06 (its latest commit when this entry is read). Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+---
+
+## Choosing a model server for PubPartner
+
+**How to reach it**
+
+In PubPartner's provider settings (and the **test** button next to them), a provider can name a server address (**host** or **base_url**).
+
+**How to use it**
+
+- The owner may point at any address, including this computer and other machines on the local network.
+- Everyone else may use the model this PubCast computer is already set up with, or a public internet address (http or https, no user name or password in it).
+- Addresses of this computer, of the local network, or of a name that points there are refused for everyone but the owner. This stops a signed-in guest from using the PubCast computer to knock on other machines.
+
+**If something goes wrong**
+
+- **“Only the host owner may point a provider at host '…'.”:** you are not the owner and the address is private. Use the model the computer is set up with (leave the address empty) or a public address.
+- **A public address is refused:** a name that has no dot (such as **intranet-box**), or one that ends in **.local**, **.internal**, **.lan** or **.home**, counts as private.
+- **Known limit:** a public-looking name that is changed to point at a private address *after* it is checked is not caught. If that worries you, the owner can keep custom addresses to themselves.
+
+**Checked:** On a real running PubCast with sign-in required, with a listener on this computer's loopback: a guest's provider test, turn, status and living-state requests naming that listener, 10.0.0.5, 169.254.169.254, [::1], a name with a password, a file address and a one-word name were all refused and the listener received nothing. The owner's request reached the listener. The configured model and the default Ollama address still worked for a guest. Not tried against a real Ollama or OpenAI-compatible server.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 6, 2026. Code: branch claude/debug-all-systems-2026-12-06 (its latest commit when this entry is read). Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+---
+
+## Staff-only uploads, recording exports and microphone controls
+
+**How to reach it**
+
+- **Uploading a media file** to the host (the media intake).
+- **Recording exports:** the edit list (EDL), the Final Cut file (FCPXML), the session summary and the session events.
+- **Microphone desk:** the cough switch and the microphone profiles.
+
+**How to use it**
+
+You need to be a moderator or above for each of these. They used to be open to any signed-in guest. Uploaded media files are kept in the PubCast data folder you configured (PUBCAST_DATA_DIR), under **media_intake**; before this they were saved in a **data** folder next to the program even when you had set another.
+
+**If something goes wrong**
+
+- **“mod role required” (403):** you are not a moderator. Ask the owner.
+- **A profile name is refused (400):** a microphone profile name is letters, digits, underscore and hyphen, up to sixty-four.
+- **A banned person's microphone is not heard:** that is expected. Their microphone connection is refused.
+
+**Checked:** On a real running PubCast with sign-in required: a guest was refused (403) on each route and a moderator was let through; a profile name made to escape its folder was refused; a banned person's microphone connection was refused. Not tried with a real microphone or on a real phone.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 6, 2026. Code: branch claude/debug-all-systems-2026-12-06 (its latest commit when this entry is read). Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+---
+
+## Autosaved project copies, and what Alex remembers
+
+**How to reach it**
+
+- **Autosaves:** a project's list of autosaved copies (**/api/projects/{name}/autosaves**).
+- **Character memory:** reading, searching and storing a character's memories (**/api/memory/…**).
+
+**How to use it**
+
+- The autosave list needs a sign-in. It shows each copy's place **inside the data folder**, not the full path on the PubCast computer.
+- A project name is letters, digits, dots, dashes and underscores, up to eighty characters, and starts with a letter or digit.
+- Character memory is for administrators and the owner only. Nothing on the pages uses it directly. What Alex remembers about a person is not shown to the public or to guests.
+
+**If something goes wrong**
+
+- **“A project name is letters, digits, dots, dashes and underscores…” (400):** rename the project.
+- **“admin role required” (403) on character memory:** expected unless you are an administrator or the owner.
+
+**Checked:** On a real running PubCast with sign-in required: the list refused an anonymous caller, showed relative paths to a signed-in one, and refused names such as **..** or three thousand characters. Character memory refused anonymous and guest callers on read, search and store. Not tried on Windows.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 6, 2026. Code: branch claude/debug-all-systems-2026-12-06 (its latest commit when this entry is read). Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+---
+
+## Voxel preview and recognizing a prop
+
+**How to reach it**
+
+- **Voxel preview:** the block-kit preview (a read-only picture of what a stage floor, wall, backdrop, grid, doorway or box would be made of). It needs no sign-in and saves nothing.
+- **Recognize a prop:** Pub World's matching of placed blocks against saved prototypes. It needs a sign-in.
+
+**How to use it**
+
+- A preview may be up to twenty thousand blocks. A request that would be far larger is refused before anything is built.
+- A hollow box may be up to about two hundred thousand steps through its volume (a fifty-seven-block cube is fine).
+
+**If something goes wrong**
+
+- **“preview exceeds 20000 blocks” (400):** make the object smaller or use a coarser subdivision.
+- **Recognize answers 401:** sign in.
+
+**Checked:** On a real running PubCast: a floor five thousand blocks on a side, a box of a hundred thousand per side and a wall of a hundred million were each refused in under a second with no memory growth; ordinary previews still built (one hundred by one hundred floor, forty-block hollow cube). The size tests run in a child process with a memory ceiling. Not tried on real graphics hardware.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 6, 2026. Code: branch claude/debug-all-systems-2026-12-06 (its latest commit when this entry is read). Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+---
+
+## “Malformed JSON body”: what PubCast refuses at the door
+
+**How to reach it**
+
+Every request that sends JSON (pages, scripts and tools that talk to PubCast) goes through one check before any route sees it.
+
+**How to use it**
+
+PubCast refuses with a plain 400 **“Malformed JSON body”** when the body:
+
+- is not valid JSON;
+- contains **NaN**, **Infinity** or **-Infinity** (not real JSON; browsers never send them);
+- contains a number so large it reads as infinity (for example **1e999**);
+- is nested more than one hundred levels deep.
+
+Pages built for PubCast never do these, so you will only meet it from your own scripts.
+
+**If something goes wrong**
+
+- **A script of yours gets 400:** send **null** instead of NaN, and keep numbers finite and nesting shallow.
+- **Why:** a document saved with NaN could never be read back (the host cannot write NaN out as JSON), and very deep or infinite bodies used to crash routes with a server error.
+
+**Checked:** On a real running PubCast with sign-in required: all 1,368 requests of deeply nested, NaN, Infinity and 1e999 bodies, sent to every write route, answered without a server error (44 routes did before). A document with NaN is refused on save, and an ordinary document with fifty levels of nesting still saves and reads back. Not tried with real third-party tools.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 6, 2026. Code: branch claude/debug-all-systems-2026-12-06 (its latest commit when this entry is read). Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*

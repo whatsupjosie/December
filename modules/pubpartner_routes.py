@@ -4,11 +4,12 @@ from __future__ import annotations
 from pathlib import Path
 from zipfile import BadZipFile
 from yaml import YAMLError
+import asyncio
 import os
 from contextvars import ContextVar
 from typing import Any, Dict, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from . import pubpartner_chatgpt_link as chatgpt_link
 from .pubpartner_rate_limit import RateLimiter
 from fastapi.responses import FileResponse, PlainTextResponse
@@ -275,7 +276,7 @@ async def create_session(request: Request, identity: Dict[str, Any] = Depends(cu
         room_id=str(body.get("room_id") or "pubpartner")[:120],
         friend=body.get("friend") if isinstance(body.get("friend"), (dict, str)) else None,
         user_primer=body.get("user") if isinstance(body.get("user"), dict) else None,
-        provider=_public_provider(body.get("provider")),
+        provider=await _vetted_provider(body.get("provider"), identity),
     )
 
 
@@ -295,6 +296,80 @@ def _public_provider(value):
             clean.pop(key, None)
         return clean
     return value if isinstance(value, str) else None
+
+
+def _configured_model_addresses() -> set:
+    """Addresses the host itself is set up to use for models. Anyone may select these."""
+    found = set()
+    for raw in (os.getenv("PUBCAST_LOCAL_MODEL_URL"), os.getenv("OLLAMA_HOST", "http://127.0.0.1:11434"),
+                os.getenv("OLLAMA_HOST", "http://localhost:11434"), "http://127.0.0.1:11434", "http://localhost:11434"):
+        if raw and str(raw).strip():
+            found.add(str(raw).strip().rstrip("/").lower())
+    try:
+        chosen = default_provider()
+        for key in ("base_url", "host"):
+            if chosen.get(key):
+                found.add(str(chosen[key]).strip().rstrip("/").lower())
+    except ValueError:
+        pass
+    return found
+
+
+def _address_is_public(url: str) -> bool:
+    """True only for an http(s) address that points at a public machine (not this one, not the local network)."""
+    import ipaddress
+    import socket
+    from urllib.parse import urlsplit
+    text = str(url).strip()
+    if "://" not in text:
+        text = "http://" + text
+    try:
+        parts = urlsplit(text)
+        host = (parts.hostname or "").strip("[]").lower()
+        parts.port  # raises ValueError on a bad port
+    except ValueError:
+        return False
+    if parts.scheme not in {"http", "https"} or not host or parts.username or parts.password:
+        return False
+    if host == "localhost" or host.endswith((".localhost", ".local", ".internal", ".lan", ".home", ".corp")):
+        return False
+    try:
+        addresses = [ipaddress.ip_address(host)]
+    except ValueError:
+        if "." not in host:
+            return False                                      # a bare machine name only means something on a local network
+        try:
+            addresses = [ipaddress.ip_address(item[4][0]) for item in socket.getaddrinfo(host, None)]
+        except (OSError, ValueError):
+            return True          # a name that points nowhere cannot reach anything; the connection will simply fail
+    return all(address.is_global for address in addresses)
+
+
+def _vet_provider_addresses(value, identity: Dict[str, Any]):
+    """Provider settings come from the caller, and the host then connects to them. A guest must not be able to aim the
+    host at itself or at other machines on its network (probing their ports, reading their error text, posting to
+    them). The owner may point anywhere; everyone else may use a public address or the host's own configured model."""
+    if not isinstance(value, dict) or (identity.get("authenticated") and identity.get("role") == "owner"):
+        return
+    allowed = _configured_model_addresses()
+    for key in ("host", "base_url", "endpoint", "url"):
+        raw = value.get(key)
+        if raw in (None, ""):
+            continue
+        if not isinstance(raw, str):
+            raise HTTPException(400, f"provider {key} must be text")
+        if raw.strip().rstrip("/").lower() in allowed:
+            continue
+        if not _address_is_public(raw):
+            raise HTTPException(403, f"Only the host owner may point a provider at {key} '{raw[:60]}'. "
+                                     "Use a public address or the model this host is set up with.")
+
+
+async def _vetted_provider(value, identity: Dict[str, Any]):
+    """_public_provider plus the address check (run off the event loop: it may look a name up)."""
+    clean = _public_provider(value)
+    await asyncio.to_thread(_vet_provider_addresses, clean, identity)
+    return clean
 
 
 def _turn_kwargs(body: Dict[str, Any], request: Request, identity: Dict[str, Any]) -> Dict[str, Any]:
@@ -377,6 +452,7 @@ async def build_turn(request: Request, identity: Dict[str, Any] = Depends(curren
     body = await _json_dict(request)
     spine = get_spine()
     kwargs = _turn_kwargs(body, request, identity)
+    await asyncio.to_thread(_vet_provider_addresses, kwargs.get("provider"), identity)
     if bool(body.get("generate_response") or body.get("live")):
         return await spine.run_turn(
             **kwargs,
@@ -394,6 +470,7 @@ async def live_turn(request: Request, identity: Dict[str, Any] = Depends(current
         # Full Reach never defaults a real user to the deterministic test model.
         body.setdefault("allow_fallback", False)
     kwargs = _turn_kwargs(body, request, identity)
+    await asyncio.to_thread(_vet_provider_addresses, kwargs.get("provider"), identity)
     _limit_or_429(kwargs["user_id"])
     result = await spine.run_turn(
         **kwargs,
@@ -667,6 +744,7 @@ async def provider_status(
     identity: Dict[str, Any] = Depends(current_identity),
 ) -> Dict[str, Any]:
     scoped_user = _scoped_user_id(request=request, identity=identity, explicit_value=user_id)
+    await asyncio.to_thread(_vet_provider_addresses, {"host": host, "base_url": base_url}, identity)
     config = {
         "provider": provider,
         "model": model,
@@ -679,7 +757,11 @@ async def provider_status(
 
 
 @router.get("/preflight")
-async def preflight(host: str = "127.0.0.1", port: int = 8000) -> Dict[str, Any]:
+async def preflight(host: str = "127.0.0.1", port: int = Query(8000, ge=1, le=65535)) -> Dict[str, Any]:
+    # The port check connects to host:port. Only this machine may be checked; otherwise any caller could use the host
+    # to probe other machines and ports on its network.
+    if host.strip().lower() not in {"127.0.0.1", "localhost", "::1", "0.0.0.0"}:
+        raise HTTPException(400, "Preflight can only check this machine (127.0.0.1 or localhost)")
     spine = get_spine()
     return run_preflight(data_dir=spine.data_dir, app_root=Path.cwd(), host=host, port=port)
 
@@ -941,6 +1023,7 @@ recent turn counts, and rate limiter state. It does not claim live Llama/Ollama
 works unless the local service actually answers.
     """
     user_id = _scoped_user_id(request=request, identity=identity, explicit_value=user_id)
+    await asyncio.to_thread(_vet_provider_addresses, {"host": host}, identity)
     spine = get_spine()
     providers = await spine.provider_dispatcher.status(provider, {"provider": provider, "model": model, "host": host})
     receipts = spine.list_receipts(user_id=user_id, session_id=session_id, limit=12)
@@ -991,7 +1074,7 @@ async def provider_test(request: Request, identity: Dict[str, Any] = Depends(cur
     body = await _json_dict(request)
     scoped_user = _scoped_user_id(request=request, identity=identity, explicit_value=body.get("user_id"))
     _limit_or_429(scoped_user)
-    provider = _public_provider(body.get("provider")) or (default_provider() if getattr(request.app.state, "pubpartner_spine", None) is not None else {"provider": "mock"})
+    provider = await _vetted_provider(body.get("provider"), identity) or (default_provider() if getattr(request.app.state, "pubpartner_spine", None) is not None else {"provider": "mock"})
     if "allow_fallback" in body and not isinstance(body["allow_fallback"], bool):
         raise HTTPException(400, "allow_fallback must be a boolean")
     # This runs a tiny live loop with the requested provider config. If a live provider

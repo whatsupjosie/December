@@ -453,49 +453,74 @@ async def twin_engine_status(app: Any) -> Dict[str, Any]:
 
 
 def install_twin_engine_routes(app: Any) -> None:
+    # 2026-12-06 (every-system debugging pass): the four writes below had no sign-in check at all, so with sign-in
+    # enforced a stranger could still set the scene and move or switch the twin's cameras, and missing or malformed
+    # fields ended as a 500. They now need a moderator (the same level as the program camera and the switcher), and bad
+    # input answers 400. The status route stays public. The previous version is in git history (main-assembly b5a7d304).
+    from fastapi import Depends, HTTPException
+    from modules.route_security import require_role
+
+    async def guarded(call):
+        try:
+            return await call()
+        except HTTPException:
+            raise
+        except (ValueError, TypeError, KeyError, AttributeError) as exc:
+            raise HTTPException(400, f"Bad twin-engine request: {exc}") from exc
+
     @app.get("/api/twin/status")
     async def api_twin_status() -> Dict[str, Any]:
         return await twin_engine_status(app)
 
     @app.post("/api/twin/scene")
-    async def api_twin_scene(payload: Dict[str, Any]) -> Dict[str, Any]:
+    async def api_twin_scene(payload: Dict[str, Any], identity: Dict[str, Any] = Depends(require_role("mod"))) -> Dict[str, Any]:
         service = _require_twin_engine(app)
-        scene_id = str(payload.get("scene_id") or "").strip()
-        if not scene_id:
-            raise ValueError("scene_id is required")
-        return await service.set_scene(scene_id)
+
+        async def call():
+            scene_id = str(payload.get("scene_id") or "").strip()
+            if not scene_id:
+                raise ValueError("scene_id is required")
+            return await service.set_scene(scene_id)
+        return await guarded(call)
 
     @app.post("/api/twin/camera/activate")
-    async def api_twin_camera_activate(payload: Dict[str, Any]) -> Dict[str, Any]:
+    async def api_twin_camera_activate(payload: Dict[str, Any], identity: Dict[str, Any] = Depends(require_role("mod"))) -> Dict[str, Any]:
         service = _require_twin_engine(app)
-        camera_id = str(payload.get("camera_id") or "").strip()
-        if not camera_id:
-            raise ValueError("camera_id is required")
-        transition = CameraTransition(str(payload.get("transition", "cut")))
-        return await service.activate_camera(camera_id, transition=transition)
+
+        async def call():
+            camera_id = str(payload.get("camera_id") or "").strip()
+            if not camera_id:
+                raise ValueError("camera_id is required")
+            transition = CameraTransition(str(payload.get("transition", "cut")))
+            return await service.activate_camera(camera_id, transition=transition)
+        return await guarded(call)
 
     @app.post("/api/twin/camera/pose")
-    async def api_twin_camera_pose(payload: Dict[str, Any]) -> Dict[str, Any]:
+    async def api_twin_camera_pose(payload: Dict[str, Any], identity: Dict[str, Any] = Depends(require_role("mod"))) -> Dict[str, Any]:
         service = _require_twin_engine(app)
-        camera_id = str(payload.get("camera_id") or "").strip()
-        if not camera_id:
-            raise ValueError("camera_id is required")
-        return await service.update_camera_pose(
-            camera_id,
-            position=payload.get("position"),
-            rotation=payload.get("rotation"),
-            fov=payload.get("fov"),
-            target_id=payload.get("target_id"),
-        )
+
+        async def call():
+            camera_id = str(payload.get("camera_id") or "").strip()
+            if not camera_id:
+                raise ValueError("camera_id is required")
+            return await service.update_camera_pose(
+                camera_id,
+                position=payload.get("position"),
+                rotation=payload.get("rotation"),
+                fov=payload.get("fov"),
+                target_id=payload.get("target_id"),
+            )
+        return await guarded(call)
 
     @app.post("/api/twin/command")
-    async def api_twin_command(payload: Dict[str, Any]) -> Dict[str, Any]:
+    async def api_twin_command(payload: Dict[str, Any], identity: Dict[str, Any] = Depends(require_role("mod"))) -> Dict[str, Any]:
         service = _require_twin_engine(app)
-        return await service.handle_command(payload)
+        return await guarded(lambda: service.handle_command(payload))
 
 
 def _require_twin_engine(app: Any) -> TwinEngineService:
     service = getattr(app.state, "twin_engine", None)
     if service is None:
-        raise RuntimeError("Twin engine not mounted")
+        from fastapi import HTTPException
+        raise HTTPException(503, "Twin engine not mounted")
     return service

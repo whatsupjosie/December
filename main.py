@@ -769,6 +769,25 @@ class BodySizeLimitMiddleware(BaseHTTPMiddleware):
         ("/api/upload", 5 * 1024 * 1024 + 256 * 1024),
     )
 
+    # Nesting deeper than this is refused for every JSON body. The validators behind the routes stop at 200 levels and
+    # then crash while quoting the request back in their error answer (a 500); no real page sends anything near this.
+    MAX_JSON_DEPTH = 100
+
+    @classmethod
+    def _shallow(cls, raw: bytes) -> bool:
+        """True when valid JSON text nests no deeper than MAX_JSON_DEPTH (call only after json.loads accepted it, so the
+        string pattern below always closes and the scan is linear)."""
+        depth = 0
+        for token in re.finditer(rb'"(?:[^"\\]|\\.)*"|[\[\]{}]', raw):
+            char = token.group()
+            if char in (b"[", b"{"):
+                depth += 1
+                if depth > cls.MAX_JSON_DEPTH:
+                    return False
+            elif char in (b"]", b"}"):
+                depth -= 1
+        return True
+
     @classmethod
     def limit_for(cls, path: str) -> int:
         if path == "/api/recording/import":
@@ -806,6 +825,56 @@ class BodySizeLimitMiddleware(BaseHTTPMiddleware):
             return message
 
         request._receive = limited_receive  # noqa: SLF001
+        declared = request.headers.get("content-type", "").lower()
+        if request.method in ("POST", "PUT", "PATCH", "DELETE") and ("application/json" in declared or "text/plain" in declared):
+            # A body that says it is JSON but is not (broken text, wrong encoding) is the caller's mistake. Answer it
+            # here with a plain 400, the same for every route, instead of a server error from whichever handler
+            # happened to parse it. The parser is the same one the handlers use, and the body is passed on unchanged.
+            chunks = []
+            while True:
+                message = await limited_receive()
+                if message.get("type") != "http.request":
+                    break
+                chunks.append(message.get("body", b""))
+                if not message.get("more_body"):
+                    break
+            if body_size > max_body:
+                return JSONResponse(too_large, status_code=413)
+            raw = b"".join(chunks)
+            if raw.strip():
+                def _no_special_number(token):
+                    # NaN, Infinity and -Infinity are not JSON (RFC 8259) and browsers never send them. Python's
+                    # parser accepts them, and once one is stored the server cannot send it back (its own JSON writer
+                    # refuses it), so the document or record becomes unreadable. Refuse them at the door.
+                    raise ValueError(f"{token} is not valid JSON")
+
+                def _finite_float(text):
+                    # 1e999 is valid JSON text that Python reads as infinity. Infinity cannot be written back out as
+                    # JSON, so a validation error that quotes the request (FastAPI does) failed with a server error.
+                    number = float(text)
+                    if number in (float("inf"), float("-inf")):
+                        raise ValueError(f"{text} is too large a number")
+                    return number
+
+                try:
+                    json.loads(raw, parse_constant=_no_special_number, parse_float=_finite_float)
+                    if raw.count(b"[") + raw.count(b"{") > self.MAX_JSON_DEPTH and not self._shallow(raw):
+                        raise ValueError("JSON is nested too deeply")
+                except (ValueError, RecursionError):      # a body nested thousands deep exhausts the parser's stack
+                    return JSONResponse({"detail": "Malformed JSON body"}, status_code=400)
+            replayed = False
+
+            async def replay():
+                nonlocal replayed
+                if replayed:
+                    # After the body, a handler that waits on receive() is waiting for the client to go away
+                    # (speech requests do this to stop work for a caller who left). Pass the real stream through;
+                    # a made-up disconnect here canceled every speech request as soon as it began.
+                    return await original_receive()
+                replayed = True
+                return {"type": "http.request", "body": raw, "more_body": False}
+
+            request._receive = replay  # noqa: SLF001
         response = await call_next(request)
         if body_size > max_body:
             return JSONResponse(too_large, status_code=413)
@@ -1402,6 +1471,7 @@ async def lifespan(application: FastAPI):
     speech = SpeechLimits(DATA_DIR / "speech_limits.db", audit=governance._audit)
     application.include_router(create_mute_router(speech, name_of=pubworld_private.name_of))
     participant_audio_module.SILENCED = governance.is_muted      # a muted person's microphone is not passed on
+    participant_audio_module.REMOVED = lambda user: governance.is_banned(user)[0]   # a banned or booted person cannot take or keep a microphone slot
     presence = Presence(also=lambda user: user.casefold() in {p.casefold() for p in pubworld_private.people()})
     governance.ban_listeners.append(_on_boot)
     governance_router = create_governance_router(governance, hub, authority_bridge=alex_bridge, authority_store=pub_manager_authority,
@@ -1410,6 +1480,7 @@ async def lifespan(application: FastAPI):
     if hub is not None:                              # "Chat muted" has to silence the studio chat itself
         hub.muted_check = governance.is_muted
         hub.chat_ban_check = speech.chat_banned
+        hub.removed_check = lambda user: governance.is_banned(user)[0]
         hub.hides_chat = speech.hides
     application.include_router(create_positions_router(positions, presence, PositionsHost(
         people=_account_people, inside=_people_inside, lift=governance_router.lift, read_log=governance.get_audit_log,
@@ -2218,6 +2289,22 @@ app = FastAPI(
 )
 
 _cors_origins, _cors_credentials = _resolve_cors_origins()
+# Safety net for two kinds of caller mistake that no route should turn into a server error: a number too big for the
+# database or the machine (OverflowError) and a name too long for the file system. Routes still validate their own
+# inputs; this only keeps a missed one from answering 500.
+@app.exception_handler(OverflowError)
+async def _number_out_of_range(request: Request, exc: OverflowError):
+    return JSONResponse({"detail": "A number in the request is out of range"}, status_code=400)
+
+
+@app.exception_handler(OSError)
+async def _os_error_for_the_caller(request: Request, exc: OSError):
+    import errno
+    if getattr(exc, "errno", None) == errno.ENAMETOOLONG:
+        return JSONResponse({"detail": "A name in the request is too long"}, status_code=400)
+    raise exc
+
+
 app.add_middleware(CORSMiddleware,
     allow_origins=_cors_origins, allow_credentials=_cors_credentials,
     allow_methods=["*"], allow_headers=["*"])
@@ -2580,7 +2667,10 @@ async def register_bot(request: Request, identity: Dict[str, Any] = Depends(requ
     if not bot_manager:
         raise HTTPException(503, "BotManager not initialized")
     body   = await _json_dict(request)
-    config = BotConfig(**body)
+    try:
+        config = BotConfig(**body)
+    except (TypeError, ValueError) as exc:         # a missing, unknown or wrongly typed field is a bad request
+        raise HTTPException(400, f"Invalid bot settings: {exc}") from None
     bot_manager.upsert_config(config)
     return {"ok": True, "bot_id": config.bot_id}
 
@@ -2632,8 +2722,10 @@ async def bot_speak(
     if not bot_manager:
         raise HTTPException(503, "BotManager not initialized")
     body = await _json_dict(request)
-    room = (body.get("room") or "studio").strip()
-    text = (body.get("text") or "").strip()
+    room, text = body.get("room") or "studio", body.get("text") or ""
+    if not isinstance(room, str) or not isinstance(text, str):
+        raise HTTPException(400, "room and text must be text")
+    room, text = room.strip(), text.strip()
     if not text:
         raise HTTPException(400, "text is required")
     cfg = bot_manager.get_config(bot_id)
@@ -2736,10 +2828,10 @@ async def text_to_speech(request: Request, identity: Dict[str, Any] = Depends(cu
     if not inference:
         raise HTTPException(503, "Inference not initialized")
     body = await _json_dict(request)
-    return await inference.synthesize_speech(
-        text  = body.get("text", ""),
-        voice = body.get("voice", "default"),
-    )
+    text, voice = body.get("text", ""), body.get("voice", "default")
+    if not isinstance(text, str) or not isinstance(voice, str):
+        raise HTTPException(400, "text and voice must be text")
+    return await inference.synthesize_speech(text=text, voice=voice)
 
 
 @app.get("/api/inference/status")
@@ -3140,7 +3232,10 @@ async def pw_create_scene(request: Request, identity: Dict[str, Any] = Depends(r
     body = await _json_dict(request)
     name = body.get("name", "Untitled Scene")
     desc = body.get("description", "")
-    scene = create_scene(DATA_DIR, name=name, description=desc)
+    try:
+        scene = create_scene(DATA_DIR, name=name, description=desc)
+    except ValueError as exc:                      # a name or description that is not text
+        raise HTTPException(400, f"Invalid scene: {exc}") from None
     return {"ok": True, "scene": scene.model_dump()}
 
 @app.get("/api/pubworld/scenes/{scene_id}")
@@ -3180,7 +3275,7 @@ def _generated_blocks_to_pubworld_blocks(blocks: Any) -> List[Dict[str, Any]]:
                 "z": int(round(float(z))),
                 "kind": str(block.get("kind") or block.get("type") or "cube"),
             }
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):      # 1e999 reads as infinity; round(infinity) is an OverflowError
             continue
         color = block.get("color")
         if color:
@@ -3304,8 +3399,9 @@ async def pw_save_prototype(request: Request, identity: Dict[str, Any] = Depends
 
 
 @app.post("/api/pubworld/recognize")
-async def pw_recognize_prop(request: Request):
-    """Match a set of placed blocks against saved prototypes (rotation-aware)."""
+async def pw_recognize_prop(request: Request, identity: Dict[str, Any] = Depends(current_identity)):
+    """Match a set of placed blocks against saved prototypes (rotation-aware). Needs a sign-in: it answers with the
+    names of the studio's saved prototypes and does real matching work on whatever it is sent."""
     if recognize_prop is None or list_prototypes is None:
         raise HTTPException(503, "PubWorld prototype recognition not available")
     body = await _json_dict(request)
@@ -3398,11 +3494,23 @@ async def create_surface_ep(request: Request, identity: Dict[str, Any] = Depends
 # Projects / autosave API
 # —
 
+def _inside_data_dir(path) -> str:
+    """A path the way a caller may see it: from the data folder down, never the host's own folder names."""
+    try:
+        return Path(path).resolve().relative_to(Path(DATA_DIR).resolve()).as_posix()
+    except (ValueError, OSError):
+        return Path(path).name
+
+
 @app.get("/api/projects/{slug}/autosaves")
-async def list_project_autosaves(slug: str):
+async def list_project_autosaves(slug: str, identity: Dict[str, Any] = Depends(current_identity)):
     if not _HAS_PROJECTS:
         return {"autosaves": []}
-    return {"autosaves": list_autosaves(DATA_DIR, slug)}
+    try:
+        rows = list_autosaves(DATA_DIR, slug)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from None
+    return {"autosaves": [{**row, "path": _inside_data_dir(row["path"])} if "path" in row else row for row in rows]}
 
 @app.post("/api/projects/{slug}/autosaves")
 async def save_project_autosave(slug: str, request: Request, identity: Dict[str, Any] = Depends(current_identity)):
@@ -3415,11 +3523,14 @@ async def save_project_autosave(slug: str, request: Request, identity: Dict[str,
             body['session_credits'] = session_runtime.session_credit_block(DATA_DIR, session_id)
         except Exception:
             pass
-    save_path = await save_autosave_snapshot(DATA_DIR, slug, body)
+    try:
+        save_path = await save_autosave_snapshot(DATA_DIR, slug, body)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from None
     saved = json.loads(save_path.read_text(encoding="utf-8"))
     return {
         "ok": True,
-        "path": str(save_path),
+        "path": _inside_data_dir(save_path),
         "save_manifest": saved.get("save_manifest", {}),
         "project_identity": saved.get("project_identity", {}),
         "session_credits": saved.get("session_credits", {}),
@@ -3436,14 +3547,25 @@ async def preview_project_savefile(slug: str, request: Request, identity: Dict[s
 # Voxel API
 # —
 
+def _credits_slug(slug: str) -> str:
+    """The same project-name rule the autosave routes use: no '..', no path characters, no oversized names."""
+    try:
+        from modules.projects import clean_slug
+        return clean_slug(slug)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from None
+
+
 @app.get("/api/projects/{slug}/credits/export")
 async def export_project_credits(slug: str, mode: str = 'industry_standard'):
+    slug = _credits_slug(slug)
     return {"ok": True, **credits_export.generate_credits(DATA_DIR, slug, mode=mode)}
 
 
 
 @app.get("/api/projects/{slug}/credits/crawl.txt")
 async def export_project_credit_crawl(slug: str, mode: str = 'industry_standard'):
+    slug = _credits_slug(slug)
     data = credits_export.generate_credits(DATA_DIR, slug, mode=mode)
     content = credits_export.render_credit_crawl(data)
     return JSONResponse({'ok': True, 'filename': f'{slug}_credits.txt', 'content': content})
@@ -3531,7 +3653,19 @@ async def bridge_connect(identity: Dict[str, Any] = Depends(require_role("mod"))
     if not voxel_bridge:
         raise HTTPException(503, "Voxel bridge not initialised")
     connected = voxel_bridge.connect()
-    return {"ok": True, **voxel_bridge.to_dict(), "connected": connected}
+    # Two bridge classes exist (modules/bridge.py has to_dict(); modules/bridge_bulletproof.py, the one the host starts,
+    # does not), so this route answered 500 for every call. Read what the running bridge really offers.
+    if hasattr(voxel_bridge, "to_dict"):
+        snapshot = voxel_bridge.to_dict()
+    else:
+        state = voxel_bridge.status()
+        snapshot = {"status": getattr(state, "value", state)}
+        try:
+            metrics = voxel_bridge.get_metrics()
+            snapshot["metrics"] = metrics if isinstance(metrics, dict) else dict(getattr(metrics, "__dict__", {}))
+        except Exception:
+            snapshot["metrics"] = None
+    return {"ok": True, **snapshot, "connected": connected}
 
 
 @app.get("/api/engine/status")
@@ -3632,7 +3766,8 @@ async def voxel_block_kit_preview(request: Request):
     params = body.get("params") if isinstance(body.get("params"), dict) else body
     try:
         from modules.voxel_block_preview import VoxelBlockPreviewError, preview_voxel_asset
-        return preview_voxel_asset(kind, params)
+        # Building blocks is plain computing that can take a moment; keep it off the loop that serves everyone else.
+        return await asyncio.to_thread(preview_voxel_asset, kind, params)
     except VoxelBlockPreviewError as exc:
         raise HTTPException(400, str(exc))
     except Exception as exc:

@@ -18,6 +18,8 @@ Rear View Foresight LLC — Feic Mo Chroí — 2026-03-24T08:00Z
 """
 from __future__ import annotations
 
+import math
+import re
 import asyncio
 import json
 import logging
@@ -31,7 +33,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile, File
 from fastapi.responses import FileResponse
 
 from modules.audio_input_spec import AudioInputError, parse_audio_input
-from modules.cameras import CameraManager, CameraSource, CameraTransport
+from modules.cameras import CameraManager, CameraSource, CameraTransport, public_endpoint
 from modules.recording import (
     RecordingService,
     RecordingState,
@@ -92,11 +94,16 @@ def _bool_field(body: Dict[str, Any], key: str, *, default: bool = False) -> boo
     return value
 
 
+_CAMERA_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}")
+
+
 def _numeric_field(body: Dict[str, Any], key: str, *, default: float | int, minimum: float | None = None) -> float:
     value = body.get(key, default)
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise HTTPException(400, f"{key} must be numeric")
     value = float(value)
+    if not math.isfinite(value) or abs(value) > 1e9:
+        raise HTTPException(400, f"{key} must be a finite number")      # NaN or infinity here made GET /api/cameras fail for everyone
     if minimum is not None and value < minimum:
         raise HTTPException(400, f"{key} must be >= {minimum}")
     return value
@@ -106,11 +113,9 @@ def _vector3(body: Dict[str, Any], key: str) -> List[float]:
     value = body.get(key, [0.0, 0.0, 0.0])
     if not isinstance(value, list) or len(value) != 3:
         raise HTTPException(400, f"{key} must be a 3-item array")
-    try:
-        vector = [float(v) for v in value]
-    except (TypeError, ValueError):
-        raise HTTPException(400, f"{key} must contain only numeric values")
-    return vector
+    if any(isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or abs(v) > 1e9 for v in value):
+        raise HTTPException(400, f"{key} must contain only finite numbers")
+    return [float(v) for v in value]
 
 
 def _string_list(body: Dict[str, Any], key: str, *, required: bool = False) -> List[str]:
@@ -443,7 +448,7 @@ def create_production_router(
                     "name": cam.name,
                     "location": cam.location,
                     "transport": cam.transport.value,
-                    "endpoint": cam.endpoint,
+                    "endpoint": public_endpoint(cam.endpoint, cam.transport.value),
                     "position": cam.position,
                     "rotation": cam.rotation,
                     "fov": cam.fov,
@@ -566,6 +571,8 @@ def create_production_router(
         body = await _json_dict(request)
         try:
             source_id = _string_field(body, "source_id", required=True, max_length=128)
+            if not _CAMERA_ID.fullmatch(source_id):
+                raise HTTPException(400, "source_id is letters, digits, dots, dashes, underscores and colons, and starts with a letter or digit")
             source = CameraSource(
                 source_id=source_id,
                 name=_string_field(body, "name", default=source_id, max_length=128),

@@ -426,7 +426,10 @@ def create_avatar_import_router(data_dir: Path) -> APIRouter:
 
     @router.get("/imports")
     async def list_imports():
-        return {"ok": True, "avatars": store.list()}
+        # Anyone may list the library (the world pages need the files), but the sign-in names of the people who
+        # imported them are theirs, not the public's. Avatars that ship with PubCast keep their owner label.
+        return {"ok": True, "avatars": [e if e.get("bundled") else {k: v for k, v in e.items() if k != "owner"}
+                                        for e in store.list()]}
 
     @router.post("/imports", status_code=201)
     async def import_avatar(request: Request, identity: Dict[str, Any] = Depends(current_identity)):

@@ -8,10 +8,10 @@ from __future__ import annotations
 import json, logging
 from pathlib import Path
 from typing import Dict, Optional, Callable, Any
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
-from .route_security import current_identity
+from .route_security import bound_actor, current_identity
 
 logger = logging.getLogger("pubcast.hotspots")
 
@@ -218,12 +218,13 @@ async def get_room_hotspots(room: str):
     return data
 
 @router.post("/trigger")
-async def trigger_hotspot(req: HotspotTriggerRequest, identity: Dict[str, Any] = Depends(current_identity)):
-    """Trigger a hotspot action."""
+async def trigger_hotspot(req: HotspotTriggerRequest, request: Request, identity: Dict[str, Any] = Depends(current_identity)):
+    """Trigger a hotspot action. It runs as the signed-in caller; only staff may trigger it as someone else."""
     hm = get_hotspot_manager()
-    
+    actor = bound_actor(request=request, identity=identity, explicit_value=req.user_id, field_name="user_id")
+
     try:
-        result = await hm.trigger_hotspot(req.room, req.hotspot_id, req.user_id)
+        result = await hm.trigger_hotspot(req.room, req.hotspot_id, actor)
         return result
     except ValueError as e:
         raise HTTPException(404, str(e))

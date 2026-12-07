@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import time
 import uuid
 from pathlib import Path
@@ -59,6 +60,8 @@ def create_scene(data_dir: Path, name: str, description: str = "") -> Scene:
 
 
 def get_scene(data_dir: Path, scene_id: str) -> Optional[Scene]:
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", str(scene_id)):      # ids are uuids; anything else cannot be a file name here
+        return None
     path = _scenes_dir(data_dir) / f"{scene_id}.json"
     if not path.exists():
         return None

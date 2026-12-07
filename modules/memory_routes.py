@@ -14,7 +14,7 @@ from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from .route_security import current_identity
+from .route_security import current_identity, require_role
 
 router = APIRouter(prefix="/api/memory", tags=["memory"])
 
@@ -35,9 +35,9 @@ def set_memory_instance(memory_instance):
 @router.post("/store")
 async def store_memory(
     request: MemoryEntryRequest,
-    identity: Dict[str, Any] = Depends(current_identity),
+    identity: Dict[str, Any] = Depends(require_role("admin")),
 ):
-    """Store a new memory."""
+    """Store a new memory (administrators and the owner only: a character's memory is private to the character)."""
     if not _memory_system:
         raise HTTPException(503, "Memory system not initialized")
     try:
@@ -53,8 +53,12 @@ async def store_memory(
         raise HTTPException(500, f"Memory storage error: {e}")
 
 @router.get("/{character_id}/recent")
-async def get_recent_memories(character_id: str, limit: int = Query(20, ge=1, le=200)):
-    """Get recent memories for a character."""
+async def get_recent_memories(
+    character_id: str,
+    limit: int = Query(20, ge=1, le=200),
+    identity: Dict[str, Any] = Depends(require_role("admin")),
+):
+    """Get recent memories for a character (administrators and the owner only)."""
     if not _memory_system:
         raise HTTPException(503, "Memory system not initialized")
     try:
@@ -64,8 +68,13 @@ async def get_recent_memories(character_id: str, limit: int = Query(20, ge=1, le
         raise HTTPException(500, f"Memory retrieval error: {e}")
 
 @router.get("/{character_id}/search")
-async def search_memories(character_id: str, query: str = Query(..., min_length=1, max_length=500), limit: int = Query(10, ge=1, le=200)):
-    """Search memories for a character."""
+async def search_memories(
+    character_id: str,
+    query: str = Query(..., min_length=1, max_length=500),
+    limit: int = Query(10, ge=1, le=200),
+    identity: Dict[str, Any] = Depends(require_role("admin")),
+):
+    """Search memories for a character (administrators and the owner only)."""
     if not _memory_system:
         raise HTTPException(503, "Memory system not initialized")
     try:

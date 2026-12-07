@@ -11,8 +11,9 @@ import time
 from pathlib import Path
 from typing import Any, Dict, Optional
 
-from fastapi import APIRouter, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 
+from modules.route_security import require_role
 from modules.media_intake import (
     accepted_formats_manifest,
     classify_filename,
@@ -26,7 +27,10 @@ def _resolve_base_dir(recording: Optional[Any], base_dir: Optional[Path]) -> Pat
         return Path(base_dir)
     if recording is not None and hasattr(recording, "base_dir"):
         return Path(recording.base_dir)
-    return Path("data")
+    # The configured data folder (PUBCAST_DATA_DIR), not whatever folder the program was started from. Before this,
+    # uploads landed in ./data/media_intake next to the code even when the data folder was set elsewhere.
+    from modules.appconfig import settings
+    return Path(settings.data_dir)
 
 
 def create_media_intake_router(
@@ -42,8 +46,15 @@ def create_media_intake_router(
         return accepted_formats_manifest()
 
     @router.post("/intake")
-    async def media_intake_upload(file: UploadFile = File(...)) -> Dict[str, Any]:
-        """Accept one practical media/code asset and store it by classified kind."""
+    async def media_intake_upload(
+        file: UploadFile = File(...),
+        identity: Dict[str, Any] = Depends(require_role("mod")),
+    ) -> Dict[str, Any]:
+        """Accept one practical media/code asset and store it by classified kind (staff only).
+
+        Before 2026-12-06 this had no sign-in check, so anyone could write files of up to 256 MB, code
+        included, into the host's data folder.
+        """
         original_name = file.filename or "upload"
         fmt = classify_filename(original_name)
         if fmt is None:
