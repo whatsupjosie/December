@@ -57,7 +57,10 @@ RENDERER_FILES = ("static/production25d_core.js", "static/production25d_renderer
                   "modules/render_host/reconstruct.html", "modules/render_host/reconstruct.js")
 STUDIO25D_PREFIX = "p25d_"
 FPS_CHOICES = (24, 25, 30)
-BATCH = 12
+# Picture sizes. Each one is the studio's 1280x720 picture drawn at more pixels, not stretched afterwards.
+SIZES = {"720p": (1280, 720), "1080p": (1920, 1080), "1440p": (2560, 1440), "2160p": (3840, 2160)}
+DEFAULT_SIZE = "720p"
+BATCH = 12                    # frames per trip to the browser at 720p; fewer at bigger sizes, so a trip stays the same size
 QUALITY = {"standard": {"format": "jpeg", "quality": 0.95, "preset": "veryfast", "crf": 18},
            "master": {"format": "png", "quality": 1.0, "preset": "medium", "crf": 14}}
 BROWSER_ARGS = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist",
@@ -332,8 +335,10 @@ class RenderHost:
                 pass
         self._browser = self._pw = self.page = None
 
-    async def prepare(self, stage: Dict[str, Any]) -> Dict[str, Any]:
+    async def prepare(self, stage: Dict[str, Any], size: str = DEFAULT_SIZE) -> Dict[str, Any]:
+        width, height = SIZES[size]
         spec = {"package": stage.get("package"), "hologram": bool(stage.get("hologram")),
+                "width": width, "height": height,
                 "assets": stage.get("assets") or {},
                 "performers": [{k: p[k] for k in ("id", "slot", "avatar", "avatar_url") if p.get(k) is not None}
                                for p in stage.get("performers") or []]}
@@ -450,13 +455,20 @@ def probe(path: Path) -> Dict[str, Any]:
                                              "duration": float(audio.get("duration") or 0.0)}}
 
 
-def decode_check(path: Path) -> Dict[str, Any]:
-    """Decode every frame and sample; any decoder error fails the file."""
+def decode_check(path: Path, seconds: float = 0.0) -> Dict[str, Any]:
+    """Decode every frame and sample; any decoder error fails the file.
+
+    It is given an hour, or four times the take's length if that is longer, so a long 4K take is not refused only for
+    taking long to read back; running out of time fails the check instead of stopping the job with an error."""
     tool = _ffmpeg()
     if not tool:
         return {"ok": False, "error": "ffmpeg is not installed"}
-    run = subprocess.run([tool, "-v", "error", "-nostdin", "-i", str(path), "-f", "null", "-"],
-                         capture_output=True, text=True, timeout=3600)
+    limit = max(3600.0, 4.0 * float(seconds or 0.0))
+    try:
+        run = subprocess.run([tool, "-v", "error", "-nostdin", "-i", str(path), "-f", "null", "-"],
+                             capture_output=True, text=True, timeout=limit)
+    except subprocess.TimeoutExpired:
+        return {"ok": False, "errors": f"reading the whole file back took longer than {limit:.0f} seconds"}
     errors = run.stderr.strip()
     return {"ok": run.returncode == 0 and not errors, "errors": errors[:1000]}
 
@@ -503,20 +515,39 @@ def sound_placement(track: SoundTrack, timeline: ShowTimeline) -> Tuple[List[Dic
     The joined file is the pieces end to end; each piece is cut back out by its measured length and placed at
     the moment its first sample was recorded, with the pauses taken out. Silence fills any gap (the moment a
     microphone takes to start, or to come back after a pause), so the sound stays with the picture.
+
+    A piece can begin a little before the take did, or before the take came back from a pause: a network microphone
+    sends sound in packets, and the first packet holds sound recorded before FFmpeg was started (see
+    modules.capture._ClockProbe). That head is sound from outside the take, so it is cut off and the rest of the piece
+    stays on the moment it was recorded. Moving the whole piece later instead put the sound after a pause 0.14 to
+    0.19 s out of step with the picture (FFmpeg 8.1, measured 2026-12-07).
     """
     origin = float(timeline.header.get("utc_origin") or 0.0)
     pieces = [t for t in track.timing if t.get("media_seconds")]
     if not origin or not pieces or len(pieces) != len(track.timing):
         return [{"from": 0.0, "length": None, "at": 0.0}], \
             f"{track.path.name}: no piece timing in the take record (an older take), so it is placed at the take start"
-    placed, offset = [], 0.0
-    for piece in pieces:
+    placed, offset, dropped = [], 0.0, []
+    for n, piece in enumerate(pieces, 1):
+        length = float(piece["media_seconds"])
         show_t = float(piece["start"]) - origin
-        take_t = show_t - sum(min(b, show_t) - a for a, b in timeline.pauses if a < show_t)
-        placed.append({"from": round(offset, 6), "length": float(piece["media_seconds"]), "at": round(max(0.0, take_t), 6),
-                       "ended_early": bool(piece.get("ended_early"))})
-        offset += float(piece["media_seconds"])
-    return placed, None
+        # Where the take was running when this piece began: from the take's start, and not inside a pause.
+        running = max([0.0] + [b for a, b in timeline.pauses if a < show_t < b])
+        head = max(0.0, running - show_t)
+        if head < length:
+            placed.append({"from": round(offset + head, 6), "length": round(length - head, 6),
+                           "at": round(timeline.take_time(show_t + head), 6),
+                           "ended_early": bool(piece.get("ended_early"))})
+            if head:
+                placed[-1]["head_cut"] = round(head, 6)
+        else:
+            dropped.append(n)
+        offset += length
+    if not placed:
+        return [], f"{track.path.name}: every piece held only sound from before the take or during a pause, so none is used"
+    note = (f"{track.path.name}: piece {', '.join(map(str, dropped))} held only sound from before the take or during a "
+            "pause, so it is left out") if dropped else None
+    return placed, note
 
 
 # ---------------------------------------------------------------------------------------------------------
@@ -529,6 +560,7 @@ class Request:
     quality: str = "standard"
     audio: str = "take"                 # "take" (its microphone and camera sound, mixed) or "none"
     label: str = ""
+    size: str = DEFAULT_SIZE            # one of SIZES
 
     def checked(self) -> "Request":
         camera = check_camera(self.camera)
@@ -538,17 +570,16 @@ class Request:
             raise ReconstructionError(f"quality must be one of {tuple(QUALITY)}")
         if self.audio not in ("take", "none"):
             raise ReconstructionError("audio must be \"take\" or \"none\"")
+        if self.size not in SIZES:
+            raise ReconstructionError(f"size must be one of {tuple(SIZES)}")
         label = "".join(ch if ch.isalnum() or ch in "-_" else "-" for ch in str(self.label or ""))[:40]
-        return Request(camera, self.fps, self.quality, self.audio, label)
+        return Request(camera, self.fps, self.quality, self.audio, label, self.size)
 
     def slug(self) -> str:
         if self.label:
             return self.label
-        if self.camera == "program":
-            return "program"
-        if isinstance(self.camera, str):
-            return self.camera
-        return "framing"
+        base = "program" if self.camera == "program" else self.camera if isinstance(self.camera, str) else "framing"
+        return base if self.size == DEFAULT_SIZE else f"{base}_{self.size}"
 
 
 async def reconstruct(take_dir: Path, request: Request, *, progress: Optional[Callable[[Dict[str, Any]], None]] = None,
@@ -573,6 +604,8 @@ async def reconstruct(take_dir: Path, request: Request, *, progress: Optional[Ca
     if total < 1:
         raise ReconstructionError("The take is shorter than one frame")
     settings = QUALITY[request.quality]
+    width, height = SIZES[request.size]
+    batch_frames = max(1, BATCH * SIZES[DEFAULT_SIZE][0] * SIZES[DEFAULT_SIZE][1] // (width * height))
     sound = take_sound(take_dir) if request.audio == "take" else []
 
     stem = f"reconstruct_{request.slug()}"
@@ -618,6 +651,14 @@ async def reconstruct(take_dir: Path, request: Request, *, progress: Optional[Ca
         cmd += ["-filter_complex", ";".join(graph), "-map", "0:v", "-map", "[a]", "-c:a", "aac", "-b:a", "192k"]
     else:
         cmd += ["-map", "0:v"]
+    # Colors: the frames are converted with the HD (BT.709) matrix and the file says so. Left to FFmpeg's default, the
+    # older SD matrix is used and nothing is written down, players read it as HD, and greens and reds come out wrong
+    # (a green of 30,140,60 played back as 19,123,56; measured 2026-12-06). The frames themselves are labelled too
+    # (setparams): FFmpeg 7.1 writes the frame's own labels and drops the -color_primaries and -color_trc options, so
+    # the file said "unknown" (measured with FFmpeg 7.1.6 on 2026-12-06); FFmpeg 6.1 honours either.
+    cmd += ["-vf", "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,"
+                   "setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv",
+            "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv"]
     cmd += ["-c:v", "libx264", "-preset", settings["preset"], "-crf", str(settings["crf"]), "-pix_fmt", "yuv420p",
             "-r", str(fps), "-frames:v", str(total), "-movflags", "+faststart", str(partial)]
 
@@ -640,7 +681,7 @@ async def reconstruct(take_dir: Path, request: Request, *, progress: Optional[Ca
                     raise ReconstructionError("Cancelled")
                 batch: List[Dict[str, Any]] = []
                 batch_stage: Optional[str] = None
-                while i < total and len(batch) < BATCH:
+                while i < total and len(batch) < batch_frames:
                     take_t = i / fps
                     stage, shot, what = plan_frame(timeline, request.camera, take_t, host.packages)
                     show_t = timeline.show_time(take_t)
@@ -651,7 +692,7 @@ async def reconstruct(take_dir: Path, request: Request, *, progress: Optional[Ca
                             break        # the cast or set changes: draw what we have, then load the new one
                         if batch_stage is None:
                             batch_stage = key
-                            report = await host.prepare(stage)
+                            report = await host.prepare(stage, request.size)
                             if report:
                                 prepared.append({"at": round(take_t, 3), **report})
                     fired = []
@@ -673,7 +714,7 @@ async def reconstruct(take_dir: Path, request: Request, *, progress: Optional[Ca
                 if batch_stage is None and host._prepared is None:
                     # Nothing to draw yet and nothing loaded: the renderer still needs a set to paint black over.
                     first = timeline.stages[0]
-                    await host.prepare({**first, "performers": []})
+                    await host.prepare({**first, "performers": []}, request.size)
                 results = await host.render(batch, fmt=settings["format"], quality=settings["quality"])
                 for result in results:
                     if result.get("error"):
@@ -699,21 +740,25 @@ async def reconstruct(take_dir: Path, request: Request, *, progress: Optional[Ca
         partial.unlink(missing_ok=True)
         raise
 
-    info = probe(partial)
-    decoded = decode_check(partial)
+    # These read the whole file, which takes minutes for a long 4K take: they run beside the server, not on it, so
+    # the studio stays answering while they do.
     expected = total / fps
+    info = await asyncio.to_thread(probe, partial)
+    decoded = await asyncio.to_thread(decode_check, partial, expected)
     problems = []
     if not info.get("ok"):
         problems.append(f"ffprobe could not read the file: {info.get('error')}")
     else:
         if not info.get("video") or info["video"]["codec"] != "h264":
             problems.append("no H.264 picture in the file")
+        elif (info["video"]["width"], info["video"]["height"]) != (width, height):
+            problems.append(f"picture is {info['video']['width']}x{info['video']['height']}, expected {width}x{height}")
         if abs(info["duration"] - expected) > max(2.0 / fps, 0.1):
             problems.append(f"length {info['duration']:.3f}s, expected {expected:.3f}s")
         if sound and not info.get("audio"):
             problems.append("the take's sound is missing from the file")
     if not decoded["ok"]:
-        problems.append(f"the file does not decode cleanly: {decoded['errors'][:300]}")
+        problems.append(f"the file does not decode cleanly: {(decoded.get('errors') or decoded.get('error') or '')[:300]}")
     if problems:
         bad = take_dir / f".{final.stem}.rejected.mp4"
         os.replace(partial, bad)
@@ -729,9 +774,11 @@ async def reconstruct(take_dir: Path, request: Request, *, progress: Optional[Ca
     for s in stretches:
         if s["shows"].startswith("black"):
             s["black"] = True
+    final_sha = await asyncio.to_thread(_sha256, final)
     manifest = {
-        "schema": SCHEMA, "file": final.name, "sha256": _sha256(final), "made_utc": time.time(),
-        "request": {"camera": request.camera, "fps": fps, "quality": request.quality, "audio": request.audio},
+        "schema": SCHEMA, "file": final.name, "sha256": final_sha, "made_utc": time.time(),
+        "request": {"camera": request.camera, "fps": fps, "quality": request.quality, "audio": request.audio,
+                    "size": request.size, "width": width, "height": height},
         "take": {"session_id": timeline.header.get("session_id"), "mode": timeline.header.get("mode"),
                  "show_data": show.name, "show_data_sha256": _sha256(show), "show_data_complete": timeline.complete,
                  "duration": round(duration, 4), "paused_seconds": round(timeline.paused_seconds, 4),
@@ -764,5 +811,5 @@ def _unique(directory: Path, stem: str, suffix: str) -> Path:
         n += 1
 
 
-__all__ = ["ShowTimeline", "RenderHost", "Request", "ReconstructionError", "reconstruct", "find_browser",
+__all__ = ["ShowTimeline", "RenderHost", "Request", "SIZES", "ReconstructionError", "reconstruct", "find_browser",
            "check_camera", "plan_frame", "probe", "decode_check", "take_sound", "sound_placement", "SoundTrack"]

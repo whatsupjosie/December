@@ -17,7 +17,17 @@ const outCtx = out.getContext("2d", {alpha: false});
 const world = document.createElement("canvas"); world.width = W; world.height = H;
 const mixCanvas = document.createElement("canvas"); mixCanvas.width = W; mixCanvas.height = H;
 const mixCtx = mixCanvas.getContext("2d", {alpha: false});
-let pkg = null, assets = {}, loaded = new Map();
+let pkg = null, assets = {}, loaded = new Map(), scale = 1;
+// The sizes a reconstruction may be drawn at: the studio's 1280x720 picture times a whole or half step, so every
+// line lands on the same place in the picture at any size.
+const SIZES = {"1280x720": 1, "1920x1080": 1.5, "2560x1440": 2, "3840x2160": 3};
+function setSize(width, height) {
+  const k = SIZES[width + "x" + height];
+  if (!k) throw Error("Picture size must be one of " + Object.keys(SIZES).join(", ") + ": " + width + "x" + height);
+  if (k === scale && out.width === width) return;
+  for (const c of [out, world, mixCanvas]) { c.width = width; c.height = height; }
+  scale = k;
+}
 
 function glb() {
   if (window.PubCastGLB) return Promise.resolve(window.PubCastGLB);
@@ -48,12 +58,13 @@ function shotOf(spec) {
 }
 
 async function prepare(spec) {
+  setSize(spec.width == null ? W : spec.width, spec.height == null ? H : spec.height);
   const engine = await glb();
   if (!Core.PACKAGES[spec.package]) throw Error("Unknown production package: " + spec.package);
   pkg = Core.PACKAGES[spec.package];
   for (const id of loaded.keys()) engine.clear(id);
   loaded = new Map(); assets = {};
-  const report = {package: pkg.id, performers: [], assets: {}};
+  const report = {package: pkg.id, performers: [], assets: {}, width: out.width, height: out.height};
   for (const p of spec.performers || []) {
     const url = p.avatar_url ? staticPath(p.avatar_url) : AVATARS[p.avatar];
     if (!url) throw Error("Performer " + p.id + " has no avatar");
@@ -75,7 +86,7 @@ function sceneState(scene, frame, reuse) {
       id: p.id, position: p.position, vx: p.vx || 0, vy: p.vy || 0, moving: !!p.moving})),
     lowerThird: !!scene.lowerThird, lowerText: scene.lowerText || "", scores: scene.scores || [0, 0],
     blackout: !!scene.blackout, voxelProp: scene.voxelProp || null, assets,
-    avatarBridge: window.PubCastGLB, pixelScale: 1,
+    avatarBridge: window.PubCastGLB, pixelScale: scale, renderScale: scale,
     reuseActorFrame: reuse, actorFrameStamp: frame.stamp};
 }
 
@@ -114,7 +125,8 @@ function renderFrames(frames, options) {
   return results;
 }
 
-window.PubCastReconstruct = {prepare, renderFrames, width: W, height: H,
+window.PubCastReconstruct = {prepare, renderFrames, get width() { return out.width; }, get height() { return out.height; },
+  sizes: () => Object.keys(SIZES),
   packages: () => Object.fromEntries(Object.entries(Core.PACKAGES).map(([id, p]) => [id,
     {cameras: p.cameras.map(c => ({id: c.id, label: c.label, center: c.center, zoom: c.zoom})),
      performers: p.performers.map(x => ({id: x.id, slot: x.slot, avatar: x.avatar, position: x.position}))}]))};

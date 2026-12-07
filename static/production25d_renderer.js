@@ -153,8 +153,20 @@ function drawVoxelProp(ctx,prop,shift){
  ctx.restore();
 }
 
+// renderScale draws the same 1280x720 picture at more pixels (2 gives 2560x1440): every shape, line and letter is
+// drawn at that size, not stretched afterwards. The canvases passed in must be W*scale by H*scale. Left out, or 1,
+// the drawing calls are exactly the ones the live studio has always made.
+// Above 1, renderCamera also draws a closer camera straight at its crop, so a close-up keeps the full detail of the
+// bigger picture instead of enlarging a part of it. The picture lands in the same place either way.
+function scaleOf(state){const k=Number(state&&state.renderScale);return Number.isFinite(k)&&k>0?k:1;}
 function renderWorld(c,pkg,state,shot,dt){
- c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,W,H);
+ const k=scaleOf(state);
+ paintWorld(c,pkg,state,shot,dt,k,0,0,1);
+}
+// The world drawn with world point (x,y) at device pixel ((x-x0)*s, (y-y0)*s); zoom is how much closer than the whole
+// picture that is, so the 3D actors are rendered at the pixels they will really cover.
+function paintWorld(c,pkg,state,shot,dt,s,x0,y0,zoom){
+ c.setTransform(s,0,0,s,0-x0*s,0-y0*s);c.clearRect(0,0,W,H);
  const shift=(shot.center[0]-.5)*100;
  const assets=state.assets||{};
  drawBack(c,pkg,assets,shift);
@@ -165,17 +177,26 @@ function renderWorld(c,pkg,state,shot,dt){
     const pos=p.position||[.5,.82],x=pos[0]*W,y=pos[1]*H;
     const height=220+(pos[1]-.8)*115;
     if(!glb?.has?.(p.id)) continue; // no fake sprite fallback
-    try{glb.draw(c,p.id,x,y,height,{vx:p.vx||0,vy:p.vy||0,moving:!!p.moving,dt:dt||0,pxScale:state.pixelScale||1,
+    try{glb.draw(c,p.id,x,y,height,{vx:p.vx||0,vy:p.vy||0,moving:!!p.moving,dt:dt||0,pxScale:(state.pixelScale||1)*zoom,
       cacheFrame:true,reuseFrame:state.reuseActorFrame===true,frameStamp:state.actorFrameStamp});}
     catch(e){if(!state.avatarError)state.avatarError="3D actor render failed: "+e.message;}
  }
  drawFurniture(c,pkg,assets,shift);
 }
 function renderCamera(c,pkg,shot,state,world,dt){
- renderWorld(world.getContext("2d"),pkg,state,shot,dt);
- const source=PubShot(shot);
- c.save();c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,W,H);
- c.drawImage(world,source.x,source.y,source.w,source.h,0,0,W,H);
+ const source=PubShot(shot),k=scaleOf(state);
+ if(k===1){
+  renderWorld(world.getContext("2d"),pkg,state,shot,dt);
+  c.save();c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,W,H);
+  c.drawImage(world,source.x,source.y,source.w,source.h,0,0,W,H);
+ }else{
+  // The world canvas holds exactly this camera's crop, at the output's pixels, and is copied across one to one.
+  const zoom=W/source.w,wc=world.getContext("2d");
+  wc.setTransform(1,0,0,1,0,0);wc.clearRect(0,0,world.width,world.height);
+  paintWorld(wc,pkg,state,shot,dt,k*zoom,source.x,source.y,zoom);
+  c.save();c.setTransform(k,0,0,k,0,0);c.clearRect(0,0,W,H);
+  c.drawImage(world,0,0,W*k,H*k,0,0,W,H);
+ }
  drawOverlay(c,pkg,state);c.restore();
 }
 function PubShot(s){

@@ -5,8 +5,10 @@
   Headless render host used only by modules/reconstruction.py.
   It is never served by the PubCast web server: the reconstruction driver loads it into a
   headless browser and answers every request itself from the repository (static/ and this folder).
-  It draws with the same, unchanged studio code the live 2.5D production uses:
+  It draws with the same studio code the live 2.5D production uses:
   static/production25d_core.js, static/production25d_renderer.js and static/world_walk_glb.js.
+  For sizes above 1280x720 it passes that renderer's renderScale; the live studio leaves it out and draws as before.
+  The canvas below starts at 1280x720 and is resized for each reconstruction's picture size.
 -->
 <style>html,body{margin:0;background:#000}canvas{display:block}</style>
 </head><body>

@@ -783,6 +783,7 @@ Two places, once a take is recording:
 
 *Submitted by Claude (AI, Anthropic) on December 6, 2026. Code: branch claude/pause-button-2026-12-05, commit 1cd28a4. Session: https://claude.ai/code/session_013UWB21bMDekieT3A15MoRK*
 
+*Updated by Claude (AI, Anthropic) on December 7, 2026: with FFmpeg 7 and 8, **PAUSE** and **STOP** now take effect within about a twentieth of a second. Before, those versions could take up to half a second to act on it, so a little more was recorded after the button was pressed. Measured in a Linux cloud sandbox with FFmpeg 8.1: a live camera paused and stopped by the same test kept 15.7 to 16.0 seconds with this change and 16.1 seconds without it. FFmpeg 6.1 already stopped promptly. The recording tests pass with FFmpeg 8.1 and 7.1. Still not pressed in a real browser; not tried on Windows. Branch claude/reconstruction-resolution-2026-12-06, commit 5753797. Session: https://claude.ai/code/session_013UWB21bMDekieT3A15MoRK*
 
 ---
 
@@ -839,3 +840,37 @@ Open your Cricket, then **People here**, then the person: the **Banned from chat
 **Checked:** On a real running PubCast with sign-in required: the ban refused chat sent either way (the page and the older socket), left the microphone working, was not lifted by a moderator for a ban the owner made, and was lifted by the owner. Someone given the ability by name could ban and lift their own bans. Both switches were pressed in a real browser (Chromium). Surviving a restart was tested at the program’s own level, not by restarting the whole host. Not tried on Windows or a real phone.
 
 *Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 6, 2026. Code: branch claude/cricket-network-2026-12-04, commit 473d3200. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+---
+
+## Rendering a data-only take at a chosen size
+
+**How to reach it**
+
+There is no screen for this yet. A take recorded with show data can be turned into video after it has stopped, by asking the server at `/api/recording/<take id>/reconstruct` while signed in as a moderator or above. `/api/reconstruction/capabilities` lists the choices.
+
+**How to use it**
+
+- Add `"size"` to the request: `"720p"` (1280 by 720), `"1080p"` (1920 by 1080), `"1440p"` (2560 by 1440, often called 2K) or `"2160p"` (3840 by 2160, 4K).
+- Left out, the size is 720p, as before.
+- Every size is the same studio picture drawn at more pixels, not a small picture stretched. The sets, the lines, the lettering and the performers are all drawn at the chosen size.
+- The file is named for its size, for example `reconstruct_program_1080p_001.mp4`. A 720p file keeps the old name, `reconstruct_program_001.mp4`. A label you give replaces the name.
+- The size goes with the other choices: camera, frame rate (24, 25 or 30), quality (standard or master) and sound.
+
+**If something goes wrong**
+
+- **“size must be one of …”:** use one of the four sizes above, written exactly as shown.
+- **“picture is …, expected …”:** the drawing came back at the wrong size. Nothing was added to the take.
+- **It takes much longer than 720p:** expected. 1080p has about twice the pixels of 720p, 1440p four times and 2160p nine times. How long each one takes has not been measured.
+- **A close shot looks soft:** at 1080p and above, a close camera is drawn straight at its own framing, so it is as sharp as a wide shot. At 720p it is drawn exactly as the live studio draws it, which enlarges part of the picture, so 720p close shots are softer. At 2160p (4K), the performers in the closest shots are drawn at up to 1100 pixels tall and then enlarged, so they are a little softer than the set around them; at 1080p and 1440p they are not.
+- **Colors look different in another player:** files made from December 6 on are written as HD video and say so inside the file, so players show the colors as they were drawn. Files made before that were not, and most players showed greens and reds a little off.
+- **The sound after a pause is a little out of step with the picture (up to about a fifth of a second):** this happened with FFmpeg 7 and 8 before December 7, 2026. Two things caused it: the moment each piece of sound began was recorded too late, and sound captured just before the take or during a pause pushed its piece later instead of being cut off. Both are fixed for takes recorded from December 7 on. A take recorded before then keeps its old timing record, so its sound after a pause may still be off by that much. With FFmpeg 6.1 the sound tested in step before the fix too.
+- **The studio felt slow while a long take finished:** from December 6 on, the final read-back of the file runs beside the server, so the studio keeps answering. If reading the file back takes longer than an hour, or four times the take's length if that is longer, the file is refused and set aside with the reason, not added to the take.
+
+**Checked:** Automated tests encoded a file at each of the four sizes through the real reconstruction and FFmpeg and checked its size, and checked that a wrong size is refused. Drawing checks confirmed that the live studio draws exactly as before and that a bigger size changes only the scale. On December 7, 2026 the full browser test ran in a Linux cloud sandbox (headless Chromium) with FFmpeg 8.1, 7.1 and 6.1: a real take was recorded, paused and resumed, and turned into video at 720p, 1080p, 1440p and 2160p. All 15 checks passed on each version, including the sound staying in step after the pause. Stills from the 1440p and 2160p files of an earlier run of the same test were looked at: the lettering, lines and performers are drawn sharp, not stretched. Not tried on Windows or with Microsoft Edge. How long each size takes was not measured.
+
+*Submitted by Claude (AI, Anthropic) on December 6, 2026. Code: branch claude/reconstruction-resolution-2026-12-06, commit e4cf6c9. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21bMDekieT3A15MoRK*
+
+*Updated by Claude (AI, Anthropic) on December 6, 2026, after a second review: close shots at 1080p and above drawn at their own framing; colors written as HD video; the file read-back moved off the server. Checked: each of these by automated tests that fail without the change and pass with it, and the live studio's drawing compared call for call with the renderer before this work (126 camera cases, identical). Still not run: the real drawing in a browser, and Windows. Branch claude/reconstruction-resolution-2026-12-06. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21bMDekieT3A15MoRK*
+
+*Updated by Claude (AI, Anthropic) on December 7, 2026, after a third review and the first real browser test: the sound after a pause is now placed where it was recorded (FFmpeg 7 and 8 had it up to 0.22 s late); the browser test ran on FFmpeg 8.1, 7.1 and 6.1 and passed 15 of 15 on each; the recording tests pass on the branch with 8.1 and 7.1. Still not run: Windows and Microsoft Edge. Branch claude/reconstruction-resolution-2026-12-06, commits 5753797 and d169d45. Session: https://claude.ai/code/session_013UWB21bMDekieT3A15MoRK*
