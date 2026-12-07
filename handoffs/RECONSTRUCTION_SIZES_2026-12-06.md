@@ -1,5 +1,7 @@
 # Data-only take reconstruction at 1080p, 1440p and 2160p
 
+In main-assembly from December 7, 2026, after the real browser test passed (see the third review at the end). The paragraph below is kept as it was written on December 6.
+
 Not yet in main-assembly. Josie's workflow puts a part into main-assembly once it is proven to work, and the pictures at the new sizes have not been drawn in a real browser yet (see Tests). The 720p path is proven unchanged.
 
 Written by Claude (AI, Anthropic), December 6, 2026 (UTC; December 5 in Los Angeles).
@@ -71,3 +73,35 @@ Known limit, not changed: the 3D actor renderer (`static/world_walk_glb.js`) nev
 - RAN: `node tests/production25d.test.cjs` (47 assertions) and the production25d core, wiring, capture, archive and switcher bridge tests (26 passed); `pytest tests/test_camera_cadet_renderer_gate.py` (5 passed).
 - NOT RUN, unrelated and unchanged: `tests/test_packaged_renderer_bridge.py` needs the `websockets` library, not installed here; same with and without this work.
 - STILL NOT RUN: `tests/test_reconstruction_e2e.py` and any real drawing in a browser. No browser is on this machine and one cannot be installed here. Windows not tried.
+
+## Third review and real browser test (December 7, 2026, Claude)
+
+Josie's condition for main-assembly: go over it three times, test it, and put it in only if the test comes back positive. The browser test (`tests/test_reconstruction_e2e.py`) was run for the first time, in Josie's CodeWords sandbox (Linux, Debian 13, 4 cores, headless Chromium from Playwright 1.56.0), against three FFmpeg builds: 8.1 (BtbN static build), 7.1.x (Debian's package) and 6.1 (conda-forge). It records a real take with two cameras and a network microphone over UDP, pauses and resumes it, and turns the show data into video at 720p, 1080p, 1440p and 2160p.
+
+### What the first runs found, and the fixes
+
+1. The 1080p detail check's threshold (1.15, set without a run) was too strict for 1080p. Measured 1.136 to 1.354 with correct pictures (1080p is only 1.5 times 720p). Now 1.08 for 1080p, 1.15 for the others. Stills of the 1440p and 2160p files were looked at: lettering, lines and performers are sharp, not stretched; the stretched 720p is visibly softer.
+2. Sound after a pause was 0.10 to 0.22 s late with FFmpeg 7.1 and 8.1 (6.1 passed). Two causes, both fixed:
+   - `modules/capture.py` (commit 5753797): the start of each piece of sound was held at the moment FFmpeg was started, but a network microphone's first packet holds about 0.36 s of sound recorded before that. The start is now kept as FFmpeg's own reports put it, up to 1 s before the spawn (`_MAX_EARLY_SECONDS`). FFmpeg 8.1 also reports only every 0.5 s, too seldom to see that moment; capture now asks for a report every 50 ms (`-stats_period 0.05`, `_PROGRESS_PERIOD`). Measured with a diagnostic run that copied every piece and timed its beeps: the probe's starts then matched the beeps to within 1.4 ms.
+   - `modules/reconstruction.py` (commit d169d45), `sound_placement`: a piece whose sound began before the take, or inside a pause, was moved later as a whole. It is now trimmed at the front instead, and a piece that holds only sound from before the take or from a pause is left out with a note.
+3. Side effect of the 50 ms reports, measured: with FFmpeg 7 and 8 a pause or stop now takes effect promptly. FFmpeg acts on the `q` that ends a piece only between reports, so with the default half second it kept recording up to 0.5 s after the button. Same live-camera test, three rounds each, FFmpeg 8.1: files of 15.73, 16.03 and 16.03 s on this branch, 16.14 s every time on main-assembly. With Ubuntu's FFmpeg 6.1.1 both were the same (15.52 to 15.62 s). This is also why three recording tests that fail on main-assembly with 8.1 pass on the branch (files longer than the take).
+4. Colors (from the second review) now also say BT.709 explicitly on FFmpeg 7.1, which had left the color fields empty.
+
+Previous versions: `modules/capture.py` and `modules/reconstruction.py` before each fix are the versions at commits dd331d7 and 5753797 on this branch.
+
+### Tests, third review (all at commit d169d45 unless stated)
+
+- RAN: `tests/test_reconstruction_e2e.py`, the real browser test: 15 of 15 passed with FFmpeg 8.1, 15 of 15 with 7.1, 15 of 15 with 6.1.
+- RAN: `tests/test_capture_clock_probe.py` (4, new), `tests/test_reconstruction_sound_placement.py` (4, new; 2 fail on the old code), `tests/test_reconstruction_sizes.py` (13): 21 passed with each of the three FFmpeg versions, and again here with Ubuntu's 6.1.1.
+- RAN: the recording tests (`test_recording_modes_e2e.py`, `test_recording_pipeline_e2e.py`, `test_capture_engine_safety.py`, `test_recording_modes_unit.py`, `test_camera_capture_cleanup.py`), branch against main-assembly (b5a7d30):
+  - FFmpeg 8.1: branch 61 passed; main-assembly 58 passed, 3 failed (files longer than the take, explained in point 3).
+  - FFmpeg 7.1: branch 61 passed. Main-assembly not run on 7.1.
+  - FFmpeg 6.1 (conda-forge build): branch 60 passed, 1 failed; main-assembly 60 passed, 1 failed, the same test (`test_a_paused_stretch_is_not_in_a_live_cameras_file`). The encoder ran at 0.81 to 0.91 times real time in that sandbox with that build, on both, three rounds each. With Ubuntu's FFmpeg 6.1.1 here the test passes on both. Not caused by this work, not changed by it.
+- NOT RUN: Windows, Microsoft Edge (the reconstruction uses Edge on Windows), the real host started by `run_reach.py`, and how long each size takes.
+- Credits: the CodeWords runs for this review cost roughly $7 to $8 of Josie's credits (estimated from run times at about $1.66 an hour; the tool reports no cost).
+
+### Still open
+
+- Known limit kept from the second review: at 4K the closest shots draw performers at 1100 pixels and enlarge them.
+- A take recorded before December 7 keeps its old timing record, so its sound after a pause may stay off by up to about 0.2 s when reconstructed (FFmpeg 7 and 8 only).
+- No screen asks for a reconstruction yet.
