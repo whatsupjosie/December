@@ -515,20 +515,39 @@ def sound_placement(track: SoundTrack, timeline: ShowTimeline) -> Tuple[List[Dic
     The joined file is the pieces end to end; each piece is cut back out by its measured length and placed at
     the moment its first sample was recorded, with the pauses taken out. Silence fills any gap (the moment a
     microphone takes to start, or to come back after a pause), so the sound stays with the picture.
+
+    A piece can begin a little before the take did, or before the take came back from a pause: a network microphone
+    sends sound in packets, and the first packet holds sound recorded before FFmpeg was started (see
+    modules.capture._ClockProbe). That head is sound from outside the take, so it is cut off and the rest of the piece
+    stays on the moment it was recorded. Moving the whole piece later instead put the sound after a pause 0.14 to
+    0.19 s out of step with the picture (FFmpeg 8.1, measured 2026-12-07).
     """
     origin = float(timeline.header.get("utc_origin") or 0.0)
     pieces = [t for t in track.timing if t.get("media_seconds")]
     if not origin or not pieces or len(pieces) != len(track.timing):
         return [{"from": 0.0, "length": None, "at": 0.0}], \
             f"{track.path.name}: no piece timing in the take record (an older take), so it is placed at the take start"
-    placed, offset = [], 0.0
-    for piece in pieces:
+    placed, offset, dropped = [], 0.0, []
+    for n, piece in enumerate(pieces, 1):
+        length = float(piece["media_seconds"])
         show_t = float(piece["start"]) - origin
-        take_t = show_t - sum(min(b, show_t) - a for a, b in timeline.pauses if a < show_t)
-        placed.append({"from": round(offset, 6), "length": float(piece["media_seconds"]), "at": round(max(0.0, take_t), 6),
-                       "ended_early": bool(piece.get("ended_early"))})
-        offset += float(piece["media_seconds"])
-    return placed, None
+        # Where the take was running when this piece began: from the take's start, and not inside a pause.
+        running = max([0.0] + [b for a, b in timeline.pauses if a < show_t < b])
+        head = max(0.0, running - show_t)
+        if head < length:
+            placed.append({"from": round(offset + head, 6), "length": round(length - head, 6),
+                           "at": round(timeline.take_time(show_t + head), 6),
+                           "ended_early": bool(piece.get("ended_early"))})
+            if head:
+                placed[-1]["head_cut"] = round(head, 6)
+        else:
+            dropped.append(n)
+        offset += length
+    if not placed:
+        return [], f"{track.path.name}: every piece held only sound from before the take or during a pause, so none is used"
+    note = (f"{track.path.name}: piece {', '.join(map(str, dropped))} held only sound from before the take or during a "
+            "pause, so it is left out") if dropped else None
+    return placed, note
 
 
 # ---------------------------------------------------------------------------------------------------------
