@@ -31,6 +31,17 @@ Branch: `claude/camera-cadet-live-2026-12-05`, built on main-assembly `4c21141`.
 - `test_admitted_guest_recording_browser.py::test_independently_admitted_guests_mix_record_reconnect_and_export` and `test_participant_audio_browser.py::test_two_peers_mix_controls_separate_durable_stems_and_original_server_export`. The studio stops with "Local saving cannot keep up" (`static/production25d_capture.js`, more than 8 chunks waiting). Measured with nothing else running: the studio page was frozen 21.2 of ~25 seconds (software 3D via SwiftShader on 2 CPUs); IndexedDB stalls only during those freezes, and a separate probe database stalled at the same moments. The capture code behaves as designed (stop rather than drop video). These fail the same way on 4c21141 and were already listed as failing in `handoffs/SESSION_CHECKPOINT_2026-11-13_FABLE_INTEGRATION.md` and `handoffs/PARTS_TUNEUP_2026-11-29.md`. Whether they pass on the owner's laptop is unknown to me.
 - Recording tests that failed during a heavily loaded full run pass alone: 42 of 42.
 
+### Follow-up 2026-12-06: same save code on a real graphics card
+
+The owner ran an in-browser check (artifact https://claude.ai/artifact/TPptUwk11jJUy3L8RAZu4r) on a library Chromebook. It runs production25d_storage.js and production25d_capture.js from commit 665a665 unchanged, recording a WebGL test picture (not the real studio set) with MediaRecorder at one-second pieces for 60 seconds. Her pasted result, verbatim where quoted:
+
+- "Result: KEPT UP for 60 s"; "Pieces saved: 60 (29916211 bytes); most waiting at once: 0 (limit 8)"
+- "Page frozen over 250 ms: 0 times, 0 ms total"; "Frames per second: average 60, lowest 59"
+- "Graphics: ANGLE (AMD, AMD Radeon Graphics (radeonsi gfx1103_r2 ...), OpenGL ES 3.2)"; "CPU threads: 8; memory hint: 16 GB"
+- "Saving: BLOCKED (UnknownError: Internal error.)" — the library browser refuses IndexedDB, so pieces were held in memory and **saving to disk was NOT tested**.
+
+Read: on this sandbox (2 CPUs, SwiftShader) the page froze 21 of 25 s and IndexedDB stalled only during freezes; on a real GPU there were no freezes. That supports, but does not prove, that the two recording browser failures are this sandbox's limit. Still unmeasured: IndexedDB saving on real hardware, and the real studio scene.
+
 ## Open items, not touched
 
 - `.github/workflows/camera-cadet-integration-gate.yml` still runs on every push to main-assembly, and 4c21141 added its own branch to that list. The owner's standing rule is not to use GitHub Actions; she also said "It needs to run on its own", which I read as the Cadet. Not changed; needs her answer.
