@@ -634,8 +634,11 @@ async def reconstruct(take_dir: Path, request: Request, *, progress: Optional[Ca
         cmd += ["-map", "0:v"]
     # Colors: the frames are converted with the HD (BT.709) matrix and the file says so. Left to FFmpeg's default, the
     # older SD matrix is used and nothing is written down, players read it as HD, and greens and reds come out wrong
-    # (a green of 30,140,60 played back as 19,123,56; measured 2026-12-06).
-    cmd += ["-vf", "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p",
+    # (a green of 30,140,60 played back as 19,123,56; measured 2026-12-06). The frames themselves are labelled too
+    # (setparams): FFmpeg 7.1 writes the frame's own labels and drops the -color_primaries and -color_trc options, so
+    # the file said "unknown" (measured with FFmpeg 7.1.6 on 2026-12-06); FFmpeg 6.1 honours either.
+    cmd += ["-vf", "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,"
+                   "setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv",
             "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv"]
     cmd += ["-c:v", "libx264", "-preset", settings["preset"], "-crf", str(settings["crf"]), "-pix_fmt", "yuv420p",
             "-r", str(fps), "-frames:v", str(total), "-movflags", "+faststart", str(partial)]

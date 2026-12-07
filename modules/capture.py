@@ -358,11 +358,19 @@ class _Piece:
 class _ClockProbe:
     """Where one FFmpeg's output sits on the wall clock, measured from its own progress reports.
 
-    FFmpeg reports how much it has written (out_time) ten times a second on stdout. If T seconds of a real-time
-    source were written by wall time A, its first sample was recorded no later than A - T; the smallest A - T seen
-    is the tightest such bound, reached when the output was most caught up with the input. This holds whatever
-    the input does: a device slow to open, a network stream buffered while FFmpeg works out its format, or a
-    stop that drops what was still queued. Never earlier than the moment FFmpeg was started.
+    FFmpeg reports how much it has written (out_time) on stdout, every ``_PROGRESS_PERIOD`` seconds. If T seconds
+    of a real-time source were written by wall time A, its first sample was recorded no later than A - T; the
+    smallest A - T seen is the tightest such bound, reached when the output was most caught up with the input. This
+    holds whatever the input does: a device slow to open, a network stream buffered while FFmpeg works out its
+    format, or a stop that drops what was still queued.
+
+    The bound may fall a little before FFmpeg was started, and is kept when it does. A network source sends its
+    sound in packets that each hold a stretch already recorded (an MPEG-TS microphone: about 0.36 s of AAC per
+    packet), so the first packet FFmpeg receives began before FFmpeg existed. Holding the start at the spawn moment
+    instead put every piece at a different point of that stretch, and after a pause the sound came back up to a
+    third of a second out of step (0.10 to 0.15 s with FFmpeg 7.1.6, 0.22 s with 8.1, measured 2026-12-06 and 07;
+    FFmpeg 6.1 reports as each packet is written, and its bounds happened to land after the spawn). A report that puts the start more than
+    ``_MAX_EARLY_SECONDS`` before the spawn is longer than any packet, so it is not believed.
     """
 
     def __init__(self, spawned_at: float):
@@ -376,12 +384,14 @@ class _ClockProbe:
             return
         self.reports += 1
         bound = wall - out_seconds
+        if bound < self.spawned_at - _MAX_EARLY_SECONDS:
+            return
         if self.best is None or bound < self.best:
             self.best = bound
 
     @property
     def content_start(self) -> Optional[float]:
-        return None if self.best is None else max(self.spawned_at, self.best)
+        return self.best
 
     async def read(self, stream: Optional[asyncio.StreamReader]) -> None:
         if stream is None:
@@ -400,7 +410,13 @@ class _ClockProbe:
             return
 
 
-_PROGRESS_ARGS = ["-progress", "pipe:1"]
+# Report every 50 ms. FFmpeg 8.1 reports on a timer (every 0.5 s by default), not as each packet is written (6.1
+# does), so with sound arriving in 0.36 s packets a half-second timer rarely looks just after one lands: even with
+# the start no longer held at the spawn, two pieces were placed 38 ms apart from where their beeps put them
+# (measured 2026-12-07). -stats_period has been in FFmpeg since 4.4, and segmented_capture.py already passes it.
+_PROGRESS_PERIOD = 0.05
+_MAX_EARLY_SECONDS = 1.0     # the longest stretch one packet of live sound is taken to hold
+_PROGRESS_ARGS = ["-progress", "pipe:1", "-stats_period", f"{_PROGRESS_PERIOD:g}"]
 
 
 # ── Per-source process handle ─────────────────────────────────────────────────
