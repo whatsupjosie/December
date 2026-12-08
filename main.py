@@ -4445,6 +4445,9 @@ async def get_my_avatar(request: Request, identity: Dict[str, Any] = Depends(cur
         "badge": getattr(avatar, "metadata", {}).get("badge", ""),
         "preset_id": getattr(avatar, "preset", "MANNY"),
         "color": getattr(avatar, "glow_color", "#00FFFF"),
+        "energy_level": avatar.energy_level,
+        "hologram_mode": avatar.hologram_mode,
+        "visible": avatar.visible,
         "mood": getattr(avatar, "metadata", {}).get("mood", "neutral"),
         "gesture": getattr(avatar, "metadata", {}).get("gesture", "none"),
     }
@@ -4471,6 +4474,20 @@ async def update_my_avatar(request: Request, identity: Dict[str, Any] = Depends(
         merged["glow_color"] = body.get("glow_color") or body.get("color") or existing.glow_color
     if "preset_id" in body:
         merged["preset"] = body.get("preset_id") or existing.preset
+    if "energy_level" in body:
+        energy = body["energy_level"]
+        if type(energy) not in (int, float) or not 0 <= energy <= 2:
+            raise HTTPException(422, "Energy must be a number from 0 through 2")
+        merged["energy_level"] = energy
+    if "hologram_mode" in body:
+        mode = body["hologram_mode"]
+        if mode not in ("energy", "ghost", "solid"):
+            raise HTTPException(422, "Choose energy, ghost, or solid hologram mode")
+        merged["hologram_mode"] = mode
+    if "visible" in body:
+        if type(body["visible"]) is not bool:
+            raise HTTPException(422, "Visibility must be true or false")
+        merged["visible"] = body["visible"]
     metadata = dict(getattr(existing, "metadata", {}) or {})
     if "badge" in body:
         metadata["badge"] = body.get("badge") or ""
@@ -4479,7 +4496,11 @@ async def update_my_avatar(request: Request, identity: Dict[str, Any] = Depends(
     if "gesture" in body:
         metadata["gesture"] = body.get("gesture")
     merged["metadata"] = metadata
-    avatar = save_avatar(DATA_DIR, client_id, existing.__class__(**merged))
+    try:
+        avatar = save_avatar(DATA_DIR, client_id, existing.__class__(**merged))
+    except OSError as exc:
+        logger.exception("Avatar profile save failed for %s", client_id)
+        raise HTTPException(503, "Avatar profile could not be saved") from exc
     if ethereal_mgr is not None:
         try:
             if "color" in body or "glow_color" in body:

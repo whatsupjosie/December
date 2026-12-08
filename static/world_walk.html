@@ -1136,6 +1136,14 @@ function showDoorBubble(g) {
   S.bubbleFor = g;
   const btns = g.doors.map(d => {
     const room = S.rooms[d.to];
+    if (room?.id === "avatar_foundry" && !room.locked) {
+      return makeButton(doorName(d), () => {
+        if (inputLocked()) return;
+        hideBubble();
+        keepProgress(true);
+        location.assign("/static/avatar_foundry.html");
+      });
+    }
     const unbuilt = !room || room.locked || !room.views.length;
     const label = doorName(d) + (room && room.locked ? "  (locked: not built yet)" : (room && !room.views.length ? "  (no picture yet)" : ""));
     return makeButton(label, () => { hideBubble(); goTo(d.to, S.room.id); }, unbuilt);

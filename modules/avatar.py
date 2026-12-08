@@ -269,6 +269,7 @@ def save_avatar(data_dir: Path, user_id: str, state: AvatarState) -> AvatarState
         logger.debug("Saved avatar for %s", user_id)
     except Exception as exc:
         logger.error("Could not save avatar for %s: %s", user_id, exc)
+        raise
     return state
 
 

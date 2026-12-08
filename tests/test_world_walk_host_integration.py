@@ -94,6 +94,18 @@ def test_the_host_serves_the_walkable_world(host, route):
         assert httpx.get(host + "/static/vendor/three-0.160.0/" + f, timeout=10).status_code == 200, f
 
 
+def test_classic_dressing_hotspot_points_to_the_live_foundry(host, owner):
+    headers = {"Authorization": "Bearer " + owner["access_token"]}
+    response = httpx.post(host + "/pubworld/api/hotspot", headers=headers, timeout=10, json={
+        "room": "dressing", "action": "avatar_foundry", "data": {},
+    })
+    response.raise_for_status()
+    foundry = httpx.get(host + response.json()["result"]["foundry_url"], timeout=10)
+    assert foundry.status_code == 200
+    assert 'id="libraryList"' in foundry.text
+    assert 'id="saveAvatarButton"' in foundry.text
+
+
 def test_the_walk_is_on_every_way_into_the_program():
     counter = (STATIC / "foresight_programs.js").read_text(encoding="utf-8")
     assert "{id: 'bella_faux_pas', title: 'Bella Faux Pas Studio', short: 'Studio', group: 'Programs', kind: 'page', url: '/walk'" in counter
@@ -352,6 +364,56 @@ def test_the_studio_starts_in_the_dressing_room_with_no_start_given(host, signed
     assert page.evaluate("window.PubCastWalk.S.world.start") == "dressing_room"
     page.wait_for_function("window.PubCastLive.state.online === true", timeout=15000)
     page.wait_for_function("window.__wsGot.some(m => m.type === 'room_ack' && m.room === 'dressing')", timeout=10000)
+    assert page.problems == []
+
+
+def test_dressing_room_foundry_door_opens_live_avatar_library(host, signed_in):
+    page = signed_in
+    _open(page, host + "/walk?live=dressing")
+    point = page.evaluate("""() => {
+      const {S} = window.PubCastWalk;
+      const door = S.view.doors.find(d => d.to === 'avatar_foundry');
+      const rect = document.querySelector('canvas#c').getBoundingClientRect();
+      return [rect.left + S.fit.ox + door.at[0] * S.fit.s, rect.top + S.fit.oy + door.at[1] * S.fit.s];
+    }""")
+    page.mouse.click(*point)
+    page.get_by_role("button", name="Avatar Foundry", exact=True).click()
+    page.wait_for_url("**/static/avatar_foundry.html")
+    page.locator('#libraryList [data-avatar="husky"]').wait_for()
+    page.locator('#libraryList [data-avatar="husky"]').get_by_role("link", name="Wear in Pub World").click()
+    page.wait_for_function("""() => {
+      const W = window.PubCastWalk;
+      return W && W.S.avatarIds[W.S.char] === "husky" && window.PubCastGLB?.has(W.S.char);
+    }""")
+    assert page.problems == []
+
+
+def test_foundry_saves_profile_and_only_confirms_a_successful_write(host, signed_in, owner):
+    page = signed_in
+    page.goto(host + "/dressing")
+    page.get_by_role("link", name="Open Avatar Foundry").click()
+    save = page.get_by_role("button", name="Save Avatar")
+    page.locator('#presetGrid .preset-card').filter(has_text="SHELA").click()
+    page.locator("#displayName").fill("After-hours wardrobe")
+    page.locator("#energy").fill("1.5")
+    page.locator("#hMode").select_option("ghost")
+    page.locator("#visToggle").click()
+    save.click()
+    page.get_by_role("status").get_by_text("Avatar settings saved.").wait_for()
+    headers = {"Authorization": "Bearer " + owner["access_token"]}
+    profile = httpx.get(host + "/api/avatars/me", headers=headers, timeout=10).json()
+    assert (profile["display_name"], profile["preset_id"], profile["energy_level"],
+            profile["hologram_mode"], profile["visible"]) == ("After-hours wardrobe", "SHELA", 1.5, "ghost", False)
+    page.reload()
+    page.wait_for_function("!document.getElementById('saveAvatarButton').disabled")
+    assert page.locator("#displayName").input_value() == "After-hours wardrobe"
+    assert page.locator("#energy").input_value() == "1.5"
+    assert page.locator("#hMode").input_value() == "ghost"
+    assert page.locator("#presetGrid .preset-card.active").inner_text().splitlines()[-1] == "SHELA"
+    assert "on" not in page.locator("#visToggle").get_attribute("class").split()
+    page.route("**/api/avatars/me", lambda route: route.fulfill(status=503))
+    save.click()
+    page.get_by_role("status").get_by_text("Avatar settings could not be saved. Try again.").wait_for()
     assert page.problems == []
 
 

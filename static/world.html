@@ -1807,11 +1807,11 @@ const USE_HANDLERS = {
   },
   async avatar_foundry() {
     const res = await callHotspotAPI('avatar_foundry');
-    const url = res.result?.foundry_url || '/static/avatar_studio_demo.html';
+    const url = res.result?.foundry_url || '/static/avatar_foundry.html';
     const colors = res.result?.available_colors || [];
     showNookModal('AVATAR FOUNDRY',
       `<p>Customize your ethereal avatar</p><p>Colors: ${colors.join(', ')}</p>`,
-      [{ label:'OPEN FOUNDRY', action: () => { window.open(url, '_blank'); } }]
+      [{ label:'OPEN FOUNDRY', action: () => { window.location.assign(url); } }]
     );
   },
   async sit() {

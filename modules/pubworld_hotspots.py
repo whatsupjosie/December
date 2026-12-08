@@ -191,7 +191,7 @@ def _handle_avatar_foundry(client_id: str, room: str, data: Dict[str, Any]) -> D
     return {
         "status": "ok",
         "result": {
-            "foundry_url": "/static/avatar_studio_demo.html",
+            "foundry_url": "/static/avatar_foundry.html",
             "available_colors": ["teal", "blue", "purple", "gold", "green", "red", "white"],
         },
     }

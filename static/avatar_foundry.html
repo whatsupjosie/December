@@ -65,8 +65,7 @@
     .toggle.on::after{transform:translateX(16px)}
     .btn{width:100%;background:var(--accent);border:none;border-radius:var(--r);color:#080b10;font-family:inherit;font-size:0.78rem;font-weight:500;padding:0.65rem;cursor:pointer;transition:opacity 0.15s;margin-top:0.3rem}
     .btn:hover{opacity:0.85}
-    .save-status{font-size:0.68rem;color:var(--accent);text-align:center;min-height:1.2em;margin-top:0.4rem;opacity:0;transition:opacity 0.3s}
-    .save-status.show{opacity:1}
+    .save-status{font-size:0.68rem;color:var(--accent);text-align:center;min-height:1.2em;margin-top:0.4rem}
   </style>
 </head>
 <body>
@@ -136,8 +135,8 @@
         <div class="toggle on" id="visToggle" onclick="toggleVis(this)"></div>
       </div>
 
-      <button class="btn" onclick="saveAvatar()">Save Avatar</button>
-      <div class="save-status" id="saveStatus">✓ Saved</div>
+      <button class="btn" id="saveAvatarButton" onclick="saveAvatar()" disabled>Save Avatar</button>
+      <div class="save-status" id="saveStatus" role="status"></div>
     </div>
 
     <!-- The 3D avatar library (modules/avatar_imports.py): avatars that ship with PubCast plus everything imported -->
@@ -170,6 +169,7 @@
   </div>
 </main>
 
+<script src="/static/reach_auth.js"></script>
 <script>
 let _state = { preset: 'MANNY', glow_color: '#00e0ff', display_name: '', energy_level: 1.0, hologram_mode: 'energy', visible: true };
 let _presets = [];
@@ -187,11 +187,13 @@ async function loadPresets() {
 }
 
 async function loadMe() {
+  const status = document.getElementById('saveStatus');
   try {
+    if (!(await ReachAuth.requireSession())) return;
     const r = await fetch('/api/avatars/me');
-    if (!r.ok) return;
+    if (!r.ok) throw new Error('HTTP ' + r.status);
     const d = await r.json();
-    _state = { ..._state, ...d };
+    _state = { ..._state, ...d, preset: d.preset_id || _state.preset };
     document.getElementById('displayName').value = _state.display_name || '';
     document.getElementById('energy').value = _state.energy_level ?? 1.0;
     document.getElementById('energyVal').textContent = (_state.energy_level ?? 1.0).toFixed(1);
@@ -201,7 +203,10 @@ async function loadMe() {
     applyGlow(_state.glow_color || '#00e0ff');
     renderPresets();
     updatePreview();
-  } catch(e) { console.warn('foundry: me load failed', e); }
+    document.getElementById('saveAvatarButton').disabled = false;
+  } catch {
+    status.textContent = 'Avatar settings could not load. Reload to try again.';
+  }
 }
 
 function renderPresets() {
@@ -260,19 +265,29 @@ function updatePreview() {
 document.getElementById('displayName').addEventListener('input', updatePreview);
 
 async function saveAvatar() {
-  _state.display_name = document.getElementById('displayName').value;
-  _state.energy_level = parseFloat(document.getElementById('energy').value);
-  _state.hologram_mode = document.getElementById('hMode').value;
-  _state.visible = document.getElementById('visToggle').classList.contains('on');
+  const button = document.getElementById('saveAvatarButton');
+  const status = document.getElementById('saveStatus');
+  button.disabled = true;
+  status.textContent = 'Saving avatar…';
   try {
-    await fetch('/api/avatars/me', {
+    const r = await fetch('/api/avatars/me', {
       method: 'POST', headers: {'Content-Type':'application/json'},
-      body: JSON.stringify(_state),
+      body: JSON.stringify({
+        display_name: document.getElementById('displayName').value,
+        preset_id: _state.preset,
+        glow_color: _state.glow_color,
+        energy_level: Number(document.getElementById('energy').value),
+        hologram_mode: document.getElementById('hMode').value,
+        visible: document.getElementById('visToggle').classList.contains('on'),
+      }),
     });
-    const st = document.getElementById('saveStatus');
-    st.classList.add('show');
-    setTimeout(() => st.classList.remove('show'), 2000);
-  } catch(e) { console.error('foundry: save failed', e); }
+    if (!r.ok || !(await r.json()).ok) throw new Error('Avatar save was refused');
+    status.textContent = 'Avatar settings saved.';
+  } catch {
+    status.textContent = 'Avatar settings could not be saved. Try again.';
+  } finally {
+    button.disabled = false;
+  }
 }
 
 function esc(value) {

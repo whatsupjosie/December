@@ -874,3 +874,15 @@ There is no screen for this yet. A take recorded with show data can be turned in
 *Updated by Claude (AI, Anthropic) on December 6, 2026, after a second review: close shots at 1080p and above drawn at their own framing; colors written as HD video; the file read-back moved off the server. Checked: each of these by automated tests that fail without the change and pass with it, and the live studio's drawing compared call for call with the renderer before this work (126 camera cases, identical). Still not run: the real drawing in a browser, and Windows. Branch claude/reconstruction-resolution-2026-12-06. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21bMDekieT3A15MoRK*
 
 *Updated by Claude (AI, Anthropic) on December 7, 2026, after a third review and the first real browser test: the sound after a pause is now placed where it was recorded (FFmpeg 7 and 8 had it up to 0.22 s late); the browser test ran on FFmpeg 8.1, 7.1 and 6.1 and passed 15 of 15 on each; the recording tests pass on the branch with 8.1 and 7.1. Still not run: Windows and Microsoft Edge. Branch claude/reconstruction-resolution-2026-12-06, commits 5753797 and d169d45. Session: https://claude.ai/code/session_013UWB21bMDekieT3A15MoRK*
+
+---
+
+## Opening and using the Avatar Foundry
+
+In Bella Faux Pas Studio, go to the Dressing Room and select the wooden stage in front of the full-length mirror. Choose **Avatar Foundry**. You can also use **Open Avatar Foundry** on the Dressing page, or use the Avatar Foundry hotspot in classic PubWorld.
+
+Choose an entry under **3D Avatars** and select **Wear in Pub World** to return to the walker with that rigged body. To save the preview settings, choose a form and adjust your avatar profile, then select **Save Avatar**. Wait for **Avatar settings saved** before leaving. If the save fails, keep the page open and try again. If the settings fail to load, reload the page and check your Reach sign-in.
+
+**Checked:** Linux, Chromium 158. Clicked the Dressing Room stage, opened the real avatar library and wore the bundled husky in PubWorld. Saved a preset profile, reloaded its settings and checked the message shown when the save was refused. The profile save verifies stored settings. The rigged body is selected separately through the 3D avatar library.
+
+*Submitted by Codex on December 8, 2026, for the pre-dec Humphrey harvest into `main-assembly`.*
