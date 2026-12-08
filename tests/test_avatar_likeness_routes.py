@@ -164,6 +164,27 @@ def test_recorded_motion_is_retargeted_onto_the_draft_and_kept_through_later_edi
     assert host.post(f"/api/avatars/likeness/drafts/{d['id']}/mocap", params={"source": "upload"}, headers=_auth()).status_code == 400
 
 
+def test_uploaded_rigify_seated_clip_preserves_hip_height(host):
+    from modules.avatar_likeness.motion_library import LIBRARY_1
+
+    draft = _create(host, "Rigify motion")
+    assert draft.status_code == 201, draft.text
+    draft_id = draft.json()["id"]
+    joints = gltf_io.read_skeleton(routes_store(host).glb(draft_id))["joints"]
+    response = host.post(
+        f"/api/avatars/likeness/drafts/{draft_id}/mocap",
+        params={"source": "upload", "clip": "Sitting_Idle_Loop"},
+        content=LIBRARY_1.read_bytes(),
+        headers={**_auth(), "Content-Type": "model/gltf-binary"},
+    )
+    assert response.status_code == 200, response.text
+    clips = {c.name: c for c in gltf_io.read_clips(routes_store(host).glb(draft_id))}
+    seated = clips["Mocap_Sitting_Idle_Loop"]
+    standing_height = joints["Pelvis"]["translation"][1]
+    assert max(seated.translations["Pelvis"][:, 1]) < 0.85 * standing_height
+    assert seated.duration > 0
+
+
 def test_saving_puts_the_file_in_the_library_which_measures_it_itself(host):
     d = _create(host, "Library Pete", 67).json()
     r = host.post(f"/api/avatars/likeness/drafts/{d['id']}/save", params={"character_id": "pete"}, headers=_auth())

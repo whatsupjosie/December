@@ -392,7 +392,7 @@ def create_avatar_likeness_router(data_dir: Path, import_store: Any) -> APIRoute
     @router.post("/drafts/{draft_id}/mocap")
     async def add_mocap(draft_id: str, request: Request, source: str = "bundled", clip: str = "", identity: Dict[str, Any] = Depends(current_identity)):
         """Retarget a recorded clip onto this avatar. ``source=bundled`` uses the mannequin recordings shipped with PubCast;
-        otherwise send a Mixamo-skeleton GLB as the body. Leave ``clip`` empty to take every clip in the source."""
+        otherwise send a supported humanoid recording GLB as the body. Leave ``clip`` empty to take every clip in it."""
         mine(draft_id, identity)
         if source == "bundled":
             if not BUNDLED_MOTION.is_file():
@@ -412,7 +412,16 @@ def create_avatar_likeness_router(data_dir: Path, import_store: Any) -> APIRoute
             if missing:
                 raise intake.IntakeError(f"the recording has no clip called {missing[0]}; it has: {', '.join(sorted(src.clips)) or 'none'}")
             built = pipeline.rebuild(drafts.glb(draft_id), None, data_dir=str(data_dir))
-            new = [retarget.retarget_clip(src, n, built.rigged.rest, built.rigged.local, name="Mocap_" + re.sub(r"[^A-Za-z0-9_]+", "_", n)) for n in names]
+            # Rigify clips can start in a seated or crouched pose. Measure their height
+            # against the source rig's standing rest instead of the first animated frame.
+            new = [
+                retarget.retarget_clip(
+                    src, n, built.rigged.rest, built.rigged.local,
+                    name="Mocap_" + re.sub(r"[^A-Za-z0-9_]+", "_", n),
+                    hips_from_rest=src.naming == "rigify",
+                )
+                for n in names
+            ]
             built = pipeline.attach_clips(built, new)
             return describe(drafts.add_version(draft_id, built.glb, "recorded motion: " + ", ".join(names)), built.glb)
         return await work(go)

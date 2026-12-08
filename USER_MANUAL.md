@@ -898,3 +898,11 @@ If the build fails, check that PubCast is running and that you are signed in wit
 **Checked:** Opened the set from a signed-in Foresight Counter session in Chromium 158 on Linux, built an arch and verified the rendered mesh and the prop's presence in the server catalog.
 
 *Submitted by Codex on December 8, 2026, for the pre-dec Builder harvest into `main-assembly`.*
+
+---
+
+## Importing a seated Rigify recording
+
+Open **Avatar from a picture**, then build or reopen an avatar draft. Under **Or your own recording**, choose the humanoid Rigify GLB and select **Retarget my recording**. Pick the new clip in the animation list to preview it. The import measures hip height from the source rig's standing position, so a clip that begins seated keeps its seated height. The clip is saved with the new draft version.
+
+*Submitted by Codex on December 8, 2026, for the pre-dec bone-converter harvest into `main-assembly`.*
