@@ -3208,6 +3208,8 @@ async def pw_generate_prop(request: Request, identity: Dict[str, Any] = Depends(
     generated_blocks: List[Dict[str, Any]] = []
     if _HAS_VOXEL and voxel_generate is not None and provider != "pubworld_rules":
         result, provider_used = await voxel_generate(prompt, provider=provider)
+        if provider_used == "unknown_provider":
+            raise HTTPException(400, "Unknown voxel provider")
         if result:
             label, generated_blocks = result
     if not generated_blocks and pubworld_generate_from_prompt is not None:
@@ -3440,6 +3442,8 @@ async def voxel_generate_ep(request: Request, identity: Dict[str, Any] = Depends
     provider = body.get("provider", "local")
     try:
         result, provider_used = await voxel_generate(prompt, provider=provider)
+        if provider_used == "unknown_provider":
+            raise HTTPException(400, "Unknown voxel provider")
         if not result:
             raise HTTPException(502, "Voxel generator returned no blocks")
         label, blocks = result

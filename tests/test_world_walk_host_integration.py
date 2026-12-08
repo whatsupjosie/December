@@ -106,6 +106,41 @@ def test_classic_dressing_hotspot_points_to_the_live_foundry(host, owner):
     assert 'id="saveAvatarButton"' in foundry.text
 
 
+@pytest.mark.parametrize("path", ["/api/pubworld/props/generate", "/api/voxel/generate"])
+def test_voxel_routes_refuse_unknown_provider(host, owner, path):
+    headers = {"Authorization": "Bearer " + owner["access_token"]}
+    response = httpx.post(host + path, headers=headers, timeout=10, json={
+        "prompt": "small arch", "provider": "locla", "scene_id": "provider-validation",
+    })
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Unknown voxel provider"
+
+
+def test_counter_builds_and_draws_a_local_prop(host, signed_in):
+    page = signed_in
+    page.route("**/*", lambda route: route.continue_() if route.request.url.startswith(host + "/") else route.abort())
+    page.goto(host + "/foresight-counter?once&fresh&nosave")
+    page.wait_for_function("!!window.__programs && !!window.__counter", timeout=30000)
+    page.evaluate("window.__counter.openPicker(null)")
+    with page.expect_event("framenavigated", predicate=lambda frame: "/static/pubworld_stage.html" in frame.url,
+                           timeout=20000) as navigation:
+        page.get_by_text("PubWorld Set", exact=True).first.evaluate("el => (el.closest('button,[role=button],li') || el).click()")
+    frame = navigation.value
+    frame.locator("#vox-prompt").fill("small arch")
+    with page.expect_response(lambda response: response.url.endswith("/api/pubworld/props/generate")) as generation:
+        frame.locator("#vox-prompt").press("Enter")
+    assert generation.value.ok, generation.value.text()
+    result = generation.value.json()
+    assert result["provider"] == "pubworld_rules" and result["label"] == "arch" and result["count"] > 1
+    frame.get_by_role("status").get_by_text(f"Built {result['count']} voxels locally", exact=False).wait_for(timeout=15000)
+    assert frame.evaluate("_voxGroups.some(mesh => mesh.isInstancedMesh && scene.children.includes(mesh))")
+    headers = {"Authorization": "Bearer " + page.evaluate("sessionStorage.getItem('pubcast_token')")}
+    props = httpx.get(host + "/api/pubworld/props", headers=headers, timeout=10,
+                      params={"scene_id": "pubworld_stage"}).json()["props"]
+    assert result["prop"]["prop_id"] in {prop["prop_id"] for prop in props}
+    assert page.problems == []
+
+
 def test_the_walk_is_on_every_way_into_the_program():
     counter = (STATIC / "foresight_programs.js").read_text(encoding="utf-8")
     assert "{id: 'bella_faux_pas', title: 'Bella Faux Pas Studio', short: 'Studio', group: 'Programs', kind: 'page', url: '/walk'" in counter

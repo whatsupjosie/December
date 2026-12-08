@@ -886,3 +886,15 @@ Choose an entry under **3D Avatars** and select **Wear in Pub World** to return 
 **Checked:** Linux, Chromium 158. Clicked the Dressing Room stage, opened the real avatar library and wore the bundled husky in PubWorld. Saved a preset profile, reloaded its settings and checked the message shown when the save was refused. The profile save verifies stored settings. The rigged body is selected separately through the 3D avatar library.
 
 *Submitted by Codex on December 8, 2026, for the pre-dec Humphrey harvest into `main-assembly`.*
+
+---
+
+## Building a voxel prop from a prompt
+
+Open **PubWorld Set** from Foresight's **File → Open** picker. In **Voxel Library**, describe a shape such as “small arch” and select **Build Prompt Set** or press Enter. The result uses PubCast's local shape rules, appears in the library for this view and assembles in the stage viewport. When it finishes, the status identifies the local build and gives the voxel count and saved prop ID.
+
+If the build fails, check that PubCast is running and that you are signed in with permission to create props. If the description returns a single block, try naming a supported shape such as an arch, chair, ladder, platform or pyramid.
+
+**Checked:** Opened the set from a signed-in Foresight Counter session in Chromium 158 on Linux, built an arch and verified the rendered mesh and the prop's presence in the server catalog.
+
+*Submitted by Codex on December 8, 2026, for the pre-dec Builder harvest into `main-assembly`.*

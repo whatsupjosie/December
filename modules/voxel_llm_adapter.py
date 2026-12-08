@@ -282,7 +282,11 @@ async def generate_with_cloud(
         result is (label, blocks) on success, None on failure.
         provider_used is a string naming the provider ("anthropic", "openai", etc.)
     """
-    provider = (provider or "local").lower()
+    if provider is None:
+        provider = "local"
+    if not isinstance(provider, str):
+        return None, "unknown_provider"
+    provider = provider.strip().lower() or "local"
 
     # Explicit provider selection
     if provider == "anthropic":
@@ -300,8 +304,10 @@ async def generate_with_cloud(
     if provider == "local":
         label, blocks = _local_generate(prompt)
         return ((label, blocks), "local")
+    if provider != "auto":
+        return None, "unknown_provider"
 
-    # Auto: try cloud providers in priority order, fall back to Ollama, then local
+    # Explicit auto selection tries cloud providers, then Ollama, then local.
     for try_fn, name in [
         (_try_anthropic, "anthropic"),
         (_try_openai,    "openai"),

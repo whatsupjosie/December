@@ -238,7 +238,7 @@ select:focus{outline:none;border-color:var(--accent)}
     <div class="btn-row" style="margin-top:6px">
       <button class="mini-btn on" onclick="generateVoxelPrompt()">Build Prompt Set</button>
     </div>
-    <div class="prompt-status" id="vox-prompt-status">Prompt builder ready</div>
+    <div class="prompt-status" id="vox-prompt-status" role="status">Prompt builder ready</div>
     <div style="height:8px"></div>
     <button class="mini-btn" style="width:100%" onclick="document.getElementById('vox-file').click()">↑ Import Voxel JSON</button>
     <input type="file" id="vox-file" accept=".json" style="display:none" onchange="importVoxelSet(event)"/>
@@ -1072,7 +1072,7 @@ async function generateVoxelPrompt() {
   }
   _assembling = true;
   setVoxStatus('Generating voxel prompt...');
-  _setPromptStatus('Calling PubWorld voxel generator');
+  _setPromptStatus('');
   try {
     const response = await fetch('/api/pubworld/props/generate', {
       method: 'POST',
@@ -1097,7 +1097,8 @@ async function generateVoxelPrompt() {
     buildLibraryUI();
     await _flyInVoxels(item.voxels, item.color);
     setVoxStatus(`${item.name} generated`);
-    _setPromptStatus(`Built ${voxels.length} voxels${item.prop_id ? ` as ${item.prop_id}` : ''}`);
+    const source = payload.provider === 'pubworld_rules' || payload.provider === 'local' ? ' locally' : '';
+    _setPromptStatus(`Built ${voxels.length} voxels${source}${item.prop_id ? ` as ${item.prop_id}` : ''}`);
     if (input) input.value = '';
   } catch (err) {
     console.error('Voxel prompt generation failed', err);
