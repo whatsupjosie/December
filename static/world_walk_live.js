@@ -116,6 +116,7 @@
       // it, which doors are open to this person, knocks and their answers. The walker listens for "pubcast:world".
       case "peer": case "peers": case "peer_left": case "doors": case "door_closed":
       case "knock_result": case "door_knock": case "door_knock_done": case "ask_host_result": case "host_asked":
+      case "said": case "say_result":                         // talk in the room (people, AIs on the bridge, characters)
         global.dispatchEvent(new CustomEvent("pubcast:world", { detail: msg })); break;
       default: break;                                         // pong, room_ack, hotspot_result: nothing to do
     }
@@ -348,8 +349,11 @@
   /* "I'd like to speak with you": Jeremy tells the hosts on the host line. The answer comes back as "ask_host_result". */
   function askHost() { return send({ type: "ask_host" }); }
   function move(p) { return p && typeof p === "object" ? send(Object.assign({}, p, { type: "player_move" })) : false; }
+  /* Say something to everyone standing in this room (2026-12-08, the Nudge Connector Bridge). Everyone in the room,
+     including you, gets it back as a "said" event; a refusal comes back as "say_result". */
+  function say(text) { return typeof text === "string" && text.trim() ? send({ type: "say", text: text.trim().slice(0, 400) }) : false; }
 
   global.PubCastLive = { state, actionFor, use, call, describe, enterView, start, stop, ACTION_BY_ID,
-                         loadProgress, saveProgress, flushProgress, avatarLibrary, setPresence, sendPresence, knock, move, askHost };
+                         loadProgress, saveProgress, flushProgress, avatarLibrary, setPresence, sendPresence, knock, move, askHost, say };
   start();
 })(window);

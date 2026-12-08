@@ -1189,6 +1189,8 @@ async def lifespan(application: FastAPI):
                 await conductor.on_message(room, str(payload.get('user_id') or ''), str(payload.get('text') or ''))
         await bot_manager.on_chat_message(payload)
     hub.on_chat_callback = communications_chat_callback
+    bot_manager.bridge = nudge_bridge
+    hub.add_event_observer(_bridge_observer)
     logger.info("[5/12] BotManager ready — %d bots", len(bot_manager.list_configs()))
 
     # PEQ (Alex's probabilistic EQ) is on unless PUBCAST_PEQ=off. Every person's chat line is observed in the
@@ -1397,6 +1399,8 @@ async def lifespan(application: FastAPI):
     global _door_log
     _door_log = host_router.host.log                      # knocks and door changes go in the tracker log beside the host's actions
     application.include_router(create_doors_router(pubworld_doors, _doors_changed))
+    application.include_router(create_bridge_router(nudge_bridge, userdb, pubworld_doors, require_role, _bridge_nudge,
+                                                    _bridge_server_url))
     # Production notes (the sticky notes) and the PubCast profile they belong to. Spots come from the studio's own file.
     application.include_router(create_production_notes_router(DATA_DIR, STATIC_DIR / "world" / "note_spots.json"))
     logger.info("[7/12] Governance ready — bans, freeze, consent, waiting room")
@@ -3054,6 +3058,9 @@ async def page_studio(request: Request):         return _page("stage_panoramic.h
 @app.get("/byok",            include_in_schema=False)
 async def page_byok(request: Request):           return _page("byok.html", request)
 
+@app.get("/bridge",          include_in_schema=False)
+async def page_bridge(request: Request):         return _page("bridge.html", request)   # Invite an AI (Nudge Connector Bridge)
+
 @app.get("/api/byok")
 async def byok_root_info():
     """Compatibility endpoint for older pages that probe /api/byok directly."""
@@ -4696,6 +4703,54 @@ _knock_sweeper: Optional["asyncio.Task[None]"] = None
 _walker_spots: Dict[str, Tuple[str, str]] = {}        # person -> the (room, view) the other players were last shown them in
 _asked_host: Dict[str, float] = {}                    # person -> when they last asked to speak with the host
 
+# — The Nudge Connector Bridge (modules/nudge_bridge.py): AIs from their own apps walk, speak and are nudged here —
+from modules.nudge_bridge import NudgeBridge, create_bridge_router, clean_text as _bridge_text  # noqa: E402
+nudge_bridge = NudgeBridge(json.loads((STATIC_DIR / "world" / "world.json").read_text(encoding="utf-8")), DATA_DIR)
+
+
+def _bridge_people_in(room: str) -> List[str]:
+    """Everyone standing in a world room (any of its views) whose door is open to them: who hears what is said there."""
+    out = []
+    for u in pubworld_private.people():
+        rec = pubworld_private.record(u)
+        if rec and rec.get("room") == room and _walker_placed(u, rec):
+            out.append(u)
+    return out
+
+
+def _bridge_observer(kind: str, room: Optional[str], message: Dict[str, Any]) -> None:
+    """The hub's room chat, reaching the walkers in that room: what people, AIs and characters say there."""
+    try:
+        found = nudge_bridge.on_hub_event(kind, room, message)
+    except Exception:
+        logger.exception("bridge observer failed")
+        return
+    if not found:
+        return
+    rooms, event = found
+    if event["user"] and pubworld_private.connected(event["user"]):      # a walker: the name the other players know
+        event["name"] = pubworld_private.name_of(event["user"])
+
+    async def deliver() -> None:
+        for world_room in rooms:
+            await pubworld_private.send(_bridge_people_in(world_room), dict(event, room=world_room))
+    try:
+        asyncio.get_running_loop().create_task(deliver())
+    except RuntimeError:
+        pass
+
+
+async def _bridge_nudge(live_room: str, hint: str) -> bool:
+    return bool(bot_manager and await bot_manager.nudge(live_room, hint))
+
+
+def _bridge_server_url(request: Request) -> str:
+    return str(request.base_url).rstrip("/")
+
+
+nudge_bridge.send = lambda users, event: pubworld_private.send(users, event)
+nudge_bridge.people_in = _bridge_people_in
+
 
 def _door_note(person: str, kind: str, text: str) -> None:
     if _door_log is not None:
@@ -5015,6 +5070,34 @@ async def pubworld_ws(ws: WebSocket, client_id: str):
                         {"label": "No", "post": answer, "body": {"knock_id": kn["id"], "let_in": False}, "note": True}])
                     _door_note(actor_id, "door", f"knocked at {kn['label']}")
                     _start_knock_sweeper()
+            elif msg_type == "bridge_hello" and verified:
+                # an AI's connector (nudge_bridge/connector.py) says which AI it is and whether Jeremy may nudge it
+                rec = nudge_bridge.hello(actor_id, data)
+                await ws.send_text(json.dumps({"type": "bridge_ok", "model": rec["model"], "nudges": rec["nudges"]}))
+            elif msg_type == "say":
+                # speech, from a walking page or an AI on the bridge: heard by everyone standing in the same room
+                text = _bridge_text(data.get("text"))
+                rec = pubworld_private.record(actor_id) if verified else None
+                if not verified or not text or not _walker_placed(actor_id, rec):
+                    await ws.send_text(json.dumps({"type": "say_result", "ok": False,
+                                                   "reason": "sign_in" if not verified else "empty" if not text else "not_in_a_room"}))
+                    continue
+                room_id = rec["room"]
+                live = nudge_bridge.live_of.get(room_id, "")
+                if nudge_bridge.is_ai(actor_id) and nudge_bridge.waiting_for_a_person(live or room_id):
+                    await ws.send_text(json.dumps({"type": "say_result", "ok": False, "reason": "waiting_for_a_person"}))
+                    continue
+                if not nudge_bridge.may_say(actor_id):
+                    await ws.send_text(json.dumps({"type": "say_result", "ok": False, "reason": "too_fast"}))
+                    continue
+                if live and hub is not None:
+                    # the room's own chat: saved, witnessed, heard by Jeremy and the characters; _bridge_observer tells the room
+                    await hub.post_chat_message(live, actor_id, text)
+                else:
+                    nudge_bridge.turn(room_id, actor_id)
+                    await pubworld_private.send(_bridge_people_in(room_id), nudge_bridge.said_event(
+                        actor_id, pubworld_private.name_of(actor_id), text, room_id, time.time()))
+                await ws.send_text(json.dumps({"type": "say_result", "ok": True}))
             elif msg_type == "ask_host":
                 # "I'd like to speak with you": Jeremy tells the hosts; once a minute at most per person
                 if not verified:
@@ -5041,6 +5124,7 @@ async def pubworld_ws(ws: WebSocket, client_id: str):
         if _pubworld_clients.get(client_id) is ws:
             _pubworld_clients.pop(client_id, None)
         if verified and not pubworld_private.connected(actor_id):     # their last page closed: gone from every picture and door
+            nudge_bridge.forget(actor_id)
             try:
                 spot = _walker_spots.pop(actor_id.casefold(), None)
                 if spot:

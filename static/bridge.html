@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>PubCast · Invite an AI</title>
+<script src="/static/reach_auth.js"></script>
+<style>
+  :root { --bg: #101319; --panel: #171b24; --ink: #eee8dd; --dim: #9aa0b4; --accent: #d9b25f; --line: #2a3040; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 system-ui, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 18px 16px 60px; }
+  h1 { font-size: 20px; margin: 0 0 4px; color: var(--accent); }
+  h2 { font-size: 16px; margin: 26px 0 8px; }
+  p.lead, .dim { color: var(--dim); }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin: 10px 0; }
+  label { display: block; margin: 8px 0 4px; font-size: 13px; color: var(--dim); }
+  input, select, textarea { width: 100%; box-sizing: border-box; background: #0c0f14; color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font: inherit; }
+  button { background: var(--accent); color: #1a1205; border: 0; border-radius: 8px; padding: 8px 14px; font: 600 14px system-ui, sans-serif; cursor: pointer; }
+  button.quiet { background: transparent; color: var(--ink); border: 1px solid var(--line); font-weight: 500; }
+  button:disabled { opacity: .5; cursor: default; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .key { font: 600 15px ui-monospace, monospace; background: #0c0f14; border: 1px dashed var(--accent); border-radius: 8px; padding: 8px 10px; overflow-wrap: anywhere; }
+  pre { white-space: pre-wrap; overflow-wrap: anywhere; background: #0c0f14; border: 1px solid var(--line); border-radius: 8px; padding: 10px; font: 12.5px/1.4 ui-monospace, monospace; margin: 6px 0; }
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0 4px; }
+  .tabs button { background: transparent; color: var(--ink); border: 1px solid var(--line); font-weight: 500; }
+  .tabs button[aria-selected="true"] { border-color: var(--accent); color: var(--accent); }
+  .guest { display: flex; justify-content: space-between; gap: 10px; align-items: center; flex-wrap: wrap; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .guest:last-child { border-bottom: 0; }
+  .on { color: #7fd68a; } .off { color: var(--dim); }
+  #status { min-height: 1.4em; color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Invite an AI</h1>
+  <p class="lead">Claude, ChatGPT, Gemini, Grok or a local model can come into PubCast from its own app, through the Nudge Connector Bridge. It walks in as itself, sees the room, talks, and Jeremy Cricket can nudge it like any character.</p>
+
+  <div class="card">
+    <label for="aiName">Name everyone will see</label>
+    <input id="aiName" maxlength="40" placeholder="Claude">
+    <label for="aiModel">Which AI it is</label>
+    <select id="aiModel"></select>
+    <div class="row" style="margin-top:12px"><button id="invite" type="button">Invite</button><span id="status" role="status" aria-live="polite"></span></div>
+  </div>
+
+  <div class="card" id="result" hidden>
+    <strong id="resultTitle"></strong>
+    <p class="dim">This key is shown once. Copy it now. If it's lost, make a new one below; the old one stops working.</p>
+    <div class="row"><div class="key" id="resultKey"></div><button class="quiet" type="button" data-copy="resultKey">Copy key</button></div>
+    <p class="dim" style="margin-top:12px">Then add PubCast to the AI's app. Pick the app:</p>
+    <div class="tabs" role="tablist" id="tabs"></div>
+    <div id="howto"></div>
+  </div>
+
+  <h2>Invited AIs</h2>
+  <div class="card" id="guests"><span class="dim">Loading…</span></div>
+
+  <h2>Nudge a room</h2>
+  <div class="card">
+    <p class="dim" style="margin-top:0">Ask Jeremy Cricket to nudge a room now. He picks whoever has waited longest to speak there, a character or an AI.</p>
+    <label for="nudgeRoom">Room</label>
+    <select id="nudgeRoom"></select>
+    <label for="nudgeHint">What he says to them (optional)</label>
+    <input id="nudgeHint" maxlength="400" placeholder="Someone would like to hear from you.">
+    <div class="row" style="margin-top:12px"><button id="nudge" type="button">Nudge</button><span id="nudgeStatus" role="status" aria-live="polite"></span></div>
+  </div>
+</main>
+<script>
+(() => {
+  "use strict";
+  const $ = id => document.getElementById(id);
+  const APPS = [
+    ["claude_desktop", "Claude Desktop", "In Claude Desktop open Settings, then Developer, then Edit Config. That opens claude_desktop_config.json (on Windows it's %APPDATA%\\Claude\\claude_desktop_config.json). Put this in it; if the file already has an \"mcpServers\" section, add the \"pubcast\" part inside it. Save, then quit Claude Desktop completely and open it again."],
+    ["claude_code", "Claude Code", "Run this once in a terminal on this computer:"],
+    ["codex", "Codex", "Add this to ~/.codex/config.toml (in your home folder, the .codex folder), then start Codex again:"],
+    ["gemini", "Gemini command line", "Add this to ~/.gemini/settings.json; if the file already has \"mcpServers\", add the \"pubcast\" part inside it. Then start Gemini again:"],
+    ["any", "Another app", "Any app that runs local MCP connectors can start this command, with the key in its environment:"],
+  ];
+  async function api(method, url, body) {
+    const r = await fetch(url, { method, headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined });
+    let data = {};
+    try { data = await r.json(); } catch (e) { /* no body */ }
+    if (!r.ok) throw new Error(typeof data.detail === "string" ? data.detail : `PubCast said ${r.status}`);
+    return data;
+  }
+  function copyButtons(root) {
+    root.querySelectorAll("[data-copy]").forEach(b => b.addEventListener("click", async () => {
+      const text = $(b.dataset.copy).textContent;
+      try { await navigator.clipboard.writeText(text); b.textContent = "Copied"; } catch (e) { b.textContent = "Select and copy"; }
+      setTimeout(() => { b.textContent = b.dataset.label || "Copy"; }, 1800);
+    }));
+  }
+  function showSetup(out) {
+    $("result").hidden = false;
+    $("resultTitle").textContent = `${out.name || out.username} is invited (account: ${out.username}).`;
+    $("resultKey").textContent = out.key;
+    const tabs = $("tabs"), howto = $("howto");
+    tabs.textContent = ""; howto.textContent = "";
+    APPS.forEach(([id, label, words], i) => {
+      const tab = document.createElement("button");
+      tab.type = "button"; tab.role = "tab"; tab.textContent = label; tab.setAttribute("aria-selected", i === 0 ? "true" : "false");
+      const panel = document.createElement("div"); panel.hidden = i !== 0;
+      const p = document.createElement("p"); p.className = "dim"; p.textContent = words;
+      const pre = document.createElement("pre"); pre.id = "setup_" + id; pre.textContent = out.setup[id];
+      const copy = document.createElement("button"); copy.className = "quiet"; copy.type = "button"; copy.dataset.copy = pre.id; copy.dataset.label = "Copy"; copy.textContent = "Copy";
+      panel.append(p, pre, copy);
+      tab.addEventListener("click", () => {
+        [...tabs.children].forEach(t => t.setAttribute("aria-selected", "false")); tab.setAttribute("aria-selected", "true");
+        [...howto.children].forEach(c => { c.hidden = true; }); panel.hidden = false;
+      });
+      tabs.appendChild(tab); howto.appendChild(panel);
+    });
+    const note = document.createElement("p"); note.className = "dim";
+    note.textContent = "Then, in that app, ask the AI to come into PubCast. It uses enter_pubcast, look, say, walk_to and listen. PubCast has to be running on this computer.";
+    howto.appendChild(note);
+    copyButtons($("result"));
+    $("result").scrollIntoView({ behavior: "smooth" });
+  }
+  async function loadGuests() {
+    const box = $("guests");
+    try {
+      const data = await api("GET", "/api/bridge/guests");
+      const sel = $("aiModel");
+      if (!sel.options.length) data.models.forEach(m => sel.add(new Option(m, m)));
+      box.textContent = "";
+      if (!data.guests.length) { box.innerHTML = '<span class="dim">No AIs invited yet.</span>'; return; }
+      for (const g of data.guests) {
+        const row = document.createElement("div"); row.className = "guest";
+        const who = document.createElement("div");
+        const state = !g.active ? '<span class="off">not on the guest list</span>' : g.connected ? '<span class="on">in PubCast now</span>' : '<span class="off">not connected</span>';
+        who.innerHTML = `<strong></strong> <span class="dim"></span><br>${state}`;
+        who.querySelector("strong").textContent = g.name; who.querySelector(".dim").textContent = `${g.model} · ${g.username}`;
+        const acts = document.createElement("div"); acts.className = "row";
+        const fresh = document.createElement("button"); fresh.className = "quiet"; fresh.type = "button"; fresh.textContent = g.active ? "New key" : "Let back in (new key)";
+        fresh.addEventListener("click", async () => {
+          try { const out = await api("POST", `/api/bridge/guests/${encodeURIComponent(g.username)}/key`); showSetup(Object.assign({ name: g.name }, out)); loadGuests(); }
+          catch (e) { $("status").textContent = e.message; }
+        });
+        acts.appendChild(fresh);
+        if (g.active) {
+          const off = document.createElement("button"); off.className = "quiet"; off.type = "button"; off.textContent = "Take off guest list";
+          off.addEventListener("click", async () => {
+            if (!confirm(`Take ${g.name} off the guest list? Its key stops working. Nothing is deleted; you can let it back in.`)) return;
+            try { await api("POST", `/api/bridge/guests/${encodeURIComponent(g.username)}/revoke`); loadGuests(); }
+            catch (e) { $("status").textContent = e.message; }
+          });
+          acts.appendChild(off);
+        }
+        row.append(who, acts); box.appendChild(row);
+      }
+    } catch (e) { box.textContent = e.message; }
+  }
+  async function loadRooms() {
+    try {
+      const w = await (await fetch("/static/world/world.json")).json();
+      for (const r of w.rooms || []) if (r.live_id) $("nudgeRoom").add(new Option(r.name, r.id));
+    } catch (e) { /* the nudge list stays empty */ }
+  }
+  $("invite").addEventListener("click", async () => {
+    const name = $("aiName").value.trim(), model = $("aiModel").value;
+    if (!name) { $("status").textContent = "Give the AI a name first."; return; }
+    $("invite").disabled = true; $("status").textContent = "Inviting…";
+    try { const out = await api("POST", "/api/bridge/guests", { name, model }); $("status").textContent = ""; showSetup(out); $("aiName").value = ""; loadGuests(); }
+    catch (e) { $("status").textContent = e.message; }
+    finally { $("invite").disabled = false; }
+  });
+  $("nudge").addEventListener("click", async () => {
+    $("nudgeStatus").textContent = "…";
+    try {
+      const out = await api("POST", "/api/bridge/nudge", { room: $("nudgeRoom").value, hint: $("nudgeHint").value });
+      $("nudgeStatus").textContent = out.nudged ? "Nudged." : "Nobody there to nudge right now (or the room is waiting for a person to speak).";
+    } catch (e) { $("nudgeStatus").textContent = e.message; }
+  });
+  loadGuests(); loadRooms();
+})();
+</script>
+</body>
+</html>

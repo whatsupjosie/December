@@ -181,7 +181,7 @@ class BotManager:
         if not self._configs:
             return
         room = payload["room"]
-        if str(payload.get('user_id', '')).startswith('bot-'):
+        if self._is_machine(str(payload.get('user_id', ''))):
             self._background_bursts[room] = self._background_bursts.get(room, 0) + 1
             if self._background_bursts[room] >= 6:
                 return
@@ -200,7 +200,7 @@ class BotManager:
                 continue  # ignore our own echo
             if cfg.owner_id and not await self.hub.is_user_in_room(room, cfg.owner_id):
                 continue  # owner not present
-            if user_id and isinstance(user_id, str) and user_id.startswith("bot-") and not self._is_mention(cfg, text):
+            if user_id and isinstance(user_id, str) and self._is_machine(user_id) and not self._is_mention(cfg, text):
                 continue  # avoid bot-to-bot chatter unless directly mentioned
             if not cfg.auto_reply and cfg.owner_id != user_id:
                 # bot listens silently unless explicitly pinged
@@ -235,19 +235,32 @@ class BotManager:
             result.append(profile)
         return result
 
+    def _is_machine(self, user_id: str) -> bool:
+        """A character, or an AI that came in through the Nudge Connector Bridge (modules/nudge_bridge.py, 2026-12-08):
+        both count toward the six-in-a-row stop and need a mention to start a character talking."""
+        bridge = getattr(self, "bridge", None)
+        return user_id.startswith("bot-") or bool(bridge is not None and bridge.is_ai(user_id))
+
     async def nudge(self, room_id: str, hint: str, bot_id: str | None = None) -> bool:
-        """Jeremy invites exactly one eligible partner; silence is an outcome."""
+        """Jeremy invites exactly one eligible partner; silence is an outcome.
+        Since 2026-12-08 an AI walker on the Nudge Connector Bridge standing in the room is a partner too."""
         async with self._lock:
             sessions = [s for s in self._sessions.values() if room_id in s.config.rooms
                         and not s.busy and (bot_id is None or s.config.bot_id == bot_id)
                         and s.config.settings.get('initiative_enabled', s.config.auto_reply)]
-        if not sessions or self._background_bursts.get(room_id, 0) >= 6:
+        bridge = getattr(self, "bridge", None)
+        walkers = bridge.candidates(room_id) if bridge is not None and bot_id is None else []
+        if (not sessions and not walkers) or self._background_bursts.get(room_id, 0) >= 6:
             return False
         # An owner must still be present; the conductor cannot wake absent users' AIs.
         sessions = [s for s in sessions if not s.config.owner_id or
                     await self.hub.is_user_in_room(room_id, s.config.owner_id)]
-        if not sessions:
+        if not sessions and not walkers:
             return False
+        if walkers:                                       # whoever has waited longest to speak, character or walker
+            user, last = min(walkers, key=lambda w: w[1])
+            if not sessions or last < min((s.last_reply_at or 0) for s in sessions):
+                return await bridge.deliver_nudge(user, room_id, hint)
         target = min(sessions, key=lambda s: s.last_reply_at or 0)
         outcome = await self.request_turn(target.config.bot_id, room_id, hint, actor='system:jeremy', required=False)
         return outcome['state'] not in {'busy', 'unavailable'}
