@@ -453,6 +453,7 @@ def create_production_router(
                                   and statuses[cam.source_id].online,
                         "latency_ms": getattr(statuses.get(cam.source_id), "latency_ms", None),
                         "frame_rate": getattr(statuses.get(cam.source_id), "frame_rate", None),
+                        "last_health_check_at": getattr(statuses.get(cam.source_id), "last_check", None),
                     },
                 }
                 for cam in sources

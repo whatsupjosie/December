@@ -85,7 +85,7 @@ class CameraStatus:
     
     source_id: str
     online: bool
-    last_check: float = field(default_factory=time.time)
+    last_check: Optional[float] = None
     latency_ms: Optional[float] = None
     frame_rate: Optional[float] = None
     notes: Optional[str] = None
@@ -124,9 +124,13 @@ class CameraManager:
     # Registration and lookup
     def register(self, source: CameraSource) -> None:
         """Register a camera source."""
+        previous = self._sources.get(source.source_id)
         self._sources[source.source_id] = source
         self._pose_command_revision[source.source_id] = self._pose_command_revision.get(source.source_id, 0) + 1
-        if source.source_id not in self._status:
+        endpoint_changed = previous is not None and (
+            previous.transport != source.transport or previous.endpoint != source.endpoint
+        )
+        if source.source_id not in self._status or endpoint_changed:
             self._status[source.source_id] = CameraStatus(
                 source_id=source.source_id,
                 online=True,
@@ -308,13 +312,13 @@ class CameraManager:
         
         if online is not None:
             entry.online = online
+            entry.last_check = time.time()
         if latency_ms is not None:
             entry.latency_ms = latency_ms
         if frame_rate is not None:
             entry.frame_rate = frame_rate
         if notes is not None:
             entry.notes = notes
-        entry.last_check = time.time()
 
     def status(self, source_id: str) -> Optional[CameraStatus]:
         """Get status for specific camera."""

@@ -78,6 +78,16 @@ def camera_visibility_report(camera: CameraSource, status: Optional[CameraStatus
         issues.append(_issue("native_media_unavailable", "Native voxel camera is registered for pose control only. No media stream is available."))
     if not online:
         issues.append(_issue("camera_offline", "Camera status is offline."))
+    last_health_check = status.last_check if status is not None else None
+    if last_health_check is None and camera.transport in {
+        CameraTransport.NDI, CameraTransport.RTMP, CameraTransport.SRT,
+        CameraTransport.RTSP, CameraTransport.WEBCAM, CameraTransport.FILE,
+    }:
+        warnings.append(_issue(
+            "camera_health_unverified",
+            "This source is registered. No health check has confirmed that it can deliver media.",
+            "warning",
+        ))
     if "studio25d" in camera.tags and str(camera.endpoint).startswith("virtual://"):
         issues.append(_issue("confidence_only", "2.5D camera has low-rate confidence images but no recordable server media stream."))
     if not str(camera.endpoint or "").strip():
@@ -117,6 +127,7 @@ def camera_visibility_report(camera: CameraSource, status: Optional[CameraStatus
         "audio_enabled": camera.audio_enabled,
         "latency_ms": getattr(status, "latency_ms", None),
         "frame_rate": getattr(status, "frame_rate", None),
+        "last_health_check_at": last_health_check,
         "issues": issues,
         "warnings": warnings,
         "checked_at": time.time(),
