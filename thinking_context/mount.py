@@ -84,7 +84,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Callable, List, Optional
 
-from fastapi import APIRouter, FastAPI, Request
+from fastapi import APIRouter, FastAPI, HTTPException, Request
 
 from .jeremy import JeremyCricket, JeremyConfig, create_jeremy_cricket
 from .memory import CharacterProfile, UniversalMemorySystem
@@ -152,9 +152,9 @@ def get_thinking_context(request: Request) -> ThinkingContext:
     """
     tc: Optional[ThinkingContext] = getattr(request.app.state, "thinking_context", None)
     if tc is None:
-        raise RuntimeError(
-            "ThinkingContext not found on app.state. "
-            "Did you call thinking_context.mount(app, adapter) ?"
+        raise HTTPException(
+            status_code=503,
+            detail="ThinkingContext is not active on this host.",
         )
     return tc
 
