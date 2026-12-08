@@ -232,6 +232,12 @@ Source `whatsupjosie/pre-dec`, `claude/rediscovery-early-repos-2026-11-23` at `a
 
 December uses its engineering triage and acceptance evidence under `docs/` and `tests/`; the current launcher has no consumer for an FPR report. The generator gathers keyword excerpts and labels its fixed functional claims low confidence; it does not run or corroborate evidence. Keep it staged as a developer tool. To integrate it, generate one scoped report from an existing subsystem's documented requirements and actual test results, validate it with the pinned schema, and confirm the desktop UI distinguishes observed results from draft claims before exposing it in the tooling stack.
 
+## Pre-dec Blender character attempts
+
+The nine exact files from pre-dec `claude/rediscovery-early-repos-2026-11-23` at `a1b40630605b8d483683883458c7754cd12647cd`, under `recovery/2026-11-23/rediscovery/blender_characters/`, remain in the Pete and Repeat and Sir Purfluous archives. Curtsey declined these builds for live use. The Sir Purfluous and RePete GLBs were opened and rendered from three angles in the Studio development viewer. They preserve basic color and wardrobe cues and have conspicuously separated limb pieces and simplified heads. The Pete source package contains a script alone. The separate Pete v5.6 GLB was also rendered and shows separated body parts without a head. These attempts have no installation destination.
+
+The [cast group shot](characters/pete-and-repeat/drive/Pete%20repeat%20and%20sir%20purfluous%20group%20shot%20.png) is a separate visual reference. Preserve that image and the existing Pete reference sheets. Any future character build starts with reviewed reference art and receives its own visual and rig checks before library admission.
+
 ## Beyond-October archive and branch review
 
 The [complete contents comparison](beyond-october-inventory/README.md) includes the original 2i and PubPartner regression workflows and two handoffs recovered from four donor paths with no counterpart in either assembly at inspection. Their exact source pins, destination paths and next actions are in the comparison.
