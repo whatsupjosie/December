@@ -133,8 +133,8 @@
       billing: "free",
       offline: true,
       steps: [
-        "Built-in model, on a Windows or Linux computer: run tools\\install_local_model.ps1 once (about 2.8 GB; it resumes if the connection drops and checks the file), then start it with run_smollm.py --model gemma4-e2b. It is never downloaded without you asking.",
-        "To swap models later, start it with a different name from the model list, for example --model llama3.2-3b. The menu picks up whichever one is running.",
+        "Built-in model, on a Windows or Linux computer: run tools\\install_local_model.ps1 once (about 2.8 GB; it resumes if the connection drops and checks the file), then start PubCast with START_GEMMA_WINDOWS.bat (start_gemma.sh on Linux). It is never downloaded without you asking.",
+        "To swap models later, start run_smollm.py with a different name from the model list, for example --model llama3.2-3b. The menu picks up whichever one is running.",
         "Or, with Ollama or LM Studio: install it, download a model there, and pick that model here.",
         "Press Check again if the menu does not see it yet."
       ],

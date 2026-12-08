@@ -22,7 +22,7 @@ import urllib.error
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
-from modules.model_registry import ModelRegistryError, get_model  # noqa: E402
+from modules.model_registry import DEFAULT_LOCAL_MODEL, ModelRegistryError, get_model  # noqa: E402
 
 
 def resolve_model(alias):
@@ -89,7 +89,8 @@ def main():
     parser.add_argument("--threads", type=int, default=min(4, os.cpu_count() or 1))
     parser.add_argument("--data-dir", default=str(default_data_dir()))
     parser.add_argument("--no-browser", action="store_true")
-    parser.add_argument("--model", default="smollm2", help="model alias from the model registry")
+    parser.add_argument("--model", default=DEFAULT_LOCAL_MODEL,
+                        help=f"model alias from the model registry (default {DEFAULT_LOCAL_MODEL})")
     args = parser.parse_args()
     if not (1 <= args.port <= 65535 and 1 <= args.model_port <= 65535) or args.threads < 1:
         parser.error("Ports must be 1–65535 and threads must be positive")
@@ -125,7 +126,11 @@ def main():
         try:
             model = subprocess.Popen([str(server), "-m", str(model_path), "--alias", spec.alias,
                 "--host", "127.0.0.1", "--port", str(args.model_port), "-c", str(spec.context_tokens),
-                "-np", "1", "-t", str(args.threads), "--no-context-shift", "--no-slots"], env=env, cwd=runtime,
+                "-np", "1", "-t", str(args.threads), "--no-context-shift", "--no-slots",
+                # Gemma 4 can slip into its "thinking" mode on its own: the reasoning fills the whole reply allowance
+                # and the reply PubCast reads stays empty (found 2026-12-08). Off for every model; a model without a
+                # thinking mode is unchanged. Supported by the pinned llama.cpp b11429.
+                "--reasoning", "off"], env=env, cwd=runtime,
                 stdout=logfile, stderr=subprocess.STDOUT, **child_options)
             ready = False
             deadline = time.monotonic() + 120
