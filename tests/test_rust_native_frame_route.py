@@ -45,23 +45,64 @@ def test_verified_native_frame_route_returns_checked_png_and_headers():
 
 def test_runtime_only_claims_frame_after_stage_three_payload():
     class Socket:
-        sent = []
+        def __init__(self):
+            self.sent = []
+            self.cameras = {}
+
         async def send(self, text):
             self.sent.append(json.loads(text))
+
         async def recv(self):
             request = self.sent[-1]
+            if request["protocol"] != SNAPSHOT_PROTOCOL:
+                response = {
+                    "protocol": request["protocol"],
+                    "request_id": request["request_id"],
+                    "ok": True,
+                }
+                action = request["action"]
+                if action == "hello":
+                    return json.dumps(response)
+                camera_id = request["camera_id"]
+                revision = request["revision"]
+                response.update(camera_id=camera_id, revision=revision)
+                if action == "register":
+                    self.cameras[camera_id] = {"mode": "Donor", "revision": revision}
+                elif action == "set_mode":
+                    self.cameras[camera_id].update(
+                        mode=request["mode"], revision=revision
+                    )
+                elif action == "update_pose":
+                    self.cameras[camera_id]["revision"] = revision
+                return json.dumps(response)
+
+            camera_id, camera = next(
+                (item for item in self.cameras.items() if item[1]["mode"] == "Program")
+            )
             return json.dumps({
                 "protocol": SNAPSHOT_PROTOCOL,
                 "request_id": request["request_id"],
                 "ok": True,
                 "stage": 3,
                 "frame_path_proven": True,
+                "camera": {
+                    "camera_id": camera_id,
+                    "mode": "Program",
+                    "revision": camera["revision"],
+                },
                 "render": {"scene": {"scene_name": "Studio", "objects": []}, "avatars": []},
-                "frame": {"mime": "image/png", "base64": "AA=="},
+                "frame": {
+                    "mime": "image/png",
+                    "base64": "AA==",
+                    "camera_id": camera_id,
+                    "camera_revision": camera["revision"],
+                },
             })
 
     async def scenario():
-        runtime = RustCameraRuntime(CameraManager(), enabled=True, token="t")
+        cameras = CameraManager()
+        runtime = RustCameraRuntime(cameras, enabled=True, token="t")
+        assert cameras.set_program_source("rust_cam_1")
         runtime._ws = Socket()
         await runtime.snapshot()
         return runtime.status()
