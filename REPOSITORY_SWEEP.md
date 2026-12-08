@@ -1,6 +1,6 @@
 # December source sweep
 
-Baseline assembly 06c69eb, parts 94ef55b, main 38787ec. Current verified assembly b5f947939a1a7c02cc3d338fe6e7509f6054503f. Beyond-October source harvest is accounted for.
+Baseline assembly 06c69eb, parts 94ef55b, main 38787ec. Current verified assembly 217c6fcb2dc2a02800420cbb623f5d938fdc7548. Beyond-October source harvest is accounted for.
 
 Sir Purfluous recovery archive follow-up (PARTS.md item 10): the `sir_purfluous_bot(1).zip` member `sir_purfluous_bot/director.py` supplied the slow, underplay and stress transformations. December's existing `modules/sir_purfluous_runtime.py` applies these to explicit quoted-line demonstrations after existing intents. The offline BotManager path returned the actor's line with the rehearsal beat. All 17 focused responder checks passed. The full original director remains in the parts archive. Other archive behaviors and the repository-wide archive audit remain open.
 
@@ -452,7 +452,9 @@ The rediscovered Humphrey launcher and navigation packages are accounted at pre-
 
 The four rediscovered Rust animation library, controller and fitting files match the current crate exactly and are exported from `lib.rs`. The mounted native renderer uses `SkeletalAnimator` and never constructs the donor `CompleteAnimationController`. Current PubWorld uses authored GLB clips and current choreography submits through its animation authority. The donor's authored locomotion and fitting behavior remains preserved under [Parts](PARTS.md#pre-dec-rediscovered-rust-animation-and-fitting), with no second pose authority installed.
 
-Exact resume candidate: same pre-dec branch and pin, `recovery/2026-11-23/rediscovery/animation_skeleton_rust_and_hologram/builder.html`, starting with local generation and its `voxel_llm_adapter.py` contract, then the five files in `avatar_look_hologram/`. All 12 files in this donor package match the existing avatar archive.
+The rediscovered builder and hologram package is accounted at pre-dec `claude/rediscovery-early-repos-2026-11-23` pin `a1b40630605b8d483683883458c7754cd12647cd`. All 12 donor files match the existing avatar archive. [217c6fc](https://github.com/whatsupjosie/December/commit/217c6fcb2dc2a02800420cbb623f5d938fdc7548) restores explicit provider selection and local-source feedback in the live Foresight PubWorld Set. Both generation routes rejected a mistyped provider, and Chromium 158 opened Foresight's Set tray, blocked external HTTP, generated an arch, drew its mesh and confirmed its persisted prop ID. Twenty-two host checks, 88 targeted subsystem checks and two Node contract suites passed. Existing browser hologram shading passed a separate rig pixel read. The unfinished [workstation controls](PARTS.md#pre-dec-rediscovered-builder-workstation-controls) and [contact-glow tools](PARTS.md#pre-dec-rediscovered-hologram-avatar-tools) are outlined in Parts.
+
+Exact resume candidate: pre-dec `claude/rediscovery-early-repos-2026-11-23` at `a1b40630605b8d483683883458c7754cd12647cd`, `recovery/2026-11-23/rediscovery/bone_converter_and_fpr/modules/bone_converter.py`. Start with the Rigify and Rokoko mappings and compare them with December's current retarget/admission paths, then inspect the adjacent `tools/fpr/` package.
 
 The Bubble Dossier's documented room lifecycle is already live. The mounted host returned `AI_BLIND` for a missing room and agreed with Room Conductor's bound provider at `CONFIGURED`, `ACTIVE` and `SLEEPING`. Thirteen Bubble route and engine checks passed. Current PIKPC measures velocity and bubble-boundary contact in its spatial model. This evidence does not establish the dossier's proposed predictive blocking or a production rehearsal that consumes its sandbox physics.
 
