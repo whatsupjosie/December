@@ -442,6 +442,8 @@ The rediscovered `intercom_and_camera_bus` package is also accounted. The curren
 
 Exact resume candidate: remain in pre-dec `claude/rediscovery-early-repos-2026-11-23` at `a1b40630605b8d483683883458c7754cd12647cd`; open package `recovery/2026-11-23/rediscovery/motion_capture_v7/`, archive `PubCast_All_Files_From_Chat_v2_MOCAP.zip`, member `pubcast_all_files/modules/mocap_integration.py`. The ZIP is open and contains 32 entries. Verify its receiver, joint mapping, frame buffer and claimed motion-triggered recording against current mocap receiver, performer/retargeting and Studio recording authorities before moving to the simulator and remaining package files. Do not overwrite offline 2i, renderer, recording modes, clocks, admission or IndexedDB v3 behavior.
 
+The V7 receiver and simulator now have verified destinations. See [PARTS](PARTS.md#pre-dec-v7-mocap-receiver-and-simulator). Current resume candidate: same pre-dec branch and pin, ZIP member `pubcast_all_files/modules/studio_control.py`, then `studio_websocket.py`, the voxel modules and the V7 launcher and pages. Compare their actual state transitions and routes against December's mounted Studio before assigning destinations.
+
 The branch inventory follows.
 
 - `11-12-merge` — `d70952e52c81f89178f4ab557206fcde109bf970`

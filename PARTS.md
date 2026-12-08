@@ -162,6 +162,10 @@ Its `modules/intercom.py` is the source of the live director's PA. Current Decem
 
 Connection for any remaining comparison is the current Rust camera runtime and recording service, never a second switcher, frame bus or vault. The next concrete step is not a source transplant: retain the old architecture's measurable buffering and continuity requirements as acceptance criteria for the current native Program stream, then prove bounded continuous frames and playable recording through the existing route. That work belongs to the later production-proof phase; the finite harvest has given every file in this package a live, preserved or superseded destination.
 
+## Pre-dec V7 mocap receiver and simulator
+
+At pre-dec `claude/rediscovery-early-repos-2026-11-23` (`a1b40630605b8d483683883458c7754cd12647cd`), reviewed ZIP members `pubcast_all_files/modules/mocap_integration.py` and `pubcast_all_files/scripts/mocap_simulator.py`. The original ZIP (blob `c5ae54e59a10b8a8b16e1213e868350b48be96f3`) is already preserved under `avatars-and-mocap/repos/recovery/2026-11-23/rediscovery/motion_capture_v7/`. December mounts `MocapStreamManager` from `modules/mocap_integration.py` through `main.py` and `/api/mocap/start`, `/api/mocap/status` and `/api/mocap/stop`. Six mounted transport and GLB retarget checks passed. The exact archived walk simulator sent 25 loopback UDP frames to the current receiver, mapping 13 of 21 joints with no recording started. Keep the simulator as an archived diagnostic. The donor's record trigger, avatar application and Rust sink are unfinished. Any future binding belongs at the current performer/retarget and Studio recording services, with an explicitly armed take and a short proof that a mapped pose reaches the intended avatar before enabling any recording trigger.
+
 ## Beyond-October archive and branch review
 
 The [complete contents comparison](beyond-october-inventory/README.md) includes the original 2i and PubPartner regression workflows and two handoffs recovered from four donor paths with no counterpart in either assembly at inspection. Their exact source pins, destination paths and next actions are in the comparison.
