@@ -90,10 +90,12 @@ If you may answer requests, your Cricket has a **Desk** above your own conversat
 **How to use it**
 
 - The desk is in the order to take things: mission-critical first. A simple request that has waited twenty seconds takes turns with important ones, going first. Newer simple requests follow.
-- Type under a request and press **Answer**. Only that person sees it. **Close it** finishes it.
-- Change how urgent it is with the list: Mission-critical, Important, Simple request. PubCast makes a first guess: words about a crash are mission-critical and security flags are important.
+- Type under a request and press **Answered**. Only that person sees it. **Close it** finishes it.
+- Not done yet? Press **Still working on it**. It sends what you typed, or "Still working on it." if the box is empty. The request stays in the same place in line, and the card reads "*your name* is working on it".
+- When someone writes back, they keep the place in line they had from the start.
+- Change how urgent it is with the list: Mission-critical, Important, Simple request. PubCast makes a first guess: words about a crash, freezing, locking up, quitting or a black screen are mission-critical, and security flags are important. Being frozen by staff is not a crash. If a later message from the person mentions a crash, PubCast raises it; it never lowers it. Only you can lower it.
 - **Who or what it concerns** and **Record** correct who it is about. PubCast fills it in when exactly one person is named.
-- When several people seem to report the same problem, tick the box to send all of them the same answer, each privately. The match is a guess, so read them first.
+- When several people seem to report the same problem, tick the box to send all of them the same answer, each privately. The match is a guess, so read them first. Different words for the same thing count as alike, such as mic and microphone, or muted and cutting out.
 
 - A conversation marked **Talking-to** has no **Close it**. It ends with the decision under **Talking-tos**.
 
@@ -102,13 +104,17 @@ If you may answer requests, your Cricket has a **Desk** above your own conversat
 - **No Desk:** you have no position that answers requests, or the session was closed.
 - **A request is missing:** it is about you or about someone who helps run things, your session covers other rooms, or your position does not include that kind.
 - **“More than one person goes by that.”:** type the account name.
-- **“Write something first.”:** the answer box is empty.
+- **“Write something first.”:** the answer box is empty. (**Still working on it** does not need words.)
+- **A request you said you were working on is still at the top:** that is on purpose, so it is not forgotten. Press **Answered** or **Close it** when it is done.
+- **A request is marked mission-critical but isn't:** change it with the list. PubCast will not raise it again unless the person writes about a crash again.
 
-**Checked:** Answering was pressed in a simulated browser. The urgency list, Record, Close it and the group tick box were tested without pressing them.
+**Checked:** Answering was pressed in a simulated browser. The urgency list, Record, Close it and the group tick box were tested without pressing them. On December 7, 2026, **Still working on it** was pressed in a real Chromium page on the real server (Linux), and a person's later crash message was seen raising the card to Mission-critical. Not tried on Windows, a real phone or a screen reader.
 
 *Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit 76a70c8a. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
 
 *Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026: talking-to conversations appear here. Code: branch claude/cricket-network-2026-12-04, commit bcaae483. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 7, 2026: Answer is now Answered; added Still working on it, keeping the place in line, wider crash words, urgency raised by later messages, and alike words for the same problem. Code: branch claude/cricket-desk-fixes-2026-12-07, commit a6adb673. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
 
 ---
 
