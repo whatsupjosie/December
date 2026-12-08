@@ -291,17 +291,8 @@ class VoxelAssetManager:
                         quality=quality
                     )
         
-        # Rooms (treated as complete prefabs)
-        if "rooms" in self._asset_library:
-            for room in self._asset_library["rooms"]:
-                asset_id = f"room_{room}"
-                self._assets[asset_id] = VoxelAsset(
-                    asset_id=asset_id,
-                    name=room.replace("_", " ").title(),
-                    category=AssetCategory.ROOMS,
-                    quality=AssetQuality.STANDARD
-                )
-        
+        self._load_named_assets(AssetCategory.ROOMS, "room")
+
         # Outdoor
         if "outdoor" in self._asset_library:
             for quality_tier, items in self._asset_library["outdoor"].items():
@@ -328,18 +319,33 @@ class VoxelAssetManager:
                         quality=quality
                     )
         
-        # Props
-        if "props" in self._asset_library:
-            for prop in self._asset_library["props"]:
-                asset_id = f"prop_{prop}"
+        self._load_named_assets(AssetCategory.PROPS, "prop")
+
+        logger.info(f"📦 Built asset catalog: {len(self._assets)} total assets")
+
+    def _load_named_assets(self, category: AssetCategory, prefix: str) -> None:
+        """Read flat V7 lists and tiered December manifests with the same asset IDs."""
+        entries = self._asset_library.get(category.value)
+        if isinstance(entries, list):
+            entries = {AssetQuality.STANDARD.value: entries}
+        if not isinstance(entries, dict):
+            return
+        for quality in AssetQuality:
+            items = entries.get(quality.value)
+            if not isinstance(items, list):
+                continue
+            for name in items:
+                if not isinstance(name, str) or not name.strip():
+                    continue
+                asset_id = f"{prefix}_{name}"
+                if asset_id in self._assets:
+                    continue
                 self._assets[asset_id] = VoxelAsset(
                     asset_id=asset_id,
-                    name=prop.replace("_", " ").title(),
-                    category=AssetCategory.PROPS,
-                    quality=AssetQuality.STANDARD
+                    name=name.replace("_", " ").title(),
+                    category=category,
+                    quality=quality,
                 )
-        
-        logger.info(f"📦 Built asset catalog: {len(self._assets)} total assets")
     
     # ─────────────────────────────────────────────
     # ASSET QUERIES
@@ -395,10 +401,15 @@ class VoxelAssetManager:
     
     def get_assets_by_category(
         self,
-        category: AssetCategory,
+        category: AssetCategory | str,
         quality: Optional[AssetQuality] = None
     ) -> List[VoxelAsset]:
         """Get all assets in a category"""
+        if isinstance(category, str):
+            try:
+                category = AssetCategory(category)
+            except ValueError:
+                return []
         assets = [
             asset for asset in self._assets.values()
             if asset.category == category

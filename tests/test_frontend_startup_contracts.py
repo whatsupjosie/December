@@ -43,3 +43,44 @@ def test_studio_preflight_and_emergency_save_routes_work():
         emergency_body = emergency.json()
         assert emergency_body['ok'] is True
         assert emergency_body['result']['ok'] is True
+
+
+def test_mounted_voxel_catalog_reads_flat_and_tiered_manifests(tmp_path):
+    from tests.host_lifespan_helpers import run_isolated_host
+
+    run_isolated_host(r"""
+from fastapi.testclient import TestClient
+import main
+
+with TestClient(main.app) as client:
+    result = client.get("/api/voxel/assets")
+    assert result.status_code == 200
+    assert result.json() == {"available": True, "count": 0, "assets": []}
+""", tmp_path)
+
+    run_isolated_host(r"""
+import json
+from fastapi.testclient import TestClient
+import main
+
+library = main.DATA_DIR / "voxel_asset_library.json"
+library.write_text(json.dumps({
+    "rooms": ["master_bedroom"],
+    "props": {"standard": ["lamp"], "fancy": ["silver_cup", "lamp"]},
+}), encoding="utf-8")
+with TestClient(main.app) as client:
+    result = client.get("/api/voxel/assets")
+    assert result.status_code == 200
+    assets = result.json()["assets"]
+    assert {asset["asset_id"]: asset["quality"] for asset in assets} == {
+        "room_master_bedroom": "standard",
+        "prop_lamp": "standard",
+        "prop_silver_cup": "fancy",
+    }
+    result = client.get("/api/voxel/assets/search", params={"q": "silver"})
+    assert result.status_code == 200
+    assert [asset["asset_id"] for asset in result.json()["assets"]] == ["prop_silver_cup"]
+    result = client.get("/api/voxel/assets", params={"category": "rooms"})
+    assert result.status_code == 200
+    assert [asset["asset_id"] for asset in result.json()["assets"]] == ["room_master_bedroom"]
+""", tmp_path)
