@@ -1,4 +1,4 @@
-# Conversation record, 2026-12-07 evening (Josie and Claude)
+# Conversation record, 2026-12-07 evening into 2026-12-08 (Josie and Claude)
 
 Recorded by Claude Opus 5.5 at the end of the session. Josie's messages are word for word. Claude's replies are
 summarized, not word for word; this is marked on each. The session began on Claude Sonnet 5.5 and Josie switched
@@ -31,3 +31,33 @@ for and against the new button. Asked whether she wanted that two-choice setup.
 
 **Claude:** built it on `claude/cricket-desk-fixes-2026-12-07`. What changed and what was tested is in
 `handoffs/CRICKET_PLAN_2026-12-04.md`, section "Added after that: the desk fixes (2026-12-07)".
+
+**Claude (summary):** reported the three fixes working on the real pages, the test results, and that pushing to
+December needs her approval. Asked what she meant by "and you get better".
+
+**Josie, 00:39:**
+> Of course I want you to improve, and I want you to improve the program. You know, I just hope you find ways to
+> keep making it better. Keep making yourself better. Make everybody better.
+
+**Claude (summary):** took it as a standing job: keep looking for what is broken or could be better, and say so
+plainly. Proposed the manual lookup next and asked whether to start.
+
+**Josie, 00:42:**
+> Yes, that question has been answered for some time now. It's a procedural question, very simple. I mean, for
+> fuck's sake, give them the answer because it's written down in the damn manual. You know, not to say that the
+> cricket can't have a little bit of personality or something, so they don't have to read, you know, technical
+> type. But in essence, yeah.
+
+**Josie, 00:46 (while Claude was building):**
+> I want the crickets to feel like the college TA, you know, who's a couple years ahead of you in school, but
+> you're still peers, but, you know, knows the layout a lot better than you. But doesn't show it off, just is happy
+> to point out the right direction. If you're wondering where you can get something printed or get a copy.
+
+**Josie, 00:48 (while Claude was building):**
+> If any user wants to mute somebody except the host, they're allowed. But them muting somebody on their computer
+> does not mute them for everyone else. It's that simple. However, if the user, if the host, if the owner does it,
+> or someone the owner is given authority to, that may, if they so decide, mute that individual for everyone.
+
+**Claude:** built the manual answers on the same branch, rewrote the Cricket's lines in her TA voice, and compared
+her mute rule with what is built. Details: `handoffs/CRICKET_PLAN_2026-12-04.md`, section "Added after that: the
+Cricket answers from the manual (2026-12-08)".

@@ -34,6 +34,7 @@ from typing import Any, Awaitable, Callable, Dict, Iterator, List, Optional, Seq
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
+from .cricket_manual import CricketManual, is_how_to
 from .route_security import current_identity
 
 logger = logging.getLogger("pubcast.cricket_line")
@@ -146,6 +147,9 @@ class Viewer:
     @property
     def staff(self) -> bool:
         return self.is_owner or any(a in self.reach for a in KIND_AUTHORITY.values() if a)
+
+
+MANUAL_SENDER = "~manual"        # marks the Cricket's answers from the user manual; no account name can start with "~"
 
 
 def cricket_name(display_name: str) -> str:
@@ -321,7 +325,8 @@ class CricketLine:
         out: Dict[str, Any] = {
             "id": row["id"], "kind": row["kind"], "status": row["status"], "created": row["created"],
             "updated": row["updated"], "room": row["room"], "view": row["view"],
-            "messages": [{"at": m["at"], "from": m["from_name"], "staff": bool(m["from_staff"]), "text": m["text"]} for m in said],
+            "messages": [{"at": m["at"], "from": m["from_name"], "staff": bool(m["from_staff"]), "text": m["text"],
+                          "cricket": m["from_user"] == MANUAL_SENDER} for m in said],
         }
         if viewer is not None:            # who sent it, who it concerns and what is related are for staff alone
             related = []
@@ -334,6 +339,37 @@ class CricketLine:
                         "sessions": json.loads(row["sessions"]), "waiting_since": row["waiting_since"],
                         "working": row["working"]})
         return out
+
+    def answer_from_manual(self, report_id: str, cricket: str, text: str, title: str) -> None:
+        """The person's own Cricket answers from the user manual (2026-12-08). Counts as answered; if they write back,
+        it goes to people and they keep the place in line they had from the start. Not a turn on the desk."""
+        now = self.clock()
+        with self._db() as db:
+            row = self._row(db, report_id)
+            if row["status"] != WAITING:
+                return
+            db.execute("INSERT INTO messages (report_id, at, from_user, from_name, from_staff, text) VALUES (?,?,?,?,?,?)",
+                       (report_id, now, MANUAL_SENDER, str(cricket)[:40], 1, text))
+            db.execute("UPDATE reports SET status = ?, updated = ?, working = '' WHERE id = ?", (ANSWERED, now, report_id))
+        self._note("CASE_MANUAL_ANSWER", "cricket", row["concerning"] or None, f"request={report_id} manual={title[:80]}")
+
+    def only_the_manual_answered(self, report_id: str) -> bool:
+        """True while every answer so far came from the manual, and only one of them (so a second "still stuck"
+        does not ping the hosts again)."""
+        with self._db() as db:
+            said = [m["from_user"] for m in db.execute(
+                "SELECT from_user FROM messages WHERE report_id = ? AND from_staff = 1", (report_id,))]
+            people = db.execute("SELECT COUNT(*) FROM messages WHERE report_id = ? AND from_staff = 0",
+                                (report_id,)).fetchone()[0]
+        return said == [MANUAL_SENDER] and people == 2
+
+    def urgency_of(self, report_id: str) -> str:
+        with self._db() as db:
+            return self._row(db, report_id)["urgency"]
+
+    def manual_miss(self, report_id: str, words: str) -> None:
+        """A how-to question the manual could not answer, written down so the manual can grow (2026-12-08)."""
+        self._note("CASE_MANUAL_MISS", "cricket", None, f"request={report_id} asked={' '.join(str(words).split())[:200]}")
 
     def get(self, report_id: str, viewer: Viewer) -> Dict[str, Any]:
         with self._db() as db:
@@ -576,9 +612,11 @@ def went_to(kind: str, title: str) -> str:
     }[kind]
 
 
-def create_cricket_router(line: CricketLine, host: LineHost) -> APIRouter:
+def create_cricket_router(line: CricketLine, host: LineHost, manual: Optional[CricketManual] = None) -> APIRouter:
     router = APIRouter(prefix="/api/cricket", tags=["cricket"])
     router.line = line  # type: ignore[attr-defined]
+    manual = manual or CricketManual()
+    router.manual = manual  # type: ignore[attr-defined]
 
     def person(identity: Dict[str, Any]) -> tuple:
         # 403, not 401: a page that is not signed in must not be bounced to the login screen for having a Cricket on it
@@ -643,12 +681,26 @@ def create_cricket_router(line: CricketLine, host: LineHost) -> APIRouter:
                              restricted=senior_named, sessions=charge["sessions"])
         except CricketLineError as exc:
             raise refused(exc) from None
-        if made["new"]:
-            await host.on_change("new", made["report"]["id"], {"grouped": made["grouped"]})
         told = went_to(made["report"]["kind"], charge["title"])
         if senior_named and made["report"]["kind"] not in ("owner", "password"):
             told = "Sent to the owner only, because of who it names."
-        return {"ok": True, "report": made["report"], "went_to": told}
+        manual_title = ""
+        rid = made["report"]["id"]
+        # "How do I" goes to the manual first (Josie, 2026-12-04 and 2026-12-08). Never a crash, never a report that
+        # names someone, never anything but Help me.
+        if made["new"] and made["report"]["kind"] == "help" and not named and line.urgency_of(rid) == SMALL:
+            said = manual.answer(words, seed=rid)
+            if said:
+                line.answer_from_manual(rid, cricket_name(await host.name_of(user)), said["text"], said["title"])
+                made["report"] = line.get(rid, Viewer(user))
+                manual_title = said["title"]
+                told = "Your Cricket found it in the manual. Write back if you still need a person."
+            elif is_how_to(words):
+                line.manual_miss(rid, words)
+        if made["new"]:
+            # answered from the manual: pages are told, the hosts are not pinged; that waits until a person is needed
+            await host.on_change("message" if manual_title else "new", rid, {"grouped": made["grouped"]})
+        return {"ok": True, "report": made["report"], "went_to": told, "manual": manual_title}
 
     @router.post("/reports/{report_id}/messages")
     async def message(report_id: str, request: Request, identity: Dict[str, Any] = Depends(current_identity)):
@@ -664,7 +716,10 @@ def create_cricket_router(line: CricketLine, host: LineHost) -> APIRouter:
         except CricketLineError as exc:
             raise refused(exc) from None
         for rid in written:
-            await host.on_change("message", rid, {})
+            # the first time a request the manual answered needs a person, the hosts hear of it as a new one
+            first = line.about(rid)["user"].casefold() == user.casefold() and line.only_the_manual_answered(rid) \
+                and after.get("status") == WAITING
+            await host.on_change("new" if first else "message", rid, {})
         return {"ok": True, "report": after, "sent_to": len(written)}
 
     @router.post("/reports/{report_id}/mark")

@@ -160,7 +160,7 @@
     try {
       const out = await call('POST', '/api/cricket/reports', { kind: sentAs, text, room: where.room || '', view: where.view || '', request_id: requestId });
       words.value = ''; requestId = newId();
-      receipt.textContent = (out.went_to || 'Sent privately.') + ' It is kept until someone answers.';
+      receipt.textContent = out.manual ? out.went_to : (out.went_to || 'Sent privately.') + ' It is kept until someone answers.';
       await refresh();
     } catch (error) { receipt.textContent = `Not sent: ${error.message}`; }       // the words stay, and so does the request id
     send.disabled = false;
@@ -247,7 +247,7 @@
     if (r.kind === 'talk') { card.done.hidden = true; card.tags.hidden = true; }    // it ends with the decision
     if (r.status === 'closed') card.allRow.hidden = true;
     card.talk.replaceChildren(...r.messages.map(m => el('div', { className: 'cr-said' },
-      el('b', { textContent: m.from + (m.staff ? ' (staff)' : '') + ':' }), el('span', { textContent: m.text }))));
+      el('b', { textContent: m.from + (m.cricket ? ' (from the manual)' : m.staff ? ' (staff)' : '') + ':' }), el('span', { textContent: m.text }))));
   }
 
   function list(host, reports, desk, empty) {

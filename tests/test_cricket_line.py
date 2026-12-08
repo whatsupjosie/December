@@ -282,3 +282,24 @@ def test_an_older_line_file_gains_the_new_column_and_keeps_everything(tmp_path):
     assert again.desk(OWNER)[0]["id"] == rid and again.desk(OWNER)[0]["working"] == ""
     again.reply(rid, OWNER, "Josie", "One moment.", hold=True)
     assert again.desk(OWNER)[0]["working"] == "Josie"
+
+
+def test_the_cricket_answers_from_the_manual_and_writing_back_reaches_a_person(line, log):
+    line.clock = lambda: 100.0
+    ann = line.open("ann", "Ann", "help", "How do I freeze someone?")["report"]["id"]
+    line.clock = lambda: 105.0
+    bo = line.open("bo", "Bo", "help", "My avatar won't load")["report"]["id"]
+    line.answer_from_manual(ann, "Ann Cricket", "Easy one. From the manual ...", "Freezing someone")
+    mine = line.mine("ann")[0]
+    assert mine["status"] == "answered"
+    assert mine["messages"][-1] == {"at": 105.0, "from": "Ann Cricket", "staff": True,
+                                    "text": "Easy one. From the manual ...", "cricket": True}
+    assert [e[:2] for e in log if e[0] == "CASE_MANUAL_ANSWER"] == [("CASE_MANUAL_ANSWER", "cricket")]
+    assert [r["id"] for r in line.desk(OWNER) if r["status"] == "waiting"] == [bo]
+    line.answer_from_manual(ann, "Ann Cricket", "again", "Freezing someone")             # only ever once
+    assert len(line.mine("ann")[0]["messages"]) == 2
+    line.clock = lambda: 400.0
+    line.reply(ann, nobody("ann"), "Ann", "That didn't help")
+    assert [r["id"] for r in line.desk(OWNER) if r["status"] == "waiting"] == [ann, bo]   # her first place
+    line.manual_miss(bo, "How do I   sit down?")
+    assert log[-1][0] == "CASE_MANUAL_MISS" and "asked=How do I sit down?" in log[-1][3]

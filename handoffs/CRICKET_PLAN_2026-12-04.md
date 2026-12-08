@@ -460,6 +460,72 @@ RAN (Claude's Linux workspace, Python 3.11, real `uvicorn main:app` with sign-in
     the 100 above). The other 80 files were not run.
 NOT RUN: Windows and PowerShell 5, a real phone, a screen reader.
 
+### Added after that: the Cricket answers from the manual (2026-12-08, same branch)
+Written by Claude Opus 5.5. Plan item "The user manual and how do I" — the **Tell me** part only.
+
+Josie's words (2026-12-08):
+> "Yes, that question has been answered for some time now. It's a procedural question, very simple. I mean, for
+> fuck's sake, give them the answer because it's written down in the damn manual. You know, not to say that the
+> cricket can't have a little bit of personality or something, so they don't have to read, you know, technical
+> type. But in essence, yeah."
+
+> "I want the crickets to feel like the college TA, you know, who's a couple years ahead of you in school, but
+> you're still peers, but, you know, knows the layout a lot better than you. But doesn't show it off, just is happy
+> to point out the right direction. If you're wondering where you can get something printed or get a copy."
+
+What it does (`modules/cricket_manual.py`, new; `modules/cricket_line.py`, `static/cricket_line.js`):
+- A **Help me** request that reads as a how-to question, or quotes a message from "If something goes wrong", is
+  matched against USER_MANUAL.md (next to main.py, or where PUBCAST_MANUAL points). No AI, no internet.
+- If one entry clearly answers, the person's own Cricket replies at once with that entry's "How to reach it" and
+  "How to use it" (or the one "goes wrong" line), word for word with the bold marks removed, inside a friendly line
+  before and after. If two entries fit about equally, it gives the first and names the second.
+- The request counts as Answered. Writing back sends it to people, keeping the first place in line.
+- Never answered by the manual: anything but Help me, anything ranked mission-critical, anything naming a person.
+- Hosts are not pinged for a request the manual answered; they are pinged once if the person writes back.
+- Log: CASE_MANUAL_ANSWER (which entry) and CASE_MANUAL_MISS (the words of a how-to question it couldn't answer, so
+  the manual can grow).
+- The manual is read again whenever the file changes. With no manual file it answers nothing and all goes to people.
+
+**Where the manual is:** USER_MANUAL.md is on `main-assembly`, not on this branch. Until this branch is merged there
+(or PUBCAST_MANUAL is set), this branch's Cricket finds no manual and behaves exactly as before.
+
+Readings made by Claude, **[C]**, hers to change:
+- The Cricket's lines, written for her TA description: "Sure, here's where that is." / "Yep, that one's a little
+  tucked away." / "Oh, that's over here." / "No problem, here's the way." For a message on screen: "Oh, that
+  message. Here's what it means." / "Yeah, that one trips people up." / "Ah, I've run into that one." Then
+  "It's in the manual under “…”:" and the closer "Did that get you there? If not, just write back and I'll find
+  someone who can sort it out." All in `OPENERS`, `OPENERS_FOR_A_MESSAGE`, `CLOSER` at the top of the file.
+- The answer is the manual's words, not a friendlier rewrite of them, so nothing drifts from the one authority.
+  The friendliness is only in the lines around it.
+- The matching rules and thresholds. 33 sample questions against the real manual: 21 answered, 12 to a person,
+  none answered with a wrong entry, except that "how do I record a take" gets "Pausing a take" (with "Rendering a
+  data-only take" named), the closest entry the manual has; there is no recording entry yet.
+
+Not built: **Show me** (point at the control) and **Take me there** (walk or teleport), which need the systems map;
+answering a follow-up question inside a conversation; the "every step names a real room or control" check.
+
+RAN (Linux, Python 3.11, real `uvicorn main:app` with sign-in required, real Chromium):
+- `tests/test_cricket_manual.py` with a sample manual, and its real-manual test with PUBCAST_MANUAL set to
+  main-assembly's USER_MANUAL.md (including the 2026-12-07 desk entry): all passed.
+- `tests/test_cricket_manual_live.py` (new), with the real manual and with the sample: passed both ways. A guest asks
+  "How do I freeze someone?" on /walk and gets the answer in her Cricket; "Where is the bar?", a mic complaint and a
+  crash go to people; the owner's desk shows hers Answered; the hosts were pinged for the others and not for her;
+  she writes back and it reaches a person with one ping, and a second write-back does not ping again. Screenshots
+  looked at.
+- Cricket, network, speech-limit, two-player, doors, private, walking-page and positions rule tests: 164 passed,
+  1 skipped (the real-manual test, no manual on this branch). The 4 positions live tests that fail together pass
+  one at a time, as before.
+NOT RUN: the full test folder again; Windows and PowerShell 5; a real phone; a screen reader.
+
+Josie's mute rule, 2026-12-08 00:48 (her words, recorded here; nothing changed for it tonight):
+> "If any user wants to mute somebody except the host, they're allowed. But them muting somebody on their computer
+> does not mute them for everyone else. It's that simple. However, if the user, if the host, if the owner does it,
+> or someone the owner is given authority to, that may, if they so decide, mute that individual for everyone."
+Compared with what is built: muting for yourself exists for anyone and affects nobody else, but covers chat only,
+not their voice; it currently lets anyone mute the owner and staff too. Muting for everyone belongs to the owner,
+host, director, security manager and moderator (positions the owner gives). Open question put to Josie: whether
+"except the host" means nobody can mute the host for themselves.
+
 ## To-do, 2026-12-05 (added by Claude Sonnet 5.5)
 
 Her words are in section 8 below, under 2026-12-05.
