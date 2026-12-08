@@ -120,6 +120,18 @@ Connection: extend the current Alex/PubPartner memory record and existing owner-
 
 Next concrete step: define a backward-compatible candidate-state and audit schema in the current store; add explicit review/promote routes and UI with protected-core approval; test raw overload, competing memories, early facts, restart and tamper evidence; then add response-boundary identity cases for paraphrase, truthful denial and protected verbatim text and run one real provider through the mounted launcher. Preserve Alex's existing runtime and do not create a second memory authority.
 
+## Pre-dec closed Airlock host events and temporary passes
+
+Source: `whatsupjosie/pre-dec`, `gpt/pubpartner-portable-2i-2026-11-22` at `a692d5b2e8f02eb07aecd298dc855ca46889e5bb`, carried into `claude/clean-shape-embed-2026-11-25` by merge `3b527c4f2b2cf166119320772185cbac028ca487`. Relevant paths are `modules/airlock_guard.py`, the arrival/session-pass/host-event portions of `modules/guest_identity.py` and `modules/guest_identity_routes.py`, `static/host_events.{html,js,css}`, `static/waiting_room_host.js`, the changed `static/human_visits.{html,js}`, and `tests/test_airlock_arrivals.py`. The exact standalone files are already preserved once under [the Studio Line archive](pre-dec-studio-line/repos/pre-dec/claude-integrate-strongest-parts-2026-11-24/); do not copy them again.
+
+The donor closes unauthenticated HTTP and WebSocket studio surfaces while the door is locked, lets a visitor page door staff before signing, records owner-only host requests and security reports, and lets the owner issue a named browser a temporary guest pass that expires when the production scope ends. Its Host Events screen supports review, acknowledgement, transcript inspection and confirmed ejection.
+
+December already has the live signed visiting-card flow, owner approval and revocation, guest socket invalidation, current auth/session guards, `GovernanceEngine`, the mounted `/airlock` and `governance_waiting_room` routes, Sir Purfluous host context, and the current Studio slate authority. Fourteen focused current guest/admission/route checks pass. It does not have the donor's complete temporary-pass lifecycle, host-event/security console or global `AirlockGuardMiddleware` route matrix.
+
+Connection: extend the current `GuestAdmission`/guest router and existing waiting-room authority with one owner-issued, browser-bound pass type tied to the current production-slate lifecycle; send host requests and security reports into a current owner-only event store and surface them from the existing host/door UI. Blocker: the donor duplicates admission state and its global middleware whitelist predates current public assets, auth routes and `GuestSessionGuardMiddleware`; installing it directly could lock out valid current surfaces or create two entry authorities. Its browser acceptance requires Chromium and the current production-end coupling has not been reconciled or exercised.
+
+Next concrete step: map donor pass and event states into the current admission record; add route-matrix tests for locked/unlocked HTTP and sockets, one-browser pass delivery, owner-only issue/end, expiry on current slate end and revocation; wire the existing host UI to the current routes; then exercise the real guest and owner browsers. Do not switch on the older October Airlock or add a second admission store.
+
 ## Beyond-October archive and branch review
 
 The [complete contents comparison](beyond-october-inventory/README.md) includes the original 2i and PubPartner regression workflows and two handoffs recovered from four donor paths with no counterpart in either assembly at inspection. Their exact source pins, destination paths and next actions are in the comparison.
