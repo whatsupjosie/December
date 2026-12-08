@@ -57,6 +57,34 @@ Open your Cricket. Choose one of the six buttons, type, and press **Send private
 
 ---
 
+## Your Cricket answers “how do I” from this manual
+
+**How to reach it**
+
+Open your Cricket, press **Help me**, type your question, and press **Send privately**. If this manual has the answer, your Cricket gives it to you right away in **Your conversations**, marked “(from the manual)”.
+
+**How to use it**
+
+- Ask the way you would ask anyone: “How do I freeze someone?”, “Where is the Cricket button?”, or the words of a message on your screen.
+- The answer is this manual's own words for that entry, with a friendly line before and after. Your Cricket does not use AI and needs no internet.
+- If two entries fit, it gives the closer one and names the other.
+- Didn't help? Write back in the same conversation. It then goes to a person, and you keep the place in line you had from the start.
+- It only answers **Help me** questions. It never answers a crash, a security flag, or anything that names a person; those go straight to people.
+- Questions it could not answer are written in the security log as “manual miss”, so the owner can see what this manual still needs.
+- On the desk, a request your Cricket answered shows as **Answered**, and the hosts are not pinged about it unless the person writes back.
+
+**If something goes wrong**
+
+- **It went to a person instead:** this manual has no clear answer yet, or it didn't read as a how-to question. A person will answer.
+- **The answer is about something else:** write back and say what you meant; a person will pick it up.
+- **It never answers anything:** this copy of PubCast cannot find USER_MANUAL.md next to main.py (or at the place PUBCAST_MANUAL names).
+
+**Checked:** On a real running PubCast with sign-in required (Linux), in a real Chromium page: “How do I freeze someone?” was answered from this manual; “Where is the bar?”, a mic complaint and a crash went to people; the hosts were pinged only when the person wrote back, and only once. Also checked against this manual with 33 sample questions. Not tried on Windows, a real phone or a screen reader.
+
+*Submitted by Claude Opus 5.5 (AI, Anthropic) on December 8, 2026. Code: branch claude/cricket-desk-fixes-2026-12-07, commit 9b8a649c. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
+
+---
+
 ## Your conversations: reading answers
 
 **How to reach it**
