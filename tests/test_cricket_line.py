@@ -196,3 +196,89 @@ def test_bad_requests_are_refused_and_write_nothing(line, log):
 def test_each_cricket_is_named_for_its_person():
     assert cricket_name("Curtsey Cobbley") == "Curtsey Cricket" and cricket_name("sarah") == "sarah Cricket"
     assert cricket_name("  ") == "Your Cricket"
+
+
+# ---- 2026-12-07: the desk fixes (Josie's GO, 21:42). Each test is one of the problems found that evening. ----------
+
+def test_still_working_on_it_keeps_the_place_and_writing_back_never_restarts_the_wait(line, log):
+    line.clock = lambda: 100.0
+    ann = line.open("ann", "Ann", "help", "How do I save this?")["report"]["id"]
+    line.clock = lambda: 130.0
+    line.reply(ann, OWNER, "Josie", "One moment.", hold=True)            # staff: still working on it
+    mine = line.mine("ann")[0]
+    assert mine["status"] == "waiting" and mine["messages"][-1]["text"] == "One moment."
+    line.clock = lambda: 135.0
+    bo = line.open("bo", "Bo", "help", "Where is the camera menu?")["report"]["id"]
+    line.clock = lambda: 700.0
+    desk = line.desk(OWNER)
+    assert [r["id"] for r in desk] == [ann, bo] and desk[0]["working"] == "Josie"
+    assert [e[:2] for e in log if e[0] == "CASE_STILL_WORKING"] == [("CASE_STILL_WORKING", "josie")]
+    refused(403, line.reply, ann, nobody("ann"), "Ann", "me too", hold=True)
+
+    # answered, then she writes back: she keeps the place she had from the start, ahead of Bo
+    line.reply(ann, OWNER, "Josie", "Press Save in the top bar.")
+    assert line.desk(OWNER)[0]["id"] == bo and line.desk(OWNER)[0]["working"] == ""
+    line.clock = lambda: 710.0
+    line.reply(ann, nobody("ann"), "Ann", "I don't see it")
+    assert [r["id"] for r in line.desk(OWNER) if r["status"] == "waiting"] == [ann, bo]
+
+
+CRASHES = ["PubCast crashed", "the whole thing crashed", "PubCast keeps freezing", "My screen freezes", "It locked up",
+           "The program quit", "Nothing is working", "nothing's working", "The studio went black",
+           "black screen after I joined", "the app won't load", "it won't start", "the page is not responding",
+           "my mouse stopped responding", "it stopped working", "the server is down", "we lost all the takes",
+           "I lost my recording", "it quit on me", "the game froze", "everything is frozen", "PubCast shut down",
+           "the studio is down", "laptop died", "Everything's broken", "It’s frozen"]
+NOT_CRASHES = ["Why am I frozen?", "Is there a crash course on cameras?", "how do I sit down", "where is the bar",
+               "can someone freeze Jack?", "I froze up when Pete talked to me", "the host is not responding to me",
+               "please shut down the music", "how do I lock it up", "I hung up my coat",
+               "can I use freeze frame in the edit", "I lost my place in the script", "how do I quit the scene",
+               "the stage lights went dark", "I’m frozen, did someone freeze me?", "Lost my audio"]
+
+
+@pytest.mark.parametrize("words", CRASHES)
+def test_crash_wording_is_mission_critical(words):
+    assert first_urgency("help", words) == "critical"
+
+
+@pytest.mark.parametrize("words", NOT_CRASHES)
+def test_ordinary_words_that_sound_like_a_crash_are_not(words):
+    assert first_urgency("help", words) == "small"
+
+
+def test_a_later_message_can_raise_urgency_and_never_lowers_it(line, log):
+    rid = line.open("ann", "Ann", "help", "The camera is acting odd")["report"]["id"]
+    assert line.desk(OWNER)[0]["urgency"] == "small"
+    line.reply(rid, nobody("ann"), "Ann", "Now the whole program crashed")
+    assert line.desk(OWNER)[0]["urgency"] == "critical"
+    assert log[-1][:2] == ("CASE_URGENCY", "system") and "urgency=critical" in log[-1][3]
+    line.reply(rid, nobody("ann"), "Ann", "how do I sit down?")
+    assert line.desk(OWNER)[0]["urgency"] == "critical"                  # calmer words never lower it
+    line.mark(rid, OWNER, urgency="small")                                # staff still can
+    assert line.desk(OWNER)[0]["urgency"] == "small"
+    flag = line.open("bo", "Bo", "security", "someone is following me")["report"]["id"]
+    line.reply(flag, nobody("bo"), "Bo", "how do I sit down?")
+    assert [r["urgency"] for r in line.desk(OWNER) if r["id"] == flag] == ["important"]
+
+
+def test_the_same_problem_in_different_words_is_linked(line):
+    said = ["Someone keeps muting my mic", "My microphone keeps cutting out", "Who is turning off my mic?"]
+    assert [line.open(u, u, "help", s)["grouped"] for u, s in zip(("ann", "bo", "cy"), said)] == [0, 2, 3]
+    assert looks_alike("someone turned my mic off", "Who is turning off my mic?")
+    assert looks_alike("I can't hear anyone", "the audio is gone for everyone")
+    assert looks_alike("camera 2 is black", "cam 2 went black")
+    for a, b in (("my mic is muted", "how do I change my avatar"), ("camera won't move", "my mic keeps cutting out"),
+                 ("where is the bar", "where is the green room"), ("help me please", "please help me")):
+        assert not looks_alike(a, b), (a, b)
+
+
+def test_an_older_line_file_gains_the_new_column_and_keeps_everything(tmp_path):
+    import sqlite3
+    old = CricketLine(tmp_path / "line.db")
+    rid = old.open("ann", "Ann", "help", "How do I save this?")["report"]["id"]
+    with sqlite3.connect(tmp_path / "line.db") as db:                    # as the file was before 2026-12-07
+        db.execute("ALTER TABLE reports DROP COLUMN working")
+    again = CricketLine(tmp_path / "line.db")
+    assert again.desk(OWNER)[0]["id"] == rid and again.desk(OWNER)[0]["working"] == ""
+    again.reply(rid, OWNER, "Josie", "One moment.", hold=True)
+    assert again.desk(OWNER)[0]["working"] == "Josie"

@@ -175,7 +175,10 @@
     const all = el('input', { type: 'checkbox' });
     const allText = el('span', {});
     const allRow = el('label', { className: 'cr-row cr-all', hidden: true }, all, allText);
-    const reply = el('button', { type: 'button', textContent: desk ? 'Answer' : 'Send', className: 'cr-reply' });
+    const reply = el('button', { type: 'button', textContent: desk ? 'Answered' : 'Send', className: 'cr-reply' });
+    // 2026-12-07: staff can answer without giving up the person's place in line.
+    const hold = el('button', { type: 'button', textContent: 'Still working on it', className: 'cr-hold', hidden: !desk });
+    hold.title = 'Sends your words (or "Still working on it.") and keeps them waiting in the same place in line';
     const done = el('button', { type: 'button', textContent: desk ? 'Close it' : 'Close', className: 'cr-close' });
     const note = el('div', { className: 'cr-note' });
     note.setAttribute('role', 'status');
@@ -186,13 +189,13 @@
     who.setAttribute('aria-label', 'Who or what it concerns');
     const record = el('button', { type: 'button', textContent: 'Record', className: 'cr-record' });
     const tags = el('div', { className: 'cr-row cr-tags', hidden: !desk }, urgency, who, record);
-    const node = el('div', { className: 'cr-card' }, head, related, talk, tags, input, allRow, el('div', { className: 'cr-row' }, reply, done), note);
+    const node = el('div', { className: 'cr-card' }, head, related, talk, tags, input, allRow, el('div', { className: 'cr-row' }, reply, hold, done), note);
     node.dataset.report = id;
     const act = async (path, body, after) => {
-      reply.disabled = done.disabled = true; note.textContent = 'Sending…';
+      reply.disabled = hold.disabled = done.disabled = true; note.textContent = 'Sending…';
       try { const out = await call('POST', `/api/cricket/reports/${encodeURIComponent(id)}/${path}`, body); note.textContent = after(out); await refresh(); }
       catch (error) { note.textContent = `Not sent: ${error.message}`; }
-      reply.disabled = done.disabled = false;
+      reply.disabled = hold.disabled = done.disabled = false;
     };
     reply.addEventListener('click', () => {
       const text = input.value.trim();
@@ -202,17 +205,25 @@
         return out.sent_to > 1 ? `Sent to ${out.sent_to} people, each privately.` : 'Sent.';
       });
     });
+    hold.addEventListener('click', () => {
+      const text = input.value.trim() || 'Still working on it.';
+      act('messages', { text, hold: true, to_group: !allRow.hidden && all.checked }, out => {
+        input.value = ''; all.checked = false;
+        return (out.sent_to > 1 ? `Sent to ${out.sent_to} people, each privately.` : 'Sent.') + ' They keep their place in line.';
+      });
+    });
     done.addEventListener('click', () => act('close', {}, () => 'Closed.'));
     urgency.addEventListener('change', () => act('mark', { urgency: urgency.value }, () => 'Changed.'));
     record.addEventListener('click', () => act('mark', { concerning: who.value }, () => 'Recorded.'));
-    return { node, head, related, talk, input, allRow, allText, reply, done, tags, urgency, who, shown: '' };
+    return { node, head, related, talk, input, allRow, allText, reply, hold, done, tags, urgency, who, shown: '' };
   }
 
   function fill(card, r, desk) {
     const snapshot = JSON.stringify(r);
     if (card.shown === snapshot) return;
     card.shown = snapshot;
-    const status = r.status === 'closed' ? 'Closed' : r.status === 'answered' ? 'Answered' : desk ? 'Needs an answer' : 'Waiting';
+    const status = r.status === 'closed' ? 'Closed' : r.status === 'answered' ? 'Answered'
+      : desk && r.working ? `${r.working} is working on it` : desk ? 'Needs an answer' : 'Waiting';
     card.head.textContent = [desk ? (r.name || r.user) : '', KIND[r.kind] || r.kind, status, desk && r.room ? `in ${r.room}` : '',
                              desk && r.sessions && r.sessions.length ? r.sessions.join(', ') : '',
                              desk && r.concerning ? `concerns ${r.concerning}` : '',
@@ -232,6 +243,7 @@
       card.allText.textContent = `Send my answer to all ${others + 1}, each privately`;
     }
     card.input.hidden = card.reply.hidden = card.done.hidden = r.status === 'closed';
+    card.hold.hidden = !desk || r.status === 'closed';
     if (r.kind === 'talk') { card.done.hidden = true; card.tags.hidden = true; }    // it ends with the decision
     if (r.status === 'closed') card.allRow.hidden = true;
     card.talk.replaceChildren(...r.messages.map(m => el('div', { className: 'cr-said' },

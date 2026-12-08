@@ -55,8 +55,50 @@ WAITING, ANSWERED, CLOSED = "waiting", "answered", "closed"
 CRITICAL, IMPORTANT, SMALL = "critical", "important", "small"
 URGENCIES = (CRITICAL, IMPORTANT, SMALL)
 AGED_AFTER = 20.0               # a simple request that has waited this long goes ahead of an important one
-_CRITICAL_WORDS = re.compile(r"\b(crash(?:ed|es|ing)?|froze|frozen|system(?: is)? down|everything(?: is)? down|"
-                             r"stopped working|lost (?:the|my) (?:recording|take|work))\b", re.I)
+# Words that say the program itself is failing. Changed 2026-12-07: "keeps freezing", "locked up", "the program quit"
+# and "went black" were ranked small; a crash told in a later message was ignored (see first_urgency and reply).
+_SUBJECT = r"(?:it|pubcast|the studio|studio|the program|program|the app|app|the game|game|the page|page|my screen|" \
+           r"the screen|screen|my computer|my laptop|computer|laptop|everything|the mouse|my mouse|the keyboard|my keyboard)"
+_CRITICAL_WORDS = re.compile(
+    r"\b(crash(?:ed|es|ing)?|freez(?:es|ing)|froze|frozen|lock(?:s|ed|ing)? up|"
+    + _SUBJECT + r" (?:hung|hangs|keeps hanging|quit|quits|closed|shut down|shut itself down|died|"
+    r"(?:is |'s |keeps )?(?:not responding|unresponsive)|isn't responding|stopped responding|"
+    r"(?:won't|will not|can't|cannot) (?:load|open|start))|"
+    r"stopped working|quit on me|closed on me|shut down on me|"
+    r"went (?:black|blank|white)|(?:black|blank|white) screen|"
+    r"nothing(?: is|'s)? (?:working|works|loads|responds)|everything(?: is|'s)? (?:down|broken)|"
+    r"(?:the )?(?:system|server|studio|pubcast)(?: is)? down|"
+    r"lost (?:the|my|our|all|all the|all my|everyone's) (?:recordings?|takes?|work|footage|files?))\b", re.I)
+# Phrases that use those words without anything failing. Taken out before the search above:
+#   being Frozen by staff ("why am I frozen?"), and ordinary English ("crash course", "freeze frame").
+_NOT_FAILING = re.compile(
+    r"\b(?:crash(?:-| )?(?:course|pad|test|landing|cymbal)s?|freeze(?:-| )?frames?|"
+    r"(?:i am|i'm|im|am i|i've been|ive been|i have been|i was|was i|i got|got me|you) frozen|frozen by|"
+    r"(?:i|i've|ive) froze|unfreeze|lock (?:it|this|that|them|the door) up)\b", re.I)
+_RANK = {"critical": 0, "important": 1, "small": 2}
+
+# Different words people use for the same problem, so Jeremy Cricket can see three mic complaints are one problem.
+# Phrases first ("cutting out", "turned my mic off"), then single words. [C] Claude's list, 2026-12-07; add to it.
+_SAME_PHRASE = (
+    (re.compile(r"\b(?:turn|turns|turned|turning|switch|switches|switched|switching|shut|shuts|shutting)\s+"
+                r"(?:my|the|his|her|their|our|your|everyone's)\s+(?:mic|mics|mike|microphone|microphones)\s+off\b"),
+     " mute mic "),
+    (re.compile(r"\b(?:cut|cuts|cutting|turn|turns|turned|turning|switch|switches|switched|switching|"
+                r"shut|shuts|shutting|drop|drops|dropped|dropping)\s+(?:off|out)\b"), " mute "),
+    (re.compile(r"\bcan(?:'t|not| not)\s+hear\b"), " audio "),
+)
+_SAME_WORD = {}
+for _canon, _words in {
+    "mic": "mic mics mike mikes microphone microphones",
+    "mute": "mute muted mutes muting silenced silences silencing",
+    "audio": "audio sound sounds",
+    "camera": "cam cams camera cameras",
+    "crash": "crash crashed crashes crashing",
+    "freeze": "freeze freezes freezing froze frozen",
+    "everyone": "everyone everybody anyone anybody",
+}.items():
+    for _w in _words.split():
+        _SAME_WORD[_w] = _canon
 
 MAX_TEXT = 1000
 MAX_MESSAGES = 200
@@ -113,7 +155,11 @@ def cricket_name(display_name: str) -> str:
 
 
 def significant_words(text: str) -> frozenset:
-    return frozenset(w for w in _WORD.findall(str(text).lower()) if len(w) > 2 and w not in _PLAIN)
+    lowered = str(text).lower().replace("\u2019", "'")
+    for pattern, same in _SAME_PHRASE:
+        lowered = pattern.sub(same, lowered)
+    words = (_SAME_WORD.get(w, w) for w in _WORD.findall(lowered))
+    return frozenset(w for w in words if (len(w) > 2 or w in _SAME_WORD.values()) and w not in _PLAIN)
 
 
 def looks_alike(a: str, b: str) -> bool:
@@ -126,7 +172,7 @@ def looks_alike(a: str, b: str) -> bool:
 
 def first_urgency(kind: str, text: str) -> str:
     """A starting guess that staff can change: words about a crash are critical, security is important."""
-    if _CRITICAL_WORDS.search(text):
+    if _CRITICAL_WORDS.search(_NOT_FAILING.sub(" ", str(text).replace("\u2019", "'"))):
         return CRITICAL
     return IMPORTANT if kind == "security" else SMALL
 
@@ -199,6 +245,9 @@ class CricketLine:
                 CREATE INDEX IF NOT EXISTS messages_of ON messages(report_id, n);
                 CREATE TABLE IF NOT EXISTS desk_state (key TEXT PRIMARY KEY, value TEXT NOT NULL);
             """)
+            columns = {c["name"] for c in db.execute("PRAGMA table_info(reports)")}
+            if "working" not in columns:      # added 2026-12-07; an older file gains the column, nothing else changes
+                db.execute("ALTER TABLE reports ADD COLUMN working TEXT NOT NULL DEFAULT ''")
 
     @contextmanager
     def _db(self) -> Iterator[sqlite3.Connection]:
@@ -282,7 +331,8 @@ class CricketLine:
                     (row["incident"], row["id"], CLOSED)) if self._handles(r, viewer)]
             out.update({"user": row["reporter"], "name": row["name"], "incident": row["incident"], "related": related,
                         "urgency": row["urgency"], "concerning": row["concerning"], "unclear": json.loads(row["unclear"]),
-                        "sessions": json.loads(row["sessions"]), "waiting_since": row["waiting_since"]})
+                        "sessions": json.loads(row["sessions"]), "waiting_since": row["waiting_since"],
+                        "working": row["working"]})
         return out
 
     def get(self, report_id: str, viewer: Viewer) -> Dict[str, Any]:
@@ -407,17 +457,27 @@ class CricketLine:
         db.execute("UPDATE reports SET incident = ? WHERE id IN (?, ?)", (incident, match["id"], report_id))
         return db.execute("SELECT COUNT(*) FROM reports WHERE incident = ? AND status != ?", (incident, CLOSED)).fetchone()[0]
 
-    def reply(self, report_id: str, viewer: Viewer, name: str, text: Any, to_group: bool = False) -> List[str]:
+    def reply(self, report_id: str, viewer: Viewer, name: str, text: Any, to_group: bool = False,
+              hold: bool = False) -> List[str]:
         """Add a message. Staff may send one answer to every open report linked with this one that they may handle;
-        each person gets it in their own private report and learns nothing about the others."""
+        each person gets it in their own private report and learns nothing about the others.
+
+        Changed 2026-12-07 (Josie's GO, 21:42):
+        - `hold` is staff's "Still working on it": the message goes to the person, and the report stays waiting in
+          the same place in line. Without it a staff message counts as answered.
+        - A person writing back keeps the place in line they first had; their wait is never restarted.
+        - Words in a person's later message can raise how urgent it is, never lower it. Staff can still change it."""
         text = _text(text)
         now = self.clock()
         user = viewer.user
+        raised: List[Tuple[str, str, Optional[str]]] = []
         with self._db() as db:
             row = self._row(db, report_id)
             staff = self._access(row, viewer)
             if row["status"] == CLOSED:
                 raise CricketLineError(409, "That one is closed. Send a new one.")
+            if hold and not staff:
+                raise CricketLineError(403, "Only staff can say they are still working on it.")
             rows = [row]
             if to_group:
                 if not staff:
@@ -430,19 +490,32 @@ class CricketLine:
                     raise CricketLineError(429, "This conversation is full. Close it and start a new one.")
                 db.execute("INSERT INTO messages (report_id, at, from_user, from_name, from_staff, text) VALUES (?,?,?,?,?,?)",
                            (target["id"], now, user, str(name or user)[:40], int(staff), text))
-                if staff:
-                    db.execute("UPDATE reports SET status = ?, updated = ?, closed_by = '' WHERE id = ?",
+                if staff and hold:
+                    db.execute("UPDATE reports SET status = ?, updated = ?, working = ?, closed_by = '' WHERE id = ?",
+                               (WAITING, now, str(name or user)[:40], target["id"]))
+                elif staff:
+                    db.execute("UPDATE reports SET status = ?, updated = ?, working = '', closed_by = '' WHERE id = ?",
                                (ANSWERED, now, target["id"]))
                 else:
-                    since = target["waiting_since"] if target["status"] == WAITING else now
-                    db.execute("UPDATE reports SET status = ?, updated = ?, waiting_since = ?, closed_by = '' WHERE id = ?",
-                               (WAITING, now, since, target["id"]))
-            if staff and row["status"] == WAITING and row["urgency"] != CRITICAL:      # whose turn was that?
+                    urgency = target["urgency"]
+                    said = first_urgency(target["kind"], text)
+                    if _RANK.get(said, 2) < _RANK.get(urgency, 2):
+                        urgency = said
+                        raised.append((target["id"], said, target["concerning"] or None))
+                    db.execute("UPDATE reports SET status = ?, updated = ?, urgency = ?, closed_by = '' WHERE id = ?",
+                               (WAITING, now, urgency, target["id"]))
+            if staff and not hold and row["status"] == WAITING and row["urgency"] != CRITICAL:   # whose turn was that?
                 waited_small = row["urgency"] == SMALL and now - row["waiting_since"] >= AGED_AFTER
                 if waited_small or row["urgency"] == IMPORTANT:
                     db.execute("INSERT INTO desk_state VALUES ('last_was_waited_small', ?)"
                                " ON CONFLICT(key) DO UPDATE SET value = excluded.value", (str(int(waited_small)),))
-            return [t["id"] for t in rows]
+            written = [t["id"] for t in rows]
+        for rid, urgency, concerning in raised:
+            self._note("CASE_URGENCY", "system", concerning, f"request={rid} urgency={urgency} from=their own words")
+        if staff and hold:
+            for rid in written:
+                self._note("CASE_STILL_WORKING", user, row["concerning"] or None, f"request={rid}")
+        return written
 
     def close(self, report_id: str, viewer: Viewer) -> None:
         with self._db() as db:
@@ -581,12 +654,12 @@ def create_cricket_router(line: CricketLine, host: LineHost) -> APIRouter:
     async def message(report_id: str, request: Request, identity: Dict[str, Any] = Depends(current_identity)):
         user, role = writer(identity)
         body = await body_of(request)
-        to_group = body.get("to_group", False)
-        if not isinstance(to_group, bool):
-            raise HTTPException(400, "to_group must be true or false")
+        to_group, hold = body.get("to_group", False), body.get("hold", False)
+        if not isinstance(to_group, bool) or not isinstance(hold, bool):
+            raise HTTPException(400, "to_group and hold must be true or false")
         viewer = desk_viewer(identity)
         try:
-            written = line.reply(report_id, viewer, await host.name_of(user), body.get("text"), to_group)
+            written = line.reply(report_id, viewer, await host.name_of(user), body.get("text"), to_group, hold)
             after = line.get(report_id, viewer)
         except CricketLineError as exc:
             raise refused(exc) from None

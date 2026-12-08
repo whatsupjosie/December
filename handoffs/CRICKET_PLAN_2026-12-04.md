@@ -392,6 +392,74 @@ Limits: someone only in studio chat (not on the walking page) is not in "People 
 them from the Cricket (the routes accept it). Nothing silences a person's microphone in the waiting room.
 Warnings still reach only the walking page.
 
+### Added after that: the desk fixes (2026-12-07, branch `claude/cricket-desk-fixes-2026-12-07`)
+Written by Claude Opus 5.5. This branch starts from `claude/cricket-network-2026-12-04` at `5eafa795`; that branch
+is not changed. Neither is in `main-assembly` yet. Conversation record: `handoffs/transcripts/2026-12-07_CRICKET_DESK_FIXES.md`.
+
+Reason: Josie was away from her laptop and asked what we could do that night. Claude ran made-up situations through
+`modules/cricket_line.py` and found the problems below. She answered "Go" (21:42; the rest of her message was cut off).
+
+Problems found (checked by running the code with made-up reports, before any change):
+1. A staff reply like "One moment" marked a request Answered and dropped it below everyone still waiting; when the
+   person wrote back, the wait restarted from zero, behind people who asked after them.
+2. "PubCast keeps freezing", "It locked up", "The program quit", "Nothing is working", "The studio went black" were
+   ranked simple. "Why am I frozen?" (staff Freeze) and "crash course" were ranked mission-critical.
+3. A crash told in a later message ("Now the whole program crashed") left the request simple.
+4. "Someone keeps muting my mic", "My microphone keeps cutting out", "Who is turning off my mic?" were not linked as
+   possibly the same problem, so her three-report rule could never start from them.
+
+What changed (`modules/cricket_line.py`, `static/cricket_line.js`, two test files; previous versions in git at `5eafa795`):
+- **Still working on it**: a new desk button beside **Answered** (the old **Answer**). Sends the typed words, or
+  "Still working on it." if nothing is typed; the request stays waiting in the same place; the card reads
+  "<name> is working on it". Written in the security log as CASE_STILL_WORKING. Staff only (403 for anyone else).
+- A person writing back keeps the place in line they had from the start. Their wait is never restarted.
+- Crash words widened and a list of phrases that are not failures added (`_CRITICAL_WORDS`, `_NOT_FAILING`).
+- A person's later message can raise urgency, never lower it; written in the log as CASE_URGENCY by "system".
+  Staff can still set any urgency.
+- Jeremy Cricket's matching treats mic/microphone, mute/muting/cutting out/turning off, audio/sound/can't hear,
+  cam/camera, crash forms, freeze forms, and anyone/everyone as the same word (`_SAME_PHRASE`, `_SAME_WORD`).
+- The line's file gains one column, `working`; an older file is upgraded on start and keeps everything.
+
+Readings made by Claude, **[C]**, hers to change:
+- The button words "Answered" and "Still working on it", the stock message "Still working on it.", and the note
+  "They keep their place in line."
+- Keeping the first place in line applies even after a full answer, until the request is closed. So a follow-up
+  hours later goes near the front. If she wants that only within a time window, it is a small change.
+- "Still working on it" does not count as a turn in the small/important alternation.
+- "Still working on it" can be pressed on an Answered request too; it puts it back to waiting.
+- The word lists are Claude's. Every phrase checked is in `tests/test_cricket_line.py` (CRASHES, NOT_CRASHES).
+  Being frozen by staff is not a crash; "my avatar is frozen" still counts as one.
+- Matching is still a guess shown to staff as "may be the same problem (not confirmed)". The three-report
+  investigation itself is still not built.
+
+RAN (Claude's Linux workspace, Python 3.11, real `uvicorn main:app` with sign-in required, real Chromium):
+- `tests/test_cricket_line.py` and `tests/test_cricket_network.py`: 73 passed (16 new phrase checks pass as
+  mission-critical, 16 as not; plus five new rule tests).
+- New real-page test `test_desk_fixes_through_the_real_pages`: a guest sends a request through her Cricket; the
+  owner presses **Still working on it** on the host line; the guest sees the words and still "Waiting"; the
+  request stays above a later one; she types "Now the whole program crashed" and the owner's card turns
+  Mission-critical and moves to the top; three mic reports show "May be the same problem as 2 others".
+  Screenshots looked at.
+- Cricket, speech-limit, two-player and door tests together: 100 passed.
+- `tests/test_positions.py` with `tests/test_positions_live.py`: 3 failed, 19 passed, **and the same 3 fail on
+  `5eafa795` without these changes** (409 session name already open, client id already in use, a ban answered 200).
+  Each of the 3 passes when run alone, with these changes. They interfere with each other on a shared server; not fixed.
+- Full test folder (4,062 tests): the run was stopped by Claude's 50-minute limit after 3,435 results, before pytest
+  printed its summary. Failures were named by matching their positions to the collected order. 13 failed, none in
+  a file that mentions the Cricket or loads the walking page or host line (the only pages with `static/cricket_line.js`):
+  - 4 in `test_positions_live.py`: 3 fail identically on `5eafa795`; the 4th (waiting-room warning, then day ban)
+    passes alone with these changes. All 4 pass alone.
+  - `test_admitted_guest_recording_browser.py` (failing before this work, as recorded on 2026-12-04).
+  - `test_participant_audio_browser.py` and `test_clacker_recording_browser.py`: fail identically on `5eafa795`.
+  - `test_2i_format_matrix.py` m4a, mp4, mov: the test browser here is Chromium's headless shell; not compared.
+  - `test_recording_integration_browser.py` panic and `test_recorded_sync_browser.py`: pass alone with these changes.
+  - `test_recording_modes_e2e.py` data-only: once a sound file came out 7.06 s against a 7.0 s limit; passed on rerun
+    with these changes, and once without them.
+  - Of the 627 tests never reached, the 7 files that mention the Cricket or the walking pages were run on their own
+    with these changes: all passed (57 here, plus `test_speech_limits_live.py` and `test_two_player_world.py` in
+    the 100 above). The other 80 files were not run.
+NOT RUN: Windows and PowerShell 5, a real phone, a screen reader.
+
 ## To-do, 2026-12-05 (added by Claude Sonnet 5.5)
 
 Her words are in section 8 below, under 2026-12-05.

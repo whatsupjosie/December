@@ -153,3 +153,75 @@ def test_through_the_real_pages_two_people(host):
             guest.screenshot(path=str(Path(SHOTS) / "4_guest_phone_width.png"))
         browser.close()
         assert errors == [], errors
+
+
+def test_desk_fixes_through_the_real_pages(host):
+    """2026-12-07, Josie's GO: "Still working on it" keeps the place in line; a crash told later raises urgency;
+    three mic complaints in different words show as the same problem. Real server, real Cricket pages."""
+    sync_api = pytest.importorskip("playwright.sync_api")
+    base, port, data = host
+    for guest in ("pia", "ann2", "bo2", "cy2", "dee2"):
+        assert api(base, "POST", "/api/pubworld/doors/invite", "josie", "owner",
+                   json={"door": "_place", "user_id": guest, "invited": True}).status_code == 200
+    # three people describe the same mic trouble in different words (straight to the real server)
+    for who, words in (("ann2", "Someone keeps muting my mic"), ("bo2", "My microphone keeps cutting out"),
+                       ("cy2", "Who is turning off my mic?")):
+        r = api(base, "POST", "/api/cricket/reports", who, "guest", json={"kind": "help", "text": words})
+        assert r.status_code == 200, r.text
+    assert r.json()["report"]["kind"] == "help"
+    with sync_api.sync_playwright() as p:
+        try:
+            browser = p.chromium.launch()
+        except Exception as exc:
+            pytest.skip(f"no browser here: {exc}")
+        errors = []
+        guest_ctx = browser.new_context(viewport={"width": 1280, "height": 800})
+        host_ctx = browser.new_context(viewport={"width": 1280, "height": 800})
+        sign_in(guest_ctx, "pia", "guest")
+        sign_in(host_ctx, "josie", "owner")
+        guest, boss = guest_ctx.new_page(), host_ctx.new_page()
+        for page in (guest, boss):
+            page.on("pageerror", lambda e: errors.append(str(e)))
+        guest.goto(base + "/walk")
+        guest.locator("#cricketBtn").wait_for(state="visible", timeout=20000)
+        guest.locator("#cricketBtn").click()
+        guest.locator("#cricketPanel button[data-kind=help]").click()
+        guest.locator("#cricketWords").fill("The camera is acting odd")
+        guest.locator("#cricketSend").click()
+        sync_api.expect(guest.locator("#cricketMine .cr-card")).to_have_count(1)
+        time.sleep(1)
+        r = api(base, "POST", "/api/cricket/reports", "dee2", "guest", json={"kind": "help", "text": "Where is the bar?"})
+        assert r.status_code == 200, r.text
+
+        boss.goto(base + "/host-line")
+        boss.locator("#cricketBtn").wait_for(state="visible", timeout=20000)
+        boss.locator("#cricketBtn").click()
+        mic = boss.locator("#cricketDesk .cr-card", has_text="Who is turning off my mic?")
+        sync_api.expect(mic).to_contain_text("May be the same problem as 2 others")
+        card = boss.locator("#cricketDesk .cr-card", has_text="The camera is acting odd")
+        sync_api.expect(card.locator(".cr-hold")).to_be_visible()
+        card.locator(".cr-hold").click()                                               # nothing typed: the stock words
+        sync_api.expect(card).to_contain_text("is working on it")
+        sync_api.expect(card).to_contain_text("Still working on it.")
+        sync_api.expect(guest.locator("#cricketMine")).to_contain_text("Still working on it.", timeout=20000)
+        sync_api.expect(guest.locator("#cricketMine .cr-card")).to_contain_text("Waiting")   # not "Answered"
+        order = boss.locator("#cricketDesk .cr-card").all_inner_texts()
+        assert next(i for i, t in enumerate(order) if "acting odd" in t) < next(i for i, t in enumerate(order) if "Where is the bar" in t), order
+        if SHOTS:
+            boss.screenshot(path=str(Path(SHOTS) / "5_still_working_on_it.png"))
+
+        # her next message says it crashed: the desk marks it mission-critical by itself
+        mine = guest.locator("#cricketMine .cr-card").first
+        mine.locator("textarea").fill("Now the whole program crashed")
+        mine.locator(".cr-reply").click()
+        sync_api.expect(card.locator(".cr-urgency")).to_have_value("critical", timeout=20000)
+        sync_api.expect(boss.locator("#cricketDesk .cr-card").first).to_contain_text("acting odd")
+        if SHOTS:
+            boss.screenshot(path=str(Path(SHOTS) / "6_crash_raised.png"))
+
+        # a person cannot say "still working on it" for staff
+        rid = api(base, "GET", "/api/cricket", "pia", "guest").json()["mine"][0]["id"]
+        r = api(base, "POST", f"/api/cricket/reports/{rid}/messages", "pia", "guest", json={"text": "x", "hold": True})
+        assert r.status_code == 403
+        browser.close()
+        assert errors == [], errors
