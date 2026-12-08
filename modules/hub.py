@@ -431,12 +431,17 @@ class Hub:
             return False
 
     async def post_chat_message(self, room: str, user_id: str, text: str,
-                                client_message_id: str | None = None) -> Dict[str, Any]:
+                                client_message_id: str | None = None,
+                                notify_ai: bool = True) -> Dict[str, Any]:
         """Commit room text first, then try the independent side effects.
 
         A UUID-keyed retry reuses the existing persisted message without a
         second broadcast or bot callback. Legacy unkeyed sends retain their
         existing contract and must not be described as idempotent.
+
+        ``notify_ai=False`` keeps a system-originated transcript, such as an
+        intercom announcement, from waking the AI cast while preserving the
+        canonical room log, witness and client broadcast.
         """
         display_name = self.user_display_name.get(user_id, user_id)
         if client_message_id is not None:
@@ -465,7 +470,7 @@ class Hub:
                 logger.exception("EQ recorder failed after chat message %s was persisted", payload["message_id"])
         await self._broadcast(room, {"type": "chat", "payload": payload})
         warnings = [] if witnessed else ["BlackBox witness unavailable for this message"]
-        if callable(self.on_chat_callback):
+        if notify_ai and callable(self.on_chat_callback):
             try:
                 await self.on_chat_callback(payload)
             except Exception:
