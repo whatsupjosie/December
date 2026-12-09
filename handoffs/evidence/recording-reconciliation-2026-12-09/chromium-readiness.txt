@@ -1,0 +1,33 @@
+Testing environment: /workspace/scratch/7b1ba44565f8/recording-test-env
+{
+  "pytest": true,
+  "playwright": true,
+  "pytest_playwright": true,
+  "chromium_executable": "/workspace/scratch/7b1ba44565f8/recording-browsers/chromium-1234/chrome-linux64/chrome",
+  "chromium_binary_present": true
+}
++ /workspace/scratch/7b1ba44565f8/recording-test-env/bin/python -m pytest -c /tmp/curtsey-chromium-mehkla38/pytest.ini /tmp/curtsey-chromium-mehkla38/test_chromium_smoke.py --browser chromium --tracing retain-on-failure --screenshot only-on-failure --output /workspace/scratch/7b1ba44565f8/recording-verification/chromium-smoke/pytest -q
+/workspace/scratch/7b1ba44565f8/recording-test-env/lib/python3.12/site-packages/pytest_asyncio/plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+.                                                                        [100%]
+=============================== warnings summary ===============================
+../../opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/anyio/pytest_plugin.py:14
+  /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/anyio/pytest_plugin.py:14: PytestRemovedIn10Warning: _pytest.python.CallSpec2 has been renamed to CallSpec.
+  The CallSpec2 alias will be removed in pytest 10.
+  Update imports to use CallSpec instead.
+  See https://docs.pytest.org/en/stable/deprecations.html#callspec2-renamed
+    from _pytest.python import CallSpec2
+
+test_chromium_smoke.py::test_real_chromium[chromium]
+  /workspace/scratch/7b1ba44565f8/recording-test-env/lib/python3.12/site-packages/_pytest/fixtures.py:1392: PytestRemovedIn10Warning: Session-scoped fixtures defined as instance methods are deprecated.
+  Instance attributes set in the 'base_url' fixture will NOT be visible to test methods,
+  as each test gets a new instance while the fixture runs only once per class.
+  Use a @classmethod decorator below @pytest.fixture and set attributes on cls instead.
+  See https://docs.pytest.org/en/stable/deprecations.html#class-scoped-fixture-as-instance-method
+    fixturefunc = resolve_fixture_function(fixturedef, request)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+1 passed, 2 warnings in 1.48s
+Chromium launched and interaction passed. This verifies the environment, not the application.
