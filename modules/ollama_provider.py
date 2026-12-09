@@ -120,7 +120,7 @@ async def call_ollama(
     """
     import httpx
 
-    host = host or os.getenv("OLLAMA_HOST", "http://localhost:11434")
+    host = (host or os.getenv("OLLAMA_HOST", "http://localhost:11434")).strip().rstrip("/")
     model = model or os.getenv("OLLAMA_MODEL", "ministral-pubcast:3b")
     keep_alive = os.getenv("OLLAMA_KEEP_ALIVE", "1h")
     num_ctx = max(2048, min(16384, int(num_ctx)))
@@ -179,7 +179,7 @@ async def check_ollama_health(host: str = "") -> Dict[str, Any]:
     """
     import httpx
 
-    host = host or os.getenv("OLLAMA_HOST", "http://localhost:11434")
+    host = (host or os.getenv("OLLAMA_HOST", "http://localhost:11434")).strip().rstrip("/")
 
     try:
         async with httpx.AsyncClient(timeout=5) as client:

@@ -84,6 +84,11 @@ class _OllamaRecorder(BaseHTTPRequestHandler):
         self._send({"models": [{"name": MODEL}]} if self.path == "/api/tags" else {"ok": True})
 
     def do_POST(self):
+        # BaseHTTPRequestHandler normalizes leading slashes in self.path.
+        # Check the actual request target to model a strict Ollama endpoint.
+        if self.requestline.split()[1] != "/api/generate":
+            self.send_error(404)
+            return
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         self.server.generated.append(body)
         self._send({"response": "Evening. Stay tuned."})
@@ -312,3 +317,27 @@ def test_signed_in_turns_through_the_launched_program_carry_the_character_and_su
     assert len(ollama.generated) == 2
     line = lambda prompt: next(l for l in prompt.splitlines() if l.startswith("cartridge="))
     assert line(ollama.generated[-1]["prompt"]) == line(first)
+
+
+def test_signed_in_ollama_diagnostic_accepts_host_with_trailing_slash(tmp_path, ollama, monkeypatch):
+    import modules.auth as auth
+
+    secret = secrets.token_urlsafe(48)
+    monkeypatch.setattr(auth, "_SECRET_KEY", secret)
+    port = _free_port()
+    base = f"http://127.0.0.1:{port}/api/pubpartner"
+    provider = {"provider": "ollama", "host": f"http://127.0.0.1:{ollama.server_port}/", "model": MODEL}
+    headers = _auth("author")
+    proc = _launch(tmp_path, port, secret)
+    try:
+        status = httpx.get(f"{base}/providers/status", params=provider, headers=headers, timeout=15)
+        assert status.status_code == 200 and status.json()["model_available"]
+        response = httpx.post(f"{base}/providers/test", headers=headers, timeout=30,
+                              json={"provider": provider, "allow_fallback": False})
+        assert response.status_code == 200
+        result = response.json()
+        assert result["ok"], result["provider_result"]
+        assert result["provider_result"]["provider"] == "ollama"
+        assert [request["model"] for request in ollama.generated] == [MODEL]
+    finally:
+        _quit(proc)
