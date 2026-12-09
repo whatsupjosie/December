@@ -1,0 +1,142 @@
+/workspace/scratch/7b1ba44565f8/day-audit-env/lib/python3.12/site-packages/pytest_asyncio/plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+F                                                                        [100%]
+=================================== FAILURES ===================================
+_ test_two_rust_cameras_record_in_step_and_pause_through_the_studio_capture_engine _
+
+tmp_path = PosixPath('/workspace/scratch/7b1ba44565f8/day-audit-evidence/capture/multicam-delayed/work/test_two_rust_cameras_record_i0')
+
+    @pytest.mark.skipif(not shutil.which("ffmpeg") or not shutil.which("ffprobe"), reason="FFmpeg is not installed")
+    def test_two_rust_cameras_record_in_step_and_pause_through_the_studio_capture_engine(tmp_path):
+        binary = _renderer_binary()
+        if binary is None:
+            pytest.skip("no ws_renderer binary built with camera video (set PUBCAST_TEST_RENDERER)")
+        port, token = _free_port_pair(), "test-" + os.urandom(8).hex()
+        env = dict(os.environ, PUBCAST_WS_PORT=str(port), PUBCAST_VIDEO_PORT=str(port + 1),
+                   PUBCAST_CAMERA_CONTROL_TOKEN=token)
+        log = open(tmp_path / "renderer.log", "wb")
+        renderer = subprocess.Popen([binary], env=env, stdout=log, stderr=subprocess.STDOUT)
+        try:
+            for _ in range(200):
+                try:
+                    ws = _WS(port)
+                    break
+                except OSError:
+                    time.sleep(0.05)
+            else:
+                pytest.fail("the renderer did not open its socket")
+            control = {"protocol": "pubcast.camera.control.v1", "token": token}
+            for revision, (cid, x) in enumerate((("rust_cam_1", 0.0), ("rust_cam_2", 2.5)), start=1):
+                ack = ws.ask(dict(control, request_id=cid, action="register", camera_id=cid, revision=revision,
+                                  position=[x, 1.65, 4.0], rotation=[0, 180, 0], fov=50, focus=5))
+                assert ack["ok"], ack
+            reply = ws.ask({"protocol": native_video.PROTOCOL, "token": token, "request_id": "k", "action": "key"})
+            native_video.set_provider(reply)
+            sources = [CameraSource(source_id=cid, name=cid, location="pubworld", description="",
+                                    transport=CameraTransport.VOXEL_3D, endpoint=f"rust://{cid}", audio_enabled=False)
+                       for cid in ("rust_cam_1", "rust_cam_2")]
+            profile = EncodingProfile(profile_id="t", name="t", container=ContainerFormat.MP4, video_codec="h264",
+                                      audio_codec=None, video_bitrate="4Mbps", audio_bitrate=None,
+                                      resolution="640x360", frame_rate="30")
+    
+            # A performer, as AvatarPerformerManager sends one: without anyone on stage there is nothing to draw,
+            # and the renderer says so by sending black pictures with the reason.
+            performer = _WS(port)
+    
+            # A real picture change before and after the pause checks both pieces.
+            # Correct first-piece timing alone cannot establish resumed-camera sync.
+            jumps = [None, None]
+    
+            async def perform(stop):
+                while not stop.is_set():
+                    now = time.time()
+                    x = 0.8 if jumps[0] is not None and now >= jumps[0] else -0.8
+                    if jumps[1] is not None and now >= jumps[1]:
+                        x = -0.8
+                    performer.send({"avatar_id": "test_performer", "timestamp": time.time(),
+                                    "motion_data": {"Pelvis": {"position": [x, 0.95, 0.0], "rotation": [0, 0, 0, 1]}}})
+                    await asyncio.sleep(1 / 120)
+    
+            async def take():
+                stop = asyncio.Event()
+                feeding = asyncio.create_task(perform(stop))
+                await asyncio.sleep(0.3)
+                engine = FFmpegCaptureEngine()
+                paths = await engine.start("take", sources, profile, tmp_path)
+                await asyncio.sleep(1.2)
+                jumps[0] = time.time()
+                await asyncio.sleep(1.3)
+                # A pause ends each camera's piece; a resume opens a new feed, which stop joins back on.
+                assert await engine.pause("take") == []
+                first_counts = [int(info["nb_read_frames"]) for info in await asyncio.gather(
+                    *(asyncio.to_thread(_frames, path) for path in paths))]
+                await asyncio.sleep(1.0)
+                assert await engine.resume("take") == []
+                await asyncio.sleep(1.2)
+                jumps[1] = time.time()
+                await asyncio.sleep(1.3)
+                await engine.stop("take")
+                stop.set()
+                await feeding
+                return paths, engine.report("take"), first_counts
+    
+            paths, report, first_counts = asyncio.run(take())
+            assert len(paths) == 2
+            counts = []
+            for path in paths:
+                info = _frames(path)
+                assert (info["width"], info["height"]) == (640, 360)
+                counts.append(int(info["nb_read_frames"]))
+            accounts = [entry.get("renderer") for entry in report]
+            assert all(a and len(a["pieces"]) == 2 and a["black"] == 0 and a["drawn"] > 0 for a in accounts), [(e.get("renderer"), e.get("warnings")) for e in report]
+            seen = [[], []]
+            joined_second = []
+            for path, account, split, count in zip(paths, accounts, first_counts, counts):
+                pictures = _gray_frames(path)
+                assert len(pictures) == count
+                for piece, picture_slice in enumerate((pictures[:split], pictures[split:])):
+                    index = _biggest_change(picture_slice)
+                    seen[piece].append(account["pieces"][piece]["first_slot_unix"] + index / 30)
+                    if piece == 1:
+                        joined_second.append(account["pieces"][0]["first_slot_unix"] + (split + index) / 30)
+            # Persist actual measurements even when a later bound fails. Concatenated
+            # files and their individual piece clocks are different measurements.
+            (tmp_path / "multicamera-timing.json").write_text(json.dumps({
+                "jumps_sent_unix": jumps, "frames": counts, "first_piece_frames": first_counts,
+                "observed_jumps_by_piece_unix": seen,
+                "second_jump_difference_using_only_first_origin_frames":
+                    (joined_second[0] - joined_second[1]) * 30,
+                "capture_reports": report,
+            }, indent=2) + "\n", encoding="utf-8")
+            for entry, count in zip(report, counts):
+                # The paused second is left out; the rest of the take is all there.
+                recorded = entry["wall_seconds"] - entry["paused_seconds"]
+                assert abs(count - 30 * recorded) <= 15, (count, recorded)
+                assert entry["pieces"] == 2
+            # Each camera has its own encoder, started and stopped one after the other, so under load the two files
+            # can differ by a few frames (5 of ~190 seen once in four full runs, Dec 6 2026). Each piece's first
+            # picture time is in the take report for lining them up.
+>           assert abs(counts[0] - counts[1]) <= 6, (counts, [(e.get("wall_seconds"), e.get("paused_seconds"), [(f.get("written"), f.get("drawn"), f.get("duplicated"), f.get("dropped"), f.get("started_unix"), f.get("first_slot_unix"), f.get("ended_unix")) for f in (e.get("renderer") or {}).get("pieces", [])]) for e in report])
+E           AssertionError: ([195, 183], [(7.85, 1.24, [(93, 94, 0, 0, 1796851700.9014015, 1796851700.9217753, ...), (106, 107, 0, 0, 1796851705.2...94, 0, 0, 1796851700.8990703, 1796851700.9217753, ...), (94, 95, 0, 0, 1796851705.5790863, 1796851705.5884418, ...)])])
+E           assert 12 <= 6
+E            +  where 12 = abs((195 - 183))
+
+tests/test_native_video_recording.py:426: AssertionError
+------------------------------ Captured log setup ------------------------------
+WARNING  modules.auth:auth.py:65 PUBCAST_JWT_SECRET is not set — using a secure process-local secret. Tokens will not survive restart. Launch through run_pubpartner.py for a persistent secret.
+WARNING  modules.audio_devices:audio_devices.py:67 sounddevice unavailable (ModuleNotFoundError: No module named 'sounddevice'). Server-side audio device enumeration disabled; browser-side enumeration is unaffected.
+WARNING  modules.evo.facial_performance:facial_performance.py:65 DeepFace not available — facial analysis in simulation mode
+WARNING  modules.evo.facial_performance:facial_performance.py:77 MediaPipe not available — landmark analysis disabled
+WARNING  pubcast:main.py:641 CORS: '*' origin with credentials is not allowed by browsers - allow_credentials forced False. Set PUBCAST_ALLOWED_ORIGINS to specific origin.
+=============================== warnings summary ===============================
+../../../../opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/anyio/pytest_plugin.py:14
+  /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/anyio/pytest_plugin.py:14: PytestRemovedIn10Warning: _pytest.python.CallSpec2 has been renamed to CallSpec.
+  The CallSpec2 alias will be removed in pytest 10.
+  Update imports to use CallSpec instead.
+  See https://docs.pytest.org/en/stable/deprecations.html#callspec2-renamed
+    from _pytest.python import CallSpec2
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+1 failed, 1 warning in 12.99s

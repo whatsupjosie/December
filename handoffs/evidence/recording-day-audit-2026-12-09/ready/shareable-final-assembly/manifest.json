@@ -1,0 +1,61 @@
+{
+  "tested_commit": "b8d0203378b998ce2f743a1fbd6f045d84344e4e",
+  "result": {
+    "passed": 155,
+    "failed": 0,
+    "errors": 0,
+    "skipped": 1,
+    "collected": 156,
+    "seconds": 501.32
+  },
+  "node_commands_passed": 5,
+  "source_mismatches_during_and_after_run": [],
+  "scope": "Ready generic safety selection only; unchanged main renderer, no native recording promotion",
+  "credential_handling": "Only exact command/output/JUnit and small summaries copied; all app data and browser profiles excluded. Credential-assignment/bearer scan found no matches.",
+  "files": {
+    "command.json": {
+      "bytes": 10382,
+      "sha256": "45d2fa85a06b4f9d3635c9680d2e9ca69bec4de5c2a9c59a66757145d263e4ce"
+    },
+    "output.txt": {
+      "bytes": 1858,
+      "sha256": "dbce4250be215f1be40196335d20985885d4f2c4a2195e9fc8ea6cca5f9d0a10"
+    },
+    "results.xml": {
+      "bytes": 23112,
+      "sha256": "f73875970643ee7c5853eb296c86bf6000cec7e87ff964cde0571810be3d1664"
+    },
+    "summary.json": {
+      "bytes": 6332,
+      "sha256": "5d4cb9a746d8602e0f0d38bb7d2dff5f7eec0850d13994a1e532c1a0cd952e89"
+    },
+    "performer-reentry.json": {
+      "bytes": 402,
+      "sha256": "1397b04a8a4d83ed08d4f0e45ea6a455c6213a9f5a32f17cf3861879e23b7684"
+    },
+    "cleanup.json": {
+      "bytes": 288,
+      "sha256": "809751ecef26c4b8b8beac0afca8ae777de03253eb1a5ca3910bf5f3ab8869be"
+    },
+    "node-1-test_production25d_capture.cjs.txt": {
+      "bytes": 486,
+      "sha256": "66dad0d2f912cc71954c3b49e832f1b2f46fa1d1397019aa5490be68b43ef170"
+    },
+    "node-2-test_capture_browser_contracts_node.js.txt": {
+      "bytes": 95,
+      "sha256": "9864a1c72549f8ca514a25a38bed0447833fb981d5de5f35837ad71471808cd5"
+    },
+    "node-3-test_operator_recording_controls_node.js.txt": {
+      "bytes": 48,
+      "sha256": "04bfa159e935e4dc682be5da6632dfd63a8d04524fee3b5e0cb0e0c77e4c29ab"
+    },
+    "node-4-test_operator_recording_session_node.js.txt": {
+      "bytes": 51,
+      "sha256": "ffb0393a4d77bbb8d7a181e9c2677717c673ea3369bbcc4ea1da40f19ae4b1a6"
+    },
+    "node-5-test_studio25d_confidence.cjs.txt": {
+      "bytes": 432,
+      "sha256": "3b8621337c42f727283ef381e4b1beeadb2395372643f25bbb9dc1525bb3f474"
+    }
+  }
+}

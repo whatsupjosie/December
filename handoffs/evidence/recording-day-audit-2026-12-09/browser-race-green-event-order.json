@@ -1,0 +1,39 @@
+{
+  "states": [
+    "inactive",
+    "inactive"
+  ],
+  "beforeDelivery": [],
+  "events": [
+    {
+      "event": "dataavailable",
+      "bytes": 32071,
+      "trusted": true
+    },
+    {
+      "event": "finish",
+      "native": true,
+      "trusted": true
+    },
+    {
+      "event": "stop",
+      "trusted": true
+    }
+  ],
+  "outcomes": [
+    {
+      "status": "fulfilled",
+      "error": null
+    },
+    {
+      "status": "fulfilled",
+      "error": null
+    }
+  ],
+  "sessions": 1,
+  "bytes": 32071,
+  "decoded": {
+    "width": 1280,
+    "height": 720
+  }
+}

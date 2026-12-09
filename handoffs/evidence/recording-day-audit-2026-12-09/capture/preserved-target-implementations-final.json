@@ -1,0 +1,13 @@
+{
+  "target": "efe62550e2690b1971c1d60beab3332f0418a490",
+  "identical_ast": {
+    "_ClockProbe": true,
+    "_build_ffmpeg_output": true,
+    "_measure_pieces": true,
+    "_piece_timing": true,
+    "FFmpegCaptureEngine._report_for": false,
+    "FFmpegCaptureEngine._join": true,
+    "_CaptureProcess.pause": true
+  },
+  "report_unchanged_except_output_file": true
+}

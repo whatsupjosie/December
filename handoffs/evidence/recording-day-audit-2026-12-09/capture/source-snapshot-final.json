@@ -1,0 +1,8 @@
+{
+  "modules/capture.py": "c2b50850dd8effcf1dc992fe977df237e15ca4fffe6d60f4b44c4fd2227375a2",
+  "tests/test_capture_start_lifecycle.py": "194971e6caaf6d41f0e7344d19389f911cc86dd8aa2f33e1d3cdfa5ee22cdc0a",
+  "tests/test_capture_engine_safety.py": "6a5f21abe3dcaedfd3af0f4d85c186c22b6c31a0b757f2dc654dbf5399588a80",
+  "tests/test_recording_modes_e2e.py": "984d952122d5ac9634d8cf62a5db10fe4fa9547463504bb51899472090ee3ffd",
+  "tests/test_recording_faults_e2e.py": "8467cea26def83732754736b8d659916b543d08f4c2ad62281748ae58f70a0d3",
+  "tests/test_native_video_recording.py": "caf66595fc5640436b45b448b5fb7b7c984ec68758661550f7f76c4085b0d557"
+}

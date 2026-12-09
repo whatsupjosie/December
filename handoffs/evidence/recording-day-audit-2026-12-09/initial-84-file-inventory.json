@@ -1,0 +1,608 @@
+{
+  "base": "a5f8d21434a821d918a559ad08638f467c8bc9c5",
+  "head": "d5b9d836e4d43e03f51a476dc1caeedfd624312a",
+  "note": "Pinned initial audit inventory; later current-target typewriter CSS adoption and ongoing fixes are outside this snapshot. Counts are changed files, not validation claims.",
+  "count": 84,
+  "counts_by_category": {
+    "runtime ignore rules": 1,
+    "browser production CSS": 1,
+    "documentation": 10,
+    "packaged executable": 2,
+    "historical executed evidence": 30,
+    "Python production": 13,
+    "Rust source/dependencies": 12,
+    "inactive workflow": 1,
+    "browser production JS": 1,
+    "regression tests": 13
+  },
+  "files": [
+    {
+      "status": "M",
+      "file": ".gitignore",
+      "category": "runtime ignore rules",
+      "bytes": 1032,
+      "sha256": "eb8ef02e99e9ee2ca567591fb88cca4adcfd22eae582009a4fd52d15c68c1c76"
+    },
+    {
+      "status": "M",
+      "file": "2i/2i-assets/studio-desk.css",
+      "category": "browser production CSS",
+      "bytes": 10488,
+      "sha256": "7ea91d30cd4a46c4e7b99080a7129ee59a0db88ae8e8811474ddab963f01a217"
+    },
+    {
+      "status": "M",
+      "file": "STATUS.md",
+      "category": "documentation",
+      "bytes": 24910,
+      "sha256": "57296f7d467f5482de21ca144bb1f38ca884790cddf5a171aae5599975e2d76d"
+    },
+    {
+      "status": "M",
+      "file": "USER_MANUAL.md",
+      "category": "documentation",
+      "bytes": 97685,
+      "sha256": "a0e49a48cc2c309a26c6d6bb42cb1ba230f70abc1439bd14ea2239e7f158a65b"
+    },
+    {
+      "status": "M",
+      "file": "bin/ws_renderer",
+      "category": "packaged executable",
+      "bytes": 7355216,
+      "sha256": "a91e6130fd486705213b862fbf8ee2ffd213494d0538151ae2e4b62779ef2fed"
+    },
+    {
+      "status": "A",
+      "file": "bin/ws_renderer.exe",
+      "category": "packaged executable",
+      "bytes": 8339577,
+      "sha256": "451d4700fb20d7e285949d17e032740829501a55ac1aec0b29adbf67c7b37ac1"
+    },
+    {
+      "status": "A",
+      "file": "handoffs/CAMERA_CADET_LIVE_AND_TEST_REPAIR_2026-12-05.md",
+      "category": "documentation",
+      "bytes": 5175,
+      "sha256": "bbf1d93e5d419930332d08a4ef1e11cdf5f7b1cbb42db31b0adf39357374aec5"
+    },
+    {
+      "status": "M",
+      "file": "handoffs/MAIN_ASSEMBLY_EXECUTION_QUEUE.md",
+      "category": "documentation",
+      "bytes": 5874,
+      "sha256": "48e3df4711cbf3fd4f6fb3807542ddccccdef2d7ecb086f31cc8e4270cce8d81"
+    },
+    {
+      "status": "A",
+      "file": "handoffs/RECORDING_BRANCH_RECONCILIATION_2026-12-09.md",
+      "category": "documentation",
+      "bytes": 13391,
+      "sha256": "0eb3be378d985a5c2c518175475e1b745c79b24b6700148b496d010556dfb610"
+    },
+    {
+      "status": "A",
+      "file": "handoffs/RUST_CONTINUOUS_PROGRAM_2026-12-05.md",
+      "category": "documentation",
+      "bytes": 3905,
+      "sha256": "c37c4bbf5de4d94a1dcac2330d79ce10054e31e67e4e6058cccd1ea1f605eb2a"
+    },
+    {
+      "status": "A",
+      "file": "handoffs/RUST_RECEIVER_AUTHORITY_2026-12-05.md",
+      "category": "documentation",
+      "bytes": 1366,
+      "sha256": "f3fa44321caa3a318ceaeb36e4086cdc5338ab3e2c862d1ed3b5d0358f129745"
+    },
+    {
+      "status": "A",
+      "file": "handoffs/RUST_ROOM_STAGE_2026-12-05.md",
+      "category": "documentation",
+      "bytes": 5380,
+      "sha256": "a800b386d56f695202f67f752736ba660bdbce01f21ef08ea9eb350d0e619f40"
+    },
+    {
+      "status": "A",
+      "file": "handoffs/STUDIO_MULTICAM_RECORDING_2026-12-06.md",
+      "category": "documentation",
+      "bytes": 19943,
+      "sha256": "cfdb0e9880532349fd2eeac04b8fe26fdb2ad18e02474e3411f74439cce9a04b"
+    },
+    {
+      "status": "A",
+      "file": "handoffs/evidence/recording-reconciliation-2026-12-09/README.md",
+      "category": "historical executed evidence",
+      "bytes": 5320,
+      "sha256": "27d47f5819c44b7d2b7cede6ba3d58627838b73969797ccbe761dfd81ea3d983"
+    },
+    {
+      "status": "A",
+      "file": "handoffs/evidence/recording-reconciliation-2026-12-09/baseline-focused.txt",
+      "category": "historical executed evidence",
+      "bytes": 1521,
+      "sha256": "ecca4127553b5281b01596839860d85cd34a994db88f5a04fa38b63964b13a63"
+    },
+    {
+      "status": "A",
+      "file": "handoffs/evidence/recording-reconciliation-2026-12-09/baseline-focused.xml",
+      "category": "historical executed evidence",
+      "bytes": 5837,
+      "sha256": "d222754900f4f7d73025abc9fc00c3c7110fd1fe410eeb3e02ddcfd46506c69c"
+    },
+    {
+      "status": "A",
+      "file": "handoffs/evidence/recording-reconciliation-2026-12-09/baseline-pause-media-proof.json",
+      "category": "historical executed evidence",
+      "bytes": 2811,
+      "sha256": "f5d5d8d0f37019b34086d85567f984a2d17fc8fdc0092315adf38d1282008609"
+    },
+    {
+      "status": "A",
+      "file": "handoffs/evidence/recording-reconciliation-2026-12-09/baseline-pause.txt",
+      "category": "historical executed evidence",
+      "bytes": 8142,
+      "sha256": "98a6f2cf0efd537c8c16dbd297c6d4066eb19ac3e96b632d01bd4861931c3640"
+    },
+    {
+      "status": "A",
+      "file": "handoffs/evidence/recording-reconciliation-2026-12-09/baseline-pause.xml",
+      "category": "historical executed evidence",
+      "bytes": 5476,
+      "sha256": "792b85b62ee755054e6c38d8c21dd579afd886f853aec81dca629bbc92be00aa"
+    },
+    {
+      "status": "A",
+      "file": "handoffs/evidence/recording-reconciliation-2026-12-09/chromium-browser.json",
+      "category": "historical executed evidence",
+      "bytes": 173,
+      "sha256": "17056b413a12926001ed017cb8ec0305f73554351b5927e0d39073e456d4dd40"
+    },
+    {
+      "status": "A",
+      "file": "handoffs/evidence/recording-reconciliation-2026-12-09/chromium-downloads.json",
+      "category": "historical executed evidence",
+      "bytes": 991,
+      "sha256": "3ecee14d633d7c8b9953eee71705adadce03892f6fa95977f0941e7b1b6a3768"
+    },
+    {
+      "status": "A",
+      "file": "handoffs/evidence/recording-reconciliation-2026-12-09/chromium-readiness.png",
+      "category": "historical executed evidence",
+      "bytes": 7771,
+      "sha256": "5d88a0980541c6c285867eb1cc91426999d8f045d3432a846340e6c1b32f0ad8"
+    },
+    {
+      "status": "A",
+      "file": "handoffs/evidence/recording-reconciliation-2026-12-09/chromium-readiness.txt",
+      "category": "historical executed evidence",
+      "bytes": 2914,
+      "sha256": "3f3df064ca1a290f837e8744df483ad73ad7aceecb25ef070e3ec4a0285e00cd"
+    },
+    {
+      "status": "A",
+      "file": "handoffs/evidence/recording-reconciliation-2026-12-09/concurrent-target.txt",
+      "category": "historical executed evidence",
+      "bytes": 1520,
+      "sha256": "0018fc3455917ff81ee0f3da5d06eb7ef7d63680da7f6ea77670146b19d21a12"
+    },
+    {
+      "status": "A",
+      "file": "handoffs/evidence/recording-reconciliation-2026-12-09/concurrent-target.xml",
+      "category": "historical executed evidence",
+      "bytes": 400,
+      "sha256": "69086dce9b047eca5f6349fe44fda24417100f7cbb080b96a43e188ee2419d0f"
+    },
+    {
+      "status": "A",
+      "file": "handoffs/evidence/recording-reconciliation-2026-12-09/consolidated-command.json",
+      "category": "historical executed evidence",
+      "bytes": 5985,
+      "sha256": "6c816d007a873fe1237a511c0a3eb92c781e23dd50a1b255a5a1a4d649cc686a"
+    },
+    {
+      "status": "A",
+      "file": "handoffs/evidence/recording-reconciliation-2026-12-09/consolidated.txt",
+      "category": "historical executed evidence",
+      "bytes": 4305,
+      "sha256": "3031417d6d145bae460ba1f6c294bb253661416bfed43ddabceee4ab70a17455"
+    },
+    {
+      "status": "A",
+      "file": "handoffs/evidence/recording-reconciliation-2026-12-09/consolidated.xml",
+      "category": "historical executed evidence",
+      "bytes": 42197,
+      "sha256": "e675e9f13ce3f68c6e2ecf9b9b543ffd8f8fc41563b47aff9c02b9d219fadb76"
+    },
+    {
+      "status": "A",
+      "file": "handoffs/evidence/recording-reconciliation-2026-12-09/environment.json",
+      "category": "historical executed evidence",
+      "bytes": 558,
+      "sha256": "4595a55b89c80a85dc620decca3b677c1432f44a9efb11d841c911da6c04416b"
+    },
+    {
+      "status": "A",
+      "file": "handoffs/evidence/recording-reconciliation-2026-12-09/evidence-manifest.json",
+      "category": "historical executed evidence",
+      "bytes": 6497,
+      "sha256": "21ac702ce9524dc5d0a4678b90dbe171fde8681ccde0e43a867a0fe9dd5a4620"
+    },
+    {
+      "status": "A",
+      "file": "handoffs/evidence/recording-reconciliation-2026-12-09/fault-suite-skips.txt",
+      "category": "historical executed evidence",
+      "bytes": 2057,
+      "sha256": "3aabe0629262b4e4c038df42d8974e919fb8560484f60a4fdaad07b8210848a9"
+    },
+    {
+      "status": "A",
+      "file": "handoffs/evidence/recording-reconciliation-2026-12-09/fault-suite-skips.xml",
+      "category": "historical executed evidence",
+      "bytes": 2890,
+      "sha256": "cffcbf4d6bba8894e4395f60f4401151491b36ef89d074c984f19b8346e9dd8e"
+    },
+    {
+      "status": "A",
+      "file": "handoffs/evidence/recording-reconciliation-2026-12-09/history-verification.json",
+      "category": "historical executed evidence",
+      "bytes": 2555,
+      "sha256": "c472334baaf693299ed9da960f40998d8de8b9a6a5af9d2b6769573495ebf73a"
+    },
+    {
+      "status": "A",
+      "file": "handoffs/evidence/recording-reconciliation-2026-12-09/integration-pause-retry.txt",
+      "category": "historical executed evidence",
+      "bytes": 5166,
+      "sha256": "5f875436a3b404a43e7315b6ffc1ee49f901838fe122c02c373fff48a3d7a8ca"
+    },
+    {
+      "status": "A",
+      "file": "handoffs/evidence/recording-reconciliation-2026-12-09/integration-pause-retry.xml",
+      "category": "historical executed evidence",
+      "bytes": 3181,
+      "sha256": "68f9bd519c6c7d29ea62f60ede04ba899d9725c969334b06594c3a01e94cf6c0"
+    },
+    {
+      "status": "A",
+      "file": "handoffs/evidence/recording-reconciliation-2026-12-09/microphone-before.txt",
+      "category": "historical executed evidence",
+      "bytes": 4362,
+      "sha256": "9841c67508ff9052c97326ddb088576d71f49ed443c2db06a67a793ba8860692"
+    },
+    {
+      "status": "A",
+      "file": "handoffs/evidence/recording-reconciliation-2026-12-09/native-host-media-proof.json",
+      "category": "historical executed evidence",
+      "bytes": 2023,
+      "sha256": "58cdb1f0fa35639224004151e776fb685cb0dff9ab13025cbdad1ff813ee014d"
+    },
+    {
+      "status": "A",
+      "file": "handoffs/evidence/recording-reconciliation-2026-12-09/native-lifecycle-privacy-before.txt",
+      "category": "historical executed evidence",
+      "bytes": 8203,
+      "sha256": "980a0b2f355d97bfa0f0cdd3d87b270a64b6f4b173aa153ae59fbc64e5c22fa9"
+    },
+    {
+      "status": "A",
+      "file": "handoffs/evidence/recording-reconciliation-2026-12-09/native-resume-before.txt",
+      "category": "historical executed evidence",
+      "bytes": 7133,
+      "sha256": "ccf3c43463c8afacdb9a7748d5c77cdeda5167d6353fe0568886cecdae56bf5f"
+    },
+    {
+      "status": "A",
+      "file": "handoffs/evidence/recording-reconciliation-2026-12-09/node-contracts.txt",
+      "category": "historical executed evidence",
+      "bytes": 1299,
+      "sha256": "4e058315fdc6b6a11c3952c09f8d78dad7ffe58211eed67d801b27b95453c701"
+    },
+    {
+      "status": "A",
+      "file": "handoffs/evidence/recording-reconciliation-2026-12-09/performer-reentry-before.txt",
+      "category": "historical executed evidence",
+      "bytes": 14474,
+      "sha256": "d7c346cf6e61fb229bacde0774be8c6107a29fa4f9a04792b5f19988c78eb7fe"
+    },
+    {
+      "status": "A",
+      "file": "handoffs/evidence/recording-reconciliation-2026-12-09/reconciliation-unit.txt",
+      "category": "historical executed evidence",
+      "bytes": 1520,
+      "sha256": "f3e0c1d26d792b3a5f1d49f6f09139365cbb54bcb461e6eba718085f0b480db0"
+    },
+    {
+      "status": "A",
+      "file": "handoffs/evidence/recording-reconciliation-2026-12-09/reconciliation-unit.xml",
+      "category": "historical executed evidence",
+      "bytes": 4858,
+      "sha256": "8a9b911edf710acd2146b8529266f25abfcf1b4bff9285af52b32bf821785060"
+    },
+    {
+      "status": "A",
+      "file": "handoffs/transcripts/2026-12-06_STUDIO_MULTICAM_RECORDING_CONVERSATION.md",
+      "category": "documentation",
+      "bytes": 6903,
+      "sha256": "64537806c3eb33dcf68d00c0e864246ab9a0c0687cba8cde06159b8aa5384d2e"
+    },
+    {
+      "status": "M",
+      "file": "main.py",
+      "category": "Python production",
+      "bytes": 255847,
+      "sha256": "38f824f48254b141d476fd3a053ec177df688302a3ba0afcda586090272c86b4"
+    },
+    {
+      "status": "M",
+      "file": "modules/avatar_performer.py",
+      "category": "Python production",
+      "bytes": 47563,
+      "sha256": "d6d7dc32f9647dd11de204ab41f815461bb3a8ac5e13d7af6ce93a54f93ba0b6"
+    },
+    {
+      "status": "M",
+      "file": "modules/camera_cadet_runtime.py",
+      "category": "Python production",
+      "bytes": 9823,
+      "sha256": "6517850d59f7d66fce69d7111756eaaaaa6926ed9533a1070436650c0ae821d9"
+    },
+    {
+      "status": "M",
+      "file": "modules/capture.py",
+      "category": "Python production",
+      "bytes": 60685,
+      "sha256": "4e32e4daab60533ed2cf71dde79b802eccd4c005fc7e46ca9ae5b8e3ba77c4c7"
+    },
+    {
+      "status": "A",
+      "file": "modules/native_video.py",
+      "category": "Python production",
+      "bytes": 12724,
+      "sha256": "84c4e18e3d4e0e310bdff33fa79424f36f6c8267a0b503ddf553457dd28e09d8"
+    },
+    {
+      "status": "M",
+      "file": "modules/performance/avatar_adapter.py",
+      "category": "Python production",
+      "bytes": 8838,
+      "sha256": "354ec877ad394706901d802393432d72a8cb738b085db0c2b92e146519661304"
+    },
+    {
+      "status": "M",
+      "file": "modules/production_routes.py",
+      "category": "Python production",
+      "bytes": 57189,
+      "sha256": "0e69c00e456ea65393265dbe59ff027117aef456bd01017cd3d39ffd01676113"
+    },
+    {
+      "status": "M",
+      "file": "modules/recording.py",
+      "category": "Python production",
+      "bytes": 66703,
+      "sha256": "5c8834a3809cc92c8b5b4fdc697627859a6945d2c94df816cff58452df3c8129"
+    },
+    {
+      "status": "M",
+      "file": "modules/rust_camera_routes.py",
+      "category": "Python production",
+      "bytes": 4532,
+      "sha256": "f6ffcc6e2fd8ff2f3debc2b4350e88e7c1697848b6df2742ed58b0b5a89aa405"
+    },
+    {
+      "status": "M",
+      "file": "modules/rust_camera_runtime.py",
+      "category": "Python production",
+      "bytes": 30485,
+      "sha256": "3ecd176f9e7c3f9e520e525b1205870352d617dcb8d841f4033065f806442173"
+    },
+    {
+      "status": "A",
+      "file": "modules/rust_program_recorder.py",
+      "category": "Python production",
+      "bytes": 16116,
+      "sha256": "76595850081d399353df3953c416442d8937e9c443cdc9b5a3a06dff3cca55b2"
+    },
+    {
+      "status": "A",
+      "file": "modules/rust_stage.py",
+      "category": "Python production",
+      "bytes": 16286,
+      "sha256": "763b5b657d7236fe13a952169f5825143f4560c8fac79a7cf7499a1b88f74982"
+    },
+    {
+      "status": "M",
+      "file": "modules/studio_camera_preflight.py",
+      "category": "Python production",
+      "bytes": 20499,
+      "sha256": "4ca4ec80d23bef35b78712a94d9c5272e160561b819e9dc441fcefef02606774"
+    },
+    {
+      "status": "M",
+      "file": "rust_crate/Cargo.lock",
+      "category": "Rust source/dependencies",
+      "bytes": 48690,
+      "sha256": "e9c7abf5e4b6c6954532c75b1c10ff23e4aad9caeafbaaaa9d989843b0b5bb21"
+    },
+    {
+      "status": "M",
+      "file": "rust_crate/Cargo.toml",
+      "category": "Rust source/dependencies",
+      "bytes": 1141,
+      "sha256": "3be3a17c35d289d395adc08ab94d9368aa40bab31c14fbafa371a49218fd792b"
+    },
+    {
+      "status": "M",
+      "file": "rust_crate/src/camera_control.rs",
+      "category": "Rust source/dependencies",
+      "bytes": 12765,
+      "sha256": "cca8b293a0f9140a3a7b539a4340333ba6b105653db7d75644f37b254137bbca"
+    },
+    {
+      "status": "A",
+      "file": "rust_crate/src/camera_video.rs",
+      "category": "Rust source/dependencies",
+      "bytes": 31300,
+      "sha256": "705359303008ff3a2a51a995b0423771bb768b591017ca4b9aafdaa4a3290b9a"
+    },
+    {
+      "status": "A",
+      "file": "rust_crate/src/glb.rs",
+      "category": "Rust source/dependencies",
+      "bytes": 23776,
+      "sha256": "9b862a39ff242b74eda74b70a663229174c0d06ca9fe46113251f36c6285f709"
+    },
+    {
+      "status": "M",
+      "file": "rust_crate/src/native_frame.rs",
+      "category": "Rust source/dependencies",
+      "bytes": 38020,
+      "sha256": "0674b7742e283b4131b43f3bba9e36b4f8f1663923513fbe53ba80aa01b2734c"
+    },
+    {
+      "status": "A",
+      "file": "rust_crate/src/program_stream.rs",
+      "category": "Rust source/dependencies",
+      "bytes": 5590,
+      "sha256": "df3c8cd2c0a302476698c694d8cf09beb2bebb47711c3f1e813bba2e926ef378"
+    },
+    {
+      "status": "M",
+      "file": "rust_crate/src/skeleton.rs",
+      "category": "Rust source/dependencies",
+      "bytes": 52754,
+      "sha256": "c3e435c7017786ac31f3f1274c3f1d2c78c0d6e31d5cc45a09a58ec85bf4fd18"
+    },
+    {
+      "status": "A",
+      "file": "rust_crate/src/stage.rs",
+      "category": "Rust source/dependencies",
+      "bytes": 19862,
+      "sha256": "c5f76b8d3fe02f809c9b16c86f4e68a590c8728fd51d2ba536616950e0a2da21"
+    },
+    {
+      "status": "A",
+      "file": "rust_crate/src/stage_frame.wgsl",
+      "category": "Rust source/dependencies",
+      "bytes": 1868,
+      "sha256": "ecb5cd99685e74cb25216a3c6b9c256936bfd7248676bc60e1294320c905fb59"
+    },
+    {
+      "status": "A",
+      "file": "rust_crate/src/stage_gpu.rs",
+      "category": "Rust source/dependencies",
+      "bytes": 15511,
+      "sha256": "bd7d83639341f66ab6f4e580c7df222f1fc510c7265c610f435aae4eefc64698"
+    },
+    {
+      "status": "M",
+      "file": "rust_crate/src/ws_renderer.rs",
+      "category": "Rust source/dependencies",
+      "bytes": 45903,
+      "sha256": "9ae0e3665de9e032a7568417ba23e4ed0dd2c63e4a5ba185cb04789402d8d402"
+    },
+    {
+      "status": "A",
+      "file": "saved-workflows-inactive/rust-receiver-authority-gate.yml",
+      "category": "inactive workflow",
+      "bytes": 952,
+      "sha256": "0e64b5ade176b106837909b3dc54d7de766db27da94dd3f9d15657dd23a9adea"
+    },
+    {
+      "status": "M",
+      "file": "static/studio25d_remote_feed.js",
+      "category": "browser production JS",
+      "bytes": 7420,
+      "sha256": "d92b253a800e7f47c647babac2ae75e06e35da3391ce386da62e244c505c72b5"
+    },
+    {
+      "status": "M",
+      "file": "tests/test_camera_cadet_renderer_gate.py",
+      "category": "regression tests",
+      "bytes": 6785,
+      "sha256": "c13e87c18ba2380b3c0233464f9925c4ad6066bbfc525132121a871fd732ae18"
+    },
+    {
+      "status": "M",
+      "file": "tests/test_camera_cadet_runtime.py",
+      "category": "regression tests",
+      "bytes": 6515,
+      "sha256": "c7eadedbe4b11632b66259f988467269975691676da8fbf61bca5cc2cf396849"
+    },
+    {
+      "status": "M",
+      "file": "tests/test_camera_fixes_2026_11_21.py",
+      "category": "regression tests",
+      "bytes": 22268,
+      "sha256": "a01a1dd38952a08d2ad79e4a6e06b34c820f5a90e2b1de474352863b28b886b6"
+    },
+    {
+      "status": "A",
+      "file": "tests/test_mocap_parent_space_2026_12_05.py",
+      "category": "regression tests",
+      "bytes": 6094,
+      "sha256": "679137d83f8637d819e9542a055ee28ed708c31d39db3b4c5a415a8843b9c640"
+    },
+    {
+      "status": "A",
+      "file": "tests/test_native_recording_host_integration.py",
+      "category": "regression tests",
+      "bytes": 15414,
+      "sha256": "566b67f82503624ff04f77c63d0b7d93b2d861d7dfce5e107867e364d90a2682"
+    },
+    {
+      "status": "A",
+      "file": "tests/test_native_video_recording.py",
+      "category": "regression tests",
+      "bytes": 20941,
+      "sha256": "8c0c75cdf569dad6e14be26abc018c34bbd545c56a38d9c5d85c187afacaf448"
+    },
+    {
+      "status": "A",
+      "file": "tests/test_recording_branch_reconciliation.py",
+      "category": "regression tests",
+      "bytes": 22845,
+      "sha256": "7f32fbe23e37654780036d63ab264f7fb3c80c45a2d5b0923f8a4d8a9124f93a"
+    },
+    {
+      "status": "M",
+      "file": "tests/test_recording_start_gate.py",
+      "category": "regression tests",
+      "bytes": 8898,
+      "sha256": "71fbbcb2326d084218a46f244a6c315bc4e7bbe5571310c00ac394c58539f367"
+    },
+    {
+      "status": "M",
+      "file": "tests/test_rust_native_frame_route.py",
+      "category": "regression tests",
+      "bytes": 4546,
+      "sha256": "981cf6d80f8dfdd7a088eab56107817695c876acb940ed945b69d840958ed7c0"
+    },
+    {
+      "status": "M",
+      "file": "tests/test_rust_program_authority.py",
+      "category": "regression tests",
+      "bytes": 11129,
+      "sha256": "60355bc4e153019dfa94e03bb1e02eab9f9f46652bea5bbc910a3ea2c1a39d05"
+    },
+    {
+      "status": "A",
+      "file": "tests/test_rust_program_recorder.py",
+      "category": "regression tests",
+      "bytes": 12305,
+      "sha256": "1a27d72c8d799590dcea1d9759c14298a49ace99990aaee81b5d289a4f6ecf20"
+    },
+    {
+      "status": "A",
+      "file": "tests/test_rust_stage_2026_12_05.py",
+      "category": "regression tests",
+      "bytes": 22529,
+      "sha256": "2c55a6b8be6f9db6766a299f51d76a9c676e9d5460a5f3a1994c0fca8eaf513f"
+    },
+    {
+      "status": "M",
+      "file": "tests/test_studio25d_confidence.cjs",
+      "category": "regression tests",
+      "bytes": 3584,
+      "sha256": "050dd69c581d3768c4706e8b9735186b789c8c6721fee81d8b4db81e293bae4f"
+    }
+  ]
+}

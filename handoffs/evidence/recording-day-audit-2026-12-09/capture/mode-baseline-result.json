@@ -1,0 +1,457 @@
+{
+  "baseline_head": "efe62550e2690b1971c1d60beab3332f0418a490",
+  "source_checks_after_execution": {
+    "main.py": {
+      "sha256": "2aac6e7fb5cdb52391c2eac7a6f188f9656b5b7febafab779eea3414e9cff8f2",
+      "still_target_identical": true
+    },
+    "modules/capture.py": {
+      "sha256": "b5a783982b8a1bf81e7a61e6cb2bce44fba62584438712db75a6009ad20ffc47",
+      "still_target_identical": true
+    },
+    "modules/recording_modes.py": {
+      "sha256": "cb97c017112a263a7f0a8a673f754fc762fa64c0f4d4d5493d94b75f03d63fa5",
+      "still_target_identical": true
+    },
+    "modules/recording.py": {
+      "sha256": "966a808572dff6186592b078eb4112a85c2e9cb58f842d28a73e66c365a3b607",
+      "still_target_identical": true
+    },
+    "modules/studio_camera_preflight.py": {
+      "sha256": "15e07c30a288e8e16965d06fc8cc97ed7408bba21500f030613de120b19188ec",
+      "still_target_identical": true
+    }
+  },
+  "status_after_execution": [
+    " M tests/test_recording_modes_e2e.py"
+  ],
+  "actual_result": {
+    "test": "test_main_camera_records_only_the_camera_on_the_live_screen",
+    "failure": "AssertionError: live_red was recorded 7.4 s for a 3.8 s stretch on the live screen\nassert 7.433 <= ((3.8933 - 0.1018) + 3.5)",
+    "duration_seconds": 37.38
+  },
+  "saved_mode": {
+    "schema": "pubcast-recording-mode/1",
+    "session_id": "mode_main",
+    "mode": "main_camera",
+    "description": "Only the camera on the live screen records picture; each cut switches which camera records. Every sound source records for the whole take. The pieces are joined into one program file.",
+    "record_data": true,
+    "arm_preview": false,
+    "state": "stopped",
+    "take_started_utc": 1796854187.245702,
+    "stopped_at": 13.6934,
+    "times": "seconds from take_started_utc, wall clock; a segment's media_offset and first_frame_at, and a started cut's effective_at, are take time: wall time with the pauses before them taken out",
+    "pauses": [],
+    "paused_seconds": 0,
+    "program": {
+      "cuts": [
+        {
+          "requested_at": 0.0078,
+          "from": null,
+          "to": "live_red",
+          "kind": "start",
+          "segment": 1,
+          "handled": "started",
+          "effective_at": 0.1018
+        },
+        {
+          "requested_at": 3.7031,
+          "from": "live_red",
+          "to": "live_blue",
+          "kind": "cut",
+          "handled": "started",
+          "segment": 2,
+          "effective_at": 3.8933,
+          "late_by_ms": 190
+        },
+        {
+          "requested_at": 7.1961,
+          "from": "live_blue",
+          "to": "live_red",
+          "kind": "cut",
+          "handled": "started",
+          "segment": 3,
+          "effective_at": 7.5399,
+          "late_by_ms": 344
+        },
+        {
+          "requested_at": 10.2016,
+          "from": "live_red",
+          "to": "live_blue",
+          "kind": "cut",
+          "handled": "started",
+          "segment": 4,
+          "effective_at": 10.2935,
+          "late_by_ms": 92
+        }
+      ],
+      "intervals": [
+        {
+          "source_id": "live_red",
+          "segment": 1,
+          "reason": "program",
+          "start": null,
+          "start_at_first_frame_of": 1,
+          "end": null,
+          "end_at_first_frame_of": 2
+        },
+        {
+          "source_id": "live_blue",
+          "segment": 2,
+          "reason": "program",
+          "start": null,
+          "start_at_first_frame_of": 2,
+          "end": null,
+          "end_at_first_frame_of": 3
+        },
+        {
+          "source_id": "live_red",
+          "segment": 3,
+          "reason": "program",
+          "start": null,
+          "start_at_first_frame_of": 3,
+          "end": null,
+          "end_at_first_frame_of": 4
+        },
+        {
+          "source_id": "live_blue",
+          "segment": 4,
+          "reason": "program",
+          "start": null,
+          "start_at_first_frame_of": 4,
+          "end": 13.6934,
+          "end_at_first_frame_of": null
+        }
+      ],
+      "segments": [
+        {
+          "index": 1,
+          "source_id": "live_red",
+          "file": "program_0001_live_red.webm",
+          "synthetic": false,
+          "state": "stopped",
+          "spawned_at": 0.0079,
+          "stopped_at": 7.5348,
+          "media_offset": 0.1018,
+          "first_frame_at": 0.1018,
+          "duration": 7.433,
+          "has_audio": true,
+          "roles": [
+            {
+              "role": "program",
+              "at": 0.0079
+            }
+          ],
+          "error": null,
+          "ended_early": false,
+          "report": {
+            "source_id": "program_0001_live_red",
+            "returncode": 0,
+            "output_bytes": 3702228,
+            "wall_seconds": 7.55,
+            "encoded_seconds": 7.33,
+            "speed": 1.38,
+            "warnings": [],
+            "log": "/workspace/scratch/7b1ba44565f8/day-audit-evidence/capture/mode-baseline-work/modes0/host/data/recordings/mode_main/program_0001_live_red.webm.ffmpeg.log",
+            "media_seconds": 7.433,
+            "timing": [
+              {
+                "piece": 1,
+                "file": "program_0001_live_red.webm",
+                "spawned_at": 1796854187.2542,
+                "media_seconds": 7.433,
+                "ended_early": false,
+                "start": 1796854187.7184,
+                "end": 1796854195.1514,
+                "anchored": "measured",
+                "startup_seconds": 0.4642,
+                "tail_lost_seconds": 0.0
+              }
+            ]
+          }
+        },
+        {
+          "index": 2,
+          "source_id": "live_blue",
+          "file": "program_0002_live_blue.webm",
+          "synthetic": false,
+          "state": "stopped",
+          "spawned_at": 3.7105,
+          "stopped_at": 10.1933,
+          "media_offset": 3.8933,
+          "first_frame_at": 3.8933,
+          "duration": 6.3,
+          "has_audio": true,
+          "roles": [
+            {
+              "role": "program",
+              "at": 3.7105
+            }
+          ],
+          "error": null,
+          "ended_early": false,
+          "report": {
+            "source_id": "program_0002_live_blue",
+            "returncode": 0,
+            "output_bytes": 3671927,
+            "wall_seconds": 6.49,
+            "encoded_seconds": 6.08,
+            "speed": 1.5,
+            "warnings": [],
+            "log": "/workspace/scratch/7b1ba44565f8/day-audit-evidence/capture/mode-baseline-work/modes0/host/data/recordings/mode_main/program_0002_live_blue.webm.ffmpeg.log",
+            "media_seconds": 6.3,
+            "timing": [
+              {
+                "piece": 1,
+                "file": "program_0002_live_blue.webm",
+                "spawned_at": 1796854190.957,
+                "media_seconds": 6.3,
+                "ended_early": false,
+                "start": 1796854191.7002,
+                "end": 1796854198.0002,
+                "anchored": "measured",
+                "startup_seconds": 0.7433,
+                "tail_lost_seconds": 0.0
+              }
+            ]
+          }
+        },
+        {
+          "index": 3,
+          "source_id": "live_red",
+          "file": "program_0003_live_red.webm",
+          "synthetic": false,
+          "state": "stopped",
+          "spawned_at": 7.5399,
+          "stopped_at": 12.9604,
+          "media_offset": 7.4274,
+          "first_frame_at": 7.5399,
+          "duration": 5.533,
+          "has_audio": true,
+          "roles": [
+            {
+              "role": "program",
+              "at": 7.5399
+            }
+          ],
+          "error": null,
+          "ended_early": false,
+          "report": {
+            "source_id": "program_0003_live_red",
+            "returncode": 0,
+            "output_bytes": 2714878,
+            "wall_seconds": 5.43,
+            "encoded_seconds": 5.39,
+            "speed": 1.61,
+            "warnings": [],
+            "log": "/workspace/scratch/7b1ba44565f8/day-audit-evidence/capture/mode-baseline-work/modes0/host/data/recordings/mode_main/program_0003_live_red.webm.ffmpeg.log",
+            "media_seconds": 5.533,
+            "timing": [
+              {
+                "piece": 1,
+                "file": "program_0003_live_red.webm",
+                "spawned_at": 1796854194.7864,
+                "media_seconds": 5.533,
+                "ended_early": false,
+                "start": 1796854195.0931,
+                "end": 1796854200.6261,
+                "anchored": "measured",
+                "startup_seconds": 0.3067,
+                "tail_lost_seconds": 0.0
+              }
+            ]
+          }
+        },
+        {
+          "index": 4,
+          "source_id": "live_blue",
+          "file": "program_0004_live_blue.webm",
+          "synthetic": false,
+          "state": "stopped",
+          "spawned_at": 10.2106,
+          "stopped_at": 13.6935,
+          "media_offset": 10.2935,
+          "first_frame_at": 10.2935,
+          "duration": 3.4,
+          "has_audio": true,
+          "roles": [
+            {
+              "role": "program",
+              "at": 10.2106
+            }
+          ],
+          "error": null,
+          "ended_early": false,
+          "report": {
+            "source_id": "program_0004_live_blue",
+            "returncode": 0,
+            "output_bytes": 1404963,
+            "wall_seconds": 3.48,
+            "encoded_seconds": 3.2,
+            "speed": 2.27,
+            "warnings": [],
+            "log": "/workspace/scratch/7b1ba44565f8/day-audit-evidence/capture/mode-baseline-work/modes0/host/data/recordings/mode_main/program_0004_live_blue.webm.ffmpeg.log",
+            "media_seconds": 3.4,
+            "timing": [
+              {
+                "piece": 1,
+                "file": "program_0004_live_blue.webm",
+                "spawned_at": 1796854197.4571,
+                "media_seconds": 3.4,
+                "ended_early": false,
+                "start": 1796854197.9664,
+                "end": 1796854201.3664,
+                "anchored": "measured",
+                "startup_seconds": 0.5093,
+                "tail_lost_seconds": 0.0
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "sound": [
+      {
+        "source_id": "live_red",
+        "file": "sound_live_red.wav",
+        "state": "recorded",
+        "note": null,
+        "report": {
+          "source_id": "sound_live_red",
+          "returncode": 0,
+          "output_bytes": 1345614,
+          "wall_seconds": 14.11,
+          "encoded_seconds": 14.01,
+          "speed": 1.17,
+          "warnings": [],
+          "log": "/workspace/scratch/7b1ba44565f8/day-audit-evidence/capture/mode-baseline-work/modes0/host/data/recordings/mode_main/sound_live_red.wav.ffmpeg.log",
+          "media_seconds": 14.016,
+          "timing": [
+            {
+              "piece": 1,
+              "file": "sound_live_red.wav",
+              "spawned_at": 1796854187.2794,
+              "media_seconds": 14.016,
+              "ended_early": false,
+              "start": 1796854187.3458,
+              "end": 1796854201.3618,
+              "anchored": "measured",
+              "startup_seconds": 0.0665,
+              "tail_lost_seconds": 0.0229
+            }
+          ]
+        }
+      },
+      {
+        "source_id": "live_blue",
+        "file": "sound_live_blue.wav",
+        "state": "recorded",
+        "note": null,
+        "report": {
+          "source_id": "sound_live_blue",
+          "returncode": 0,
+          "output_bytes": 1382478,
+          "wall_seconds": 14.48,
+          "encoded_seconds": 14.4,
+          "speed": 1.16,
+          "warnings": [],
+          "log": "/workspace/scratch/7b1ba44565f8/day-audit-evidence/capture/mode-baseline-work/modes0/host/data/recordings/mode_main/sound_live_blue.wav.ffmpeg.log",
+          "media_seconds": 14.4,
+          "timing": [
+            {
+              "piece": 1,
+              "file": "sound_live_blue.wav",
+              "spawned_at": 1796854187.2978,
+              "media_seconds": 14.4,
+              "ended_early": false,
+              "start": 1796854187.3413,
+              "end": 1796854201.7413,
+              "anchored": "measured",
+              "startup_seconds": 0.0435,
+              "tail_lost_seconds": 0.0343
+            }
+          ]
+        }
+      }
+    ],
+    "microphone": null,
+    "show_data": {
+      "file": "show_data.jsonl.gz",
+      "events": 8,
+      "uncompressed_bytes": 6712,
+      "bytes": 1815,
+      "sha256": "75d3847657fd95172cbbcdc5f29cb882879483e21ca44aa58cc5c9f9b766a850",
+      "complete": true,
+      "error": null,
+      "rooms_recorded": [],
+      "rooms_excluded": []
+    },
+    "assembly": {
+      "state": "complete",
+      "file": "program.webm",
+      "duration": 13.608,
+      "expected_duration": 13.6,
+      "origin": 0.1018,
+      "pieces": [
+        {
+          "kind": "segment",
+          "segment": 1,
+          "in": 0.0,
+          "out": 3.79144
+        },
+        {
+          "kind": "segment",
+          "segment": 2,
+          "in": 0.0,
+          "out": 3.64666
+        },
+        {
+          "kind": "segment",
+          "segment": 3,
+          "in": 0.112587,
+          "out": 2.866089
+        },
+        {
+          "kind": "segment",
+          "segment": 4,
+          "in": 0.0,
+          "out": 3.399929
+        }
+      ],
+      "audio": "follows the picture: each camera's own sound",
+      "warnings": [],
+      "render_seconds": 2.59,
+      "log": "program.webm.ffmpeg.log",
+      "filter": "program.webm.ffmpeg.filter",
+      "largest_cut_delay_ms": 344,
+      "finished_utc": 1796854204.83691
+    },
+    "notes": []
+  },
+  "media_hashes": {
+    "recording_mode.json": {
+      "bytes": 11494,
+      "sha256": "afd52291442d195b19a11b62e95fdd33a8939ad21a0087ac3314dfa2157830bd"
+    },
+    "program.webm": {
+      "bytes": 7333658,
+      "sha256": "bda1798d939782b80de704476263302e9a713abcbb3f375976c610c04c9114ff"
+    },
+    "program_0001_live_red.webm": {
+      "bytes": 3702228,
+      "sha256": "0236d7e98a160e500de9cc9d9ec1cd6805f78c98d3718099a9d5050312c7723c"
+    },
+    "program_0002_live_blue.webm": {
+      "bytes": 3671927,
+      "sha256": "976b3cfe74674158a9aa0dfba4ca7b1da2858bfa249c0f19eba8c222b7578898"
+    },
+    "program_0003_live_red.webm": {
+      "bytes": 2714878,
+      "sha256": "b68d899837b300b53a475b9acd9b85be9f29539e1b1a7d40362d4b62fe45ec0e"
+    },
+    "program_0004_live_blue.webm": {
+      "bytes": 1404963,
+      "sha256": "a669dccf64073d84023626140aeaf8c82d1207e74ae6f902908fba3727c65362"
+    }
+  }
+}

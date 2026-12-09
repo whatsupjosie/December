@@ -1,0 +1,93 @@
+{
+  "test_scope": "Three parameterized mid-take encoder-kill cases on full audit source; not the final ready suite",
+  "head": "ecf8b7d9b86772d42bd41107c86eb6cd8399c78d",
+  "junit_summary": {
+    "tests": 3,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "elapsed_pytest_seconds": 52.99,
+  "source_changed_during_run": [],
+  "readiness_rows": "Deduplicated by artifact path; raw manifest glob also traversed pytest current symlink",
+  "unique_pre_kill_readiness": [
+    {
+      "mode": "camcorder",
+      "file": "/tmp/pubcast-fault-established-media-yg035euv/work/faults0/data/recordings/kill_camcorder/live_red.webm",
+      "readiness": {
+        "returncode": 0,
+        "stderr": "",
+        "bytes": 167325,
+        "decoded_frames": 30,
+        "kind": "video",
+        "first_frame": {
+          "media_type": "video",
+          "pts_time": "0.000000"
+        },
+        "wait_seconds": 3.761
+      },
+      "kill_at": 1796854011.8928072,
+      "retained_artifact": {
+        "bytes": 2626750,
+        "sha256": "4a6869e3d2c470aebd68d69ce6321239cb34da7d85bcf31dd3814b4ddd464444"
+      }
+    },
+    {
+      "mode": "data_only",
+      "file": "/tmp/pubcast-fault-established-media-yg035euv/work/faults0/data/recordings/kill_data_only/sound_live_red.wav",
+      "readiness": {
+        "returncode": 0,
+        "stderr": "",
+        "bytes": 245838,
+        "decoded_frames": 12,
+        "kind": "audio",
+        "first_frame": {
+          "media_type": "audio",
+          "pts_time": "0.000000",
+          "nb_samples": 4096
+        },
+        "wait_seconds": 1.992
+      },
+      "kill_at": 1796854036.6141481,
+      "retained_artifact": {
+        "bytes": 553038,
+        "sha256": "f6e0f67b65d6edf4e057986220a36f01cee3835130192c6049a0bb0e31925986"
+      }
+    },
+    {
+      "mode": "main_camera",
+      "file": "/tmp/pubcast-fault-established-media-yg035euv/work/faults0/data/recordings/kill_main_camera/program_0001_live_red.webm",
+      "readiness": {
+        "returncode": 0,
+        "stderr": "",
+        "bytes": 150049,
+        "decoded_frames": 30,
+        "kind": "video",
+        "first_frame": {
+          "media_type": "video",
+          "pts_time": "0.000000"
+        },
+        "wait_seconds": 2.536
+      },
+      "kill_at": 1796854023.1679468,
+      "retained_artifact": {
+        "bytes": 1888586,
+        "sha256": "e89f4184ae5ca01ed0d9fa60ee7dc8e843c8af74a4e1ce69da6f6b59871ac99a"
+      }
+    }
+  ],
+  "original_failure": {
+    "bytes": 674,
+    "encoded_frames_in_log": 0,
+    "ffprobe_returncode": 1,
+    "decode_returncode": 187,
+    "usable_media": false,
+    "error_was_reported": true
+  },
+  "interpretation": "The original fixed sleep fault could kill before encoding wrote its first frame. The revised fixture first proves decoded media exists, waits the same three seconds, then injects the mid-take kill. Final decode checks are unchanged.",
+  "fault_test_sha256": "4bfd8db6f9343f5a2e1d6a9dd609342bfd6243b6fc6e47ba8fd9b336fe2b8c72",
+  "cleanup": {
+    "runtime_fixture_root": "/tmp/pubcast-fault-established-media-yg035euv",
+    "live_owned_media_or_host_processes": []
+  }
+}

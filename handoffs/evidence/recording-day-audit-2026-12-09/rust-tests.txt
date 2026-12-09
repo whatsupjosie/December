@@ -1,0 +1,190 @@
+warning: unexpected `cfg` condition value: `full-animation`
+  --> src/lib.rs:28:7
+   |
+28 | #[cfg(feature = "full-animation")]
+   |       ^^^^^^^^^^^^^^^^^^^^^^^^^^ help: remove the condition
+   |
+   = note: no expected values for `feature`
+   = help: consider adding `full-animation` as a feature in `Cargo.toml`
+   = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+   = note: `#[warn(unexpected_cfgs)]` on by default
+
+warning: unexpected `cfg` condition value: `full-animation`
+  --> src/lib.rs:30:7
+   |
+30 | #[cfg(feature = "full-animation")]
+   |       ^^^^^^^^^^^^^^^^^^^^^^^^^^ help: remove the condition
+   |
+   = note: no expected values for `feature`
+   = help: consider adding `full-animation` as a feature in `Cargo.toml`
+   = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `full-animation`
+  --> src/lib.rs:32:7
+   |
+32 | #[cfg(feature = "full-animation")]
+   |       ^^^^^^^^^^^^^^^^^^^^^^^^^^ help: remove the condition
+   |
+   = note: no expected values for `feature`
+   = help: consider adding `full-animation` as a feature in `Cargo.toml`
+   = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `full-animation`
+  --> src/lib.rs:34:7
+   |
+34 | #[cfg(feature = "full-animation")]
+   |       ^^^^^^^^^^^^^^^^^^^^^^^^^^ help: remove the condition
+   |
+   = note: no expected values for `feature`
+   = help: consider adding `full-animation` as a feature in `Cargo.toml`
+   = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: fields `loading_queue` and `last_performance_check` are never read
+   --> src/scene.rs:434:5
+    |
+429 | pub struct SceneManager {
+    |            ------------ fields in this struct
+...
+434 |     loading_queue: Vec<String>,
+    |     ^^^^^^^^^^^^^
+...
+438 |     last_performance_check: Instant,
+    |     ^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `pubcast_animation` (lib) generated 5 warnings
+warning: `pubcast_animation` (lib test) generated 5 warnings (5 duplicates)
+warning: field `name` is never read
+  --> src/camera_control.rs:46:9
+   |
+45 | pub struct CameraControlState {
+   |            ------------------ field in this struct
+46 |     pub name: String, pub mode: String, pub pose: Pose, pub revision: u64,
+   |         ^^^^
+   |
+   = note: `CameraControlState` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `pubcast_animation` (bin "ws_renderer" test) generated 1 warning
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.18s
+     Running unittests src/lib.rs (/workspace/scratch/7b1ba44565f8/day-audit-env/rust-target/debug/build/pubcast_animation/b688e7f1f7ad8f14/out/pubcast_animation-b688e7f1f7ad8f14)
+
+running 28 tests
+test integration_tests::test_bridge_payload_aliases_old_names ... ok
+test integration_tests::test_bridge_payload_round_trip ... ok
+test integration_tests::test_create_standard_humanoid_alias ... ok
+test integration_tests::test_procedural_idle_is_finite ... ok
+test scene::tests::scene_target_reaches_joint_matrices_and_live_capture_takes_over ... ok
+test scene::tests::test_scene_management ... ok
+test scene::tests::test_scene_manager ... ok
+test scene::tests::test_scene_object_creation ... ok
+test scene::tests::test_transform_creation ... ok
+test skeleton::tests::test_alias_resolution ... ok
+test skeleton::tests::test_animation_layer_system ... ok
+test skeleton::tests::test_blend_towards_adds_new_joints ... ok
+test skeleton::tests::test_both_thighs_parent_pelvis ... ok
+test skeleton::tests::test_clavicle_driver_active_above_trigger ... ok
+test skeleton::tests::test_clavicle_driver_monotone ... ok
+test skeleton::tests::test_clavicle_driver_zero_below_trigger ... ok
+test skeleton::tests::test_joint_transform_interpolation ... ok
+test skeleton::tests::test_joint_transform_is_finite ... ok
+test skeleton::tests::test_layer_weight_clamped ... ok
+test skeleton::tests::test_motion_capture_processor_smooths_rotation ... ok
+test skeleton::tests::test_motion_capture_reset_clears_state ... ok
+test skeleton::tests::test_motion_capture_tracking_error_flagged ... ok
+test skeleton::tests::test_pubcast_rig_builds_without_panic ... ok
+test skeleton::tests::test_thigh_parents_pelvis_not_root ... ok
+test skeleton::tests::test_topological_order_valid ... ok
+test skeleton::tests::test_topological_order_violation_detected ... ok
+test skeleton::tests::test_world_matrices_all_finite ... ok
+test skeleton::tests::test_world_matrix_root_is_identity ... ok
+
+test result: ok. 28 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running unittests src/ws_renderer.rs (/workspace/scratch/7b1ba44565f8/day-audit-env/rust-target/debug/build/pubcast_animation/579ed7df5ce18786/out/ws_renderer-579ed7df5ce18786)
+
+running 31 tests
+test camera_control::tests::ambiguous_program_state_fails_closed ... ok
+test camera_control::tests::focus_is_validated_kept_and_optional ... ok
+test camera_control::tests::older_envelopes_without_focus_still_parse ... ok
+test camera_control::tests::program_camera_snapshot_never_substitutes_preview ... ok
+test camera_control::tests::rejects_stale_revision_and_never_claims_frame_proof ... ok
+test camera_control::tests::selecting_role_atomically_demotes_residual_slot_and_rejects_stale_cut ... ok
+test camera_video::tests::black_is_opaque_rgba ... ok
+test camera_video::tests::percent_decoding_and_secret_comparison ... ok
+test camera_video::tests::slots_the_clock_missed_are_filled_and_slots_the_reader_missed_are_repeated ... ok
+test camera_video::tests::take_tags_are_plain_names ... ok
+test camera_video::tests::written_counts_what_the_socket_took_and_backlog_follows_the_reader ... ok
+test native_frame::tests::a_performer_behind_a_set_piece_stays_hidden ... ok
+test native_frame::tests::admitted_joint_matrices_become_gpu_instances ... ok
+test native_frame::tests::camera_cut_changes_view_projection ... ok
+test native_frame::tests::gpu_readback_is_png_and_camera_cut_changes_pixels ... ok
+test native_frame::tests::one_video_slot_draws_every_camera_at_its_own_size ... ok
+test native_frame::tests::simultaneous_requests_each_get_their_own_cameras_picture ... ok
+test stage::tests::broken_avatar_files_are_refused_without_a_crash ... FAILED
+test stage::tests::cut_outs_triangulate_in_either_winding_and_refuse_nonsense ... ok
+test stage::tests::live_joints_move_her_but_never_turn_the_root ... FAILED
+test stage::tests::she_stands_on_the_given_spot_at_the_given_height ... FAILED
+test stage::tests::turning_left_and_zooming_follow_the_camera_controls ... FAILED
+test stage::tests::wide_shows_the_whole_picture_and_close_never_leaves_it ... FAILED
+test tests::test_avatar_registry_creates_on_first_payload ... ok
+test tests::test_avatar_registry_max_avatars_enforced ... ok
+test tests::test_blendshape_extracted_from_bs_prefix ... ok
+test tests::test_render_tick_incremental_updates ... ok
+test tests::test_render_tick_produces_world_matrices ... ok
+test tests::test_renderer_config_default_port ... ok
+test tests::test_renderer_config_from_env ... ok
+test tests::test_stale_avatar_eviction ... ok
+
+failures:
+
+---- stage::tests::broken_avatar_files_are_refused_without_a_crash stdout ----
+
+thread 'stage::tests::broken_avatar_files_are_refused_without_a_crash' (156) panicked at src/stage.rs:481:50:
+called `Result::unwrap()` on an `Err` value: Os { code: 2, kind: NotFound, message: "No such file or directory" }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- stage::tests::live_joints_move_her_but_never_turn_the_root stdout ----
+
+thread 'stage::tests::live_joints_move_her_but_never_turn_the_root' (158) panicked at src/stage.rs:400:55:
+called `Result::unwrap()` on an `Err` value: avatar file /workspace/scratch/7b1ba44565f8/day-audit-env/rust-source/../static/world/test_avatars/WalkingGirl.glb cannot be read
+
+Caused by:
+    No such file or directory (os error 2)
+
+---- stage::tests::she_stands_on_the_given_spot_at_the_given_height stdout ----
+
+thread 'stage::tests::she_stands_on_the_given_spot_at_the_given_height' (159) panicked at src/stage.rs:400:55:
+called `Result::unwrap()` on an `Err` value: avatar file /workspace/scratch/7b1ba44565f8/day-audit-env/rust-source/../static/world/test_avatars/WalkingGirl.glb cannot be read
+
+Caused by:
+    No such file or directory (os error 2)
+
+---- stage::tests::turning_left_and_zooming_follow_the_camera_controls stdout ----
+
+thread 'stage::tests::turning_left_and_zooming_follow_the_camera_controls' (160) panicked at src/stage.rs:400:55:
+called `Result::unwrap()` on an `Err` value: avatar file /workspace/scratch/7b1ba44565f8/day-audit-env/rust-source/../static/world/test_avatars/WalkingGirl.glb cannot be read
+
+Caused by:
+    No such file or directory (os error 2)
+
+---- stage::tests::wide_shows_the_whole_picture_and_close_never_leaves_it stdout ----
+
+thread 'stage::tests::wide_shows_the_whole_picture_and_close_never_leaves_it' (161) panicked at src/stage.rs:400:55:
+called `Result::unwrap()` on an `Err` value: avatar file /workspace/scratch/7b1ba44565f8/day-audit-env/rust-source/../static/world/test_avatars/WalkingGirl.glb cannot be read
+
+Caused by:
+    No such file or directory (os error 2)
+
+
+failures:
+    stage::tests::broken_avatar_files_are_refused_without_a_crash
+    stage::tests::live_joints_move_her_but_never_turn_the_root
+    stage::tests::she_stands_on_the_given_spot_at_the_given_height
+    stage::tests::turning_left_and_zooming_follow_the_camera_controls
+    stage::tests::wide_shows_the_whole_picture_and_close_never_leaves_it
+
+test result: FAILED. 26 passed; 5 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.32s
+
+error: test failed, to rerun pass `--bin ws_renderer`

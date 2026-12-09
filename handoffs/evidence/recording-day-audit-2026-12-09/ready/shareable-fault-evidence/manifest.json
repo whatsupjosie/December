@@ -1,0 +1,33 @@
+{
+  "purpose": "Shareable narrow fault evidence; excludes raw full-audit fixture traces and all app data trees",
+  "executed_result": {
+    "tests": 3,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "unique_fault_cases": 3,
+  "credential_handling": "Copied only allowlisted technical fields and the passing run output; credential-assignment and bearer-value scan found no matches",
+  "files": {
+    "summary.json": {
+      "sha256": "d2ebab8db2f822331474c56a11c0c5bb31072bcd02e074ee71561b806e1c9829",
+      "bytes": 3125
+    },
+    "original-header-only-failure.json": {
+      "sha256": "a8401fafaff391bc35532bc0510c6f7c1e4b5b7ba65a901be40ed9630c61fefc",
+      "bytes": 5013
+    },
+    "verification-command.json": {
+      "sha256": "4c059c8acf99e064c6bf6e05b9aa7c380bf74daa40f3f76ab0553272dfbe115e",
+      "bytes": 1991
+    },
+    "passing-output.txt": {
+      "sha256": "048452b35a74b709674dee0501fad1a2d2b575bd3c4ce0dd502202883d9fd6c2",
+      "bytes": 1515
+    },
+    "readiness-helper-inspection.json": {
+      "sha256": "f92ef5b5df11bb4904c8731c5411b05ab833e3770b2769984e9fd46b83e0a41c",
+      "bytes": 1542
+    }
+  }
+}

@@ -1,0 +1,12 @@
+✔ capture writer preserves byte order and releases committed chunks (7.266396ms)
+✔ failed disk writes retain the exact uncommitted suffix for a recovery download (2.424455ms)
+✔ backpressure stops once without dropping the threshold-crossing or stop chunk (1.895096ms)
+✔ recovery refuses corrupt or missing stored chunks while leaving originals intact (1.143435ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 4
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 18.499779

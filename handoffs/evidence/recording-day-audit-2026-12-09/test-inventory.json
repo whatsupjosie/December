@@ -1,0 +1,481 @@
+{
+  "note": "Static declared function inventory only. Parameterization is not expanded; nothing here establishes execution.",
+  "files": [
+    {
+      "file": "tests/test_recording_branch_reconciliation.py",
+      "exists": true,
+      "sha256": "7f32fbe23e37654780036d63ab264f7fb3c80c45a2d5b0923f8a4d8a9124f93a",
+      "declared_test_functions": [
+        "test_native_take_cannot_bypass_machine_gate_even_with_host_override",
+        "test_rounding_capacity_never_allows_less_than_two_minutes",
+        "test_native_data_only_take_without_sound_does_not_require_an_encoder",
+        "test_native_main_camera_take_budgets_program_picture_without_phantom_sound",
+        "test_requested_microphone_is_gated_before_reserving_native_data_take",
+        "test_preflight_route_counts_only_the_requested_microphone_for_native_data",
+        "test_requested_microphone_disk_capacity_is_gated_before_reserving_native_data_take",
+        "test_microphone_stem_budget_matches_the_selected_recording_mode",
+        "test_native_preflight_recognizes_explicit_encoder_tools_outside_path",
+        "test_preflight_and_start_agree_on_the_native_room_actually_on_air",
+        "test_native_launch_keeps_the_shared_clock_crash_safety_and_child_ownership",
+        "test_invalid_later_native_source_never_leaves_an_earlier_encoder_running",
+        "test_panic_finishes_standalone_native_recording_and_cues_black",
+        "test_panic_reports_native_stop_failure_instead_of_a_false_success",
+        "test_shutdown_uses_the_same_native_capture_stop_path",
+        "test_native_activation_and_resume_recheck_room_before_committing_state",
+        "test_native_resume_endpoint_refuses_unknown_room_before_starting_media"
+      ],
+      "prior_suite": true,
+      "unchanged_from_prior": true
+    },
+    {
+      "file": "tests/test_capture_clock_probe.py",
+      "exists": true,
+      "sha256": "851b8e5ddd1c9d84dd08b0d5d47a6f4a1225ed02878201e2f975217a062808ce",
+      "declared_test_functions": [
+        "test_the_start_can_fall_before_the_spawn_when_the_first_packet_held_earlier_sound",
+        "test_a_start_further_back_than_any_packet_is_not_believed",
+        "test_reports_before_anything_was_written_say_nothing",
+        "test_ffmpeg_accepts_the_progress_arguments_and_reports_often"
+      ],
+      "prior_suite": true,
+      "unchanged_from_prior": true
+    },
+    {
+      "file": "tests/test_capture_crash_safety.py",
+      "exists": true,
+      "sha256": "17688aeebd2f7bdbd3069e9f10794fbebee391277ac5a983d9269dbd3fa078c2",
+      "declared_test_functions": [
+        "test_live_mp4_is_written_in_fragments_and_live_webm_closes_a_cluster_each_second",
+        "test_an_offline_render_is_an_ordinary_file",
+        "test_wav_keeps_flushing_every_packet",
+        "test_a_fragmented_mp4_killed_mid_write_still_plays",
+        "test_on_linux_a_child_gets_sigterm_when_its_parent_dies"
+      ],
+      "prior_suite": true,
+      "unchanged_from_prior": true
+    },
+    {
+      "file": "tests/test_recording_start_gate.py",
+      "exists": true,
+      "sha256": "71fbbcb2326d084218a46f244a6c315bc4e7bbe5571310c00ac394c58539f367",
+      "declared_test_functions": [
+        "test_bitrates_are_read_the_way_profiles_write_them",
+        "test_the_machine_report_counts_each_output_the_mode_makes",
+        "test_a_mode_the_start_would_refuse_is_reported_by_the_same_rule",
+        "test_disk_short_of_the_plan_warns_and_disk_for_under_two_minutes_refuses",
+        "test_the_start_itself_refuses_and_leaves_nothing_behind",
+        "test_no_ffmpeg_refuses_a_take_that_encodes_but_not_one_that_only_keeps_show_data",
+        "test_a_folder_that_cannot_be_written_refuses",
+        "test_a_started_take_carries_what_the_director_should_know",
+        "test_every_start_path_goes_through_the_gate",
+        "test_the_start_route_refuses_with_the_reason_and_the_preflight_route_explains"
+      ],
+      "prior_suite": true,
+      "unchanged_from_prior": true
+    },
+    {
+      "file": "tests/test_studio_camera_preflight.py",
+      "exists": true,
+      "sha256": "c2b2c8b8ac7aeb34f7e0618150e78670e69de505ff8de922fce411610b9209b8",
+      "declared_test_functions": [
+        "test_default_cameras_are_visible_and_recordable",
+        "test_recording_preflight_blocks_unknown_offline_and_private_policy",
+        "test_studio_readiness_uses_program_camera_and_profiles",
+        "test_mounted_camera_reports_do_not_count_registration_as_a_health_check"
+      ],
+      "prior_suite": true,
+      "unchanged_from_prior": true
+    },
+    {
+      "file": "tests/test_camera_capture_cleanup.py",
+      "exists": true,
+      "sha256": "dd3075b265d450c90fd6817d305bd131b1dd309fe02a1f09185eac2ce84bd960",
+      "declared_test_functions": [
+        "test_capture_closes_owned_pipes_even_when_process_already_exited",
+        "test_capture_reaps_forced_kill_and_closes_pipes"
+      ],
+      "prior_suite": true,
+      "unchanged_from_prior": true
+    },
+    {
+      "file": "tests/test_native_video_recording.py",
+      "exists": true,
+      "sha256": "8c0c75cdf569dad6e14be26abc018c34bbd545c56a38d9c5d85c187afacaf448",
+      "declared_test_functions": [
+        "test_a_rust_camera_is_refused_with_a_reason_until_the_renderer_video_is_connected",
+        "test_the_profile_sets_the_drawn_size_and_rate",
+        "test_impossible_requests_are_refused",
+        "test_the_renderer_answer_must_be_local_and_well_formed",
+        "test_the_key_never_reaches_a_log_and_a_resume_gets_the_current_one",
+        "test_recording_accepts_a_rust_camera_once_connected_and_keeps_room_privacy",
+        "test_an_unknown_room_on_air_fails_closed",
+        "test_a_room_change_the_renderer_did_not_confirm_is_in_doubt_until_set_again",
+        "test_each_feed_is_tagged_with_its_take_and_the_report_reads_only_that_take",
+        "test_preflight_says_a_connected_rust_camera_is_recordable",
+        "test_two_rust_cameras_record_in_step_and_pause_through_the_studio_capture_engine"
+      ],
+      "prior_suite": true,
+      "unchanged_from_prior": true
+    },
+    {
+      "file": "tests/test_rust_program_recorder.py",
+      "exists": true,
+      "sha256": "1a27d72c8d799590dcea1d9759c14298a49ace99990aaee81b5d289a4f6ecf20",
+      "declared_test_functions": [
+        "test_records_continuous_program_through_cuts_and_a_gap",
+        "test_renderer_dying_mid_take_keeps_a_playable_file_and_says_so",
+        "test_stream_requires_the_token",
+        "test_refuses_without_ffmpeg_or_renderer",
+        "test_native_start_checks_writable_storage_before_opening_a_stream",
+        "test_killed_native_encoder_keeps_decodable_early_video",
+        "test_shutting_down_mid_take_finishes_the_file"
+      ],
+      "prior_suite": true,
+      "unchanged_from_prior": true
+    },
+    {
+      "file": "tests/test_rust_stage_2026_12_05.py",
+      "exists": true,
+      "sha256": "2c55a6b8be6f9db6766a299f51d76a9c676e9d5460a5f3a1994c0fca8eaf513f",
+      "declared_test_functions": [
+        "test_green_room_matches_the_walker",
+        "test_saved_spot_and_size_adjustment_are_used_and_never_rewritten",
+        "test_cans_and_camera_adjustments_follow_the_walker",
+        "test_bad_requests_say_why",
+        "test_furniture_blocks_and_covers",
+        "test_every_room_with_a_floor_can_be_staged",
+        "test_recording_rules_hold_even_with_a_looser_privacy_table",
+        "test_recorder_refuses_private_rooms_and_blackens_unknown_ones",
+        "test_new_take_is_refused_while_the_renderer_changes_rooms",
+        "test_definite_room_refusal_restores_the_previous_certainty",
+        "test_overlapping_room_changes_are_refused_without_clearing_pending_doubt",
+        "test_cancelled_room_change_keeps_recording_refused_until_reconfirmed",
+        "test_shared_rust_take_keeps_room_privacy_until_it_stops",
+        "test_runtime_stop_releases_every_resource_when_recorder_finalization_fails",
+        "test_connection_does_not_treat_an_unconfirmed_room_as_blank",
+        "test_routes_exist_and_need_a_connected_renderer",
+        "test_real_renderer_draws_the_room_and_keeps_the_old_one_on_failure",
+        "test_attaching_to_an_existing_private_stage_keeps_it_private_and_untouched"
+      ],
+      "prior_suite": true,
+      "unchanged_from_prior": true
+    },
+    {
+      "file": "tests/test_rust_native_frame_route.py",
+      "exists": true,
+      "sha256": "981cf6d80f8dfdd7a088eab56107817695c876acb940ed945b69d840958ed7c0",
+      "declared_test_functions": [
+        "test_verified_native_frame_route_returns_checked_png_and_headers",
+        "test_runtime_only_claims_frame_after_stage_three_payload"
+      ],
+      "prior_suite": true,
+      "unchanged_from_prior": true
+    },
+    {
+      "file": "tests/test_rust_program_authority.py",
+      "exists": true,
+      "sha256": "60355bc4e153019dfa94e03bb1e02eab9f9f46652bea5bbc910a3ea2c1a39d05",
+      "declared_test_functions": [
+        "test_startup_reconciles_existing_program_and_preview",
+        "test_direct_program_cut_demotes_old_native_camera",
+        "test_take_swaps_native_roles_without_duplicate_modes",
+        "test_non_native_program_demotes_native_and_rejects_snapshot",
+        "test_removed_program_invalidates_cached_proof_and_demotes_on_snapshot",
+        "test_same_camera_in_both_buses_stays_program",
+        "test_rapid_cuts_reconcile_latest_canonical_selection",
+        "test_pose_update_invalidates_old_proof_and_snapshot_uses_latest_revision",
+        "test_snapshot_rejects_wrong_frame_id_or_revision",
+        "test_cut_away_and_back_during_readback_rejects_old_epoch",
+        "test_rejected_demotion_fails_closed",
+        "test_reconnect_reconciles_known_slots"
+      ],
+      "prior_suite": true,
+      "unchanged_from_prior": true
+    },
+    {
+      "file": "tests/test_rust_native_renderer_launcher.py",
+      "exists": true,
+      "sha256": "32206b537a268da692fa350024f605e70b657cf0362a64370c94fcee7c68b6d3",
+      "declared_test_functions": [
+        "test_launcher_starts_packaged_renderer_and_reads_program_pixels"
+      ],
+      "prior_suite": true,
+      "unchanged_from_prior": true
+    },
+    {
+      "file": "tests/test_camera_cadet_renderer_gate.py",
+      "exists": true,
+      "sha256": "c13e87c18ba2380b3c0233464f9925c4ad6066bbfc525132121a871fd732ae18",
+      "declared_test_functions": [
+        "test_connection_alone_is_not_registration",
+        "test_rejected_command_disables_cadet_control",
+        "test_wrong_camera_ack_never_registers",
+        "test_mismatched_request_closes_and_invalidates_socket",
+        "test_cancellation_during_receive_discards_ambiguous_socket",
+        "test_burst_of_moves_sends_only_the_newest_pose",
+        "test_cut_away_tells_the_old_program_camera",
+        "test_take_reports_both_rust_cameras_current_modes",
+        "test_non_rust_cameras_create_no_renderer_work",
+        "test_a_cut_during_a_pose_send_is_not_lost"
+      ],
+      "prior_suite": true,
+      "unchanged_from_prior": true
+    },
+    {
+      "file": "tests/test_camera_cadet_runtime.py",
+      "exists": true,
+      "sha256": "c7eadedbe4b11632b66259f988467269975691676da8fbf61bca5cc2cf396849",
+      "declared_test_functions": [
+        "test_parallel_rehearsal_and_native_axes",
+        "test_idempotent_manual_command_releases",
+        "test_scene_reload_revokes_assignment",
+        "test_disconnected_and_private_sources_are_refused",
+        "test_disabled_runtime_cannot_assign",
+        "test_invalid_command_is_atomic_and_does_not_release",
+        "test_lost_renderer_ack_revokes_before_next_pose",
+        "test_lost_observer_still_revokes_on_manual_generation",
+        "test_owner_dependency_fails_closed_even_in_relaxed_mode",
+        "test_restart_releases_all_old_assignments",
+        "test_cadet_never_waits_on_renderer_or_other_cameras"
+      ],
+      "prior_suite": true,
+      "unchanged_from_prior": true
+    },
+    {
+      "file": "tests/test_camera_cadet_canonical_manager.py",
+      "exists": true,
+      "sha256": "57793607b038e28cbf278a041d33fdf1409db0f355aaf189b08e011e54f70140",
+      "declared_test_functions": [
+        "test_parallel_operation_preserves_program_preview_and_manual_camera",
+        "test_human_take_and_manual_release_are_authoritative",
+        "test_external_edit_releases_assignment_and_external_feed_cannot_be_assigned",
+        "test_removed_source_does_not_get_recreated"
+      ],
+      "prior_suite": true,
+      "unchanged_from_prior": true
+    },
+    {
+      "file": "tests/test_camera_fixes_2026_11_21.py",
+      "exists": true,
+      "sha256": "a01a1dd38952a08d2ad79e4a6e06b34c820f5a90e2b1de474352863b28b886b6",
+      "declared_test_functions": [
+        "test_full_round_trip_restores_types_and_values",
+        "test_restart_does_not_resurrect_a_live_status",
+        "test_restart_keeps_statuses_that_are_not_live_connections",
+        "test_from_dict_ignores_unknown_keys_and_accepts_enum_values",
+        "test_from_dict_rejects_records_that_cannot_describe_a_camera",
+        "test_one_bad_camera_entry_does_not_discard_the_others",
+        "test_corrupt_file_is_kept_aside_and_defaults_are_used",
+        "test_backup_never_overwrites_an_earlier_backup",
+        "test_usb_probe_uses_video4linux2_for_dev_paths",
+        "test_usb_probe_uses_dshow_for_named_windows_devices",
+        "test_ip_probe_encodes_credentials_that_would_break_the_url",
+        "test_rtsp_url_leaves_plain_credentials_and_anonymous_urls_unchanged",
+        "test_advanced_capture_args_use_the_same_encoded_url",
+        "test_remove_camera_works_from_synchronous_code",
+        "test_remove_camera_still_disconnects_when_a_loop_is_running",
+        "test_removing_program_or_preview_clears_it_and_take_refuses",
+        "test_removing_an_unrelated_camera_leaves_program_and_preview",
+        "test_update_pose_rejects_non_finite_values_without_changing_state",
+        "test_update_pose_still_accepts_valid_values",
+        "test_pose_switch_and_register_all_carry_focus",
+        "test_mirror_failure_is_recorded_not_lost",
+        "test_runtime_keeps_a_reference_to_in_flight_mirror_tasks_and_stop_cancels_them",
+        "test_status_still_never_claims_frame_proof",
+        "test_renderer_snapshot_is_authenticated_stage_two_without_claiming_pixels",
+        "test_virtual_recordings_are_marked_synthetic_and_real_media_is_not",
+        "test_stop_route_marks_the_saved_artifact_of_a_virtual_camera_as_synthetic",
+        "test_real_artifacts_keep_the_exact_old_record_shape"
+      ],
+      "prior_suite": true,
+      "unchanged_from_prior": true
+    },
+    {
+      "file": "tests/test_mocap_parent_space_2026_12_05.py",
+      "exists": true,
+      "sha256": "679137d83f8637d819e9542a055ee28ed708c31d39db3b4c5a415a8843b9c640",
+      "declared_test_functions": [
+        "test_arm_rotations_compose_back_to_what_was_seen",
+        "test_finger_parents",
+        "test_leg_rotations_compose_back_to_what_was_seen",
+        "test_the_performance_route_names_points_the_way_the_retargeter_reads_them"
+      ],
+      "prior_suite": true,
+      "unchanged_from_prior": true
+    },
+    {
+      "file": "tests/test_recording_modes_unit.py",
+      "exists": true,
+      "sha256": "f926a006b906194557c241fe4e090e227d5cad87c626517cc3117f20222c919c",
+      "declared_test_functions": [
+        "test_show_data_reads_back_and_verifies",
+        "test_a_crash_loses_at_most_the_last_second",
+        "test_an_altered_line_is_caught",
+        "test_a_take_never_overwrites_another_takes_data",
+        "test_cuts_become_exact_pieces_with_no_overlap",
+        "test_a_file_that_starts_early_is_used_from_the_cut_not_from_its_start",
+        "test_holes_and_short_files_become_black_of_exactly_their_length",
+        "test_slivers_shorter_than_a_frame_are_dropped",
+        "test_only_rooms_the_privacy_table_names_and_allows_enter_the_show_data",
+        "test_the_hub_reports_each_message_once_and_a_failing_listener_changes_nothing",
+        "test_mode_requests_are_checked_before_anything_starts",
+        "test_data_files_go_out_and_come_back_byte_for_byte",
+        "test_an_altered_or_missing_data_file_is_refused_and_leaves_nothing",
+        "test_a_take_from_before_modes_existed_still_loads_as_camcorder",
+        "test_a_stopped_take_can_be_joined_from_its_record_after_a_restart",
+        "test_cut_following_never_leaves_a_camera_recording_it_should_not"
+      ],
+      "prior_suite": true,
+      "unchanged_from_prior": true
+    },
+    {
+      "file": "tests/test_studio25d_recording_guard.py",
+      "exists": true,
+      "sha256": "178eb0f610bed891071418215482095b178cf012143934ce10b3a8fceeea7723",
+      "declared_test_functions": [
+        "test_browser_confidence_feed_is_not_server_recordable"
+      ],
+      "prior_suite": true,
+      "unchanged_from_prior": true
+    },
+    {
+      "file": "tests/test_capture_engine_safety.py",
+      "exists": true,
+      "sha256": "3f28eca46c198270514d8fde164afbce8744fa9ee677a0fdac9bbe6c2c189098",
+      "declared_test_functions": [
+        "test_a_file_already_in_the_take_folder_is_never_written_over",
+        "test_a_paused_stretch_is_not_in_a_live_cameras_file",
+        "test_a_take_stopped_while_paused_keeps_what_was_recorded",
+        "test_a_join_that_cannot_be_checked_keeps_every_piece",
+        "test_a_file_camera_resumes_where_it_has_got_to",
+        "test_an_encoder_that_already_ended_does_not_block_the_pause",
+        "test_a_camera_that_cannot_come_back_after_a_pause_is_named",
+        "test_one_broken_camera_is_named_and_the_others_still_record",
+        "test_an_encoder_that_could_not_be_launched_is_reported_as_failed_to_start",
+        "test_every_camera_is_stopped_at_once",
+        "test_failed_sources_are_kept_with_the_saved_take_and_read_back"
+      ],
+      "prior_suite": true,
+      "unchanged_from_prior": false
+    },
+    {
+      "file": "tests/test_recording_portable_bundle.py",
+      "exists": true,
+      "sha256": "42143949446b57a8fd6a5e7c289d97afe376a3f38b325e8b321b400f655120a1",
+      "declared_test_functions": [
+        "test_source_hashes_and_relink_on_independent_data_tree",
+        "test_conversion_is_separate_from_original_media",
+        "test_missing_media_never_produces_a_successful_incomplete_archive",
+        "test_tampered_bundle_is_rejected_without_partial_import",
+        "test_same_named_sources_keep_distinct_bytes",
+        "test_missing_encoder_never_renames_original_bytes_as_converted_media",
+        "test_existing_take_directory_cannot_be_overwritten_after_restart",
+        "test_interrupted_capture_is_restored_as_interrupted_not_live",
+        "test_storage_reports_observed_disk_space_without_invented_cloud_status",
+        "test_simultaneous_exports_have_independent_completed_archives",
+        "test_metadata_write_failure_preserves_previous_complete_file",
+        "test_legacy_windows_paths_relink_without_original_machine",
+        "test_nonportable_archive_paths_are_rejected_before_publication",
+        "test_metadata_failure_preserves_retryable_session",
+        "test_same_named_external_source_remains_distinct_after_restart",
+        "test_legacy_collapsed_tracks_cannot_export_the_same_bytes_twice"
+      ],
+      "prior_suite": true,
+      "unchanged_from_prior": true
+    },
+    {
+      "file": "tests/test_recording_integrity_audit.py",
+      "exists": true,
+      "sha256": "78e40b68cf3b3f35da65f60028876da0bb9b1277db0d9b88fb1a1c3304f2bb07",
+      "declared_test_functions": [
+        "test_same_length_corruption_is_rejected_and_hash_mutation_is_detected"
+      ],
+      "prior_suite": true,
+      "unchanged_from_prior": true
+    },
+    {
+      "file": "tests/test_native_recording_host_integration.py",
+      "exists": true,
+      "sha256": "566b67f82503624ff04f77c63d0b7d93b2d861d7dfce5e107867e364d90a2682",
+      "declared_test_functions": [
+        "test_authenticated_host_records_native_cameras_and_panic_stops_native_program",
+        "test_reentered_host_reconnects_the_existing_performer_to_the_live_renderer"
+      ],
+      "prior_suite": true,
+      "unchanged_from_prior": true
+    },
+    {
+      "file": "tests/test_recording_integration_browser.py",
+      "exists": true,
+      "sha256": "80176cf5386efc0b99258117e1c6bf642171db2a0b67c08b48de49eb8d34248a",
+      "declared_test_functions": [
+        "test_short_stop_waits_for_native_media_and_commits_journal",
+        "test_panic_interrupts_an_already_waiting_ordinary_stop",
+        "test_panic_stops_the_encoder_without_waiting_for_any_timer"
+      ],
+      "prior_suite": true,
+      "unchanged_from_prior": true
+    },
+    {
+      "file": "tests/test_pubpartner_menus_browser.py",
+      "exists": true,
+      "sha256": "d43cac2a4690299bdb0fccacd3604988cb82e099256217be5d40e13db3eace4e",
+      "declared_test_functions": [
+        "test_every_pubpartner_menu_item_is_visible_and_clickable",
+        "test_in_app_preflight_reports_the_running_listener",
+        "test_calibration_answer_and_explicit_approval",
+        "test_calibration_keeps_what_was_typed_while_the_moments_load",
+        "test_workspace_import_restores_appearance_and_rejects_partial_layout"
+      ],
+      "prior_suite": false,
+      "unchanged_from_prior": false
+    },
+    {
+      "file": "tests/test_pubpartner_bootstrap_dependencies.py",
+      "exists": true,
+      "sha256": "8bae2b373f4db9d3201d493bf45c19218c3caaf5f930f2130f6542354ae7360b",
+      "declared_test_functions": [
+        "test_requirement_versions_with_inline_comments_are_checked"
+      ],
+      "prior_suite": false,
+      "unchanged_from_prior": false
+    },
+    {
+      "file": "tests/test_recording_faults_e2e.py",
+      "exists": true,
+      "sha256": "181735d4554e462ead15fbf71617f79980f493da4c9c0f8ebd28ae1b4abbf0a3",
+      "declared_test_functions": [
+        "test_an_encoder_killed_mid_take_is_named_and_everything_handed_over_decodes",
+        "test_the_next_take_records_normally_after_a_killed_encoder",
+        "test_killing_the_host_leaves_no_encoder_running_and_the_take_comes_back_interrupted",
+        "test_a_disk_that_fills_mid_take_ends_the_take_cleanly_and_keeps_what_was_written"
+      ],
+      "prior_suite": false,
+      "unchanged_from_prior": false
+    },
+    {
+      "file": "tests/horizon_ref_reconciliation_release_hygiene.py",
+      "exists": true,
+      "sha256": "f081b43c2b2deeffbc4089d0fd783a87cddf332f41eb7f99b90b8059d0cb710f",
+      "declared_test_functions": [
+        "test_sanitizer_removes_runtime_secrets_user_profiles_and_generated_state",
+        "test_release_cli_omits_local_memory_and_preserves_bundled_seeds",
+        "test_sanitizer_refuses_a_checkout_before_touching_files"
+      ],
+      "prior_suite": false,
+      "unchanged_from_prior": false
+    },
+    {
+      "file": "tests/horizon_ref_epete_voxel_bridge_pass_1.py",
+      "exists": true,
+      "sha256": "43ba0a34a74af44388718a8099ec98436edcb2cefd913d234c89f4c649905fed",
+      "declared_test_functions": [
+        "test_renderer_bridge_modules_import",
+        "test_app_connects_epete_to_real_voxel_renderer_honestly",
+        "test_existing_core_routes_survive_voxel_bridge_activation"
+      ],
+      "prior_suite": false,
+      "unchanged_from_prior": false
+    }
+  ]
+}

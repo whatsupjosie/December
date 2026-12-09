@@ -1,0 +1,149 @@
+[
+  {
+    "file": "mode_main/program_0001_live_red.webm",
+    "sha256": "fff2fedb403805f5542d5fdb1dfe45ec0c348acfdab05b3fe53cb25ccdfd1b36",
+    "bytes_unchanged": true,
+    "probe_command": [
+      "ffprobe",
+      "-v",
+      "error",
+      "-show_entries",
+      "stream=codec_type,codec_name,r_frame_rate:format=duration",
+      "-of",
+      "json",
+      "/workspace/scratch/7b1ba44565f8/day-audit-evidence/full-audit-consolidated-work/modes0/host/data/recordings/mode_main/program_0001_live_red.webm"
+    ],
+    "probe_returncode": 0,
+    "probe": {
+      "programs": [],
+      "stream_groups": [],
+      "streams": [
+        {
+          "codec_name": "vp9",
+          "codec_type": "video",
+          "r_frame_rate": "30/1"
+        },
+        {
+          "codec_name": "opus",
+          "codec_type": "audio",
+          "r_frame_rate": "0/0"
+        }
+      ],
+      "format": {
+        "duration": "7.266000"
+      }
+    },
+    "probe_stderr": "",
+    "decode_command": [
+      "ffmpeg",
+      "-v",
+      "error",
+      "-nostdin",
+      "-i",
+      "/workspace/scratch/7b1ba44565f8/day-audit-evidence/full-audit-consolidated-work/modes0/host/data/recordings/mode_main/program_0001_live_red.webm",
+      "-f",
+      "null",
+      "-"
+    ],
+    "decode_returncode": 0,
+    "decode_stderr": ""
+  },
+  {
+    "file": "mode_main/program.webm",
+    "sha256": "14006b6f250fc364839ef5de0b5380f55502a9c6a2fe2dbbef4b4aa4d3a1a7a6",
+    "bytes_unchanged": true,
+    "probe_command": [
+      "ffprobe",
+      "-v",
+      "error",
+      "-show_entries",
+      "stream=codec_type,codec_name,r_frame_rate:format=duration",
+      "-of",
+      "json",
+      "/workspace/scratch/7b1ba44565f8/day-audit-evidence/full-audit-consolidated-work/modes0/host/data/recordings/mode_main/program.webm"
+    ],
+    "probe_returncode": 0,
+    "probe": {
+      "programs": [],
+      "stream_groups": [],
+      "streams": [
+        {
+          "codec_name": "vp9",
+          "codec_type": "video",
+          "r_frame_rate": "30/1"
+        },
+        {
+          "codec_name": "opus",
+          "codec_type": "audio",
+          "r_frame_rate": "0/0"
+        }
+      ],
+      "format": {
+        "duration": "13.674000"
+      }
+    },
+    "probe_stderr": "",
+    "decode_command": [
+      "ffmpeg",
+      "-v",
+      "error",
+      "-nostdin",
+      "-i",
+      "/workspace/scratch/7b1ba44565f8/day-audit-evidence/full-audit-consolidated-work/modes0/host/data/recordings/mode_main/program.webm",
+      "-f",
+      "null",
+      "-"
+    ],
+    "decode_returncode": 0,
+    "decode_stderr": ""
+  },
+  {
+    "file": "pause_main/program.webm",
+    "sha256": "a3bb299b1b9cd0535e305680a79dbf57f3534ea558c6125b89b7bc44316051cd",
+    "bytes_unchanged": true,
+    "probe_command": [
+      "ffprobe",
+      "-v",
+      "error",
+      "-show_entries",
+      "stream=codec_type,codec_name,r_frame_rate:format=duration",
+      "-of",
+      "json",
+      "/workspace/scratch/7b1ba44565f8/day-audit-evidence/full-audit-consolidated-work/modes0/host/data/recordings/pause_main/program.webm"
+    ],
+    "probe_returncode": 0,
+    "probe": {
+      "programs": [],
+      "stream_groups": [],
+      "streams": [
+        {
+          "codec_name": "vp9",
+          "codec_type": "video",
+          "r_frame_rate": "30/1"
+        },
+        {
+          "codec_name": "opus",
+          "codec_type": "audio",
+          "r_frame_rate": "0/0"
+        }
+      ],
+      "format": {
+        "duration": "11.208000"
+      }
+    },
+    "probe_stderr": "",
+    "decode_command": [
+      "ffmpeg",
+      "-v",
+      "error",
+      "-nostdin",
+      "-i",
+      "/workspace/scratch/7b1ba44565f8/day-audit-evidence/full-audit-consolidated-work/modes0/host/data/recordings/pause_main/program.webm",
+      "-f",
+      "null",
+      "-"
+    ],
+    "decode_returncode": 0,
+    "decode_stderr": ""
+  }
+]

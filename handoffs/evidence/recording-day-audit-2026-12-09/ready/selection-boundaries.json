@@ -1,0 +1,41 @@
+{
+  "base": "efe62550e2690b1971c1d60beab3332f0418a490",
+  "checks": {
+    "modules/capture.py:_build_ffmpeg_input": {
+      "unchanged_ast": true
+    },
+    "modules/recording.py:RecordingService._validate_sources": {
+      "unchanged_ast": true
+    },
+    "modules/studio_camera_preflight.py:camera_visibility_report": {
+      "unchanged_ast": true
+    },
+    "modules/avatar_performer.py:MocapRetargeter": {
+      "unchanged_ast": true
+    },
+    "modules/rust_camera_runtime.py": {
+      "unchanged_bytes": true,
+      "sha256": "d99aa105a1d7a24f15322878992f126e1ffba65ebd9666ae85992dafd9ab5fff"
+    },
+    "modules/rust_camera_routes.py": {
+      "unchanged_bytes": true,
+      "sha256": "1a3dee86aacba363c4328debef3cc49251fade6529f081dac950ae0e6c136ab6"
+    },
+    "bin/ws_renderer": {
+      "unchanged_bytes": true,
+      "sha256": "3809cc88fe66195d5a04a7d66cdaab44129f163c2242b970217c59f83cbe1235"
+    },
+    "bin/ws_renderer.exe": {
+      "absent_from_target_and_ready": true
+    },
+    "modules/native_video.py": {
+      "absent_from_target_and_ready": true
+    },
+    "modules/rust_stage.py": {
+      "absent_from_target_and_ready": true
+    },
+    "modules/rust_program_recorder.py": {
+      "absent_from_target_and_ready": true
+    }
+  }
+}

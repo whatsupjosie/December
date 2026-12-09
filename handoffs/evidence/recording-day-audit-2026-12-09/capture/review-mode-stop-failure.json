@@ -1,0 +1,21 @@
+{
+  "scope": "controlled process boundary; no FFmpeg or media started",
+  "after_failed_mode_stop": {
+    "session_state": "stopped",
+    "active_keys": [
+      "stop_failure~sound~live"
+    ],
+    "stop_calls": [
+      "stop_failure~sound~live"
+    ]
+  },
+  "after_stop_retry_and_shutdown": {
+    "session_state": "stopped",
+    "active_keys": [
+      "stop_failure~sound~live"
+    ],
+    "stop_calls": [
+      "stop_failure~sound~live"
+    ]
+  }
+}

@@ -1,0 +1,23 @@
+PASS: PCM packets and final tail; tab verification; truthful video/audio labels; track cleanup
+✔ tests/test_capture_browser_contracts_node.js (127.189932ms)
+Operator recording options: 8 assertions passed
+✔ tests/test_operator_recording_controls_node.js (109.141935ms)
+Recording ownership and recovery assertions passed
+✔ tests/test_operator_recording_session_node.js (112.714018ms)
+✔ capture writer preserves byte order and releases committed chunks (12.99322ms)
+✔ failed disk writes retain the exact uncommitted suffix for a recovery download (2.162719ms)
+✔ backpressure stops once without dropping the threshold-crossing or stop chunk (2.596284ms)
+✔ recovery refuses corrupt or missing stored chunks while leaving originals intact (6.079984ms)
+✔ program and preview publish distinct acknowledged frames (2.922578ms)
+✔ remote monitor rejects stale content without pretending it is live (2.274296ms)
+✔ native Rust source uses only the verified GPU frame endpoint (0.619057ms)
+✔ delegated camera handover does not throttle unrelated camera feeds (1.957693ms)
+✔ a native picture of a room is shown although it is larger than a 2.5D preview may be (0.869741ms)
+ℹ tests 12
+ℹ suites 0
+ℹ pass 12
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 199.291893

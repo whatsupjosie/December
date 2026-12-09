@@ -1,0 +1,94 @@
+{
+  "created_utc": "2026-12-09T22:03:14.318993+00:00",
+  "root": "/workspace/scratch/7b1ba44565f8/day-audit-evidence",
+  "scope": "First full audit result and targeted genuine zero-native-output investigation; no fixture or production correction folded into these results. Two first-run output files redact one generated disposable fixture password each, preserving assertions and result; raw originals remain local only. The original runner is preserved exactly as run-full-audit-initial.py; the current runner now uses /tmp for future executions and is included separately, without changing this first-run result.",
+  "files": [
+    {
+      "file": "FULL_AUDIT_FIRST_RUN_HANDOFF.md",
+      "bytes": 7479,
+      "sha256": "1b71ad4b14bcc204857a6828b847d5a87286b78aebac44061f91c3b40b068bfa"
+    },
+    {
+      "file": "full-audit-first-run-summary.json",
+      "bytes": 3336,
+      "sha256": "fec6b763d591e0e87e67e7de4ee76969065a1fb4a1306dae32d1b8b6b25c964b"
+    },
+    {
+      "file": "full-audit-consolidated-command.json",
+      "bytes": 11008,
+      "sha256": "6d715879d1213c7dbdd002d3bc65536ed87a84fe426f9b85f879fe762cb6ae34"
+    },
+    {
+      "file": "full-audit-consolidated.redacted.txt",
+      "bytes": 27344,
+      "sha256": "372f8c715d381a99726d679f44851cea1a76bade1011b5f7c17e4e2b1e56b3f4"
+    },
+    {
+      "file": "full-audit-consolidated.redacted.xml",
+      "bytes": 78212,
+      "sha256": "b023706465bdfa3d59aea2fee56ad1f2cbd4baf8c3171b0df54f56f30a839a90"
+    },
+    {
+      "file": "full-audit-consolidated-redaction.json",
+      "bytes": 1001,
+      "sha256": "0c5e4fc59ee082b208e3f97693931868ece7c3febbf4020238c0965c044726b6"
+    },
+    {
+      "file": "full-audit-consolidated-node.txt",
+      "bytes": 1300,
+      "sha256": "650f4bb35572c279461610f4ba58f8e32dada703b8e4ac2729af4f59db743c5a"
+    },
+    {
+      "file": "run-full-audit-initial.py",
+      "bytes": 6604,
+      "sha256": "2b8cebcf67cdfa174790cf039cc27db6f2c42de769dc4b3031e61be6ff26c7d3"
+    },
+    {
+      "file": "browser-input-observation-command.json",
+      "bytes": 2452,
+      "sha256": "7230b5b101a30542430c995c1715e82aa8d331ba30e4ea738da7ba81c9d2314e"
+    },
+    {
+      "file": "browser-input-observation.txt",
+      "bytes": 5576,
+      "sha256": "2b60f95a32687241c5cd428c7b182545cb2a68ce6e07ae83e6a83481db852a09"
+    },
+    {
+      "file": "browser-input-observation.xml",
+      "bytes": 4951,
+      "sha256": "6829cca01f42a0db159bac4731730c2a36a482e8087e58c8c40e169fc42f3679"
+    },
+    {
+      "file": "browser-input-observation-summary.json",
+      "bytes": 7249,
+      "sha256": "dcf18245b2a7bde5305f424823251e96bc69c2166e2391cd01aaf7915511bea2"
+    },
+    {
+      "file": "trace_recording_inputs.py",
+      "bytes": 2789,
+      "sha256": "9519ab2a3894c06d7ff3a81001a7e52404ce98e6f2bf1813d7e9db9c67513749"
+    },
+    {
+      "file": "run-browser-input-observation.py",
+      "bytes": 2729,
+      "sha256": "f0275b1006e783b4faad5ccbb64491e4bbbbd9bbee0f452b26a44983bd8f02b6"
+    },
+    {
+      "file": "run-full-audit.py",
+      "bytes": 6980,
+      "sha256": "f07bcb8094947659007209fe64873a0952b6ddb8aca355bb3e59d4aa20b847d5"
+    }
+  ],
+  "total_bytes": 169010,
+  "checks": {
+    "all_files_exist": true,
+    "secret_value_patterns_found": false
+  },
+  "excluded": [
+    "raw unredacted consolidated TXT and XML",
+    "raw browser observation traces",
+    "runtime data/assets/config and credentials",
+    "encoded media and downloaded binaries"
+  ],
+  "finalized_utc": "2026-12-09T22:14:55.111324+00:00"
+}

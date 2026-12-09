@@ -1,0 +1,228 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="2" skipped="0" tests="4" time="3.321" timestamp="2026-12-09T13:13:35.027356-08:00" hostname="9aec17c8c79c"><testcase classname="tests.test_native_recording_lifecycle_audit" name="test_failed_connection_after_renderer_launch_releases_owned_process[False-cancelled]" time="2.907" /><testcase classname="tests.test_native_recording_lifecycle_audit" name="test_failed_connection_after_renderer_launch_releases_owned_process[False-handshake]" time="0.002" /><testcase classname="tests.test_native_recording_lifecycle_audit" name="test_failed_connection_after_renderer_launch_releases_owned_process[True-cancelled]" time="0.004"><failure message="OSError: renderer cleanup also failed">args = ('ws://127.0.0.1:8765',), kwargs = {'max_size': 8388608}
+
+    async def connect(*args, **kwargs):
+        observed["attempts"] += 1
+        if observed["attempts"] == 1:
+&gt;           raise OSError("not listening")
+E           OSError: not listening
+
+tests/test_native_recording_lifecycle_audit.py:48: OSError
+
+During handling of the above exception, another exception occurred:
+
+args = ('ws://127.0.0.1:8765',), kwargs = {'max_size': 8388608}
+
+    async def connect(*args, **kwargs):
+        observed["attempts"] += 1
+        if observed["attempts"] == 1:
+            raise OSError("not listening")
+        connecting.set()
+        if failure == "handshake":
+            raise RuntimeError("renderer handshake failed")
+&gt;       await asyncio.Event().wait()
+
+tests/test_native_recording_lifecycle_audit.py:52: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = &lt;asyncio.locks.Event object at 0x7fa229e24860 [unset]&gt;
+
+    async def wait(self):
+        """Block until the internal flag is true.
+    
+        If the internal flag is true on entry, return True
+        immediately.  Otherwise, block until another coroutine calls
+        set() to set the flag to true, then return True.
+        """
+        if self._value:
+            return True
+    
+        fut = self._get_loop().create_future()
+        self._waiters.append(fut)
+        try:
+&gt;           await fut
+E           asyncio.exceptions.CancelledError
+
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/locks.py:212: CancelledError
+
+During handling of the above exception, another exception occurred:
+
+monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x7fa229e24260&gt;
+failure = 'cancelled', cleanup_fails = True
+
+    @pytest.mark.parametrize("failure", ["cancelled", "handshake"])
+    @pytest.mark.parametrize("cleanup_fails", [False, True])
+    def test_failed_connection_after_renderer_launch_releases_owned_process(monkeypatch, failure, cleanup_fails):
+        import websockets
+    
+        runtime = RustCameraRuntime(CameraManager(), enabled=True, token="test")
+        observed = {"attempts": 0, "stopped": False}
+    
+        async def scenario():
+            connecting = asyncio.Event()
+    
+            async def connect(*args, **kwargs):
+                observed["attempts"] += 1
+                if observed["attempts"] == 1:
+                    raise OSError("not listening")
+                connecting.set()
+                if failure == "handshake":
+                    raise RuntimeError("renderer handshake failed")
+                await asyncio.Event().wait()
+    
+            async def launch():
+                runtime._renderer_process = SimpleNamespace(returncode=None)
+    
+            async def stop_renderer():
+                observed["stopped"] = True
+                runtime._renderer_process = None
+                if cleanup_fails:
+                    raise OSError("renderer cleanup also failed")
+    
+            monkeypatch.setattr(websockets, "connect", connect)
+            runtime._start_local_renderer = launch
+            runtime._stop_local_renderer = stop_renderer
+            operation = asyncio.create_task(runtime.start())
+            await asyncio.wait_for(connecting.wait(), 1)
+            if failure == "cancelled":
+                operation.cancel()
+            with pytest.raises(asyncio.CancelledError if failure == "cancelled" else RuntimeError) as caught:
+                await operation
+            if cleanup_fails:
+                assert isinstance(caught.value.__cause__, OSError)
+            assert observed["stopped"], "the failed start must release the renderer it launched"
+            assert runtime._renderer_process is None
+            assert runtime._ws is None and runtime._sub is None
+            assert runtime.room_on_air()["in_doubt"]
+    
+&gt;       asyncio.run(scenario())
+
+tests/test_native_recording_lifecycle_audit.py:79: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+tests/test_native_recording_lifecycle_audit.py:71: in scenario
+    await operation
+modules/rust_camera_runtime.py:133: in start
+    await self.stop()
+modules/rust_camera_runtime.py:192: in stop
+    await self._stop_local_renderer()
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    async def stop_renderer():
+        observed["stopped"] = True
+        runtime._renderer_process = None
+        if cleanup_fails:
+&gt;           raise OSError("renderer cleanup also failed")
+E           OSError: renderer cleanup also failed
+
+tests/test_native_recording_lifecycle_audit.py:61: OSError</failure></testcase><testcase classname="tests.test_native_recording_lifecycle_audit" name="test_failed_connection_after_renderer_launch_releases_owned_process[True-handshake]" time="0.002"><failure message="OSError: renderer cleanup also failed">args = ('ws://127.0.0.1:8765',), kwargs = {'max_size': 8388608}
+
+    async def connect(*args, **kwargs):
+        observed["attempts"] += 1
+        if observed["attempts"] == 1:
+&gt;           raise OSError("not listening")
+E           OSError: not listening
+
+tests/test_native_recording_lifecycle_audit.py:48: OSError
+
+During handling of the above exception, another exception occurred:
+
+args = ('ws://127.0.0.1:8765',), kwargs = {'max_size': 8388608}
+
+    async def connect(*args, **kwargs):
+        observed["attempts"] += 1
+        if observed["attempts"] == 1:
+            raise OSError("not listening")
+        connecting.set()
+        if failure == "handshake":
+&gt;           raise RuntimeError("renderer handshake failed")
+E           RuntimeError: renderer handshake failed
+
+tests/test_native_recording_lifecycle_audit.py:51: RuntimeError
+
+During handling of the above exception, another exception occurred:
+
+monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x7fa2643a6990&gt;
+failure = 'handshake', cleanup_fails = True
+
+    @pytest.mark.parametrize("failure", ["cancelled", "handshake"])
+    @pytest.mark.parametrize("cleanup_fails", [False, True])
+    def test_failed_connection_after_renderer_launch_releases_owned_process(monkeypatch, failure, cleanup_fails):
+        import websockets
+    
+        runtime = RustCameraRuntime(CameraManager(), enabled=True, token="test")
+        observed = {"attempts": 0, "stopped": False}
+    
+        async def scenario():
+            connecting = asyncio.Event()
+    
+            async def connect(*args, **kwargs):
+                observed["attempts"] += 1
+                if observed["attempts"] == 1:
+                    raise OSError("not listening")
+                connecting.set()
+                if failure == "handshake":
+                    raise RuntimeError("renderer handshake failed")
+                await asyncio.Event().wait()
+    
+            async def launch():
+                runtime._renderer_process = SimpleNamespace(returncode=None)
+    
+            async def stop_renderer():
+                observed["stopped"] = True
+                runtime._renderer_process = None
+                if cleanup_fails:
+                    raise OSError("renderer cleanup also failed")
+    
+            monkeypatch.setattr(websockets, "connect", connect)
+            runtime._start_local_renderer = launch
+            runtime._stop_local_renderer = stop_renderer
+            operation = asyncio.create_task(runtime.start())
+            await asyncio.wait_for(connecting.wait(), 1)
+            if failure == "cancelled":
+                operation.cancel()
+            with pytest.raises(asyncio.CancelledError if failure == "cancelled" else RuntimeError) as caught:
+                await operation
+            if cleanup_fails:
+                assert isinstance(caught.value.__cause__, OSError)
+            assert observed["stopped"], "the failed start must release the renderer it launched"
+            assert runtime._renderer_process is None
+            assert runtime._ws is None and runtime._sub is None
+            assert runtime.room_on_air()["in_doubt"]
+    
+&gt;       asyncio.run(scenario())
+
+tests/test_native_recording_lifecycle_audit.py:79: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+tests/test_native_recording_lifecycle_audit.py:71: in scenario
+    await operation
+modules/rust_camera_runtime.py:133: in start
+    await self.stop()
+modules/rust_camera_runtime.py:192: in stop
+    await self._stop_local_renderer()
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    async def stop_renderer():
+        observed["stopped"] = True
+        runtime._renderer_process = None
+        if cleanup_fails:
+&gt;           raise OSError("renderer cleanup also failed")
+E           OSError: renderer cleanup also failed
+
+tests/test_native_recording_lifecycle_audit.py:61: OSError</failure></testcase></testsuite></testsuites>

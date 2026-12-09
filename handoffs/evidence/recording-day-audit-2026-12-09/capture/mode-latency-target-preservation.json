@@ -1,0 +1,40 @@
+{
+  "target": "efe62550e2690b1971c1d60beab3332f0418a490",
+  "checks": [
+    {
+      "file": "modules/recording_modes.py",
+      "function": "ModeTake._first_frame",
+      "unchanged_from_target": true
+    },
+    {
+      "file": "modules/recording_modes.py",
+      "function": "ModeTake._cut",
+      "unchanged_from_target": true
+    },
+    {
+      "file": "modules/recording_modes.py",
+      "function": "ModeTake._work",
+      "unchanged_from_target": true
+    },
+    {
+      "file": "modules/recording_modes.py",
+      "function": "ModeTake.set_paused",
+      "unchanged_from_target": true
+    },
+    {
+      "file": "modules/capture.py",
+      "function": "_live_encoder_args",
+      "unchanged_from_target": true
+    },
+    {
+      "file": "modules/capture.py",
+      "function": "_build_ffmpeg_output",
+      "unchanged_from_target": true
+    },
+    {
+      "file": "modules/capture.py",
+      "function": "_ClockProbe",
+      "unchanged_from_target": true
+    }
+  ]
+}

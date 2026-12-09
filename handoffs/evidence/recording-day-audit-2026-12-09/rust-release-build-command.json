@@ -1,0 +1,27 @@
+{
+  "started_utc": "2026-12-09T21:19:31.315353+00:00",
+  "command": [
+    "cargo",
+    "build",
+    "--release",
+    "--locked",
+    "--bin",
+    "ws_renderer"
+  ],
+  "cwd": "/workspace/scratch/7b1ba44565f8/day-audit-env/rust-source",
+  "environment": {
+    "CARGO_HOME": "/workspace/scratch/7b1ba44565f8/day-audit-env/cargo",
+    "RUSTUP_HOME": "/workspace/scratch/7b1ba44565f8/day-audit-env/rustup",
+    "CARGO_TARGET_DIR": "/workspace/scratch/7b1ba44565f8/day-audit-env/rust-target",
+    "CARGO_BUILD_JOBS": "2"
+  },
+  "note": "Optimized actual executable build using current source and unchanged Cargo.lock in isolated copy. No execution or packaged-binary replacement.",
+  "exit_code": 0,
+  "finished_utc": "2026-12-09T21:22:10.513901+00:00",
+  "copied_source_unchanged": true,
+  "binary": {
+    "path": "/workspace/scratch/7b1ba44565f8/day-audit-env/rust-target/release/ws_renderer",
+    "bytes": 7342264,
+    "sha256": "e46c92132ba6f4b5d4ad35870614e3c30b72db58d5d94a4248cad9ab380fb389"
+  }
+}

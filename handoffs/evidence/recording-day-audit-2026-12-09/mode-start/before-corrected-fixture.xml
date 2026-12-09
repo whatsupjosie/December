@@ -1,0 +1,228 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="2" skipped="0" tests="2" time="2.935" timestamp="2026-12-09T13:17:52.768815-08:00" hostname="9aec17c8c79c"><testcase classname="tests.test_recording_mode_start_lifecycle" name="test_stop_waits_for_the_whole_mode_start_before_finalizing[False]" time="2.364"><failure message="assert (True and False)&#10; +  where True = is_set()&#10; +    where is_set = &lt;asyncio.locks.Event object at 0x7f16e0bd3d40 [set]&gt;.is_set&#10; +  and   False = is_set()&#10; +    where is_set = &lt;asyncio.locks.Event object at 0x7f16e0bd3aa0 [unset]&gt;.is_set">tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-15/test_stop_waits_for_the_whole_0')
+monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x7f16e0cf7f20&gt;
+cancel_request = False
+
+    @pytest.mark.parametrize("cancel_request", [False, True])
+    def test_stop_waits_for_the_whole_mode_start_before_finalizing(tmp_path, monkeypatch, cancel_request):
+        async def scenario():
+            cameras = CameraManager()
+            recording = create_recording_service(tmp_path, cameras)
+            session = recording.start_session(
+                "mode_start", [], profile_id="broadcast_mp4", operator="fixture", countdown_seconds=0,
+                mode="data_only", record_data=True,
+            )
+            router = create_production_router(cameras, recording, None)
+            entered = asyncio.Event()
+            release = asyncio.Event()
+            completed = asyncio.Event()
+            ended = asyncio.Event()
+            canceled = []
+    
+            async def begin(_session, **kwargs):
+                entered.set()
+                try:
+                    await release.wait()
+                    completed.set()
+                    return []
+                except asyncio.CancelledError:
+                    canceled.append(True)
+                    raise
+    
+            async def end(_session_id):
+                assert completed.is_set(), "mode stop raced past its unfinished media start"
+                ended.set()
+                return []
+    
+            monkeypatch.setattr(router.recording_modes, "begin", begin)
+            monkeypatch.setattr(router.recording_modes, "end", end)
+            request = asyncio.create_task(router.begin_take(session))
+            await entered.wait()
+            if cancel_request:
+                request.cancel()
+                await asyncio.gather(request, return_exceptions=True)
+                assert not canceled, "request cancellation canceled the mode's owned media start"
+            stopping = asyncio.create_task(router.shutdown_captures())
+            await asyncio.sleep(0)
+            await asyncio.sleep(0)
+            assert not ended.is_set(), "stop finalized mode before start returned its outputs"
+            release.set()
+            await asyncio.wait_for(stopping, timeout=2)
+            await asyncio.gather(request, return_exceptions=True)
+            assert completed.is_set() and ended.is_set()
+            assert session.state == RecordingState.STOPPED
+    
+&gt;       asyncio.run(scenario())
+
+tests/test_recording_mode_start_lifecycle.py:60: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    async def scenario():
+        cameras = CameraManager()
+        recording = create_recording_service(tmp_path, cameras)
+        session = recording.start_session(
+            "mode_start", [], profile_id="broadcast_mp4", operator="fixture", countdown_seconds=0,
+            mode="data_only", record_data=True,
+        )
+        router = create_production_router(cameras, recording, None)
+        entered = asyncio.Event()
+        release = asyncio.Event()
+        completed = asyncio.Event()
+        ended = asyncio.Event()
+        canceled = []
+    
+        async def begin(_session, **kwargs):
+            entered.set()
+            try:
+                await release.wait()
+                completed.set()
+                return []
+            except asyncio.CancelledError:
+                canceled.append(True)
+                raise
+    
+        async def end(_session_id):
+            assert completed.is_set(), "mode stop raced past its unfinished media start"
+            ended.set()
+            return []
+    
+        monkeypatch.setattr(router.recording_modes, "begin", begin)
+        monkeypatch.setattr(router.recording_modes, "end", end)
+        request = asyncio.create_task(router.begin_take(session))
+        await entered.wait()
+        if cancel_request:
+            request.cancel()
+            await asyncio.gather(request, return_exceptions=True)
+            assert not canceled, "request cancellation canceled the mode's owned media start"
+        stopping = asyncio.create_task(router.shutdown_captures())
+        await asyncio.sleep(0)
+        await asyncio.sleep(0)
+        assert not ended.is_set(), "stop finalized mode before start returned its outputs"
+        release.set()
+        await asyncio.wait_for(stopping, timeout=2)
+        await asyncio.gather(request, return_exceptions=True)
+&gt;       assert completed.is_set() and ended.is_set()
+E       assert (True and False)
+E        +  where True = is_set()
+E        +    where is_set = &lt;asyncio.locks.Event object at 0x7f16e0bd3d40 [set]&gt;.is_set
+E        +  and   False = is_set()
+E        +    where is_set = &lt;asyncio.locks.Event object at 0x7f16e0bd3aa0 [unset]&gt;.is_set
+
+tests/test_recording_mode_start_lifecycle.py:57: AssertionError</failure></testcase><testcase classname="tests.test_recording_mode_start_lifecycle" name="test_stop_waits_for_the_whole_mode_start_before_finalizing[True]" time="0.033"><failure message="AssertionError: request cancellation canceled the mode's owned media start&#10;assert not [True]">tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-15/test_stop_waits_for_the_whole_1')
+monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x7f171a542990&gt;
+cancel_request = True
+
+    @pytest.mark.parametrize("cancel_request", [False, True])
+    def test_stop_waits_for_the_whole_mode_start_before_finalizing(tmp_path, monkeypatch, cancel_request):
+        async def scenario():
+            cameras = CameraManager()
+            recording = create_recording_service(tmp_path, cameras)
+            session = recording.start_session(
+                "mode_start", [], profile_id="broadcast_mp4", operator="fixture", countdown_seconds=0,
+                mode="data_only", record_data=True,
+            )
+            router = create_production_router(cameras, recording, None)
+            entered = asyncio.Event()
+            release = asyncio.Event()
+            completed = asyncio.Event()
+            ended = asyncio.Event()
+            canceled = []
+    
+            async def begin(_session, **kwargs):
+                entered.set()
+                try:
+                    await release.wait()
+                    completed.set()
+                    return []
+                except asyncio.CancelledError:
+                    canceled.append(True)
+                    raise
+    
+            async def end(_session_id):
+                assert completed.is_set(), "mode stop raced past its unfinished media start"
+                ended.set()
+                return []
+    
+            monkeypatch.setattr(router.recording_modes, "begin", begin)
+            monkeypatch.setattr(router.recording_modes, "end", end)
+            request = asyncio.create_task(router.begin_take(session))
+            await entered.wait()
+            if cancel_request:
+                request.cancel()
+                await asyncio.gather(request, return_exceptions=True)
+                assert not canceled, "request cancellation canceled the mode's owned media start"
+            stopping = asyncio.create_task(router.shutdown_captures())
+            await asyncio.sleep(0)
+            await asyncio.sleep(0)
+            assert not ended.is_set(), "stop finalized mode before start returned its outputs"
+            release.set()
+            await asyncio.wait_for(stopping, timeout=2)
+            await asyncio.gather(request, return_exceptions=True)
+            assert completed.is_set() and ended.is_set()
+            assert session.state == RecordingState.STOPPED
+    
+&gt;       asyncio.run(scenario())
+
+tests/test_recording_mode_start_lifecycle.py:60: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    async def scenario():
+        cameras = CameraManager()
+        recording = create_recording_service(tmp_path, cameras)
+        session = recording.start_session(
+            "mode_start", [], profile_id="broadcast_mp4", operator="fixture", countdown_seconds=0,
+            mode="data_only", record_data=True,
+        )
+        router = create_production_router(cameras, recording, None)
+        entered = asyncio.Event()
+        release = asyncio.Event()
+        completed = asyncio.Event()
+        ended = asyncio.Event()
+        canceled = []
+    
+        async def begin(_session, **kwargs):
+            entered.set()
+            try:
+                await release.wait()
+                completed.set()
+                return []
+            except asyncio.CancelledError:
+                canceled.append(True)
+                raise
+    
+        async def end(_session_id):
+            assert completed.is_set(), "mode stop raced past its unfinished media start"
+            ended.set()
+            return []
+    
+        monkeypatch.setattr(router.recording_modes, "begin", begin)
+        monkeypatch.setattr(router.recording_modes, "end", end)
+        request = asyncio.create_task(router.begin_take(session))
+        await entered.wait()
+        if cancel_request:
+            request.cancel()
+            await asyncio.gather(request, return_exceptions=True)
+&gt;           assert not canceled, "request cancellation canceled the mode's owned media start"
+E           AssertionError: request cancellation canceled the mode's owned media start
+E           assert not [True]
+
+tests/test_recording_mode_start_lifecycle.py:49: AssertionError</failure></testcase></testsuite></testsuites>

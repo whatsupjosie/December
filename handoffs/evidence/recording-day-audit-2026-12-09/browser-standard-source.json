@@ -1,0 +1,7 @@
+{
+  "url": "https://www.w3.org/TR/mediastream-recording/#dom-mediarecorder-stop",
+  "document": "W3C MediaStream Recording, Working Draft 16 March 2026",
+  "retrieved_utc_date": "2026-12-09",
+  "relevant_contract": "The methods change recorder state synchronously and fire events asynchronously. stop() inactivates the recorder before the queued final dataavailable and stop events.",
+  "application": "An inactive state alone cannot establish that the final recorded data has reached the journal."
+}

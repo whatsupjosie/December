@@ -1,0 +1,21 @@
+{
+  "files": [
+    {
+      "source": "full-audit-consolidated.txt",
+      "source_sha256": "394d93e40eba9d6619d29096a357b6c5a1a8e022dddf546dfa151f8faa2772b4",
+      "shareable": "full-audit-consolidated.redacted.txt",
+      "shareable_sha256": "372f8c715d381a99726d679f44851cea1a76bade1011b5f7c17e4e2b1e56b3f4",
+      "redacted_values": 1,
+      "reason": "Generated disposable authentication password exposed by pytest fixture repr. Source originals retained locally, not shareable."
+    },
+    {
+      "source": "full-audit-consolidated.xml",
+      "source_sha256": "d1eacb6730edd1e3da01c41d98ec22096d8ad86f8c57d94418bfb0b17a23fc90",
+      "shareable": "full-audit-consolidated.redacted.xml",
+      "shareable_sha256": "b023706465bdfa3d59aea2fee56ad1f2cbd4baf8c3171b0df54f56f30a839a90",
+      "redacted_values": 1,
+      "reason": "Generated disposable authentication password exposed by pytest fixture repr. Source originals retained locally, not shareable."
+    }
+  ],
+  "result_unchanged": true
+}

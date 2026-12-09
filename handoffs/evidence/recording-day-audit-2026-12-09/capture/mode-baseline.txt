@@ -1,0 +1,104 @@
+/workspace/scratch/7b1ba44565f8/day-audit-env/lib/python3.12/site-packages/pytest_asyncio/plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+F                                                                        [100%]
+=================================== FAILURES ===================================
+_________ test_main_camera_records_only_the_camera_on_the_live_screen __________
+
+host = namespace(base='http://127.0.0.1:51839', client=<httpx.Client object at 0x7fe515604fb0>, proc=<Popen: returncode: None...4', started=1796854181.976744, proc=<Popen: returncode: None args: ['ffmpeg', '-v', 'error', '-nostdin', '-re', ...>)})
+
+    def test_main_camera_records_only_the_camera_on_the_live_screen(host):
+        program(host, "live_red"); preview(host, "live_blue")
+        started, t0 = start(host, "mode_main", "main_camera", sources=["live_red", "live_blue"])
+        assert started["mode"] == "main_camera"
+        plan = [(3.0, "live_blue"), (6.5, "live_red"), (9.5, "live_blue")]
+        for when, camera in plan:
+            at(t0, when)
+            program(host, camera)
+        at(t0, 13.0)
+        stopped = stop(host, "mode_main")
+        names = sorted(a["name"] for a in stopped["artifacts"])
+        assert names == ["program_0001_live_red.webm", "program_0002_live_blue.webm", "program_0003_live_red.webm",
+                         "program_0004_live_blue.webm", "sound_live_blue.wav", "sound_live_red.wav"], names
+>       record, _ = _check_program(host, "mode_main", plan, t_stop=13.0)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_recording_modes_e2e.py:387: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+host = namespace(base='http://127.0.0.1:51839', client=<httpx.Client object at 0x7fe515604fb0>, proc=<Popen: returncode: None...4', started=1796854181.976744, proc=<Popen: returncode: None args: ['ffmpeg', '-v', 'error', '-nostdin', '-re', ...>)})
+session_id = 'mode_main'
+cut_plan = [(3.0, 'live_blue'), (6.5, 'live_red'), (9.5, 'live_blue')]
+t_stop = 13.0
+
+    def _check_program(host, session_id, cut_plan, *, t_stop):
+        """Judge a main-camera take's program file against its own record and against the cameras' clocks."""
+        record = mode_record(host, session_id, joined=True)
+        folder = session_dir(host, session_id)
+        assert record["assembly"]["state"] == "complete", record["assembly"]
+        assert not record["assembly"]["warnings"], record["assembly"]["warnings"]
+        path = folder / record["assembly"]["file"]
+        info = probe(path)
+        origin = record["assembly"]["origin"]
+        assert abs(info["seconds"] - (record["stopped_at"] - origin)) < 0.3, "the program keeps real time"
+        cuts = [c for c in record["program"]["cuts"] if c["kind"] == "cut"]
+        assert [c["to"] for c in cuts] == [camera for _, camera in cut_plan]
+        for cut in cuts:
+            assert cut["effective_at"] >= cut["requested_at"] - 0.005, "a cut never lands before it was asked for"
+            assert 0 <= cut["late_by_ms"] <= 3000, cut
+        # What camera the program shows, sampled ten times a second.
+        sampled = frames(path)
+        boundaries = [0.0] + [c["effective_at"] - origin for c in cuts] + [info["seconds"]]
+        order = ["R" if record["program"]["cuts"][0]["to"] == "live_red" else "B"]
+        for _, camera in cut_plan:
+            order.append("R" if camera == "live_red" else "B")
+        offsets = {"R": [], "B": []}
+        for t, colour, green in sampled:
+            stretch = max(i for i in range(len(boundaries) - 1) if t >= boundaries[i])
+            if min(abs(t - b) for b in boundaries) < 0.15:
+                continue                          # a frame either side of a cut may belong to either camera
+            assert colour == order[stretch], f"at {t:.2f} s the program shows {colour}, not {order[stretch]}"
+            camera = "live_red" if colour == "R" else "live_blue"
+            clock = green / RAMP                  # the camera's own clock, from the picture
+            wall = record["take_started_utc"] + origin + t
+            offsets[colour].append(circular(clock - (wall - host.senders[camera].started)))
+        for colour, values in offsets.items():
+            assert values, f"no {colour} frames to judge"
+            spread = float(np.percentile(values, 95) - np.percentile(values, 5))
+            # The same lag for every stretch of a camera: what the program shows after each cut is what that camera
+            # showed at that moment. (The lag itself is the sender's start-up and the network buffer, about the same
+            # for every stretch.)
+            assert spread < 0.35, f"{colour}: picture time drifts by {spread:.2f} s across the cuts: {values}"
+        segments = record["program"]["segments"]
+        for interval in record["program"]["intervals"]:
+            if interval["segment"] is None or record["arm_preview"]:
+                continue          # an armed preview records while it waits on preview, by design
+            seg = next(s for s in segments if s["index"] == interval["segment"])
+            start = interval["start"] if interval["start"] is not None else seg["first_frame_at"]
+            end = interval["end"] if interval["end"] is not None else next(
+                s["first_frame_at"] for s in segments if s["index"] == interval["end_at_first_frame_of"])
+>           assert seg["duration"] <= (end - start) + 3.5, \
+                f"{seg['source_id']} was recorded {seg['duration']:.1f} s for a {end - start:.1f} s stretch on the live screen"
+E           AssertionError: live_red was recorded 7.4 s for a 3.8 s stretch on the live screen
+E           assert 7.433 <= ((3.8933 - 0.1018) + 3.5)
+
+tests/test_recording_modes_e2e.py:366: AssertionError
+------------------------------ Captured log setup ------------------------------
+WARNING  modules.auth:auth.py:65 PUBCAST_JWT_SECRET is not set — using a secure process-local secret. Tokens will not survive restart. Launch through run_pubpartner.py for a persistent secret.
+WARNING  modules.audio_devices:audio_devices.py:67 sounddevice unavailable (ModuleNotFoundError: No module named 'sounddevice'). Server-side audio device enumeration disabled; browser-side enumeration is unaffected.
+WARNING  modules.evo.facial_performance:facial_performance.py:65 DeepFace not available — facial analysis in simulation mode
+WARNING  modules.evo.facial_performance:facial_performance.py:77 MediaPipe not available — landmark analysis disabled
+WARNING  pubcast:main.py:641 CORS: '*' origin with credentials is not allowed by browsers - allow_credentials forced False. Set PUBCAST_ALLOWED_ORIGINS to specific origin.
+=============================== warnings summary ===============================
+../../../../opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/anyio/pytest_plugin.py:14
+  /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/anyio/pytest_plugin.py:14: PytestRemovedIn10Warning: _pytest.python.CallSpec2 has been renamed to CallSpec.
+  The CallSpec2 alias will be removed in pytest 10.
+  Update imports to use CallSpec instead.
+  See https://docs.pytest.org/en/stable/deprecations.html#callspec2-renamed
+    from _pytest.python import CallSpec2
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_recording_modes_e2e.py::test_main_camera_records_only_the_camera_on_the_live_screen
+1 failed, 1 warning in 37.38s

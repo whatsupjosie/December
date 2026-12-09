@@ -1,0 +1,105 @@
+/workspace/scratch/7b1ba44565f8/day-audit-env/lib/python3.12/site-packages/pytest_asyncio/plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+F.                                                                       [100%]
+=================================== FAILURES ===================================
+_____ test_panic_waits_for_native_final_data_before_finishing_the_journal ______
+
+studio = (<Page url='http://127.0.0.1:48103/static/production25d.html'>, <BrowserContext browser=<Browser type=<BrowserType nam...th=/workspace/scratch/7b1ba44565f8/day-audit-env/browsers/chromium-1234/chrome-linux64/chrome> version=151.0.7922.34>>)
+tmp_path = PosixPath('/workspace/scratch/7b1ba44565f8/day-audit-evidence/browser-race-red-work/test_panic_waits_for_native_fi0')
+
+    def test_panic_waits_for_native_final_data_before_finishing_the_journal(studio, tmp_path):
+        """Run the waiting Stop poll before the real encoder's queued final events.
+    
+        This controls task order, not encoder output: the real MediaRecorder supplies
+        the final bytes, and Chromium independently decodes the saved take afterward.
+        PANIC must inactivate every encoder synchronously while journal finalization
+        remains owned by the browser's real stop event.
+        """
+        page, _ = studio
+        delay_first_delivery(page, 60000)
+        # Establish real video input, rather than guessing that a fixed sleep gave
+        # the canvas capture stream time to produce a frame.
+        page.evaluate("""async () => {
+          const recorder = integrationRecorders.find(r => r.stream.getVideoTracks().length);
+          const video = document.createElement('video');
+          video.muted = true; video.srcObject = new MediaStream(recorder.stream.getVideoTracks());
+          document.body.append(video);
+          try {
+            const frames = new Promise(resolve => {
+              let count = 0;
+              const next = () => video.requestVideoFrameCallback(() => ++count >= 3 ? resolve() : next());
+              next();
+            });
+            await video.play(); await frames;
+          } finally { video.pause(); video.srcObject = null; video.remove(); }
+        }""")
+        result = page.evaluate("""async () => {
+          const recorder = integrationRecorders.find(r => r.stream.getVideoTracks().length);
+          const events = [];
+          recorder.addEventListener('dataavailable', e => events.push({event:'dataavailable',bytes:e.data.size,trusted:e.isTrusted}));
+          recorder.addEventListener('stop', e => events.push({event:'stop',trusted:e.isTrusted}));
+          const finish = recorder.onstop;
+          recorder.onstop = event => {
+            events.push({event:'finish',native:event?.type === 'stop',trusted:!!event?.isTrusted});
+            return finish.call(recorder,event);
+          };
+          const nativeTimeout = window.setTimeout, polls = [];
+          let ordinary;
+          window.setTimeout = (fn, ms, ...args) => {
+            if (ms === 100) { polls.push(() => fn(...args)); return 0; }
+            return nativeTimeout(fn, ms, ...args);
+          };
+          try { ordinary = PubCast25DStudio.stopRecording(); }
+          finally { window.setTimeout = nativeTimeout; }
+          if (polls.length !== 1) throw Error('ordinary Stop did not enter its initial media wait');
+          const immediate = PubCast25DStudio.stopRecording({immediate:true});
+          const states = integrationRecorders.map(r => r.state);
+          // The platform has synchronously inactivated the real encoder. Run the
+          // already-scheduled ordinary Stop poll before native final-event delivery.
+          polls[0]();
+          await Promise.resolve(); await Promise.resolve();
+          const beforeDelivery = events.slice();
+          const outcomes = await Promise.allSettled([ordinary, immediate]);
+          const sessions = await PubCast25DStore.list();
+          const result = {states,beforeDelivery,events,outcomes:outcomes.map(o=>({status:o.status,error:o.reason?.message})),
+            sessions:sessions.length,bytes:0,decoded:null};
+          const saved = sessions[0] && await PubCast25DStore.read(sessions[0].id);
+          if (!saved?.blob?.size) return result;
+          const video = document.createElement('video'), url = URL.createObjectURL(saved.blob);
+          video.muted = true; video.src = url; document.body.append(video);
+          let decoded;
+          try {
+            const frame = new Promise(resolve => video.requestVideoFrameCallback((_,metadata) => resolve(metadata)));
+            await video.play(); await frame;
+            decoded = {width:video.videoWidth,height:video.videoHeight};
+          } finally { video.pause(); video.removeAttribute('src'); video.load(); video.remove(); URL.revokeObjectURL(url); }
+          return {...result,bytes:saved.blob.size,decoded};
+        }""")
+        (tmp_path / 'panic-native-event-order.json').write_text(json.dumps(result, indent=2))
+        assert len(result['states']) >= 2 and set(result['states']) == {'inactive'}
+>       assert result['beforeDelivery'] == [], 'journal finalization preceded the real native final events'
+E       AssertionError: journal finalization preceded the real native final events
+E       assert [{'event': 'f...sted': False}] == []
+E         
+E         Left contains one more item: {'event': 'finish', 'native': False, 'trusted': False}
+E         Use -v to get more diff
+
+tests/test_recording_integration_browser.py:165: AssertionError
+------------------------------ Captured log setup ------------------------------
+WARNING  modules.auth:auth.py:65 PUBCAST_JWT_SECRET is not set — using a secure process-local secret. Tokens will not survive restart. Launch through run_pubpartner.py for a persistent secret.
+WARNING  modules.audio_devices:audio_devices.py:67 sounddevice unavailable (ModuleNotFoundError: No module named 'sounddevice'). Server-side audio device enumeration disabled; browser-side enumeration is unaffected.
+WARNING  modules.evo.facial_performance:facial_performance.py:65 DeepFace not available — facial analysis in simulation mode
+WARNING  modules.evo.facial_performance:facial_performance.py:77 MediaPipe not available — landmark analysis disabled
+WARNING  pubcast:main.py:641 CORS: '*' origin with credentials is not allowed by browsers - allow_credentials forced False. Set PUBCAST_ALLOWED_ORIGINS to specific origin.
+=============================== warnings summary ===============================
+../../../../opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/anyio/pytest_plugin.py:14
+  /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/anyio/pytest_plugin.py:14: PytestRemovedIn10Warning: _pytest.python.CallSpec2 has been renamed to CallSpec.
+  The CallSpec2 alias will be removed in pytest 10.
+  Update imports to use CallSpec instead.
+  See https://docs.pytest.org/en/stable/deprecations.html#callspec2-renamed
+    from _pytest.python import CallSpec2
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+1 failed, 1 passed, 1 warning in 18.42s

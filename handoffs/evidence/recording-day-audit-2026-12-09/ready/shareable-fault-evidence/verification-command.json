@@ -1,0 +1,43 @@
+{
+  "started_utc": "2026-12-09T22:06:26.840198+00:00",
+  "finished_utc": "2026-12-09T22:07:21.648460+00:00",
+  "head": "ecf8b7d9b86772d42bd41107c86eb6cd8399c78d",
+  "cwd": "/workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-12-09",
+  "command": [
+    "/workspace/scratch/7b1ba44565f8/day-audit-env/bin/python",
+    "-m",
+    "pytest",
+    "-q",
+    "-rs",
+    "tests/test_recording_faults_e2e.py::test_an_encoder_killed_mid_take_is_named_and_everything_handed_over_decodes",
+    "--basetemp",
+    "/tmp/pubcast-fault-established-media-yg035euv/work",
+    "--junitxml",
+    "/workspace/scratch/7b1ba44565f8/day-audit-evidence/ready/fault-established-media.xml"
+  ],
+  "environment": {
+    "PUBCAST_DATA_DIR": "/tmp/pubcast-fault-established-media-yg035euv/data",
+    "PUBCAST_ASSETS_DIR": "/tmp/pubcast-fault-established-media-yg035euv/assets",
+    "PUBCAST_ENABLE_RUST_CAMERA_CONTROL": "0",
+    "PUBCAST_AUTO_START_RUST_RENDERER": "0"
+  },
+  "runtime_fixture_root": "/tmp/pubcast-fault-established-media-yg035euv",
+  "files_sha256": {
+    "main.py": "38f824f48254b141d476fd3a053ec177df688302a3ba0afcda586090272c86b4",
+    "modules/capture.py": "c2b50850dd8effcf1dc992fe977df237e15ca4fffe6d60f4b44c4fd2227375a2",
+    "modules/recording_modes.py": "5f910611de23807a0d75eaf464b2642e7131671642f72bb3275f1bb78fc895fb",
+    "modules/production_routes.py": "9f4203ca53e5d3908357f982b380585365a36e4806a666358ee0ec9ee4ec51a2",
+    "modules/recording.py": "c631a1bd17d5e95057299a853b3c53d83203ed564c99a8dac1201f5d0323b54c",
+    "tests/test_recording_faults_e2e.py": "4bfd8db6f9343f5a2e1d6a9dd609342bfd6243b6fc6e47ba8fd9b336fe2b8c72",
+    "tests/test_recording_modes_e2e.py": "9bf32969dc27e3281f13e4f7d1d102abf9c675d23dd95d69da848567d3ac0063",
+    "tests/test_intercom_real_host.py": "f834747fa64d7eff30b33330e1bbb3d2a69c2488e62d33ecc6be7b7c156fb9c5"
+  },
+  "exit_code": 0,
+  "changed_during_run": [],
+  "junit_summary": {
+    "tests": 3,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  }
+}

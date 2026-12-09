@@ -1,0 +1,108 @@
+/workspace/scratch/7b1ba44565f8/day-audit-env/lib/python3.12/site-packages/pytest_asyncio/plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+.........F                                                               [100%]
+=================================== FAILURES ===================================
+_ test_both_stop_entry_points_restore_saved_reports_after_restart[studio_action] _
+
+action_id = 'recording.stop'
+request = namespace(json=<function test_both_stop_entry_points_restore_saved_reports_after_restart.<locals>.request_json at 0x7f9c51d41580>)
+identity = {'user_id': 'fixture'}
+
+    @router.post("/api/studio/actions/{action_id}")
+    async def studio_action_execute(action_id: str, request: Request, identity: Dict[str, Any] = Depends(require_role("mod"))):
+        """Execute a stable studio action by ID for console art or hotspot overlays."""
+        body = await _json_dict(request)
+        actor = str(identity.get("user_id") or "director")
+        stop_artifacts: Optional[List[Dict[str, Any]]] = None
+        if action_id == "recording.stop":
+            # The media is finished before the take is closed, the same order as the stop route; closing
+            # first left the encoders writing into a take that already said it had ended.
+            try:
+>               stop_artifacts = await _stop_capture_for_session(confirmed_stop_session_id(body))
+                                                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+modules/production_routes.py:742: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+payload = {'session_id': 'timed_take', 'confirmed': True}
+
+    def confirmed_stop_session_id(payload: Mapping[str, Any]) -> str:
+        """The take a console stop names, once it is confirmed; checked before any media is finished."""
+        if not _confirmed(payload):
+>           raise ValueError("recording.stop requires confirm=true")
+E           ValueError: recording.stop requires confirm=true
+
+modules/studio_console_actions.py:72: ValueError
+
+During handling of the above exception, another exception occurred:
+
+tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-32/test_both_stop_entry_points_re1')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f9c512163c0>
+entry_point = 'studio_action'
+
+    @pytest.mark.parametrize("entry_point", ["stop", "studio_action"])
+    def test_both_stop_entry_points_restore_saved_reports_after_restart(tmp_path, monkeypatch, entry_point):
+        service, session, _, reports, engine, router = take_with_completed_capture(tmp_path, monkeypatch)
+        asyncio.run(router.end_take(session.session_id))
+        restored = create_recording_service(service.base_dir, create_default_cameras())
+        monkeypatch.setattr(engine, "report", lambda _session_id: [])
+        restarted = create_production_router(restored.cameras, restored, None)
+    
+        async def request_json():
+            return {"session_id": session.session_id, "confirmed": True}
+    
+        if entry_point == "stop":
+            endpoint = next(route.endpoint for route in restarted.routes if route.path == "/api/recording/{session_id}/stop")
+            result = asyncio.run(endpoint(session.session_id, identity={"user_id": "fixture"}))
+        else:
+            endpoint = next(route.endpoint for route in restarted.routes if route.path == "/api/studio/actions/{action_id}")
+>           response = asyncio.run(endpoint("recording.stop", SimpleNamespace(json=request_json),
+                                            identity={"user_id": "fixture"}))
+
+tests/test_capture_report_portability.py:203: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+action_id = 'recording.stop'
+request = namespace(json=<function test_both_stop_entry_points_restore_saved_reports_after_restart.<locals>.request_json at 0x7f9c51d41580>)
+identity = {'user_id': 'fixture'}
+
+    @router.post("/api/studio/actions/{action_id}")
+    async def studio_action_execute(action_id: str, request: Request, identity: Dict[str, Any] = Depends(require_role("mod"))):
+        """Execute a stable studio action by ID for console art or hotspot overlays."""
+        body = await _json_dict(request)
+        actor = str(identity.get("user_id") or "director")
+        stop_artifacts: Optional[List[Dict[str, Any]]] = None
+        if action_id == "recording.stop":
+            # The media is finished before the take is closed, the same order as the stop route; closing
+            # first left the encoders writing into a take that already said it had ended.
+            try:
+                stop_artifacts = await _stop_capture_for_session(confirmed_stop_session_id(body))
+            except ValueError as exc:
+>               raise HTTPException(400, str(exc))
+E               fastapi.exceptions.HTTPException: 400: recording.stop requires confirm=true
+
+modules/production_routes.py:744: HTTPException
+=============================== warnings summary ===============================
+../../../../opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/anyio/pytest_plugin.py:14
+  /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/anyio/pytest_plugin.py:14: PytestRemovedIn10Warning: _pytest.python.CallSpec2 has been renamed to CallSpec.
+  The CallSpec2 alias will be removed in pytest 10.
+  Update imports to use CallSpec instead.
+  See https://docs.pytest.org/en/stable/deprecations.html#callspec2-renamed
+    from _pytest.python import CallSpec2
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_capture_report_portability.py::test_both_stop_entry_points_restore_saved_reports_after_restart[studio_action]
+1 failed, 9 passed, 1 warning in 3.73s

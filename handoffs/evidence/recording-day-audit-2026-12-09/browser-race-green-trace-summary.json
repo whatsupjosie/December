@@ -1,0 +1,51 @@
+[
+  {
+    "test": "test_an_empty_durable_capture_journal_remains_an_explicit_failure",
+    "manual_program_finalizers": [],
+    "native_program_data_bytes": [],
+    "native_program_stop_count": 0,
+    "page_errors": [],
+    "capture_status": "Recording checkpoints are saved in this browser while you record."
+  },
+  {
+    "test": "test_panic_interrupts_an_already_waiting_ordinary_stop",
+    "manual_program_finalizers": [],
+    "native_program_data_bytes": [
+      16473
+    ],
+    "native_program_stop_count": 1,
+    "page_errors": [],
+    "capture_status": "Take saved locally: 16473 bytes."
+  },
+  {
+    "test": "test_panic_stops_the_encoder_without_waiting_for_any_timer",
+    "manual_program_finalizers": [],
+    "native_program_data_bytes": [
+      16443
+    ],
+    "native_program_stop_count": 1,
+    "page_errors": [],
+    "capture_status": "Take saved locally: 16443 bytes."
+  },
+  {
+    "test": "test_panic_waits_for_native_final_data_before_finishing_the_journal",
+    "manual_program_finalizers": [],
+    "native_program_data_bytes": [
+      32071
+    ],
+    "native_program_stop_count": 1,
+    "page_errors": [],
+    "capture_status": "Take saved locally: 32071 bytes."
+  },
+  {
+    "test": "test_short_stop_waits_for_native_media_and_commits_journal",
+    "manual_program_finalizers": [],
+    "native_program_data_bytes": [
+      16446,
+      20163
+    ],
+    "native_program_stop_count": 1,
+    "page_errors": [],
+    "capture_status": "Take saved locally: 36609 bytes."
+  }
+]

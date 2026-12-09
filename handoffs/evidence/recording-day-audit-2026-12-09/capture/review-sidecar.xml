@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="10" time="3.891" timestamp="2026-12-09T13:39:52.208051-08:00" hostname="9aec17c8c79c"><testcase classname="tests.test_capture_report_portability" name="test_timing_survives_stop_restart_and_portable_export[timed_take]" time="2.667" /><testcase classname="tests.test_capture_report_portability" name="test_timing_survives_stop_restart_and_portable_export[capture_report]" time="0.051" /><testcase classname="tests.test_capture_report_portability" name="test_failed_timing_write_keeps_media_pending_for_the_next_stop" time="0.050" /><testcase classname="tests.test_capture_report_portability" name="test_capture_report_does_not_replace_an_unrelated_file" time="0.034" /><testcase classname="tests.test_capture_report_portability" name="test_failed_attachment_metadata_write_does_not_claim_success_in_memory" time="0.041" /><testcase classname="tests.test_capture_report_portability" name="test_capture_report_rejects_a_symlink_without_touching_its_target" time="0.039" /><testcase classname="tests.test_capture_report_portability" name="test_panic_keeps_failed_finalization_pending_and_retries[encoder]" time="0.046" /><testcase classname="tests.test_capture_report_portability" name="test_panic_keeps_failed_finalization_pending_and_retries[timing]" time="0.054" /><testcase classname="tests.test_capture_report_portability" name="test_both_stop_entry_points_restore_saved_reports_after_restart[stop]" time="0.193" /><testcase classname="tests.test_capture_report_portability" name="test_both_stop_entry_points_restore_saved_reports_after_restart[studio_action]" time="0.077"><failure message="fastapi.exceptions.HTTPException: 400: recording.stop requires confirm=true">action_id = 'recording.stop'
+request = namespace(json=&lt;function test_both_stop_entry_points_restore_saved_reports_after_restart.&lt;locals&gt;.request_json at 0x7f6fbd6377e0&gt;)
+identity = {'user_id': 'fixture'}
+
+    @router.post("/api/studio/actions/{action_id}")
+    async def studio_action_execute(action_id: str, request: Request, identity: Dict[str, Any] = Depends(require_role("mod"))):
+        """Execute a stable studio action by ID for console art or hotspot overlays."""
+        body = await _json_dict(request)
+        actor = str(identity.get("user_id") or "director")
+        stop_artifacts: Optional[List[Dict[str, Any]]] = None
+        if action_id == "recording.stop":
+            # The media is finished before the take is closed, the same order as the stop route; closing
+            # first left the encoders writing into a take that already said it had ended.
+            try:
+&gt;               stop_artifacts = await _stop_capture_for_session(confirmed_stop_session_id(body))
+                                                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+modules/production_routes.py:742: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+payload = {'session_id': 'timed_take', 'confirmed': True}
+
+    def confirmed_stop_session_id(payload: Mapping[str, Any]) -&gt; str:
+        """The take a console stop names, once it is confirmed; checked before any media is finished."""
+        if not _confirmed(payload):
+&gt;           raise ValueError("recording.stop requires confirm=true")
+E           ValueError: recording.stop requires confirm=true
+
+modules/studio_console_actions.py:72: ValueError
+
+During handling of the above exception, another exception occurred:
+
+tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-33/test_both_stop_entry_points_re1')
+monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x7f6fbc28aa80&gt;
+entry_point = 'studio_action'
+
+    @pytest.mark.parametrize("entry_point", ["stop", "studio_action"])
+    def test_both_stop_entry_points_restore_saved_reports_after_restart(tmp_path, monkeypatch, entry_point):
+        service, session, _, reports, engine, router = take_with_completed_capture(tmp_path, monkeypatch)
+        asyncio.run(router.end_take(session.session_id))
+        restored = create_recording_service(service.base_dir, create_default_cameras())
+        monkeypatch.setattr(engine, "report", lambda _session_id: [])
+        restarted = create_production_router(restored.cameras, restored, None)
+    
+        async def request_json():
+            return {"session_id": session.session_id, "confirmed": True}
+    
+        if entry_point == "stop":
+            endpoint = next(route.endpoint for route in restarted.routes if route.path == "/api/recording/{session_id}/stop")
+            result = asyncio.run(endpoint(session.session_id, identity={"user_id": "fixture"}))
+        else:
+            endpoint = next(route.endpoint for route in restarted.routes if route.path == "/api/studio/actions/{action_id}")
+&gt;           response = asyncio.run(endpoint("recording.stop", SimpleNamespace(json=request_json),
+                                            identity={"user_id": "fixture"}))
+
+tests/test_capture_report_portability.py:203: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+action_id = 'recording.stop'
+request = namespace(json=&lt;function test_both_stop_entry_points_restore_saved_reports_after_restart.&lt;locals&gt;.request_json at 0x7f6fbd6377e0&gt;)
+identity = {'user_id': 'fixture'}
+
+    @router.post("/api/studio/actions/{action_id}")
+    async def studio_action_execute(action_id: str, request: Request, identity: Dict[str, Any] = Depends(require_role("mod"))):
+        """Execute a stable studio action by ID for console art or hotspot overlays."""
+        body = await _json_dict(request)
+        actor = str(identity.get("user_id") or "director")
+        stop_artifacts: Optional[List[Dict[str, Any]]] = None
+        if action_id == "recording.stop":
+            # The media is finished before the take is closed, the same order as the stop route; closing
+            # first left the encoders writing into a take that already said it had ended.
+            try:
+                stop_artifacts = await _stop_capture_for_session(confirmed_stop_session_id(body))
+            except ValueError as exc:
+&gt;               raise HTTPException(400, str(exc))
+E               fastapi.exceptions.HTTPException: 400: recording.stop requires confirm=true
+
+modules/production_routes.py:744: HTTPException</failure></testcase></testsuite></testsuites>

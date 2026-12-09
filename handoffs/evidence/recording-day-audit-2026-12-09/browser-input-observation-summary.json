@@ -1,0 +1,249 @@
+{
+  "scope": "Unchanged original three recording browser tests with cloned-track MediaStreamTrackProcessor observation. Instrumentation may change scheduling. No timing or byte assertions were relaxed.",
+  "result": {
+    "passed": 2,
+    "failed": 1,
+    "skipped": 0,
+    "seconds": 39.25
+  },
+  "failed_test": "test_panic_stops_the_encoder_without_waiting_for_any_timer",
+  "failure": "No encoded media reached this take's journal",
+  "findings": "The failing delayed-timer PANIC case observed five Program input frames before Stop, but Chromium emitted a trusted zero-byte final dataavailable, then native stop, then the only native app finalizer. It did not lose bytes through premature finalization. The originally failing ordinary/PANIC test passed in this observational run.",
+  "tests": [
+    {
+      "test": "test_panic_interrupts_an_already_waiting_ordinary_stop",
+      "program_observation": [
+        {
+          "program_recorder_id": 1,
+          "video_frames_at_stop": 4,
+          "video_frames_total_observed": 4,
+          "first_frame_after_start_ms": 246.2,
+          "last_frame_after_start_ms": 965.3,
+          "events": [
+            {
+              "after_start_ms": -14.1,
+              "kind": "construct",
+              "state": "inactive",
+              "tracks": [
+                "audio",
+                "video"
+              ]
+            },
+            {
+              "after_start_ms": 0.0,
+              "kind": "start-call",
+              "state": "inactive"
+            },
+            {
+              "after_start_ms": 998.5,
+              "kind": "stop-call",
+              "state": "recording"
+            },
+            {
+              "after_start_ms": 1005.0,
+              "kind": "stop-return",
+              "state": "inactive"
+            },
+            {
+              "after_start_ms": 1006.4,
+              "kind": "native-start",
+              "state": "inactive",
+              "bytes": null,
+              "trusted": true,
+              "error": null
+            },
+            {
+              "after_start_ms": 1006.5,
+              "kind": "native-dataavailable",
+              "state": "inactive",
+              "bytes": 10390,
+              "trusted": true,
+              "error": null
+            },
+            {
+              "after_start_ms": 1006.6,
+              "kind": "native-stop",
+              "state": "inactive",
+              "bytes": null,
+              "trusted": true,
+              "error": null
+            },
+            {
+              "after_start_ms": 1006.8,
+              "kind": "app-onstop",
+              "state": "inactive",
+              "event": "stop",
+              "trusted": true
+            }
+          ]
+        }
+      ],
+      "saved_session_media_bytes": [
+        10390
+      ],
+      "page_errors": [],
+      "retained_captures": []
+    },
+    {
+      "test": "test_panic_stops_the_encoder_without_waiting_for_any_timer",
+      "program_observation": [
+        {
+          "program_recorder_id": 1,
+          "video_frames_at_stop": 5,
+          "video_frames_total_observed": 6,
+          "first_frame_after_start_ms": -384.2,
+          "last_frame_after_start_ms": 1060.4,
+          "events": [
+            {
+              "after_start_ms": -403.8,
+              "kind": "construct",
+              "state": "inactive",
+              "tracks": [
+                "audio",
+                "video"
+              ]
+            },
+            {
+              "after_start_ms": 0,
+              "kind": "start-call",
+              "state": "inactive"
+            },
+            {
+              "after_start_ms": 833.8,
+              "kind": "stop-call",
+              "state": "recording"
+            },
+            {
+              "after_start_ms": 835.6,
+              "kind": "stop-return",
+              "state": "inactive"
+            },
+            {
+              "after_start_ms": 1062,
+              "kind": "native-start",
+              "state": "inactive",
+              "bytes": null,
+              "trusted": true,
+              "error": null
+            },
+            {
+              "after_start_ms": 1062,
+              "kind": "native-dataavailable",
+              "state": "inactive",
+              "bytes": 0,
+              "trusted": true,
+              "error": null
+            },
+            {
+              "after_start_ms": 1062.1,
+              "kind": "native-stop",
+              "state": "inactive",
+              "bytes": null,
+              "trusted": true,
+              "error": null
+            },
+            {
+              "after_start_ms": 1062.4,
+              "kind": "app-onstop",
+              "state": "inactive",
+              "event": "stop",
+              "trusted": true
+            }
+          ]
+        }
+      ],
+      "saved_session_media_bytes": [
+        null
+      ],
+      "page_errors": [],
+      "retained_captures": [
+        {
+          "bytes": 0,
+          "nextIndex": 0
+        }
+      ]
+    },
+    {
+      "test": "test_short_stop_waits_for_native_media_and_commits_journal",
+      "program_observation": [
+        {
+          "program_recorder_id": 1,
+          "video_frames_at_stop": 7,
+          "video_frames_total_observed": 7,
+          "first_frame_after_start_ms": 357.7,
+          "last_frame_after_start_ms": 1757.6,
+          "events": [
+            {
+              "after_start_ms": -10.1,
+              "kind": "construct",
+              "state": "inactive",
+              "tracks": [
+                "audio",
+                "video"
+              ]
+            },
+            {
+              "after_start_ms": 0.0,
+              "kind": "start-call",
+              "state": "inactive"
+            },
+            {
+              "after_start_ms": 1737.9,
+              "kind": "native-start",
+              "state": "recording",
+              "bytes": null,
+              "trusted": true,
+              "error": null
+            },
+            {
+              "after_start_ms": 1737.9,
+              "kind": "native-dataavailable",
+              "state": "recording",
+              "bytes": 1,
+              "trusted": true,
+              "error": null
+            },
+            {
+              "after_start_ms": 1932.7,
+              "kind": "stop-call",
+              "state": "recording"
+            },
+            {
+              "after_start_ms": 1937.1,
+              "kind": "stop-return",
+              "state": "inactive"
+            },
+            {
+              "after_start_ms": 2037.6,
+              "kind": "native-dataavailable",
+              "state": "inactive",
+              "bytes": 30496,
+              "trusted": true,
+              "error": null
+            },
+            {
+              "after_start_ms": 2037.6,
+              "kind": "native-stop",
+              "state": "inactive",
+              "bytes": null,
+              "trusted": true,
+              "error": null
+            },
+            {
+              "after_start_ms": 2038.0,
+              "kind": "app-onstop",
+              "state": "inactive",
+              "event": "stop",
+              "trusted": true
+            }
+          ]
+        }
+      ],
+      "saved_session_media_bytes": [
+        30497
+      ],
+      "page_errors": [],
+      "retained_captures": []
+    }
+  ]
+}

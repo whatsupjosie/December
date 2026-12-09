@@ -1,0 +1,242 @@
+{
+  "tested_commit": "b8d0203378b998ce2f743a1fbd6f045d84344e4e",
+  "pytest": {
+    "passed": 155,
+    "failed": 0,
+    "errors": 0,
+    "skipped": 1,
+    "collected": 156,
+    "seconds": 501.32
+  },
+  "skip_reasons": [
+    {
+      "case": "test_a_disk_that_fills_mid_take_ends_the_take_cleanly_and_keeps_what_was_written",
+      "message": "cannot mount a tmpfs here"
+    }
+  ],
+  "tests_by_file": {
+    "tests/test_capture_clock_probe.py": {
+      "cases": 4,
+      "passed": 4,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 1.649
+    },
+    "tests/test_capture_crash_safety.py": {
+      "cases": 5,
+      "passed": 5,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 3.667
+    },
+    "tests/test_capture_engine_safety.py": {
+      "cases": 12,
+      "passed": 12,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 71.395
+    },
+    "tests/test_capture_report_portability.py": {
+      "cases": 10,
+      "passed": 10,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 1.379
+    },
+    "tests/test_capture_start_lifecycle.py": {
+      "cases": 6,
+      "passed": 6,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 0.029
+    },
+    "tests/test_performer_host_lifecycle.py": {
+      "cases": 1,
+      "passed": 1,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 8.234
+    },
+    "tests/test_performer_streamer_lifecycle.py": {
+      "cases": 4,
+      "passed": 4,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 0.062
+    },
+    "tests/test_recording_assembly_safety.py": {
+      "cases": 18,
+      "passed": 18,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 0.299
+    },
+    "tests/test_recording_faults_e2e.py": {
+      "cases": 6,
+      "passed": 5,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 1,
+      "seconds": 72.767
+    },
+    "tests/test_recording_integration_browser.py": {
+      "cases": 5,
+      "passed": 5,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 107.238
+    },
+    "tests/test_recording_integrity_audit.py": {
+      "cases": 1,
+      "passed": 1,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 0.131
+    },
+    "tests/test_recording_mode_failure_lifecycle.py": {
+      "cases": 17,
+      "passed": 17,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 0.31
+    },
+    "tests/test_recording_mode_start_lifecycle.py": {
+      "cases": 3,
+      "passed": 3,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 1.481
+    },
+    "tests/test_recording_modes_e2e.py": {
+      "cases": 11,
+      "passed": 11,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 155.032
+    },
+    "tests/test_recording_modes_unit.py": {
+      "cases": 16,
+      "passed": 16,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 5.665
+    },
+    "tests/test_recording_pipeline_e2e.py": {
+      "cases": 5,
+      "passed": 5,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 45.312
+    },
+    "tests/test_recording_portable_bundle.py": {
+      "cases": 18,
+      "passed": 18,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 0.215
+    },
+    "tests/test_recording_start_gate.py": {
+      "cases": 10,
+      "passed": 10,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 9.838
+    },
+    "tests/test_studio_camera_preflight.py": {
+      "cases": 4,
+      "passed": 4,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 12.143
+    }
+  },
+  "node_commands": [
+    {
+      "script": "tests/test_production25d_capture.cjs",
+      "exit_code": 0,
+      "reported_test_counts": {
+        "tests": 4,
+        "pass": 4,
+        "fail": 0,
+        "skipped": 0
+      },
+      "reporting_kind": "node:test counts"
+    },
+    {
+      "script": "tests/test_capture_browser_contracts_node.js",
+      "exit_code": 0,
+      "reported_test_counts": {},
+      "reporting_kind": "assertion script"
+    },
+    {
+      "script": "tests/test_operator_recording_controls_node.js",
+      "exit_code": 0,
+      "reported_test_counts": {},
+      "reporting_kind": "assertion script"
+    },
+    {
+      "script": "tests/test_operator_recording_session_node.js",
+      "exit_code": 0,
+      "reported_test_counts": {},
+      "reporting_kind": "assertion script"
+    },
+    {
+      "script": "tests/test_studio25d_confidence.cjs",
+      "exit_code": 0,
+      "reported_test_counts": {
+        "tests": 4,
+        "pass": 4,
+        "fail": 0,
+        "skipped": 0
+      },
+      "reporting_kind": "node:test counts"
+    }
+  ],
+  "files_changed_during_run": [],
+  "renderer_reentry": {
+    "same_manager": true,
+    "same_performer": true,
+    "streamer_replaced": true,
+    "native_frame_after_restart": true,
+    "camera_id": "rust_cam_1",
+    "instance_count": 71,
+    "renderer_sha256": "3809cc88fe66195d5a04a7d66cdaab44129f163c2242b970217c59f83cbe1235",
+    "scope": "Real host reentry, same manager/performer, new sender, existing renderer control snapshot; native video recording is excluded"
+  },
+  "cleanup": {
+    "runtime_fixture_root": "/tmp/pubcast-ready-final-assembly-fsj2f12l",
+    "owned_test_media_browser_host_processes_remaining": [],
+    "scope": "Matched test process types by runtime data environment/argument paths or the ready renderer executable; container command launcher excluded"
+  },
+  "open_existing_boundary": "The unchanged main-camera overlap-bound case passed in this run. Separate runs reproduced a failure on the full audit and untouched efe6255 target; the inherited latency criterion remains open, with no codec/profile/capture-clock change in this patch.",
+  "unverified": [
+    "Mid-take real disk exhaustion: tmpfs mount unavailable",
+    "Windows execution",
+    "Physical camera/microphone hardware and remote-network transports",
+    "Native multicamera recording: excluded from ready selection and held in Parts"
+  ],
+  "main_camera_overlap_case": {
+    "file": "tests/test_recording_modes_e2e.py",
+    "case": "test_main_camera_records_only_the_camera_on_the_live_screen",
+    "outcome": "passed"
+  },
+  "source_mismatches_after_run": []
+}

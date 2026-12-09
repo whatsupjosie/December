@@ -1,0 +1,21 @@
+{
+  "started_utc": "2026-12-09T21:09:58.533537+00:00",
+  "command": [
+    "cargo",
+    "test",
+    "--locked",
+    "--",
+    "--test-threads=1"
+  ],
+  "cwd": "/workspace/scratch/7b1ba44565f8/day-audit-env/rust-source",
+  "environment": {
+    "CARGO_HOME": "/workspace/scratch/7b1ba44565f8/day-audit-env/cargo",
+    "RUSTUP_HOME": "/workspace/scratch/7b1ba44565f8/day-audit-env/rustup",
+    "CARGO_TARGET_DIR": "/workspace/scratch/7b1ba44565f8/day-audit-env/rust-target",
+    "CARGO_BUILD_JOBS": "2"
+  },
+  "note": "Exclusive renderer test window; single Rust test thread because concurrent EGL initialization historically fails. No hardware-GPU claim.",
+  "exit_code": 101,
+  "finished_utc": "2026-12-09T21:10:01.124207+00:00",
+  "copied_source_unchanged": true
+}

@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="2" time="18.429" timestamp="2026-12-09T13:29:27.953208-08:00" hostname="9aec17c8c79c"><testcase classname="tests.test_recording_integration_browser" name="test_panic_waits_for_native_final_data_before_finishing_the_journal" time="16.715"><failure message="AssertionError: journal finalization preceded the real native final events&#10;assert [{'event': 'f...sted': False}] == []&#10;  &#10;  Left contains one more item: {'event': 'finish', 'native': False, 'trusted': False}&#10;  Use -v to get more diff">studio = (&lt;Page url='http://127.0.0.1:48103/static/production25d.html'&gt;, &lt;BrowserContext browser=&lt;Browser type=&lt;BrowserType nam...th=/workspace/scratch/7b1ba44565f8/day-audit-env/browsers/chromium-1234/chrome-linux64/chrome&gt; version=151.0.7922.34&gt;&gt;)
+tmp_path = PosixPath('/workspace/scratch/7b1ba44565f8/day-audit-evidence/browser-race-red-work/test_panic_waits_for_native_fi0')
+
+    def test_panic_waits_for_native_final_data_before_finishing_the_journal(studio, tmp_path):
+        """Run the waiting Stop poll before the real encoder's queued final events.
+    
+        This controls task order, not encoder output: the real MediaRecorder supplies
+        the final bytes, and Chromium independently decodes the saved take afterward.
+        PANIC must inactivate every encoder synchronously while journal finalization
+        remains owned by the browser's real stop event.
+        """
+        page, _ = studio
+        delay_first_delivery(page, 60000)
+        # Establish real video input, rather than guessing that a fixed sleep gave
+        # the canvas capture stream time to produce a frame.
+        page.evaluate("""async () =&gt; {
+          const recorder = integrationRecorders.find(r =&gt; r.stream.getVideoTracks().length);
+          const video = document.createElement('video');
+          video.muted = true; video.srcObject = new MediaStream(recorder.stream.getVideoTracks());
+          document.body.append(video);
+          try {
+            const frames = new Promise(resolve =&gt; {
+              let count = 0;
+              const next = () =&gt; video.requestVideoFrameCallback(() =&gt; ++count &gt;= 3 ? resolve() : next());
+              next();
+            });
+            await video.play(); await frames;
+          } finally { video.pause(); video.srcObject = null; video.remove(); }
+        }""")
+        result = page.evaluate("""async () =&gt; {
+          const recorder = integrationRecorders.find(r =&gt; r.stream.getVideoTracks().length);
+          const events = [];
+          recorder.addEventListener('dataavailable', e =&gt; events.push({event:'dataavailable',bytes:e.data.size,trusted:e.isTrusted}));
+          recorder.addEventListener('stop', e =&gt; events.push({event:'stop',trusted:e.isTrusted}));
+          const finish = recorder.onstop;
+          recorder.onstop = event =&gt; {
+            events.push({event:'finish',native:event?.type === 'stop',trusted:!!event?.isTrusted});
+            return finish.call(recorder,event);
+          };
+          const nativeTimeout = window.setTimeout, polls = [];
+          let ordinary;
+          window.setTimeout = (fn, ms, ...args) =&gt; {
+            if (ms === 100) { polls.push(() =&gt; fn(...args)); return 0; }
+            return nativeTimeout(fn, ms, ...args);
+          };
+          try { ordinary = PubCast25DStudio.stopRecording(); }
+          finally { window.setTimeout = nativeTimeout; }
+          if (polls.length !== 1) throw Error('ordinary Stop did not enter its initial media wait');
+          const immediate = PubCast25DStudio.stopRecording({immediate:true});
+          const states = integrationRecorders.map(r =&gt; r.state);
+          // The platform has synchronously inactivated the real encoder. Run the
+          // already-scheduled ordinary Stop poll before native final-event delivery.
+          polls[0]();
+          await Promise.resolve(); await Promise.resolve();
+          const beforeDelivery = events.slice();
+          const outcomes = await Promise.allSettled([ordinary, immediate]);
+          const sessions = await PubCast25DStore.list();
+          const result = {states,beforeDelivery,events,outcomes:outcomes.map(o=&gt;({status:o.status,error:o.reason?.message})),
+            sessions:sessions.length,bytes:0,decoded:null};
+          const saved = sessions[0] &amp;&amp; await PubCast25DStore.read(sessions[0].id);
+          if (!saved?.blob?.size) return result;
+          const video = document.createElement('video'), url = URL.createObjectURL(saved.blob);
+          video.muted = true; video.src = url; document.body.append(video);
+          let decoded;
+          try {
+            const frame = new Promise(resolve =&gt; video.requestVideoFrameCallback((_,metadata) =&gt; resolve(metadata)));
+            await video.play(); await frame;
+            decoded = {width:video.videoWidth,height:video.videoHeight};
+          } finally { video.pause(); video.removeAttribute('src'); video.load(); video.remove(); URL.revokeObjectURL(url); }
+          return {...result,bytes:saved.blob.size,decoded};
+        }""")
+        (tmp_path / 'panic-native-event-order.json').write_text(json.dumps(result, indent=2))
+        assert len(result['states']) &gt;= 2 and set(result['states']) == {'inactive'}
+&gt;       assert result['beforeDelivery'] == [], 'journal finalization preceded the real native final events'
+E       AssertionError: journal finalization preceded the real native final events
+E       assert [{'event': 'f...sted': False}] == []
+E         
+E         Left contains one more item: {'event': 'finish', 'native': False, 'trusted': False}
+E         Use -v to get more diff
+
+tests/test_recording_integration_browser.py:165: AssertionError</failure></testcase><testcase classname="tests.test_recording_integration_browser" name="test_an_empty_durable_capture_journal_remains_an_explicit_failure" time="1.422" /></testsuite></testsuites>
