@@ -19,6 +19,10 @@ from .limited_exposure import DataClass, DataLabel, ExposurePurpose
 class PrincipalRole(str, Enum):
     OWNER = "OWNER"
     HOST = "HOST"
+    # Positions the Owner hands out (Josie, 2026-12-04). Like HOST, each holds only what the Owner delegated.
+    DIRECTOR = "DIRECTOR"
+    SECURITY_MANAGER = "SECURITY_MANAGER"
+    MODERATOR = "MODERATOR"
     PARTICIPANT = "PARTICIPANT"
     AI = "AI"
     SYSTEM = "SYSTEM"
@@ -37,6 +41,9 @@ class SecurityOperation(str, Enum):
     PERSIST = "PERSIST"
     RECLASSIFY = "RECLASSIFY"
     AI_ASSIST = "AI_ASSIST"
+
+
+DELEGATED_POSITIONS = frozenset({PrincipalRole.DIRECTOR, PrincipalRole.SECURITY_MANAGER, PrincipalRole.MODERATOR})
 
 
 @dataclass(frozen=True)
@@ -138,6 +145,8 @@ class SecurityGate:
 
         if principal.role is PrincipalRole.HOST and operation not in principal.delegated_operations:
             return AccessDecision(False, "host_operation_not_delegated")
+        if principal.role in DELEGATED_POSITIONS and operation not in principal.delegated_operations:
+            return AccessDecision(False, "position_operation_not_delegated")
 
         if principal.principal_id not in resource.label.policy.allowed_consumers:
             return AccessDecision(False, "consumer_not_authorized")

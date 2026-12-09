@@ -1,0 +1,678 @@
+/* The Cricket: each signed-in person's private line (modules/cricket_line.py).
+ * One button. Anyone: help, Jeremy, whoever is in charge, the owner, a password or security, and the answers.
+ * Whoever may answer also gets the desk; whoever is in charge also hears of every boot (modules/positions_routes.py).
+ * The server is the only record; this page reads it again whenever it is told something changed, and on a timer.
+ * Words are only ever shown with textContent. The only controls here are the ones a position allows (mute, boot,
+ * ban, undo), and each takes a second press or its own button. The server checks every one.
+ */
+(function () {
+  'use strict';
+  if (window.PubCastCricket) return;
+
+  const ASKS = [
+    ['help', 'Help me'],
+    ['jeremy', 'Ask for Jeremy'],
+    ['host', 'Ask for the host'],
+    ['owner', 'Ask the owner'],
+    ['password', 'Password help'],
+    ['security', 'Flag security'],
+  ];
+  const KIND = { help: 'Help', jeremy: 'For Jeremy', host: 'For whoever is in charge', owner: 'For the owner', password: 'Password', security: 'Security', talk: 'Talking-to' };
+  const SEEN_KEY = 'pubcast.cricket.seen';
+
+  const css = `
+  /* Colours, in one place. Each follows the page's own colour when it has one; the value after the comma is the
+     walking page's. To recolour the Cricket, change them here. */
+  #cricketBtn, #cricketPanel { --cr-accent: var(--accent, #ffd36b); --cr-bg: var(--bg, #12131a); --cr-panel: var(--panel, #1b1d27);
+    --cr-line: var(--line, #343748); --cr-ink: var(--ink, #eceef6); }
+  #cricketBtn { cursor: pointer; font: inherit; }
+  #cricketBtn.cricket-floating { position: fixed; right: 12px; bottom: calc(68px + env(safe-area-inset-bottom, 0px)); z-index: 40; padding: 10px 16px; border-radius: 999px;
+    background: var(--cr-panel); color: var(--cr-ink); border: 2px solid var(--cr-accent); }
+  #cricketBtn[data-news="1"] { outline: 3px solid var(--cr-accent); font-weight: 700; }
+  #cricketPanel { position: fixed; right: 8px; bottom: calc(68px + env(safe-area-inset-bottom, 0px)); top: 8px; width: min(370px, calc(100vw - 16px)); z-index: 60;
+    display: flex; flex-direction: column; background: var(--cr-panel); color: var(--cr-ink);
+    border: 2px solid var(--cr-accent); border-radius: 14px; box-shadow: 0 12px 40px rgba(0,0,0,.55);
+    font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  #cricketPanel[hidden], #cricketPanel [hidden] { display: none !important; }
+  #cricketPanel header { color: var(--cr-ink); display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--cr-line); }
+  #cricketPanel header strong { flex: 1; }
+  #cricketPanel .cr-body { overflow: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 10px; }
+  #cricketPanel .cr-list { display: flex; flex-direction: column; gap: 10px; flex-shrink: 0; }
+  #cricketPanel .cr-body > * { flex-shrink: 0; }
+  #cricketPanel h3 { margin: 4px 0 0; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; opacity: .75; }
+  #cricketPanel button { font: inherit; cursor: pointer; border-radius: 8px; padding: 6px 10px;
+    background: transparent; color: inherit; border: 1px solid var(--cr-line); }
+  #cricketPanel button:disabled { opacity: .5; cursor: default; }
+  #cricketPanel button[aria-pressed="true"] { border-color: var(--cr-accent); border-width: 2px; font-weight: 700; }
+  #cricketPanel textarea { width: 100%; box-sizing: border-box; min-height: 56px; border-radius: 8px; padding: 6px 8px;
+    font: inherit; background: var(--cr-bg); color: inherit; border: 1px solid var(--cr-line); resize: vertical; }
+  #cricketPanel .cr-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  #cricketPanel .cr-card { border: 1px solid var(--cr-line); border-radius: 10px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+  #cricketPanel .cr-card[data-urgent="1"] { border-color: #d9534f; border-width: 2px; }
+  #cricketPanel .cr-card[data-status="closed"] { opacity: .65; }
+  #cricketPanel .cr-meta { font-size: 12px; opacity: .8; }
+  #cricketPanel .cr-said { white-space: pre-wrap; overflow-wrap: anywhere; }
+  #cricketPanel .cr-said b { margin-right: 6px; }
+  #cricketPanel .cr-note { font-size: 12px; min-height: 1em; }
+  #cricketPanel input:not([type="checkbox"]), #cricketPanel select { font: inherit; border-radius: 8px; padding: 5px 8px; min-width: 0;
+    background: var(--cr-bg); color: inherit; border: 1px solid var(--cr-line); }
+  #cricketPanel a { color: var(--cr-accent); }
+  #cricketPanel summary { cursor: pointer; }
+  #cricketPanel .cr-toggle { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; margin-right: 6px; }
+  #cricketPanel input.cr-switch { appearance: none; -webkit-appearance: none; width: 38px; height: 22px; margin: 0; border-radius: 999px; position: relative;
+    cursor: pointer; background: var(--cr-bg); border: 1px solid var(--cr-line); }
+  #cricketPanel input.cr-switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: currentColor; transition: left .12s; }
+  #cricketPanel input.cr-switch:checked { background: var(--cr-accent); border-color: var(--cr-accent); }
+  #cricketPanel input.cr-switch:checked::after { left: 18px; background: var(--cr-bg); }
+  #cricketPanel input.cr-switch:focus-visible { outline: 2px solid var(--cr-accent); outline-offset: 2px; }`;
+
+  const el = (tag, props, ...kids) => {
+    const node = document.createElement(tag);
+    Object.assign(node, props || {});
+    node.append(...kids);
+    return node;
+  };
+  const token = () => !!(window.ReachAuth && window.ReachAuth.getToken && window.ReachAuth.getToken());
+  const newId = () => 'r-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+
+  let mine = null;                                          // my positions, boot notices and who is inside
+  let state = null, kind = 'help', requestId = newId(), timer = null, inflight = false, again = false, refusal = '';
+  const cards = new Map();                                  // report id -> its card, kept so a half-typed reply survives
+
+  let seen = {};
+  try { seen = JSON.parse(localStorage.getItem(SEEN_KEY) || '{}') || {}; } catch (_) { seen = {}; }
+  const remember = () => { try { localStorage.setItem(SEEN_KEY, JSON.stringify(seen)); } catch (_) { /* a convenience only */ } };
+
+  const style = el('style', { textContent: css });
+  const button = el('button', { id: 'cricketBtn', type: 'button', textContent: 'Cricket', hidden: true });
+  button.setAttribute('aria-haspopup', 'dialog');
+  const title = el('strong', { id: 'cricketTitle', textContent: 'Your Cricket' });
+  const shut = el('button', { type: 'button', textContent: 'Close' });
+  const asks = el('div', { className: 'cr-row' });
+  const words = el('textarea', { id: 'cricketWords', maxLength: 1000, placeholder: 'What’s going on?' });
+  words.setAttribute('aria-label', 'Tell your Cricket');
+  const send = el('button', { id: 'cricketSend', type: 'button', textContent: 'Send privately' });
+  const receipt = el('div', { className: 'cr-note', id: 'cricketReceipt' });
+  receipt.setAttribute('role', 'status');
+  const charge = el('div', { className: 'cr-meta', id: 'cricketCharge' });
+  const compose = el('div', {}, charge, asks, words, el('div', { className: 'cr-row' }, send), receipt);
+  const boots = el('div', { className: 'cr-list', id: 'cricketBoots' });
+  const people = el('details', { id: 'cricketPeople', hidden: true }, el('summary', { textContent: 'People here' }));
+  const peopleList = el('div', { className: 'cr-list' });
+  const peopleNote = el('div', { className: 'cr-note' });
+  peopleNote.setAttribute('role', 'status');
+  people.append(peopleList, peopleNote);
+  const manage = el('a', { id: 'cricketPositions', href: '/positions', textContent: 'Positions and security log', hidden: true });
+  const section = (id, label) => {
+    const list = el('div', { className: 'cr-list' });
+    const note = el('div', { className: 'cr-note' });
+    note.setAttribute('role', 'status');
+    const heading = el('summary', { textContent: label });
+    return { box: el('details', { id, hidden: true }, heading, list, note), heading, list, note };
+  };
+  const waitingRoom = section('cricketWaiting', 'Waiting to be let in');
+  const outNow = section('cricketOut', 'Out right now');
+  const outChat = section('cricketOutChat', 'Banned from chat');
+  const iMuted = section('cricketMuted', 'People you have muted');        // anyone's own list: only they are affected
+  let myMutes = [];
+  const talks = section('cricketTalks', 'Talking-tos');
+  let talksSeen = 0;
+  let atDoor = [];                                           // the older waiting room's queue (owner and moderator accounts)
+  const typed = new Map();                                   // half-typed boot reasons, kept across refreshes
+  const mineHead = el('h3', { textContent: 'Your conversations' });
+  const mineList = el('div', { className: 'cr-list', id: 'cricketMine' });
+  const deskHead = el('h3', { textContent: 'Desk', hidden: true });
+  const deskList = el('div', { className: 'cr-list', id: 'cricketDesk', hidden: true });
+  const panel = el('div', { id: 'cricketPanel', hidden: true },
+    el('header', {}, title, shut), el('div', { className: 'cr-body' }, boots, manage, talks.box, compose, deskHead, deskList, waitingRoom.box, people, outNow.box, outChat.box, iMuted.box, mineHead, mineList));
+  panel.setAttribute('role', 'dialog');
+  panel.setAttribute('aria-labelledby', 'cricketTitle');
+
+  words.addEventListener('input', () => { requestId = newId(); });       // changed words are a new report, not a retry
+  for (const [key, label] of ASKS) {
+    const b = el('button', { type: 'button', textContent: label });
+    b.dataset.kind = key;
+    b.setAttribute('aria-pressed', String(key === kind));
+    b.addEventListener('click', () => {
+      kind = key; requestId = newId(); receipt.textContent = '';
+      words.placeholder = key === 'password' ? 'Which password do you need? Don’t type any password here.' : 'What’s going on?';
+      for (const other of asks.children) other.setAttribute('aria-pressed', String(other === b));
+      words.focus();
+    });
+    asks.append(b);
+  }
+
+  async function call(method, path, body) {
+    const res = await fetch(path, { method, cache: 'no-store', headers: body ? { 'Content-Type': 'application/json' } : {},
+                                    body: body ? JSON.stringify(body) : undefined });
+    let data = null;
+    try { data = await res.json(); } catch (_) { data = null; }
+    if (!res.ok) throw new Error((data && typeof data.detail === 'string' && data.detail) || `The studio answered ${res.status}.`);
+    return data;
+  }
+
+  send.addEventListener('click', async () => {
+    const text = words.value.trim();
+    if (!text) { receipt.textContent = 'Say what is going on first.'; words.focus(); return; }
+    const where = (window.PubCastWhere && window.PubCastWhere()) || {};
+    const sentAs = kind;
+    send.disabled = true; receipt.textContent = 'Sending…';
+    try {
+      const out = await call('POST', '/api/cricket/reports', { kind: sentAs, text, room: where.room || '', view: where.view || '', request_id: requestId });
+      words.value = ''; requestId = newId();
+      receipt.textContent = out.manual ? out.went_to : (out.went_to || 'Sent privately.') + ' It is kept until someone answers.';
+      await refresh();
+    } catch (error) { receipt.textContent = `Not sent: ${error.message}`; }       // the words stay, and so does the request id
+    send.disabled = false;
+  });
+
+  function makeCard(id, desk) {
+    const head = el('div', { className: 'cr-meta' });
+    const related = el('div', { className: 'cr-meta', hidden: true });
+    const talk = el('div', {});
+    const input = el('textarea', { maxLength: 1000, placeholder: desk ? 'Answer them privately' : 'Add something' });
+    input.setAttribute('aria-label', desk ? 'Your answer' : 'Add to this conversation');
+    const all = el('input', { type: 'checkbox' });
+    const allText = el('span', {});
+    const allRow = el('label', { className: 'cr-row cr-all', hidden: true }, all, allText);
+    const reply = el('button', { type: 'button', textContent: desk ? 'Answered' : 'Send', className: 'cr-reply' });
+    // 2026-12-07: staff can answer without giving up the person's place in line.
+    const hold = el('button', { type: 'button', textContent: 'Still working on it', className: 'cr-hold', hidden: !desk });
+    hold.title = 'Sends your words (or "Still working on it.") and keeps them waiting in the same place in line';
+    const done = el('button', { type: 'button', textContent: desk ? 'Close it' : 'Close', className: 'cr-close' });
+    const note = el('div', { className: 'cr-note' });
+    note.setAttribute('role', 'status');
+    const urgency = el('select', { className: 'cr-urgency' }, ...[['critical', 'Mission-critical'], ['important', 'Important'], ['small', 'Simple request']]
+      .map(([value, textContent]) => el('option', { value, textContent })));
+    urgency.setAttribute('aria-label', 'How urgent');
+    const who = el('input', { className: 'cr-who', maxLength: 128, placeholder: 'Who or what it concerns' });
+    who.setAttribute('aria-label', 'Who or what it concerns');
+    const record = el('button', { type: 'button', textContent: 'Record', className: 'cr-record' });
+    const tags = el('div', { className: 'cr-row cr-tags', hidden: !desk }, urgency, who, record);
+    const node = el('div', { className: 'cr-card' }, head, related, talk, tags, input, allRow, el('div', { className: 'cr-row' }, reply, hold, done), note);
+    node.dataset.report = id;
+    const act = async (path, body, after) => {
+      reply.disabled = hold.disabled = done.disabled = true; note.textContent = 'Sending…';
+      try { const out = await call('POST', `/api/cricket/reports/${encodeURIComponent(id)}/${path}`, body); note.textContent = after(out); await refresh(); }
+      catch (error) { note.textContent = `Not sent: ${error.message}`; }
+      reply.disabled = hold.disabled = done.disabled = false;
+    };
+    reply.addEventListener('click', () => {
+      const text = input.value.trim();
+      if (!text) { note.textContent = 'Write something first.'; input.focus(); return; }
+      act('messages', { text, to_group: !allRow.hidden && all.checked }, out => {
+        input.value = ''; all.checked = false;
+        return out.sent_to > 1 ? `Sent to ${out.sent_to} people, each privately.` : 'Sent.';
+      });
+    });
+    hold.addEventListener('click', () => {
+      const text = input.value.trim() || 'Still working on it.';
+      act('messages', { text, hold: true, to_group: !allRow.hidden && all.checked }, out => {
+        input.value = ''; all.checked = false;
+        return (out.sent_to > 1 ? `Sent to ${out.sent_to} people, each privately.` : 'Sent.') + ' They keep their place in line.';
+      });
+    });
+    done.addEventListener('click', () => act('close', {}, () => 'Closed.'));
+    urgency.addEventListener('change', () => act('mark', { urgency: urgency.value }, () => 'Changed.'));
+    record.addEventListener('click', () => act('mark', { concerning: who.value }, () => 'Recorded.'));
+    return { node, head, related, talk, input, allRow, allText, reply, hold, done, tags, urgency, who, shown: '' };
+  }
+
+  function fill(card, r, desk) {
+    const snapshot = JSON.stringify(r);
+    if (card.shown === snapshot) return;
+    card.shown = snapshot;
+    const status = r.status === 'closed' ? 'Closed' : r.status === 'answered' ? 'Answered'
+      : desk && r.working ? `${r.working} is working on it` : desk ? 'Needs an answer' : 'Waiting';
+    card.head.textContent = [desk ? (r.name || r.user) : '', KIND[r.kind] || r.kind, status, desk && r.room ? `in ${r.room}` : '',
+                             desk && r.sessions && r.sessions.length ? r.sessions.join(', ') : '',
+                             desk && r.concerning ? `concerns ${r.concerning}` : '',
+                             desk && r.unclear && r.unclear.length ? `which one: ${r.unclear.join(' or ')}?` : '',
+                             new Date(r.updated * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })].filter(Boolean).join(' · ');
+    card.node.dataset.status = r.status;
+    card.node.dataset.urgent = (r.kind === 'security' || r.urgency === 'critical') && r.status !== 'closed' ? '1' : '0';
+    if (desk) {
+      card.tags.hidden = r.status === 'closed';
+      if (document.activeElement !== card.urgency) card.urgency.value = r.urgency;
+      if (document.activeElement !== card.who) card.who.value = r.concerning || '';
+    }
+    const others = desk && r.related ? r.related.length : 0;
+    card.related.hidden = card.allRow.hidden = !others;
+    if (others) {
+      card.related.textContent = `May be the same problem as ${others} other${others > 1 ? 's' : ''} (not confirmed).`;
+      card.allText.textContent = `Send my answer to all ${others + 1}, each privately`;
+    }
+    card.input.hidden = card.reply.hidden = card.done.hidden = r.status === 'closed';
+    card.hold.hidden = !desk || r.status === 'closed';
+    if (r.kind === 'talk') { card.done.hidden = true; card.tags.hidden = true; }    // it ends with the decision
+    if (r.status === 'closed') card.allRow.hidden = true;
+    card.talk.replaceChildren(...r.messages.map(m => el('div', { className: 'cr-said' },
+      el('b', { textContent: m.from + (m.cricket ? ' (from the manual)' : m.staff ? ' (staff)' : '') + ':' }), el('span', { textContent: m.text }))));
+  }
+
+  function list(host, reports, desk, empty) {
+    const keep = new Set();
+    const typing = document.activeElement;                    // the order can change under someone typing
+    let at = 0;
+    for (const r of reports) {
+      const key = (desk ? 'd:' : 'm:') + r.id;
+      keep.add(key);
+      let card = cards.get(key);
+      if (!card) { card = makeCard(r.id, desk); cards.set(key, card); }
+      fill(card, r, desk);
+      if (host.children[at] !== card.node) host.insertBefore(card.node, host.children[at] || null);   // moved only when needed, so typing keeps focus
+      at += 1;
+    }
+    for (const [key, card] of cards) {
+      if (key.startsWith(desk ? 'd:' : 'm:') && !keep.has(key)) { card.node.remove(); cards.delete(key); }
+    }
+    if (!reports.length) host.replaceChildren(el('div', { className: 'cr-meta', textContent: empty }));
+    else while (host.children.length > reports.length) host.lastChild.remove();
+    if (typing && typing.isConnected && host.contains(typing) && document.activeElement !== typing) typing.focus();
+  }
+
+  const DONE_TO = { session: 'booted', temporary: 'banned for a day', permanent: 'banned', waiting: 'sent to the waiting room',
+                    talking: 'put in the waiting room for a talking-to' };
+  // Let go from a talking-to ends at midnight, so it is not called a ban "for a day" (the words are main.py's).
+  const doneTo = x => x.reason === 'Banned for the rest of the day, not permanently.' ? 'let go for the rest of the day' : (DONE_TO[x.kind] || 'banned');
+  const day = at => new Date(at * 1000).toLocaleDateString([], { month: 'short', day: 'numeric' });
+
+  // The waiting room and the day ban for one person: what is true now, and what can be done about it.
+  function waitingControls(p, may, row, typed, reason, confirm) {
+    const record = p.record || { warnings: 0, cooled: false, ready: false };
+    const parts = [el('div', { className: 'cr-meta', textContent: `Waiting-room warnings today: ${record.warnings}. ` + (record.ready
+      ? 'A day ban is allowed.' : record.cooled ? 'Cool-down sat out. A day ban needs one more warning.' : 'No cool-down sat out yet.') })];
+    if (record.last_warning) {
+      parts.push(el('div', { className: 'cr-meta', textContent: `Had a last warning on ${day(record.last_warning)}. A ban for good is the owner’s decision.` }));
+    }
+    if (may.has('waiting_room') && p.waiting_kind === 'talk') {
+      parts.push(el('div', { textContent: 'Waiting for a talking-to. It ends when they are let in or let go.' }));
+    } else if (may.has('waiting_room')) {
+      if (p.waiting_kind) {
+        const until = new Date(p.waiting_until * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+        parts.push(el('div', { textContent: p.waiting_kind === 'tuneup' ? 'In a tune-up, sorting out their avatar.' : `In the waiting room until ${until}.` }));
+        confirm('waiting_room', 'Bring back', '/api/host/end-timeout', () => ({ user_id: p.user }), `${p.name} is out of the waiting room.`);
+      }
+      const keep = (name, field) => {
+        field.dataset.keep = name;
+        if (typed.has(`${p.user} ${name}`)) field.value = typed.get(`${p.user} ${name}`);
+        field.setAttribute('aria-label', `${name} for ${p.name}`);
+        return field;
+      };
+      const pick = pairs => el('select', {}, ...pairs.map(([value, textContent]) => el('option', { value, textContent })));
+      const why = keep('Why', pick([['timeout', 'Time-out'], ['talk', 'Talking-to'], ['tuneup', 'Tune-up (not a warning)']]));
+      const long = keep('How long', pick([['300', '5 minutes'], ['600', '10 minutes'], ['900', '15 minutes'], ['1800', '30 minutes'], ['3600', '1 hour']]));
+      const warning = keep('Warning', el('input', { maxLength: 300, placeholder: 'Warning or note they will see' }));
+      const untimed = () => { long.disabled = why.value !== 'timeout'; };   // a talking-to and a tune-up have no timer
+      why.addEventListener('change', untimed);
+      untimed();
+      const send = el('button', { type: 'button', textContent: 'Send to waiting room' });
+      send.addEventListener('click', async () => {
+        try {
+          const words = warning.value.trim();                        // no words typed: a plain stay, not a warning
+          const note = !words && why.value === 'timeout' ? ' No warning typed, so this does not count toward a day ban.' : '';
+          const sentAs = why.value !== 'timeout' || words ? why.value : '';
+          await call('POST', '/api/host/timeout', { user_id: p.user, kind: sentAs, duration_seconds: Number(long.value), warning: words, reason: reason.value });
+          typed.delete(`${p.user} Warning`); warning.value = '';
+          peopleNote.textContent = `${p.name} was sent to the waiting room.${note}`; await refresh();
+        } catch (error) { peopleNote.textContent = `Not done: ${error.message}`; }
+      });
+      parts.push(el('div', { className: 'cr-row' }, why, long), warning, send);
+    }
+    if (may.has('ban') || may.has('ban_day')) {
+      const day = confirm('ban_day', 'Ban for a day', '/api/governance/ban', () => ({ user_id: p.user, reason: reason.value, ban_type: 'temporary', duration_hours: 24 }),
+        `${p.name} was banned for a day.`, may.has('ban') ? 'ban' : 'ban_day');
+      if (day) day.disabled = !(may.has('ban') || record.ready);        // the server holds the same rule
+    }
+    return parts;
+  }
+
+  function renderBoots() {
+    const notices = (mine && mine.notices) || [];
+    const may = new Set((mine && mine.authorities) || []);
+    const shape = JSON.stringify([notices, [...may]]);
+    if (boots.dataset.shape === shape) return;
+    boots.dataset.shape = shape;
+    boots.replaceChildren(...notices.map(n => {
+      const note = el('div', { className: 'cr-note' });
+      const run = async path => {
+        try { await call('POST', `/api/positions/notices/${n.id}/${path}`); await refresh(); }
+        catch (error) { note.textContent = `Not done: ${error.message}`; }
+      };
+      const row = el('div', { className: 'cr-row' });
+      const waiting = n.kind === 'waiting' || n.kind === 'talking';
+      if (!n.undone && n.kind !== 'talking' && may.has(waiting ? 'waiting_room' : 'unban')) {      // a talk is decided, not undone
+        const undo = el('button', { type: 'button', textContent: waiting ? 'Undo: bring them back' : 'Undo: let them back in', className: 'cr-undo' });
+        undo.addEventListener('click', () => run('undo'));
+        row.append(undo);
+      }
+      const ok = el('button', { type: 'button', textContent: 'Got it', className: 'cr-seen' });
+      ok.addEventListener('click', () => run('seen'));
+      row.append(ok);
+      const card = el('div', { className: 'cr-card cr-boot' },
+        el('div', { textContent: `${n.target_name} was ${doneTo(n)} by ${n.by_name}.${n.undone ? (waiting ? ' Since back.' : ' Since let back in.') : ''}` }),
+        el('div', { className: 'cr-meta', textContent: `${n.reason || 'No reason given'} · ${new Date(n.at * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` }),
+        row, note);
+      card.dataset.urgent = n.undone ? '0' : '1';
+      return card;
+    }));
+  }
+
+  // A list is only rebuilt when it changes, so a refresh never moves a button out from under a finger.
+  function rows(part, items, empty, build) {
+    const shape = JSON.stringify(items);
+    if (part.list.dataset.shape === shape) return;
+    part.list.dataset.shape = shape;
+    part.list.replaceChildren(...(items.length ? items.map(build) : [el('div', { className: 'cr-meta', textContent: empty })]));
+  }
+  function press(part, label, path, body, done, method = 'POST') {      // `body` may be a function, read when pressed
+    const button = el('button', { type: 'button', textContent: label });
+    button.addEventListener('click', async () => {
+      button.disabled = true;
+      try { await call(method, path, typeof body === 'function' ? body() : body); part.note.textContent = done; await refresh(); if (typeof body === 'function') button.disabled = false; }
+      catch (error) { part.note.textContent = `Not done: ${error.message}`; button.disabled = false; }
+    });
+    return button;
+  }
+
+  function renderTalks() {
+    const waitingFor = (mine && mine.talks) || [];
+    talks.box.hidden = !waitingFor.length && !talks.note.textContent;
+    talks.heading.textContent = `Talking-tos (${waitingFor.length})`;
+    if (waitingFor.length > talksSeen) talks.box.open = true;               // someone new is waiting: show it
+    talksSeen = waitingFor.length;
+    const around = ((mine && mine.inside) || []).map(p => ({ user: p.user, name: p.name }));
+    rows(talks, waitingFor.map(t => Object.assign({ around: around.filter(p => p.user !== t.user) }, t)), 'Nobody is waiting for one.', t => {
+      const card = el('div', { className: 'cr-card' }, el('div', { textContent: `${t.name} is waiting. Sent by ${t.by_name}.` }),
+        el('div', { className: 'cr-meta', textContent: t.note || 'No note' }));
+      card.dataset.person = t.user;
+      if (t.last_warning) card.append(el('div', { className: 'cr-meta', textContent: `Had a last warning on ${day(t.last_warning)}. A ban for good is the owner’s decision.` }));
+      if (t.appointee) card.append(el('div', { className: 'cr-meta', textContent: `Handed to ${t.appointee_name}.` }));
+      const path = what => `/api/positions/talks/${encodeURIComponent(t.user)}/${what}`;
+      if (t.may_decide) {
+        card.append(el('div', { className: 'cr-meta', textContent: 'Talk with them in the Desk, then choose.' }));
+        const decide = (outcome, label, done) => {
+          const button = el('button', { type: 'button', textContent: label });
+          button.dataset.outcome = outcome;
+          let armed = null;
+          button.addEventListener('click', async () => {
+            if (!armed) {
+              button.textContent = `Press again: ${label.toLowerCase()}`;
+              armed = setTimeout(() => { armed = null; button.textContent = label; }, 4000);
+              return;
+            }
+            clearTimeout(armed); armed = null; button.textContent = label;
+            try { await call('POST', path('decide'), { outcome }); talks.note.textContent = done; await refresh(); }
+            catch (error) { talks.note.textContent = `Not done: ${error.message}`; }
+          });
+          return button;
+        };
+        card.append(el('div', { className: 'cr-row' },
+          decide('glitch', 'Let in: it was a glitch', `${t.name} is back in.`),
+          decide('last_warning', 'Let in: last warning', `${t.name} is back in, with a last warning.`),
+          decide('let_go', 'Let go for the day', `${t.name} was let go, banned for the rest of the day.`)));
+      }
+      if (t.may_appoint && t.around.length) {
+        const who = el('select', {}, ...t.around.map(p => el('option', { value: p.user, textContent: p.name })));
+        who.setAttribute('aria-label', `Who should talk with ${t.name}`);
+        card.append(el('div', { className: 'cr-row' }, who,
+          press(talks, 'Appoint them to talk', path('appoint'), () => ({ appointee: who.value }), 'Handed over.')));
+      }
+      return card;
+    });
+  }
+
+  function renderOut() {
+    const list = (mine && mine.out) || [];
+    outNow.box.hidden = !(mine && mine.authorities.includes('unban'));
+    outNow.heading.textContent = `Out right now (${list.length})`;
+    rows(outNow, list, 'Nobody is out.', b => {
+      const card = el('div', { className: 'cr-card' },
+        el('div', { textContent: `${b.name}: ${doneTo(b)} by ${b.by_name}` }),
+        el('div', { className: 'cr-meta', textContent: b.reason || 'No reason given' }),
+        b.owners_decision ? el('div', { className: 'cr-meta', textContent: 'The owner’s decision. Only the owner can undo it.' })
+          : press(outNow, 'Let back in', '/api/governance/unban', { user_id: b.user }, `${b.name} can come back (they reload the page).`));
+      card.dataset.person = b.user;
+      return card;
+    });
+  }
+
+  function renderChatOut() {
+    const list = (mine && mine.chat_out) || [];
+    outChat.box.hidden = !(mine && mine.authorities.includes('chat_ban'));
+    outChat.heading.textContent = `Banned from chat (${list.length})`;
+    rows(outChat, list, 'Nobody is banned from chat.', b => {
+      const card = el('div', { className: 'cr-card' },
+        el('div', { textContent: `${b.name}: banned from chat by ${b.by_name}` }),
+        el('div', { className: 'cr-meta', textContent: b.reason || 'No reason given' }),
+        b.owners_decision ? el('div', { className: 'cr-meta', textContent: 'The owner’s decision. Only the owner can undo it.' })
+          : press(outChat, 'Let back into chat', '/api/governance/chat-unban', { user_id: b.user }, `${b.name} can use chat again.`));
+      card.dataset.person = b.user;
+      return card;
+    });
+  }
+
+  function renderMyMutes() {                                  // everyone has this; it changes only what they themselves hear
+    iMuted.box.hidden = !myMutes.length && !iMuted.note.textContent;
+    iMuted.heading.textContent = `People you have muted (${myMutes.length})`;
+    rows(iMuted, myMutes.map(m => ({ id: m.user, name: m.name || m.user })), 'You have not muted anyone.', m => {
+      const card = el('div', { className: 'cr-card' }, el('div', { textContent: m.name }),
+        el('div', { className: 'cr-meta', textContent: 'Only you don’t hear them. Nobody else is told.' }),
+        press(iMuted, 'Unmute', `/api/speech/mutes/${encodeURIComponent(m.id)}`, null, `You can hear ${m.name} again.`, 'DELETE'));
+      card.dataset.person = m.id;
+      return card;
+    });
+  }
+
+  function renderWaitingRoom() {
+    waitingRoom.box.hidden = !(mine && mine.may_admit) || (!atDoor.length && !waitingRoom.note.textContent);
+    waitingRoom.heading.textContent = `Waiting to be let in (${atDoor.length})`;
+    rows(waitingRoom, atDoor.map(w => ({ id: w.entry_id, name: w.display_name, room: w.target_room })), 'Nobody is waiting.', w => {
+      const base = `/api/governance/waiting-room/${encodeURIComponent(w.id)}`;
+      return el('div', { className: 'cr-card' }, el('div', { textContent: `${w.name} (for ${w.room})` }),
+        el('div', { className: 'cr-row' },
+          press(waitingRoom, 'Let in', `${base}/approve`, {}, `${w.name} was let in.`),
+          press(waitingRoom, 'Turn away', `${base}/deny`, {}, `${w.name} was turned away.`)));
+    });
+  }
+
+  const warned = new Map();       // when each person was last sent a warning from this page
+  // Someone with a position but no moderator account has no host panel, so their controls are here.
+  function renderPeople() {
+    const may = new Set((mine && mine.authorities) || []);
+    const inside = (mine && mine.inside) || [];
+    people.hidden = !['boot', 'ban', 'ban_day', 'mute', 'waiting_room', 'chat_ban'].some(a => may.has(a));
+    if (people.hidden) return;
+    const shape = JSON.stringify([inside, [...may]]);
+    if (peopleList.dataset.shape === shape) return;
+    peopleList.dataset.shape = shape;
+    for (const card of peopleList.querySelectorAll('.cr-card[data-person]')) {
+      typed.set(card.dataset.person, card.querySelector('input').value);
+      for (const field of card.querySelectorAll('[data-keep]')) typed.set(`${card.dataset.person} ${field.dataset.keep}`, field.value);
+    }
+    peopleList.replaceChildren(...(inside.length ? inside.map(p => {
+      const reason = el('input', { maxLength: 512, placeholder: 'Reason (kept in the security log)' });
+      reason.setAttribute('aria-label', `Reason for ${p.name}`);
+      reason.value = typed.get(p.user) || '';
+      const row = el('div', { className: 'cr-row' });
+      const control = (authority, label, path, body, done, held = authority) => {
+        if (!may.has(held)) return null;
+        const button = el('button', { type: 'button', textContent: label });
+        let armed = null;
+        button.addEventListener('click', async () => {
+          if (!armed) {                                      // a second press confirms; no pop-up that stops the page
+            button.textContent = `Press again to ${label.toLowerCase()}`;
+            armed = setTimeout(() => { armed = null; button.textContent = label; }, 4000);
+            return;
+          }
+          clearTimeout(armed); armed = null; button.textContent = label;
+          try { await call('POST', path, body()); peopleNote.textContent = done; await refresh(); }
+          catch (error) { peopleNote.textContent = `Not done: ${error.message}`; }
+        });
+        row.append(button);
+        return button;
+      };
+      if (may.has('mute')) {                                 // muted is a state, so it is a switch: it shows what is true
+        const box = el('input', { type: 'checkbox', className: 'cr-switch cr-mute', checked: !!p.muted });
+        box.setAttribute('role', 'switch');
+        box.disabled = !!p.owners_mute;                       // the owner's mute is the owner's to lift (the server holds it too)
+        box.addEventListener('change', async () => {
+          const on = box.checked;
+          box.disabled = true;
+          try {
+            await call('POST', `/api/governance/${on ? 'mute' : 'unmute'}`, { user_id: p.user });
+            peopleNote.textContent = on ? `${p.name} is muted. No chat, and their microphone is not passed on.` : `${p.name} can speak again.`;
+          } catch (error) { box.checked = !on; peopleNote.textContent = `Not done: ${error.message}`; }
+          box.disabled = false;
+          await refresh();
+        });
+        row.append(el('label', { className: 'cr-toggle' }, box, document.createTextNode(p.owners_mute ? 'Muted by the owner' : 'Muted')));
+      }
+      if (may.has('chat_ban')) {                              // out of text chat until lifted; the microphone is not touched
+        const box = el('input', { type: 'checkbox', className: 'cr-switch cr-chatban', checked: !!p.chat_banned });
+        box.setAttribute('role', 'switch');
+        box.addEventListener('change', async () => {
+          const on = box.checked;
+          box.disabled = true;
+          try {
+            await call('POST', `/api/governance/${on ? 'chat-ban' : 'chat-unban'}`, { user_id: p.user, reason: reason.value });
+            peopleNote.textContent = on ? `${p.name} is banned from chat.` : `${p.name} can use chat again.`;
+          } catch (error) { box.checked = !on; peopleNote.textContent = `Not done: ${error.message}`; }
+          box.disabled = false;
+          await refresh();
+        });
+        row.append(el('label', { className: 'cr-toggle' }, box, document.createTextNode('Banned from chat')));
+      }
+      const sys = p.system_warnings || { sent: 0, received: 0 };
+      if (may.has('waiting_room') || may.has('boot')) {        // the two messages from the system come first
+        const warn = el('button', { type: 'button', className: 'cr-warn',
+          textContent: sys.sent >= 2 ? 'Both warnings sent' : sys.sent ? 'Send second warning' : 'Send first warning' });
+        warn.disabled = sys.sent >= 2 || sys.sent > sys.received || Date.now() - (warned.get(p.user) || 0) < 3000;
+        warn.addEventListener('click', async () => {
+          warn.disabled = true; warned.set(p.user, Date.now());      // so a double press is not both warnings
+          try {
+            const done = await call('POST', '/api/governance/warn', { user_id: p.user });
+            peopleNote.textContent = done.delivered ? `Warning ${done.level} of 2 reached ${p.name}.`
+              : `${p.name} is not connected. They get it when they come back, and it counts then.`;
+          } catch (error) { peopleNote.textContent = `Not done: ${error.message}`; }
+          setTimeout(() => { peopleList.dataset.shape = ''; renderPeople(); }, 3100);
+          await refresh();
+        });
+        row.append(warn);
+      }
+      if (may.has('waiting_room')) {                           // frozen is a state too, so it is a switch
+        const box = el('input', { type: 'checkbox', className: 'cr-switch cr-freeze', checked: !!p.frozen });
+        box.setAttribute('role', 'switch');
+        box.disabled = !p.frozen && !p.may_escalate;
+        box.addEventListener('change', async () => {
+          const on = box.checked;
+          box.disabled = true;
+          try {
+            await call('POST', `/api/governance/${on ? 'freeze' : 'unfreeze'}`, { user_id: p.user, reason: reason.value });
+            peopleNote.textContent = on ? `${p.name} is frozen.` : `${p.name} can move again.`;
+          } catch (error) { box.checked = !on; peopleNote.textContent = `Not done: ${error.message}`; }
+          box.disabled = false;
+          await refresh();
+        });
+        row.append(el('label', { className: 'cr-toggle' }, box, document.createTextNode('Frozen')));
+      }
+      const boot = control('boot', 'Boot', '/api/governance/kick', () => ({ user_id: p.user, reason: reason.value }), `${p.name} was booted.`);
+      if (boot) boot.disabled = !p.may_escalate;             // the server holds the same rule
+      control('ban', 'Ban', '/api/governance/ban', () => ({ user_id: p.user, reason: reason.value, ban_type: 'permanent' }), `${p.name} was banned.`);
+      const waits = waitingControls(p, may, row, typed, reason, control);
+      const count = el('div', { className: 'cr-meta', textContent: `Warnings from the system today: ${sys.received} of 2.`
+        + (sys.sent > sys.received ? ' One has not reached them yet.' : '') });
+      const card = el('div', { className: 'cr-card' }, el('div', { textContent: p.name }), count, reason, row, ...waits);
+      card.dataset.person = p.user;
+      return card;
+    }) : [el('div', { className: 'cr-meta', textContent: 'Nobody else is inside.' })]));
+  }
+
+  function render() {
+    title.textContent = state.cricket;
+    const holding = mine && mine.positions.length ? ` You are ${mine.positions.map(p => `${p.position.toLowerCase()} for ${p.session}`).join(', ')}.` : '';
+    charge.textContent = (mine && mine.owner ? 'You are the owner.' : `In charge right now: the ${state.in_charge}.`) + holding;
+    manage.hidden = !(mine && (mine.owner || mine.authorities.includes('read_log')));
+    renderBoots();
+    renderPeople();
+    renderTalks();
+    renderOut();
+    renderChatOut();
+    renderMyMutes();
+    renderWaitingRoom();
+    send.disabled = !!state.cannot_send;
+    if (state.cannot_send) receipt.textContent = refusal = state.cannot_send;
+    else if (refusal && receipt.textContent === refusal) receipt.textContent = refusal = '';
+    const staff = !!state.staff;
+    deskHead.hidden = deskList.hidden = !staff;
+    if (staff) list(deskList, state.desk, true, 'Nobody is waiting.');
+    list(mineList, state.mine, false, 'Nothing yet.');
+    if (!panel.hidden) {
+      for (const r of state.mine) if (r.status === 'answered') seen[r.id] = r.updated;
+      remember();
+    }
+    const answers = state.mine.filter(r => r.status === 'answered' && seen[r.id] !== r.updated).length;
+    const waiting = state.desk.filter(r => r.status === 'waiting').length;
+    const parts = ['Cricket'];
+    const booted = ((mine && mine.notices) || []).filter(n => !n.undone).length;
+    const sent = ((mine && mine.notices) || []).filter(n => !n.undone && (n.kind === 'waiting' || n.kind === 'talking')).length;
+    if (booted - sent) parts.push(`${booted - sent} booted`);
+    if (sent) parts.push(`${sent} to the waiting room`);
+    if (answers) parts.push(`${answers} answer${answers > 1 ? 's' : ''}`);
+    if (waiting) parts.push(`${waiting} waiting`);
+    if (atDoor.length) parts.push(`${atDoor.length} at the door`);
+    button.textContent = parts.join(' · ');
+    button.dataset.news = answers || waiting || booted || atDoor.length ? '1' : '0';
+  }
+
+  async function refresh() {
+    clearTimeout(timer);
+    if (inflight) { again = true; return; }
+    if (token() && !document.hidden) {
+      inflight = true;
+      try {
+        const where = (window.PubCastWhere && window.PubCastWhere()) || {};
+        state = await call('GET', '/api/cricket' + (where.room ? `?room=${encodeURIComponent(where.room)}` : ''));
+        try { mine = await call('GET', '/api/positions/me'); } catch (_) { mine = null; }   // someone booted holds nothing
+        try { myMutes = (await call('GET', '/api/speech/mutes')).mutes; } catch (_) { myMutes = []; }
+        try { atDoor = mine && mine.may_admit ? (await call('GET', '/api/governance/waiting-room')).waiting : []; }
+        catch (_) { atDoor = []; }
+        button.hidden = false;
+        render();
+      } catch (error) { if (!panel.hidden) receipt.textContent = `Your Cricket can’t reach the studio: ${error.message}`; }
+      inflight = false;
+    }
+    if (again) { again = false; return refresh(); }
+    timer = setTimeout(refresh, panel.hidden ? 15000 : 4000);
+  }
+
+  // Opened from the waiting screen: bring their talking-to into view.
+  function showTalk() {
+    const find = () => {
+      const r = state && state.mine.find(x => x.kind === 'talk' && x.status !== 'closed');
+      const card = r && cards.get('m:' + r.id);
+      if (card) { card.node.scrollIntoView({ block: 'center' }); card.input.focus(); }
+      return !!card;
+    };
+    if (!find()) refresh().then(() => setTimeout(find, 300));
+  }
+  function open() { panel.hidden = false; if (state) render(); refresh(); words.focus(); }
+  function close() { panel.hidden = true; button.focus(); }
+  button.addEventListener('click', () => (panel.hidden ? open() : close()));
+  shut.addEventListener('click', close);
+  // keys typed in the Cricket stay in the Cricket: they must not walk the avatar or leave the room
+  panel.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape') close(); });
+  window.addEventListener('pubcast:world', e => { if (e.detail && e.detail.type === 'cricket_changed') refresh(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+
+  function mount() {
+    document.head.append(style);
+    const banner = document.getElementById('banner');
+    if (banner) { button.className = 'chip'; banner.append(button); }
+    else { button.className = 'cricket-floating'; document.body.append(button); }
+    document.body.append(panel);
+    refresh();
+  }
+  window.PubCastCricket = Object.freeze({ open, close, refresh, showTalk });
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount); else mount();
+})();

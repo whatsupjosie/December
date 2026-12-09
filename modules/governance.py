@@ -193,6 +193,7 @@ class GovernanceEngine:
     """
 
     def __init__(self, data_dir: Path) -> None:
+        self.ban_listeners: List[Any] = []       # told of every boot or ban, however it was decided
         self._data_dir = data_dir / "governance"
         self._data_dir.mkdir(parents=True, exist_ok=True)
         self._db_path = self._data_dir / "governance.db"
@@ -202,6 +203,7 @@ class GovernanceEngine:
         self._bans: Dict[str, BanRecord] = {}
         self._freezes: Dict[str, FreezeState] = {}
         self._mutes: Dict[str, float] = {}  # user_id → mute_until (0 = indefinite)
+        self._muted_by: Dict[str, str] = {}  # user_id → who muted them (the owner's mute is the owner's to undo)
         self._consents: Dict[str, Dict[str, ConsentRecord]] = {}
 
         self._init_db()
@@ -326,6 +328,11 @@ class GovernanceEngine:
                      f"type={ban_type.value}, reason={reason}, "
                      f"duration={'permanent' if not duration_hours else f'{duration_hours}h'}")
         logger.info("Banned %s by %s: %s", user_id, issued_by, reason)
+        for listener in list(self.ban_listeners):
+            try:
+                listener(ban)
+            except Exception:                  # the ban stands; only telling someone about it failed
+                logger.exception("a ban listener failed")
         return ban
 
     def unban_user(self, user_id: str, lifted_by: str) -> bool:
@@ -405,15 +412,21 @@ class GovernanceEngine:
         """Mute a user. 0 = indefinite."""
         until = time.time() + duration_seconds if duration_seconds > 0 else 0
         self._mutes[user_id] = until
+        self._muted_by[user_id] = muted_by
         self._audit("MUTE", muted_by, user_id,
                      f"duration={'indefinite' if not duration_seconds else f'{duration_seconds}s'}")
 
     def unmute_user(self, user_id: str, unmuted_by: str) -> bool:
         if user_id in self._mutes:
             del self._mutes[user_id]
+            self._muted_by.pop(user_id, None)
             self._audit("UNMUTE", unmuted_by, user_id, "")
             return True
         return False
+
+    def muted_by(self, user_id: str) -> Optional[str]:
+        """Who muted them, while the mute stands."""
+        return self._muted_by.get(user_id) if self.is_muted(user_id) else None
 
     def is_muted(self, user_id: str) -> bool:
         until = self._mutes.get(user_id)
@@ -424,6 +437,7 @@ class GovernanceEngine:
         if time.time() < until:
             return True
         del self._mutes[user_id]
+        self._muted_by.pop(user_id, None)
         return False
 
     # ═══ CONSENT ═══════════════════════════════════════════════════════════════
@@ -616,25 +630,63 @@ class GovernanceEngine:
 
     def _audit(self, action: str, actor_id: str, target_id: Optional[str],
                details: str) -> None:
-        """Tamper-evident audit log entry with hash chain."""
-        conn = sqlite3.connect(self._db_path)
-        # Get previous hash
-        prev = conn.execute(
-            "SELECT log_id, timestamp, details FROM audit_log "
-            "ORDER BY log_id DESC LIMIT 1"
-        ).fetchone()
-        prev_hash = ""
-        if prev:
-            chain_input = f"{prev[0]}:{prev[1]}:{prev[2]}"
-            prev_hash = hashlib.sha256(chain_input.encode()).hexdigest()[:16]
+        """Tamper-evident audit log entry with hash chain.
 
-        conn.execute(
-            "INSERT INTO audit_log (timestamp, action, actor_id, target_id, "
-            "details, prev_hash) VALUES (?,?,?,?,?,?)",
-            (time.time(), action, actor_id, target_id, details, prev_hash),
-        )
-        conn.commit()
-        conn.close()
+        ``chain`` covers every field of the entry and the chain before it, so changing who did something, who it was
+        about, or removing an entry from the middle shows in :meth:`verify_audit`. ``prev_hash`` is kept as before."""
+        conn = sqlite3.connect(self._db_path, timeout=10.0, isolation_level=None)
+        try:
+            conn.execute("BEGIN IMMEDIATE")              # two writers must not chain from the same entry
+            self._ensure_chain_column(conn)
+            prev = conn.execute(
+                "SELECT log_id, timestamp, details, chain FROM audit_log ORDER BY log_id DESC LIMIT 1"
+            ).fetchone()
+            prev_hash, before = "", ""
+            if prev:
+                chain_input = f"{prev[0]}:{prev[1]}:{prev[2]}"
+                prev_hash = hashlib.sha256(chain_input.encode()).hexdigest()[:16]
+                before = prev[3] or ""
+            now = time.time()
+            conn.execute(
+                "INSERT INTO audit_log (timestamp, action, actor_id, target_id, details, prev_hash, chain)"
+                " VALUES (?,?,?,?,?,?,?)",
+                (now, action, actor_id, target_id, details, prev_hash,
+                 self._chain(before, now, action, actor_id, target_id, details)))
+            conn.execute("COMMIT")
+        finally:
+            conn.close()
+
+    @staticmethod
+    def _ensure_chain_column(conn: sqlite3.Connection) -> None:
+        if "chain" not in {row[1] for row in conn.execute("PRAGMA table_info(audit_log)")}:
+            conn.execute("ALTER TABLE audit_log ADD COLUMN chain TEXT DEFAULT ''")
+
+    @staticmethod
+    def _chain(before: str, at: float, action: str, actor_id: str, target_id: Optional[str], details: str) -> str:
+        body = json.dumps([before, at, action, actor_id, target_id, details], ensure_ascii=False)
+        return hashlib.sha256(body.encode("utf-8")).hexdigest()
+
+    def verify_audit(self) -> Dict[str, Any]:
+        """Recompute the chain. Entries written before the chain existed are counted, not judged. Removing the newest
+        entries cannot be detected from the log alone."""
+        conn = sqlite3.connect(self._db_path)
+        try:
+            self._ensure_chain_column(conn)
+            rows = conn.execute("SELECT log_id, timestamp, action, actor_id, target_id, details, chain"
+                                " FROM audit_log ORDER BY log_id").fetchall()
+        finally:
+            conn.close()
+        before, checked, unchecked = "", 0, 0
+        for log_id, at, action, actor_id, target_id, details, chain in rows:
+            if not chain:
+                if checked:
+                    return {"ok": False, "checked": checked, "unchecked": unchecked, "broken_at": log_id}
+                unchecked += 1
+                continue
+            if chain != self._chain(before, at, action, actor_id, target_id, details):
+                return {"ok": False, "checked": checked, "unchecked": unchecked, "broken_at": log_id}
+            before, checked = chain, checked + 1
+        return {"ok": True, "checked": checked, "unchecked": unchecked, "broken_at": None}
 
     def get_audit_log(self, limit: int = 100) -> List[Dict[str, Any]]:
         conn = sqlite3.connect(self._db_path)

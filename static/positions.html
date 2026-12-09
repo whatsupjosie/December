@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>PubCast · Positions and security log</title>
+<script src="/static/reach_auth.js"></script>
+<style>
+  /* Colours: the same names and values as the walking page. To recolour this page, change them here.
+     --accent is the highlight colour. */
+  :root { color-scheme: dark; --bg: #12131a; --panel: #1b1d27; --line: #343748; --ink: #eceef6; --dim: #a3a8bd; --accent: #ffd36b; }
+  @media (prefers-color-scheme: light) {
+    :root { color-scheme: light; --bg: #f1f2f6; --panel: #ffffff; --line: #cfd2de; --ink: #1c1e2a; --dim: #565b72; --accent: #8a5a00; }
+  }
+  body { margin: 0; padding: 12px; background: var(--bg); color: var(--ink); font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; padding-bottom: 64px; }
+  h1 { font-size: 19px; margin: 0; } h2 { font-size: 13px; margin: 0; text-transform: uppercase; letter-spacing: .06em; color: var(--accent); } h3 { font-size: 15px; margin: 0; }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+  .card { border: 1px solid var(--line); border-radius: 10px; padding: 8px; display: flex; flex-direction: column; gap: 8px; }
+  #sessionList, #savedList, #presetList, #logList { display: flex; flex-direction: column; gap: 8px; }
+  [hidden] { display: none !important; }
+  label { display: flex; flex-direction: column; gap: 3px; }
+  .checks { display: flex; flex-wrap: wrap; gap: 8px; } .checks label { flex-direction: row; align-items: center; gap: 4px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+  input, select, button { font: inherit; border-radius: 8px; padding: 6px 10px; background: var(--bg); color: inherit; border: 1px solid var(--line); max-width: 100%; }
+  button { background: transparent; cursor: pointer; } button:hover, button:focus-visible { border-color: var(--accent); }
+  .meta { font-size: 12px; color: var(--dim); overflow-wrap: anywhere; }
+  #status { min-height: 1.2em; color: var(--accent); }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <div class="row"><h1>Positions and security log</h1><a href="/walk">Back to the studio</a></div>
+  <div id="status" role="status">Loading…</div>
+  <section id="sessions" hidden>
+    <h2>Sessions</h2>
+    <div class="meta">A position is given for one session. Three sessions means giving it three times, unless you save it below.</div>
+    <div id="sessionList"></div>
+    <form id="openForm" class="card">
+      <h3>Open a session</h3>
+      <label>Name <input name="name" maxlength="60" required></label>
+      <label>Kind <select name="kind"><option value="shoot">Shoot (a director is in charge)</option><option value="gathering">Gathering (a host is in charge)</option><option value="event">Other event (a host is in charge)</option></select></label>
+      <div class="meta">Rooms it takes place in (none ticked means everywhere)</div>
+      <div class="checks" id="rooms"></div>
+      <button type="submit">Open session</button>
+    </form>
+  </section>
+  <section id="savedSection" hidden>
+    <h2>Saved assignments</h2>
+    <div class="meta">Given by itself, in the sessions you tick, whenever that person is signed in. Remove one and it stops at once.</div>
+    <div id="savedList"></div>
+    <form id="savedForm" class="card">
+      <h3>Save an assignment</h3>
+      <label>Person <select name="user"></select></label>
+      <label>Position <select name="position"></select></label>
+      <div class="meta">Sessions it covers</div>
+      <div class="checks" id="savedScope"></div>
+      <label>Or a session name you have not opened yet <input name="other" maxlength="60"></label>
+      <details id="savedExtras"><summary>Also give them…</summary><div class="checks" id="savedExtraList"></div></details>
+      <button type="submit">Save</button>
+    </form>
+  </section>
+  <section id="presets" hidden>
+    <h2>What each position can do</h2>
+    <div class="meta">A first draft. As the owner you can always do all of it yourself.</div>
+    <div id="presetList"></div>
+  </section>
+  <section id="logSection">
+    <div class="row"><h2>Security log</h2><button type="button" id="logAll">Show the log</button></div>
+    <div class="meta" id="logNote"></div>
+    <div id="logList"></div>
+  </section>
+</main>
+<script src="/static/positions.js"></script>
+</body>
+</html>

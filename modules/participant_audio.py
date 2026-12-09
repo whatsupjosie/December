@@ -35,6 +35,11 @@ class Peer:
 # backlog catches up while a sender that keeps flooding is still cut off. (It used to cut off any guest who sent
 # more than 1.2 s of audio within one second, which every catch-up after a hiccup of about a second does: one of
 # the ways a guest's sound dropped out of a long recording.)
+# Josie, 2026-12-04: a person the owner (or staff) has muted is "unable to speak at all". The host sets this to a
+# function (actor) -> bool; a muted guest's frames are still read and counted (their line stays in step) but not passed
+# on to the mixer, so nothing of them reaches the program or the recording.
+SILENCED = None
+
 BURST_SECONDS = 5.0
 SUSTAINED = 1.25
 SLACK_BYTES = 32768
@@ -305,6 +310,8 @@ def create_participant_audio_router(*, clock=time.monotonic):
                 budget -= len(data) - 4
                 if budget < -SLACK_BYTES:
                     raise ValueError('Microphone rate exceeds its bound')
+                if SILENCED is not None and SILENCED(peer.actor):
+                    continue
                 await to_host(room, bytes.fromhex(pid)+data)
         except (WebSocketDisconnect, asyncio.TimeoutError, HTTPException, ValueError, RuntimeError, KeyError, TypeError):
             pass

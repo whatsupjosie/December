@@ -381,7 +381,12 @@ def create_chat_router(hub: Any, get_identity_fn: Any) -> APIRouter:
         info = ROOM_REGISTRY[room_id].copy()
         info["room_id"] = room_id
         info["online"] = len(hub.rooms.get(room_id, set()))
-        info["recent_messages"] = await hub.get_recent_history(room_id, limit=limit)
+        history = await hub.get_recent_history(room_id, limit=limit)
+        hides = getattr(hub, "hides_chat", None)
+        listener = str(identity.get("user_id") or "") if identity.get("authenticated") else ""
+        if hides is not None and listener:             # what this person muted for themselves is not sent to them
+            history = [m for m in history if m.get("system") or not hides(listener, str(m.get("user_id") or ""))]
+        info["recent_messages"] = history
         return info
 
     @router.get("/rooms/{room_id}/export")

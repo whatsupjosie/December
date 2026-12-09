@@ -26,8 +26,10 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.security import HTTPAuthorizationCredentials
 
-from .route_security import require_role
+from .auth import role_gte
+from .route_security import auth_enforced, current_identity, require_role, security
 from .studio_progress import StudioProgressStore
 
 logger = logging.getLogger("pubcast.host_control")
@@ -37,11 +39,16 @@ _ROOM = re.compile(r"^[A-Za-z0-9_-]{1,80}$")
 _DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 PRIVILEGES = ("control_room",)                       # what can be granted or revoked; extend here and nowhere else
 GIFT_KINDS = ("control_room_access", "accessory")
-LIMITS = {"title": 80, "position": 80, "notes": 4000, "item": 80, "reason": 512}
+LIMITS = {"title": 80, "position": 80, "notes": 4000, "item": 80, "reason": 512, "warning": 300}
 DETENTION_ROOM = "waiting_room_disciplinary"         # the disciplinary side of the waiting room (Josie, 2026-10-29)
 DEFAULT_POSSESSION_SECONDS = 600
 MAX_HOLD_SECONDS = 3600
 DEFAULT_TIMEOUT_SECONDS = 300
+WAIT_KINDS = ("timeout", "talk", "tuneup")           # why someone is in the waiting room
+# A talking-to lasts until the talk is had; a tune-up (an avatar problem, time alone to sort it out) until they are
+# sorted. Neither runs on a timer (Josie, 2026-12-04). Their stays carry until = 0.
+UNTIMED_KINDS = ("talk", "tuneup")
+WARNING_LINE = "This is a warning. If it happens again today, after this cool-down, you can be banned for a day."
 MAX_LOG_BYTES = 1_000_000                            # per person per day
 CONTROL_ROLE = "admin"                               # taking over, teleporting, granting: admin and owner (Josie, "as the owner"); reading: mod
 READ_ROLE = "mod"
@@ -126,6 +133,8 @@ class HostControl:
         self.gov, self.hub, self.data_dir = gov, hub, Path(data_dir)
         # where a private event can be delivered: the hub's verified chat sockets, plus any extra senders (the walker's own)
         self.senders = [hub.send_private_event] + list(senders or [])
+        self.screens = list(senders or []) or [hub.send_private_event]    # the channels that can show the waiting-room screen
+        self.on_hold: Optional[Any] = None                          # told when someone is sent, sees it, or comes out
         self.people = StudioProgressStore(self.data_dir, folder="people")
         self.log = TrackerLog(self.data_dir)
         self.messages_path = self.data_dir / "host_control" / "messages.json"
@@ -210,6 +219,29 @@ class HostControl:
                 logger.exception("private event to %s failed on one channel", person)
         return delivered
 
+    def _held(self, what: str, **info: Any) -> None:
+        if self.on_hold is None:
+            return
+        try:
+            self.on_hold(what, **info)
+        except Exception:                                       # the hold stands; only noting it down failed
+            logger.exception("could not record a waiting-room %s", what)
+
+    def _wait_text(self, cur: Dict[str, Any]) -> str:
+        """Josie's own notice first when it is set, then what the sender typed, then the warning."""
+        warned = cur["kind"] == "timeout" and cur["warning"] and cur["until"] - cur["since"] >= 299
+        parts = [self.notice("timeout_notice"), cur["warning"], WARNING_LINE if warned else None]
+        return "\n\n".join(p for p in parts if p)
+
+    def _wait_event(self, cur: Dict[str, Any]) -> Dict[str, Any]:
+        event = {"type": "host_teleport", "room": cur["room"], "until": cur["until"], "recording": True}
+        if cur["kind"] in UNTIMED_KINDS:
+            event["kind"] = cur["kind"]
+        text = self._wait_text(cur)
+        if text:
+            event["text"] = text
+        return event
+
     def _schedule(self, kind: str, key: str, seconds: int, token: float, finish) -> None:
         async def later() -> None:
             await asyncio.sleep(seconds)
@@ -279,19 +311,43 @@ class HostControl:
         delivered = await self._private(target, {"type": "host_drive", "pos": [float(pos[0]), float(pos[1])]})
         return {"ok": True, "delivered": delivered > 0}
 
-    async def timeout(self, actor: str, target: str, room: str, seconds: int, reason: str) -> Dict[str, Any]:
+    async def timeout(self, actor: str, target: str, room: str, seconds: int, reason: str,
+                      kind: str = "", warning: str = "", by_owner: bool = False) -> Dict[str, Any]:
         key = _k(target)
-        self._audit("TIMEOUT", actor, target, f"room={room} seconds={seconds} reason={reason}")
+        self._not_in_a_talk(key)
+        if kind in UNTIMED_KINDS:
+            seconds = 0
+        length = f"seconds={seconds}" if seconds else "until=resolved"
+        self._audit("TIMEOUT", actor, target, f"room={room} {length} kind={kind or 'hold'} reason={reason}"
+                                              + (f" warning={warning}" if warning else ""))
         token = time.time()
-        self.timeouts[key] = {"user_id": target, "by": actor, "room": room, "since": token, "until": token + seconds, "reason": reason}
-        event = {"type": "host_teleport", "room": room, "until": token + seconds, "recording": True}
-        text = self.notice("timeout_notice")
-        if text:
-            event["text"] = text
-        delivered = await self._private(target, event)
-        self.log.add(target, "timeout", f"to {room} for {seconds}s by {actor}; detention is recorded")
-        self._schedule("t", key, seconds, token, self._auto_end_timeout)
-        return {"ok": True, "until": token + seconds, "delivered": delivered > 0, "notice_sent": bool(text)}
+        cur = {"user_id": target, "by": actor, "room": room, "since": token, "until": token + seconds if seconds else 0,
+               "reason": reason, "kind": kind, "warning": warning}
+        self.timeouts[key] = cur
+        self._held("sent", target=target, by=actor, kind=kind, warning=warning, seconds=seconds, reason=reason, room=room,
+                   by_owner=by_owner)
+        event = self._wait_event(cur)
+        delivered, on_screen = 0, 0
+        for send in self.senders:
+            try:
+                count = int(await send({target}, event))
+            except Exception:
+                logger.exception("private event to %s failed on one channel", target)
+                continue
+            delivered += count
+            if send in self.screens:
+                on_screen += count
+        if on_screen:
+            self._held("seen", target=target)
+        how_long = f"for {seconds}s" if seconds else f"until the {'talk' if kind == 'talk' else 'tune-up'} is over"
+        self.log.add(target, "timeout", f"to {room} {how_long} by {actor}; detention is recorded")
+        if seconds:
+            self._schedule("t", key, seconds, token, self._auto_end_timeout)
+        else:                                                   # a timer from an earlier stay must not end this one
+            old = self._tasks.pop(("t", key), None)
+            if old:
+                old.cancel()
+        return {"ok": True, "until": cur["until"], "delivered": delivered > 0, "notice_sent": "text" in event}
 
     async def _auto_end_timeout(self, key: str, token: float) -> None:
         cur = self.timeouts.get(key)
@@ -301,17 +357,35 @@ class HostControl:
             except Exception:
                 logger.exception("automatic end of timeout for %s failed", key)
 
-    async def end_timeout(self, actor: str, target: str, automatic: bool = False) -> Dict[str, Any]:
+    def _not_in_a_talk(self, key: str) -> None:
+        if (self.timeouts.get(key) or {}).get("kind") == "talk":
+            raise HTTPException(409, "They are waiting for a talking-to. Let them in or let them go first.")
+
+    def restore(self, stays: List[Dict[str, Any]]) -> None:
+        """Put back the talking-tos that were still open when the server stopped; their pages are told on connecting."""
+        for s in stays:
+            self.timeouts[_k(s["user"])] = {"user_id": s["user"], "by": s["sent_by"], "room": s["room"] or DETENTION_ROOM,
+                                            "since": s["at"], "until": 0, "reason": s["reason"], "kind": "talk",
+                                            "warning": s["warning"]}
+
+    async def end_timeout(self, actor: str, target: str, automatic: bool = False, talked: bool = False,
+                          tell: bool = True) -> Dict[str, Any]:
+        """`talked`: the talking-to has been had (only its own decision ends one). `tell=False` when something else
+        is about to take over their screen."""
         key = _k(target)
         cur = self.timeouts.get(key)
         if not cur:
             raise HTTPException(404, "not in timeout")
+        if not talked:
+            self._not_in_a_talk(key)
         self._audit("TIMEOUT_END", actor, target, "automatic" if automatic else "by host", required=not automatic)
         self.timeouts.pop(key, None)
         task = self._tasks.pop(("t", key), None)
         if task and task is not asyncio.current_task():
             task.cancel()
-        await self._private(target, {"type": "host_timeout_end", "room": cur["room"]})
+        self._held("ended", target=target, by=actor)
+        if tell:
+            await self._private(target, {"type": "host_timeout_end", "room": cur["room"]})
         self.log.add(target, "timeout_end", f"by {actor}" + (" (timer)" if automatic else ""))
         return {"ok": True}
 
@@ -324,12 +398,9 @@ class HostControl:
             if notice:
                 out.append({"type": "host_notice", "kind": "possession", "text": notice, "until": cur["until"]})
         cur = self.timeouts.get(key)
-        if cur and cur["until"] > now:
-            event = {"type": "host_teleport", "room": cur["room"], "until": cur["until"], "recording": True}
-            text = self.notice("timeout_notice")
-            if text:
-                event["text"] = text
-            out.append(event)
+        if cur and (cur["until"] > now or cur["kind"] in UNTIMED_KINDS):
+            out.append(self._wait_event(cur))
+            self._held("seen", target=cur["user_id"])
         return out
 
     def on_room_change(self, person: str, left: str, entered: str) -> None:
@@ -353,7 +424,11 @@ class HostControl:
 
 # ── routes ──────────────────────────────────────────────────────────────────────
 
-def create_host_control_router(gov: Any, hub: Any, data_dir: Path, senders: Optional[List[Any]] = None, roster: Optional[Any] = None) -> APIRouter:
+def create_host_control_router(gov: Any, hub: Any, data_dir: Path, senders: Optional[List[Any]] = None, roster: Optional[Any] = None,
+                               may_hold: Optional[Any] = None, guard_hold: Optional[Any] = None,
+                               may_send: Optional[Any] = None) -> APIRouter:
+    """``may_hold(identity)`` lets someone below admin use the waiting room; ``guard_hold(identity, target, held_by)``
+    refuses (403) acting on a person, or overriding a stay, that is not theirs to touch."""
     host = HostControl(gov, hub, data_dir, senders)
     router = APIRouter(prefix="/api/host", tags=["host-control"])
     router.host = host  # type: ignore[attr-defined]
@@ -432,19 +507,54 @@ def create_host_control_router(gov: Any, hub: Any, data_dir: Path, senders: Opti
         body = await body_of(request)
         return await host.drive(_actor(identity), _clean_id(body.get("user_id")), body.get("pos"))
 
+    async def holder(request: Request, credentials: Optional[HTTPAuthorizationCredentials] = Depends(security)):
+        identity = await current_identity(request, credentials)
+        if not auth_enforced() or role_gte(identity.get("role", "guest"), CONTROL_ROLE):
+            return identity
+        if may_hold is not None and identity.get("authenticated") and may_hold(identity):
+            return identity
+        raise HTTPException(403, "You can't use the waiting room from here.")
+
+    async def guard(identity: Dict[str, Any], target: str) -> None:
+        if guard_hold is not None and identity.get("authenticated"):
+            await guard_hold(identity, target, (host.timeouts.get(_k(target)) or {}).get("by"))
+
     @router.post("/timeout")
-    async def timeout(request: Request, identity: Dict[str, Any] = Depends(require_role(CONTROL_ROLE))):
+    async def timeout(request: Request, identity: Dict[str, Any] = Depends(holder)):
         body = await body_of(request)
         room = body.get("room", DETENTION_ROOM)
         if not isinstance(room, str) or not _ROOM.match(room):
             raise HTTPException(400, "room must be a short id")
-        return await host.timeout(_actor(identity), _clean_id(body.get("user_id")), room,
-                                  _seconds(body, DEFAULT_TIMEOUT_SECONDS), _text(body, "reason") or "")
+        target = _clean_id(body.get("user_id"))
+        kind, warning = body.get("kind", ""), (_text(body, "warning") or "").strip()
+        if kind not in ("",) + WAIT_KINDS:
+            raise HTTPException(400, "kind must be timeout, talk or tuneup")
+        if kind == "timeout" and not warning:
+            raise HTTPException(400, "Type the warning they will see.")
+        await guard(identity, target)
+        if kind != "tuneup" and may_send is not None and auth_enforced():      # a tune-up is help, not discipline
+            refusal = may_send(identity, target)
+            if refusal:
+                raise HTTPException(409, refusal)
+        return await host.timeout(_actor(identity), target, room, _seconds(body, DEFAULT_TIMEOUT_SECONDS),
+                                  _text(body, "reason") or "", kind, warning, identity.get("role") == "owner")
 
     @router.post("/end-timeout")
-    async def end_timeout(request: Request, identity: Dict[str, Any] = Depends(require_role(CONTROL_ROLE))):
+    async def end_timeout(request: Request, identity: Dict[str, Any] = Depends(holder)):
         body = await body_of(request)
-        return await host.end_timeout(_actor(identity), _clean_id(body.get("user_id")))
+        target = _clean_id(body.get("user_id"))
+        await guard(identity, target)
+        return await host.end_timeout(_actor(identity), target)
+
+    @router.post("/sorted")
+    async def sorted_out(identity: Dict[str, Any] = Depends(current_identity)):
+        """Someone in a tune-up says their avatar is sorted and comes back by themselves. Only a tune-up."""
+        if not identity.get("authenticated"):
+            raise HTTPException(403, "Sign in first.")
+        person = str(identity.get("user_id") or "")
+        if (host.timeouts.get(_k(person)) or {}).get("kind") != "tuneup":
+            raise HTTPException(409, "You are not in a tune-up.")
+        return await host.end_timeout(person, person)
 
     return router
 

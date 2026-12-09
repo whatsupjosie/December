@@ -39,6 +39,9 @@ class Hub:
         self.eq_monitoring_recorder = None  # Optional development evidence recorder.
         self.dm_authorizer = None  # Bound to persistent consent by chat route install.
         self._chat_commit_store = None  # Lazy, installation-local SQLite receipts.
+        self.muted_check = None  # (user_id) -> bool, set by the host: a muted person's chat is not accepted.
+        self.chat_ban_check = None  # (user_id) -> bool, set by the host: someone banned from chat cannot send.
+        self.hides_chat = None  # (listener_id, author_id) -> bool: this listener muted this author for themselves.
 
     def get_production_state(self) -> Dict[str, Any]:
         return read_json(self.prod_file)
@@ -233,6 +236,10 @@ class Hub:
                          data.get("user_id") or data.get("user") or
                          (meta["uid"] if meta else "anon"))
             sender = (meta["username"] if verified else data.get("user", "anon"))
+            refusal = self._chat_refusal(str(sender_id))
+            if refusal:
+                await ws.send_text(json.dumps({"type": "error", "payload": {"msg": refusal}}))
+                return
             if client_id is not None:
                 # A keyed legacy WebSocket send follows the same durable
                 # receipt path as REST. Never trust the author's identity in
@@ -301,6 +308,13 @@ class Hub:
             logger.exception("Private room authorization unavailable; denying outgoing frame")
             return False
 
+    def _listener_hides(self, listener: Any, author: str) -> bool:
+        try:
+            return bool(self.hides_chat(str(listener or ""), author))
+        except Exception:
+            logger.exception("Personal mute lookup failed; showing the line")
+            return False
+
     async def _broadcast(self, room: str, msg: Dict[str, Any]):
         self._notify_observers("room", room, msg)
         await self._deliver_to_room(room, msg)
@@ -310,8 +324,14 @@ class Hub:
         revoked: List[WebSocket] = []
         wire = json.dumps(msg)
         private = room.startswith(("dm____", "dmv2_"))
+        author = ""
+        if self.hides_chat is not None and msg.get("type") == "chat" and isinstance(msg.get("payload"), dict) \
+                and not msg["payload"].get("system"):
+            author = str(msg["payload"].get("user_id") or "")
         for ws in list(self.rooms.get(room, set())):
             meta = self._ws_meta.get(id(ws))
+            if author and meta and self._listener_hides(meta.get("uid"), author):
+                continue                     # they muted this person for themselves: it is not even sent to them
             # A revocation on another server worker must not leave this worker
             # broadcasting new private frames to an old authorized socket.
             # Fail closed if the local authorizer was never wired.
@@ -430,6 +450,14 @@ class Hub:
             logger.exception("BlackBox witness failed after chat message %s was persisted", payload.get("message_id"))
             return False
 
+    def _chat_refusal(self, user_id: str) -> str:
+        """Why this person's chat is not taken ('' when it is). One place, so every way in agrees."""
+        if self.muted_check is not None and self.muted_check(user_id):
+            return "You are muted in chat, so this was not sent."
+        if self.chat_ban_check is not None and self.chat_ban_check(user_id):
+            return "You are banned from chat, so this was not sent."
+        return ""
+
     async def post_chat_message(self, room: str, user_id: str, text: str,
                                 client_message_id: str | None = None,
                                 notify_ai: bool = True) -> Dict[str, Any]:
@@ -443,6 +471,9 @@ class Hub:
         intercom announcement, from waking the AI cast while preserving the
         canonical room log, witness and client broadcast.
         """
+        refusal = self._chat_refusal(str(user_id))
+        if refusal:
+            raise ValueError(refusal)
         display_name = self.user_display_name.get(user_id, user_id)
         if client_message_id is not None:
             if self._chat_commit_store is None:
