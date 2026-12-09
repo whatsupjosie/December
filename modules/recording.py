@@ -320,6 +320,7 @@ class RecordingService:
         countdown_seconds: int = 5,
         mode: str = "camcorder",
         record_data: bool = True,
+        audio_input: Any = None,
     ) -> RecordingSession:
         from .recording_modes import validate_mode_request  # recording_modes imports this module
 
@@ -343,7 +344,8 @@ class RecordingService:
             # gate cannot be skipped by any of them. It refuses only what would certainly lose the take.
             from .studio_camera_preflight import start_gate  # it imports this module
             preflight = start_gate(self.cameras, self, sources=sources, profile_id=profile_id,
-                                   host_override=host_override, mode=mode, record_data=record_data)
+                                   host_override=host_override, mode=mode, record_data=record_data,
+                                   audio_input=audio_input)
         else:
             preflight = None
 
@@ -435,6 +437,9 @@ class RecordingService:
         session = self.get_session(session_id)
         if session.state not in {RecordingState.REQUESTED, RecordingState.COUNTDOWN}:
             raise ValueError(f"Cannot activate session in state {session.state}")
+        # A countdown can outlive a room policy change. The
+        # permission checked when the take was requested is not current proof.
+        self._validate_sources(session.sources, host_override=session.host_override)
         self._commit_metadata(session, state=RecordingState.ACTIVE, updated_at=time.time())
         self._blackbox_event("recording.state", actor=session.operator, data={"session_id": session.session_id, "state": "active"})
         logger.info("Recording session %s is now active", session_id)
@@ -579,6 +584,8 @@ class RecordingService:
         session = self.get_session(session_id)
         if session.state not in {RecordingState.ACTIVE, RecordingState.PAUSED}:
             raise ValueError("Cannot pause a session that is not active")
+        if not paused:
+            self._validate_sources(session.sources, host_override=session.host_override)
         self._commit_metadata(session, state=RecordingState.PAUSED if paused else RecordingState.ACTIVE, updated_at=time.time())
         self._blackbox_event("recording.state", actor=session.operator, data={"session_id": session.session_id, "state": session.state.value, "paused": paused})
         logger.info("Recording session %s %s", session_id, "paused" if paused else "resumed")
@@ -695,11 +702,53 @@ class RecordingService:
             raise ValueError(f"Data file must be a regular file in the session folder: {path.name}")
         if path.name == f"{session_id}.json" or not _DATA_FILE_NAME.fullmatch(path.name):
             raise ValueError(f"Not a valid data file name: {path.name}")
-        if path.name not in session.data_files:
-            session.data_files.append(path.name)
-        session.updated_at = time.time()
-        self._write_metadata(session)
+        files = list(session.data_files)
+        if path.name not in files:
+            files.append(path.name)
+        self._commit_metadata(session, data_files=files, updated_at=time.time())
         return path.name
+
+    def _capture_report_path(self, session_id: str) -> Path:
+        # A valid take ID can itself be "capture_report". Never use its session
+        # metadata filename for the timing sidecar.
+        name = "capture_report.data.json" if session_id == "capture_report" else "capture_report.json"
+        return self._session_dir(session_id) / name
+
+    @staticmethod
+    def _read_capture_report(path: Path, session_id: str) -> Dict[str, Any]:
+        if path.is_symlink():
+            raise ValueError("Capture timing must be a regular owned data file")
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        if (not isinstance(payload, dict) or payload.get("schema") != "pubcast-capture-report/1"
+                or payload.get("session_id") != session_id or not isinstance(payload.get("sources"), list)
+                or not all(isinstance(source, dict) for source in payload["sources"])):
+            raise ValueError("Capture timing filename is occupied by an unrelated or invalid file")
+        return payload
+
+    def write_capture_report(self, session_id: str, reports: List[Dict[str, Any]]) -> str:
+        """Keep measured piece clocks and feed accounting with the portable take.
+
+        This records evidence from the capture engine; it does not manufacture
+        synchronization or recover frames a source never supplied. An existing
+        unrelated file is preserved, and a failed write leaves stop retryable.
+        """
+        self.get_session(session_id)
+        if not isinstance(reports, list) or not all(isinstance(source, dict) for source in reports):
+            raise ValueError("Capture timing reports must be a list of source reports")
+        path = self._capture_report_path(session_id)
+        if path.exists() or path.is_symlink():
+            self._read_capture_report(path, session_id)
+        write_json(path, {"schema": "pubcast-capture-report/1", "session_id": session_id,
+                          "updated_at": time.time(), "sources": reports})
+        return self.attach_data_file(session_id, path)
+
+    def capture_report(self, session_id: str) -> List[Dict[str, Any]]:
+        """Read the saved capture evidence after restart or portable import."""
+        session = self.get_session(session_id)
+        path = self._capture_report_path(session_id)
+        if path.name not in session.data_files:
+            return []
+        return self._read_capture_report(path, session_id)["sources"]
 
     # ------------------------------------------------------------------
     # Import / export

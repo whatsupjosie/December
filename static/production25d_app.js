@@ -689,7 +689,10 @@ async function stopRecording(options){
  state.recordingPromise=completion;setControls();
  try{
   if(!state.recordingStopImmediate&&rec.state==="recording")await waitForFirstData(rec,3000);
-  if(rec.state==="inactive")rec.onstop();else rec.stop();
+  // stop() inactivates synchronously, before its final dataavailable and stop
+  // events. PANIC may already have stopped this encoder while ordinary Stop
+  // waited; only the native stop event can finalize its complete journal.
+  if(rec.state!=="inactive")rec.stop();
  }catch(e){state.mediaError=e;rec.onstop();}
  return completion;
 }

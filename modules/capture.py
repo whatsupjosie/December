@@ -535,7 +535,11 @@ class _CaptureProcess:
         return True
 
     async def terminate(self) -> None:
-        self.stopped_at = time.time()
+        # A failed/cancelled start may already have ended this encoder while
+        # retaining its handle for artifact registration. That later stop must
+        # not extend the capture window after the process finished.
+        if self.stopped_at is None or self.proc.returncode is None:
+            self.stopped_at = time.time()
         if self.paused:
             # Nothing is running: the last piece was finished when the take was paused.
             self.paused_seconds += self.stopped_at - (self.paused_since or self.stopped_at)
@@ -612,7 +616,10 @@ class FFmpegCaptureEngine:
         synthetic_paths: List[Path] = []
         spawn_failures: List[dict] = []
         reserved_names = self._reserved_names(session_dir)
+        commands = []
 
+        # Validate every source command before opening the first encoder. A
+        # later unsupported source must not strand encoders that started earlier.
         for src in sources:
             ext = profile.container.value          # mp4 / webm / wav / mov
             out_path = _reserve_output_path(session_dir, _file_stem(src.source_id), ext, reserved_names)
@@ -628,25 +635,34 @@ class FFmpegCaptureEngine:
 
             # -n: FFmpeg refuses to write over a file that is already there, so no recording is ever replaced.
             cmd = [self._bin, "-n", "-hide_banner"] + input_args + output_args
-            cp = await self._spawn(cmd, src.source_id, out_path)
-            if cp is None:
-                spawn_failures.append({"source_id": src.source_id, "returncode": None,
-                                       "error": "FFmpeg could not be started for this source; see the server log"})
-            else:
-                procs.append(cp)
-                output_paths.append(out_path)
-                if src.transport.value.lower() == "virtual":
-                    synthetic_paths.append(out_path)
-                    logger.warning(
-                        "Source %s is a virtual camera: %s will contain an FFmpeg test pattern, not rendered PubWorld video.",
-                        src.source_id, out_path,
-                    )
+            commands.append((src, out_path, cmd))
 
-        await self._register_started(session_id, procs, spawn_failures)
+        try:
+            for src, out_path, cmd in commands:
+                cp = await self._spawn(cmd, src.source_id, out_path)
+                if cp is None:
+                    spawn_failures.append({"source_id": src.source_id, "returncode": None,
+                                           "error": "FFmpeg could not be started for this source; see the server log"})
+                else:
+                    procs.append(cp)
+                    output_paths.append(out_path)
+                    if src.transport.value.lower() == "virtual":
+                        synthetic_paths.append(out_path)
+                        logger.warning(
+                            "Source %s is a virtual camera: %s will contain an FFmpeg test pattern, not rendered PubWorld video.",
+                            src.source_id, out_path,
+                        )
+
+            await self._register_started(session_id, procs, spawn_failures)
+        except BaseException:
+            if synthetic_paths:
+                self._synthetic[session_id] = synthetic_paths
+                self._bound(self._synthetic)
+            await self._finish_interrupted_start(session_id, procs)
+            raise
         if synthetic_paths:
             self._synthetic[session_id] = synthetic_paths
-            while len(self._synthetic) > 50:   # bounded: drop the oldest session's record
-                self._synthetic.pop(next(iter(self._synthetic)))
+            self._bound(self._synthetic)
 
         return output_paths
 
@@ -673,11 +689,41 @@ class FFmpegCaptureEngine:
         if "-vn" not in args:
             args = ["-vn"] + args
         cmd = [self._bin, "-n", "-hide_banner"] + audio_input.ffmpeg_args() + args
-        cp = await self._spawn(cmd, safe_name, out_path)
-        failures = [] if cp is not None else [{"source_id": safe_name, "returncode": None,
-                                               "error": "FFmpeg could not be started for the microphone; see the server log"}]
-        await self._register_started(session_id, [cp] if cp is not None else [], failures)
+        cp = None
+        try:
+            cp = await self._spawn(cmd, safe_name, out_path)
+            failures = [] if cp is not None else [{"source_id": safe_name, "returncode": None,
+                                                   "error": "FFmpeg could not be started for the microphone; see the server log"}]
+            await self._register_started(session_id, [cp] if cp is not None else [], failures)
+        except BaseException:
+            await self._finish_interrupted_start(session_id, [cp] if cp is not None else [])
+            raise
         return [out_path] if cp is not None else []
+
+    async def _finish_interrupted_start(self, session_id: str, procs: List["_CaptureProcess"]) -> None:
+        """End opened encoders after a start error, retaining their files for the normal stop path.
+
+        A later source or the startup check can be cancelled after earlier encoders are already live.
+        Keep every handle owned even when termination fails. Do not consume ``stop()``'s output paths
+        here: the caller handling the original error still needs to register those partial files with
+        the take. Repeated cancellation cannot interrupt this cleanup or replace the original error.
+        """
+        if not procs:
+            return
+        self._active[session_id] = procs
+        finishing = asyncio.gather(*(cp.terminate() for cp in procs), return_exceptions=True)
+        while True:
+            try:
+                results = await asyncio.shield(finishing)
+                break
+            except asyncio.CancelledError:
+                if finishing.cancelled():
+                    logger.error("Capture cleanup for %s was cancelled; the encoders remain owned for retry", session_id)
+                    return
+        for cp, result in zip(procs, results):
+            if isinstance(result, BaseException):
+                logger.error("Capture cleanup for %s/%s failed; retained for retry: %s",
+                             session_id, cp.source_id, result)
 
     def _reserved_names(self, session_dir: Path) -> set:
         """Names nobody may record to in ``session_dir``: files already there, and every file a running
@@ -835,7 +881,8 @@ class FFmpegCaptureEngine:
         elif cp.join.get("state") == "unchecked":
             warnings.append(f"The pieces of this paused recording were joined, but {cp.join.get('error')}, "
                             "so each piece is kept beside the joined file")
-        report = {"source_id": cp.source_id, "returncode": cp.proc.returncode, "output_bytes": size,
+        report = {"source_id": cp.source_id, "output_file": cp.output_path.name,
+                  "returncode": cp.proc.returncode, "output_bytes": size,
                   "wall_seconds": round(end - cp.started_at, 2), "encoded_seconds": encoded, "speed": speed,
                   "warnings": warnings, "log": cp.log_path.as_posix() if cp.log_path else None}
         # Measured file time is independent of the legacy active-window total,

@@ -48,7 +48,7 @@ from modules.program_audio_routes import create_program_audio_router
 from modules.participant_audio import create_participant_audio_router
 from starlette.requests import HTTPConnection
 from modules.studio_console_actions import confirmed_stop_session_id, execute_studio_action, list_studio_actions
-from modules.recording_modes import MODES as RECORDING_MODE_DESCRIPTIONS, ModeRequestError, RecordingModeController, default_sources
+from modules.recording_modes import MODES as RECORDING_MODE_DESCRIPTIONS, ModeFinalizationError, ModeRequestError, RecordingModeController, default_sources
 
 logger = logging.getLogger("pubcast.production")
 
@@ -90,6 +90,17 @@ def _bool_field(body: Dict[str, Any], key: str, *, default: bool = False) -> boo
     if not isinstance(value, bool):
         raise HTTPException(400, f"{key} must be a boolean")
     return value
+
+
+def _microphone_input(body: Dict[str, Any]):
+    """Use the same validated microphone choice for readiness and actual start."""
+    text = _string_field(body, "audio_input", default="", max_length=300)
+    if not text:
+        return None
+    try:
+        return parse_audio_input(text)
+    except AudioInputError as exc:
+        raise HTTPException(400, str(exc))
 
 
 def _numeric_field(body: Dict[str, Any], key: str, *, default: float | int, minimum: float | None = None) -> float:
@@ -212,6 +223,16 @@ def create_production_router(
         items = failures(session_id) if callable(failures) else []
         return [item for item in items if phase is None or item.get("phase") == phase]
 
+    def _capture_report(session_id: str) -> List[Dict[str, Any]]:
+        report = getattr(capture_engine, "report", lambda _session_id: [])(session_id) or []
+        if report:
+            return report
+        read_saved = getattr(recording, "capture_report", None)
+        try:
+            return read_saved(session_id) if callable(read_saved) else []
+        except (OSError, ValueError) as exc:
+            raise CaptureNotFinished(f"Capture timing could not be read: {exc}. The original files are kept.") from exc
+
     def _start_errors(session) -> List[Dict[str, Any]]:
         """What could not start, for the start reply: the camcorder path's failures, then the mode's."""
         items = [dict(item) for item in getattr(session, "capture_errors", []) or [] if item.get("phase") == "start"]
@@ -221,12 +242,11 @@ def create_production_router(
                 items.append(item)
         return items
 
-    async def _start_capture_for_session(session) -> List[str]:
+    async def _open_capture_for_session(session, microphone, mode_options) -> List[str]:
         # The mode starts first: the show data needs no FFmpeg, and data-only and main-camera
         # takes decide their own picture and sound.
         if session.state == RecordingState.ACTIVE:
-            mode_paths = await recording_modes.begin(session, audio_input=session_audio_inputs.get(session.session_id),
-                                                     **session_mode_options.pop(session.session_id, {}))
+            mode_paths = await recording_modes.begin(session, audio_input=microphone, **mode_options)
             if recording_modes.owns_capture(session.session_id):
                 return [str(path) for path in mode_paths]
         if session.state != RecordingState.ACTIVE:
@@ -246,14 +266,26 @@ def create_production_router(
             return []
         profile = recording.get_profile(session.profile_id)
         session_dir = recording._session_dir(session_id)
-        microphone = session_audio_inputs.get(session_id)
+        # The microphone is passed only when one was chosen, so capture engines without the keyword keep working.
+        paths = await (
+            capture_engine.start(session_id, source_objects, profile, session_dir, audio_input=microphone)
+            if microphone is not None else
+            capture_engine.start(session_id, source_objects, profile, session_dir))
+        return [str(path) for path in paths]
+
+    async def _start_capture_for_session(session) -> List[str]:
+        if session.state != RecordingState.ACTIVE:
+            return []
+        session_id = session.session_id
         task = capture_start_tasks.get(session_id)
         if task is None:
-            # The microphone is passed only when one was chosen, so capture engines without the keyword keep working.
-            task = asyncio.create_task(
-                capture_engine.start(session_id, source_objects, profile, session_dir, audio_input=microphone)
-                if microphone is not None else
-                capture_engine.start(session_id, source_objects, profile, session_dir))
+            # Own the mode's picture/sound startup as well as camcorder startup.
+            # A disconnected request cannot cancel it before the mode records
+            # its output keys; stop/PANIC waits for those keys before finalizing.
+            # Capture the admitted choices before yielding: a canceled start
+            # request releases its route bookkeeping while this task continues.
+            task = asyncio.create_task(_open_capture_for_session(
+                session, session_audio_inputs.get(session_id), session_mode_options.pop(session_id, {})))
             capture_start_tasks[session_id] = task
             task.add_done_callback(lambda _: capture_start_tasks.pop(session_id, None))
         paths = await asyncio.shield(task)
@@ -263,16 +295,19 @@ def create_production_router(
         return [str(path) for path in paths]
 
     async def _collect_capture_artifacts(session_id: str) -> List[Dict[str, Any]]:
+        starting = capture_start_tasks.get(session_id)
+        if starting is not None:
+            await asyncio.shield(starting)
         session_audio_inputs.pop(session_id, None)
         session_mode_options.pop(session_id, None)
-        mode_artifacts = await recording_modes.end(session_id)
+        try:
+            mode_artifacts = await recording_modes.end(session_id)
+        except ModeFinalizationError as exc:
+            raise CaptureNotFinished(str(exc)) from exc
         if mode_artifacts is not None:      # data only / main camera: the mode recorded and registered its own media
             return mode_artifacts
         if capture_engine is None or not getattr(capture_engine, "available", False):
             return []
-        starting = capture_start_tasks.get(session_id)
-        if starting is not None:
-            await asyncio.shield(starting)
         pending = unregistered_outputs.setdefault(session_id, [])
         if capture_engine.is_capturing(session_id):
             paths = await capture_engine.stop(session_id)
@@ -282,6 +317,17 @@ def create_production_router(
             queued = {item["path"].as_posix() for item in pending}
             pending.extend({"path": Path(path), "synthetic": Path(path).as_posix() in synthetic}
                            for path in paths if Path(path).as_posix() not in queued)
+        reports = getattr(capture_engine, "report", lambda _session_id: [])(session_id) or []
+        persist_report = getattr(recording, "write_capture_report", None)
+        if reports and callable(persist_report):
+            try:
+                persist_report(session_id, reports)
+            except (OSError, ValueError) as exc:
+                # The stopped media is still queued above. A subsequent stop can
+                # retry the timing write and registration without losing files.
+                raise CaptureNotFinished(
+                    f"Recorded media is kept, but capture timing could not be saved: {exc}. Stop again to retry."
+                ) from exc
         artifacts: List[Dict[str, Any]] = []
         not_saved: List[str] = []
         for item in list(pending):
@@ -353,7 +399,7 @@ def create_production_router(
         Returns the stopped session, its registered artifacts and the capture engine's warnings."""
         artifacts = await _stop_capture_for_session(session_id)
         session = recording.stop_session(session_id)
-        warnings = [w for item in (getattr(capture_engine, "report", lambda _s: [])(session_id) or []) for w in item.get("warnings", [])]
+        warnings = [w for item in _capture_report(session_id) for w in item.get("warnings", [])]
         if hub:
             await hub.broadcast_system_event({
                 "type": "recording_stopped",
@@ -378,13 +424,18 @@ def create_production_router(
 
         async def finish(session) -> None:
             session_id = session.session_id
-            capturing = session_id in capture_start_tasks or bool(capture_engine and capture_engine.is_capturing(session_id))
+            camcorder_start = session_id in capture_start_tasks and not recording_modes.owns_capture(session_id)
+            capturing = camcorder_start or bool(capture_engine and capture_engine.is_capturing(session_id))
             try:
                 artifacts = await _stop_capture_for_session(session_id)
                 if capturing and not artifacts:
                     errors.append({"session_id": session_id, "error": "Capture produced no registered media"})
             except Exception as exc:
                 errors.append({"session_id": session_id, "error": str(exc)})
+                # The encoder or its retained files still need finalization.
+                # Keep the session pending so PANIC/shutdown cannot report it
+                # stopped and a subsequent Stop can retry the same work.
+                return
             for item in getattr(session, "capture_errors", []) or []:
                 errors.append({"session_id": session_id, "source_id": item.get("source_id"), "error": item.get("error")})
             if session.state in active_states:
@@ -625,7 +676,8 @@ def create_production_router(
             raise HTTPException(400, "mode must be text")
         planned = _numeric_field(body, "planned_minutes", default=30, minimum=0)
         report = recording_preflight(cameras, recording, sources=sources, profile_id=profile_id, host_override=host_override,
-                                     mode=mode, record_data=body.get("record_data", True), planned_minutes=planned)
+                                     mode=mode, record_data=body.get("record_data", True), planned_minutes=planned,
+                                     audio_input=_microphone_input(body))
         _blackbox_event(
             "recording.preflight",
             source="recording",
@@ -698,8 +750,7 @@ def create_production_router(
             session_id = str(session_data.get("session_id") or body.get("session_id"))
             if stop_artifacts:
                 session_data["artifacts"] = stop_artifacts
-            report = getattr(capture_engine, "report", None)
-            capture_report = report(session_id) if callable(report) else []
+            capture_report = _capture_report(session_id)
             if capture_report:
                 session_data["capture_report"] = capture_report
             try:
@@ -749,13 +800,7 @@ def create_production_router(
         session_id = _string_field(body, "session_id", default="", max_length=128) or None
         countdown = int(_numeric_field(body, "countdown_seconds", default=5, minimum=0))
         host_override = _bool_field(body, "host_override", default=False)
-        microphone = None
-        audio_text = _string_field(body, "audio_input", default="", max_length=300)
-        if audio_text:
-            try:
-                microphone = parse_audio_input(audio_text)
-            except AudioInputError as exc:
-                raise HTTPException(400, str(exc))
+        microphone = _microphone_input(body)
 
         try:
             session = recording.start_session(
@@ -767,6 +812,7 @@ def create_production_router(
                 host_override=host_override,
                 mode=mode,
                 record_data=record_data,
+                audio_input=microphone,
             )
         except PreflightRefusal as exc:
             raise HTTPException(409, {"message": str(exc), "refusals": exc.report["gate"]["refusals"],
@@ -838,7 +884,7 @@ def create_production_router(
         """Activate a recording session (transition from countdown to active)."""
         try:
             session = recording.activate_session(session_id)
-        except (KeyError, ValueError) as exc:
+        except (KeyError, ValueError, PermissionError) as exc:
             raise HTTPException(400, str(exc))
 
         capture_paths = await _start_capture_for_session(session)
@@ -870,8 +916,7 @@ def create_production_router(
             raise HTTPException(409, str(exc))
 
         response = session.to_dict()
-        report = getattr(capture_engine, "report", None)
-        capture_report = report(session_id) if callable(report) else []
+        capture_report = _capture_report(session_id)
         if capture_report:
             response["capture_report"] = capture_report
         return response
@@ -898,6 +943,9 @@ def create_production_router(
             return list(result or [])
 
         try:
+            if live and not paused:
+                # Check current room permission before reopening any media.
+                recording._validate_sources(session.sources, host_override=session.host_override)
             # The camcorder path's cameras (every chosen camera, for the whole take) ...
             if live and capture_engine is not None and capture_engine.is_capturing(session_id):
                 problems += await engine_pause(paused)
@@ -918,7 +966,7 @@ def create_production_router(
         _note_capture_errors(session_id, problems)
         try:
             session = recording.pause_session(session_id, paused)
-        except (KeyError, ValueError) as exc:
+        except (KeyError, ValueError, PermissionError) as exc:
             try:
                 if engine_changed:
                     await engine_pause(not paused)

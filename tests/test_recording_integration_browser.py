@@ -1,4 +1,6 @@
 """Integrated journal keeps ordinary short-stop and immediate PANIC contracts."""
+import json
+
 from tests.test_production25d_browser import production_browser, production_server, studio, wait_for_actors
 
 
@@ -9,6 +11,8 @@ def delay_first_delivery(page, timeslice):
       const Native = MediaRecorder;
       window.MediaRecorder = class extends Native {
         constructor(...args) { super(...args); window.integrationRecorder = this;
+          this.__nativeStartSeen = false;
+          this.addEventListener('start', () => { this.__nativeStartSeen = true; });
           (window.integrationRecorders = window.integrationRecorders || []).push(this); }
         start() { return super.start(timeslice); }
         requestData() {}
@@ -18,6 +22,11 @@ def delay_first_delivery(page, timeslice):
     page.click('#start')
     page.click('#record')
     page.wait_for_function('PubCast25DStudio.state().recording')
+    if timeslice == 60000:
+        # The synchronous recording state can precede actual encoder startup.
+        # Exercise PANIC on a started encoder with no delivered chunks.
+        page.wait_for_function("integrationRecorders.find(r => r.stream.getVideoTracks().length).__nativeStartSeen")
+        assert page.evaluate("window.__recorderChunks") == 0
 
 
 def test_short_stop_waits_for_native_media_and_commits_journal(studio):
@@ -87,4 +96,108 @@ def test_panic_stops_the_encoder_without_waiting_for_any_timer(studio):
     assert len(result['before']) >= 2 and set(result['before']) == {'recording'}
     assert set(result['after']) == {'inactive'}
     assert result['sessions'] == 1 and result['bytes'] > 1000
+    assert page.problems == []
+
+
+def test_panic_waits_for_native_final_data_before_finishing_the_journal(studio, tmp_path):
+    """Run the waiting Stop poll before the real encoder's queued final events.
+
+    This controls task order, not encoder output: the real MediaRecorder supplies
+    the final bytes, and Chromium independently decodes the saved take afterward.
+    PANIC must inactivate every encoder synchronously while journal finalization
+    remains owned by the browser's real stop event.
+    """
+    page, _ = studio
+    delay_first_delivery(page, 60000)
+    # Establish real video input, rather than guessing that a fixed sleep gave
+    # the canvas capture stream time to produce a frame.
+    page.evaluate("""async () => {
+      const recorder = integrationRecorders.find(r => r.stream.getVideoTracks().length);
+      const video = document.createElement('video');
+      video.muted = true; video.srcObject = new MediaStream(recorder.stream.getVideoTracks());
+      document.body.append(video);
+      try {
+        const frames = new Promise(resolve => {
+          let count = 0;
+          const next = () => video.requestVideoFrameCallback(() => ++count >= 3 ? resolve() : next());
+          next();
+        });
+        await video.play(); await frames;
+      } finally { video.pause(); video.srcObject = null; video.remove(); }
+    }""")
+    result = page.evaluate("""async () => {
+      const recorder = integrationRecorders.find(r => r.stream.getVideoTracks().length);
+      const events = [];
+      recorder.addEventListener('dataavailable', e => events.push({event:'dataavailable',bytes:e.data.size,trusted:e.isTrusted}));
+      recorder.addEventListener('stop', e => events.push({event:'stop',trusted:e.isTrusted}));
+      const finish = recorder.onstop;
+      recorder.onstop = event => {
+        events.push({event:'finish',native:event?.type === 'stop',trusted:!!event?.isTrusted});
+        return finish.call(recorder,event);
+      };
+      const nativeTimeout = window.setTimeout, polls = [];
+      let ordinary;
+      window.setTimeout = (fn, ms, ...args) => {
+        if (ms === 100) { polls.push(() => fn(...args)); return 0; }
+        return nativeTimeout(fn, ms, ...args);
+      };
+      try { ordinary = PubCast25DStudio.stopRecording(); }
+      finally { window.setTimeout = nativeTimeout; }
+      if (polls.length !== 1) throw Error('ordinary Stop did not enter its initial media wait');
+      const immediate = PubCast25DStudio.stopRecording({immediate:true});
+      const states = integrationRecorders.map(r => r.state);
+      // The platform has synchronously inactivated the real encoder. Run the
+      // already-scheduled ordinary Stop poll before native final-event delivery.
+      polls[0]();
+      await Promise.resolve(); await Promise.resolve();
+      const beforeDelivery = events.slice();
+      const outcomes = await Promise.allSettled([ordinary, immediate]);
+      const sessions = await PubCast25DStore.list();
+      const result = {states,beforeDelivery,events,outcomes:outcomes.map(o=>({status:o.status,error:o.reason?.message})),
+        sessions:sessions.length,bytes:0,decoded:null};
+      const saved = sessions[0] && await PubCast25DStore.read(sessions[0].id);
+      if (!saved?.blob?.size) return result;
+      const video = document.createElement('video'), url = URL.createObjectURL(saved.blob);
+      video.muted = true; video.src = url; document.body.append(video);
+      let decoded;
+      try {
+        const frame = new Promise(resolve => video.requestVideoFrameCallback((_,metadata) => resolve(metadata)));
+        await video.play(); await frame;
+        decoded = {width:video.videoWidth,height:video.videoHeight};
+      } finally { video.pause(); video.removeAttribute('src'); video.load(); video.remove(); URL.revokeObjectURL(url); }
+      return {...result,bytes:saved.blob.size,decoded};
+    }""")
+    (tmp_path / 'panic-native-event-order.json').write_text(json.dumps(result, indent=2))
+    assert len(result['states']) >= 2 and set(result['states']) == {'inactive'}
+    assert result['beforeDelivery'] == [], 'journal finalization preceded the real native final events'
+    assert len(result['events']) == 3 and result['events'][0]['event'] == 'dataavailable'
+    assert result['events'][0]['bytes'] > 1000 and result['events'][0]['trusted'] is True
+    assert [event for event in result['events'] if event['event'] == 'finish'] == [
+        {'event': 'finish', 'native': True, 'trusted': True}]
+    assert [event for event in result['events'] if event['event'] == 'stop'] == [
+        {'event': 'stop', 'trusted': True}]
+    assert all(outcome['status'] == 'fulfilled' for outcome in result['outcomes'])
+    assert result['sessions'] == 1 and result['bytes'] > 1000
+    assert result['decoded'] == {'width': 1280, 'height': 720}
+    assert page.problems == []
+
+
+def test_an_empty_durable_capture_journal_remains_an_explicit_failure(studio):
+    """A stop with no encoded media must never become a successful empty take."""
+    page, _ = studio
+    result = page.evaluate("""async () => {
+      const id = 'zero-media-' + crypto.randomUUID(), owner = 'empty-journal-test';
+      await PubCast25DStore.beginCapture({id,owner,session:{id:'empty-session'},mime:'video/webm'});
+      const record = await PubCast25DStore.readCapture(id);
+      let error = null;
+      try { await PubCast25DCapture.assemble(record); }
+      catch (caught) { error = caught.message; }
+      await PubCast25DStore.releaseCapture(id,owner);
+      return {error,bytes:record.capture.bytes,chunks:record.chunks.length,
+        sessions:(await PubCast25DStore.list()).length,
+        retained:(await PubCast25DStore.listCaptures()).some(c=>c.id===id)};
+    }""")
+    assert result['error'] == "No encoded media reached this take's journal"
+    assert result['bytes'] == 0 and result['chunks'] == 0
+    assert result['sessions'] == 0 and result['retained'] is True
     assert page.problems == []
