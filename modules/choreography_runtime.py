@@ -95,7 +95,8 @@ class Choreography:
 
     def start(self, avatars: Iterable) -> None:
         self.playing = True
-        self.start_time = time.time()
+        # Rehearsal offsets are elapsed time and must survive wall-clock adjustments.
+        self.start_time = time.monotonic()
         self.current_time = 0.0
 
         for step in self.steps:
@@ -109,7 +110,7 @@ class Choreography:
     def update(self, avatars: Iterable) -> List[ChoreographyStep]:
         if not self.playing:
             return []
-        self.current_time = time.time() - self.start_time
+        self.current_time = time.monotonic() - self.start_time
 
         avatar_map = {getattr(a, "id", None): a for a in avatars}
 
