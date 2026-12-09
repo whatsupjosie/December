@@ -1,0 +1,776 @@
+{
+  "schema": "pubcast-held-native-package/1",
+  "prepared_by": "ChatGPT (OpenAI)",
+  "date": "2026-12-09",
+  "status": "HELD: coordinated native multicamera delayed-resume acceptance fails",
+  "local_ready_commit": "b8d0203378b998ce2f743a1fbd6f045d84344e4e",
+  "ready_code_tree": "b4edffaa762b244a7a743e66a8de62ed3e16699e",
+  "local_audited_commit": "7a38d65414e6e63b0cea1c2a50144e34fc3721bb",
+  "audited_code_tree": "88ea5752bf15d654eeb54c1a9b52f46ae613874a",
+  "published_commit_mapping": "Code commit mapping above; branch-tip/ref verification is recorded in the final publication receipt.",
+  "scope": [
+    ".gitignore",
+    "main.py",
+    "modules",
+    "rust_crate",
+    "bin",
+    "static",
+    "tests",
+    "saved-workflows-inactive"
+  ],
+  "excluded_from_patch": "Historical documentation/evidence; exact published audit retains it. Windows binary is separately preserved, not installed by this candidate patch.",
+  "patch": {
+    "file": "unaccepted-code.patch",
+    "sha256": "de978e7bff4bdefecd193c17a4e7d2b0f6de4cbe8502d69e35bd085e3f8b9e31",
+    "bytes": 431440
+  },
+  "replay": {
+    "method": "git apply --cached --check, then git apply --cached in an isolated temporary index; exact Git blobs substituted for separate binary delta",
+    "result": "PASS",
+    "source_base_tree": "b4edffaa762b244a7a743e66a8de62ed3e16699e",
+    "result_tree": "9de6b574a81775655e8234e18b115a4aabfcf550",
+    "remaining_differences_against_candidate_in_declared_scopes": [],
+    "scope_limit": "Applicability and exact code contents only; does not establish native recording readiness."
+  },
+  "files": [
+    {
+      "path": ".gitignore",
+      "action": "modify",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "blob": "dd756d86ce461eca41029054106b37a0d9adaeab"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "blob": "cf95809ab9b8dd40654b6666e5df0be761637c6e"
+      },
+      "snapshot": "source/.gitignore",
+      "sha256": "eb8ef02e99e9ee2ca567591fb88cca4adcfd22eae582009a4fd52d15c68c1c76",
+      "bytes": 1032,
+      "binary": false
+    },
+    {
+      "path": "bin/ws_renderer",
+      "action": "modify",
+      "before": {
+        "mode": "100755",
+        "type": "blob",
+        "blob": "43eaf90ed5cd2fa4f61b1ee7bf5509d62b08665a"
+      },
+      "after": {
+        "mode": "100755",
+        "type": "blob",
+        "blob": "e41f0a930aac3d0b01378c92c8adf760d1187af0"
+      },
+      "snapshot": "source/bin/ws_renderer",
+      "sha256": "a91e6130fd486705213b862fbf8ee2ffd213494d0538151ae2e4b62779ef2fed",
+      "bytes": 7355216,
+      "binary": true
+    },
+    {
+      "path": "main.py",
+      "action": "modify",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "blob": "2155185d38495ba6469941b97671de5ba7e4d2f3"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "blob": "5a08d00a6a40bdd37c8af16afdc4aa20e453100e"
+      },
+      "snapshot": "source/main.py",
+      "sha256": "38f824f48254b141d476fd3a053ec177df688302a3ba0afcda586090272c86b4",
+      "bytes": 255847,
+      "binary": false
+    },
+    {
+      "path": "modules/avatar_performer.py",
+      "action": "modify",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "blob": "6a27841f1cabfd5c0e4d58de9eeca5602fbda461"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "blob": "b0ee4066625c46c11daab88845350eb239b70f02"
+      },
+      "snapshot": "source/modules/avatar_performer.py",
+      "sha256": "70042099baa63f19abd0e9818e7fd51524c5e7d82e6cfd4d5b967eb172a3c145",
+      "bytes": 48177,
+      "binary": false
+    },
+    {
+      "path": "modules/camera_cadet_runtime.py",
+      "action": "modify",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "blob": "7d58c0e33292ab82a60bea4497a3e5ac9d8d2a36"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "blob": "1f6bb396379b68dbbfd95bab0950172d9c2dd547"
+      },
+      "snapshot": "source/modules/camera_cadet_runtime.py",
+      "sha256": "6517850d59f7d66fce69d7111756eaaaaa6926ed9533a1070436650c0ae821d9",
+      "bytes": 9823,
+      "binary": false
+    },
+    {
+      "path": "modules/capture.py",
+      "action": "modify",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "blob": "8c8cb5fd105349fa44e5b0c8d0b8745f6610be36"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "blob": "b2039c1ec4ba6e90a03df9fc2a83e04ff224b186"
+      },
+      "snapshot": "source/modules/capture.py",
+      "sha256": "c2b50850dd8effcf1dc992fe977df237e15ca4fffe6d60f4b44c4fd2227375a2",
+      "bytes": 62837,
+      "binary": false
+    },
+    {
+      "path": "modules/native_video.py",
+      "action": "add",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "blob": "e0fa63010d917f49a46de86c8ca2fd061179b4f7"
+      },
+      "snapshot": "source/modules/native_video.py",
+      "sha256": "84c4e18e3d4e0e310bdff33fa79424f36f6c8267a0b503ddf553457dd28e09d8",
+      "bytes": 12724,
+      "binary": false
+    },
+    {
+      "path": "modules/performance/avatar_adapter.py",
+      "action": "modify",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "blob": "90c2a772d59630beef61974308e1121f23a9dd59"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "blob": "bc0856c839558f0a659f1899f091456412ae61c6"
+      },
+      "snapshot": "source/modules/performance/avatar_adapter.py",
+      "sha256": "354ec877ad394706901d802393432d72a8cb738b085db0c2b92e146519661304",
+      "bytes": 8838,
+      "binary": false
+    },
+    {
+      "path": "modules/production_routes.py",
+      "action": "modify",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "blob": "f109541c5dada470b72ab2272d1030262e5d3540"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "blob": "c5cdee3ebcb451353ac1302c5be483a01b94cce8"
+      },
+      "snapshot": "source/modules/production_routes.py",
+      "sha256": "9f4203ca53e5d3908357f982b380585365a36e4806a666358ee0ec9ee4ec51a2",
+      "bytes": 59284,
+      "binary": false
+    },
+    {
+      "path": "modules/recording.py",
+      "action": "modify",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "blob": "665d980b6ac495e53248bef1ed71c7541fb22e15"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "blob": "7cc2c95908841ecee954bd7b10ee1420d2f23604"
+      },
+      "snapshot": "source/modules/recording.py",
+      "sha256": "c631a1bd17d5e95057299a853b3c53d83203ed564c99a8dac1201f5d0323b54c",
+      "bytes": 69171,
+      "binary": false
+    },
+    {
+      "path": "modules/rust_camera_routes.py",
+      "action": "modify",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "blob": "f8590c5a7445156e47753793dd6d53e4b7973451"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "blob": "e452dbded0c09932008d309fff895d5cf1d911d0"
+      },
+      "snapshot": "source/modules/rust_camera_routes.py",
+      "sha256": "f6ffcc6e2fd8ff2f3debc2b4350e88e7c1697848b6df2742ed58b0b5a89aa405",
+      "bytes": 4532,
+      "binary": false
+    },
+    {
+      "path": "modules/rust_camera_runtime.py",
+      "action": "modify",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "blob": "e9521ba742629b95357b2ed4054f2ec1a4590652"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "blob": "ad0825ba1db10943a111d95b2b7ee22201520b35"
+      },
+      "snapshot": "source/modules/rust_camera_runtime.py",
+      "sha256": "a13bbae9c8753ab944b0c33d18d745907f5c40edbaee8d9807433f6280e36d33",
+      "bytes": 30806,
+      "binary": false
+    },
+    {
+      "path": "modules/rust_program_recorder.py",
+      "action": "add",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "blob": "2e8dcbfac0aece520d0c611cb6104eba1ad5bbd6"
+      },
+      "snapshot": "source/modules/rust_program_recorder.py",
+      "sha256": "873eed42b14186b5503d68b6ec4822a902ce7c725f3053bda54b81b01f99b885",
+      "bytes": 21493,
+      "binary": false
+    },
+    {
+      "path": "modules/rust_stage.py",
+      "action": "add",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "blob": "9feabbc240440a60840f3b88969b658e5e18969b"
+      },
+      "snapshot": "source/modules/rust_stage.py",
+      "sha256": "763b5b657d7236fe13a952169f5825143f4560c8fac79a7cf7499a1b88f74982",
+      "bytes": 16286,
+      "binary": false
+    },
+    {
+      "path": "modules/studio_camera_preflight.py",
+      "action": "modify",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "blob": "e60c39b29bb05ef26eebc62582af711b069fac72"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "blob": "1c6ea68aac5bf49b49504df73345991fbe1d8a44"
+      },
+      "snapshot": "source/modules/studio_camera_preflight.py",
+      "sha256": "4ca4ec80d23bef35b78712a94d9c5272e160561b819e9dc441fcefef02606774",
+      "bytes": 20499,
+      "binary": false
+    },
+    {
+      "path": "rust_crate/Cargo.lock",
+      "action": "modify",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "blob": "2b6bd9368a440ab86056280973632ee87b91a399"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "blob": "71065cc83d44ff8b6f2385c5f8f866edb9d723cb"
+      },
+      "snapshot": "source/rust_crate/Cargo.lock",
+      "sha256": "e9c7abf5e4b6c6954532c75b1c10ff23e4aad9caeafbaaaa9d989843b0b5bb21",
+      "bytes": 48690,
+      "binary": false
+    },
+    {
+      "path": "rust_crate/Cargo.toml",
+      "action": "modify",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "blob": "3f61c188290d122f350b9b4ecd4eb982be25a0da"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "blob": "1e8a8898d606c8f3ca65dae25e7f7efdfbeae6e8"
+      },
+      "snapshot": "source/rust_crate/Cargo.toml",
+      "sha256": "3be3a17c35d289d395adc08ab94d9368aa40bab31c14fbafa371a49218fd792b",
+      "bytes": 1141,
+      "binary": false
+    },
+    {
+      "path": "rust_crate/src/camera_control.rs",
+      "action": "modify",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "blob": "3f66f33fadd2ea259991796815ece2a32e6baf44"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "blob": "c8f3ebfc3f38146fb3ccb6abfe47644aa9343d25"
+      },
+      "snapshot": "source/rust_crate/src/camera_control.rs",
+      "sha256": "cca8b293a0f9140a3a7b539a4340333ba6b105653db7d75644f37b254137bbca",
+      "bytes": 12765,
+      "binary": false
+    },
+    {
+      "path": "rust_crate/src/camera_video.rs",
+      "action": "add",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "blob": "9236bea39c3d5c8e0bb2ce42ff24e93ac4308cf8"
+      },
+      "snapshot": "source/rust_crate/src/camera_video.rs",
+      "sha256": "705359303008ff3a2a51a995b0423771bb768b591017ca4b9aafdaa4a3290b9a",
+      "bytes": 31300,
+      "binary": false
+    },
+    {
+      "path": "rust_crate/src/glb.rs",
+      "action": "add",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "blob": "53158b391c5652dbac9a1c1546f18bbd19a44871"
+      },
+      "snapshot": "source/rust_crate/src/glb.rs",
+      "sha256": "9b862a39ff242b74eda74b70a663229174c0d06ca9fe46113251f36c6285f709",
+      "bytes": 23776,
+      "binary": false
+    },
+    {
+      "path": "rust_crate/src/native_frame.rs",
+      "action": "modify",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "blob": "d6f511b6e3be0a8062d0280e21d5a2bdcf951498"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "blob": "e68e1228820adc45448c923a0d1510190a184fa5"
+      },
+      "snapshot": "source/rust_crate/src/native_frame.rs",
+      "sha256": "0674b7742e283b4131b43f3bba9e36b4f8f1663923513fbe53ba80aa01b2734c",
+      "bytes": 38020,
+      "binary": false
+    },
+    {
+      "path": "rust_crate/src/program_stream.rs",
+      "action": "add",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "blob": "4a5735a87a886358a72969cfc9ece9b361af28be"
+      },
+      "snapshot": "source/rust_crate/src/program_stream.rs",
+      "sha256": "df3c8cd2c0a302476698c694d8cf09beb2bebb47711c3f1e813bba2e926ef378",
+      "bytes": 5590,
+      "binary": false
+    },
+    {
+      "path": "rust_crate/src/skeleton.rs",
+      "action": "modify",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "blob": "7b361e462a8c9b310976ff8c720ead3fb6e74d66"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "blob": "5165f47167b490fa79b04eada7087c3eb978d5b3"
+      },
+      "snapshot": "source/rust_crate/src/skeleton.rs",
+      "sha256": "c3e435c7017786ac31f3f1274c3f1d2c78c0d6e31d5cc45a09a58ec85bf4fd18",
+      "bytes": 52754,
+      "binary": false
+    },
+    {
+      "path": "rust_crate/src/stage.rs",
+      "action": "add",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "blob": "1c2bef089a7cff9963db9669d5098e6539972cf7"
+      },
+      "snapshot": "source/rust_crate/src/stage.rs",
+      "sha256": "c5f76b8d3fe02f809c9b16c86f4e68a590c8728fd51d2ba536616950e0a2da21",
+      "bytes": 19862,
+      "binary": false
+    },
+    {
+      "path": "rust_crate/src/stage_frame.wgsl",
+      "action": "add",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "blob": "7386358c80e684fc94484771a964819776bf68ab"
+      },
+      "snapshot": "source/rust_crate/src/stage_frame.wgsl",
+      "sha256": "ecb5cd99685e74cb25216a3c6b9c256936bfd7248676bc60e1294320c905fb59",
+      "bytes": 1868,
+      "binary": false
+    },
+    {
+      "path": "rust_crate/src/stage_gpu.rs",
+      "action": "add",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "blob": "ce39eed155f7b7e0aec75e94d36848f3f692c56b"
+      },
+      "snapshot": "source/rust_crate/src/stage_gpu.rs",
+      "sha256": "bd7d83639341f66ab6f4e580c7df222f1fc510c7265c610f435aae4eefc64698",
+      "bytes": 15511,
+      "binary": false
+    },
+    {
+      "path": "rust_crate/src/ws_renderer.rs",
+      "action": "modify",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "blob": "9f255fa476835ee9968e85bb026e2d2a4c1ce1d5"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "blob": "ad6f5c620a32d1fa584a8117a8d36cc1e4be8c4d"
+      },
+      "snapshot": "source/rust_crate/src/ws_renderer.rs",
+      "sha256": "9ae0e3665de9e032a7568417ba23e4ed0dd2c63e4a5ba185cb04789402d8d402",
+      "bytes": 45903,
+      "binary": false
+    },
+    {
+      "path": "saved-workflows-inactive/rust-receiver-authority-gate.yml",
+      "action": "add",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "blob": "d8e0be7752cf7c0a3d050f318c76109a2ce5384c"
+      },
+      "snapshot": "source/saved-workflows-inactive/rust-receiver-authority-gate.yml",
+      "sha256": "0e64b5ade176b106837909b3dc54d7de766db27da94dd3f9d15657dd23a9adea",
+      "bytes": 952,
+      "binary": false
+    },
+    {
+      "path": "static/studio25d_remote_feed.js",
+      "action": "modify",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "blob": "4ca71b4ebba9a0b354f9f8e4f1b26e36f18b0e72"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "blob": "271b25a49bc37a6d9d08900225a5669c273e382e"
+      },
+      "snapshot": "source/static/studio25d_remote_feed.js",
+      "sha256": "d92b253a800e7f47c647babac2ae75e06e35da3391ce386da62e244c505c72b5",
+      "bytes": 7420,
+      "binary": false
+    },
+    {
+      "path": "tests/test_camera_cadet_renderer_gate.py",
+      "action": "modify",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "blob": "842c39dac41448f816af4ba873f136ce5145655c"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "blob": "b38c345cab6a01bdee78680d5fb7a5b2e18c213d"
+      },
+      "snapshot": "source/tests/test_camera_cadet_renderer_gate.py",
+      "sha256": "c13e87c18ba2380b3c0233464f9925c4ad6066bbfc525132121a871fd732ae18",
+      "bytes": 6785,
+      "binary": false
+    },
+    {
+      "path": "tests/test_camera_cadet_runtime.py",
+      "action": "modify",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "blob": "70474e282bd3643417c8f46fda0f40a0943b5160"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "blob": "546d8879d0cae15ab6b9acdf3363c3acc961ce29"
+      },
+      "snapshot": "source/tests/test_camera_cadet_runtime.py",
+      "sha256": "c7eadedbe4b11632b66259f988467269975691676da8fbf61bca5cc2cf396849",
+      "bytes": 6515,
+      "binary": false
+    },
+    {
+      "path": "tests/test_camera_fixes_2026_11_21.py",
+      "action": "modify",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "blob": "e2b31d3a9deae7be93675d35739b0398761bf836"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "blob": "5ae8fe81c3cd00560c8ce0d7c8d71df5d58e4036"
+      },
+      "snapshot": "source/tests/test_camera_fixes_2026_11_21.py",
+      "sha256": "a01a1dd38952a08d2ad79e4a6e06b34c820f5a90e2b1de474352863b28b886b6",
+      "bytes": 22268,
+      "binary": false
+    },
+    {
+      "path": "tests/test_mocap_parent_space_2026_12_05.py",
+      "action": "add",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "blob": "9420d32cd44ad75f409413bab60f8706878b96a6"
+      },
+      "snapshot": "source/tests/test_mocap_parent_space_2026_12_05.py",
+      "sha256": "679137d83f8637d819e9542a055ee28ed708c31d39db3b4c5a415a8843b9c640",
+      "bytes": 6094,
+      "binary": false
+    },
+    {
+      "path": "tests/test_native_recording_host_integration.py",
+      "action": "add",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "blob": "3574ea21bd9555dab55ddc4bd39606b73cad3175"
+      },
+      "snapshot": "source/tests/test_native_recording_host_integration.py",
+      "sha256": "cc714aadb1470513fe48c751ff5922e360d7abcf9a981e154c89ab7da4f3e21a",
+      "bytes": 16030,
+      "binary": false
+    },
+    {
+      "path": "tests/test_native_recording_lifecycle_audit.py",
+      "action": "add",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "blob": "d91d3a7d5ab4fc11abc70bd36eeb6c975149f2a7"
+      },
+      "snapshot": "source/tests/test_native_recording_lifecycle_audit.py",
+      "sha256": "30baa5944ddd37a1f70029db1c008f7b983548e4a63941d3cbae9ee5ea283a10",
+      "bytes": 24268,
+      "binary": false
+    },
+    {
+      "path": "tests/test_native_video_recording.py",
+      "action": "add",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "blob": "59867984152d5bf63a432726b45839b70ecfd604"
+      },
+      "snapshot": "source/tests/test_native_video_recording.py",
+      "sha256": "caf66595fc5640436b45b448b5fb7b7c984ec68758661550f7f76c4085b0d557",
+      "bytes": 22299,
+      "binary": false
+    },
+    {
+      "path": "tests/test_performer_host_lifecycle.py",
+      "action": "delete",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "blob": "528283a906608145585c71c9d03b0c9e9980004e"
+      },
+      "after": null,
+      "binary": false
+    },
+    {
+      "path": "tests/test_performer_streamer_lifecycle.py",
+      "action": "modify",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "blob": "70ea330e1e18e2e26f3d08d987844d6442aacfea"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "blob": "dbb5bec6c596cba30e381b5cc1e7bb80d2116906"
+      },
+      "snapshot": "source/tests/test_performer_streamer_lifecycle.py",
+      "sha256": "59b7c14cb8b0e035fe6c590da4b3901a76c90ad101d33decf0a59e5c3a1214ee",
+      "bytes": 2674,
+      "binary": false
+    },
+    {
+      "path": "tests/test_recording_assembly_safety.py",
+      "action": "delete",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "blob": "fcca6810a9fd61948589795788a12c6556e352b3"
+      },
+      "after": null,
+      "binary": false
+    },
+    {
+      "path": "tests/test_recording_branch_reconciliation.py",
+      "action": "add",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "blob": "69dff7b9d0912dada4626bd80c727ea75b353c1f"
+      },
+      "snapshot": "source/tests/test_recording_branch_reconciliation.py",
+      "sha256": "7f32fbe23e37654780036d63ab264f7fb3c80c45a2d5b0923f8a4d8a9124f93a",
+      "bytes": 22845,
+      "binary": false
+    },
+    {
+      "path": "tests/test_rust_native_frame_route.py",
+      "action": "modify",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "blob": "c08a7ca52874d76f913ba9199a46a1c3829aad76"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "blob": "3db53d22eb4a946cd5a3908965383777a269eada"
+      },
+      "snapshot": "source/tests/test_rust_native_frame_route.py",
+      "sha256": "981cf6d80f8dfdd7a088eab56107817695c876acb940ed945b69d840958ed7c0",
+      "bytes": 4546,
+      "binary": false
+    },
+    {
+      "path": "tests/test_rust_program_authority.py",
+      "action": "modify",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "blob": "f2230eac4a9766155676a88f9800d9611615ceda"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "blob": "24d626c0881a7228a69ce4cb36f8381920928803"
+      },
+      "snapshot": "source/tests/test_rust_program_authority.py",
+      "sha256": "60355bc4e153019dfa94e03bb1e02eab9f9f46652bea5bbc910a3ea2c1a39d05",
+      "bytes": 11129,
+      "binary": false
+    },
+    {
+      "path": "tests/test_rust_program_recorder.py",
+      "action": "add",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "blob": "ae31b432b5dcf9000eb6eaed35a0c9efcb43047e"
+      },
+      "snapshot": "source/tests/test_rust_program_recorder.py",
+      "sha256": "1a27d72c8d799590dcea1d9759c14298a49ace99990aaee81b5d289a4f6ecf20",
+      "bytes": 12305,
+      "binary": false
+    },
+    {
+      "path": "tests/test_rust_stage_2026_12_05.py",
+      "action": "add",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "blob": "667e220ace0b596e84be94eb7379340dbf83000e"
+      },
+      "snapshot": "source/tests/test_rust_stage_2026_12_05.py",
+      "sha256": "2c55a6b8be6f9db6766a299f51d76a9c676e9d5460a5f3a1994c0fca8eaf513f",
+      "bytes": 22529,
+      "binary": false
+    },
+    {
+      "path": "tests/test_studio25d_confidence.cjs",
+      "action": "modify",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "blob": "ddaf95fbe16ee839bd1fa8be8314e923a4b9f7b3"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "blob": "d993a6a3227a97686f0adc6913dd03620d5eecce"
+      },
+      "snapshot": "source/tests/test_studio25d_confidence.cjs",
+      "sha256": "050dd69c581d3768c4706e8b9735186b789c8c6721fee81d8b4db81e293bae4f",
+      "bytes": 3584,
+      "binary": false
+    }
+  ],
+  "windows": {
+    "path": "windows/bin/ws_renderer.exe",
+    "git_blob": "562c295af0d08582671ac7baf6ef1588240dca5d",
+    "sha256": "451d4700fb20d7e285949d17e032740829501a55ac1aec0b29adbf67c7b37ac1",
+    "executed": false
+  },
+  "code_commit_mapping": {
+    "ready_github_code_commit": "8b38946742d50b98cfef612b6b06ce39beedee15",
+    "audited_github_code_commit": "30e944592f8bc85b795e3012bb03b5a2da62329b",
+    "method": "GitHub Git-object API; both remote code trees exactly match the local tested code trees. Commit metadata and SHAs differ."
+  }
+}

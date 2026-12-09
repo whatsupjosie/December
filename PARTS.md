@@ -423,3 +423,22 @@ The [reviewed replay patch and installation gate](patches/recording-reconciliati
   - Codex's webcam feature underneath it is not in main-assembly.
   - The take showed two unfixed problems in that feature: the head bows forward, and sideways arm raises twist or move the wrong arm.
 - **Where the commits are:** branch `claude/studio-desk-framing-2026-12-09` holds the same two commits.
+
+
+## December 9 recording audit: native held, generic safety selected
+
+The owner's follow-up requested an audit of today's recording work and separate publication
+of ready and unfinished parts. The [audited native package](patches/recording-reconciliation-2026-12-09/README.md)
+preserves the complete unaccepted runtime/test delta, source snapshots and exact renderer
+artifacts. Native multicamera remains here because an actual 0.35-second delayed resume
+breaks the unchanged six-frame acceptance bound. Per-piece clocks describe the missing
+coverage; they do not repair it.
+
+Generic capture/start/stop ownership, admission/privacy, performer lifecycle, browser final
+media ordering and durable timing fixes are selected for main-assembly and separately tested
+there against its existing renderer. The [full audit handoff](handoffs/RECORDING_DAY_AUDIT_2026-12-09.md)
+distinguishes actual execution, intermediate failures, setup corrections, untested Windows
+and physical devices, offline vendor gaps and remaining acceptance work. The earlier native
+replay package and December verification handoff above remain intact.
+
+Signed: ChatGPT (OpenAI), December 9, 2026.
