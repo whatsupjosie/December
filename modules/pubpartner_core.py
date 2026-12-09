@@ -2307,14 +2307,10 @@ class PubPartnerSpine:
                 notes["items"] = [{"id": item.get("id"), "kind": item.get("kind")}
                                   for item in notes["items"] if isinstance(item, dict)]
                 notes["text_status"] = "omitted_turn_log_ref_only"
-        if "fcp1_text" in light:
-            light["fcp1_text"] = _clip(light["fcp1_text"], 4000)
-        if "fcp1_json" in light:
-            light["fcp1_json"] = _clip(light["fcp1_json"], 4000)
-        if "llm_prompt_text" in light:
-            light["llm_prompt_text"] = _clip(light["llm_prompt_text"], 4000)
-        if "llm_prompt_json" in light:
-            light["llm_prompt_json"] = _clip(light["llm_prompt_json"], 4000)
+        # These live/debug renderings can contain the exact source and attached
+        # private context even after the structured packet has been trimmed.
+        for field in ("fcp1_text", "fcp1_json", "llm_prompt_text", "llm_prompt_json"):
+            light.pop(field, None)
         # default=str: one value that JSON cannot encode (a Path, a dataclass) must not cost the whole turn row.
         row = json.dumps(light, ensure_ascii=False, default=str) + "\n"
         append_row(path, row)
