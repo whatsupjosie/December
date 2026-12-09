@@ -103,6 +103,11 @@ html.drag-scroll-active,html.drag-scroll-active *{cursor:grabbing!important;user
 </section>
 <section style="margin-top:12px"><h2>PERFORMERS & CUES</h2>
 <div class="field"><label for="performer">Selected performer</label><select id="performer"></select></div>
+<div class="row">
+  <label>Host webcam <input id="studioWebcamIndex" type="number" min="0" max="31" step="1" value="0" required></label>
+  <button id="studioWebcamToggle" type="button">Drive selected performer from webcam</button>
+</div>
+<p id="studioWebcamStatus" role="status">Webcam performance is off.</p>
 <div class="row"><button id="moveLeft">← MOVE</button><button id="moveRight">MOVE →</button><button id="gesture">PLAY REAL GESTURE</button><button id="reset">RESET BLOCKING</button></div>
 <div class="row"><button id="scoreLeft">SCORE +1 PLAYER 1</button><button id="scoreRight">SCORE +1 PLAYER 2</button></div>
 <label class="field">Lower-third text <input id="lowerThirdText" type="text" maxlength="240" placeholder="Name / title"></label>
@@ -160,6 +165,7 @@ html.drag-scroll-active,html.drag-scroll-active *{cursor:grabbing!important;user
 <script type="module" src="./world_walk_glb.js"></script>
 <script src="/static/show_clocks.js" defer></script>
 <script src="./operator_camera_framing.js"></script>
+<script src="./production25d_webcam.js"></script>
 <script src="./production25d_app.js"></script>
 <script src="./camera_pool_controller.js"></script>
 <script src="./camera_pool_panel.js" defer></script>

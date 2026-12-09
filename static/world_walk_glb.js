@@ -11,6 +11,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
+import { bindLivePose } from "./studio_live_pose.js";
 
 const PITCH_DEG = 8;                 // the pictures look slightly down on the floor
 const PITCH = PITCH_DEG * Math.PI / 180;
@@ -244,7 +245,7 @@ async function load(character, url, label, options = {}) {
     const index = mesh.morphTargetDictionary?.vis_open_ah;
     if (Number.isInteger(index) && mesh.morphTargetInfluences) mouth.push({mesh, index, rest: mesh.morphTargetInfluences[index]});
   });
-  const inst = { mouth, jaw: null, character, sourceUrl: new URL(url, location.href).href, label: label || character, group: norm.wrap, mixer, actions, gait, yaw: 0, wWalk: 0, phase: 0,
+  const inst = { mouth, jaw: null, livePose: null, liveFrame: null, liveApplied: null, character, sourceUrl: new URL(url, location.href).href, label: label || character, group: norm.wrap, mixer, actions, gait, yaw: 0, wWalk: 0, phase: 0,
                  reach: norm.reach, root, wRun: 0, act: null, actOut: null, actW: 0, posing: null, poseW: 0, poseHalf: 0,
                  clipAssets: gltf.animations, activeGesture: null, clips: gltf.animations.map(a => a.name), nativeHeight: norm.nativeHeight, meshCount, skinned, normalMaterials, holo,
                  tris, bones: boneSet.size };
@@ -374,8 +375,16 @@ function draw(ctx, character, cx, fy, H, motion) {
   }
   renderer.setPixelRatio(1); renderer.setSize(wr, Math.round(hr * 2 * fr.half), false);
   scene.add(inst.group);
-  renderer.render(scene, camera);
-  scene.remove(inst.group);
+  try {
+    if (inst.liveFrame) {
+      inst.group.updateWorldMatrix(true, true);
+      inst.liveApplied = inst.livePose.apply(inst.liveFrame);
+    }
+    renderer.render(scene, camera);
+  } finally {
+    inst.livePose?.restore();
+    scene.remove(inst.group);
+  }
   // place the frame so the feet land exactly on (cx, fy)
   if (raw.cacheFrame === true && Number.isFinite(raw.frameStamp)) {
     const copy = inst.frameCopy || (inst.frameCopy = document.createElement('canvas'));
@@ -453,6 +462,20 @@ function setJaw(character, weight) {
   inst.jaw = Math.max(0, Math.min(1, weight));
   return true;
 }
+function liveCapabilities(character) {
+  const inst = avatars.get(character);
+  if (!inst) return null;
+  inst.livePose ??= bindLivePose(inst.root);
+  return { body: inst.livePose.hasBody, face: inst.livePose.hasFace };
+}
+function setLiveFrame(character, frame) {
+  const inst = avatars.get(character);
+  if (!inst || !liveCapabilities(character)?.body) return false;
+  inst.liveFrame = frame;
+  if (!frame) inst.liveApplied = null;
+  return true;
+}
+function liveApplied(character) { return avatars.get(character)?.liveApplied || null; }
 function setHologram(on) { state.hologram = !!on; }
 function info(character) {
   const i = avatars.get(character); if (!i) return null;
@@ -461,5 +484,5 @@ function info(character) {
 
 function hasPose(character, name) { const i = avatars.get(character); return !!(i && poseBones(i, String(name))); }
 
-window.PubCastGLB = { load, clear, has, draw, playClip, act, hasPose, setJaw, setHologram, info, state };
+window.PubCastGLB = { load, clear, has, draw, playClip, act, hasPose, setJaw, setHologram, info, state, liveCapabilities, setLiveFrame, liveApplied };
 document.dispatchEvent(new Event("pubcast-glb-ready"));

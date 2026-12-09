@@ -950,6 +950,9 @@ async def lifespan(application: FastAPI):
                 rearmed_cadet.start()
             except Exception:
                 logger.exception("Camera Cadet re-entry unavailable")
+        from modules.performance.studio_webcam import StudioWebcam
+        studio_webcam = StudioWebcam()
+        application.state.studio_webcam = studio_webcam
         application.state._pubcast_lifespan_users = 1
         try:
             yield
@@ -961,6 +964,7 @@ async def lifespan(application: FastAPI):
                 await timeline_player.stop()
             if rearmed_cadet is not None:
                 await rearmed_cadet.stop()
+            await studio_webcam.close()
             await _finish_recordings_at_shutdown(application)
             if rearmed_camera_broadcast is not None:
                 await rearmed_camera_broadcast.stop()
@@ -1373,6 +1377,12 @@ async def lifespan(application: FastAPI):
         camera_cadet.start()
     except Exception:
         logger.exception("Camera Cadet unavailable; canonical cameras and switcher remain active")
+
+    from modules.performance.studio_webcam import StudioWebcam, create_studio_webcam_router
+
+    studio_webcam = StudioWebcam()
+    application.state.studio_webcam = studio_webcam
+    application.include_router(create_studio_webcam_router())
 
     from modules.performance.avatar_adapter import AvatarPerformanceAdapter
     avatar_performance_adapter = AvatarPerformanceAdapter()
@@ -2102,6 +2112,7 @@ async def lifespan(application: FastAPI):
         await timeline_player.stop()
     if mocap is not None:
         await mocap.stop_stream()
+    await studio_webcam.close()
     await _finish_recordings_at_shutdown(application)
     for _speech in (stt_engine, tts_engine):
         if _speech is not None:

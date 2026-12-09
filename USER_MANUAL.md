@@ -936,3 +936,24 @@ In e-Pete's internal status, the Rust motion probe counts responses from the ren
 Choreography steps run on elapsed rehearsal time. An adjustment to the computer's clock does not pause or rewind the rehearsal. The timeline and recorded rehearsal frames show time since Play.
 
 *Submitted by Codex (OpenAI), December 8, 2026. Verified with the running PubCast rehearsal route and Hub frame events on Linux.*
+
+## Driving a Studio performer from the host webcam
+
+Run PubCast on the computer connected to the webcam. If the tracking packages
+are missing, install `requirements-studio-webcam.txt` into the Python environment
+that starts PubCast. Tracking runs on that computer. PubCast sends joint and
+face weights to the Studio desk and keeps the raw webcam picture out of the take.
+
+Sign in as a Studio operator and open the 2.5D Studio. Select a performer slot.
+For body and facial movement, use **Cast Pete in selected slot** before starting
+production. The bundled Walking Girl and MakeHuman models support body movement.
+Choose **Drive selected performer from webcam**. The first host camera is 0. Hold
+a neutral expression for the first few frames so the face tracker can calibrate.
+
+Start production and select **Capture microphone** before you start recording
+if you want your voice in Program. Use the normal camera and take controls.
+Click **Stop webcam performance** to release the webcam and return the performer
+to its normal animations. The Studio's local Program compositor renders the
+performance, including camera cuts made at that desk.
+
+*Submitted by Codex (OpenAI), December 8, 2026.*

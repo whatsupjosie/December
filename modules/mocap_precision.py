@@ -448,6 +448,11 @@ class PoseProcessor:
             return {}
 
         wl = world_landmarks.landmark
+        nl = normalized_landmarks.landmark if normalized_landmarks is not None else wl
+        def visibility(idx):
+            source = nl[idx] if idx < len(nl) else wl[idx]
+            value = float(getattr(source, "visibility", 0.5))
+            return float(np.clip(value, 0, 1)) if math.isfinite(value) else 0.0
         poses: Dict[str, JointPose] = {}
 
         # Direct landmark → joint
@@ -455,7 +460,7 @@ class PoseProcessor:
             if lm_idx >= len(wl):
                 continue
             lm   = wl[lm_idx]
-            conf = float(getattr(lm, 'visibility', 0.5))
+            conf = visibility(lm_idx)
             pos  = np.array([lm.x, lm.y, lm.z])
             if np.all(np.isfinite(pos)):
                 poses[joint_name] = JointPose(pos, Quaternion.identity(), conf)
@@ -473,10 +478,7 @@ class PoseProcessor:
             ])
             if not np.all(np.isfinite(pos)):
                 continue
-            conf = float(min(
-                getattr(lm_a, 'visibility', 0.5),
-                getattr(lm_b, 'visibility', 0.5),
-            ))
+            conf = min(visibility(idx_a), visibility(idx_b))
             poses[joint_name] = JointPose(pos, Quaternion.identity(), conf)
 
         # FIX-4: Clavicle_L/R synthesized from Spine_03 midpoint to each shoulder
@@ -487,7 +489,7 @@ class PoseProcessor:
                     lm  = wl[lm_idx]
                     pos = np.array([lm.x, lm.y, lm.z])
                     if np.all(np.isfinite(pos)):
-                        conf = float(getattr(lm, 'visibility', 0.5))
+                        conf = min(visibility(lm_idx), spine3_pos.confidence)
                         # Clavicle is between spine3 and shoulder, weight 0.3
                         cl_pos = spine3_pos.position * 0.3 + pos * 0.7
                         poses[side_name] = JointPose(cl_pos, Quaternion.identity(), conf)
@@ -503,7 +505,17 @@ class PoseProcessor:
             if not (np.all(np.isfinite(pp)) and np.all(np.isfinite(cp))):
                 continue
 
+            endpoints = (parent_idx, child_idx)
+            if joint_name in ("Spine_01", "Spine_03", "Neck_01") and len(wl) > 24:
+                def point(i):
+                    return np.array([wl[i].x, wl[i].y, wl[i].z])
+                shoulders = (point(11) + point(12)) / 2
+                hips = (point(23) + point(24)) / 2
+                pp, cp = (shoulders, point(0)) if joint_name == "Neck_01" else (hips, shoulders)
+                endpoints = (11, 12, 0) if joint_name == "Neck_01" else (11, 12, 23, 24)
             direction = cp - pp
+            if not np.all(np.isfinite(direction)):
+                continue
             mag = np.linalg.norm(direction)
             if mag < 1e-6:
                 continue
@@ -516,7 +528,7 @@ class PoseProcessor:
                 poses[joint_name] = JointPose(
                     poses[joint_name].position,
                     rotation,
-                    poses[joint_name].confidence,
+                    min(poses[joint_name].confidence, *(visibility(i) for i in endpoints)),
                 )
 
         return poses
@@ -530,8 +542,7 @@ class PoseProcessor:
         if not poses:
             return 0.0
         total = sum(poses[j].confidence for j in key_joints if j in poses)
-        count = sum(1 for j in key_joints if j in poses)
-        return total / max(count, 1)
+        return total / len(key_joints)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -539,66 +550,115 @@ class PoseProcessor:
 # ─────────────────────────────────────────────────────────────────────────────
 
 class FaceProcessor:
-    """
-    Extracts ARKit-compatible face blendshape values from MediaPipe
-    Holistic face landmarks via geometric distance proxies.
-    """
+    """Scale-normalized geometric facial channels, calibrated at neutral."""
+    def __init__(self, calibration_frames=15):
+        self.required = max(1, calibration_frames)
+        self.reset()
 
-    BLENDSHAPE_LANDMARKS: Dict[str, Tuple[int, int, float]] = {
-        "eyeBlinkLeft":    (159, 145, 5.0),
-        "eyeBlinkRight":   (386, 374, 5.0),
-        "jawOpen":         (13,  14,  3.0),
-        "mouthSmileLeft":  (61,  291, 1.0),
-        "mouthSmileRight": (291, 61,  1.0),
-        "browInnerUp":     (9,   8,   4.0),
-        "browDownLeft":    (70,  63,  3.0),
-        "browDownRight":   (300, 293, 3.0),
-    }
+    def reset(self):
+        self.samples = []
+        self.baseline = None
 
-    def __init__(self):
-        self._baseline: Optional[Dict[str, float]] = None
-        self._calibration_frames = 0
-        self._MAX_CALIBRATION    = 30
-
-    def process(self, face_landmarks) -> Dict[str, float]:
-        if face_landmarks is None:
+    def process(self, face_landmarks, aspect_ratio=1.0):
+        if face_landmarks is None or len(face_landmarks.landmark) < 468:
             return {}
-
+        if not math.isfinite(aspect_ratio) or aspect_ratio <= 0:
+            return {}
         lm = face_landmarks.landmark
-        if len(lm) < 400:
+        ids = (33, 133, 159, 145, 263, 362, 386, 374, 13, 14,
+               61, 291, 1, 105, 334, 70, 300, 107, 336)
+        p = {i: np.array([lm[i].x * aspect_ratio, lm[i].y,
+                         lm[i].z * aspect_ratio]) for i in ids}
+        if not all(np.all(np.isfinite(v)) for v in p.values()):
             return {}
+        right = (p[33] + p[133]) / 2
+        left = (p[263] + p[362]) / 2
+        axis = left - right
+        scale = float(np.linalg.norm(axis))
+        if scale < 1e-6:
+            return {}
+        axis /= scale
+        down = p[1] - (left + right) / 2
+        down -= np.dot(down, axis) * axis
+        length = float(np.linalg.norm(down))
+        if length < 1e-6:
+            return {}
+        down /= length
 
-        blendshapes: Dict[str, float] = {}
+        def dist(a, b):
+            return float(np.linalg.norm(p[a] - p[b]))
 
-        for bs_name, (idx_a, idx_b, scale) in self.BLENDSHAPE_LANDMARKS.items():
-            if idx_a >= len(lm) or idx_b >= len(lm):
-                continue
-            a = np.array([lm[idx_a].x, lm[idx_a].y, lm[idx_a].z])
-            b = np.array([lm[idx_b].x, lm[idx_b].y, lm[idx_b].z])
-            if not (np.all(np.isfinite(a)) and np.all(np.isfinite(b))):
-                continue
-            dist = float(np.linalg.norm(a - b))
+        def up(i, anchor):
+            return -float(np.dot(p[i] - anchor, down)) / scale
 
-            if self._baseline is None:
-                self._baseline = {}
-            cur_base = self._baseline.get(bs_name, dist)
-            if self._calibration_frames < self._MAX_CALIBRATION:
-                self._baseline[bs_name] = cur_base * 0.9 + dist * 0.1
+        wr, wl = dist(33, 133), dist(263, 362)
+        if min(wr, wl) < 1e-6:
+            return {}
+        mouth = (p[13] + p[14]) / 2
+        values = {
+            "eyeBlinkRight": dist(159, 145) / wr,
+            "eyeBlinkLeft": dist(386, 374) / wl,
+            "eyeWideRight": dist(159, 145) / wr,
+            "eyeWideLeft": dist(386, 374) / wl,
+            "jawOpen": dist(13, 14) / scale,
+            "mouthSmileRight": up(61, mouth),
+            "mouthSmileLeft": up(291, mouth),
+            "browOuterUpRight": up(70, right),
+            "browOuterUpLeft": up(300, left),
+            "browInnerUp": (up(107, right) + up(336, left)) / 2,
+            "browDownRight": up(105, right),
+            "browDownLeft": up(334, left),
+            "mouthPucker": dist(61, 291) / scale,
+        }
+        if self.baseline is None:
+            self.samples.append(values)
+            if len(self.samples) < self.required:
+                return {}
+            self.baseline = {k: float(np.median([s[k] for s in self.samples]))
+                             for k in values}
+            self.samples.clear()
+        out = {}
+        for k, v in values.items():
+            b = self.baseline[k]
+            if k.startswith("eyeBlink"):
+                raw = (b - v) / max(b * .85, 1e-6)
+            elif k.startswith("eyeWide"):
+                raw = (v - b) / max(b * .55, 1e-6)
+            elif k.startswith("browDown"):
+                raw = (b - v) / .10
+            elif k == "mouthPucker":
+                raw = (b - v) / .20
             else:
-                self._baseline[bs_name] = cur_base * 0.999 + dist * 0.001  # slow drift
+                raw = (v - b) / (.30 if k == "jawOpen" else .10)
+            out[k] = float(np.clip(raw, 0, 1))
+        return out
 
-            baseline = self._baseline[bs_name]
-            raw      = (dist - baseline) * scale
-            blendshapes[bs_name] = float(np.clip(raw, 0.0, 1.0))
 
-        if bs_name := "jawOpen":
-            if blendshapes.get("jawOpen", 1.0) < 0:
-                blendshapes["jawOpen"] = 0.0
+class CaptureImageEnhancer:
+    """Conservative low-light enhancement for inference only, not the recording."""
+    def __init__(self):
+        self.clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
+        self.strength = None
+        self.luminance = None
 
-        if self._calibration_frames < self._MAX_CALIBRATION:
-            self._calibration_frames += 1
-
-        return blendshapes
+    def process(self, frame):
+        # Estimate exposure cheaply from a subsample; use a smooth transition
+        # to avoid alternating processing modes in auto-exposure flicker.
+        y = cv2.cvtColor(frame, cv2.COLOR_BGR2YCrCb)
+        lum = y[:, :, 0]
+        self.luminance = float(np.median(lum[::8, ::8]))
+        target = float(np.clip((105.0 - self.luminance) / 75.0, 0, 1))
+        self.strength = target if self.strength is None else .8 * self.strength + .2 * target
+        if self.strength < .02:
+            return frame
+        # Lift shadows, retain bright detail, and avoid amplifying noise excessively.
+        gamma = 1.0 - .45 * self.strength
+        lut = np.rint(255 * (np.arange(256) / 255.0) ** gamma).astype(np.uint8)
+        lifted = cv2.LUT(lum, lut)
+        contrast = self.clahe.apply(lifted)
+        mix = .35 * self.strength
+        y[:, :, 0] = cv2.addWeighted(lifted, 1 - mix, contrast, mix, 0)
+        return cv2.cvtColor(y, cv2.COLOR_YCrCb2BGR)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -721,6 +781,8 @@ class CaptureConfig:
     enable_face:       bool  = True
     enable_hands:      bool  = True
     show_preview:      bool  = False
+    enhance_low_light: bool  = True
+    face_model_path: Optional[str] = None  # local Face Landmarker .task asset
 
 
 class MocapPrecisionCapture:
@@ -736,6 +798,9 @@ class MocapPrecisionCapture:
 
         self._pose_proc   = PoseProcessor()
         self._face_proc   = FaceProcessor()
+        self._enhancer = CaptureImageEnhancer()
+        self._face_task = None
+        self._face_timestamp = -1
         self._hand_proc   = HandProcessor()
         self._filter_bank = OneEuroFilterBank(
             pos_min_cutoff=self.cfg.pos_min_cutoff,
@@ -756,6 +821,9 @@ class MocapPrecisionCapture:
         self._proc_count   = 0
         self._start_time   = 0.0
         self._last_fps_log = 0.0
+        self._isolation = {name: 0 for name in ('frames', 'face_only', 'body_only', 'both', 'neither', 'face_model_errors', 'queue_drops')}
+        self._stage_ms = {}
+        self._capture_error = None
 
     def add_frame_callback(self, cb: Callable[[PrecisionMocapFrame], None]):
         self._callbacks.append(cb)
@@ -770,6 +838,16 @@ class MocapPrecisionCapture:
             f"model_complexity={self.cfg.model_complexity}"
         )
         self._stop_event.clear()
+        self._face_proc.reset()
+        self._filter_bank.reset()
+        self._decay = ConfidenceDecay(decay_sec=self.cfg.conf_decay_sec)
+        self._frame_count = self._proc_count = 0
+        self._isolation = dict.fromkeys(self._isolation, 0)
+        self._stage_ms = {}
+        self._capture_error = None
+        self._cap_queue = queue.Queue(maxsize=4)
+        self._face_timestamp = -1
+        self._enhancer = CaptureImageEnhancer()
         self._start_time = time.monotonic()
 
         self._holistic = mp.solutions.holistic.Holistic(
@@ -781,6 +859,20 @@ class MocapPrecisionCapture:
             min_detection_confidence=0.5,
             min_tracking_confidence=0.5,
         )
+
+        if self.cfg.enable_face and self.cfg.face_model_path:
+            try:
+                from mediapipe.tasks import python as tasks
+                from mediapipe.tasks.python import vision
+                self._face_task = vision.FaceLandmarker.create_from_options(
+                    vision.FaceLandmarkerOptions(
+                        base_options=tasks.BaseOptions(model_asset_path=self.cfg.face_model_path),
+                        running_mode=vision.RunningMode.VIDEO,
+                        num_faces=1, output_face_blendshapes=True,
+                    ))
+            except Exception:
+                logger.exception("Detailed face model unavailable; using geometric tracker")
+                self._face_task = None
 
         self._cap_thread = threading.Thread(
             target=self._capture_loop, name="mocap-capture", daemon=True
@@ -795,10 +887,13 @@ class MocapPrecisionCapture:
     def stop(self):
         logger.info("MocapPrecisionCapture stopping...")
         self._stop_event.set()
-        if self._cap_thread:
+        if self._cap_thread and self._cap_thread.ident is not None:
             self._cap_thread.join(timeout=3.0)
-        if self._proc_thread:
+        if self._proc_thread and self._proc_thread.ident is not None:
             self._proc_thread.join(timeout=3.0)
+        if self._face_task is not None:
+            self._face_task.close()
+            self._face_task = None
         if self._holistic:
             self._holistic.close()
             self._holistic = None
@@ -819,6 +914,9 @@ class MocapPrecisionCapture:
 
         if not cap.isOpened():
             logger.error(f"Cannot open camera {self.cfg.camera_index}")
+            self._capture_error = "camera_open_failed"
+            self._stop_event.set()
+            cap.release()
             return
 
         logger.info(
@@ -830,20 +928,28 @@ class MocapPrecisionCapture:
 
         frame_interval = 1.0 / self.cfg.target_fps
 
+        read_failures = 0
         while not self._stop_event.is_set():
             t0 = time.monotonic()
             ret, frame = cap.read()
             if not ret:
-                logger.warning("Camera read failed; retrying...")
+                read_failures += 1
+                if read_failures >= self.cfg.target_fps:
+                    logger.error("Camera %s stopped delivering frames", self.cfg.camera_index)
+                    self._capture_error = "camera_read_failed"
+                    self._stop_event.set()
+                    break
                 time.sleep(0.05)
                 continue
 
+            read_failures = 0
             self._frame_count += 1
             ts = time.time()
 
             try:
                 self._cap_queue.put_nowait((frame, ts))
             except queue.Full:
+                self._isolation['queue_drops'] += 1
                 try:
                     self._cap_queue.get_nowait()
                 except queue.Empty:
@@ -869,11 +975,26 @@ class MocapPrecisionCapture:
                 continue
 
             t = time.monotonic()
+            self._isolation['frames'] += 1
+            self._stage_ms['queue_age'] = max(0.0, (time.time() - ts) * 1000)
 
-            rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+            inference_frame = self._enhancer.process(frame) if self.cfg.enhance_low_light else frame
+            rgb = cv2.cvtColor(inference_frame, cv2.COLOR_BGR2RGB)
+            self._stage_ms['preprocess'] = (time.monotonic() - t) * 1000
+            stage_start = time.monotonic()
             rgb.flags.writeable = False
-            results = self._holistic.process(rgb)
-            rgb.flags.writeable = True
+            try:
+                results = self._holistic.process(rgb)
+            except Exception:
+                logger.exception('Holistic frame failed; preserving capture timeline')
+                from types import SimpleNamespace
+                results = SimpleNamespace(pose_world_landmarks=None, pose_landmarks=None,
+                                          left_hand_landmarks=None, right_hand_landmarks=None,
+                                          face_landmarks=None)
+            finally:
+                rgb.flags.writeable = True
+            self._stage_ms['holistic'] = (time.monotonic() - stage_start) * 1000
+            stage_start = time.monotonic()
 
             joint_poses: Dict[str, JointPose] = {}
 
@@ -895,13 +1016,30 @@ class MocapPrecisionCapture:
                         self._hand_proc.process(results.right_hand_landmarks, "_R")
                     )
 
+            self._stage_ms['body_hands'] = (time.monotonic() - stage_start) * 1000
+            stage_start = time.monotonic()
             blendshapes: Dict[str, float] = {}
             if self.cfg.enable_face:
-                blendshapes = self._face_proc.process(results.face_landmarks)
-
-            if not joint_poses:
-                self._dispatch_dropout()
-                continue
+                if self._face_task is not None:
+                    stamp = max(self._face_timestamp + 1, int(ts * 1000))
+                    self._face_timestamp = stamp
+                    try:
+                        face = self._face_task.detect_for_video(
+                            mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb), stamp)
+                        if face.face_blendshapes:
+                            blendshapes = {
+                                c.category_name: float(np.clip(c.score, 0, 1))
+                                for c in face.face_blendshapes[0]
+                                if c.category_name and c.category_name != "_neutral"
+                                and math.isfinite(c.score)
+                            }
+                    except Exception:
+                        self._isolation['face_model_errors'] += 1
+                        logger.exception("Face model frame failed; retaining body and trying fallback")
+                if not blendshapes:
+                    blendshapes = self._face_proc.process(
+                        results.face_landmarks, frame.shape[1] / frame.shape[0])
+            self._stage_ms['face'] = (time.monotonic() - stage_start) * 1000
 
             joint_poses = self._decay.apply_to_all(joint_poses, t)
             joint_poses = {
@@ -909,8 +1047,11 @@ class MocapPrecisionCapture:
                 if p.confidence >= self.cfg.min_joint_conf
             }
 
-            if not joint_poses:
-                self._dispatch_dropout()
+            outcome = ('both' if blendshapes else 'body_only') if joint_poses else (
+                'face_only' if blendshapes else 'neither')
+            self._isolation[outcome] += 1
+            if not joint_poses and not blendshapes:
+                self._dispatch_dropout(ts)
                 continue
 
             joint_poses = self._filter_bank.filter_all(joint_poses, t)
@@ -948,10 +1089,11 @@ class MocapPrecisionCapture:
 
         logger.info("Processing thread exited")
 
-    def _dispatch_dropout(self):
+    def _dispatch_dropout(self, timestamp=None):
+        self._proc_count += 1
         dropout_frame = PrecisionMocapFrame(
             avatar_id=self.cfg.avatar_id,
-            timestamp=time.time(),
+            timestamp=time.time() if timestamp is None else timestamp,
             frame_index=self._proc_count,
             joint_poses={},
             blendshapes={},
@@ -1009,6 +1151,12 @@ class MocapPrecisionCapture:
             "capture_fps":      self._frame_count / elapsed,
             "process_fps":      self._proc_count  / elapsed,
             "elapsed_sec":      elapsed,
+            "input_luminance": self._enhancer.luminance,
+            "low_light_strength": self._enhancer.strength,
+            "face_backend": "landmarker" if self._face_task is not None else "geometric",
+            "isolation": dict(self._isolation),
+            "stage_ms": dict(self._stage_ms),
+            "capture_error": self._capture_error,
         }
 
 

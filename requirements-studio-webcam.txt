@@ -1,0 +1,4 @@
+# The precision tracker uses MediaPipe's bundled Holistic solution.
+# Install separately from the optional avatar image generation stack.
+mediapipe==0.10.21
+opencv-contrib-python>=4.8,<4.12

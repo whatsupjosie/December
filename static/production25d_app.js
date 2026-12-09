@@ -27,6 +27,10 @@ storageReady:false,assetUrls:{},assetByPackage:{},avatarChecks:0,
 sharedSwitcher:null,remoteProgram:null,remotePreview:null,programMixSource:null,mediaPublisher:null,
 avatarGeneration:0,avatarLoadingGeneration:-1,loadedActorIds:new Set(),
 previewBars:false,lastPanicSeq:0,lastBlackoutSeq:0,lastBarsSeq:0,cuePollBusy:false};
+const webcam=window.PubCastStudioWebcam.create({
+ button:$("studioWebcamToggle"),camera:$("studioWebcamIndex"),status:$("studioWebcamStatus"),
+ selectedActor:()=>el.performer.value,bridge:()=>state.avatarBridge,
+});
 let selectedServer=null,selectionVersion=0;
 const framingOverrides=new Map();let framingControls=null;
 const effectiveShot=id=>framingOverrides.get(id)||Core.shot(state.pkg,id);
@@ -188,6 +192,7 @@ function loadGenre(id){
  if(state.session||state.startingProduction||state.castingPete||state.voxelSaving)throw Error("Finish production, casting, or set setup before changing the set");
  const pkg=Core.PACKAGES[id];if(!pkg)throw Error("Unknown package "+id);
  Core.validate(pkg);
+ void webcam.stop();
  // All GLB actor instances belong to ONE current production package.
  // Clear before replacing; unique IDs prevent an old async loader from
  // overwriting a new package's actor with the same performer number.
@@ -332,6 +337,7 @@ async function syncServerVideoCues(){
    const panicSeq=Number(remote.panic_seq)||0;
    if(panicSeq>state.lastPanicSeq&&panicSeq>Date.parse(state.session.startedAt)/1000){
      state.lastPanicSeq=panicSeq;state.blackout=true;state.panicActive=true;
+     void webcam.stop();
      window.PubcastSpeech?.stop();
      cue("remote_panic",{panicSeq});
      status("PANIC: BLACKOUT");
@@ -427,6 +433,7 @@ async function stopProduction(){
  if(state.startingProduction||state.endingProduction||!state.session)return;
  state.endingProduction=true;setControls();
  try{
+  void webcam.stop();
   window.PubcastSpeech?.stop();
   await window.PubCastAudioDesk?.close();
   if(!state.session)return;
@@ -866,6 +873,7 @@ async function loadActors(){
 async function castPete(){
  if(state.session||state.castingPete||state.peteActor)return;
  const actor=el.performer.value, bridge=state.avatarBridge;
+ if(webcam.actor()===actor)throw Error("Stop webcam performance before replacing this actor");
  if(!actor)throw Error("Select a performer slot first");
  if(!bridge)throw Error("Avatar renderer unavailable");
  state.castingPete=true;setControls();
@@ -880,6 +888,7 @@ async function castPete(){
 async function speakPete(){
  const actor=state.peteActor, text=$("peteLine").value.trim();
  if(!state.session||!actor||state.peteSpeaking||state.panicActive||state.endingProduction)return;
+ if(webcam.actor()===actor)throw Error("Stop webcam performance before giving Pete a generated line");
  if(!text){$("peteStatus").textContent="Enter a line for Pete.";return;}
  state.peteSpeaking=true;setControls();
  $("peteStatus").textContent="Preparing Pete’s line…";
@@ -916,7 +925,8 @@ function frame(now){
   state.actorFrameStamp=now;
   Render.renderCamera(pr,pkg,effectiveShot(state.programId),state,world,dt);
   const previewState=Object.assign({},state,{blackout:false,lowerThird:false,reuseActorFrame:true});
-  const pooledPreview=!state.voxelProp&&!framingOverrides.has(state.previewId)&&window.PubCastCameraPool?.previewFor?.("p25d_"+pkg.id+"_"+state.previewId);
+  webcam.renderStatus();
+  const pooledPreview=!webcam.actor()&&!state.voxelProp&&!framingOverrides.has(state.previewId)&&window.PubCastCameraPool?.previewFor?.("p25d_"+pkg.id+"_"+state.previewId);
   if(pooledPreview)pv.drawImage(pooledPreview,0,0,Core.W,Core.H);
   else Render.renderCamera(pv,pkg,effectiveShot(state.previewId),previewState,world,0);
   if(state.previewBars)drawPreviewBars(pv);
@@ -1000,7 +1010,7 @@ function initializeControls(){
   const blob=await archive.bundle(take.id);
   downloadBlob(blob,(take.filename||take.take_id)+"-source.zip");
  });
- window.addEventListener("pagehide",()=>archive?.close());
+ window.addEventListener("pagehide",()=>{archive?.close();void webcam.stop();});
  for(const [id,pkg] of Object.entries(Core.PACKAGES)){
   const option=document.createElement("option");option.value=id;option.textContent=pkg.title;el.genre.appendChild(option);
  }
