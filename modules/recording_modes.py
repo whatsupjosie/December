@@ -157,6 +157,10 @@ class ModeRequestError(ValueError):
     """A recording request asks for something its mode cannot do."""
 
 
+class ModeFinalizationError(RuntimeError):
+    """A mode still owns encoders or finished media that Stop must retry."""
+
+
 # ── Request validation ─────────────────────────────────────────────────────────────────────────────────────────
 def _is_listener(camera) -> bool:
     try:
@@ -573,6 +577,9 @@ class ModeTake:
         self._busy = asyncio.Lock()
         self._closing: Dict[int, asyncio.Task] = {}   # segments closing in the background (see _close_later)
         self._paused_keys: Dict[str, str] = {}
+        # The take owns completed outputs until each artifact reaches session
+        # metadata. Stop and registration failures must leave them retryable.
+        self._pending_media: Dict[Path, Dict[str, Any]] = {}
 
     # -- start ---------------------------------------------------------------------------------------------
     async def begin(self) -> List[str]:
@@ -589,7 +596,11 @@ class ModeTake:
         if self.mode in ("data_only", "main_camera"):
             jobs.append(self._start_sound())
         async with self._busy:
-            for result in await asyncio.gather(*jobs):
+            # A failure must not detach a sibling that is still opening media.
+            results = await asyncio.gather(*jobs, return_exceptions=True)
+            for result in results:
+                if isinstance(result, BaseException):
+                    raise result
                 paths += result
         if self.mode == "main_camera":
             self._worker = asyncio.create_task(self._work(), name=f"recording-mode-{self.session_id}")
@@ -660,14 +671,23 @@ class ModeTake:
                     return None
             key = f"{self.session_id}~sound~{source_id}"
             source = dataclasses.replace(camera, source_id="sound_" + re.sub(r"[^A-Za-z0-9._-]", "_", source_id))
-            out = await engine.start(key, [source], profile, self.dir)
+            # The engine can retain a partial file even when start raises. Own
+            # its key before yielding, so the normal stop can collect it.
+            entry.update(key=key, state="starting")
+            try:
+                out = await engine.start(key, [source], profile, self.dir)
+            except BaseException as exc:
+                entry.update(state="failed", note=str(exc)[:400] or "sound startup interrupted")
+                raise
+            if out:
+                entry["file"] = Path(out[0]).name
             failures = engine.startup_failures(key) if hasattr(engine, "startup_failures") else []
             if failures:
                 text = " ".join(str(f.get("error", "")) for f in failures)
                 silent = bool(_NO_AUDIO_STREAM.search(text))
                 entry.update(state="none" if silent else ("failed" if self.sources_named else "unavailable"),
                              note="this source has no sound" if silent else text[:400])
-                await engine.stop(key)
+                await self._stop_encoder(key)
                 if not silent and not self.sources_named:
                     self.notes.append(f"Sound of {source_id} could not be opened, so it is not recorded: {text[:200]}")
                 return None
@@ -678,21 +698,31 @@ class ModeTake:
 
         async def microphone() -> Optional[str]:
             key = f"{self.session_id}~microphone"
-            out = await engine.start_audio_input(key, self.audio_input, profile, self.dir, name="microphone")
-            failures = engine.startup_failures(key)
             self.microphone = {"input": self.audio_input.describe(), "key": key,
-                               "file": Path(out[0]).name if out else None,
-                               "state": "failed" if failures or not out else "recording",
-                               "note": " ".join(str(f.get("error", "")) for f in failures)[:400] or None}
+                               "file": None, "state": "starting", "note": None}
+            try:
+                out = await engine.start_audio_input(key, self.audio_input, profile, self.dir, name="microphone")
+            except BaseException as exc:
+                self.microphone.update(state="failed", note=str(exc)[:400] or "microphone startup interrupted")
+                raise
+            failures = engine.startup_failures(key)
+            self.microphone.update(file=Path(out[0]).name if out else None,
+                                   state="failed" if failures or not out else "recording",
+                                   note=" ".join(str(f.get("error", "")) for f in failures)[:400] or None)
             if failures:
-                await engine.stop(key)
+                await self._stop_encoder(key)
                 return None
             return str(out[0]) if out else None
 
         jobs = [one(source_id) for source_id in self.session.sources]
         if self.audio_input is not None:
             jobs.append(microphone())
-        paths += [path for path in await asyncio.gather(*jobs) if path]
+        results = await asyncio.gather(*jobs, return_exceptions=True)
+        for result in results:
+            if isinstance(result, BaseException):
+                raise result
+            if result:
+                paths.append(result)
         return paths
 
     async def _start_program(self) -> List[str]:
@@ -732,18 +762,24 @@ class ModeTake:
         source = dataclasses.replace(camera, source_id=f"{PROGRAM_STEM}_{index:04d}_{safe}")
         profile = self.controller.recording.get_profile(self.session.profile_id)
         spawned = time.time()
-        out = await engine.start(key, [source], profile, self.dir)
         seg = Segment(index=index, source_id=source_id, key=key,
-                      file=Path(out[0]) if out else self.dir / f"{source.source_id}.{profile.container.value}",
+                      file=self.dir / f"{source.source_id}.{profile.container.value}",
                       synthetic=camera.transport.value == "virtual", spawned_at=spawned, roles=[(role, spawned)])
+        self.segments[index] = seg
+        try:
+            out = await engine.start(key, [source], profile, self.dir)
+        except BaseException as exc:
+            seg.state, seg.error = "failed", str(exc)[:400] or "picture startup interrupted"
+            raise
+        if out:
+            seg.file = Path(out[0])
         failures = engine.startup_failures(key) if hasattr(engine, "startup_failures") else []
         if not out or failures:
             seg.state = "failed"
             seg.error = " ".join(str(f.get("error", "")) for f in failures)[:400] or "FFmpeg could not be started"
-            await engine.stop(key)
+            await self._stop_encoder(key, synthetic=seg.synthetic)
         else:
             seg.state = "running"
-        self.segments[index] = seg
         self.controller._witness(self.session, "segment_started" if seg.state == "running" else "segment_failed",
                                  source_id=source_id, segment=index, role=role)
         return seg
@@ -765,11 +801,14 @@ class ModeTake:
         if index is None:
             return
         seg = self.segments.get(index)
-        if seg is None or seg.state not in ("running", "closing"):
+        if seg is None or seg.state not in ("running", "closing", "failed"):
             return
         engine = self.controller.capture_engine
         seg.stop_requested_at = seg.stop_requested_at or time.time()
-        await engine.stop(seg.key)
+        paths = await self._stop_encoder(seg.key, synthetic=seg.synthetic)
+        # A failed start may have reserved a new name beside an existing original.
+        if paths:
+            seg.file = paths[0]
         report = engine.report(seg.key) if hasattr(engine, "report") else []
         seg.report = report[0] if report else {}
         seg.state = "stopped"
@@ -933,7 +972,7 @@ class ModeTake:
                 await self._close_segment(index)
             except Exception as exc:  # noqa: BLE001 — one camera's close must not take the take down
                 logger.exception("Recording mode %s could not close segment %s", self.session_id, index)
-                seg.state, seg.error = "stopped", seg.error or f"closing failed: {exc}"
+                seg.state, seg.error = "closing", seg.error or f"closing failed: {exc}"
             finally:
                 self._closing.pop(index, None)
                 self._write_record()
@@ -1086,13 +1125,52 @@ class ModeTake:
             return problems
 
     # -- stop ----------------------------------------------------------------------------------------------
+    async def _stop_encoder(self, key: str, *, synthetic: bool = False) -> List[Path]:
+        """Retain every completed file, even if another process for this key cannot stop."""
+        engine = self.controller.capture_engine
+        if engine is None:
+            raise ModeFinalizationError(f"Capture engine is unavailable for {key}")
+        paths = [Path(path) for path in (await engine.stop(key) or [])]
+        for path in paths:
+            self._pending_media.setdefault(path, {"path": path, "synthetic": synthetic, "key": key})
+        is_capturing = getattr(engine, "is_capturing", None)
+        if callable(is_capturing) and is_capturing(key):
+            raise ModeFinalizationError(f"Encoder for {key} is still recording; Stop again to retry")
+        return [item["path"] for item in self._pending_media.values() if item["key"] == key]
+
+    async def _stop_sound(self, entry: Dict[str, Any], *, microphone: bool = False) -> None:
+        key = entry.get("key")
+        if not key:
+            return
+        if microphone:
+            entry.setdefault("_stop_at", time.time())
+        paths = await self._stop_encoder(key)
+        report = self.controller.capture_engine.report(key)
+        entry["report"] = report[0] if report else {}
+        path = self.dir / entry["file"] if entry.get("file") else None
+        if paths and (path is None or not path.is_file()):
+            path = paths[0]
+            entry["file"] = path.name
+        if path is not None and path.is_file() and path.stat().st_size > 0:
+            entry["state"] = "recorded"
+            if microphone:
+                info = await asyncio.to_thread(probe_media, path)
+                entry["duration"] = info.get("duration")
+        else:
+            entry["state"] = "empty"
+        # Only successful finalization releases this key. A failed stop keeps
+        # both the handle and any completed outputs for the next attempt.
+        entry.pop("key", None)
+
     async def end(self) -> List[Dict[str, Any]]:
         """Stop everything this mode started; returns the media files to register."""
+        if self.state == "stopped":
+            return list(self._pending_media.values())
         self.state = "stopping"
-        self.stopped_at = time.time()
+        self.stopped_at = self.stopped_at or time.time()
         if self.pauses and self.pauses[-1][1] is None:
             self.pauses[-1][1] = self.stopped_at      # stopped while paused: the pause lasts to the stop
-        if self._worker is not None:
+        if self._worker is not None and not self._worker.done():
             self._queue.put_nowait(None)
             try:
                 await asyncio.wait_for(self._worker, timeout=60)
@@ -1102,47 +1180,24 @@ class ModeTake:
         await self._busy.acquire()          # a pause or resume still running finishes first
         self._busy.release()
         self._end_current(at=self.stopped_at)
-        engine = self.controller.capture_engine
-        media: List[Dict[str, Any]] = []
         await self._closes_finished()
-        for index in list(self.segments):
-            await self._close_segment(index)
-        for seg in self.segments.values():
-            if seg.state == "stopped" and seg.file.is_file() and seg.file.stat().st_size > 0:
-                media.append({"path": seg.file, "synthetic": seg.synthetic})
-        for entry in self.sound:
-            key = entry.pop("key", None)
-            if key and engine is not None:
-                await engine.stop(key)
-                report = engine.report(key)
-                entry["report"] = report[0] if report else {}
-                path = self.dir / entry["file"] if entry.get("file") else None
-                if path is not None and path.is_file() and path.stat().st_size > 0:
-                    entry["state"] = "recorded"
-                    media.append({"path": path, "synthetic": False})
-                else:
-                    entry["state"] = "empty"
-        if self.microphone and self.microphone.get("state") == "recording":
-            stop_at = time.time()
-            await engine.stop(self.microphone["key"])
-            report = engine.report(self.microphone["key"])
-            self.microphone["report"] = report[0] if report else {}
-            path = self.dir / self.microphone["file"]
-            if path.is_file() and path.stat().st_size > 0:
-                self.microphone["state"] = "recorded"
-                self.microphone["_stop_at"] = stop_at
-                info = await asyncio.to_thread(probe_media, path)
-                self.microphone["duration"] = info.get("duration")
-                media.append({"path": path, "synthetic": False})
-            else:
-                self.microphone["state"] = "empty"
+        # One broken encoder must not prevent the other stems from finishing.
+        jobs = [self._close_segment(index) for index in self.segments]
+        jobs += [self._stop_sound(entry) for entry in self.sound]
+        if self.microphone:
+            jobs.append(self._stop_sound(self.microphone, microphone=True))
+        results = await asyncio.gather(*jobs, return_exceptions=True)
         if self.data is not None:
             self.data.close()
+        errors = [str(result) or type(result).__name__ for result in results if isinstance(result, BaseException)]
+        if errors:
+            self._write_record()
+            raise ModeFinalizationError("; ".join(errors))
         self.state = "stopped"
         if self.mode == "main_camera":
             self.assembly = {"state": "pending"}
         self._write_record()
-        return media
+        return list(self._pending_media.values())
 
     # -- the program file ----------------------------------------------------------------------------------
     async def assemble(self) -> Dict[str, Any]:
@@ -1561,30 +1616,37 @@ class RecordingModeController:
 
     async def end(self, session_id: str) -> Optional[List[Dict[str, Any]]]:
         """The take is stopping. Returns the registered media of a mode that owns capture, else None."""
-        take = self._takes.pop(session_id, None)
+        take = self._takes.get(session_id)
         if take is None:
             return None
-        self._unsubscribe_if_idle()
         try:
             media = await take.end()
-        except Exception:
+        except Exception as exc:
             logger.exception("Recording mode %s could not stop cleanly", session_id)
-            take.notes.append("The recording mode did not stop cleanly; see the server log")
+            take.notes.append("The recording mode did not stop cleanly; Stop again to retry")
             take._write_record()
-            media = []
-        self._finished[session_id] = take
-        while len(self._finished) > 50:
-            self._finished.pop(next(iter(self._finished)))
+            raise ModeFinalizationError(f"Recording mode still needs finalization: {exc}") from exc
         artifacts: List[Dict[str, Any]] = []
+        not_saved: List[str] = []
         for item in media:
             try:
                 artifact = self.recording.register_artifact(session_id, item["path"], synthetic=item["synthetic"])
             except Exception as exc:
                 logger.warning("Could not register %s for %s: %s", item["path"], session_id, exc)
+                not_saved.append(f"{item['path'].name} ({exc})")
                 continue
+            take._pending_media.pop(item["path"], None)
             artifacts.append({"name": artifact.name, "format": artifact.format.value,
                               "file_path": artifact.file_path.as_posix(), "size_bytes": artifact.size_bytes,
                               "synthetic": bool(item["synthetic"])})
+        if not_saved:
+            raise ModeFinalizationError(
+                "Recorded media is kept but not yet registered: " + "; ".join(not_saved) + ". Stop again to retry.")
+        self._takes.pop(session_id, None)
+        self._unsubscribe_if_idle()
+        self._finished[session_id] = take
+        while len(self._finished) > 50:
+            self._finished.pop(next(iter(self._finished)))
         self._witness(take.session, "mode_stopped", artifacts=len(artifacts))
         if take.mode == "main_camera":
             task = asyncio.create_task(take.assemble(), name=f"program-join-{session_id}")

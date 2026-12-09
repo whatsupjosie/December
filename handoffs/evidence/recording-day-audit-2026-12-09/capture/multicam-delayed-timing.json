@@ -1,0 +1,257 @@
+{
+  "jumps_sent_unix": [
+    1796851702.591455,
+    1796851707.3025231
+  ],
+  "frames": [
+    195,
+    183
+  ],
+  "first_piece_frames": [
+    91,
+    91
+  ],
+  "observed_jumps_by_piece_unix": [
+    [
+      1796851702.6217754,
+      1796851702.6217754
+    ],
+    [
+      1796851707.3217752,
+      1796851707.3217752
+    ]
+  ],
+  "second_jump_difference_using_only_first_origin_frames": 11.000003814697266,
+  "capture_reports": [
+    {
+      "source_id": "rust_cam_1",
+      "output_file": "rust_cam_1.mp4",
+      "returncode": 0,
+      "output_bytes": 28263,
+      "wall_seconds": 7.85,
+      "encoded_seconds": 6.359999999999999,
+      "speed": 0.961,
+      "warnings": [
+        "Capture covered 96% of its active window: this recording is shorter than the take. Check camera startup or reconnect delays and encoder load."
+      ],
+      "log": "/workspace/scratch/7b1ba44565f8/day-audit-evidence/capture/multicam-delayed/work/test_two_rust_cameras_record_i0/rust_cam_1.part002.mp4.ffmpeg.log",
+      "media_seconds": 6.5,
+      "paused_seconds": 1.24,
+      "recorded_seconds": 6.62,
+      "pieces": 2,
+      "join": {
+        "state": "joined",
+        "pieces": [
+          "rust_cam_1.part001.mp4",
+          "rust_cam_1.part002.mp4"
+        ],
+        "file": "rust_cam_1.mp4"
+      },
+      "timing": [
+        {
+          "piece": 1,
+          "file": "rust_cam_1.part001.mp4",
+          "spawned_at": 1796851700.7555,
+          "media_seconds": 3.0333,
+          "ended_early": false,
+          "start": 1796851701.006,
+          "end": 1796851704.0394,
+          "anchored": "measured",
+          "startup_seconds": 0.2505,
+          "tail_lost_seconds": 0.0
+        },
+        {
+          "piece": 2,
+          "file": "rust_cam_1.part002.mp4",
+          "spawned_at": 1796851705.1183,
+          "media_seconds": 3.4667,
+          "ended_early": false,
+          "start": 1796851705.3215,
+          "end": 1796851708.7881,
+          "anchored": "measured",
+          "startup_seconds": 0.2032,
+          "tail_lost_seconds": 0.0
+        }
+      ],
+      "renderer": {
+        "camera_id": "rust_cam_1",
+        "take": "take",
+        "pieces": [
+          {
+            "backlog": 0,
+            "black": 0,
+            "camera_id": "rust_cam_1",
+            "drawn": 94,
+            "dropped": 0,
+            "duplicated": 0,
+            "ended_because": "the reader hung up",
+            "ended_unix": 1796851704.026739,
+            "feed": 2,
+            "first_slot": 15,
+            "first_slot_unix": 1796851700.9217753,
+            "fps": 30,
+            "height": 360,
+            "last_gap": null,
+            "max_backlog": 1,
+            "queued": 94,
+            "started_unix": 1796851700.9014015,
+            "take": "take",
+            "unwritten_at_end": 1,
+            "width": 640,
+            "written": 93
+          },
+          {
+            "backlog": 0,
+            "black": 0,
+            "camera_id": "rust_cam_1",
+            "drawn": 107,
+            "dropped": 0,
+            "duplicated": 0,
+            "ended_because": "the reader hung up",
+            "ended_unix": 1796851708.7584596,
+            "feed": 3,
+            "first_slot": 144,
+            "first_slot_unix": 1796851705.2217753,
+            "fps": 30,
+            "height": 360,
+            "last_gap": null,
+            "max_backlog": 1,
+            "queued": 107,
+            "started_unix": 1796851705.2137754,
+            "take": "take",
+            "unwritten_at_end": 1,
+            "width": 640,
+            "written": 106
+          }
+        ],
+        "written": 199,
+        "queued": 201,
+        "drawn": 201,
+        "duplicated": 0,
+        "dropped": 0,
+        "black": 0,
+        "unwritten_at_end": 2,
+        "black_reasons": [],
+        "max_backlog": 1,
+        "max_backlog_seconds": 0.033,
+        "unwritten_seconds": 0.067,
+        "first_picture_unix": 1796851700.9217753
+      }
+    },
+    {
+      "source_id": "rust_cam_2",
+      "output_file": "rust_cam_2.mp4",
+      "returncode": 0,
+      "output_bytes": 24350,
+      "wall_seconds": 7.83,
+      "encoded_seconds": 5.96,
+      "speed": 0.956,
+      "warnings": [
+        "Capture covered 96% of its active window: this recording is shorter than the take. Check camera startup or reconnect delays and encoder load."
+      ],
+      "log": "/workspace/scratch/7b1ba44565f8/day-audit-evidence/capture/multicam-delayed/work/test_two_rust_cameras_record_i0/rust_cam_2.part002.mp4.ffmpeg.log",
+      "media_seconds": 6.1,
+      "paused_seconds": 1.61,
+      "recorded_seconds": 6.24,
+      "pieces": 2,
+      "join": {
+        "state": "joined",
+        "pieces": [
+          "rust_cam_2.part001.mp4",
+          "rust_cam_2.part002.mp4"
+        ],
+        "file": "rust_cam_2.mp4"
+      },
+      "timing": [
+        {
+          "piece": 1,
+          "file": "rust_cam_2.part001.mp4",
+          "spawned_at": 1796851700.7742,
+          "media_seconds": 3.0333,
+          "ended_early": false,
+          "start": 1796851701.0052,
+          "end": 1796851704.0385,
+          "anchored": "measured",
+          "startup_seconds": 0.231,
+          "tail_lost_seconds": 0.0
+        },
+        {
+          "piece": 2,
+          "file": "rust_cam_2.part002.mp4",
+          "spawned_at": 1796851705.4856,
+          "media_seconds": 3.0667,
+          "ended_early": false,
+          "start": 1796851705.6714,
+          "end": 1796851708.7381,
+          "anchored": "measured",
+          "startup_seconds": 0.1858,
+          "tail_lost_seconds": 0.0
+        }
+      ],
+      "renderer": {
+        "camera_id": "rust_cam_2",
+        "take": "take",
+        "pieces": [
+          {
+            "backlog": 0,
+            "black": 0,
+            "camera_id": "rust_cam_2",
+            "drawn": 94,
+            "dropped": 0,
+            "duplicated": 0,
+            "ended_because": "the reader hung up",
+            "ended_unix": 1796851704.0267053,
+            "feed": 1,
+            "first_slot": 15,
+            "first_slot_unix": 1796851700.9217753,
+            "fps": 30,
+            "height": 360,
+            "last_gap": null,
+            "max_backlog": 1,
+            "queued": 94,
+            "started_unix": 1796851700.8990703,
+            "take": "take",
+            "unwritten_at_end": 1,
+            "width": 640,
+            "written": 93
+          },
+          {
+            "backlog": 0,
+            "black": 0,
+            "camera_id": "rust_cam_2",
+            "drawn": 95,
+            "dropped": 0,
+            "duplicated": 0,
+            "ended_because": "the reader hung up",
+            "ended_unix": 1796851708.736727,
+            "feed": 4,
+            "first_slot": 155,
+            "first_slot_unix": 1796851705.5884418,
+            "fps": 30,
+            "height": 360,
+            "last_gap": null,
+            "max_backlog": 1,
+            "queued": 95,
+            "started_unix": 1796851705.5790863,
+            "take": "take",
+            "unwritten_at_end": 1,
+            "width": 640,
+            "written": 94
+          }
+        ],
+        "written": 187,
+        "queued": 189,
+        "drawn": 189,
+        "duplicated": 0,
+        "dropped": 0,
+        "black": 0,
+        "unwritten_at_end": 2,
+        "black_reasons": [],
+        "max_backlog": 1,
+        "max_backlog_seconds": 0.033,
+        "unwritten_seconds": 0.067,
+        "first_picture_unix": 1796851700.9217753
+      }
+    }
+  ]
+}

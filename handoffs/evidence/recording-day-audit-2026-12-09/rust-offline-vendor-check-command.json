@@ -1,0 +1,15 @@
+{
+  "started_utc": "2026-12-09T21:08:21.187750+00:00",
+  "cwd": "/workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-12-09/rust_crate",
+  "command": [
+    "cargo",
+    "metadata",
+    "--locked",
+    "--offline",
+    "--format-version",
+    "1"
+  ],
+  "note": "Read-only metadata resolution with checked-in vendor configuration; no build/GPU execution.",
+  "exit_code": 101,
+  "finished_utc": "2026-12-09T21:08:21.282620+00:00"
+}

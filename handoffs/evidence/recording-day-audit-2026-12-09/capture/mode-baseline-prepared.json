@@ -1,0 +1,36 @@
+{
+  "head": "efe62550e2690b1971c1d60beab3332f0418a490",
+  "scope": "Untouched production target; only four test multicast URLs select loopback",
+  "source_files": {
+    "main.py": {
+      "sha256": "2aac6e7fb5cdb52391c2eac7a6f188f9656b5b7febafab779eea3414e9cff8f2",
+      "identical_to_efe": true
+    },
+    "modules/capture.py": {
+      "sha256": "b5a783982b8a1bf81e7a61e6cb2bce44fba62584438712db75a6009ad20ffc47",
+      "identical_to_efe": true
+    },
+    "modules/recording_modes.py": {
+      "sha256": "cb97c017112a263a7f0a8a673f754fc762fa64c0f4d4d5493d94b75f03d63fa5",
+      "identical_to_efe": true
+    },
+    "modules/recording.py": {
+      "sha256": "966a808572dff6186592b078eb4112a85c2e9cb58f842d28a73e66c365a3b607",
+      "identical_to_efe": true
+    },
+    "modules/studio_camera_preflight.py": {
+      "sha256": "15e07c30a288e8e16965d06fc8cc97ed7408bba21500f030613de120b19188ec",
+      "identical_to_efe": true
+    }
+  },
+  "fixture_and_case_ast_equal_to_current": {
+    "_multicast_works": true,
+    "_start_host": true,
+    "host": true,
+    "_check_program": true,
+    "test_main_camera_records_only_the_camera_on_the_live_screen": true
+  },
+  "status": [
+    " M tests/test_recording_modes_e2e.py"
+  ]
+}

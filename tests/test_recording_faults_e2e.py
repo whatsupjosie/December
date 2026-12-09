@@ -15,6 +15,7 @@ Skips without ffmpeg/ffprobe, multicast on the loopback interface, or (for the d
 """
 from __future__ import annotations
 
+import json
 import os
 import signal
 import subprocess
@@ -26,7 +27,7 @@ import httpx
 import pytest
 
 from tests.test_intercom_real_host import _start, _stop
-from tests.test_recording_modes_e2e import CAMERAS, FPS, RAMP, _multicast_works, mode_record, probe, start, stop
+from tests.test_recording_modes_e2e import CAMERAS, FPS, RAMP, _multicast_works, frames, mode_record, probe, start, stop
 
 PROFILE = "web_stream"
 
@@ -36,6 +37,40 @@ def decodes(path: Path) -> bool:
     done = subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-i", str(path), "-f", "null", "-"],
                           capture_output=True, text=True, timeout=300)
     return done.returncode == 0 and not done.stderr.strip()
+
+
+def wait_for_recorded_frame(path: Path, kind: str, *, timeout: float = 30.0) -> dict:
+    """The deliberate mid-take kill needs media on disk, not just a file header.
+
+    A cold or busy encoder can still have written zero frames after three
+    seconds. Inspect actual decoded video/audio from its live output; a timeout
+    is an explicit readiness failure and never weakens the final decode check.
+    """
+    started = time.monotonic()
+    deadline = started + timeout
+    last = {"error": "output file not created"}
+    while time.monotonic() < deadline:
+        if path.is_file():
+            command = ["ffprobe", "-v", "error", "-select_streams", "a:0" if kind == "audio" else "v:0",
+                       "-read_intervals", "%+1", "-show_frames", "-show_entries",
+                       "frame=media_type,pts_time,nb_samples", "-of", "json", str(path)]
+            try:
+                result = subprocess.run(command, capture_output=True, text=True,
+                                        timeout=min(3.0, max(0.01, deadline - time.monotonic())))
+                try:
+                    decoded = json.loads(result.stdout).get("frames", [])
+                except (ValueError, AttributeError):
+                    decoded = []
+                frames = [frame for frame in decoded if frame.get("media_type") == kind]
+                last = {"returncode": result.returncode, "stderr": result.stderr[-1000:],
+                        "bytes": path.stat().st_size, "decoded_frames": len(frames)}
+                if result.returncode == 0 and frames:
+                    return {**last, "kind": kind, "first_frame": frames[0],
+                            "wait_seconds": round(time.monotonic() - started, 3)}
+            except subprocess.TimeoutExpired:
+                last = {"error": "ffprobe did not finish within its bounded inspection"}
+        time.sleep(min(0.1, max(0.0, deadline - time.monotonic())))
+    pytest.fail(f"No recorded {kind} frame reached {path} within {timeout:.1f}s before the planned kill: {last}")
 
 
 def playable_seconds(path: Path) -> float:
@@ -76,7 +111,7 @@ def _senders(work: Path, host):
              "-f", "lavfi", "-i", f"color=c=black:s=160x90:r={FPS},geq={rb}:g='mod(T*{RAMP}\\,{RAMP * 10})'",
              "-f", "lavfi", "-i", f"sine=frequency={hz}:sample_rate=48000",
              "-c:v", "libx264", "-preset", "ultrafast", "-tune", "zerolatency", "-g", "10", "-pix_fmt", "yuv420p",
-             "-c:a", "aac", "-f", "mpegts", url + "?ttl=0&pkt_size=1316"],
+             "-c:a", "aac", "-f", "mpegts", url + "?ttl=0&pkt_size=1316&localaddr=127.0.0.1"],
             stdout=subprocess.DEVNULL, stderr=open(work / f"{camera}.log", "w"))
         register(host, camera, url)
     time.sleep(1.5)
@@ -85,7 +120,7 @@ def _senders(work: Path, host):
 
 def register(host, camera, url):
     r = host.client.post("/api/cameras/register", json={"source_id": camera, "name": camera, "transport": "srt",
-                                                        "endpoint": url + "?reuse=1", "location": "studio"})
+                                                        "endpoint": url + "?reuse=1&localaddr=127.0.0.1", "location": "studio"})
     assert r.status_code == 200, r.text
 
 
@@ -131,7 +166,6 @@ def test_an_encoder_killed_mid_take_is_named_and_everything_handed_over_decodes(
     sid = f"kill_{mode}"
     start(h, sid, mode, sources=["live_red", "live_blue"])
     folder = session_dir(h, sid)
-    time.sleep(3)
     pids = encoders_for(folder)
     assert len(pids) >= 2, pids
     # the one that matters most in each mode: the live screen's picture in main camera, a camera elsewhere
@@ -139,6 +173,20 @@ def test_an_encoder_killed_mid_take_is_named_and_everything_handed_over_decodes(
     cmds = {pid: Path(f"/proc/{pid}/cmdline").read_bytes().split(b"\0") for pid in pids}
     victim = next(pid for pid, cmd in cmds.items() if any(wanted in part for part in cmd))
     victim_cmd = cmds[victim]
+    victim_file = next(Path(part.decode()) for part in reversed(victim_cmd) if part.startswith(str(folder).encode()))
+    try:
+        readiness = wait_for_recorded_frame(victim_file, "audio" if mode == "data_only" else "video")
+    except BaseException:
+        # The module shares this host. A readiness failure must stop its take
+        # before another fault case can start on the same cameras.
+        try:
+            stop(h, sid)
+        except Exception as exc:
+            print(f"Readiness cleanup for {sid} also failed: {exc}")
+        raise
+    time.sleep(3)  # inject this fault into an established take, after observed media
+    (rig.work / f"{sid}-before-kill.json").write_text(json.dumps(
+        {"mode": mode, "file": str(victim_file), "readiness": readiness, "kill_at": time.time()}, indent=2))
     os.kill(victim, signal.SIGKILL)
     time.sleep(3)
     stopped = stop(h, sid)
@@ -156,15 +204,30 @@ def test_an_encoder_killed_mid_take_is_named_and_everything_handed_over_decodes(
         assembly = record["assembly"]
         take_seconds = record["stopped_at"]
         assert assembly["state"] == "complete", assembly
-        # the program covers the whole take: black where the dead encoder left off, and it says so
-        assert abs(assembly["duration"] - take_seconds) < 0.6, (assembly["duration"], take_seconds)
+        # Program starts at the first available picture, at its reported origin.
+        # It must then cover the rest of the take, including black after the
+        # killed encoder, exactly as the ordinary main-camera acceptance checks.
+        path = folder / assembly["file"]
+        info = probe(path)
+        assert info["video"] and info["audio"]
+        assert info["seconds"] == pytest.approx(assembly["duration"], abs=0.01)
+        assert assembly["origin"] == pytest.approx(record["program"]["cuts"][0]["effective_at"], abs=0.001)
+        assert abs(info["seconds"] + assembly["origin"] - take_seconds) < 0.6, (info, assembly, take_seconds)
         assert any("stopped" in w for w in assembly["warnings"]), assembly["warnings"]
+        assert decodes(path), "the assembled fault recovery program does not fully decode"
+        assert assembly["pieces"][-1]["kind"] == "black", assembly["pieces"]
+        tail_start = sum(p["duration"] if p["kind"] == "black" else p["out"] - p["in"]
+                         for p in assembly["pieces"][:-1])
+        sampled = frames(path)
+        before = [colour for t, colour, _ in sampled if t < tail_start - 0.2]
+        tail = [colour for t, colour, _ in sampled if tail_start + 0.2 < t < info["seconds"] - 0.2]
+        assert before and set(before) == {"R"}, "the saved live-red camera picture is absent"
+        assert tail and set(tail) == {"K"}, "the recovery file did not preserve the missing interval as black"
     handed = [Path(a["file_path"]) for a in stopped.get("artifacts") or []]
     assert handed, stopped
     for f in handed:
         assert decodes(f), f"{f.name} is handed over but does not decode"
     # the killed camera's three seconds are not lost: its file was written as it went, and it is handed over
-    victim_file = next(Path(part.decode()) for part in reversed(victim_cmd) if part.startswith(str(folder).encode()))
     assert victim_file.exists() and victim_file.stat().st_size > 0, f"{victim_file.name}: the killed camera lost everything"
     assert any(victim_file.stem.split(".")[0] in f.name for f in handed), (victim_file.name, [f.name for f in handed])
 

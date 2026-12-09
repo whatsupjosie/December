@@ -1,0 +1,54 @@
+{
+  "started_utc": "2026-12-09T21:07:23.653186+00:00",
+  "source_commit": "d5b9d836e4d43e03f51a476dc1caeedfd624312a",
+  "copied_source": "/workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-12-09/rust_crate",
+  "copy": "/workspace/scratch/7b1ba44565f8/day-audit-env/rust-source",
+  "excluded": [
+    "vendor",
+    "target",
+    ".cargo"
+  ],
+  "source_sha256": {
+    "Cargo.lock": "e9c7abf5e4b6c6954532c75b1c10ff23e4aad9caeafbaaaa9d989843b0b5bb21",
+    "pubcast_renderer_hardened.rs": "cc551e847bc9c5de27b548f2e7d03c91ec052239d2d7cecdcbc9547db3b17e57",
+    "pubcast_renderer_built_on_claude.rs": "56305fa0ff4b76387b7d70796ad33b1ae85e602910406e5fcfabbbeb3c5516c6",
+    "Cargo.toml": "3be3a17c35d289d395adc08ab94d9368aa40bab31c14fbafa371a49218fd792b",
+    "VENDORED.md": "e9e218166b34e09dbfc08f872cd9c99aa367a168b9e801b2f6a4f6bf6119c64c",
+    "src/skeleton.rs": "c3e435c7017786ac31f3f1274c3f1d2c78c0d6e31d5cc45a09a58ec85bf4fd18",
+    "src/native_frame.wgsl": "24c53e209267f727881efa1b2d910db64a6b31a4e5fe7e504d1a5c322a645fca",
+    "src/camera_video.rs": "705359303008ff3a2a51a995b0423771bb768b591017ca4b9aafdaa4a3290b9a",
+    "src/stage_gpu.rs": "bd7d83639341f66ab6f4e580c7df222f1fc510c7265c610f435aae4eefc64698",
+    "src/stage_frame.wgsl": "ecb5cd99685e74cb25216a3c6b9c256936bfd7248676bc60e1294320c905fb59",
+    "src/ws_renderer.rs": "9ae0e3665de9e032a7568417ba23e4ed0dd2c63e4a5ba185cb04789402d8d402",
+    "src/scene.rs": "3af13814162f4ee3d4067a5f5e09cf2578a2f57886d7961cf51ddf19be8ab34b",
+    "src/glb.rs": "9b862a39ff242b74eda74b70a663229174c0d06ca9fe46113251f36c6285f709",
+    "src/stage.rs": "c5f76b8d3fe02f809c9b16c86f4e68a590c8728fd51d2ba536616950e0a2da21",
+    "src/complete_animation_controller.rs": "752c722f0d02507212dad8d9b3b321cdaba2b735c40d63b4b75b5e8618048d25",
+    "src/avatar_fitting_system.rs": "6d6aa6d87e1c2e2ad557efe5c3979efd3d33b89c64625e603589481366b8e6bd",
+    "src/lib.rs": "a55f180bf7184e61739c4533be92df86f083de56667a19d832b51337e3b81f9b",
+    "src/animation_data_library.rs": "26fe89661d3903ae137a6ab9fc2ec8aa2b8eabb7a64f168be8d12e299345ad4a",
+    "src/program_stream.rs": "df3c8cd2c0a302476698c694d8cf09beb2bebb47711c3f1e813bba2e926ef378",
+    "src/native_frame.rs": "0674b7742e283b4131b43f3bba9e36b4f8f1663923513fbe53ba80aa01b2734c",
+    "src/avatar_animation_system.rs": "72aae55ec7e4426d4a6d8fe0db7406a2ae3b5a5152c3294c674c558ee96ec88a",
+    "src/camera_control.rs": "cca8b293a0f9140a3a7b539a4340333ba6b105653db7d75644f37b254137bbca"
+  },
+  "toolchain": {
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)"
+  },
+  "environment": {
+    "CARGO_HOME": "/workspace/scratch/7b1ba44565f8/day-audit-env/cargo",
+    "RUSTUP_HOME": "/workspace/scratch/7b1ba44565f8/day-audit-env/rustup",
+    "CARGO_TARGET_DIR": "/workspace/scratch/7b1ba44565f8/day-audit-env/rust-target",
+    "CARGO_BUILD_JOBS": "2"
+  },
+  "command": [
+    "cargo",
+    "test",
+    "--locked",
+    "--no-run"
+  ],
+  "exit_code": 0,
+  "finished_utc": "2026-12-09T21:09:29.526011+00:00",
+  "copied_files_unchanged": true
+}

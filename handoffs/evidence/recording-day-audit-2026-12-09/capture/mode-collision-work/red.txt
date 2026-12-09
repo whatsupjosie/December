@@ -1,0 +1,112 @@
+/workspace/scratch/7b1ba44565f8/day-audit-env/lib/python3.12/site-packages/pytest_asyncio/plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+F                                                                        [100%]
+=================================== FAILURES ===================================
+_ test_failed_program_start_uses_reserved_output_without_touching_an_existing_file _
+
+tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-38/test_failed_program_start_uses0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f6b7f3c10d0>
+
+    def test_failed_program_start_uses_reserved_output_without_touching_an_existing_file(tmp_path, monkeypatch):
+        async def scenario():
+            recording, session, engine, controller, _, _ = setup_mode(tmp_path, monkeypatch, kind="program")
+            folder = recording._session_dir(session.session_id)
+            predicted = folder / "program_0001_sound.mp4"
+            original = b"previous original must remain untouched"
+            predicted.write_bytes(original)
+            actual = folder / "program_0001_sound-2.mp4"
+            key = session.session_id + "~pgm0001"
+            engine.start_errors.add(key)
+    
+            async def interrupted_start(start_key, *args, **kwargs):
+                return engine._open(start_key, actual)
+    
+            monkeypatch.setattr(engine, "start", interrupted_start)
+            await controller.begin(session)
+            partial = actual.read_bytes()
+            segment, = controller._takes[session.session_id].segments.values()
+            artifacts = await controller.end(session.session_id)
+            assert predicted.read_bytes() == original
+            assert actual.read_bytes() == partial and not engine.live
+            assert len(artifacts) == 1 and Path(artifacts[0]["file_path"]) == actual
+            assert segment.file == actual, "predicted filename selected an unrelated preserved original"
+            assert segment.report["output_file"] == actual.name
+            saved = json.loads((folder / "recording_mode.json").read_text())
+            assert saved["program"]["segments"][0]["file"] == actual.name
+    
+>       asyncio.run(scenario())
+
+../day-audit-evidence/capture/mode-collision-work/test_recording_mode_failure_lifecycle.py:321: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    async def scenario():
+        recording, session, engine, controller, _, _ = setup_mode(tmp_path, monkeypatch, kind="program")
+        folder = recording._session_dir(session.session_id)
+        predicted = folder / "program_0001_sound.mp4"
+        original = b"previous original must remain untouched"
+        predicted.write_bytes(original)
+        actual = folder / "program_0001_sound-2.mp4"
+        key = session.session_id + "~pgm0001"
+        engine.start_errors.add(key)
+    
+        async def interrupted_start(start_key, *args, **kwargs):
+            return engine._open(start_key, actual)
+    
+        monkeypatch.setattr(engine, "start", interrupted_start)
+        await controller.begin(session)
+        partial = actual.read_bytes()
+        segment, = controller._takes[session.session_id].segments.values()
+        artifacts = await controller.end(session.session_id)
+        assert predicted.read_bytes() == original
+        assert actual.read_bytes() == partial and not engine.live
+        assert len(artifacts) == 1 and Path(artifacts[0]["file_path"]) == actual
+>       assert segment.file == actual, "predicted filename selected an unrelated preserved original"
+E       AssertionError: predicted filename selected an unrelated preserved original
+E       assert PosixPath('/tmp/pytest-of-agent/pytest-38/test_failed_program_start_uses0/recordings/failure_take/program_0001_sound.mp4') == PosixPath('/tmp/pytest-of-agent/pytest-38/test_failed_program_start_uses0/recordings/failure_take/program_0001_sound-2.mp4')
+E        +  where PosixPath('/tmp/pytest-of-agent/pytest-38/test_failed_program_start_uses0/recordings/failure_take/program_0001_sound.mp4') = Segment(index=1, source_id='sound', key='failure_take~pgm0001', file=PosixPath('/tmp/pytest-of-agent/pytest-38/test_fa...or='fixture: startup failed after retaining partial media', roles=[('program', 1796853322.9971929)], ended_early=False).file
+
+../day-audit-evidence/capture/mode-collision-work/test_recording_mode_failure_lifecycle.py:316: AssertionError
+------------------------------ Captured log call -------------------------------
+ERROR    pubcast.recording_modes:recording_modes.py:1611 Recording mode failure_take could not start
+Traceback (most recent call last):
+  File "/workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-12-09/modules/recording_modes.py", line 1609, in begin
+    return await take.begin()
+           ^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-12-09/modules/recording_modes.py", line 603, in begin
+    raise result
+  File "/workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-12-09/modules/recording_modes.py", line 733, in _start_program
+    seg = await self._open_segment(program.source_id, role="program")
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-12-09/modules/recording_modes.py", line 770, in _open_segment
+    out = await engine.start(key, [source], profile, self.dir)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/7b1ba44565f8/day-audit-evidence/capture/mode-collision-work/test_recording_mode_failure_lifecycle.py", line 306, in interrupted_start
+    return engine._open(start_key, actual)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/7b1ba44565f8/day-audit-evidence/capture/mode-collision-work/test_recording_mode_failure_lifecycle.py", line 39, in _open
+    raise OSError("fixture: startup failed after retaining partial media")
+OSError: fixture: startup failed after retaining partial media
+=============================== warnings summary ===============================
+../../../../opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/anyio/pytest_plugin.py:14
+  /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/anyio/pytest_plugin.py:14: PytestRemovedIn10Warning: _pytest.python.CallSpec2 has been renamed to CallSpec.
+  The CallSpec2 alias will be removed in pytest 10.
+  Update imports to use CallSpec instead.
+  See https://docs.pytest.org/en/stable/deprecations.html#callspec2-renamed
+    from _pytest.python import CallSpec2
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED ../day-audit-evidence/capture/mode-collision-work/test_recording_mode_failure_lifecycle.py::test_failed_program_start_uses_reserved_output_without_touching_an_existing_file
+1 failed, 16 deselected, 1 warning in 0.55s

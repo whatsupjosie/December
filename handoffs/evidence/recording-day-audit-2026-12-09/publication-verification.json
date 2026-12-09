@@ -1,0 +1,223 @@
+{
+  "schema": "pubcast-recording-publication-verification/1",
+  "prepared_by": "ChatGPT (OpenAI)",
+  "observed_at_utc": "2026-12-09 22:35:30 UTC",
+  "repository": "whatsupjosie/December",
+  "scope": "Observed payload publication before this documentation-only receipt commit. This receipt does not claim to contain its own commit SHA or to be an exhaustive acceptance test.",
+  "authorization": "User requested troubleshooting, a full handoff, and publication of ready work to main-assembly and unfinished work to parts-assembly.",
+  "publication_method": "Connected GitHub Git-object API, followed by independent API branch readback and Git fetch/tree comparison.",
+  "ref_updates": [
+    {
+      "branch": "chatgpt/day-audit-2026-12-09",
+      "operation": "create",
+      "new_sha": "0bd2e2b9890707edee5a7314b917450d739d4e20",
+      "result": "created",
+      "precondition": "Branch absence verified immediately before creation"
+    },
+    {
+      "branch": "parts-assembly",
+      "operation": "fast-forward",
+      "expected_sha": "dbb04d83b4df13d64c74ed8f4aeeae05836c2071",
+      "new_sha": "58fb18f2b48490028120871ae09966c42c501f42",
+      "force": false,
+      "result": "success"
+    },
+    {
+      "branch": "main-assembly",
+      "operation": "fast-forward",
+      "expected_sha": "efe62550e2690b1971c1d60beab3332f0418a490",
+      "new_sha": "1234b7c98d0f0d3b2e9941cf4d0fbe21b2229e2a",
+      "force": false,
+      "result": "success"
+    }
+  ],
+  "observed_refs": [
+    {
+      "branch": "main",
+      "sha": "d4c9c30fb3c6e5ac083bd255a210d9b5e6f14063",
+      "tree": "10f71b6128b45410a67b2ae1a65e4bca5e523054",
+      "protected": false
+    },
+    {
+      "branch": "main-assembly",
+      "sha": "1234b7c98d0f0d3b2e9941cf4d0fbe21b2229e2a",
+      "tree": "230ff83520c3c3b9baa5f33c3b8a6af5d5d54377",
+      "protected": false
+    },
+    {
+      "branch": "parts-assembly",
+      "sha": "58fb18f2b48490028120871ae09966c42c501f42",
+      "tree": "b2c97ba6d951ed9712a8461041259b100235c8d0",
+      "protected": false
+    },
+    {
+      "branch": "claude/studio-multicam-recording-2026-12-06",
+      "sha": "02f13b7ecf3e95c36ddd259dae51dad46f200459",
+      "tree": "400a81df9c9d900d51bc820adfd9b9b6c9130155",
+      "protected": false
+    },
+    {
+      "branch": "chatgpt/recording-reconciliation-2026-12-09",
+      "sha": "fa7bd631d5c086887440c1743d28307366721ab7",
+      "tree": "2ab618164349176df5446c6755d69ec2ac52135d",
+      "protected": false
+    },
+    {
+      "branch": "chatgpt/day-audit-2026-12-09",
+      "sha": "0bd2e2b9890707edee5a7314b917450d739d4e20",
+      "tree": "6e84720e77c365e40a799d35513b06d89a1200af",
+      "protected": false
+    }
+  ],
+  "preservation": {
+    "main_unchanged": "d4c9c30fb3c6e5ac083bd255a210d9b5e6f14063",
+    "donor_unchanged": "02f13b7ecf3e95c36ddd259dae51dad46f200459",
+    "original_draft_pr_head_unchanged": "fa7bd631d5c086887440c1743d28307366721ab7",
+    "latest_parts_parent_preserved": "dbb04d83b4df13d64c74ed8f4aeeae05836c2071",
+    "parts_scope": "Additive recording package and handoff, plus appended Parts index entry. The complete pre-existing Parts index and latest unrelated runtime-spine/WordPad documents are retained.",
+    "no_ref_update_to_main": true,
+    "no_force_push": true,
+    "no_deployment": true,
+    "no_workflow_dispatch": true,
+    "ready_active_workflows_and_native_runtime_and_original_assets_unchanged": true,
+    "canonical_alex_blob": "96fa66a728d07d5ff43b0d3d7fc17a466765cec1"
+  },
+  "tested_code": {
+    "ready": {
+      "local_commit": "b8d0203378b998ce2f743a1fbd6f045d84344e4e",
+      "published_commit": "8b38946742d50b98cfef612b6b06ce39beedee15",
+      "identical_tree": "b4edffaa762b244a7a743e66a8de62ed3e16699e",
+      "published_payload": "1234b7c98d0f0d3b2e9941cf4d0fbe21b2229e2a",
+      "code_or_test_changes_after_final_run": []
+    },
+    "held_native": {
+      "local_commit": "7a38d65414e6e63b0cea1c2a50144e34fc3721bb",
+      "published_commit": "30e944592f8bc85b795e3012bb03b5a2da62329b",
+      "identical_tree": "88ea5752bf15d654eeb54c1a9b52f46ae613874a",
+      "review_branch_payload": "0bd2e2b9890707edee5a7314b917450d739d4e20",
+      "full_final_combined_rerun": false
+    }
+  },
+  "local_git_readback": {
+    "ready_tree_matches_local_docs": true,
+    "ready_code_tree_matches_tested": true,
+    "audit_tree_matches_local_docs": true,
+    "audit_code_tree_matches_local": true,
+    "parts_tree_matches_local": true,
+    "parts_parent_is_latest_observed": true,
+    "ready_changed_paths": [
+      "main.py",
+      "modules/avatar_performer.py",
+      "modules/capture.py",
+      "modules/production_routes.py",
+      "modules/recording.py",
+      "modules/recording_modes.py",
+      "modules/studio_camera_preflight.py",
+      "static/production25d_app.js",
+      "tests/test_capture_engine_safety.py",
+      "tests/test_capture_report_portability.py",
+      "tests/test_capture_start_lifecycle.py",
+      "tests/test_performer_host_lifecycle.py",
+      "tests/test_performer_streamer_lifecycle.py",
+      "tests/test_recording_assembly_safety.py",
+      "tests/test_recording_faults_e2e.py",
+      "tests/test_recording_integration_browser.py",
+      "tests/test_recording_mode_failure_lifecycle.py",
+      "tests/test_recording_mode_start_lifecycle.py",
+      "tests/test_recording_modes_e2e.py",
+      "tests/test_recording_start_gate.py"
+    ],
+    "ready_docs_only_path_count": 255,
+    "parts_scoped_path_count": 49
+  },
+  "verification": {
+    "final_ready": {
+      "passed": 155,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 1,
+      "collected": 156,
+      "seconds": 501.32,
+      "node_scripts": 5,
+      "node_script_exit_codes": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "skip": "Actual mid-take disk exhaustion: tmpfs mount unavailable",
+      "evidence": "ready/shareable-final-assembly/summary.json",
+      "real_browser_cases_included": 5,
+      "real_host_reentry_included": true
+    },
+    "earlier_full_candidate": {
+      "snapshot": "72476dd",
+      "passed": 337,
+      "failed": 7,
+      "skipped": 1,
+      "seconds": 391.07,
+      "node_contracts_passed": 12,
+      "status": "Retained earlier failing combined run; focused later corrections do not constitute a full current-native acceptance run."
+    },
+    "held_native_blocker": "A controlled real 0.35-second second-camera resume delay produced 195 versus 183 frames and 0.3666665 seconds / eleven frames of resumed first-slot separation; the unchanged six-frame bound failed.",
+    "inherited_generic_boundary": "Main-camera source overlap criterion failed on unchanged efe6255 and on the candidate in separate runs, but passed in the final Ready selection. No latency fix is claimed.",
+    "unverified": [
+      "Windows/macOS execution and preserved Windows executable",
+      "Physical devices and hardware GPU",
+      "Long, high-rate and sustained 4K production capture",
+      "Actual full-disk behavior",
+      "Checked-in offline Rust build; dependency resolution failed for missing base64 vendor package",
+      "Automatic restart discovery between sidecar write and metadata attachment",
+      "External-editor interchange and network-loss acceptance",
+      "Repository-pinned Playwright 1.56.0; executed environment used 1.62.0"
+    ]
+  },
+  "workflow_observations": {
+    "scope": "API queries for push and pull_request runs on each published payload commit at observation time. No workflow was manually dispatched; this is an observation, not a guarantee about future remote automation.",
+    "queries": [
+      {
+        "label": "ready",
+        "commit": "1234b7c98d0f0d3b2e9941cf4d0fbe21b2229e2a",
+        "event": "push",
+        "runs": []
+      },
+      {
+        "label": "ready",
+        "commit": "1234b7c98d0f0d3b2e9941cf4d0fbe21b2229e2a",
+        "event": "pull_request",
+        "runs": []
+      },
+      {
+        "label": "audit",
+        "commit": "0bd2e2b9890707edee5a7314b917450d739d4e20",
+        "event": "push",
+        "runs": []
+      },
+      {
+        "label": "audit",
+        "commit": "0bd2e2b9890707edee5a7314b917450d739d4e20",
+        "event": "pull_request",
+        "runs": []
+      },
+      {
+        "label": "parts",
+        "commit": "58fb18f2b48490028120871ae09966c42c501f42",
+        "event": "push",
+        "runs": []
+      },
+      {
+        "label": "parts",
+        "commit": "58fb18f2b48490028120871ae09966c42c501f42",
+        "event": "pull_request",
+        "runs": []
+      }
+    ]
+  },
+  "review_links": {
+    "handoff": "https://github.com/whatsupjosie/December/blob/1234b7c98d0f0d3b2e9941cf4d0fbe21b2229e2a/handoffs/RECORDING_DAY_AUDIT_2026-12-09.md",
+    "ready_code": "https://github.com/whatsupjosie/December/commit/8b38946742d50b98cfef612b6b06ce39beedee15",
+    "parts_package": "https://github.com/whatsupjosie/December/tree/58fb18f2b48490028120871ae09966c42c501f42/patches/recording-reconciliation-2026-12-09",
+    "draft_pr": "https://github.com/whatsupjosie/December/pull/5"
+  }
+}

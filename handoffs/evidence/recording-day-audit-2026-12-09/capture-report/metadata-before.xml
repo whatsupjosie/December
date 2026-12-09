@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="1" time="3.460" timestamp="2026-12-09T13:33:42.766419-08:00" hostname="9aec17c8c79c"><testcase classname="tests.test_capture_report_portability" name="test_failed_attachment_metadata_write_does_not_claim_success_in_memory" time="2.873"><failure message="AssertionError: memory claims data attachment that never reached session metadata&#10;assert ['capture_report.json'] == []&#10;  &#10;  Left contains one more item: 'capture_report.json'&#10;  Use -v to get more diff">tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-28/test_failed_attachment_metadat0')
+monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x7fddfa1a2db0&gt;
+
+    def test_failed_attachment_metadata_write_does_not_claim_success_in_memory(tmp_path, monkeypatch):
+        service, session, media, reports, _, _ = take_with_completed_capture(tmp_path, monkeypatch)
+        metadata = media.parent / (session.session_id + ".json")
+        original_metadata = metadata.read_bytes()
+        original_updated = session.updated_at
+    
+        def cannot_commit(_session):
+            raise OSError("fixture: session metadata disk write failed")
+    
+        monkeypatch.setattr(service, "_write_metadata", cannot_commit)
+        with pytest.raises(OSError, match="metadata disk write"):
+            service.write_capture_report(session.session_id, reports)
+&gt;       assert session.data_files == [], "memory claims data attachment that never reached session metadata"
+E       AssertionError: memory claims data attachment that never reached session metadata
+E       assert ['capture_report.json'] == []
+E         
+E         Left contains one more item: 'capture_report.json'
+E         Use -v to get more diff
+
+tests/test_capture_report_portability.py:134: AssertionError</failure></testcase></testsuite></testsuites>

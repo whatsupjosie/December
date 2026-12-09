@@ -100,12 +100,16 @@ def _free_port():
 
 
 def _multicast_works(tmp):
+    # The rig is local: select loopback explicitly. An isolated host can have no
+    # default multicast interface even though multicast on 127.0.0.1 works.
     group = "udp://239.255.7.250:5004"
     sender = subprocess.Popen(["ffmpeg", "-v", "error", "-nostdin", "-re", "-f", "lavfi", "-i", "color=c=red:s=64x36:r=10",
-                               "-t", "6", "-c:v", "libx264", "-g", "5", "-f", "mpegts", group + "?ttl=0&pkt_size=1316"],
+                               "-t", "6", "-c:v", "libx264", "-g", "5", "-f", "mpegts",
+                               group + "?ttl=0&pkt_size=1316&localaddr=127.0.0.1"],
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
-        got = subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-i", group + "?reuse=1", "-t", "1", "-f", "null", "-"],
+        got = subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-i", group + "?reuse=1&localaddr=127.0.0.1",
+                              "-t", "1", "-f", "null", "-"],
                              capture_output=True, timeout=8)
         return got.returncode == 0
     except subprocess.TimeoutExpired:
@@ -160,10 +164,10 @@ def host(tmp_path_factory):
              "-f", "lavfi", "-i", f"color=c=black:s=160x90:r={FPS},geq={rb}:g='mod(T*{RAMP}\\,{RAMP * WRAP})'",
              "-f", "lavfi", "-i", f"sine=frequency={hz}:sample_rate=48000",
              "-c:v", "libx264", "-preset", "ultrafast", "-tune", "zerolatency", "-g", "10", "-pix_fmt", "yuv420p",
-             "-c:a", "aac", "-f", "mpegts", url + "?ttl=0&pkt_size=1316"],
+             "-c:a", "aac", "-f", "mpegts", url + "?ttl=0&pkt_size=1316&localaddr=127.0.0.1"],
             stdout=subprocess.DEVNULL, stderr=open(work / f"{camera}.log", "w")))
         reg = h.client.post("/api/cameras/register", json={"source_id": camera, "name": camera, "transport": "srt",
-                                                            "endpoint": url + "?reuse=1", "location": "studio"})
+                                                            "endpoint": url + "?reuse=1&localaddr=127.0.0.1", "location": "studio"})
         assert reg.status_code == 200, reg.text
     dressing = work / "dressing.mp4"
     subprocess.run(["ffmpeg", "-y", "-v", "error", "-nostdin", "-f", "lavfi", "-i", "color=c=green:s=160x90:r=30:d=120",
@@ -273,7 +277,11 @@ def test_camcorder_records_as_before_and_keeps_the_show_data(host):
     assert names == ["live_red.webm"], names
     info = probe(session_dir(host, "mode_camcorder") / "live_red.webm")
     assert info["video"] and info["audio"] and 3.0 <= info["seconds"] <= 5.5
-    assert sorted(stopped["data_files"]) == ["recording_mode.json", "show_data.jsonl.gz"]
+    assert sorted(stopped["data_files"]) == ["capture_report.json", "recording_mode.json", "show_data.jsonl.gz"]
+    timing = json.loads((session_dir(host, "mode_camcorder") / "capture_report.json").read_text())
+    assert timing["schema"] == "pubcast-capture-report/1"
+    assert timing["sources"] == stopped["capture_report"]
+    assert {item["output_file"] for item in timing["sources"]} == set(names)
     header, events, footer = show_data(session_dir(host, "mode_camcorder") / "show_data.jsonl.gz")
     assert header["mode"] == "camcorder" and footer["footer"] and footer["events"] == len(events)
     switches = [e for e in events if e["kind"] == "camera.switch"]
@@ -519,9 +527,13 @@ def test_a_paused_main_camera_take_leaves_the_pause_out_of_the_program(host):
     program(host, "live_blue")
     at(t0, 6.0)
     pause(host, "pause_main")
+    # Pause can wait for an in-flight cut to finish. Hold the promised four
+    # seconds from its actual admission, rather than shortening it by that wait.
+    admitted = mode_record(host, "pause_main")
+    pause_started = admitted["take_started_utc"] + admitted["pauses"][-1]["paused_at"]
     at(t0, 7.0)
     program(host, "live_red")                  # cut while paused: red is on the live screen when it resumes
-    at(t0, 10.0)
+    at(pause_started, 4.0)
     pause(host, "pause_main", False)
     at(t0, 14.0)
     stop(host, "pause_main")

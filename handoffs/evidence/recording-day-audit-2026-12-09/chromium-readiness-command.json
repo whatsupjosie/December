@@ -1,0 +1,17 @@
+{
+  "started_utc": "2026-12-09T21:07:08.354288+00:00",
+  "command": [
+    "python",
+    "/home/agent/.codex/skills/remote-skills/skill-6af09c73aa1c8191890b4db58d387d69/scripts/chromium_setup.py",
+    "--verify",
+    "--venv",
+    "/workspace/scratch/7b1ba44565f8/day-audit-env",
+    "--artifacts",
+    "/workspace/scratch/7b1ba44565f8/day-audit-evidence/chromium-smoke"
+  ],
+  "environment": {
+    "PLAYWRIGHT_BROWSERS_PATH": "/workspace/scratch/7b1ba44565f8/day-audit-env/browsers"
+  },
+  "exit_code": 0,
+  "finished_utc": "2026-12-09T21:07:13.513492+00:00"
+}

@@ -1,0 +1,12 @@
+✔ program and preview publish distinct acknowledged frames (3.758977ms)
+✔ remote monitor rejects stale content without pretending it is live (1.44718ms)
+✔ native Rust source uses only the verified GPU frame endpoint (0.662147ms)
+✔ delegated camera handover does not throttle unrelated camera feeds (1.78387ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 4
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 15.324032

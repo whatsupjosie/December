@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="1" time="0.556" timestamp="2026-12-09T13:55:22.530907-08:00" hostname="9aec17c8c79c"><testcase classname="day-audit-evidence.capture.mode-collision-work.test_recording_mode_failure_lifecycle" name="test_failed_program_start_uses_reserved_output_without_touching_an_existing_file" time="0.029"><failure message="AssertionError: predicted filename selected an unrelated preserved original&#10;assert PosixPath('/tmp/pytest-of-agent/pytest-38/test_failed_program_start_uses0/recordings/failure_take/program_0001_sound.mp4') == PosixPath('/tmp/pytest-of-agent/pytest-38/test_failed_program_start_uses0/recordings/failure_take/program_0001_sound-2.mp4')&#10;[+1 more line; full report in element text]">tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-38/test_failed_program_start_uses0')
+monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x7f6b7f3c10d0&gt;
+
+    def test_failed_program_start_uses_reserved_output_without_touching_an_existing_file(tmp_path, monkeypatch):
+        async def scenario():
+            recording, session, engine, controller, _, _ = setup_mode(tmp_path, monkeypatch, kind="program")
+            folder = recording._session_dir(session.session_id)
+            predicted = folder / "program_0001_sound.mp4"
+            original = b"previous original must remain untouched"
+            predicted.write_bytes(original)
+            actual = folder / "program_0001_sound-2.mp4"
+            key = session.session_id + "~pgm0001"
+            engine.start_errors.add(key)
+    
+            async def interrupted_start(start_key, *args, **kwargs):
+                return engine._open(start_key, actual)
+    
+            monkeypatch.setattr(engine, "start", interrupted_start)
+            await controller.begin(session)
+            partial = actual.read_bytes()
+            segment, = controller._takes[session.session_id].segments.values()
+            artifacts = await controller.end(session.session_id)
+            assert predicted.read_bytes() == original
+            assert actual.read_bytes() == partial and not engine.live
+            assert len(artifacts) == 1 and Path(artifacts[0]["file_path"]) == actual
+            assert segment.file == actual, "predicted filename selected an unrelated preserved original"
+            assert segment.report["output_file"] == actual.name
+            saved = json.loads((folder / "recording_mode.json").read_text())
+            assert saved["program"]["segments"][0]["file"] == actual.name
+    
+&gt;       asyncio.run(scenario())
+
+../day-audit-evidence/capture/mode-collision-work/test_recording_mode_failure_lifecycle.py:321: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    async def scenario():
+        recording, session, engine, controller, _, _ = setup_mode(tmp_path, monkeypatch, kind="program")
+        folder = recording._session_dir(session.session_id)
+        predicted = folder / "program_0001_sound.mp4"
+        original = b"previous original must remain untouched"
+        predicted.write_bytes(original)
+        actual = folder / "program_0001_sound-2.mp4"
+        key = session.session_id + "~pgm0001"
+        engine.start_errors.add(key)
+    
+        async def interrupted_start(start_key, *args, **kwargs):
+            return engine._open(start_key, actual)
+    
+        monkeypatch.setattr(engine, "start", interrupted_start)
+        await controller.begin(session)
+        partial = actual.read_bytes()
+        segment, = controller._takes[session.session_id].segments.values()
+        artifacts = await controller.end(session.session_id)
+        assert predicted.read_bytes() == original
+        assert actual.read_bytes() == partial and not engine.live
+        assert len(artifacts) == 1 and Path(artifacts[0]["file_path"]) == actual
+&gt;       assert segment.file == actual, "predicted filename selected an unrelated preserved original"
+E       AssertionError: predicted filename selected an unrelated preserved original
+E       assert PosixPath('/tmp/pytest-of-agent/pytest-38/test_failed_program_start_uses0/recordings/failure_take/program_0001_sound.mp4') == PosixPath('/tmp/pytest-of-agent/pytest-38/test_failed_program_start_uses0/recordings/failure_take/program_0001_sound-2.mp4')
+E        +  where PosixPath('/tmp/pytest-of-agent/pytest-38/test_failed_program_start_uses0/recordings/failure_take/program_0001_sound.mp4') = Segment(index=1, source_id='sound', key='failure_take~pgm0001', file=PosixPath('/tmp/pytest-of-agent/pytest-38/test_fa...or='fixture: startup failed after retaining partial media', roles=[('program', 1796853322.9971929)], ended_early=False).file
+
+../day-audit-evidence/capture/mode-collision-work/test_recording_mode_failure_lifecycle.py:316: AssertionError</failure></testcase></testsuite></testsuites>

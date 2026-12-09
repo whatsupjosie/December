@@ -1,0 +1,37 @@
+{
+  "started_utc": "2026-12-09T21:24:28.304080+00:00",
+  "command": [
+    "/workspace/scratch/7b1ba44565f8/day-audit-env/bin/python",
+    "-m",
+    "pytest",
+    "-q",
+    "-rs",
+    "-p",
+    "trace_recording_events",
+    "tests/test_recording_integration_browser.py",
+    "--basetemp",
+    "/workspace/scratch/7b1ba44565f8/day-audit-evidence/browser-order-before-work",
+    "--junitxml",
+    "/workspace/scratch/7b1ba44565f8/day-audit-evidence/browser-order-before.xml"
+  ],
+  "cwd": "/workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-12-09",
+  "environment": {
+    "PYTHONPATH": "/workspace/scratch/7b1ba44565f8/day-audit-evidence:/workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-12-09",
+    "PLAYWRIGHT_BROWSERS_PATH": "/workspace/scratch/7b1ba44565f8/day-audit-env/browsers",
+    "PUBCAST_DATA_DIR": "/workspace/scratch/7b1ba44565f8/day-audit-evidence/browser-order-before-data",
+    "PUBCAST_ASSETS_DIR": "/workspace/scratch/7b1ba44565f8/day-audit-evidence/browser-order-before-assets",
+    "PUBCAST_TRACE_DIR": "/workspace/scratch/7b1ba44565f8/day-audit-evidence/browser-order-before-events"
+  },
+  "files_sha256": {
+    "tests/test_recording_integration_browser.py": "80176cf5386efc0b99258117e1c6bf642171db2a0b67c08b48de49eb8d34248a",
+    "tests/test_production25d_browser.py": "3c60eab16b5ba92d667f089daddf01ef918c7ca98b4020de950e38fed5ff797b",
+    "static/production25d_app.js": "de8c10617a17218b3655988318dc74248f9a384b1191674e2ab1669ddfcd9530",
+    "static/production25d_capture.js": "11d80a70a1395619bad9d154e79a206146cac5acd13aa589c43babadfd41f6df",
+    "static/production25d_storage.js": "bacd65b178aa3af87eb538fbca7a2c7009e15539e061d8de5a3fe3cbc1575320",
+    "static/production25d_sources.js": "4665da15f81d5f09c7a0e886b5e013895c67d0ea2cf316ff43f1ec79e9bcd9ac"
+  },
+  "note": "Original three-case test order; observation-only MediaRecorder native/app events and journal calls. No production or test edit.",
+  "exit_code": 0,
+  "finished_utc": "2026-12-09T21:25:15.220496+00:00",
+  "files_unchanged": true
+}

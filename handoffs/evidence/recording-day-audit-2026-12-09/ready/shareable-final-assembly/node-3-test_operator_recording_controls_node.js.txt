@@ -1,0 +1,1 @@
+Operator recording options: 8 assertions passed

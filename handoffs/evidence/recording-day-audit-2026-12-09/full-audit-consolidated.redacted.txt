@@ -1,0 +1,448 @@
+/workspace/scratch/7b1ba44565f8/day-audit-env/lib/python3.12/site-packages/pytest_asyncio/plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+........................................................................ [ 20%]
+........................................................................ [ 41%]
+........................................................................ [ 62%]
+.................................................F...................... [ 83%]
+.................................F.F....F..F....s.FF.....                [100%]
+=================================== FAILURES ===================================
+____________ test_panic_interrupts_an_already_waiting_ordinary_stop ____________
+
+studio = (<Page url='http://127.0.0.1:54357/static/production25d.html'>, <BrowserContext browser=<Browser type=<BrowserType nam...th=/workspace/scratch/7b1ba44565f8/day-audit-env/browsers/chromium-1234/chrome-linux64/chrome> version=151.0.7922.34>>)
+
+    def test_panic_interrupts_an_already_waiting_ordinary_stop(studio):
+        page, _ = studio
+        delay_first_delivery(page, 60000)
+        page.wait_for_timeout(500)  # encoder has frames, but has delivered no chunks
+>       result = page.evaluate("""async () => {
+          const ordinary = PubCast25DStudio.stopRecording();
+          await new Promise(resolve => setTimeout(resolve, 50));
+          const started = performance.now();
+          const immediate = PubCast25DStudio.stopRecording({immediate:true});
+          while (integrationRecorder.state !== 'inactive') {
+            if (performance.now()-started > 1000) throw Error('PANIC waited for encoder delivery');
+            await new Promise(resolve => setTimeout(resolve, 10));
+          }
+          const elapsed = performance.now()-started;
+          await Promise.all([ordinary, immediate]);
+          return {elapsed, bytes:(await PubCast25DStore.read((await PubCast25DStore.list())[0].id)).blob.size};
+        }""")
+
+tests/test_recording_integration_browser.py:46: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/playwright/sync_api/_generated.py:9385: in evaluate
+    self._sync(
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/playwright/_impl/_page.py:472: in evaluate
+    return await self._main_frame.evaluate(expression, arg)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/playwright/_impl/_frame.py:345: in evaluate
+    await self._channel.send(
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/playwright/_impl/_connection.py:76: in send
+    return await self._connection.wrap_api_call(
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <playwright._impl._connection.Connection object at 0x7f9e5b058ad0>
+cb = <function Channel.send.<locals>.<lambda> at 0x7f9e7ed57ba0>
+is_internal = False, title = None
+
+    async def wrap_api_call(
+        self, cb: Callable[[], Any], is_internal: bool = False, title: str = None
+    ) -> Any:
+        if self._api_zone.get():
+            return await cb()
+        task = asyncio.current_task(self._loop)
+        parsed_st = _attach_api_call_information(
+            getattr(task, "__pw_stack__", None) or _capture_stack_trace(),
+            is_internal,
+            title,
+        )
+        self._api_zone.set(parsed_st)
+        try:
+            return await cb()
+        except Exception as error:
+>           raise rewrite_error(error, f"{parsed_st['apiName']}: {error}") from None
+E           playwright._impl._errors.Error: Page.evaluate: Error: No encoded media reached this take's journal
+E               at Object.assemble (http://127.0.0.1:54357/static/production25d_capture.js:59:23)
+E               at finishRecording (http://127.0.0.1:54357/static/production25d_app.js:627:29)
+
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/playwright/_impl/_connection.py:632: Error
+___________ test_camcorder_records_as_before_and_keeps_the_show_data ___________
+
+host = namespace(base='http://127.0.0.1:46643', client=<httpx.Client object at 0x7f9e64b70c80>, proc=<Popen: returncode: None...', started=1796853257.3868282, proc=<Popen: returncode: None args: ['ffmpeg', '-v', 'error', '-nostdin', '-re', ...>)})
+
+    def test_camcorder_records_as_before_and_keeps_the_show_data(host):
+        program(host, "live_red"); preview(host, "live_blue")
+        started, t0 = start(host, "mode_camcorder", "camcorder", sources=["live_red"])
+        assert started["mode"] == "camcorder" and started["record_data"] is True
+        at(t0, 2.0)
+        program(host, "live_blue")
+        at(t0, 4.0)
+        stopped = stop(host, "mode_camcorder")
+        names = [a["name"] for a in stopped["artifacts"]]
+        assert names == ["live_red.webm"], names
+        info = probe(session_dir(host, "mode_camcorder") / "live_red.webm")
+        assert info["video"] and info["audio"] and 3.0 <= info["seconds"] <= 5.5
+>       assert sorted(stopped["data_files"]) == ["recording_mode.json", "show_data.jsonl.gz"]
+E       AssertionError: assert ['capture_rep...ata.jsonl.gz'] == ['recording_m...ata.jsonl.gz']
+E         
+E         At index 0 diff: 'capture_report.json' != 'recording_mode.json'
+E         Left contains one more item: 'show_data.jsonl.gz'
+E         Use -v to get more diff
+
+tests/test_recording_modes_e2e.py:280: AssertionError
+_________ test_main_camera_records_only_the_camera_on_the_live_screen __________
+
+host = namespace(base='http://127.0.0.1:46643', client=<httpx.Client object at 0x7f9e64b70c80>, proc=<Popen: returncode: None...', started=1796853257.3868282, proc=<Popen: returncode: None args: ['ffmpeg', '-v', 'error', '-nostdin', '-re', ...>)})
+
+    def test_main_camera_records_only_the_camera_on_the_live_screen(host):
+        program(host, "live_red"); preview(host, "live_blue")
+        started, t0 = start(host, "mode_main", "main_camera", sources=["live_red", "live_blue"])
+        assert started["mode"] == "main_camera"
+        plan = [(3.0, "live_blue"), (6.5, "live_red"), (9.5, "live_blue")]
+        for when, camera in plan:
+            at(t0, when)
+            program(host, camera)
+        at(t0, 13.0)
+        stopped = stop(host, "mode_main")
+        names = sorted(a["name"] for a in stopped["artifacts"])
+        assert names == ["program_0001_live_red.webm", "program_0002_live_blue.webm", "program_0003_live_red.webm",
+                         "program_0004_live_blue.webm", "sound_live_blue.wav", "sound_live_red.wav"], names
+>       record, _ = _check_program(host, "mode_main", plan, t_stop=13.0)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_recording_modes_e2e.py:391: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+host = namespace(base='http://127.0.0.1:46643', client=<httpx.Client object at 0x7f9e64b70c80>, proc=<Popen: returncode: None...', started=1796853257.3868282, proc=<Popen: returncode: None args: ['ffmpeg', '-v', 'error', '-nostdin', '-re', ...>)})
+session_id = 'mode_main'
+cut_plan = [(3.0, 'live_blue'), (6.5, 'live_red'), (9.5, 'live_blue')]
+t_stop = 13.0
+
+    def _check_program(host, session_id, cut_plan, *, t_stop):
+        """Judge a main-camera take's program file against its own record and against the cameras' clocks."""
+        record = mode_record(host, session_id, joined=True)
+        folder = session_dir(host, session_id)
+        assert record["assembly"]["state"] == "complete", record["assembly"]
+        assert not record["assembly"]["warnings"], record["assembly"]["warnings"]
+        path = folder / record["assembly"]["file"]
+        info = probe(path)
+        origin = record["assembly"]["origin"]
+        assert abs(info["seconds"] - (record["stopped_at"] - origin)) < 0.3, "the program keeps real time"
+        cuts = [c for c in record["program"]["cuts"] if c["kind"] == "cut"]
+        assert [c["to"] for c in cuts] == [camera for _, camera in cut_plan]
+        for cut in cuts:
+            assert cut["effective_at"] >= cut["requested_at"] - 0.005, "a cut never lands before it was asked for"
+            assert 0 <= cut["late_by_ms"] <= 3000, cut
+        # What camera the program shows, sampled ten times a second.
+        sampled = frames(path)
+        boundaries = [0.0] + [c["effective_at"] - origin for c in cuts] + [info["seconds"]]
+        order = ["R" if record["program"]["cuts"][0]["to"] == "live_red" else "B"]
+        for _, camera in cut_plan:
+            order.append("R" if camera == "live_red" else "B")
+        offsets = {"R": [], "B": []}
+        for t, colour, green in sampled:
+            stretch = max(i for i in range(len(boundaries) - 1) if t >= boundaries[i])
+            if min(abs(t - b) for b in boundaries) < 0.15:
+                continue                          # a frame either side of a cut may belong to either camera
+            assert colour == order[stretch], f"at {t:.2f} s the program shows {colour}, not {order[stretch]}"
+            camera = "live_red" if colour == "R" else "live_blue"
+            clock = green / RAMP                  # the camera's own clock, from the picture
+            wall = record["take_started_utc"] + origin + t
+            offsets[colour].append(circular(clock - (wall - host.senders[camera].started)))
+        for colour, values in offsets.items():
+            assert values, f"no {colour} frames to judge"
+            spread = float(np.percentile(values, 95) - np.percentile(values, 5))
+            # The same lag for every stretch of a camera: what the program shows after each cut is what that camera
+            # showed at that moment. (The lag itself is the sender's start-up and the network buffer, about the same
+            # for every stretch.)
+            assert spread < 0.35, f"{colour}: picture time drifts by {spread:.2f} s across the cuts: {values}"
+        segments = record["program"]["segments"]
+        for interval in record["program"]["intervals"]:
+            if interval["segment"] is None or record["arm_preview"]:
+                continue          # an armed preview records while it waits on preview, by design
+            seg = next(s for s in segments if s["index"] == interval["segment"])
+            start = interval["start"] if interval["start"] is not None else seg["first_frame_at"]
+            end = interval["end"] if interval["end"] is not None else next(
+                s["first_frame_at"] for s in segments if s["index"] == interval["end_at_first_frame_of"])
+>           assert seg["duration"] <= (end - start) + 3.5, \
+                f"{seg['source_id']} was recorded {seg['duration']:.1f} s for a {end - start:.1f} s stretch on the live screen"
+E           AssertionError: live_red was recorded 7.3 s for a 3.7 s stretch on the live screen
+E           assert 7.266 <= ((3.6779 - 0.0134) + 3.5)
+
+tests/test_recording_modes_e2e.py:370: AssertionError
+______ test_a_paused_main_camera_take_leaves_the_pause_out_of_the_program ______
+
+host = namespace(base='http://127.0.0.1:46643', client=<httpx.Client object at 0x7f9e64b70c80>, proc=<Popen: returncode: None...', started=1796853257.3868282, proc=<Popen: returncode: None args: ['ffmpeg', '-v', 'error', '-nostdin', '-re', ...>)})
+
+    def test_a_paused_main_camera_take_leaves_the_pause_out_of_the_program(host):
+        program(host, "live_red"); preview(host, "live_blue")
+        _, t0 = start(host, "pause_main", "main_camera", sources=["live_red", "live_blue"])
+        at(t0, 3.0)
+        program(host, "live_blue")
+        at(t0, 6.0)
+        pause(host, "pause_main")
+        at(t0, 7.0)
+        program(host, "live_red")                  # cut while paused: red is on the live screen when it resumes
+        at(t0, 10.0)
+        pause(host, "pause_main", False)
+        at(t0, 14.0)
+        stop(host, "pause_main")
+        record = mode_record(host, "pause_main", joined=True)
+        assert record["assembly"]["state"] == "complete", record["assembly"]
+        assert not record["assembly"]["warnings"], record["assembly"]["warnings"]
+        path = session_dir(host, "pause_main") / record["assembly"]["file"]
+        info = probe(path)
+        paused = record["paused_seconds"]
+>       assert 3.5 <= paused <= 4.5
+E       assert 3.5 <= 3.455
+
+tests/test_recording_modes_e2e.py:538: AssertionError
+_ test_an_encoder_killed_mid_take_is_named_and_everything_handed_over_decodes[camcorder] _
+
+rig = namespace(work=PosixPath('/workspace/scratch/7b1ba44565f8/day-audit-evidence/full-audit-consolidated-work/faults0'), h...pen: returncode: None args: ['ffmpeg', '-v', 'error', '-nostdin', '-re', ...>}, password='[REDACTED_EPHEMERAL_TEST_PASSWORD]')
+mode = 'camcorder'
+
+    @pytest.mark.parametrize("mode", ["camcorder", "main_camera", "data_only"])
+    def test_an_encoder_killed_mid_take_is_named_and_everything_handed_over_decodes(rig, mode):
+        h = rig.host
+        program(h, "live_red")
+        sid = f"kill_{mode}"
+        start(h, sid, mode, sources=["live_red", "live_blue"])
+        folder = session_dir(h, sid)
+        time.sleep(3)
+        pids = encoders_for(folder)
+        assert len(pids) >= 2, pids
+        # the one that matters most in each mode: the live screen's picture in main camera, a camera elsewhere
+        wanted = b"program_" if mode == "main_camera" else b"live_red"
+        cmds = {pid: Path(f"/proc/{pid}/cmdline").read_bytes().split(b"\0") for pid in pids}
+        victim = next(pid for pid, cmd in cmds.items() if any(wanted in part for part in cmd))
+        victim_cmd = cmds[victim]
+        os.kill(victim, signal.SIGKILL)
+        time.sleep(3)
+        stopped = stop(h, sid)
+        report = stopped.get("capture_report") or []
+        assert h.proc.poll() is None, "the host went down"
+        record = mode_record(h, sid, joined=True)
+        if mode == "camcorder":
+            named = [r for r in report if r.get("failed") or r.get("error")]
+        else:
+            reports = [s.get("report") or {} for s in record.get("sound") or []]
+            reports += [s.get("report") or {} for s in (record.get("program") or {}).get("segments", [])]
+            named = [r for r in reports if r.get("failed") or r.get("warnings") or r.get("error")]
+        assert named, f"no camera is named as having failed: {report or record}"
+        if mode == "main_camera":
+            assembly = record["assembly"]
+            take_seconds = record["stopped_at"]
+            assert assembly["state"] == "complete", assembly
+            # Program starts at the first available picture, at its reported origin.
+            # It must then cover the rest of the take, including black after the
+            # killed encoder, exactly as the ordinary main-camera acceptance checks.
+            path = folder / assembly["file"]
+            info = probe(path)
+            assert info["video"] and info["audio"]
+            assert info["seconds"] == pytest.approx(assembly["duration"], abs=0.01)
+            assert assembly["origin"] == pytest.approx(record["program"]["cuts"][0]["effective_at"], abs=0.001)
+            assert abs(info["seconds"] + assembly["origin"] - take_seconds) < 0.6, (info, assembly, take_seconds)
+            assert any("stopped" in w for w in assembly["warnings"]), assembly["warnings"]
+            assert decodes(path), "the assembled fault recovery program does not fully decode"
+            assert assembly["pieces"][-1]["kind"] == "black", assembly["pieces"]
+            tail_start = sum(p["duration"] if p["kind"] == "black" else p["out"] - p["in"]
+                             for p in assembly["pieces"][:-1])
+            sampled = frames(path)
+            before = [colour for t, colour, _ in sampled if t < tail_start - 0.2]
+            tail = [colour for t, colour, _ in sampled if tail_start + 0.2 < t < info["seconds"] - 0.2]
+            assert before and set(before) == {"R"}, "the saved live-red camera picture is absent"
+            assert tail and set(tail) == {"K"}, "the recovery file did not preserve the missing interval as black"
+        handed = [Path(a["file_path"]) for a in stopped.get("artifacts") or []]
+        assert handed, stopped
+        for f in handed:
+>           assert decodes(f), f"{f.name} is handed over but does not decode"
+E           AssertionError: live_red.webm is handed over but does not decode
+E           assert False
+E            +  where False = decodes(PosixPath('/workspace/scratch/7b1ba44565f8/day-audit-evidence/full-audit-consolidated-work/faults0/data/recordings/kill_camcorder/live_red.webm'))
+
+tests/test_recording_faults_e2e.py:181: AssertionError
+___ test_sanitizer_removes_runtime_secrets_user_profiles_and_generated_state ___
+
+tmp_path = PosixPath('/workspace/scratch/7b1ba44565f8/day-audit-evidence/full-audit-consolidated-work/test_sanitizer_removes_runtime0')
+
+    def test_sanitizer_removes_runtime_secrets_user_profiles_and_generated_state(tmp_path: Path):
+        fixtures = {
+            "data/byok/secure/master.key": "secret",
+            "data/secure/master.key": "secret",
+            "data/users.db": "db",
+            "data/global/dm_requests.sqlite3": "db",
+            "data/conversation_archive/conversations.sqlite3": "db",
+            "data/memory/pubcast_memory.db": "db",
+            "data/memory_snapshot.json": "{}",
+            "data/writers_room/documents.sqlite3": "db",
+            "data/alex/josie/_alex_state.json": "{}",
+            "data/blackbox/capture.bbx": "runtime",
+            "data/dressing_room_security/josie.json": "{}",
+            "data/pub_partner_chat/default_default.jsonl": "{}\n",
+            "data/sessions/private-session.json": "{}",
+            "data/pubpartner/profiles/users/josie.json": "{}",
+            "data/emergency_bridge/commands/cmd.json": "{}",
+            "data/logs/production.jsonl": "{}\n",
+            "data/recordings/test_session/session.json": "{}",
+        }
+        for rel, text in fixtures.items():
+            path = tmp_path / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8")
+    
+>       sanitize(tmp_path)
+
+tests/horizon_ref_reconciliation_release_hygiene.py:40: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/workspace/scratch/7b1ba44565f8/day-audit-evidence/full-audit-consolidated-work/test_sanitizer_removes_runtime0')
+
+    def sanitize(root: Path) -> list[str]:
+        root = root.resolve()
+        if not root.is_dir():
+            raise ValueError("Specify an existing disposable release directory.")
+        if any((folder / ".git").exists() for folder in (root, *root.parents)):
+>           raise ValueError("Sanitize a disposable release copy outside the Git checkout.")
+E           ValueError: Sanitize a disposable release copy outside the Git checkout.
+
+scripts/sanitize_release.py:108: ValueError
+_______ test_release_cli_omits_local_memory_and_preserves_bundled_seeds ________
+
+tmp_path = PosixPath('/workspace/scratch/7b1ba44565f8/day-audit-evidence/full-audit-consolidated-work/test_release_cli_omits_local_m0')
+
+    def test_release_cli_omits_local_memory_and_preserves_bundled_seeds(tmp_path):
+        package = tmp_path / "PubPartner package"
+        vessel_file = "data/pubpartner/vessels/alex.pubpartner"
+        runtime_files = (
+            "data/.data_folder.lock",
+            "data/byok/secure/test-owner/credentials.json",
+            "data/conversation_archive/pubpartner_light.sqlite3-wal",
+            "data/jeremy/memory.db",
+            "data/pubpartner/calibration/test-owner/interview.json",
+            "data/pubpartner/cartridges/draft/memories.db",
+            "data/pubpartner/eq_observation/test-owner/readings.jsonl",
+            "data/pubpartner/memory_status.json",
+            "data/pubpartner/profiles/friends/alex.json",
+            "data/pubpartner/receipts/test-owner/proof.json",
+            "data/pubpartner/stones/test-owner.json",
+            "data/pubpartner/verbatim/test-owner/session/source.utf8",
+            vessel_file,
+            "data/pubpartner/vessels/alex.pubpartner-wal",
+            "data/pubpartner/work_notes/test-owner/note.json",
+            "data/writers_room/intelligence.sqlite3",
+        )
+        for name in runtime_files:
+            path = package / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("synthetic runtime state", encoding="utf-8")
+    
+        original = SCRIPTS.parent / vessel_file
+        vessel = package / vessel_file
+        clean_seed = original.read_bytes()
+        vessel.write_bytes(b"X" * len(clean_seed))
+    
+        bundled_files = (
+            "profiles/alex/identity.json",
+            "pubpartner_example_cartridge/character.yaml",
+        )
+        for name in bundled_files:
+            destination = package / name
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            destination.write_bytes((SCRIPTS.parent / name).read_bytes())
+>       subprocess.run([sys.executable, str(SCRIPTS / "sanitize_release.py"), str(package)], check=True)
+
+tests/horizon_ref_reconciliation_release_hygiene.py:101: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+input = None, capture_output = False, timeout = None, check = True
+popenargs = (['/workspace/scratch/7b1ba44565f8/day-audit-env/bin/python', '/workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-...tch/7b1ba44565f8/day-audit-evidence/full-audit-consolidated-work/test_release_cli_omits_local_m0/PubPartner package'],)
+kwargs = {}
+
+    def run(*popenargs,
+            input=None, capture_output=False, timeout=None, check=False, **kwargs):
+        """Run command with arguments and return a CompletedProcess instance.
+    
+        The returned instance will have attributes args, returncode, stdout and
+        stderr. By default, stdout and stderr are not captured, and those attributes
+        will be None. Pass stdout=PIPE and/or stderr=PIPE in order to capture them,
+        or pass capture_output=True to capture both.
+    
+        If check is True and the exit code was non-zero, it raises a
+        CalledProcessError. The CalledProcessError object will have the return code
+        in the returncode attribute, and output & stderr attributes if those streams
+        were captured.
+    
+        If timeout (seconds) is given and the process takes too long,
+         a TimeoutExpired exception will be raised.
+    
+        There is an optional argument "input", allowing you to
+        pass bytes or a string to the subprocess's stdin.  If you use this argument
+        you may not also use the Popen constructor's "stdin" argument, as
+        it will be used internally.
+    
+        By default, all communication is in bytes, and therefore any "input" should
+        be bytes, and the stdout and stderr will be bytes. If in text mode, any
+        "input" should be a string, and stdout and stderr will be strings decoded
+        according to locale encoding, or by "encoding" if set. Text mode is
+        triggered by setting any of text, encoding, errors or universal_newlines.
+    
+        The other arguments are the same as for the Popen constructor.
+        """
+        if input is not None:
+            if kwargs.get('stdin') is not None:
+                raise ValueError('stdin and input arguments may not both be used.')
+            kwargs['stdin'] = PIPE
+    
+        if capture_output:
+            if kwargs.get('stdout') is not None or kwargs.get('stderr') is not None:
+                raise ValueError('stdout and stderr arguments may not be used '
+                                 'with capture_output.')
+            kwargs['stdout'] = PIPE
+            kwargs['stderr'] = PIPE
+    
+        with Popen(*popenargs, **kwargs) as process:
+            try:
+                stdout, stderr = process.communicate(input, timeout=timeout)
+            except TimeoutExpired as exc:
+                process.kill()
+                if _mswindows:
+                    # Windows accumulates the output in a single blocking
+                    # read() call run on child threads, with the timeout
+                    # being done in a join() on those threads.  communicate()
+                    # _after_ kill() is required to collect that and add it
+                    # to the exception.
+                    exc.stdout, exc.stderr = process.communicate()
+                else:
+                    # POSIX _communicate already populated the output so
+                    # far into the TimeoutExpired exception.
+                    process.wait()
+                raise
+            except:  # Including KeyboardInterrupt, communicate handled that.
+                process.kill()
+                # We don't call process.wait() as .__exit__ does that for us.
+                raise
+            retcode = process.poll()
+            if check and retcode:
+>               raise CalledProcessError(retcode, process.args,
+                                         output=stdout, stderr=stderr)
+E               subprocess.CalledProcessError: Command '['/workspace/scratch/7b1ba44565f8/day-audit-env/bin/python', '/workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-12-09/scripts/sanitize_release.py', '/workspace/scratch/7b1ba44565f8/day-audit-evidence/full-audit-consolidated-work/test_release_cli_omits_local_m0/PubPartner package']' returned non-zero exit status 2.
+
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/subprocess.py:571: CalledProcessError
+----------------------------- Captured stderr call -----------------------------
+usage: sanitize_release.py [-h] root
+sanitize_release.py: error: Sanitize a disposable release copy outside the Git checkout.
+=============================== warnings summary ===============================
+../../../../opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/anyio/pytest_plugin.py:14
+  /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/anyio/pytest_plugin.py:14: PytestRemovedIn10Warning: _pytest.python.CallSpec2 has been renamed to CallSpec.
+  The CallSpec2 alias will be removed in pytest 10.
+  Update imports to use CallSpec instead.
+  See https://docs.pytest.org/en/stable/deprecations.html#callspec2-renamed
+    from _pytest.python import CallSpec2
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+SKIPPED [1] tests/test_recording_faults_e2e.py:236: cannot mount a tmpfs here
+7 failed, 337 passed, 1 skipped, 1 warning in 391.07s (0:06:31)

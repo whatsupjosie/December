@@ -1,0 +1,5 @@
+{
+  "session_state_after_failed_stop": "stopped",
+  "encoder_is_still_capturing": true,
+  "scope": "controlled process boundary; no encoder or media started"
+}

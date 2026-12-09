@@ -1,0 +1,398 @@
+{
+  "base_commit": "d5b9d836e4d43e03f51a476dc1caeedfd624312a",
+  "current_source_sha256": {
+    "modules/rust_camera_runtime.py": "a13bbae9c8753ab944b0c33d18d745907f5c40edbaee8d9807433f6280e36d33",
+    "modules/rust_program_recorder.py": "873eed42b14186b5503d68b6ec4822a902ce7c725f3053bda54b81b01f99b885",
+    "tests/test_native_recording_lifecycle_audit.py": "30baa5944ddd37a1f70029db1c008f7b983548e4a63941d3cbae9ee5ea283a10"
+  },
+  "runs": [
+    {
+      "junit": "cancellation-unit-after.xml",
+      "sha256": "9404dcd83f1cf18863b2bd3d12324c697ec6a1fd695e47d96ba772c79479ab76",
+      "tests": 6,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 3.128
+    },
+    {
+      "junit": "double-failure-before.xml",
+      "sha256": "ac00e3df9849883bba91ec426e72bb9e2bbff62d710030e81d23fbb8bf1336f4",
+      "tests": 4,
+      "failures": 2,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 3.321
+    },
+    {
+      "junit": "encoder-close-after.xml",
+      "sha256": "dde5799fe2289123f196811a06ffc4d2151e28ca3bd0f0542e8f3ec25945dbdc",
+      "tests": 10,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 3.811
+    },
+    {
+      "junit": "encoder-close-before.xml",
+      "sha256": "956de4611ee6dcbf2e3d82f74f2611b67efd66d0bc12cdf2e69b16ef92977875",
+      "tests": 2,
+      "failures": 1,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 3.428
+    },
+    {
+      "junit": "encoder-retry-after.xml",
+      "sha256": "7b459db40a46b3ae7c4f7572b9aef46011644498cc512c22d4cce7c857721695",
+      "tests": 1,
+      "failures": 1,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 3.306
+    },
+    {
+      "junit": "encoder-retry-corrected-after.xml",
+      "sha256": "491392c121cf25c0fbe9dcaf9e43ca8249ebb379a7132cd1da4d2fab8a25344d",
+      "tests": 11,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 3.564
+    },
+    {
+      "junit": "encoder-stall-after.xml",
+      "sha256": "5796642d77b4e5933efa25f5b2fbebfeec1afd309840ca3c4779f3b60e7213be",
+      "tests": 9,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 2.514
+    },
+    {
+      "junit": "encoder-stall-before.xml",
+      "sha256": "250c42092a2ccc8f3ef1a87e2d5312a0387910ada6b8c409710158b17e71fe9a",
+      "tests": 1,
+      "failures": 1,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 3.823
+    },
+    {
+      "junit": "encoder-unreaped-after.xml",
+      "sha256": "d6330b0577c1b0ef7302848c0baf49fea891be5ffb4fbf2d23e1d1b3fc5aa0c3",
+      "tests": 11,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 3.266
+    },
+    {
+      "junit": "encoder-unreaped-before.xml",
+      "sha256": "936c7e67cc851f5a25bd15f403249f7936e9a7c43fe6221abd7395cecc46d718",
+      "tests": 1,
+      "failures": 1,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 3.025
+    },
+    {
+      "junit": "final-unit-after.xml",
+      "sha256": "f0488a1b15ce8bb7ebf1a9befca3f75f033dc93b470257b4777bd8bafadefede",
+      "tests": 8,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 2.744
+    },
+    {
+      "junit": "lifecycle-after.xml",
+      "sha256": "b959910ebbeff49c69bf3f0af1615befea4760ec701e93a69f41fe1ab5f47b00",
+      "tests": 37,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 1,
+      "seconds": 17.131
+    },
+    {
+      "junit": "lifecycle-before.xml",
+      "sha256": "223f199fd96aab94661606b475b8dde97f5da975801729d18fc2e085e6dc1e57",
+      "tests": 4,
+      "failures": 4,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 4.491
+    },
+    {
+      "junit": "lifecycle-complete-after.xml",
+      "sha256": "574c840d20baa5e539a0621c09d1873701df42f0423d207aa55c8015c00fbd90",
+      "tests": 5,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 2.831
+    },
+    {
+      "junit": "native-final-audit.xml",
+      "sha256": "6014affa5c31c22c2fd7048f938e3f0fe8ba7b45e176dc3b180921d56cb64f6e",
+      "tests": 13,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 7.956
+    },
+    {
+      "junit": "native-packaged-continuity.xml",
+      "sha256": "2378ac5c1658dddec37da7b32b0d720f55042aa34672c6efe812235885012c08",
+      "tests": 1,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 8.877
+    },
+    {
+      "junit": "native-real-faults.xml",
+      "sha256": "41bdd094ec24aea50c65e522a3561483c3d2717292f638274930ab38a4b1cf6d",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 7.816
+    },
+    {
+      "junit": "native-source-media.xml",
+      "sha256": "e4a27912083298002567abfd6e12475d4809043fbc3e009c689613a9c228eb41",
+      "tests": 50,
+      "failures": 1,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 39.169
+    },
+    {
+      "junit": "stop-cancel-before.xml",
+      "sha256": "8a43b80c338266c956142abb326597cc196889fe05263653361786641a4c10df",
+      "tests": 1,
+      "failures": 1,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 2.693
+    }
+  ],
+  "media": [
+    {
+      "path": "pytest-native-faults/test_cancelled_native_stop_pre0/cancel-real.webm",
+      "bytes": 1539,
+      "sha256": "83257fd25526d139b5dc2aa173fc5622b219e667b09f24c886b26a7b939bf409",
+      "probe_exit": 0,
+      "probe": {
+        "programs": [],
+        "stream_groups": [],
+        "streams": [
+          {
+            "codec_name": "vp8",
+            "width": 64,
+            "height": 36,
+            "nb_read_frames": "34"
+          }
+        ],
+        "format": {
+          "duration": "1.133000"
+        }
+      },
+      "probe_stderr": "",
+      "summary": {
+        "state": "complete",
+        "error": null,
+        "fps": null,
+        "frames_received": 31,
+        "video_frames": 34,
+        "repeated_frames": 1,
+        "black_frames": 2,
+        "skipped_frames": 0,
+        "private_frames": 0,
+        "audio": null,
+        "cameras": [
+          "cam"
+        ]
+      }
+    },
+    {
+      "path": "pytest-native-faults/test_stalled_native_encoder_is0/stalled-real.part.webm",
+      "bytes": 6955,
+      "sha256": "d567ac7cd539aeadc0ab6502aeaffc7898266a685f4c59204122eee741f5186f",
+      "probe_exit": 0,
+      "probe": {
+        "programs": [],
+        "stream_groups": [],
+        "streams": [
+          {
+            "codec_name": "vp8",
+            "width": 64,
+            "height": 36,
+            "nb_read_frames": "62"
+          }
+        ],
+        "format": {}
+      },
+      "probe_stderr": "",
+      "summary": {
+        "state": "failed",
+        "error": "RuntimeError: ffmpeg stopped accepting video before the write deadline",
+        "fps": null,
+        "frames_received": 82,
+        "video_frames": 87,
+        "repeated_frames": 5,
+        "black_frames": 1,
+        "skipped_frames": 0,
+        "private_frames": 0,
+        "audio": null,
+        "cameras": [
+          "cam"
+        ]
+      }
+    },
+    {
+      "path": "pytest-native-media/test_records_continuous_progra0/20261209-131407-e25387.webm",
+      "bytes": 108602,
+      "sha256": "c40ef3c707a68f00c1dd7366480a1882f44c9238e3e6086d541cf172c4420f85",
+      "probe_exit": 0,
+      "probe": {
+        "programs": [],
+        "stream_groups": [],
+        "streams": [
+          {
+            "codec_name": "vp8",
+            "width": 640,
+            "height": 360,
+            "nb_read_frames": "151"
+          }
+        ],
+        "format": {
+          "duration": "5.033000"
+        }
+      },
+      "probe_stderr": "",
+      "summary": {
+        "state": "complete",
+        "error": null,
+        "fps": 30,
+        "frames_received": 73,
+        "video_frames": 151,
+        "repeated_frames": 48,
+        "black_frames": 30,
+        "skipped_frames": 0,
+        "private_frames": 0,
+        "audio": false,
+        "cameras": [
+          "rust_cam_1",
+          "rust_cam_2"
+        ]
+      }
+    },
+    {
+      "path": "pytest-native-packaged/test_records_continuous_progra0/20261209-131506-b23a73.webm",
+      "bytes": 140931,
+      "sha256": "ef74b458efb059d5e73d453e47d02678c0cda310ffd216ceeb73e8ae5125c570",
+      "probe_exit": 0,
+      "probe": {
+        "programs": [],
+        "stream_groups": [],
+        "streams": [
+          {
+            "codec_name": "vp8",
+            "width": 640,
+            "height": 360,
+            "nb_read_frames": "152"
+          }
+        ],
+        "format": {
+          "duration": "5.066000"
+        }
+      },
+      "probe_stderr": "",
+      "summary": {
+        "state": "complete",
+        "error": null,
+        "fps": 30,
+        "frames_received": 121,
+        "video_frames": 152,
+        "repeated_frames": 1,
+        "black_frames": 30,
+        "skipped_frames": 0,
+        "private_frames": 0,
+        "audio": false,
+        "cameras": [
+          "rust_cam_1",
+          "rust_cam_2"
+        ]
+      }
+    },
+    {
+      "path": "pytest-native-final/test_cancelled_native_stop_pre0/cancel-real.webm",
+      "bytes": 1539,
+      "sha256": "8c1db5570656d77c7e8f25ee5408edaa343ec96c3057ef2c4d780140355b5db5",
+      "probe_exit": 0,
+      "probe": {
+        "programs": [],
+        "stream_groups": [],
+        "streams": [
+          {
+            "codec_name": "vp8",
+            "width": 64,
+            "height": 36,
+            "nb_read_frames": "34"
+          }
+        ],
+        "format": {
+          "duration": "1.133000"
+        }
+      },
+      "probe_stderr": "",
+      "summary": {
+        "state": "complete",
+        "error": null,
+        "frames_received": 31,
+        "video_frames": 34,
+        "repeated_frames": 1,
+        "black_frames": 2,
+        "encoder_running": false,
+        "finalization_pending": false,
+        "encoder_returncode": 0
+      }
+    },
+    {
+      "path": "pytest-native-final/test_stalled_native_encoder_is0/stalled-real.part.webm",
+      "bytes": 6892,
+      "sha256": "8332dcba6bb734d3818bdfa796b8d578a54e960ab8fe21a7a41406e87f20cd9a",
+      "probe_exit": 0,
+      "probe": {
+        "programs": [],
+        "stream_groups": [],
+        "streams": [
+          {
+            "codec_name": "vp8",
+            "width": 64,
+            "height": 36,
+            "nb_read_frames": "62"
+          }
+        ],
+        "format": {}
+      },
+      "probe_stderr": "",
+      "summary": {
+        "state": "failed",
+        "error": "RuntimeError: ffmpeg stopped accepting video before the write deadline",
+        "frames_received": 82,
+        "video_frames": 89,
+        "repeated_frames": 4,
+        "black_frames": 4,
+        "encoder_running": false,
+        "finalization_pending": false,
+        "encoder_returncode": -9
+      }
+    }
+  ],
+  "current_source_scope": "These hashes identify final native audit source, verified by native-final-audit; earlier logs record earlier intermediate versions.",
+  "intermediate_test_fixture_failure": "encoder-retry-after failed because can_exit was accidentally added to a different fake encoder fixture. No production code changed for its correction. encoder-retry-corrected-after and native-final-audit pass the intended retry assertion.",
+  "media_scope": "Only real FFmpeg outputs are listed. Controlled-process test fixtures contain deliberate non-media bytes and are not media verification."
+}

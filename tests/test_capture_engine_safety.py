@@ -61,6 +61,7 @@ def test_a_file_already_in_the_take_folder_is_never_written_over(tmp_path):
 
     engine, paths = asyncio.run(run())
     assert [p.name for p in paths] == ["cam_a-2.wav", "cam_b-2.wav"]
+    assert [item["output_file"] for item in engine.report("take")] == [p.name for p in paths]
     assert earlier.read_bytes() == b"earlier recording"
     assert all(p.stat().st_size > 0 for p in paths)
     assert engine.failures("take") == []
@@ -339,3 +340,56 @@ def test_failed_sources_are_kept_with_the_saved_take_and_read_back(tmp_path):
     older = dict(saved, capture_errors={sources[0]: "no input"})        # the codex/main-debug shape
     assert service._session_from_dict(older).capture_errors == [{"source_id": sources[0], "error": "no input",
                                                                  "phase": "unknown"}]
+
+
+@pytest.mark.skipif(shutil.which("ffprobe") is None, reason="ffprobe is not installed")
+def test_cancelled_multisource_start_finishes_real_encoder_and_retains_decodable_audio(tmp_path, monkeypatch):
+    tone = _tone(tmp_path / "tone.wav", 15)
+    take = tmp_path / "take"
+    take.mkdir()
+
+    async def run():
+        engine = _engine()
+        spawn = engine._spawn
+        second_waiting = asyncio.Event()
+        opened = []
+
+        async def held_second(command, name, path):
+            if name == "second":
+                second_waiting.set()
+                await asyncio.Event().wait()
+            cp = await spawn(command, name, path)
+            opened.append(cp)
+            return cp
+
+        monkeypatch.setattr(engine, "_spawn", held_second)
+        task = asyncio.create_task(engine.start("take", [_file_source("first", tone), _file_source("second", tone)],
+                                                _audio_profile(tmp_path), take))
+        try:
+            await asyncio.wait_for(second_waiting.wait(), timeout=10)
+            path = take / "first.wav"
+            deadline = time.monotonic() + 10
+            while time.monotonic() < deadline and (not path.exists() or path.stat().st_size <= 4096):
+                await asyncio.sleep(0.05)
+            assert path.exists() and path.stat().st_size > 4096
+            task.cancel("cancel after first source wrote audio")
+            with pytest.raises(asyncio.CancelledError):
+                await task
+            assert len(opened) == 1 and opened[0].proc.returncode == 0
+            assert await engine.stop("take") == [path]
+            assert not engine.is_capturing("take")
+            return path
+        finally:
+            if not task.done():
+                task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+            for cp in opened:
+                if cp.proc.returncode is None:
+                    cp.proc.kill()
+                    await cp.proc.wait()
+
+    path = asyncio.run(run())
+    assert _probe(path)["duration"] > 0
+    decoded = subprocess.run([FFMPEG, "-v", "error", "-nostdin", "-i", str(path), "-f", "null", "-"],
+                             capture_output=True, text=True, timeout=30)
+    assert decoded.returncode == 0 and not decoded.stderr.strip(), decoded.stderr

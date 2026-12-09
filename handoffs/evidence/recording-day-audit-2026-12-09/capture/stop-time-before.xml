@@ -1,0 +1,139 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="2" skipped="0" tests="2" time="3.682" timestamp="2026-12-09T13:13:53.953543-08:00" hostname="9aec17c8c79c"><testcase classname="tests.test_capture_start_lifecycle" name="test_later_spawn_failure_stops_earlier_encoder_and_keeps_its_output[CancelledError]" time="3.300"><failure message="AssertionError: registering an already-ended file extended its capture window&#10;assert 1796850837.3694541 == 1796850837.3693116&#10; +  where 1796850837.3694541 = _CaptureProcess(source_id='first', output_path=PosixPath('/tmp/pytest-of-agent/pytest-12/test_later_spawn_failure_stop...failure_stops0/first.wav'), piece_started_at=1796850837.3690329, join={}, piece_seconds={'first.wav': 1.0}, clock=None).stopped_at">engine = &lt;modules.capture.FFmpegCaptureEngine object at 0x7fdb6fce3c50&gt;
+tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-12/test_later_spawn_failure_stops0')
+monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x7fdb719a9a30&gt;
+failure = &lt;class 'asyncio.exceptions.CancelledError'&gt;
+
+    @pytest.mark.parametrize("failure", [asyncio.CancelledError, RuntimeError])
+    def test_later_spawn_failure_stops_earlier_encoder_and_keeps_its_output(engine, tmp_path, monkeypatch, failure):
+        async def run():
+            process = ControlledProcess()
+    
+            async def spawn(command, name, path):
+                if name == "second":
+                    raise failure("injected later-spawn interruption")
+                return handle(name, path, command, process)
+    
+            monkeypatch.setattr(engine, "_spawn", spawn)
+            first_source = source("first")
+            first_source.transport.value = "virtual"
+            with pytest.raises(failure, match="injected later-spawn interruption"):
+                await engine.start("take", [first_source, source("second")], profile(), tmp_path)
+            assert process.returncode == 0, "the earlier encoder survived the interrupted start"
+            assert engine.is_capturing("take"), "the partial output still needs normal take finalization"
+            assert engine.synthetic_outputs("take") == [tmp_path / "first.wav"]
+            cp = engine._active["take"][0]
+            finished_at = cp.stopped_at
+            assert await engine.stop("take") == [tmp_path / "first.wav"]
+            assert cp.stopped_at == finished_at, "registering an already-ended file extended its capture window"
+            assert not engine.is_capturing("take")
+            assert engine.report("take")[0]["media_seconds"] == 1.0
+    
+&gt;       asyncio.run(run())
+
+tests/test_capture_start_lifecycle.py:85: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    async def run():
+        process = ControlledProcess()
+    
+        async def spawn(command, name, path):
+            if name == "second":
+                raise failure("injected later-spawn interruption")
+            return handle(name, path, command, process)
+    
+        monkeypatch.setattr(engine, "_spawn", spawn)
+        first_source = source("first")
+        first_source.transport.value = "virtual"
+        with pytest.raises(failure, match="injected later-spawn interruption"):
+            await engine.start("take", [first_source, source("second")], profile(), tmp_path)
+        assert process.returncode == 0, "the earlier encoder survived the interrupted start"
+        assert engine.is_capturing("take"), "the partial output still needs normal take finalization"
+        assert engine.synthetic_outputs("take") == [tmp_path / "first.wav"]
+        cp = engine._active["take"][0]
+        finished_at = cp.stopped_at
+        assert await engine.stop("take") == [tmp_path / "first.wav"]
+&gt;       assert cp.stopped_at == finished_at, "registering an already-ended file extended its capture window"
+E       AssertionError: registering an already-ended file extended its capture window
+E       assert 1796850837.3694541 == 1796850837.3693116
+E        +  where 1796850837.3694541 = _CaptureProcess(source_id='first', output_path=PosixPath('/tmp/pytest-of-agent/pytest-12/test_later_spawn_failure_stop...failure_stops0/first.wav'), piece_started_at=1796850837.3690329, join={}, piece_seconds={'first.wav': 1.0}, clock=None).stopped_at
+
+tests/test_capture_start_lifecycle.py:81: AssertionError</failure></testcase><testcase classname="tests.test_capture_start_lifecycle" name="test_later_spawn_failure_stops_earlier_encoder_and_keeps_its_output[RuntimeError]" time="0.004"><failure message="AssertionError: registering an already-ended file extended its capture window&#10;assert 1796850837.6077368 == 1796850837.6076207&#10; +  where 1796850837.6077368 = _CaptureProcess(source_id='first', output_path=PosixPath('/tmp/pytest-of-agent/pytest-12/test_later_spawn_failure_stop...failure_stops1/first.wav'), piece_started_at=1796850837.6074805, join={}, piece_seconds={'first.wav': 1.0}, clock=None).stopped_at">engine = &lt;modules.capture.FFmpegCaptureEngine object at 0x7fdba9e9af60&gt;
+tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-12/test_later_spawn_failure_stops1')
+monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x7fdba9e9b050&gt;
+failure = &lt;class 'RuntimeError'&gt;
+
+    @pytest.mark.parametrize("failure", [asyncio.CancelledError, RuntimeError])
+    def test_later_spawn_failure_stops_earlier_encoder_and_keeps_its_output(engine, tmp_path, monkeypatch, failure):
+        async def run():
+            process = ControlledProcess()
+    
+            async def spawn(command, name, path):
+                if name == "second":
+                    raise failure("injected later-spawn interruption")
+                return handle(name, path, command, process)
+    
+            monkeypatch.setattr(engine, "_spawn", spawn)
+            first_source = source("first")
+            first_source.transport.value = "virtual"
+            with pytest.raises(failure, match="injected later-spawn interruption"):
+                await engine.start("take", [first_source, source("second")], profile(), tmp_path)
+            assert process.returncode == 0, "the earlier encoder survived the interrupted start"
+            assert engine.is_capturing("take"), "the partial output still needs normal take finalization"
+            assert engine.synthetic_outputs("take") == [tmp_path / "first.wav"]
+            cp = engine._active["take"][0]
+            finished_at = cp.stopped_at
+            assert await engine.stop("take") == [tmp_path / "first.wav"]
+            assert cp.stopped_at == finished_at, "registering an already-ended file extended its capture window"
+            assert not engine.is_capturing("take")
+            assert engine.report("take")[0]["media_seconds"] == 1.0
+    
+&gt;       asyncio.run(run())
+
+tests/test_capture_start_lifecycle.py:85: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    async def run():
+        process = ControlledProcess()
+    
+        async def spawn(command, name, path):
+            if name == "second":
+                raise failure("injected later-spawn interruption")
+            return handle(name, path, command, process)
+    
+        monkeypatch.setattr(engine, "_spawn", spawn)
+        first_source = source("first")
+        first_source.transport.value = "virtual"
+        with pytest.raises(failure, match="injected later-spawn interruption"):
+            await engine.start("take", [first_source, source("second")], profile(), tmp_path)
+        assert process.returncode == 0, "the earlier encoder survived the interrupted start"
+        assert engine.is_capturing("take"), "the partial output still needs normal take finalization"
+        assert engine.synthetic_outputs("take") == [tmp_path / "first.wav"]
+        cp = engine._active["take"][0]
+        finished_at = cp.stopped_at
+        assert await engine.stop("take") == [tmp_path / "first.wav"]
+&gt;       assert cp.stopped_at == finished_at, "registering an already-ended file extended its capture window"
+E       AssertionError: registering an already-ended file extended its capture window
+E       assert 1796850837.6077368 == 1796850837.6076207
+E        +  where 1796850837.6077368 = _CaptureProcess(source_id='first', output_path=PosixPath('/tmp/pytest-of-agent/pytest-12/test_later_spawn_failure_stop...failure_stops1/first.wav'), piece_started_at=1796850837.6074805, join={}, piece_seconds={'first.wav': 1.0}, clock=None).stopped_at
+
+tests/test_capture_start_lifecycle.py:81: AssertionError</failure></testcase></testsuite></testsuites>

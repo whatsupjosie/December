@@ -1,0 +1,16 @@
+[
+  {
+    "file": "faults.txt",
+    "original_sha256": "87708e73b51e48c918e18bf704d12bee908388e898f2ec94b87671074ba770fb",
+    "shareable_sha256": "fcbb004757c4f958c4eb664bce712148044592fa7b8243a1bf619c1294393d27",
+    "redactions": 1,
+    "description": "The synthetic fixture password appeared in pytest argument repr; removed from shareable output only."
+  },
+  {
+    "file": "faults.xml",
+    "original_sha256": "a82de2589fec9b41c1df39b821c8646cf97dc57e777c4046e27fabf9d8a2def3",
+    "shareable_sha256": "0c3a6f23b9075548226ec742c580a3af618b3baa5c3269f5f9e021c5880bba2f",
+    "redactions": 1,
+    "description": "The synthetic fixture password appeared in pytest argument repr; removed from shareable output only."
+  }
+]

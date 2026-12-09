@@ -1,0 +1,10 @@
+[
+  {
+    "interface": "0.0.0.0",
+    "error": "[Errno 19] No such device"
+  },
+  {
+    "interface": "127.0.0.1",
+    "multicast_payload_received": true
+  }
+]

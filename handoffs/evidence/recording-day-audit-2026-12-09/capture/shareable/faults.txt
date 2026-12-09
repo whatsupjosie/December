@@ -1,0 +1,62 @@
+/workspace/scratch/7b1ba44565f8/day-audit-env/lib/python3.12/site-packages/pytest_asyncio/plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+.F...s                                                                   [100%]
+=================================== FAILURES ===================================
+_ test_an_encoder_killed_mid_take_is_named_and_everything_handed_over_decodes[main_camera] _
+
+rig = namespace(work=PosixPath('/workspace/scratch/7b1ba44565f8/day-audit-evidence/capture/fault-work/faults0'), host=namesp...pen: returncode: None args: ['ffmpeg', '-v', 'error', '-nostdin', '-re', ...>}, password='[redacted ephemeral test credential]')
+mode = 'main_camera'
+
+    @pytest.mark.parametrize("mode", ["camcorder", "main_camera", "data_only"])
+    def test_an_encoder_killed_mid_take_is_named_and_everything_handed_over_decodes(rig, mode):
+        h = rig.host
+        program(h, "live_red")
+        sid = f"kill_{mode}"
+        start(h, sid, mode, sources=["live_red", "live_blue"])
+        folder = session_dir(h, sid)
+        time.sleep(3)
+        pids = encoders_for(folder)
+        assert len(pids) >= 2, pids
+        # the one that matters most in each mode: the live screen's picture in main camera, a camera elsewhere
+        wanted = b"program_" if mode == "main_camera" else b"live_red"
+        cmds = {pid: Path(f"/proc/{pid}/cmdline").read_bytes().split(b"\0") for pid in pids}
+        victim = next(pid for pid, cmd in cmds.items() if any(wanted in part for part in cmd))
+        victim_cmd = cmds[victim]
+        os.kill(victim, signal.SIGKILL)
+        time.sleep(3)
+        stopped = stop(h, sid)
+        report = stopped.get("capture_report") or []
+        assert h.proc.poll() is None, "the host went down"
+        record = mode_record(h, sid, joined=True)
+        if mode == "camcorder":
+            named = [r for r in report if r.get("failed") or r.get("error")]
+        else:
+            reports = [s.get("report") or {} for s in record.get("sound") or []]
+            reports += [s.get("report") or {} for s in (record.get("program") or {}).get("segments", [])]
+            named = [r for r in reports if r.get("failed") or r.get("warnings") or r.get("error")]
+        assert named, f"no camera is named as having failed: {report or record}"
+        if mode == "main_camera":
+            assembly = record["assembly"]
+            take_seconds = record["stopped_at"]
+            assert assembly["state"] == "complete", assembly
+            # the program covers the whole take: black where the dead encoder left off, and it says so
+>           assert abs(assembly["duration"] - take_seconds) < 0.6, (assembly["duration"], take_seconds)
+E           AssertionError: (5.774, 6.6735)
+E           assert 0.8994999999999997 < 0.6
+E            +  where 0.8994999999999997 = abs((5.774 - 6.6735))
+
+tests/test_recording_faults_e2e.py:160: AssertionError
+=============================== warnings summary ===============================
+../../../../opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/anyio/pytest_plugin.py:14
+  /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/anyio/pytest_plugin.py:14: PytestRemovedIn10Warning: _pytest.python.CallSpec2 has been renamed to CallSpec.
+  The CallSpec2 alias will be removed in pytest 10.
+  Update imports to use CallSpec instead.
+  See https://docs.pytest.org/en/stable/deprecations.html#callspec2-renamed
+    from _pytest.python import CallSpec2
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+SKIPPED [1] tests/test_recording_faults_e2e.py:220: cannot mount a tmpfs here
+1 failed, 4 passed, 1 skipped, 1 warning in 55.68s

@@ -1,0 +1,216 @@
+{
+  "audit_head": "7a38d65414e6e63b0cea1c2a50144e34fc3721bb",
+  "ready_head": "b8d0203378b998ce2f743a1fbd6f045d84344e4e",
+  "function_checks": [
+    {
+      "file": "main.py",
+      "function": "_stop_performer_link",
+      "equal": true,
+      "present": true
+    },
+    {
+      "file": "modules/capture.py",
+      "function": "_CaptureProcess.terminate",
+      "equal": true,
+      "present": true
+    },
+    {
+      "file": "modules/capture.py",
+      "function": "FFmpegCaptureEngine._finish_interrupted_start",
+      "equal": true,
+      "present": true
+    },
+    {
+      "file": "modules/capture.py",
+      "function": "FFmpegCaptureEngine.start_audio_input",
+      "equal": true,
+      "present": true
+    },
+    {
+      "file": "modules/production_routes.py",
+      "function": "_microphone_input",
+      "equal": true,
+      "present": true
+    },
+    {
+      "file": "modules/production_routes.py",
+      "function": "create_production_router._capture_report",
+      "equal": true,
+      "present": true
+    },
+    {
+      "file": "modules/production_routes.py",
+      "function": "create_production_router._open_capture_for_session",
+      "equal": true,
+      "present": true
+    },
+    {
+      "file": "modules/production_routes.py",
+      "function": "create_production_router._start_capture_for_session",
+      "equal": true,
+      "present": true
+    },
+    {
+      "file": "modules/production_routes.py",
+      "function": "create_production_router._collect_capture_artifacts",
+      "equal": true,
+      "present": true
+    },
+    {
+      "file": "modules/production_routes.py",
+      "function": "create_production_router.finish_all_captures.finish",
+      "equal": true,
+      "present": true
+    },
+    {
+      "file": "modules/recording.py",
+      "function": "RecordingService.attach_data_file",
+      "equal": true,
+      "present": true
+    },
+    {
+      "file": "modules/recording.py",
+      "function": "RecordingService._capture_report_path",
+      "equal": true,
+      "present": true
+    },
+    {
+      "file": "modules/recording.py",
+      "function": "RecordingService._read_capture_report",
+      "equal": true,
+      "present": true
+    },
+    {
+      "file": "modules/recording.py",
+      "function": "RecordingService.write_capture_report",
+      "equal": true,
+      "present": true
+    },
+    {
+      "file": "modules/recording.py",
+      "function": "RecordingService.capture_report",
+      "equal": true,
+      "present": true
+    },
+    {
+      "file": "modules/studio_camera_preflight.py",
+      "function": "_outputs",
+      "equal": true,
+      "present": true
+    },
+    {
+      "file": "modules/studio_camera_preflight.py",
+      "function": "machine_report",
+      "equal": true,
+      "present": true
+    },
+    {
+      "file": "modules/studio_camera_preflight.py",
+      "function": "gate_findings",
+      "equal": true,
+      "present": true
+    }
+  ],
+  "whole_files": [
+    {
+      "file": "modules/recording_modes.py",
+      "equal": true,
+      "ready_sha256": "5f910611de23807a0d75eaf464b2642e7131671642f72bb3275f1bb78fc895fb"
+    },
+    {
+      "file": "modules/avatar_performer.py",
+      "equal": false,
+      "ready_sha256": "8135f9429984b1b061309d231ac4b761e9663e8e2904cca8ae08122883d73219"
+    },
+    {
+      "file": "static/production25d_app.js",
+      "equal": true,
+      "ready_sha256": "47c80f7d7c0509e86a801a045ea924970ffeb25f7f53b78d0d278c095f75df2d"
+    },
+    {
+      "file": "tests/test_capture_start_lifecycle.py",
+      "equal": true,
+      "ready_sha256": "194971e6caaf6d41f0e7344d19389f911cc86dd8aa2f33e1d3cdfa5ee22cdc0a"
+    },
+    {
+      "file": "tests/test_performer_streamer_lifecycle.py",
+      "equal": false,
+      "ready_sha256": "9fdc57c352e2e83261a874692bcc68ce8166d378d091520fa3fb153ecc4f236f"
+    },
+    {
+      "file": "tests/test_recording_mode_start_lifecycle.py",
+      "equal": true,
+      "ready_sha256": "012e0957a348d830fab03b4505bd763d8cbdf64c58b4a6cfdec5008b95ea8acc"
+    },
+    {
+      "file": "tests/test_capture_report_portability.py",
+      "equal": true,
+      "ready_sha256": "0eb115d4de9011575fa8b6b8aa42e7cef1b76d034f6d75faffa5bd55873ead39"
+    },
+    {
+      "file": "tests/test_recording_mode_failure_lifecycle.py",
+      "equal": true,
+      "ready_sha256": "bf1d2f70d2a1d8cc606dc24f5c4cf8062dbd0fc71e56cc3c1f3189aab1220860"
+    },
+    {
+      "file": "tests/test_recording_integration_browser.py",
+      "equal": true,
+      "ready_sha256": "eea7c25655688cf6c1710b9bcf3220392b5140704de5faa0c2eb1b86cd40deca"
+    },
+    {
+      "file": "tests/test_recording_modes_e2e.py",
+      "equal": true,
+      "ready_sha256": "9bf32969dc27e3281f13e4f7d1d102abf9c675d23dd95d69da848567d3ac0063"
+    },
+    {
+      "file": "tests/test_recording_faults_e2e.py",
+      "equal": true,
+      "ready_sha256": "4bfd8db6f9343f5a2e1d6a9dd609342bfd6243b6fc6e47ba8fd9b336fe2b8c72"
+    }
+  ],
+  "ready_changes_from_target": [
+    "M\tmain.py",
+    "M\tmodules/avatar_performer.py",
+    "M\tmodules/capture.py",
+    "M\tmodules/production_routes.py",
+    "M\tmodules/recording.py",
+    "M\tmodules/recording_modes.py",
+    "M\tmodules/studio_camera_preflight.py",
+    "M\tstatic/production25d_app.js",
+    "M\ttests/test_capture_engine_safety.py",
+    "A\ttests/test_capture_report_portability.py",
+    "A\ttests/test_capture_start_lifecycle.py",
+    "A\ttests/test_performer_host_lifecycle.py",
+    "A\ttests/test_performer_streamer_lifecycle.py",
+    "A\ttests/test_recording_assembly_safety.py",
+    "M\ttests/test_recording_faults_e2e.py",
+    "M\ttests/test_recording_integration_browser.py",
+    "A\ttests/test_recording_mode_failure_lifecycle.py",
+    "A\ttests/test_recording_mode_start_lifecycle.py",
+    "M\ttests/test_recording_modes_e2e.py",
+    "M\ttests/test_recording_start_gate.py"
+  ],
+  "ready_status": [
+    " M USER_MANUAL.md"
+  ],
+  "target_capture_preserved": {
+    "_ClockProbe": true,
+    "_measure_pieces": true,
+    "_piece_timing": true,
+    "FFmpegCaptureEngine._join": true,
+    "FFmpegCaptureEngine.set_paused": true,
+    "FFmpegCaptureEngine._report_for_except_output_file": true
+  },
+  "performer_generic_nodes_equal": {
+    "PerformerStreamer": true,
+    "AvatarPerformerManager.start": true,
+    "AvatarPerformerManager.stop": true
+  },
+  "whole_file_difference_explanations": {
+    "modules/avatar_performer.py": "Only donor mocap retargeting/parent-space changes differ; Ready preserves target retargeting. PerformerStreamer and manager start/stop match audit.",
+    "tests/test_performer_streamer_lifecycle.py": "Ready additionally tests restarted manager rebinding existing performers; first three tests match audit."
+  },
+  "native_boundary": "Capture input, service validation and camera preflight retain target rust:// refusal. No native_video/native_recording module, Rust source or binary, asset or installation change appears in Ready code commit.",
+  "remaining_known_defect": "Existing main-camera off-air3.5s allowance fails both current and untouched efe6255 target. No latency policy/default/clock/tolerance change made; final Ready acceptance retains test.",
+  "reserved_filename_correction": "Applied in both audit and Ready. Mode source and 17-case lifecycle tests are byte-identical."
+}

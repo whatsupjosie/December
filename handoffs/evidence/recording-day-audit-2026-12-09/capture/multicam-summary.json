@@ -1,0 +1,64 @@
+{
+  "multicam-normal": {
+    "jumps_sent_unix": [
+      1796851644.6155167,
+      1796851648.971765
+    ],
+    "frames": [
+      186,
+      184
+    ],
+    "first_piece_frames": [
+      94,
+      91
+    ],
+    "observed_jumps_by_piece_unix": [
+      [
+        1796851644.6498573,
+        1796851644.6498573
+      ],
+      [
+        1796851648.9831905,
+        1796851648.9831905
+      ]
+    ],
+    "second_jump_difference_using_only_first_origin_frames": 1.9999980926513672,
+    "resumed_first_slot_difference_seconds": 0.0,
+    "files": {
+      "rust_cam_2.mp4": "581f325a22b0e8109ddf18b17b44fca88305a49681780d702d847f8cd04faa77",
+      "rust_cam_1.mp4": "ab0280eb8c0a7966bf2769d44d4a3ee2b84271ed7d6f4e63ad331b59775984ba"
+    },
+    "observed_case_result": "passed"
+  },
+  "multicam-delayed": {
+    "jumps_sent_unix": [
+      1796851702.591455,
+      1796851707.3025231
+    ],
+    "frames": [
+      195,
+      183
+    ],
+    "first_piece_frames": [
+      91,
+      91
+    ],
+    "observed_jumps_by_piece_unix": [
+      [
+        1796851702.6217754,
+        1796851702.6217754
+      ],
+      [
+        1796851707.3217752,
+        1796851707.3217752
+      ]
+    ],
+    "second_jump_difference_using_only_first_origin_frames": 11.000003814697266,
+    "resumed_first_slot_difference_seconds": 0.3666665554046631,
+    "files": {
+      "rust_cam_2.mp4": "b22cbf243516e779f3808c2bbd295dcf6e727cd0b02036d33d3625d525c754c7",
+      "rust_cam_1.mp4": "6cdb3a9483dcbb1f2fba16d3dd6a731b0c3ceee09a1ef5fd62225d3bdd3797ff"
+    },
+    "observed_case_result": "failed existing six-frame bound"
+  }
+}

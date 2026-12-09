@@ -1,0 +1,317 @@
+{
+  "start-lifecycle-before.xml": {
+    "suites": [
+      {
+        "name": "pytest",
+        "errors": "0",
+        "failures": "6",
+        "skipped": "0",
+        "tests": "6",
+        "time": "4.338",
+        "timestamp": "2026-12-09T13:10:35.629639-08:00",
+        "hostname": "9aec17c8c79c"
+      }
+    ],
+    "cases": [
+      {
+        "name": "test_later_spawn_failure_stops_earlier_encoder_and_keeps_its_output[CancelledError]",
+        "seconds": "2.799",
+        "result": "failed"
+      },
+      {
+        "name": "test_later_spawn_failure_stops_earlier_encoder_and_keeps_its_output[RuntimeError]",
+        "seconds": "0.002",
+        "result": "failed"
+      },
+      {
+        "name": "test_cancel_during_startup_check_finishes_encoder_and_keeps_file[False]",
+        "seconds": "0.002",
+        "result": "failed"
+      },
+      {
+        "name": "test_cancel_during_startup_check_finishes_encoder_and_keeps_file[True]",
+        "seconds": "0.002",
+        "result": "failed"
+      },
+      {
+        "name": "test_repeated_cancellation_waits_for_cleanup_and_preserves_original_error",
+        "seconds": "1.005",
+        "result": "failed"
+      },
+      {
+        "name": "test_failed_abort_cleanup_keeps_encoder_owned_for_next_stop",
+        "seconds": "0.002",
+        "result": "failed"
+      }
+    ]
+  },
+  "stop-time-before.xml": {
+    "suites": [
+      {
+        "name": "pytest",
+        "errors": "0",
+        "failures": "2",
+        "skipped": "0",
+        "tests": "2",
+        "time": "3.682",
+        "timestamp": "2026-12-09T13:13:53.953543-08:00",
+        "hostname": "9aec17c8c79c"
+      }
+    ],
+    "cases": [
+      {
+        "name": "test_later_spawn_failure_stops_earlier_encoder_and_keeps_its_output[CancelledError]",
+        "seconds": "3.300",
+        "result": "failed"
+      },
+      {
+        "name": "test_later_spawn_failure_stops_earlier_encoder_and_keeps_its_output[RuntimeError]",
+        "seconds": "0.004",
+        "result": "failed"
+      }
+    ]
+  },
+  "start-lifecycle-final.xml": {
+    "suites": [
+      {
+        "name": "pytest",
+        "errors": "0",
+        "failures": "0",
+        "skipped": "0",
+        "tests": "6",
+        "time": "3.838",
+        "timestamp": "2026-12-09T13:14:10.995734-08:00",
+        "hostname": "9aec17c8c79c"
+      }
+    ],
+    "cases": [
+      {
+        "name": "test_later_spawn_failure_stops_earlier_encoder_and_keeps_its_output[CancelledError]",
+        "seconds": "3.638",
+        "result": "passed"
+      },
+      {
+        "name": "test_later_spawn_failure_stops_earlier_encoder_and_keeps_its_output[RuntimeError]",
+        "seconds": "0.006",
+        "result": "passed"
+      },
+      {
+        "name": "test_cancel_during_startup_check_finishes_encoder_and_keeps_file[False]",
+        "seconds": "0.007",
+        "result": "passed"
+      },
+      {
+        "name": "test_cancel_during_startup_check_finishes_encoder_and_keeps_file[True]",
+        "seconds": "0.004",
+        "result": "passed"
+      },
+      {
+        "name": "test_repeated_cancellation_waits_for_cleanup_and_preserves_original_error",
+        "seconds": "0.010",
+        "result": "passed"
+      },
+      {
+        "name": "test_failed_abort_cleanup_keeps_encoder_owned_for_next_stop",
+        "seconds": "0.003",
+        "result": "passed"
+      }
+    ]
+  },
+  "capture-targeted.xml": {
+    "suites": [
+      {
+        "name": "pytest",
+        "errors": "0",
+        "failures": "0",
+        "skipped": "0",
+        "tests": "27",
+        "time": "77.311",
+        "timestamp": "2026-12-09T13:12:09.577106-08:00",
+        "hostname": "9aec17c8c79c"
+      }
+    ],
+    "cases": [
+      {
+        "name": "test_later_spawn_failure_stops_earlier_encoder_and_keeps_its_output[CancelledError]",
+        "seconds": "3.950",
+        "result": "passed"
+      },
+      {
+        "name": "test_later_spawn_failure_stops_earlier_encoder_and_keeps_its_output[RuntimeError]",
+        "seconds": "0.003",
+        "result": "passed"
+      },
+      {
+        "name": "test_cancel_during_startup_check_finishes_encoder_and_keeps_file[False]",
+        "seconds": "0.006",
+        "result": "passed"
+      },
+      {
+        "name": "test_cancel_during_startup_check_finishes_encoder_and_keeps_file[True]",
+        "seconds": "0.005",
+        "result": "passed"
+      },
+      {
+        "name": "test_repeated_cancellation_waits_for_cleanup_and_preserves_original_error",
+        "seconds": "0.003",
+        "result": "passed"
+      },
+      {
+        "name": "test_failed_abort_cleanup_keeps_encoder_owned_for_next_stop",
+        "seconds": "0.013",
+        "result": "passed"
+      },
+      {
+        "name": "test_a_file_already_in_the_take_folder_is_never_written_over",
+        "seconds": "2.032",
+        "result": "passed"
+      },
+      {
+        "name": "test_a_paused_stretch_is_not_in_a_live_cameras_file",
+        "seconds": "22.241",
+        "result": "passed"
+      },
+      {
+        "name": "test_a_take_stopped_while_paused_keeps_what_was_recorded",
+        "seconds": "4.927",
+        "result": "passed"
+      },
+      {
+        "name": "test_a_join_that_cannot_be_checked_keeps_every_piece",
+        "seconds": "6.770",
+        "result": "passed"
+      },
+      {
+        "name": "test_a_file_camera_resumes_where_it_has_got_to",
+        "seconds": "11.374",
+        "result": "passed"
+      },
+      {
+        "name": "test_an_encoder_that_already_ended_does_not_block_the_pause",
+        "seconds": "2.212",
+        "result": "passed"
+      },
+      {
+        "name": "test_a_camera_that_cannot_come_back_after_a_pause_is_named",
+        "seconds": "5.451",
+        "result": "passed"
+      },
+      {
+        "name": "test_one_broken_camera_is_named_and_the_others_still_record",
+        "seconds": "1.966",
+        "result": "passed"
+      },
+      {
+        "name": "test_an_encoder_that_could_not_be_launched_is_reported_as_failed_to_start",
+        "seconds": "0.015",
+        "result": "passed"
+      },
+      {
+        "name": "test_every_camera_is_stopped_at_once",
+        "seconds": "9.973",
+        "result": "passed"
+      },
+      {
+        "name": "test_failed_sources_are_kept_with_the_saved_take_and_read_back",
+        "seconds": "0.037",
+        "result": "passed"
+      },
+      {
+        "name": "test_cancelled_multisource_start_finishes_real_encoder_and_retains_decodable_audio",
+        "seconds": "0.563",
+        "result": "passed"
+      },
+      {
+        "name": "test_the_start_can_fall_before_the_spawn_when_the_first_packet_held_earlier_sound",
+        "seconds": "0.001",
+        "result": "passed"
+      },
+      {
+        "name": "test_a_start_further_back_than_any_packet_is_not_believed",
+        "seconds": "0.001",
+        "result": "passed"
+      },
+      {
+        "name": "test_reports_before_anything_was_written_say_nothing",
+        "seconds": "0.000",
+        "result": "passed"
+      },
+      {
+        "name": "test_ffmpeg_accepts_the_progress_arguments_and_reports_often",
+        "seconds": "1.619",
+        "result": "passed"
+      },
+      {
+        "name": "test_live_mp4_is_written_in_fragments_and_live_webm_closes_a_cluster_each_second",
+        "seconds": "0.001",
+        "result": "passed"
+      },
+      {
+        "name": "test_an_offline_render_is_an_ordinary_file",
+        "seconds": "0.001",
+        "result": "passed"
+      },
+      {
+        "name": "test_wav_keeps_flushing_every_packet",
+        "seconds": "0.001",
+        "result": "passed"
+      },
+      {
+        "name": "test_a_fragmented_mp4_killed_mid_write_still_plays",
+        "seconds": "3.265",
+        "result": "passed"
+      },
+      {
+        "name": "test_on_linux_a_child_gets_sigterm_when_its_parent_dies",
+        "seconds": "0.103",
+        "result": "passed"
+      }
+    ]
+  },
+  "faults-after.xml": {
+    "suites": [
+      {
+        "name": "pytest",
+        "errors": "0",
+        "failures": "0",
+        "skipped": "1",
+        "tests": "6",
+        "time": "54.699",
+        "timestamp": "2026-12-09T13:17:59.923477-08:00",
+        "hostname": "9aec17c8c79c"
+      }
+    ],
+    "cases": [
+      {
+        "name": "test_an_encoder_killed_mid_take_is_named_and_everything_handed_over_decodes[camcorder]",
+        "seconds": "23.087",
+        "result": "passed"
+      },
+      {
+        "name": "test_an_encoder_killed_mid_take_is_named_and_everything_handed_over_decodes[main_camera]",
+        "seconds": "10.096",
+        "result": "passed"
+      },
+      {
+        "name": "test_an_encoder_killed_mid_take_is_named_and_everything_handed_over_decodes[data_only]",
+        "seconds": "7.337",
+        "result": "passed"
+      },
+      {
+        "name": "test_the_next_take_records_normally_after_a_killed_encoder",
+        "seconds": "4.227",
+        "result": "passed"
+      },
+      {
+        "name": "test_killing_the_host_leaves_no_encoder_running_and_the_take_comes_back_interrupted",
+        "seconds": "9.421",
+        "result": "passed"
+      },
+      {
+        "name": "test_a_disk_that_fills_mid_take_ends_the_take_cleanly_and_keeps_what_was_written",
+        "seconds": "0.177",
+        "result": "skipped"
+      }
+    ]
+  }
+}

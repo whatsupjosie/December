@@ -1,0 +1,9 @@
+{
+  "scope": "scratch-only proposal; frozen audit and ready source untouched",
+  "audit_original_sha256": "fd51591ad3cb86637df513a16dbba2a16b6a64960ac35586d37df55b1392d5ed",
+  "audit_original_test_sha256": "893f58088100ad63162a46618d59b31011ddb2d2e50ca7b9e7bce9557e5a8941",
+  "candidate_sha256": "5f910611de23807a0d75eaf464b2642e7131671642f72bb3275f1bb78fc895fb",
+  "candidate_test_sha256": "bf1d2f70d2a1d8cc606dc24f5c4cf8062dbd0fc71e56cc3c1f3189aab1220860",
+  "red": "1 failed, 16 deselected",
+  "green": "1 passed, 16 deselected"
+}

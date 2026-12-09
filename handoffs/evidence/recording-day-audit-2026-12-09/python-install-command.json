@@ -1,0 +1,18 @@
+{
+  "started_utc": "2026-12-09T21:05:54.180494+00:00",
+  "command": [
+    "/workspace/scratch/7b1ba44565f8/day-audit-env/bin/python",
+    "-m",
+    "pip",
+    "install",
+    "-r",
+    "/workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-12-09/requirements.txt",
+    "pytest==9.2.0",
+    "pytest-asyncio==1.5.0",
+    "pytest-playwright==0.10.0",
+    "playwright==1.62.0"
+  ],
+  "system_site_packages": true,
+  "exit_code": 0,
+  "finished_utc": "2026-12-09T21:06:20.099510+00:00"
+}

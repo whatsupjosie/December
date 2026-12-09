@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="1" tests="6" time="55.685" timestamp="2026-12-09T13:15:35.852544-08:00" hostname="9aec17c8c79c"><testcase classname="tests.test_recording_faults_e2e" name="test_an_encoder_killed_mid_take_is_named_and_everything_handed_over_decodes[camcorder]" time="23.599" /><testcase classname="tests.test_recording_faults_e2e" name="test_an_encoder_killed_mid_take_is_named_and_everything_handed_over_decodes[main_camera]" time="9.261"><failure message="AssertionError: (5.774, 6.6735)&#10;assert 0.8994999999999997 &lt; 0.6&#10; +  where 0.8994999999999997 = abs((5.774 - 6.6735))">rig = namespace(work=PosixPath('/workspace/scratch/7b1ba44565f8/day-audit-evidence/capture/fault-work/faults0'), host=namesp...pen: returncode: None args: ['ffmpeg', '-v', 'error', '-nostdin', '-re', ...&gt;}, password='[redacted ephemeral test credential]')
+mode = 'main_camera'
+
+    @pytest.mark.parametrize("mode", ["camcorder", "main_camera", "data_only"])
+    def test_an_encoder_killed_mid_take_is_named_and_everything_handed_over_decodes(rig, mode):
+        h = rig.host
+        program(h, "live_red")
+        sid = f"kill_{mode}"
+        start(h, sid, mode, sources=["live_red", "live_blue"])
+        folder = session_dir(h, sid)
+        time.sleep(3)
+        pids = encoders_for(folder)
+        assert len(pids) &gt;= 2, pids
+        # the one that matters most in each mode: the live screen's picture in main camera, a camera elsewhere
+        wanted = b"program_" if mode == "main_camera" else b"live_red"
+        cmds = {pid: Path(f"/proc/{pid}/cmdline").read_bytes().split(b"\0") for pid in pids}
+        victim = next(pid for pid, cmd in cmds.items() if any(wanted in part for part in cmd))
+        victim_cmd = cmds[victim]
+        os.kill(victim, signal.SIGKILL)
+        time.sleep(3)
+        stopped = stop(h, sid)
+        report = stopped.get("capture_report") or []
+        assert h.proc.poll() is None, "the host went down"
+        record = mode_record(h, sid, joined=True)
+        if mode == "camcorder":
+            named = [r for r in report if r.get("failed") or r.get("error")]
+        else:
+            reports = [s.get("report") or {} for s in record.get("sound") or []]
+            reports += [s.get("report") or {} for s in (record.get("program") or {}).get("segments", [])]
+            named = [r for r in reports if r.get("failed") or r.get("warnings") or r.get("error")]
+        assert named, f"no camera is named as having failed: {report or record}"
+        if mode == "main_camera":
+            assembly = record["assembly"]
+            take_seconds = record["stopped_at"]
+            assert assembly["state"] == "complete", assembly
+            # the program covers the whole take: black where the dead encoder left off, and it says so
+&gt;           assert abs(assembly["duration"] - take_seconds) &lt; 0.6, (assembly["duration"], take_seconds)
+E           AssertionError: (5.774, 6.6735)
+E           assert 0.8994999999999997 &lt; 0.6
+E            +  where 0.8994999999999997 = abs((5.774 - 6.6735))
+
+tests/test_recording_faults_e2e.py:160: AssertionError</failure></testcase><testcase classname="tests.test_recording_faults_e2e" name="test_an_encoder_killed_mid_take_is_named_and_everything_handed_over_decodes[data_only]" time="7.371" /><testcase classname="tests.test_recording_faults_e2e" name="test_the_next_take_records_normally_after_a_killed_encoder" time="4.241" /><testcase classname="tests.test_recording_faults_e2e" name="test_killing_the_host_leaves_no_encoder_running_and_the_take_comes_back_interrupted" time="10.442" /><testcase classname="tests.test_recording_faults_e2e" name="test_a_disk_that_fills_mid_take_ends_the_take_cleanly_and_keeps_what_was_written" time="0.301"><skipped type="pytest.skip" message="cannot mount a tmpfs here">/workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-12-09/tests/test_recording_faults_e2e.py:220: cannot mount a tmpfs here</skipped></testcase></testsuite></testsuites>

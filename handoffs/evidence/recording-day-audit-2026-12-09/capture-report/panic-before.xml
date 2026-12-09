@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="2" skipped="0" tests="2" time="3.701" timestamp="2026-12-09T13:35:00.493484-08:00" hostname="9aec17c8c79c"><testcase classname="tests.test_capture_report_portability" name="test_panic_keeps_failed_finalization_pending_and_retries[encoder]" time="2.883"><failure message="AssertionError: assert ['timed_take'] == []&#10;  &#10;  Left contains one more item: 'timed_take'&#10;  Use -v to get more diff">tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-29/test_panic_keeps_failed_finali0')
+monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x7fd608472cf0&gt;
+failure = 'encoder'
+
+    @pytest.mark.parametrize("failure", ["encoder", "timing"])
+    def test_panic_keeps_failed_finalization_pending_and_retries(tmp_path, monkeypatch, failure):
+        service, session, media, _, engine, router = take_with_completed_capture(tmp_path, monkeypatch)
+        panic = next(route.endpoint for route in router.routes if route.path == "/api/production/panic")
+        if failure == "encoder":
+            original = engine.stop
+    
+            async def cannot_stop(_session_id):
+                raise RuntimeError("fixture: encoder has not stopped")
+    
+            monkeypatch.setattr(engine, "stop", cannot_stop)
+            restore = lambda: monkeypatch.setattr(engine, "stop", original)
+        else:
+            original = service.write_capture_report
+    
+            def cannot_save(_session_id, reports):
+                raise OSError("fixture: timing disk write failed")
+    
+            monkeypatch.setattr(service, "write_capture_report", cannot_save)
+            restore = lambda: monkeypatch.setattr(service, "write_capture_report", original)
+    
+        result = asyncio.run(panic({"user_id": "fixture"}))
+        assert not result["ok"] and result["capture_errors"]
+&gt;       assert result["sessions_stopped"] == []
+E       AssertionError: assert ['timed_take'] == []
+E         
+E         Left contains one more item: 'timed_take'
+E         Use -v to get more diff
+
+tests/test_capture_report_portability.py:174: AssertionError</failure></testcase><testcase classname="tests.test_capture_report_portability" name="test_panic_keeps_failed_finalization_pending_and_retries[timing]" time="0.056"><failure message="AssertionError: assert ['timed_take'] == []&#10;  &#10;  Left contains one more item: 'timed_take'&#10;  Use -v to get more diff">tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-29/test_panic_keeps_failed_finali1')
+monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x7fd641ad3200&gt;
+failure = 'timing'
+
+    @pytest.mark.parametrize("failure", ["encoder", "timing"])
+    def test_panic_keeps_failed_finalization_pending_and_retries(tmp_path, monkeypatch, failure):
+        service, session, media, _, engine, router = take_with_completed_capture(tmp_path, monkeypatch)
+        panic = next(route.endpoint for route in router.routes if route.path == "/api/production/panic")
+        if failure == "encoder":
+            original = engine.stop
+    
+            async def cannot_stop(_session_id):
+                raise RuntimeError("fixture: encoder has not stopped")
+    
+            monkeypatch.setattr(engine, "stop", cannot_stop)
+            restore = lambda: monkeypatch.setattr(engine, "stop", original)
+        else:
+            original = service.write_capture_report
+    
+            def cannot_save(_session_id, reports):
+                raise OSError("fixture: timing disk write failed")
+    
+            monkeypatch.setattr(service, "write_capture_report", cannot_save)
+            restore = lambda: monkeypatch.setattr(service, "write_capture_report", original)
+    
+        result = asyncio.run(panic({"user_id": "fixture"}))
+        assert not result["ok"] and result["capture_errors"]
+&gt;       assert result["sessions_stopped"] == []
+E       AssertionError: assert ['timed_take'] == []
+E         
+E         Left contains one more item: 'timed_take'
+E         Use -v to get more diff
+
+tests/test_capture_report_portability.py:174: AssertionError</failure></testcase></testsuite></testsuites>

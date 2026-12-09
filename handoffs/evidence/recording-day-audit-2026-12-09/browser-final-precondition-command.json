@@ -1,0 +1,49 @@
+{
+  "command": [
+    "/workspace/scratch/7b1ba44565f8/day-audit-env/bin/python",
+    "-m",
+    "pytest",
+    "-q",
+    "-rs",
+    "tests/test_recording_integration_browser.py",
+    "--basetemp",
+    "/tmp/pubcast-browser-final-precondition-haxktxg3/pytest",
+    "--junitxml",
+    "/workspace/scratch/7b1ba44565f8/day-audit-evidence/browser-final-precondition.xml"
+  ],
+  "environment": {
+    "PLAYWRIGHT_BROWSERS_PATH": "/workspace/scratch/7b1ba44565f8/day-audit-env/browsers",
+    "PUBCAST_DATA_DIR": "/tmp/pubcast-browser-final-precondition-haxktxg3/data",
+    "PUBCAST_ASSETS_DIR": "/tmp/pubcast-browser-final-precondition-haxktxg3/assets"
+  },
+  "cwd": "/workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-12-09",
+  "head": "4c65cbe24cde56cae6ae50942cc2a524a6940cfb",
+  "status_at_start": " M USER_MANUAL.md\n M tests/test_recording_integration_browser.py\n?? handoffs/RECORDING_DAY_AUDIT_2026-12-09.md\n",
+  "started_utc": "2026-12-09T22:11:01.040158+00:00",
+  "files_sha256": {
+    "main.py": "38f824f48254b141d476fd3a053ec177df688302a3ba0afcda586090272c86b4",
+    "modules/production_routes.py": "9f4203ca53e5d3908357f982b380585365a36e4806a666358ee0ec9ee4ec51a2",
+    "modules/recording.py": "c631a1bd17d5e95057299a853b3c53d83203ed564c99a8dac1201f5d0323b54c",
+    "static/production25d_app.js": "47c80f7d7c0509e86a801a045ea924970ffeb25f7f53b78d0d278c095f75df2d",
+    "static/production25d_capture.js": "11d80a70a1395619bad9d154e79a206146cac5acd13aa589c43babadfd41f6df",
+    "static/production25d_storage.js": "bacd65b178aa3af87eb538fbca7a2c7009e15539e061d8de5a3fe3cbc1575320",
+    "static/production25d_sources.js": "4665da15f81d5f09c7a0e886b5e013895c67d0ea2cf316ff43f1ec79e9bcd9ac",
+    "tests/test_recording_integration_browser.py": "eea7c25655688cf6c1710b9bcf3220392b5140704de5faa0c2eb1b86cd40deca",
+    "tests/test_production25d_browser.py": "3c60eab16b5ba92d667f089daddf01ef918c7ca98b4020de950e38fed5ff797b"
+  },
+  "note": "Final full browser recording test file; no external observation plugin. Actual native-start precondition for delayed-delivery cases; existing500ms and1000ms limits and positive-media checks retained. Strong native-event-order case independently decodes saved video; empty durable journal remains explicit refusal.",
+  "exit_code": 0,
+  "finished_utc": "2026-12-09T22:11:53.727304+00:00",
+  "changed_during_run": [],
+  "junit": {
+    "total": 5,
+    "failed": 0,
+    "errors": 0,
+    "skipped": 0,
+    "passed": 5
+  },
+  "native_event_proof": {
+    "file": "browser-final-precondition-event-order.json",
+    "sha256": "1f70cbb7f6adc5ff2f0d0acf1a2582135bc38de8fdd15bc7abd240313153e1f7"
+  }
+}

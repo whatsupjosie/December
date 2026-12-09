@@ -1,0 +1,10 @@
+{
+  "same_manager": true,
+  "same_performer": true,
+  "streamer_replaced": true,
+  "native_frame_after_restart": true,
+  "camera_id": "rust_cam_1",
+  "instance_count": 71,
+  "renderer_sha256": "3809cc88fe66195d5a04a7d66cdaab44129f163c2242b970217c59f83cbe1235",
+  "scope": "Real host reentry, same manager/performer, new sender, existing renderer control snapshot; native video recording is excluded"
+}

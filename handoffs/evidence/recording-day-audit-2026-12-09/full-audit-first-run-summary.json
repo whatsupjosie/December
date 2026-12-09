@@ -1,0 +1,56 @@
+{
+  "head": "72476dd979bae869017af8add2cea899b0ae37d4",
+  "result": {
+    "total": 345,
+    "failed": 7,
+    "errors": 0,
+    "skipped": [
+      {
+        "test": "tests.test_recording_faults_e2e::test_a_disk_that_fills_mid_take_ends_the_take_cleanly_and_keeps_what_was_written",
+        "reason": "cannot mount a tmpfs here"
+      }
+    ],
+    "passed": 337
+  },
+  "pytest_seconds": 391.07,
+  "node": {
+    "test_files": 5,
+    "reported_cases": 12,
+    "passed": 12,
+    "failed": 0,
+    "skipped": 0
+  },
+  "changed_during_run": [],
+  "failures": [
+    {
+      "test": "tests.test_recording_integration_browser::test_panic_interrupts_an_already_waiting_ordinary_stop",
+      "message": "playwright._impl._errors.Error: Page.evaluate: Error: No encoded media reached this take's journal\n    at Object.assemble (http://127.0.0.1:54357/static/production25d_capture.js:59:23)\n    at finishRecording (http://127.0.0.1:54357/static/production25d_app.js:627:29)"
+    },
+    {
+      "test": "tests.test_recording_modes_e2e::test_camcorder_records_as_before_and_keeps_the_show_data",
+      "message": "AssertionError: assert ['capture_rep...ata.jsonl.gz'] == ['recording_m...ata.jsonl.gz']\n  \n  At index 0 diff: 'capture_report.json' != 'recording_mode.json'\n  Left contains one more item: 'show_data.jsonl.gz'\n  Use -v to get more diff"
+    },
+    {
+      "test": "tests.test_recording_modes_e2e::test_main_camera_records_only_the_camera_on_the_live_screen",
+      "message": "AssertionError: live_red was recorded 7.3 s for a 3.7 s stretch on the live screen\nassert 7.266 <= ((3.6779 - 0.0134) + 3.5)"
+    },
+    {
+      "test": "tests.test_recording_modes_e2e::test_a_paused_main_camera_take_leaves_the_pause_out_of_the_program",
+      "message": "assert 3.5 <= 3.455"
+    },
+    {
+      "test": "tests.test_recording_faults_e2e::test_an_encoder_killed_mid_take_is_named_and_everything_handed_over_decodes[camcorder]",
+      "message": "AssertionError: live_red.webm is handed over but does not decode\nassert False\n +  where False = decodes(PosixPath('/workspace/scratch/7b1ba44565f8/day-audit-evidence/full-audit-consolidated-work/faults0/data/recordings/kill_camcorder/live_red.webm'))"
+    },
+    {
+      "test": "tests.horizon_ref_reconciliation_release_hygiene::test_sanitizer_removes_runtime_secrets_user_profiles_and_generated_state",
+      "message": "ValueError: Sanitize a disposable release copy outside the Git checkout."
+    },
+    {
+      "test": "tests.horizon_ref_reconciliation_release_hygiene::test_release_cli_omits_local_memory_and_preserves_bundled_seeds",
+      "message": "subprocess.CalledProcessError: Command '['/workspace/scratch/7b1ba44565f8/day-audit-env/bin/python', '/workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-12-09/scripts/sanitize_release.py', '/workspace/scratch/7b1ba44565f8/day-audit-evidence/full-audit-consolidated-work/test_release_cli_omits_local_m0/PubPartner package']' returned non-zero exit status 2."
+    }
+  ],
+  "scope": "First full candidate run, before the subsequent filename-collision repair or fixture corrections. Failures are preserved, not retried away.",
+  "runner_placement_issue": "The basetemp was outside the PubCast checkout but /workspace is itself a Git ancestor; both sanitizer refusals correctly enforce their existing guard. Follow-up must use /tmp."
+}

@@ -1,0 +1,155 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="2" skipped="0" tests="2" time="3.115" timestamp="2026-12-09T13:17:16.420615-08:00" hostname="9aec17c8c79c"><testcase classname="tests.test_recording_mode_start_lifecycle" name="test_stop_waits_for_the_whole_mode_start_before_finalizing[False]" time="2.555"><failure message="TypeError: RecordingService.start_session() takes 3 positional arguments but 5 positional arguments (and 3 keyword-only arguments) were given">tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-14/test_stop_waits_for_the_whole_0')
+monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x7f59beaf5820&gt;
+cancel_request = False
+
+    @pytest.mark.parametrize("cancel_request", [False, True])
+    def test_stop_waits_for_the_whole_mode_start_before_finalizing(tmp_path, monkeypatch, cancel_request):
+        async def scenario():
+            cameras = CameraManager()
+            recording = create_recording_service(tmp_path, cameras)
+            session = recording.start_session(
+                "mode_start", [], "broadcast_mp4", "fixture", countdown_seconds=0,
+                mode="data_only", record_data=True,
+            )
+            router = create_production_router(cameras, recording, None)
+            entered = asyncio.Event()
+            release = asyncio.Event()
+            completed = asyncio.Event()
+            ended = asyncio.Event()
+            canceled = []
+    
+            async def begin(_session, **kwargs):
+                entered.set()
+                try:
+                    await release.wait()
+                    completed.set()
+                    return []
+                except asyncio.CancelledError:
+                    canceled.append(True)
+                    raise
+    
+            async def end(_session_id):
+                assert completed.is_set(), "mode stop raced past its unfinished media start"
+                ended.set()
+                return []
+    
+            monkeypatch.setattr(router.recording_modes, "begin", begin)
+            monkeypatch.setattr(router.recording_modes, "end", end)
+            request = asyncio.create_task(router.begin_take(session))
+            await entered.wait()
+            if cancel_request:
+                request.cancel()
+                await asyncio.gather(request, return_exceptions=True)
+                assert not canceled, "request cancellation canceled the mode's owned media start"
+            stopping = asyncio.create_task(router.shutdown_captures())
+            await asyncio.sleep(0)
+            await asyncio.sleep(0)
+            assert not ended.is_set(), "stop finalized mode before start returned its outputs"
+            release.set()
+            await asyncio.wait_for(stopping, timeout=2)
+            await asyncio.gather(request, return_exceptions=True)
+            assert completed.is_set() and ended.is_set()
+            assert session.state == RecordingState.STOPPED
+    
+&gt;       asyncio.run(scenario())
+
+tests/test_recording_mode_start_lifecycle.py:60: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    async def scenario():
+        cameras = CameraManager()
+        recording = create_recording_service(tmp_path, cameras)
+&gt;       session = recording.start_session(
+            "mode_start", [], "broadcast_mp4", "fixture", countdown_seconds=0,
+            mode="data_only", record_data=True,
+        )
+E       TypeError: RecordingService.start_session() takes 3 positional arguments but 5 positional arguments (and 3 keyword-only arguments) were given
+
+tests/test_recording_mode_start_lifecycle.py:16: TypeError</failure></testcase><testcase classname="tests.test_recording_mode_start_lifecycle" name="test_stop_waits_for_the_whole_mode_start_before_finalizing[True]" time="0.003"><failure message="TypeError: RecordingService.start_session() takes 3 positional arguments but 5 positional arguments (and 3 keyword-only arguments) were given">tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-14/test_stop_waits_for_the_whole_1')
+monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x7f59f83d6bd0&gt;
+cancel_request = True
+
+    @pytest.mark.parametrize("cancel_request", [False, True])
+    def test_stop_waits_for_the_whole_mode_start_before_finalizing(tmp_path, monkeypatch, cancel_request):
+        async def scenario():
+            cameras = CameraManager()
+            recording = create_recording_service(tmp_path, cameras)
+            session = recording.start_session(
+                "mode_start", [], "broadcast_mp4", "fixture", countdown_seconds=0,
+                mode="data_only", record_data=True,
+            )
+            router = create_production_router(cameras, recording, None)
+            entered = asyncio.Event()
+            release = asyncio.Event()
+            completed = asyncio.Event()
+            ended = asyncio.Event()
+            canceled = []
+    
+            async def begin(_session, **kwargs):
+                entered.set()
+                try:
+                    await release.wait()
+                    completed.set()
+                    return []
+                except asyncio.CancelledError:
+                    canceled.append(True)
+                    raise
+    
+            async def end(_session_id):
+                assert completed.is_set(), "mode stop raced past its unfinished media start"
+                ended.set()
+                return []
+    
+            monkeypatch.setattr(router.recording_modes, "begin", begin)
+            monkeypatch.setattr(router.recording_modes, "end", end)
+            request = asyncio.create_task(router.begin_take(session))
+            await entered.wait()
+            if cancel_request:
+                request.cancel()
+                await asyncio.gather(request, return_exceptions=True)
+                assert not canceled, "request cancellation canceled the mode's owned media start"
+            stopping = asyncio.create_task(router.shutdown_captures())
+            await asyncio.sleep(0)
+            await asyncio.sleep(0)
+            assert not ended.is_set(), "stop finalized mode before start returned its outputs"
+            release.set()
+            await asyncio.wait_for(stopping, timeout=2)
+            await asyncio.gather(request, return_exceptions=True)
+            assert completed.is_set() and ended.is_set()
+            assert session.state == RecordingState.STOPPED
+    
+&gt;       asyncio.run(scenario())
+
+tests/test_recording_mode_start_lifecycle.py:60: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    async def scenario():
+        cameras = CameraManager()
+        recording = create_recording_service(tmp_path, cameras)
+&gt;       session = recording.start_session(
+            "mode_start", [], "broadcast_mp4", "fixture", countdown_seconds=0,
+            mode="data_only", record_data=True,
+        )
+E       TypeError: RecordingService.start_session() takes 3 positional arguments but 5 positional arguments (and 3 keyword-only arguments) were given
+
+tests/test_recording_mode_start_lifecycle.py:16: TypeError</failure></testcase></testsuite></testsuites>

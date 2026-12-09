@@ -1,0 +1,20 @@
+[
+  {
+    "file": "/workspace/scratch/7b1ba44565f8/day-audit-env/chrome-headless-shell-linux64.zip",
+    "source": "https://storage.googleapis.com/chrome-for-testing-public/151.0.7922.34/linux64/chrome-headless-shell-linux64.zip",
+    "sha256": "3cfc2bd00d1bafcf8a68dc74c9c92bb7150ddc8d26ade948a776316e1cec4f14",
+    "bytes": 120231126,
+    "started_utc": "2026-12-09T21:06:34.903213+00:00",
+    "finished_utc": "2026-12-09T21:06:44.854734+00:00",
+    "installed": "/workspace/scratch/7b1ba44565f8/day-audit-env/browsers/chromium_headless_shell-1234"
+  },
+  {
+    "file": "/workspace/scratch/7b1ba44565f8/day-audit-env/chrome-linux64.zip",
+    "source": "https://storage.googleapis.com/chrome-for-testing-public/151.0.7922.34/linux64/chrome-linux64.zip",
+    "sha256": "ae8736ac28bc69278551500f219fc749575648263c43ec5990749eff43b9fcf8",
+    "bytes": 193282658,
+    "started_utc": "2026-12-09T21:06:44.855255+00:00",
+    "finished_utc": "2026-12-09T21:06:57.549447+00:00",
+    "installed": "/workspace/scratch/7b1ba44565f8/day-audit-env/browsers/chromium-1234"
+  }
+]

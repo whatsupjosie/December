@@ -1,0 +1,30 @@
+{
+  "started_utc": "2026-12-09T21:29:27.223591+00:00",
+  "command": [
+    "/workspace/scratch/7b1ba44565f8/day-audit-env/bin/python",
+    "-m",
+    "pytest",
+    "-q",
+    "-rs",
+    "tests/test_recording_integration_browser.py::test_panic_waits_for_native_final_data_before_finishing_the_journal",
+    "tests/test_recording_integration_browser.py::test_an_empty_durable_capture_journal_remains_an_explicit_failure",
+    "--basetemp",
+    "/workspace/scratch/7b1ba44565f8/day-audit-evidence/browser-race-red-work",
+    "--junitxml",
+    "/workspace/scratch/7b1ba44565f8/day-audit-evidence/browser-race-red.xml"
+  ],
+  "cwd": "/workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-12-09",
+  "environment": {
+    "PLAYWRIGHT_BROWSERS_PATH": "/workspace/scratch/7b1ba44565f8/day-audit-env/browsers",
+    "PUBCAST_DATA_DIR": "/workspace/scratch/7b1ba44565f8/day-audit-evidence/browser-race-red-data",
+    "PUBCAST_ASSETS_DIR": "/workspace/scratch/7b1ba44565f8/day-audit-evidence/browser-race-red-assets"
+  },
+  "files_sha256": {
+    "tests/test_recording_integration_browser.py": "1bf3cf1a4b9888abf3a12ccdff7d7235a5d9f8cab24da1e8ec500e041ec3a030",
+    "static/production25d_app.js": "de8c10617a17218b3655988318dc74248f9a384b1191674e2ab1669ddfcd9530"
+  },
+  "note": "New targeted regressions against unchanged production JS; controlled existing poll order with actual native encoder/media and durable IndexedDB.",
+  "exit_code": 1,
+  "finished_utc": "2026-12-09T21:29:46.958011+00:00",
+  "files_unchanged": true
+}

@@ -1,0 +1,55 @@
+{
+  "note": "Unchanged original three-case order passed3/3, but observation-only trace caught premature program finalizer before genuine final media. This is event-order evidence, not a claim the empty-journal exception reproduced in that run.",
+  "test": "test_panic_interrupts_an_already_waiting_ordinary_stop",
+  "program_events": [
+    {
+      "kind": "stop-call",
+      "id": 1,
+      "state": "recording",
+      "milliseconds_after_stop_call": 0.0
+    },
+    {
+      "kind": "stop-return",
+      "id": 1,
+      "state": "inactive",
+      "milliseconds_after_stop_call": 1.7
+    },
+    {
+      "kind": "app-onstop",
+      "id": 1,
+      "state": "inactive",
+      "event": null,
+      "trusted": false,
+      "milliseconds_after_stop_call": 4.0
+    },
+    {
+      "kind": "native-dataavailable",
+      "id": 1,
+      "state": "inactive",
+      "bytes": 31924,
+      "trusted": true,
+      "error": null,
+      "milliseconds_after_stop_call": 9.6
+    },
+    {
+      "kind": "native-stop",
+      "id": 1,
+      "state": "inactive",
+      "bytes": null,
+      "trusted": true,
+      "error": null,
+      "milliseconds_after_stop_call": 10.3
+    },
+    {
+      "kind": "app-onstop",
+      "id": 1,
+      "state": "inactive",
+      "event": "stop",
+      "trusted": true,
+      "milliseconds_after_stop_call": 10.3
+    }
+  ],
+  "saved_take_status": "Take saved locally: 31924 bytes.",
+  "page_errors": [],
+  "specification": "https://www.w3.org/TR/mediastream-recording/#dom-mediarecorder-stop"
+}
