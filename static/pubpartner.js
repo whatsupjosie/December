@@ -6,6 +6,7 @@
   const storeKey = 'pubpartner.workspace.v1';
   const workspaceSchema = 'pubpartner.workspace.layout.v1';
   const themeKey = 'pubpartner.theme.v1';
+  const motionKey = 'pubpartner.motion.v1';
   const legacyAuthTokenKey = 'pubpartner.auth.token.v1';
   const legacyAuthUserKey = 'pubpartner.auth.user.v1';
   let telemetryTimer = null;
@@ -1082,16 +1083,18 @@
       if (!value || value.schema !== workspaceSchema || !Array.isArray(value.panels)) throw new Error('Unsupported PubPartner layout file.');
       const known = new Set(this.panels().map((p) => p.dataset.panel));
       for (const row of value.panels) {
-        if (!row || !known.has(row.id)) continue;
+        if (!row || typeof row.id !== 'string') throw new Error('Invalid tray entry.');
+        if (!known.has(row.id)) continue;
         for (const key of ['x','y','w','h']) if (!Number.isFinite(Number(row[key]))) throw new Error(`Invalid ${key} for tray ${row.id}.`);
       }
       return value;
     },
-    apply(value, announce = false) {
+    apply(value) {
       value = this.validate(value);
       const d = desk.getBoundingClientRect();
+      const panels = new Map(this.panels().map((panel) => [panel.dataset.panel, panel]));
       for (const row of value.panels) {
-        const p = document.querySelector(`.panel[data-panel="${CSS.escape(row.id)}"]`);
+        const p = panels.get(row.id);
         if (!p) continue;
         const width = clamp(Number(row.w) * d.width, 210, Math.max(210, d.width - 12));
         const height = clamp(Number(row.h) * d.height, 120, Math.max(120, d.height - 12));
@@ -1105,7 +1108,6 @@
       }
       if (value.theme) setTheme(value.theme, false);
       if (value.motion) setMotion(value.motion, false);
-      if (announce) toast('Workspace layout restored.');
     },
     snapshot() { this.history.push(this.capture()); if (this.history.length > 30) this.history.shift(); },
     scheduleSave() { clearTimeout(this.saveTimer); this.saveTimer = setTimeout(() => this.save(), 180); },
@@ -1142,7 +1144,13 @@
       }
       this.save(); toast('Workspace reset to the packaged layout.');
     },
-    undo() { const state = this.history.pop(); if (!state) return toast('No earlier tray movement to restore.'); this.apply(state); this.save(); },
+    restoreLayout(value) {
+      this.apply(value);
+      localStorage.setItem(themeKey, document.documentElement.dataset.theme || 'lantern');
+      localStorage.setItem(motionKey, document.documentElement.dataset.motion || 'full');
+      this.save();
+    },
+    undo() { const state = this.history.pop(); if (!state) return toast('No earlier tray movement to restore.'); this.restoreLayout(state); },
     compact() {
       this.snapshot(); const gap = 16, width = desk.clientWidth, columns = width < 760 ? 1 : width < 1120 ? 2 : 3;
       const colWidth = Math.max(240, (width - gap * (columns + 1)) / columns); const heights = Array(columns).fill(72);
@@ -1158,7 +1166,7 @@
       const blob = new Blob([JSON.stringify(this.capture(), null, 2)], { type: 'application/json' }); const a = document.createElement('a');
       a.href = URL.createObjectURL(blob); a.download = 'pubpartner-workspace-v1.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     },
-    async importLayout(file) { try { const value = this.validate(JSON.parse(await file.text())); this.snapshot(); this.apply(value); this.save(); toast('Workspace imported.'); } catch (error) { toast(`Layout import failed: ${error.message}`); } },
+    async importLayout(file) { try { const value = this.validate(JSON.parse(await file.text())); this.snapshot(); this.restoreLayout(value); toast('Workspace imported.'); } catch (error) { toast(`Layout import failed: ${error.message}`); } },
     initDefaults() { this.panels().forEach((p) => this.defaults.set(p.dataset.panel, { style: { left: p.style.left, top: p.style.top, width: p.style.width, height: p.style.height } })); },
   };
 
@@ -1288,7 +1296,7 @@
   }
 
   function setTheme(value, persist=true) { const allowed=['lantern','glass','emerald','violet']; if (!allowed.includes(value)) return; document.documentElement.dataset.theme=value; if (persist) { localStorage.setItem(themeKey,value); WorkspaceRuntime.scheduleSave(); } }
-  function setMotion(value, persist=true) { document.documentElement.dataset.motion=value==='reduced'?'reduced':'full'; if (persist) { localStorage.setItem('pubpartner.motion.v1',document.documentElement.dataset.motion); WorkspaceRuntime.scheduleSave(); } }
+  function setMotion(value, persist=true) { document.documentElement.dataset.motion=value==='reduced'?'reduced':'full'; if (persist) { localStorage.setItem(motionKey,document.documentElement.dataset.motion); WorkspaceRuntime.scheduleSave(); } }
   function configureCommands() {
     const focus=(name)=>()=>{focusPanel(name);document.querySelector(`.panel[data-panel="${name}"]`)?.scrollIntoView({behavior:document.documentElement.dataset.motion==='reduced'?'auto':'smooth',block:'center',inline:'center'});};
     registerCommand('new-session',()=>$('newSession').click()); registerCommand('backup-friend',backupFriend); registerCommand('save-workspace',()=>WorkspaceRuntime.save(true)); registerCommand('import-layout',()=>$('layoutImport').click()); registerCommand('export-layout',()=>WorkspaceRuntime.exportLayout()); registerCommand('undo-layout',()=>WorkspaceRuntime.undo()); registerCommand('reset-layout',()=>WorkspaceRuntime.reset()); registerCommand('compact-layout',()=>WorkspaceRuntime.compact()); registerCommand('toggle-motion',()=>{setMotion(document.documentElement.dataset.motion==='reduced'?'full':'reduced');toast(document.documentElement.dataset.motion==='reduced'?'Reduced motion enabled.':'Full motion enabled.');}); registerCommand('toggle-customize',toggleCustomize);
@@ -1319,7 +1327,7 @@
 
   function setupTheme() {
     setTheme(localStorage.getItem(themeKey) || 'lantern', false);
-    setMotion(localStorage.getItem('pubpartner.motion.v1') || (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'reduced' : 'full'), false);
+    setMotion(localStorage.getItem(motionKey) || (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'reduced' : 'full'), false);
     $('themeToggle').addEventListener('click', () => setTheme(document.documentElement.dataset.theme === 'glass' ? 'lantern' : 'glass'));
   }
 
