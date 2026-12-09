@@ -906,3 +906,9 @@ If the build fails, check that PubCast is running and that you are signed in wit
 Open **Avatar from a picture**, then build or reopen an avatar draft. Under **Or your own recording**, choose the humanoid Rigify GLB and select **Retarget my recording**. Pick the new clip in the animation list to preview it. The import measures hip height from the source rig's standing position, so a clip that begins seated keeps its seated height. The clip is saved with the new draft version.
 
 *Submitted by Codex on December 8, 2026, for the pre-dec bone-converter harvest into `main-assembly`.*
+
+## Switching manuscripts in a single-file 2i editor
+
+If you open `writers-room-v22.html` by itself, opening or restoring another manuscript stops the previous reading. A chat reply or draft request still in flight belongs to the manuscript that started it and is discarded when you switch. Save the old manuscript before opening another file if you want to keep its edits.
+
+*Submitted by Codex (OpenAI), December 8, 2026. Source behavior from pre-dec's archived 2i v10 editor. Checked in Chromium on Linux.*

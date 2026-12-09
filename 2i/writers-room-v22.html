@@ -1788,6 +1788,8 @@ function docPayload() {
   return { format: '2i-document', version: 4, title: documentTitle, state: getDocState() };
 }
 function loadDocState(state) {
+  if (!state || typeof state !== 'object' || Array.isArray(state)) throw new Error('This file has no valid document state.');
+  if (typeof documentId === 'undefined') resetStandaloneDocumentWork();
   committed = state.committed || [];
   if(nativeFormatting){manuscriptFormat=TwoiFormatCore.restore(state.formatting,committed);formatPrevious=committed.slice();}
   else if(!formatCoreLoaded)carriedFormatting=state.formatting;
@@ -1901,6 +1903,21 @@ async function saveStandaloneManuscript(handle) {
 }
 function saveDocument() { return saveStandaloneManuscript(documentHandle); }
 function saveDocumentAs() { return saveStandaloneManuscript(null); }
+// The single-file editor has no Reach document or request lifecycle.
+function resetStandaloneDocumentWork() {
+  standaloneDocumentId++;
+  stopPlaying();
+  reading = null;
+  if (autosaveTimer) clearTimeout(autosaveTimer);
+  autosaveTimer = null;
+  generating = false;
+  $('genBtn').disabled = false;
+  chatSending = false;
+  $('chatSendBtn').disabled = false;
+  chatHistory = [];
+  chatInput.value = '';
+  chatLog.replaceChildren();
+}
 async function openDocument() {
   if ('showOpenFilePicker' in window) {
     try {
@@ -1911,7 +1928,6 @@ async function openDocument() {
       const text = await file.text();
       const doc = JSON.parse(text);
       if (doc.format !== '2i-document') throw new Error('Not a 2i document');
-      standaloneDocumentId++;
       documentTitle = doc.title || 'Untitled';
       documentHandle = h;
       loadDocState(doc.state);
@@ -1927,7 +1943,6 @@ async function openDocument() {
     try {
       const text = await file.text();
       const doc = JSON.parse(text);
-      standaloneDocumentId++;
       documentTitle = doc.title || 'Untitled';
       documentHandle = null;
       loadDocState(doc.state);
@@ -1952,14 +1967,14 @@ function exportManuscript() {
 }
 function newDocument() {
   if (documentDirty && !confirm('Discard unsaved changes?')) return;
-  standaloneDocumentId++;
+  resetStandaloneDocumentWork();
   committed = []; buffer = []; pool = []; pointer = 0;
   lockedLines = new Set(); chapters = [{ title:'Chapter One', subtitle:'', startLine:0 }];
   selectedIdx = null; editingIdx = null; reading = null;
   documentTitle = 'Untitled Pubcast 2i Document'; documentHandle = null;
   documentDirty = false; $('saveIndicator').textContent = 'unsaved';
-  undoStack = []; redoStack = []; chatHistory = [];
-  chatLog.innerHTML = ''; references = []; carriedFormatting = undefined;
+  undoStack = []; redoStack = [];
+  references = []; carriedFormatting = undefined;
   render();
 }
 
@@ -2060,12 +2075,14 @@ $('exportBtn').onclick = () => { exportManuscript(); closeMenu(); };
 // ── AI GENERATION ──────────────────────────────────────────────────
 async function generateMore() {
   if (generating || !llmOk()) return false;
+  const requestDocument = standaloneDocumentId;
   generating = true; $('genBtn').disabled = true;
   $('statusText').textContent = 'generating…'; $('statusLive').hidden = false;
   try {
     if (PP.online) {
       try {
         const lines = await ppGenerate();
+        if (requestDocument !== standaloneDocumentId) return false;
         if (lines.length) {
           lines.forEach(l => ppMarkGenerated(l));
           pool = pool.concat(lines);
@@ -2073,15 +2090,19 @@ async function generateMore() {
         }
       } catch (e) { console.debug('[2i] falling back to direct LLM:', e.message); }
     }
+    if (requestDocument !== standaloneDocumentId) return false;
     const context = committed.slice(-8).join('\n') + (buffer.length ? '\n' + buffer.join('\n') : '');
     const prompt = 'Continue this manuscript with the next 2-4 sentences of prose. Return ONLY the new prose, each sentence on its own line.\n\nContext:\n' + context;
     const reply = await callLLM([{ role: 'user', content: prompt }]);
+    if (requestDocument !== standaloneDocumentId) return false;
     const lines = reply.split(/\n+/).map(l => l.trim()).filter(Boolean);
     if (lines.length) { lines.forEach(l => ppMarkGenerated(l)); pool = pool.concat(lines); return true; }
   } catch (e) {
-    if (e.name !== 'AbortError') addChat('notice', '⚠ Generation failed: ' + e.message);
+    if (requestDocument === standaloneDocumentId && e.name !== 'AbortError') addChat('notice', '⚠ Generation failed: ' + e.message);
   } finally {
-    generating = false; $('genBtn').disabled = false; render();
+    if (requestDocument === standaloneDocumentId) {
+      generating = false; $('genBtn').disabled = false; render();
+    }
   }
   return false;
 }
@@ -2089,9 +2110,11 @@ $('genBtn').onclick = () => { if (!playing && !generating) { closeMenu(); tick()
 
 // ── PLAYBACK / TICK ────────────────────────────────────────────────
 async function tick() {
+  const tickDocument = standaloneDocumentId;
   if (reading) { buffer.push(reading.text); markDirty(); reading = null; }
   if (pointer >= pool.length && llmOk() && !generating) {
     const got = await generateMore();
+    if (tickDocument !== standaloneDocumentId) return;
     if (!got) { stopPlaying(); render(); return; }
   }
   if (pointer < pool.length) {
@@ -2181,6 +2204,7 @@ let chatSending = false;
 async function sendChat() {
   if (chatSending) return;
   const v = chatInput.value.trim(); if (!v) return;
+  const requestDocument = standaloneDocumentId;
   chatSending = true; addChat('you', v); chatInput.value = '';
   chatHistory.push({ role: 'user', content: v });
   if (chatHistory.length > MAX_CHAT * 2) chatHistory = chatHistory.slice(-MAX_CHAT * 2);
@@ -2189,12 +2213,17 @@ async function sendChat() {
   try {
     const sys = 'You are PubPartner, a creative writing collaborator. Be concise and helpful.\nManuscript context:\n' + committed.slice(-6).join('\n');
     const reply = await callLLM([{ role: 'user', content: sys }, ...chatHistory.slice(-MAX_CHAT)]);
+    if (requestDocument !== standaloneDocumentId) return;
     thinkEl.remove(); addChat('pp', reply || '(empty)');
     chatHistory.push({ role: 'assistant', content: reply || '' });
   } catch (e) {
     thinkEl.remove();
-    if (e.name !== 'AbortError') addChat('notice', '⚠ ' + e.message);
-  } finally { $('chatSendBtn').disabled = false; chatSending = false; }
+    if (requestDocument === standaloneDocumentId && e.name !== 'AbortError') addChat('notice', '⚠ ' + e.message);
+  } finally {
+    if (requestDocument === standaloneDocumentId) {
+      $('chatSendBtn').disabled = false; chatSending = false;
+    }
+  }
 }
 $('chatSendBtn').onclick = sendChat;
 chatInput.addEventListener('keydown', e => { if (e.key === 'Enter') sendChat(); });
@@ -3049,7 +3078,6 @@ document.addEventListener('drop', async e => {
       const doc = JSON.parse(text);
       if (doc.format !== '2i-document') { addChat('notice', '⚠ Not a 2i document.'); return; }
       if (documentDirty && !confirm('Discard unsaved changes?')) return;
-      standaloneDocumentId++;
       documentTitle = doc.title || 'Untitled';
       documentHandle = null;
       loadDocState(doc.state);

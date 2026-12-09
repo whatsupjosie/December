@@ -145,3 +145,57 @@ def test_partner_checks_report_offline_instead_of_failing_on_names_only_the_host
     assert page.evaluate("[typeof documentId, typeof initializing, ppDocumentId(), ppStartingUp()]") == ["undefined", "undefined", None, False]
     assert page.inner_text("#ppStatus") == "PubPartner: offline"
     assert not any("/api/pubpartner/" in url for url in requests)
+
+
+def _drop_document(page, title, state):
+    page.evaluate(
+        """([title, state]) => {
+            const transfer = new DataTransfer();
+            const payload = {format: '2i-document', version: 4, title, state};
+            transfer.items.add(new File([JSON.stringify(payload)], title + '.2i'));
+            document.dispatchEvent(new DragEvent('drop', {dataTransfer: transfer, bubbles: true, cancelable: true}));
+        }""",
+        [title, state],
+    )
+    page.wait_for_function("title => documentTitle === title", arg=title)
+
+
+def test_open_stops_old_reading_before_showing_the_next_manuscript(opened):
+    page, errors = opened
+    page.on("dialog", lambda dialog: dialog.accept())
+    _drop_document(page, "First", {"coWriting": True, "pool": ["From the first manuscript."]})
+    page.evaluate("() => { speechRead = () => {}; }")  # Hold the utterance open without a system voice.
+    page.locator("#playBtn").dispatch_event("click")
+    assert page.evaluate("[playing, reading?.text]") == [True, "From the first manuscript."]
+
+    _drop_document(page, "Second", {"coWriting": True, "pool": ["From the second manuscript."]})
+    assert page.evaluate("[playing, reading, pointer, buffer]") == [False, None, 0, []]
+    page.locator("#genBtn").dispatch_event("click")
+    assert page.evaluate("[reading?.text, buffer]") == ["From the second manuscript.", []]
+    assert errors == []
+
+
+@pytest.mark.parametrize("action", ["tick", "sendChat"])
+def test_open_discards_a_previous_manuscripts_delayed_reply(opened, action):
+    page, errors = opened
+    _drop_document(page, "First", {"coWriting": True})
+    page.evaluate(
+        """action => {
+            llmOk = () => true;
+            callLLM = () => new Promise(resolve => { window.finishOldReply = resolve; });
+            chatInput.value = 'Only for the first manuscript';
+            window.oldWork = action === 'tick' ? tick() : sendChat();
+        }""",
+        action,
+    )
+    page.wait_for_function("typeof window.finishOldReply === 'function'")
+    _drop_document(page, "Second", {"coWriting": True, "committed": ["Second manuscript."]})
+    page.evaluate("""async () => {
+        window.finishOldReply('Only for the first manuscript.');
+        await window.oldWork;
+    }""")
+    assert page.evaluate("[reading, pointer, pool, buffer]") == [None, 0, [], []]
+    assert "Only for the first manuscript" not in page.locator("#chatLog").inner_text()
+    assert not page.locator("#genBtn").is_disabled()
+    assert not page.locator("#chatSendBtn").is_disabled()
+    assert errors == []
