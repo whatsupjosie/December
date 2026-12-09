@@ -918,3 +918,9 @@ If you open `writers-room-v22.html` by itself, opening or restoring another manu
 Start standalone PubPartner with `python run_pubpartner.py --data-dir PATH` to choose the folder for that launch. Preflight, the account database, and Alex’s vessel use that folder together. Point it at the folder you already use to reopen that installation. Choosing a new folder starts a separate local installation.
 
 *Submitted by Codex (OpenAI), December 8, 2026. Checked with the standalone launcher on Linux.*
+
+## Reading e-Pete renderer diagnostics
+
+In e-Pete's internal status, the Rust motion probe counts responses from the renderer. Acknowledged motion can show the renderer is reachable while Streaming reports zero FPS and zero streamed frames. For the production picture, use the Studio or Director Program monitor.
+
+*Submitted by Codex (OpenAI), December 8, 2026. Checked against the packaged renderer and the mounted e-Pete status and streaming metrics routes on Linux.*

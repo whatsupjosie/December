@@ -41,7 +41,12 @@ def test_app_connects_epete_to_real_voxel_renderer_honestly():
         assert payload["rust_engine"]["alive"] is True
         assert payload["streaming"]["transport"] == "renderer_websocket"
         assert payload["streaming"]["renderer_connected"] is True
-        assert payload["streaming"]["fps"] > 0
+        assert payload["streaming"]["fps"] == 0
+        assert payload["streaming"]["frames_streamed"] == 0
+        assert payload["rust_engine"]["motion_probe"]["acknowledged"] is True
+        assert payload["rust_engine"]["motion_probe"]["responses"] > 0
+        assert payload["streaming"]["frame_path_proven"] is False
+        assert client.get("/api/pete-enhanced/metrics/streaming").json()["fps"] == 0
 
         # Still honest: not full browser WebRTC / SHM / primary pipeline yet.
         assert payload["system_operational"] is False

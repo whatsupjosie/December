@@ -411,7 +411,10 @@ class PeteEnhanced(BasePete):
             renderer_status = self.webrtc_bridge.get_status() if self.webrtc_bridge else {}
             renderer_connected = bool(renderer_status.get("connected")) and renderer_status.get("transport") == "renderer_websocket"
 
-            if integration_success and streaming_ready and self.get_runtime_component_status().get("bridge_status") == "connected":
+            if (integration_success and streaming_ready
+                and renderer_status.get("webrtc_signaling_available")
+                and renderer_status.get("frame_path_proven")
+                and self.get_runtime_component_status().get("bridge_status") == "connected"):
                 self._runtime_activation = "runtime_activated"
                 self._runtime_mode = "primary_runtime"
                 await self._report_status(
@@ -586,8 +589,11 @@ class PeteEnhanced(BasePete):
 
                 bridge_metrics = self.bridge.get_metrics() if hasattr(self.bridge, "get_metrics") else None
             
-            # Get WebRTC metrics (my streaming bridge)
+            # An acknowledgment keeps the motion transport alive. Only a
+            # verified browser frame path supplies streaming metrics.
             webrtc_status = self.webrtc_bridge.get_status() if self.webrtc_bridge else {}
+            streaming_proven = (webrtc_status.get("webrtc_signaling_available")
+                                and webrtc_status.get("frame_path_proven"))
             
             # Calculate total pipeline latency
             if isinstance(bridge_metrics, dict):
@@ -612,15 +618,16 @@ class PeteEnhanced(BasePete):
                 bridge_latency_ms=bridge_latency,
                 
                 # WebRTC metrics  
-                webrtc_connections=webrtc_status.get("webrtc_connections", 0),
-                streaming_fps=webrtc_status.get("current_fps", 0.0),
-                frames_streamed=webrtc_status.get("frames_read", 0),
-                frames_dropped=webrtc_status.get("frames_dropped", 0),
+                webrtc_connections=webrtc_status.get("webrtc_connections", 0) if streaming_proven else 0,
+                streaming_fps=webrtc_status.get("current_fps", 0.0) if streaming_proven else 0.0,
+                frames_streamed=webrtc_status.get("frames_read", 0) if streaming_proven else 0,
+                frames_dropped=webrtc_status.get("frames_dropped", 0) if streaming_proven else 0,
                 
                 # Rust engine health: SHM bridge is primary, but the current
                 # handoff can also prove the real Rust ws_renderer over WebSocket.
-                rust_engine_alive=(bridge_status == BridgeStatus.CONNECTED) or bool(webrtc_status.get("connected")),
-                rust_engine_fps=webrtc_status.get("current_fps", 0.0),
+                rust_engine_alive=(bridge_status == BridgeStatus.CONNECTED) or bool(webrtc_status.get("motion_protocol_acknowledged")),
+                rust_engine_fps=float(bridge_metrics.get("fps", 0.0) or 0.0)
+                if bridge_status == BridgeStatus.CONNECTED and isinstance(bridge_metrics, dict) else 0.0,
                 
                 # Performance
                 total_pipeline_latency=total_latency
@@ -659,7 +666,7 @@ class PeteEnhanced(BasePete):
             return TwinEngineHealth.DEGRADED
         
         # Critical: Major issues
-        elif metrics.rust_engine_alive and metrics.streaming_fps > 0:
+        elif metrics.rust_engine_alive:
             return TwinEngineHealth.CRITICAL
         
         # Emergency: System failure
@@ -783,7 +790,7 @@ class PeteEnhanced(BasePete):
             await asyncio.sleep(0.5)
 
             webrtc_status = self.webrtc_bridge.get_status() if self.webrtc_bridge else {}
-            if webrtc_status.get("current_fps", 0) > 0 or webrtc_status.get("connected"):
+            if webrtc_status.get("motion_protocol_acknowledged"):
                 logger.info("e-PETE: renderer transport test passed")
             else:
                 logger.warning("e-PETE: renderer transport test failed")
@@ -809,6 +816,7 @@ class PeteEnhanced(BasePete):
         `system_operational` means the primary Rust/WebRTC path is live.
         """
         component_status = self.get_runtime_component_status()
+        renderer_status = self.webrtc_bridge.get_status() if self.webrtc_bridge else {}
         bridge_status = self._twin_metrics.bridge_status.value if hasattr(self._twin_metrics.bridge_status, "value") else str(self._twin_metrics.bridge_status)
         primary_operational = (
             self._runtime_activation == "runtime_activated"
@@ -816,8 +824,9 @@ class PeteEnhanced(BasePete):
             and self._twin_metrics.streaming_fps > 0
         )
         voxel_renderer_operational = (
-            self._runtime_activation in {"runtime_activated", "voxel_renderer_connected"}
-            and self._twin_metrics.streaming_fps > 0
+            primary_operational
+            or (self._runtime_activation == "voxel_renderer_connected"
+                and bool(renderer_status.get("motion_protocol_acknowledged")))
         )
         return {
             "twin_engine_health": self._twin_engine_health.value,
@@ -841,10 +850,11 @@ class PeteEnhanced(BasePete):
             # WebRTC Streaming (renderer → Browser), if real module is present
             "streaming": {
                 "available": _WEBRTC_BRIDGE_AVAILABLE,
-                "transport": (self.webrtc_bridge.get_status().get("transport") if self.webrtc_bridge else "missing"),
-                "renderer_connected": (self.webrtc_bridge.get_status().get("connected") if self.webrtc_bridge else False),
-                "webrtc_signaling_available": (self.webrtc_bridge.get_status().get("webrtc_signaling_available") if self.webrtc_bridge else False),
-                "shared_memory_available": (self.webrtc_bridge.get_status().get("shared_memory_available") if self.webrtc_bridge else False),
+                "transport": renderer_status.get("transport", "missing"),
+                "renderer_connected": bool(renderer_status.get("connected")),
+                "webrtc_signaling_available": bool(renderer_status.get("webrtc_signaling_available")),
+                "frame_path_proven": bool(renderer_status.get("frame_path_proven")),
+                "shared_memory_available": bool(renderer_status.get("shared_memory_available")),
                 "webrtc_connections": self._twin_metrics.webrtc_connections,
                 "fps": self._twin_metrics.streaming_fps,
                 "frames_streamed": self._twin_metrics.frames_streamed,
@@ -858,6 +868,11 @@ class PeteEnhanced(BasePete):
                 "renderer_binary_exists": component_status.get("rust_renderer_binary_exists"),
                 "renderer_binary_executable": component_status.get("rust_renderer_binary_executable"),
                 "fps": self._twin_metrics.rust_engine_fps,
+                "motion_probe": {
+                    "acknowledged": bool(renderer_status.get("motion_protocol_acknowledged")),
+                    "responses": renderer_status.get("frames_read", 0),
+                    "last_latency_us": renderer_status.get("last_latency_us", 0),
+                },
                 "restart_count": self._rust_engine_restart_count
             },
             
