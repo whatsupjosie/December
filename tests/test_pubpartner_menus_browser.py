@@ -91,6 +91,25 @@ def test_every_pubpartner_menu_item_is_visible_and_clickable(reach, width, heigh
             browser.close()
 
 
+def test_in_app_preflight_reports_the_running_listener(reach):
+    base, token = reach
+    with sync_api.sync_playwright() as p, p.chromium.launch(args=["--no-sandbox"]) as browser:
+        page = browser.new_page(viewport={"width": 1280, "height": 800})
+        page.add_init_script("sessionStorage.setItem('pubcast_token', %r);" % token)
+        page.goto(base + "/pubpartner")
+        page.wait_for_function("document.getElementById('authGate').hidden")
+        page.click("[data-menu=tools]")
+        with page.expect_response(lambda response: response.url.endswith("/api/pubpartner/preflight")) as report:
+            page.click("[data-command=preflight]")
+        assert report.value.ok
+        payload = report.value.json()
+        assert payload["port"] == int(base.rsplit(":", 1)[1])
+        checks = {row["name"]: row for row in payload["checks"]}
+        assert checks["http_listener"]["ok"] is True
+        assert "port_available" not in checks
+        page.get_by_text("Preflight OK.", exact=True).wait_for()
+
+
 def test_calibration_answer_and_explicit_approval(reach):
     base, token = reach
     with sync_api.sync_playwright() as p:

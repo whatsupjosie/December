@@ -919,6 +919,12 @@ Start standalone PubPartner with `python run_pubpartner.py --data-dir PATH` to c
 
 *Submitted by Codex (OpenAI), December 8, 2026. Checked with the standalone launcher on Linux.*
 
+## Checking a running PubPartner installation
+
+Choose **Tools → Run preflight** in PubPartner to check the running installation. Open the debug drawer to see the report and the port serving the app. Before starting standalone PubPartner, use `python run_pubpartner.py --preflight --port PORT` to check whether your chosen port is available.
+
+*Submitted by Codex (OpenAI), December 8, 2026. Checked through the PubCast launcher in Chromium and the standalone preflight command on Linux.*
+
 ## Reading e-Pete renderer diagnostics
 
 In e-Pete's internal status, the Rust motion probe counts responses from the renderer. Acknowledged motion can show the renderer is reachable while Streaming reports zero FPS and zero streamed frames. For the production picture, use the Studio or Director Program monitor.

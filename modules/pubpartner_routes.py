@@ -679,9 +679,12 @@ async def provider_status(
 
 
 @router.get("/preflight")
-async def preflight(host: str = "127.0.0.1", port: int = 8000) -> Dict[str, Any]:
+async def preflight(request: Request) -> Dict[str, Any]:
     spine = get_spine()
-    return run_preflight(data_dir=spine.data_dir, app_root=Path.cwd(), host=host, port=port)
+    host, port = request.scope.get("server") or ("", 0)
+    return run_preflight(
+        data_dir=spine.data_dir, app_root=Path.cwd(), host=host, port=port, listener_running=True,
+    )
 
 
 @router.get("/launch-check")
