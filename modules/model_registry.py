@@ -107,7 +107,9 @@ _BUILTIN = {
         "verified": True,
         "notes": "Phone-class reader for affect v2's reading form. Tested only as a form filler, not as Alex's voice.",
     },
-    # Gemma 4 (Google DeepMind, Apache 2.0, released 2026-03-31). Checksums equal the ones Hugging Face
+    # Gemma 4 (Google DeepMind, Apache 2.0, released 2026-03-31). Temperature 1.0 is Google's standard sampling
+    # setting for Gemma 4 (with top_p 0.95, top_k 64) and is what chat uses; it was 0.0 until 2026-12-08, which made
+    # Alex's replies identical every time. Alex's reading form sets its own 0.0 (modules/affect_form_filler.py). Checksums equal the ones Hugging Face
     # publishes for these files, and were checked against the downloaded files on 2026-11-30.
     # "uncensored" = huihui-ai's abliterated builds of Google's QAT q4_0 weights (refusal direction removed).
     "gemma4-e2b": {
@@ -115,7 +117,7 @@ _BUILTIN = {
         "tier": "tiny_local", "context_tokens": 8192, "reply_tokens": 512, "prompt_profile": "compact",
         "file": "gemma-4-E2B-it-Q4_0.gguf",
         "sha256": "8e30dff3ac4c8434c49a7036fa15564bdbb6044e42bf04550bf1a096ad7e6a52",
-        "temperature": 0.0, "verified": True,
+        "temperature": 1.0, "verified": True,
         "notes": "ggml-org/gemma-4-E2B-it-GGUF. Phone-class (about 2B effective). Tried as affect v2's reader.",
     },
     "gemma4-e2b-q6": {
@@ -123,7 +125,7 @@ _BUILTIN = {
         "tier": "local", "context_tokens": 8192, "reply_tokens": 512, "prompt_profile": "compact",
         "file": "gemma-4-E2B-it-Q6_K.gguf",
         "sha256": "f7b8980ecc1c115898fd8d9a3d421d90becbac984194a44b478669c26815843d",
-        "temperature": 0.0, "verified": True,
+        "temperature": 1.0, "verified": True,
         "notes": "unsloth/gemma-4-E2B-it-GGUF. Q6_K: bigger and slower than Q4, closer to the full model. Tried as affect v2's reader.",
     },
     "gemma4-e4b-q2": {
@@ -131,7 +133,7 @@ _BUILTIN = {
         "tier": "tiny_local", "context_tokens": 8192, "reply_tokens": 512, "prompt_profile": "compact",
         "file": "gemma-4-E4B-it-qat-UD-Q2_K_XL.gguf",
         "sha256": "79dde517866cfbb5c00230b530de17910fc7fc78f8827554d0e14281ce5faf03",
-        "temperature": 0.0, "verified": True,
+        "temperature": 1.0, "verified": True,
         "notes": "unsloth/gemma-4-E4B-it-qat-GGUF. E4B squeezed to about 2-3 bits from Google's 4-bit-trained (QAT) weights, sized for a 4-6 GB phone. Tried as affect v2's reader.",
     },
     "gemma4-e4b": {
@@ -139,7 +141,7 @@ _BUILTIN = {
         "tier": "local", "context_tokens": 8192, "reply_tokens": 512, "prompt_profile": "compact",
         "file": "gemma-4-E4B-it-Q4_0.gguf",
         "sha256": "a555b900214b477d8880e7832e0b8925e139b0159640036b09fe472b6f2097f2",
-        "temperature": 0.0, "verified": True,
+        "temperature": 1.0, "verified": True,
         "notes": "ggml-org/gemma-4-E4B-it-GGUF. About 4B effective. Tried as affect v2's reader.",
     },
     "gemma4-e2b-uncensored": {
@@ -147,7 +149,7 @@ _BUILTIN = {
         "tier": "tiny_local", "context_tokens": 8192, "reply_tokens": 512, "prompt_profile": "compact",
         "file": "Huihui-gemma-4-E2B-it-qat-q4_0-unquantized-abliterated-Q4_K.gguf",
         "sha256": "6bc1f421ba870b01a2efbb6904a28bda0ae3ccde57b18eb5e9203c3db05effe9",
-        "temperature": 0.0, "verified": True,
+        "temperature": 1.0, "verified": True,
         "notes": "huihui-ai/Huihui-gemma-4-E2B-it-qat-q4_0-unquantized-abliterated-GGUF. Tried as affect v2's reader.",
     },
     "gemma4-e4b-uncensored": {
@@ -155,7 +157,7 @@ _BUILTIN = {
         "tier": "local", "context_tokens": 8192, "reply_tokens": 512, "prompt_profile": "compact",
         "file": "Huihui-gemma-4-E4B-it-qat-q4_0-unquantized-abliterated-Q4_K.gguf",
         "sha256": "64434f2da081f912729e5c4732def7303eb5244d3fee493b9675bc4e9af52d4c",
-        "temperature": 0.0, "verified": True,
+        "temperature": 1.0, "verified": True,
         "notes": "huihui-ai/Huihui-gemma-4-E4B-it-qat-q4_0-unquantized-abliterated-GGUF. Tried as affect v2's reader.",
     },
 }
@@ -237,9 +239,14 @@ def get_model(alias: str, registry: Optional[Dict[str, ModelSpec]] = None) -> Mo
     return spec
 
 
+# The local model PubCast starts when nobody picks one. Josie, 2026-11-30: "Okay, E2B Q4 it is. Until we find something
+# better." Swap it with run_smollm.py --model <alias>, or change this one line.
+DEFAULT_LOCAL_MODEL = "gemma4-e2b"
+
+
 def launcher_alias() -> str:
     """The model the local launcher was started with (set by run_smollm.py)."""
-    return os.getenv("PUBCAST_LOCAL_MODEL_ALIAS", "").strip().lower() or "smollm2"
+    return os.getenv("PUBCAST_LOCAL_MODEL_ALIAS", "").strip().lower() or DEFAULT_LOCAL_MODEL
 
 
 def launcher_model() -> ModelSpec:

@@ -34,7 +34,7 @@ def test_provider_diagnostic_cannot_select_server_env_secret(monkeypatch):
 def test_legacy_live_turn_route_defaults_to_real_provider_without_fallback(monkeypatch):
     c,seen=client(monkeypatch)
     c.post('/api/pubpartner/turns',json={'message':'hi','generate_response':True})
-    assert seen[0]['provider']['model']=='smollm2'
+    assert seen[0]['provider']['model']=='gemma4-e2b'  # the default local model since 2026-12-08
     assert seen[0]['allow_fallback'] is False
 
 
