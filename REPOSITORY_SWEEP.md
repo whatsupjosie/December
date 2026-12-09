@@ -44,6 +44,12 @@ Sir Purfluous recovery archive follow-up (PARTS.md item 10): the `sir_purfluous_
 14. Storage
 15. Pubcast-Phase-2-
 16. dreams — voxel engine parent remote in CODEX_RESUME_VOXEL_ENGINE_2026-05-02.md.
+17. NowCurtsey-Build
+18. Pubcast-AI-3-20-26-Agent-Pass
+19. Pucast-Tuesday
+20. Thursday-
+
+Items 17–20 come from the pre-dec rediscovery manifest. Specific files from those repositories were reviewed through the pre-dec copies. The source branches remain queued.
 
 Older repository references come from December's AGENTS.md and docs/missions/pubcast-lead-engineer-2026-10-31/SOURCE_RECONCILIATION.md. Extend the queue when donor manifests identify additional repositories. When inspecting each repository check Foresight's UI, renderer and main engines, Bubble Stack, cartridge continuity, studio/admission, Sir Purfluous and offline 2i. Preserve the three recording modes, clocks, and IndexedDB v3 across overlapping changes.
 
@@ -544,7 +550,15 @@ Studio Line commit `9ef96f67e5017b4b28d9a8aff9debd5f60d14e69` has its type corre
 
 Studio Line commit `f956fc5394d4173f1f331ab71b97b7b004524578` is already integrated. Current Foresight Counter exposes loading, redirecting, error and ready states and sets ready after workspace restore. Chromium recovered the saved Counter layout after a Reach restart. The mounted Program Audio module counts actual dialogue starts and the Node playback fixture proved that a rejected play leaves the count unchanged while accepted speech advances it. Both Python fixture copies avoid entering the app lifespan for structural route checks. The focused Counter and mocap batch returned 33 passes, and both Node suites passed. Full speech acceptance skipped because local speech-model containers were not configured.
 
-Exact resume candidate: pre-dec `claude/studio-line-missing-fixes-2026-11-24` at `a4fafd1cf611cc1c77aad38c013c35a4f5e5ed35`, prefix merged into clean-shape at `d9fc58029e6f977df40d82e32427c6f6c043c776`. Next is `890b24df62dbed66484bde381e6163598e2d842b`: verify unique capture filename, pause and failed-source behavior against the existing recording safety work, then trace the subsequent route, shutdown, UI and renderer commits.
+Follow-up on Studio Line capture and saved failures. The current FFmpeg engine reserves names and opens output with `-n`, closes each encoder on pause and keeps pieces if the join cannot be checked. On this host 31 capture, crash-safety and mode checks passed in the first run. The live UDP test removed the pause and kept both media streams, but its 11.906 s file differed from the 15.23 s active-window report by 3.324 s. The same test passed alone. Leave the candidate open to diagnose and reproduce the duration and speed-report mismatch under load before changing a capture clock or test.
+
+Studio Line commits `cf5a13ca10b6ce4b08ba1ba61c099ee9dfb668ec` and `1bc5b48e3e4484009371221cd37f04e93ff18026` are represented in December. Saved takes keep named starting and stopping failures and read the old map format. The current Control Room and Director Switcher show the affected camera names. Eight browser and mounted-start checks passed, including a real Reach failure response. The UI tests use fixture responses.
+
+Studio Line renderer commit `0fea12375c3f9dd2337149111e33fdb4b914a8cf` has a working newer destination. The shipped renderer printed its launch flags, passed the selected-port, focus and rejected over-capacity checks, and the real Reach launcher returned native Program pixels from it. Both focused renderer checks passed.
+
+Four focused 2i Chromium checks also passed after correcting the scratch browser launch, covering native edit/save/export/reopen and manuscript revision coalescing. The initial broader 2i workspace run could not launch Chromium because its test flags conflicted with the sandbox. The other fourteen workspace cases were not rerun this pass.
+
+Exact resume candidate: pre-dec `claude/studio-line-missing-fixes-2026-11-24` at `a4fafd1cf611cc1c77aad38c013c35a4f5e5ed35`, prefix merged into clean-shape at `d9fc58029e6f977df40d82e32427c6f6c043c776`. Resume `890b24df62dbed66484bde381e6163598e2d842b` at the live UDP pause capture-report discrepancy. Compare encoded duration, each piece's measured content start and wall window under load, then continue with the unchecked route and shutdown candidates.
 
 The Bubble Dossier's documented room lifecycle is already live. The mounted host returned `AI_BLIND` for a missing room and agreed with Room Conductor's bound provider at `CONFIGURED`, `ACTIVE` and `SLEEPING`. Thirteen Bubble route and engine checks passed. Current PIKPC measures velocity and bubble-boundary contact in its spatial model. This evidence does not establish the dossier's proposed predictive blocking or a production rehearsal that consumes its sandbox physics.
 
