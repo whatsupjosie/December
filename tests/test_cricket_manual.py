@@ -148,3 +148,14 @@ def test_the_real_manual_when_this_copy_of_pubcast_has_one():
     assert real.answer("how can I ban someone for a day")["title"] == "Banning for a day"
     assert real.answer("Where is the bar?") is None
     assert real.answer("Someone keeps muting my mic") is None
+
+
+def test_a_section_written_as_plain_paragraphs_is_answered_too(tmp_path):
+    """Other contributors write entries without the three headings (e.g. Opening and using the Avatar Foundry)."""
+    path = tmp_path / "USER_MANUAL.md"
+    path.write_text("## Opening the paint shed\n\nIn the Lobby, select the green door and choose **Paint Shed**.\n\n"
+                    "Pick a colour, then select **Save Colour**.\n\n**Checked:** Linux, a browser.\n\n"
+                    "*Submitted by someone, December 8, 2026.*\n", encoding="utf-8")
+    found = CricketManual(path).answer("how do I open the paint shed?")
+    assert found and "select the green door" in found["text"] and "Save Colour" in found["text"]
+    assert "Checked" not in found["text"] and "Submitted" not in found["text"]

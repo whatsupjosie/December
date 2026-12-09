@@ -135,7 +135,9 @@ def read_manual(markdown: str) -> List[Piece]:
         title, _, body = chunk.partition("\n")
         title = title.strip()
         parts: Dict[str, str] = {}
+        prose: List[str] = []          # a section written without the three headings: its plain paragraphs
         current = ""
+        checked = False
         for line in body.split("\n"):
             head = re.match(r"^\*\*(How to reach it|How to use it|If something goes wrong)\*\*\s*$", line.strip())
             if head:
@@ -144,11 +146,17 @@ def read_manual(markdown: str) -> List[Piece]:
             if line.startswith("**Checked:**") or line.startswith("*Submitted") or line.startswith("*Changed") \
                     or line.strip() == "---":
                 current = ""
+                checked = line.startswith("**Checked:**") or checked
                 continue
             if current:
                 parts[current] = parts.get(current, "") + line + "\n"
+            elif line.strip() and not line.startswith("#") and not checked:
+                prose.append(line.strip())
         reach = parts.get("How to reach it", "").strip()
         use = [b.strip() for b in re.split(r"(?m)^- ", parts.get("How to use it", "")) if b.strip()]
+        if not reach and not use and prose:
+            # written as plain paragraphs (other contributors' entries): the first says how to get there
+            reach, use = prose[0], [line[2:] if line.startswith("- ") else line for line in prose[1:]]
         if not reach and not use:
             continue
         text, more = _section_text(title, reach, use)
