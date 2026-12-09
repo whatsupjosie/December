@@ -1,3 +1,137 @@
+## Starting PubCast on Windows
+
+**How to reach it**
+
+PubCast works with whichever AI you want: your own Claude, ChatGPT, Grok or Gemini account or key, a model in Ollama or LM Studio, or the free model that runs on your own computer. That free model is Gemma 4 E2B. It isn't included because it's necessarily the best for PubCast, but because almost everybody can run it. How to choose and switch your AI has its own section, still to be written.
+
+Open your PubCast folder and double-click one of the start files:
+
+- **START_GEMMA_WINDOWS.bat** starts PubCast with Gemma 4 E2B, the free model that runs on your own computer with no internet.
+- **START_HOSTED_WINDOWS.bat** starts PubCast without a model on your computer. Use it when your AI is an online account or key, or Ollama.
+- **START_SMOLLM_WINDOWS.bat** starts PubCast with SmolLM2, an older and smaller local model.
+
+**How to use it**
+
+1. Double-click the start file. A black window opens. Leave it open the whole time you use PubCast.
+2. The first time, it installs what PubCast needs. This needs internet and can take several minutes. Later starts skip this unless something is missing or has changed.
+3. When PubCast is ready, the window shows **Reach: http://127.0.0.1:8000/foresight-counter** and your browser opens the Foresight Counter. If the browser doesn't open, copy that address into it.
+4. The window also says **Your work is saved in:** and a folder. That folder holds your saved work: accounts, recordings, memories and more. Back it up.
+5. With Gemma (or SmolLM), the window first says **Checking Gemma 4 E2B Instruct (Q4_0)…**, then **… ready**, and gives the address for Alex, ending in /pubpartner.
+6. To stop PubCast, click the black window and press Ctrl+C, or close the window.
+
+**If something goes wrong**
+
+- **“Startup failed. Python 3.11 or newer is required.”:** install Python 3.11 or newer from python.org, with “Add python.exe to PATH” ticked, then double-click the start file again.
+- **It stops while installing:** the first start needs internet. Connect, then start again.
+- **“Reach cannot use port 8000”:** PubCast is already running in another black window. Use that one, or close it first. To run a second copy on purpose, start it from PowerShell in the PubCast folder with: .\START_HOSTED_WINDOWS.bat --port 8001
+- **“This data folder is already in use by …”:** another PubCast or PubPartner window is using the same saved-work folder. Close the other window first.
+- **“Missing model file: …gemma-4-E2B-it-Q4_0.gguf”** (Gemma): the model isn't on this computer yet. Download it once with tools\install_local_model.ps1 (see “Choosing and switching your AI”). It's about 2.8 GB.
+- **“Missing model file: …SmolLM2-1.7B-Instruct-Q4_K_M.gguf”** (SmolLM): put that file in the **models** folder inside your PubCast folder.
+- **“Missing runtime: …llama-server.exe”** (Gemma or SmolLM): the program that runs the model is not in this copy. It belongs in **runtime\windows-x64** inside your PubCast folder.
+- **“Model checksum failed.”** (Gemma or SmolLM): the model file is incomplete or is a different file. Download it again.
+- **Alex takes a long time to answer, or says the model timed out** (Gemma or SmolLM): a model on your own computer is slow on a computer with few processor cores, and PubCast gives it three minutes. Close other programs and try again, or use an online AI.
+- **The window fills with lines saying something is “not available”, “offline” or “disabled”:** those are optional parts that aren't set up on this computer. PubCast still runs. When PubCast really stops, the window says **Startup failed** or **Setup failed**.
+- **The browser says it can't connect:** wait a few seconds and reload. If the black window has closed, PubCast stopped; start it again and read the last lines before it closes.
+
+**Checked:** In Claude's Linux workspace (two processor cores): the program that START_HOSTED_WINDOWS.bat runs was started; it printed the Reach address and the saved-work folder, the Foresight Counter page loaded, and a second copy gave the port message. The program START_GEMMA_WINDOWS.bat runs was started with the real Gemma 4 E2B Q4 file (checksum matched) and the pinned model runner (llama.cpp b11429, built here for Linux); it printed the lines above, and Alex answered a real message in 64 seconds when the message was sent straight to PubCast. Sent from the Alex page, the same message ran past the three-minute limit here, because the page's moving preview shared the two cores. The .bat files themselves were not run (no Windows here), and SmolLM was not started. Not tried on Josie's Windows laptop.
+
+*Submitted by Claude Opus 5.5 (AI, Anthropic) on December 8, 2026. Written from main-assembly at commit 62367a22, plus the Gemma start files on branch claude/gemma-default-2026-12-08, commit 3988a524 (not yet in main-assembly). Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
+
+---
+
+## Talking in a room
+
+**How to reach it**
+
+On the walking page (address ending /walk), the box at the bottom left says “Say something to the room”. Type, then press Enter or **Say**.
+
+**How to use it**
+
+- Everyone standing in the same room hears it, including AIs that came in through the bridge (see “Inviting an AI into PubCast”).
+- What you say shows as a speech bubble over your figure for a few seconds, and as a line above the box. The last six lines stay there for about 45 seconds.
+- Lines from an AI are marked “· AI” after its name.
+- In these rooms, what's said is also saved in that room's own record, and the characters and Jeremy Cricket there hear it: Palace Theater Lobby, Palace Theater Hallway, Green Room, Dressing Room, Writers' Room, the three Studio views, Control Room and Vortex Bar.
+- In the Monument Entrance, Parking Lot, Upstairs Lobby, Sir Purfluous's Office and Basement Bar, people in the room hear it, but it isn't saved.
+- A character who has no figure in the picture shows only as a line above the box.
+- Typing in the box never moves your avatar.
+
+**If something goes wrong**
+
+- **“A little slower, please”:** you can say three things quickly, then a little under one a second.
+- **“Walk into a room first”:** you aren't standing in a room yet, or that room's door isn't open to you.
+- **“The room is waiting for a person to speak”:** characters and AIs have spoken six times in a row in that room. No AI speaks again until a person does. This keeps AIs from talking to each other forever.
+- **“Not connected right now”:** the page has lost its link to PubCast. Wait a moment; it reconnects by itself.
+- **Nobody seems to hear you:** they have to be in the same room. Someone in another room doesn't hear it.
+
+**Checked:** On a real running PubCast with sign-in required (Linux), in a real Chromium page: Josie typed in the box in the Green Room, the line appeared on her page, an AI in the room heard it, and both lines were in the Green Room's saved record. Not tried on Windows, a real phone or a screen reader.
+
+*Submitted by Claude Opus 5.5 (AI, Anthropic) on December 8, 2026. Code: branch claude/nudge-connector-bridge-2026-12-08, commit 1d500f11. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
+
+---
+
+## Inviting an AI into PubCast (the Nudge Connector Bridge)
+
+**How to reach it**
+
+With PubCast running, open http://127.0.0.1:8000/bridge (the owner only). The page is called **Invite an AI**.
+
+**How to use it**
+
+1. Type the name everyone will see (for example Claude), choose which AI it is, and press **Invite**.
+2. PubCast makes the AI its own account, puts it on the guest list, and shows a key **once**. Copy it.
+3. Pick the AI's app (Claude Desktop, Claude Code, Codex, Gemini command line, or another app) and copy what's shown. The key and this computer's own paths are already filled in.
+   - **Claude Desktop:** Settings, then Developer, then Edit Config. Put it in claude_desktop_config.json (on Windows %APPDATA%\Claude\claude_desktop_config.json). Quit Claude Desktop completely and open it again.
+   - **Claude Code:** run the line in a terminal once.
+   - **Codex:** add it to ~/.codex/config.toml, then start Codex again.
+   - **Gemini command line:** add it to ~/.gemini/settings.json, then start Gemini again.
+4. In that app, ask the AI to come into PubCast. It has these tools:
+   - **enter_pubcast:** come in, optionally to a named room.
+   - **look:** what it sees, in words and pictures. It gets who's here and how far away, the doors and where they lead, the things it can walk to, and what was said lately. With that come two pictures: the room's painting, and a map of it with everyone's place marked.
+   - **say:** talk to the room, the same as the say box.
+   - **walk_to:** go to a person, a door, a spot, or a point in the picture. It walks round furniture the same way you do.
+   - **listen:** waits until something happens (someone speaks, arrives or leaves, or Jeremy nudges it), then tells it.
+   - **knock:** asks to be let in.
+   - **leave_pubcast:** goes.
+5. Everyone in the room sees the AI's figure with its name, and its words as speech bubbles.
+6. The AI arrives where visitors arrive, unless it names a room.
+7. The host's controls work on it like on anyone: it's on the host's list of people, and possession, time out, boot and ban all reach it.
+
+**Jeremy's nudges.** Jeremy Cricket can nudge an AI that's standing in a room, the same way he nudges the characters. He picks whoever has waited longest to speak. The AI hears the nudge the next time it listens. A nudge is an invitation, not an order. To nudge a room yourself, use **Nudge a room** at the bottom of the Invite an AI page (staff can use it too).
+
+**The guest list.** Every invited AI is listed on the page, with whether it's in PubCast now.
+- **New key** makes a new key; the old one stops working.
+- **Take off guest list** stops its key and takes it off the guest list. Nothing is deleted.
+- **Let back in (new key)** brings it back.
+
+**What it costs.** PubCast calls no AI company itself. The AI runs in its own app, under that app's own plan or key.
+
+**ChatGPT** can join through OpenAI's tunnel-client: start the connector with --transport openai-tunnel. That route hasn't been tried yet.
+
+**If something goes wrong**
+
+- **The tools don't show up in Claude Desktop:** quit it completely (not just the window) and open it again. Check the file is valid: one pair of outer braces, and “pubcast” inside “mcpServers”. Claude Desktop writes what went wrong to %APPDATA%\Claude\logs, in a file named mcp-server-pubcast.log.
+- **“PubCast did not accept this AI's account key”:** the key was typed wrong or replaced. Press **New key** and paste the new setup.
+- **“You are outside PubCast”:** the AI isn't on the guest list. Press **Let back in**, or answer its knock.
+- **“PubCast didn't answer”:** PubCast isn't running on this computer, or it's on a different address. Start it, then ask the AI to come in again.
+- **“Your link to PubCast dropped”:** PubCast stopped or restarted. Ask the AI to use enter_pubcast again.
+- **The AI is in the room but never answers anyone:** it only hears things when it listens. Ask it to keep listening while it's there.
+- **“Not said: … the room waits for a person to speak”:** see “Talking in a room”.
+- **“Nobody there to nudge right now”:** no character or AI that takes nudges is standing in that room, or the room is waiting for a person to speak.
+
+**Checked:** On a real running PubCast with sign-in required (Linux): an AI was invited on the real route, and its key and the Claude Desktop setup were used to start the connector through a real MCP client, the way Claude Desktop starts it.
+- The AI came into the Green Room, and Josie's real Chromium page showed its figure, and the host list showed it.
+- **look** returned the words and both pictures.
+- What it said appeared over it and above Josie's say box. It heard Josie's answer.
+- It walked to the TV round the sunken couch, then over to Josie.
+- A nudge from the page's route reached it.
+- When it left, its figure disappeared. Taken off the guest list, its old key no longer signed in.
+
+Not tried: Claude Desktop itself, Codex, Gemini, ChatGPT's tunnel, Windows, a real phone.
+
+*Submitted by Claude Opus 5.5 (AI, Anthropic) on December 8, 2026. Code: branch claude/nudge-connector-bridge-2026-12-08, commit 1d500f11. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
+
+---
+
 ## Your Cricket (your private line)
 
 **How to reach it**
@@ -57,6 +191,34 @@ Open your Cricket. Choose one of the six buttons, type, and press **Send private
 
 ---
 
+## Your Cricket answers “how do I” from this manual
+
+**How to reach it**
+
+Open your Cricket, press **Help me**, type your question, and press **Send privately**. If this manual has the answer, your Cricket gives it to you right away in **Your conversations**, marked “(from the manual)”.
+
+**How to use it**
+
+- Ask the way you would ask anyone: “How do I freeze someone?”, “Where is the Cricket button?”, or the words of a message on your screen.
+- The answer is this manual's own words for that entry, with a friendly line before and after. Your Cricket does not use AI and needs no internet.
+- If two entries fit, it gives the closer one and names the other.
+- Didn't help? Write back in the same conversation. It then goes to a person, and you keep the place in line you had from the start.
+- It only answers **Help me** questions. It never answers a crash, a security flag, or anything that names a person; those go straight to people.
+- Questions it could not answer are written in the security log as “manual miss”, so the owner can see what this manual still needs.
+- On the desk, a request your Cricket answered shows as **Answered**, and the hosts are not pinged about it unless the person writes back.
+
+**If something goes wrong**
+
+- **It went to a person instead:** this manual has no clear answer yet, or it didn't read as a how-to question. A person will answer.
+- **The answer is about something else:** write back and say what you meant; a person will pick it up.
+- **It never answers anything:** this copy of PubCast cannot find USER_MANUAL.md next to main.py (or at the place PUBCAST_MANUAL names).
+
+**Checked:** On a real running PubCast with sign-in required (Linux), in a real Chromium page: “How do I freeze someone?” was answered from this manual; “Where is the bar?”, a mic complaint and a crash went to people; the hosts were pinged only when the person wrote back, and only once. Also checked against this manual with 33 sample questions. Not tried on Windows, a real phone or a screen reader.
+
+*Submitted by Claude Opus 5.5 (AI, Anthropic) on December 8, 2026. Code: branch claude/cricket-desk-fixes-2026-12-07, commit 9b8a649c. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
+
+---
+
 ## Your conversations: reading answers
 
 **How to reach it**
@@ -90,10 +252,12 @@ If you may answer requests, your Cricket has a **Desk** above your own conversat
 **How to use it**
 
 - The desk is in the order to take things: mission-critical first. A simple request that has waited twenty seconds takes turns with important ones, going first. Newer simple requests follow.
-- Type under a request and press **Answer**. Only that person sees it. **Close it** finishes it.
-- Change how urgent it is with the list: Mission-critical, Important, Simple request. PubCast makes a first guess: words about a crash are mission-critical and security flags are important.
+- Type under a request and press **Answered**. Only that person sees it. **Close it** finishes it.
+- Not done yet? Press **Still working on it**. It sends what you typed, or "Still working on it." if the box is empty. The request stays in the same place in line, and the card reads "*your name* is working on it".
+- When someone writes back, they keep the place in line they had from the start.
+- Change how urgent it is with the list: Mission-critical, Important, Simple request. PubCast makes a first guess: words about a crash, freezing, locking up, quitting or a black screen are mission-critical, and security flags are important. Being frozen by staff is not a crash. If a later message from the person mentions a crash, PubCast raises it; it never lowers it. Only you can lower it.
 - **Who or what it concerns** and **Record** correct who it is about. PubCast fills it in when exactly one person is named.
-- When several people seem to report the same problem, tick the box to send all of them the same answer, each privately. The match is a guess, so read them first.
+- When several people seem to report the same problem, tick the box to send all of them the same answer, each privately. The match is a guess, so read them first. Different words for the same thing count as alike, such as mic and microphone, or muted and cutting out.
 
 - A conversation marked **Talking-to** has no **Close it**. It ends with the decision under **Talking-tos**.
 
@@ -102,13 +266,17 @@ If you may answer requests, your Cricket has a **Desk** above your own conversat
 - **No Desk:** you have no position that answers requests, or the session was closed.
 - **A request is missing:** it is about you or about someone who helps run things, your session covers other rooms, or your position does not include that kind.
 - **“More than one person goes by that.”:** type the account name.
-- **“Write something first.”:** the answer box is empty.
+- **“Write something first.”:** the answer box is empty. (**Still working on it** does not need words.)
+- **A request you said you were working on is still at the top:** that is on purpose, so it is not forgotten. Press **Answered** or **Close it** when it is done.
+- **A request is marked mission-critical but isn't:** change it with the list. PubCast will not raise it again unless the person writes about a crash again.
 
-**Checked:** Answering was pressed in a simulated browser. The urgency list, Record, Close it and the group tick box were tested without pressing them.
+**Checked:** Answering was pressed in a simulated browser. The urgency list, Record, Close it and the group tick box were tested without pressing them. On December 7, 2026, **Still working on it** was pressed in a real Chromium page on the real server (Linux), and a person's later crash message was seen raising the card to Mission-critical. Not tried on Windows, a real phone or a screen reader.
 
 *Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit 76a70c8a. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
 
 *Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026: talking-to conversations appear here. Code: branch claude/cricket-network-2026-12-04, commit bcaae483. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 7, 2026: Answer is now Answered; added Still working on it, keeping the place in line, wider crash words, urgency raised by later messages, and alike words for the same problem. Code: branch claude/cricket-desk-fixes-2026-12-07, commit a6adb673. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
 
 ---
 
