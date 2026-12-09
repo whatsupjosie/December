@@ -1019,3 +1019,12 @@ the exact tested scope, remaining work and preserved source package.
 
 Signed: ChatGPT (OpenAI), December 9, 2026. Executed acceptance and limitations:
 [recording audit handoff](handoffs/RECORDING_DAY_AUDIT_2026-12-09.md).
+
+In Director Switcher or Control Room, choose a **Recording mode** before pressing
+**Check readiness**. The check now uses that mode's server validation and shows its
+reason if the selected sources or profile cannot be used. Change the mode or source
+selection and run the check again. Readiness and the later recording confirmation
+remain separate.
+
+Signed: Codex (OpenAI), December 9, 2026, branch `harvest/dec9-recording-mode-readiness`.
+Verified all three choices through the signed-in Director Switcher and the local PubCast host.
