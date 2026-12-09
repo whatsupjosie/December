@@ -1,0 +1,28 @@
+{
+  "started_utc": "2026-12-09T21:10:24.713650+00:00",
+  "command": [
+    "cargo",
+    "test",
+    "--locked",
+    "--",
+    "--test-threads=1"
+  ],
+  "cwd": "/workspace/scratch/7b1ba44565f8/day-audit-env/rust-source",
+  "environment": {
+    "CARGO_HOME": "/workspace/scratch/7b1ba44565f8/day-audit-env/cargo",
+    "RUSTUP_HOME": "/workspace/scratch/7b1ba44565f8/day-audit-env/rustup",
+    "CARGO_TARGET_DIR": "/workspace/scratch/7b1ba44565f8/day-audit-env/rust-target",
+    "CARGO_BUILD_JOBS": "2"
+  },
+  "fixture": {
+    "source": "/workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-12-09/static/world/test_avatars/WalkingGirl.glb",
+    "copy": "/workspace/scratch/7b1ba44565f8/day-audit-env/static/world/test_avatars/WalkingGirl.glb",
+    "bytes": 1553144,
+    "sha256": "4432de5870a79f4eff571877da5e5ba8698f785f4362784b0a866e86d08030d1",
+    "copy_matches": true
+  },
+  "note": "Rerun with exact tracked WalkingGirl asset available at test-relative path. No source or test changes; single exclusive Rust test thread.",
+  "exit_code": 0,
+  "finished_utc": "2026-12-09T21:10:31.894930+00:00",
+  "copied_source_unchanged": true
+}

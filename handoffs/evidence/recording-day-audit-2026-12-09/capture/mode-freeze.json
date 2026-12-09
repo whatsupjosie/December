@@ -1,0 +1,9 @@
+{
+  "scope": "mode source frozen; no commit by child agent",
+  "head": "6e0fdb1dc800b4ef24d63ec4092dc5c98d5f3ce8",
+  "files": {
+    "modules/recording_modes.py": "fd51591ad3cb86637df513a16dbba2a16b6a64960ac35586d37df55b1392d5ed",
+    "tests/test_recording_mode_failure_lifecycle.py": "893f58088100ad63162a46618d59b31011ddb2d2e50ca7b9e7bce9557e5a8941",
+    "modules/production_routes.py": "9f4203ca53e5d3908357f982b380585365a36e4806a666358ee0ec9ee4ec51a2"
+  }
+}

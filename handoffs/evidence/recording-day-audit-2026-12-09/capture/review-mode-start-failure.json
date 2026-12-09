@@ -1,0 +1,21 @@
+{
+  "scope": "controlled process boundary; no FFmpeg or media started",
+  "before_late_start_returns": {
+    "session_state": "stopped",
+    "active_keys": [],
+    "stop_calls": []
+  },
+  "after_late_start_returns": {
+    "session_state": "stopped",
+    "active_keys": [
+      "source_failure~sound~late"
+    ],
+    "stop_calls": []
+  },
+  "after_router_shutdown": {
+    "active_keys": [
+      "source_failure~sound~late"
+    ],
+    "stop_calls": []
+  }
+}

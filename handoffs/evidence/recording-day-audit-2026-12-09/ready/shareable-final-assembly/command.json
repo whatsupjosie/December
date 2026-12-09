@@ -1,0 +1,186 @@
+{
+  "started_utc": "2026-12-09T22:12:59.411827+00:00",
+  "cwd": "/workspace/scratch/7b1ba44565f8/PubCast-ready-assembly-2026-12-09",
+  "head": "b8d0203378b998ce2f743a1fbd6f045d84344e4e",
+  "command": [
+    "/workspace/scratch/7b1ba44565f8/day-audit-env/bin/python",
+    "-m",
+    "pytest",
+    "-q",
+    "-rs",
+    "tests/test_studio_camera_preflight.py",
+    "tests/test_recording_start_gate.py",
+    "tests/test_recording_assembly_safety.py",
+    "tests/test_capture_clock_probe.py",
+    "tests/test_capture_engine_safety.py",
+    "tests/test_capture_start_lifecycle.py",
+    "tests/test_capture_crash_safety.py",
+    "tests/test_recording_modes_unit.py",
+    "tests/test_recording_mode_start_lifecycle.py",
+    "tests/test_recording_mode_failure_lifecycle.py",
+    "tests/test_capture_report_portability.py",
+    "tests/test_recording_portable_bundle.py",
+    "tests/test_recording_integrity_audit.py",
+    "tests/test_performer_streamer_lifecycle.py",
+    "tests/test_recording_pipeline_e2e.py::test_a_lagging_encoder_is_reported_and_a_healthy_one_is_not",
+    "tests/test_recording_pipeline_e2e.py::test_recording_holds_picture_and_sound_for_the_whole_take",
+    "tests/test_recording_pipeline_e2e.py::test_a_capture_that_cannot_start_is_reported_not_returned_as_success",
+    "tests/test_recording_pipeline_e2e.py::test_virtual_camera_take_is_marked_synthetic_and_carries_no_sound",
+    "tests/test_recording_modes_e2e.py",
+    "tests/test_recording_faults_e2e.py",
+    "tests/test_recording_integration_browser.py",
+    "tests/test_performer_host_lifecycle.py",
+    "--basetemp",
+    "/tmp/pubcast-ready-final-assembly-fsj2f12l/work",
+    "--junitxml",
+    "/workspace/scratch/7b1ba44565f8/day-audit-evidence/ready/final-assembly/results.xml"
+  ],
+  "environment_overrides": {
+    "PUBCAST_DATA_DIR": "/tmp/pubcast-ready-final-assembly-fsj2f12l/data",
+    "PUBCAST_ASSETS_DIR": "/tmp/pubcast-ready-final-assembly-fsj2f12l/assets",
+    "PLAYWRIGHT_BROWSERS_PATH": "/workspace/scratch/7b1ba44565f8/day-audit-env/browsers",
+    "PUBCAST_ENABLE_RUST_CAMERA_CONTROL": "0",
+    "PUBCAST_AUTO_START_RUST_RENDERER": "0",
+    "XDG_RUNTIME_DIR": "/tmp/pubcast-ready-final-assembly-fsj2f12l/xdg"
+  },
+  "environment_removed": [
+    "PYTEST_ADDOPTS",
+    "PUBCAST_TEST_RENDERER",
+    "PUBCAST_RENDERER_BINARY"
+  ],
+  "runtime_fixture_root": "/tmp/pubcast-ready-final-assembly-fsj2f12l",
+  "collect_only": false,
+  "serial_single_pytest_process": true,
+  "files_sha256": {
+    "bin/ws_renderer": "3809cc88fe66195d5a04a7d66cdaab44129f163c2242b970217c59f83cbe1235",
+    "main.py": "f291991bdf96bd7bcfea03aba7ea5b860e5ccaecbfb7772727f32ff3d05b5dc4",
+    "modules/avatar_performer.py": "8135f9429984b1b061309d231ac4b761e9663e8e2904cca8ae08122883d73219",
+    "modules/capture.py": "0a05b286df14a313d567cbaf821fe7d27e5a7c6bd9de4f8ff494b137861ba0b4",
+    "modules/production_routes.py": "31feed970bb0429617630a565e26058ae065dbadd0d172a6d86245be7797d99d",
+    "modules/recording.py": "cd55f70ac6b6f0e881b2edee3f937b4fd18fdbda1d9ce45f4643e5aeb785acaa",
+    "modules/recording_modes.py": "5f910611de23807a0d75eaf464b2642e7131671642f72bb3275f1bb78fc895fb",
+    "modules/rust_camera_routes.py": "1a3dee86aacba363c4328debef3cc49251fade6529f081dac950ae0e6c136ab6",
+    "modules/rust_camera_runtime.py": "d99aa105a1d7a24f15322878992f126e1ffba65ebd9666ae85992dafd9ab5fff",
+    "modules/studio_camera_preflight.py": "14699acf54aac58922e6af1251c947adae2055e45dce23ccff380528a1b8993d",
+    "static/blackbox_pcm_worklet.js": "da43da00e57d2582e36291f22843c2678352370d0a7a1b6e8d6da4f07b147932",
+    "static/operator_recording_controls.js": "e45a9023b73a0966a530cf56cf581507bd5e2937f54aadb3303626eeadee43ec",
+    "static/operator_recording_session.js": "9cdbc4fbf90f7a72671c305435b010e55782b970634a82696f5bcad95eb5852b",
+    "static/production25d_app.js": "47c80f7d7c0509e86a801a045ea924970ffeb25f7f53b78d0d278c095f75df2d",
+    "static/production25d_capture.js": "11d80a70a1395619bad9d154e79a206146cac5acd13aa589c43babadfd41f6df",
+    "static/production25d_frame_publisher.js": "3280165f22aa5c6b59447266f851e5029f9bf1708383a3913e00e07e5f5da5e8",
+    "static/stage.html": "ca2b050ccf742063aaafa7576118654aa879180129e6c186d939965b03224b47",
+    "static/studio25d_remote_feed.js": "9629c93b0c31735cef74556ce34679c1d6f5a4bb4f22af33552feb22271be872",
+    "tests/conftest.py": "391a0a8244514b462428734de3f9402017ecc51f38e48cc57435f3e33bfb4729",
+    "tests/test_capture_browser_contracts_node.js": "7a1e7b3a94b3ce50c707e3bbcef4b157ee8c925ce7d3d55437fabb765a0a0d6a",
+    "tests/test_capture_clock_probe.py": "851b8e5ddd1c9d84dd08b0d5d47a6f4a1225ed02878201e2f975217a062808ce",
+    "tests/test_capture_crash_safety.py": "17688aeebd2f7bdbd3069e9f10794fbebee391277ac5a983d9269dbd3fa078c2",
+    "tests/test_capture_engine_safety.py": "6a5f21abe3dcaedfd3af0f4d85c186c22b6c31a0b757f2dc654dbf5399588a80",
+    "tests/test_capture_report_portability.py": "0eb115d4de9011575fa8b6b8aa42e7cef1b76d034f6d75faffa5bd55873ead39",
+    "tests/test_capture_start_lifecycle.py": "194971e6caaf6d41f0e7344d19389f911cc86dd8aa2f33e1d3cdfa5ee22cdc0a",
+    "tests/test_intercom_real_host.py": "f834747fa64d7eff30b33330e1bbb3d2a69c2488e62d33ecc6be7b7c156fb9c5",
+    "tests/test_operator_recording_controls_node.js": "8ac37409a022c7000109a827196707da3eac38f2065f993b8a4f352d7a8f0736",
+    "tests/test_operator_recording_session_node.js": "09a2ca0408ceb28654d80cbed3f13f0629122dca660c36df6ba9ed699554ee08",
+    "tests/test_performer_host_lifecycle.py": "7866f4d1dfcf6b523e1768cce2da6e56f7a308cf3ae0c6e98cec8df35af912c2",
+    "tests/test_performer_streamer_lifecycle.py": "9fdc57c352e2e83261a874692bcc68ce8166d378d091520fa3fb153ecc4f236f",
+    "tests/test_production25d_browser.py": "3c60eab16b5ba92d667f089daddf01ef918c7ca98b4020de950e38fed5ff797b",
+    "tests/test_production25d_capture.cjs": "6497e0d1cdf25ca16eac59779b9f0dbaa7ff8485d0f3ab5e9ed9d283d46d0add",
+    "tests/test_recording_assembly_safety.py": "ec4a9aa75e13e5cc5c59cb79b863622a69f2019954d36f7e7fbe387c3498b79c",
+    "tests/test_recording_faults_e2e.py": "4bfd8db6f9343f5a2e1d6a9dd609342bfd6243b6fc6e47ba8fd9b336fe2b8c72",
+    "tests/test_recording_integration_browser.py": "eea7c25655688cf6c1710b9bcf3220392b5140704de5faa0c2eb1b86cd40deca",
+    "tests/test_recording_integrity_audit.py": "78e40b68cf3b3f35da65f60028876da0bb9b1277db0d9b88fb1a1c3304f2bb07",
+    "tests/test_recording_mode_failure_lifecycle.py": "bf1d2f70d2a1d8cc606dc24f5c4cf8062dbd0fc71e56cc3c1f3189aab1220860",
+    "tests/test_recording_mode_start_lifecycle.py": "012e0957a348d830fab03b4505bd763d8cbdf64c58b4a6cfdec5008b95ea8acc",
+    "tests/test_recording_modes_e2e.py": "9bf32969dc27e3281f13e4f7d1d102abf9c675d23dd95d69da848567d3ac0063",
+    "tests/test_recording_modes_unit.py": "f926a006b906194557c241fe4e090e227d5cad87c626517cc3117f20222c919c",
+    "tests/test_recording_pipeline_e2e.py": "f88679710aa80d32bfcf80d98373a26f659f479adeeaec310e2a4292d05fdc5c",
+    "tests/test_recording_portable_bundle.py": "42143949446b57a8fd6a5e7c289d97afe376a3f38b325e8b321b400f655120a1",
+    "tests/test_recording_start_gate.py": "71fbbcb2326d084218a46f244a6c315bc4e7bbe5571310c00ac394c58539f367",
+    "tests/test_studio25d_confidence.cjs": "4b738b8c51f6f2de3e16edfc636f833bde4149a3bcbebb7f1fec55c82cfdb6c5",
+    "tests/test_studio_camera_preflight.py": "c2b2c8b8ac7aeb34f7e0618150e78670e69de505ff8de922fce411610b9209b8"
+  },
+  "tools": {
+    "ffmpeg": "/usr/bin/ffmpeg",
+    "ffprobe": "/usr/bin/ffprobe",
+    "node": "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node"
+  },
+  "planned_node_commands": [
+    [
+      "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+      "tests/test_production25d_capture.cjs"
+    ],
+    [
+      "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+      "tests/test_capture_browser_contracts_node.js"
+    ],
+    [
+      "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+      "tests/test_operator_recording_controls_node.js"
+    ],
+    [
+      "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+      "tests/test_operator_recording_session_node.js"
+    ],
+    [
+      "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+      "tests/test_studio25d_confidence.cjs"
+    ]
+  ],
+  "exit_code": 0,
+  "pytest_exit_code": 0,
+  "junit_summary": {
+    "tests": 156,
+    "errors": 0,
+    "failures": 0,
+    "skipped": 1
+  },
+  "junit_skips": [
+    {
+      "case": "test_a_disk_that_fills_mid_take_ends_the_take_cleanly_and_keeps_what_was_written",
+      "message": "cannot mount a tmpfs here"
+    }
+  ],
+  "node_results": [
+    {
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        "tests/test_production25d_capture.cjs"
+      ],
+      "exit_code": 0,
+      "output": "/workspace/scratch/7b1ba44565f8/day-audit-evidence/ready/final-assembly/node-1-test_production25d_capture.cjs.txt"
+    },
+    {
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        "tests/test_capture_browser_contracts_node.js"
+      ],
+      "exit_code": 0,
+      "output": "/workspace/scratch/7b1ba44565f8/day-audit-evidence/ready/final-assembly/node-2-test_capture_browser_contracts_node.js.txt"
+    },
+    {
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        "tests/test_operator_recording_controls_node.js"
+      ],
+      "exit_code": 0,
+      "output": "/workspace/scratch/7b1ba44565f8/day-audit-evidence/ready/final-assembly/node-3-test_operator_recording_controls_node.js.txt"
+    },
+    {
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        "tests/test_operator_recording_session_node.js"
+      ],
+      "exit_code": 0,
+      "output": "/workspace/scratch/7b1ba44565f8/day-audit-evidence/ready/final-assembly/node-4-test_operator_recording_session_node.js.txt"
+    },
+    {
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        "tests/test_studio25d_confidence.cjs"
+      ],
+      "exit_code": 0,
+      "output": "/workspace/scratch/7b1ba44565f8/day-audit-evidence/ready/final-assembly/node-5-test_studio25d_confidence.cjs.txt"
+    }
+  ],
+  "finished_utc": "2026-12-09T22:21:23.274032+00:00",
+  "files_changed_during_run": []
+}

@@ -1,0 +1,99 @@
+{
+  "file": "/workspace/scratch/7b1ba44565f8/day-audit-evidence/capture/fault-work/faults0/data/recordings/kill_main_camera/program.webm",
+  "sha256": "fa015d90cff5f64e8ef4e09ce4c9792abfe3967be6003b81aaabca2a4a4cf937",
+  "probe": {
+    "video": true,
+    "audio": true,
+    "seconds": 5.774
+  },
+  "assembly": {
+    "state": "complete",
+    "file": "program.webm",
+    "duration": 5.774,
+    "expected_duration": 5.7667,
+    "origin": 0.911,
+    "pieces": [
+      {
+        "kind": "segment",
+        "segment": 1,
+        "in": 0.0,
+        "out": 2.7
+      },
+      {
+        "kind": "black",
+        "duration": 3.062546
+      }
+    ],
+    "audio": "follows the picture: each camera's own sound",
+    "warnings": [
+      "live_red: its encoder stopped 3.60 s after it started, before it was told to: the program shows black from there (FFmpeg exited with status -9: Metadata: | encoder         : Lavc61.19.101 libopus; the partial recording is kept)"
+    ],
+    "render_seconds": 1.18,
+    "log": "program.webm.ffmpeg.log",
+    "filter": "program.webm.ffmpeg.filter",
+    "largest_cut_delay_ms": null,
+    "finished_utc": 1796850968.6474383
+  },
+  "stopped_at": 6.6735,
+  "duration_plus_origin_minus_stop": 0.011500000000000732,
+  "first_frame_at": 0.911,
+  "black_tail_begins": 2.7,
+  "sampled_first_colours": [
+    "R",
+    "R",
+    "R",
+    "R",
+    "R",
+    "R",
+    "R",
+    "R",
+    "R",
+    "R",
+    "R",
+    "R",
+    "R",
+    "R",
+    "R",
+    "R",
+    "R",
+    "R",
+    "R",
+    "R",
+    "R",
+    "R",
+    "R",
+    "R",
+    "R"
+  ],
+  "sampled_tail_colours": [
+    "K",
+    "K",
+    "K",
+    "K",
+    "K",
+    "K",
+    "K",
+    "K",
+    "K",
+    "K",
+    "K",
+    "K",
+    "K",
+    "K",
+    "K",
+    "K",
+    "K",
+    "K",
+    "K",
+    "K",
+    "K",
+    "K",
+    "K",
+    "K",
+    "K",
+    "K",
+    "K"
+  ],
+  "decode_exit": 0,
+  "decode_stderr": ""
+}

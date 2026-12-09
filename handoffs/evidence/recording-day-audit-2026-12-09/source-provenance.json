@@ -1,0 +1,23 @@
+{
+  "ready": {
+    "local_commit": "b8d0203378b998ce2f743a1fbd6f045d84344e4e",
+    "github_code_commit": "8b38946742d50b98cfef612b6b06ce39beedee15",
+    "code_tree": "b4edffaa762b244a7a743e66a8de62ed3e16699e",
+    "executed": "155 Python passed, one skipped; all five Node scripts exit0; no source/test hash changes"
+  },
+  "held_native": {
+    "local_commit": "7a38d65414e6e63b0cea1c2a50144e34fc3721bb",
+    "github_code_commit": "30e944592f8bc85b795e3012bb03b5a2da62329b",
+    "code_tree": "88ea5752bf15d654eeb54c1a9b52f46ae613874a",
+    "executed_scope": "Earlier combined337/7/1 at72476dd plus separately recorded focused corrections; no final full-candidate rerun. Native delayed-resume diagnostic still fails."
+  },
+  "publication_method": "GitHub Git-object API. API commit metadata differs; exact code trees and file hashes match. Branch readback and workflow observations are recorded in publication-verification.json.",
+  "original_source_refs": {
+    "main": "d4c9c30fb3c6e5ac083bd255a210d9b5e6f14063",
+    "assembly_base": "efe62550e2690b1971c1d60beab3332f0418a490",
+    "donor": "02f13b7ecf3e95c36ddd259dae51dad46f200459",
+    "original_pr": "fa7bd631d5c086887440c1743d28307366721ab7",
+    "parts_base": "66b8c82c16a8ed4aeb8d7b36af844496291744dc"
+  },
+  "canonical_alex_blob": "96fa66a728d07d5ff43b0d3d7fc17a466765cec1"
+}

@@ -1,0 +1,363 @@
+{
+  "created_utc": "2026-12-09T21:47:24.625056+00:00",
+  "root": "/workspace/scratch/7b1ba44565f8/day-audit-evidence",
+  "scope": "Explicitly selected shareable environment, Rust, browser and source-media evidence. Counts overlap; use the associated commands/handoffs.",
+  "files": [
+    {
+      "file": "ENVIRONMENT_AND_RUST_HANDOFF.md",
+      "category": "handoff",
+      "bytes": 12243,
+      "sha256": "4e77af13b54b3f74374503d0d5a1c4397d3323fa99a865e123a57d814f1694c0"
+    },
+    {
+      "file": "BROWSER_STOP_ORDER_HANDOFF.md",
+      "category": "handoff",
+      "bytes": 7790,
+      "sha256": "4f508217b0e6f5c4302a3ceead9192c9342800bf9c9ccfd081526f45a0db6092"
+    },
+    {
+      "file": "browser-standard-source.json",
+      "category": "handoff",
+      "bytes": 500,
+      "sha256": "d63edc42b0c49251f3946b8a36cecca4a1efdf899bef715bacb34b1434316f59"
+    },
+    {
+      "file": "environment.json",
+      "category": "environment",
+      "bytes": 819,
+      "sha256": "61b6efdbdd9662b1f5e491358614e3d441e679c00f67686a0cf5e57f3acb3582"
+    },
+    {
+      "file": "python-install-command.json",
+      "category": "environment",
+      "bytes": 482,
+      "sha256": "99723bb4d15164cc111af8ed5b47701f71f043cc5e160c2dec59c2be9542c9fb"
+    },
+    {
+      "file": "python-install.txt",
+      "category": "environment",
+      "bytes": 19825,
+      "sha256": "c1329ca00bef9e5d7ff0d6657566fd46208f16ec05a696f4511d79881f03c6ae"
+    },
+    {
+      "file": "pip-check.txt",
+      "category": "environment",
+      "bytes": 30,
+      "sha256": "9261363b733079a641c2e4cc9bc46ffa1d8336945a87f807b6cf68847dbc9b09"
+    },
+    {
+      "file": "dependency-network-probes.json",
+      "category": "environment",
+      "bytes": 893,
+      "sha256": "69144c4de5c785943a0043821f21339ee26f31fb832812da2a326bfc6b72175b"
+    },
+    {
+      "file": "chromium-downloads.json",
+      "category": "environment",
+      "bytes": 1065,
+      "sha256": "1f41355d539b704483f75b27f9e64160e962906a2aa0c1a3292ccf76e2f534dc"
+    },
+    {
+      "file": "chromium-readiness-command.json",
+      "category": "environment",
+      "bytes": 560,
+      "sha256": "3b38e110c25a1192529d4629b8e8e936410ef57aeeb30dcdf28131c8dac5da14"
+    },
+    {
+      "file": "chromium-readiness.txt",
+      "category": "environment",
+      "bytes": 2894,
+      "sha256": "1b7b2de62622209d611fb91ba26571a94721c2e9f86248f293a0a6dec3fe20c2"
+    },
+    {
+      "file": "chromium-smoke/browser.json",
+      "category": "environment",
+      "bytes": 173,
+      "sha256": "17056b413a12926001ed017cb8ec0305f73554351b5927e0d39073e456d4dd40"
+    },
+    {
+      "file": "chromium-smoke/chromium-smoke.png",
+      "category": "environment",
+      "bytes": 7771,
+      "sha256": "5d88a0980541c6c285867eb1cc91426999d8f045d3432a846340e6c1b32f0ad8"
+    },
+    {
+      "file": "rust-toolchain-install.json",
+      "category": "rust",
+      "bytes": 672,
+      "sha256": "6364369628c74d4713985ef374325f60d8b34035c38ee66e42662b5d3c25d910"
+    },
+    {
+      "file": "rust-toolchain-install.txt",
+      "category": "rust",
+      "bytes": 1960,
+      "sha256": "0e5e46aee4a3fecd4bd267f12ec53f61dfd8434dadcfe7d854872f0647427569"
+    },
+    {
+      "file": "rustup-checksum.json",
+      "category": "rust",
+      "bytes": 347,
+      "sha256": "28d84b0f9ef6875c71703dcf055de5cd96e1a2c1df071c29c4c145d3bf4610aa"
+    },
+    {
+      "file": "rust-build-command.json",
+      "category": "rust",
+      "bytes": 3067,
+      "sha256": "a979dc0dc7ff77b03ae5c6d152e12322a2adfa24e8824108f8dcdff2af73b3ef"
+    },
+    {
+      "file": "rust-build.txt",
+      "category": "rust",
+      "bytes": 12122,
+      "sha256": "2c4c0aa4a67435e7f83ad2f71efa9aaea9d37af46311dd18aed0af318e1aadb7"
+    },
+    {
+      "file": "rust-offline-vendor-check-command.json",
+      "category": "rust",
+      "bytes": 432,
+      "sha256": "554be4bf90667b12ee43a94e04ce1782c3e9518b525e4c207a3171120dd55670"
+    },
+    {
+      "file": "rust-offline-vendor-check.txt",
+      "category": "rust",
+      "bytes": 495,
+      "sha256": "a7857e628ea5133a3bbb17cc3c8800920888af886e00604cd26cf9e22d03e707"
+    },
+    {
+      "file": "rust-test-fixture.json",
+      "category": "rust",
+      "bytes": 345,
+      "sha256": "c3fed242ee4d87cfe8caf615f56ac8268884dc805db32554be4128e57b023a02"
+    },
+    {
+      "file": "rust-tests-command.json",
+      "category": "rust",
+      "bytes": 763,
+      "sha256": "ffcdceb854f853172db0a173f10fa7ba03c30a7557eff1669077c7ad14209217"
+    },
+    {
+      "file": "rust-tests.txt",
+      "category": "rust",
+      "bytes": 10261,
+      "sha256": "b9b0f8a29a05ec25f80e7a0afab3dbae4a0fd6e4d149eeb6906ec0aa421b6ca8"
+    },
+    {
+      "file": "rust-tests-with-fixture-command.json",
+      "category": "rust",
+      "bytes": 1134,
+      "sha256": "7f348b8df1571b62676e64b932bbedbd6d6a0a8fd79930e479fcb867133817a4"
+    },
+    {
+      "file": "rust-tests-with-fixture.txt",
+      "category": "rust",
+      "bytes": 7880,
+      "sha256": "e49e6a0368bb046581142951538e390239a0546e5dff0115f70c206585b141eb"
+    },
+    {
+      "file": "rust-renderer-build-command.json",
+      "category": "rust",
+      "bytes": 624,
+      "sha256": "edc90a69aafdb15e711ed37e84536a3dcb5b8236922b5113f57b99fb3bf02fc4"
+    },
+    {
+      "file": "rust-renderer-build.txt",
+      "category": "rust",
+      "bytes": 3121,
+      "sha256": "d092890f244a0006369ce9707ce3fb5e2265890f0abd2f878651c8c56cbe8fe1"
+    },
+    {
+      "file": "rust-release-build-command.json",
+      "category": "rust",
+      "bytes": 998,
+      "sha256": "ebb9366ba10a6e3fd2cde9d254e03627cf7768934b8f17b0f052fe99f7a20fdd"
+    },
+    {
+      "file": "rust-release-build.txt",
+      "category": "rust",
+      "bytes": 7301,
+      "sha256": "2aa9b9eeb7463dbf1826fb3729be1189fac1b90a9e8dc4bea3916c0e0d617098"
+    },
+    {
+      "file": "browser-order-before-command.json",
+      "category": "browser",
+      "bytes": 2033,
+      "sha256": "1df4f040f7dcdf4f2a99006052d3acfa5a965b28559c8ae0e93649a3812a55d0"
+    },
+    {
+      "file": "browser-order-before.txt",
+      "category": "browser",
+      "bytes": 1515,
+      "sha256": "022390b5d08fb3ff71aff3c06acdc44b30b046c1b4b479c0daff0e320cbbe961"
+    },
+    {
+      "file": "browser-order-before.xml",
+      "category": "browser",
+      "bytes": 679,
+      "sha256": "84807a932f846756253b0493eb2548a5a9089f332767cacda5b2b8e180073cbb"
+    },
+    {
+      "file": "browser-order-before-timeline.json",
+      "category": "browser",
+      "bytes": 1496,
+      "sha256": "799682e04554f4dd37e8b648b604c935afb52ada584dd2ed9351ce01e84dfd38"
+    },
+    {
+      "file": "browser-race-red-command.json",
+      "category": "browser",
+      "bytes": 1509,
+      "sha256": "ea48f12f66449c9108d3045acbf05711eb5a96c6323acf0b4ff9e375600b1f26"
+    },
+    {
+      "file": "browser-race-red.txt",
+      "category": "browser",
+      "bytes": 7715,
+      "sha256": "6c1ba195593468f803c2d43631a3bff88984b0c805d515ebfb704d9366935a8b"
+    },
+    {
+      "file": "browser-race-red.xml",
+      "category": "browser",
+      "bytes": 6046,
+      "sha256": "7f962c220d02494ed388fc69afba9dd6460eea19252f5e7a84595dea89312bf7"
+    },
+    {
+      "file": "browser-race-red-event-order.json",
+      "category": "browser",
+      "bytes": 729,
+      "sha256": "c377e1dddc35f68dbe37971eefac6097574008c812965bb170050a406b4d496f"
+    },
+    {
+      "file": "browser-race-green-command.json",
+      "category": "browser",
+      "bytes": 2105,
+      "sha256": "553b9f2233c6bbbc4c861e2a8825c6927e07ff6b9039a6bef1216eb942ce4aea"
+    },
+    {
+      "file": "browser-race-green.txt",
+      "category": "browser",
+      "bytes": 1515,
+      "sha256": "24487c24eb1e63f3333b6838313b8a9377e819acb7ec74c05bb74537a70c1a35"
+    },
+    {
+      "file": "browser-race-green.xml",
+      "category": "browser",
+      "bytes": 983,
+      "sha256": "007db568f652376e6bf0496dd4caf9c52c6e41c5b88ed6e600910eed02d2727b"
+    },
+    {
+      "file": "browser-race-green-event-order.json",
+      "category": "browser",
+      "bytes": 559,
+      "sha256": "81d44530831a29553899005f93bca80a8f28c1c43717d9f5b9c934c63b27d90e"
+    },
+    {
+      "file": "browser-race-green-trace-summary.json",
+      "category": "browser",
+      "bytes": 1493,
+      "sha256": "f83df17fc0035e7a58346c52c9856eb04369c8f28aa5cd9a4be6738f584764c4"
+    },
+    {
+      "file": "extra-browser-final-command.json",
+      "category": "browser",
+      "bytes": 6282,
+      "sha256": "f740c591f6739aac2f5e808496dbf8f47d12a156a77150238ae6db61b6fa0bf1"
+    },
+    {
+      "file": "extra-browser-final.txt",
+      "category": "browser",
+      "bytes": 1515,
+      "sha256": "649630d499f733ff2111ea05fa548ff98f51392261929146ad8a03bb18653d6c"
+    },
+    {
+      "file": "extra-browser-final.xml",
+      "category": "browser",
+      "bytes": 704,
+      "sha256": "e0916b37521ae9f1f0a880b92a02a8493c053ef150eb469b58abaac5b1e59679"
+    },
+    {
+      "file": "source-release-continuity-command.json",
+      "category": "source_media",
+      "bytes": 8555,
+      "sha256": "16225cd86a6fc89b5be75ae3fcdc1264911687821ab2cb16c8b0a5247f65d2f3"
+    },
+    {
+      "file": "source-release-continuity.txt",
+      "category": "source_media",
+      "bytes": 1514,
+      "sha256": "7e3dcad9808c84575799a13b6d4c755f6d99014ff29b1b958803ee0a354dd76f"
+    },
+    {
+      "file": "source-release-continuity.xml",
+      "category": "source_media",
+      "bytes": 380,
+      "sha256": "355985b7226902486acea62f4d96c6e8ae7128361960f1b38fc0e16b477d90ec"
+    },
+    {
+      "file": "source-release-continuity-media-proof.json",
+      "category": "source_media",
+      "bytes": 3408,
+      "sha256": "11ab47e56daf97bf69a42f7f34ff5395d2b950ad03da3bf481cda1dfb1fab83f"
+    },
+    {
+      "file": "source-release-host-command.json",
+      "category": "source_media",
+      "bytes": 8577,
+      "sha256": "1ae2887782686d609e89e4af33446f991404fc34ec29a36e446f4b45a140a501"
+    },
+    {
+      "file": "source-release-host.txt",
+      "category": "source_media",
+      "bytes": 1515,
+      "sha256": "5696986a844ae5cd38666333ad6f796a101fcccb0914cc8a572c277a891a8562"
+    },
+    {
+      "file": "source-release-host.xml",
+      "category": "source_media",
+      "bytes": 581,
+      "sha256": "2f5aeb1ed26813954fe937a2305a4248b61548cda0f97cd865c1c27ca6463ad5"
+    },
+    {
+      "file": "source-release-host-media-proof.json",
+      "category": "source_media",
+      "bytes": 14817,
+      "sha256": "4925813754a0a47cdc3237295f1880daf22b4154bb96ee76f2f10b80f83e91c9"
+    },
+    {
+      "file": "initial-84-file-inventory.json",
+      "category": "reproducibility",
+      "bytes": 21481,
+      "sha256": "416ed0a5df6e56968a7a2719ae57897468da1fa83087c9827be46ee11f70efe6"
+    },
+    {
+      "file": "test-inventory.json",
+      "category": "reproducibility",
+      "bytes": 23047,
+      "sha256": "3b10198d4d79bb913c64cc8520db3a1e2c5e43651a4d73503cd6c83a2bc98d5c"
+    },
+    {
+      "file": "run-extra-verification.py",
+      "category": "reproducibility",
+      "bytes": 5069,
+      "sha256": "8446983209a123e30d8082fc91076a01d2ae6b1b13a3b2588a6ace4e0370c867"
+    },
+    {
+      "file": "trace_recording_events.py",
+      "category": "reproducibility",
+      "bytes": 3280,
+      "sha256": "8422126ca3b6c9e8ab5e3a31f112fa2df3e553082f2f28fea4ccbfc9429b72ec"
+    }
+  ],
+  "excluded": [
+    "raw browser trace directories",
+    "runtime data/assets and their databases, credentials, config, host stdout/stderr",
+    "encoded media video files and frame logs",
+    "downloaded browser/toolchain archives and compiled executables",
+    "unrun consolidated plan/results"
+  ],
+  "checks": {
+    "all_files_exist": true,
+    "jwt_shaped_values_found": false,
+    "urls_with_userinfo_found": false
+  },
+  "total_bytes": 235669,
+  "finalized_utc": "2026-12-09T22:14:55.102539+00:00"
+}

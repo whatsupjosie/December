@@ -1,0 +1,477 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="6" skipped="0" tests="6" time="4.338" timestamp="2026-12-09T13:10:35.629639-08:00" hostname="9aec17c8c79c"><testcase classname="tests.test_capture_start_lifecycle" name="test_later_spawn_failure_stops_earlier_encoder_and_keeps_its_output[CancelledError]" time="2.799"><failure message="AssertionError: the earlier encoder survived the interrupted start&#10;assert None == 0&#10; +  where None = &lt;tests.test_capture_start_lifecycle.ControlledProcess object at 0x7fba150fb8c0&gt;.returncode">engine = &lt;modules.capture.FFmpegCaptureEngine object at 0x7fba14fa0aa0&gt;
+tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-6/test_later_spawn_failure_stops0')
+monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x7fba14fe48c0&gt;
+failure = &lt;class 'asyncio.exceptions.CancelledError'&gt;
+
+    @pytest.mark.parametrize("failure", [asyncio.CancelledError, RuntimeError])
+    def test_later_spawn_failure_stops_earlier_encoder_and_keeps_its_output(engine, tmp_path, monkeypatch, failure):
+        async def run():
+            process = ControlledProcess()
+    
+            async def spawn(command, name, path):
+                if name == "second":
+                    raise failure("injected later-spawn interruption")
+                return handle(name, path, command, process)
+    
+            monkeypatch.setattr(engine, "_spawn", spawn)
+            with pytest.raises(failure, match="injected later-spawn interruption"):
+                await engine.start("take", [source("first"), source("second")], profile(), tmp_path)
+            assert process.returncode == 0, "the earlier encoder survived the interrupted start"
+            assert engine.is_capturing("take"), "the partial output still needs normal take finalization"
+            assert await engine.stop("take") == [tmp_path / "first.wav"]
+            assert not engine.is_capturing("take")
+            assert engine.report("take")[0]["media_seconds"] == 1.0
+    
+&gt;       asyncio.run(run())
+
+tests/test_capture_start_lifecycle.py:79: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    async def run():
+        process = ControlledProcess()
+    
+        async def spawn(command, name, path):
+            if name == "second":
+                raise failure("injected later-spawn interruption")
+            return handle(name, path, command, process)
+    
+        monkeypatch.setattr(engine, "_spawn", spawn)
+        with pytest.raises(failure, match="injected later-spawn interruption"):
+            await engine.start("take", [source("first"), source("second")], profile(), tmp_path)
+&gt;       assert process.returncode == 0, "the earlier encoder survived the interrupted start"
+E       AssertionError: the earlier encoder survived the interrupted start
+E       assert None == 0
+E        +  where None = &lt;tests.test_capture_start_lifecycle.ControlledProcess object at 0x7fba150fb8c0&gt;.returncode
+
+tests/test_capture_start_lifecycle.py:73: AssertionError</failure></testcase><testcase classname="tests.test_capture_start_lifecycle" name="test_later_spawn_failure_stops_earlier_encoder_and_keeps_its_output[RuntimeError]" time="0.002"><failure message="AssertionError: the earlier encoder survived the interrupted start&#10;assert None == 0&#10; +  where None = &lt;tests.test_capture_start_lifecycle.ControlledProcess object at 0x7fba153111f0&gt;.returncode">engine = &lt;modules.capture.FFmpegCaptureEngine object at 0x7fba16c61190&gt;
+tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-6/test_later_spawn_failure_stops1')
+monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x7fba4f1ab110&gt;
+failure = &lt;class 'RuntimeError'&gt;
+
+    @pytest.mark.parametrize("failure", [asyncio.CancelledError, RuntimeError])
+    def test_later_spawn_failure_stops_earlier_encoder_and_keeps_its_output(engine, tmp_path, monkeypatch, failure):
+        async def run():
+            process = ControlledProcess()
+    
+            async def spawn(command, name, path):
+                if name == "second":
+                    raise failure("injected later-spawn interruption")
+                return handle(name, path, command, process)
+    
+            monkeypatch.setattr(engine, "_spawn", spawn)
+            with pytest.raises(failure, match="injected later-spawn interruption"):
+                await engine.start("take", [source("first"), source("second")], profile(), tmp_path)
+            assert process.returncode == 0, "the earlier encoder survived the interrupted start"
+            assert engine.is_capturing("take"), "the partial output still needs normal take finalization"
+            assert await engine.stop("take") == [tmp_path / "first.wav"]
+            assert not engine.is_capturing("take")
+            assert engine.report("take")[0]["media_seconds"] == 1.0
+    
+&gt;       asyncio.run(run())
+
+tests/test_capture_start_lifecycle.py:79: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    async def run():
+        process = ControlledProcess()
+    
+        async def spawn(command, name, path):
+            if name == "second":
+                raise failure("injected later-spawn interruption")
+            return handle(name, path, command, process)
+    
+        monkeypatch.setattr(engine, "_spawn", spawn)
+        with pytest.raises(failure, match="injected later-spawn interruption"):
+            await engine.start("take", [source("first"), source("second")], profile(), tmp_path)
+&gt;       assert process.returncode == 0, "the earlier encoder survived the interrupted start"
+E       AssertionError: the earlier encoder survived the interrupted start
+E       assert None == 0
+E        +  where None = &lt;tests.test_capture_start_lifecycle.ControlledProcess object at 0x7fba153111f0&gt;.returncode
+
+tests/test_capture_start_lifecycle.py:73: AssertionError</failure></testcase><testcase classname="tests.test_capture_start_lifecycle" name="test_cancel_during_startup_check_finishes_encoder_and_keeps_file[False]" time="0.002"><failure message="assert None == 0&#10; +  where None = &lt;tests.test_capture_start_lifecycle.ControlledProcess object at 0x7fba15007bf0&gt;.returncode">engine = &lt;modules.capture.FFmpegCaptureEngine object at 0x7fba150076b0&gt;
+tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-6/test_cancel_during_startup_che0')
+monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x7fba15007770&gt;
+microphone = False
+
+    @pytest.mark.parametrize("microphone", [False, True])
+    def test_cancel_during_startup_check_finishes_encoder_and_keeps_file(engine, tmp_path, monkeypatch, microphone):
+        async def run():
+            process = ControlledProcess()
+            opened = asyncio.Event()
+    
+            async def spawn(command, name, path):
+                cp = handle(name, path, command, process)
+                opened.set()
+                return cp
+    
+            monkeypatch.setattr(engine, "_spawn", spawn)
+            monkeypatch.setattr(capture, "_STARTUP_CHECK_SECONDS", 60)
+            if microphone:
+                mic = SimpleNamespace(ffmpeg_args=lambda: ["-f", "lavfi", "-i", "sine=frequency=440"])
+                operation = engine.start_audio_input("take", mic, profile(), tmp_path)
+                expected = tmp_path / "microphone.wav"
+            else:
+                operation = engine.start("take", [source("first")], profile(), tmp_path)
+                expected = tmp_path / "first.wav"
+            starting = asyncio.create_task(operation)
+            await opened.wait()
+            starting.cancel("startup request cancelled")
+            with pytest.raises(asyncio.CancelledError, match="startup request cancelled"):
+                await starting
+            assert process.returncode == 0
+            assert await engine.stop("take") == [expected]
+            assert not engine.is_capturing("take")
+    
+&gt;       asyncio.run(run())
+
+tests/test_capture_start_lifecycle.py:111: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    async def run():
+        process = ControlledProcess()
+        opened = asyncio.Event()
+    
+        async def spawn(command, name, path):
+            cp = handle(name, path, command, process)
+            opened.set()
+            return cp
+    
+        monkeypatch.setattr(engine, "_spawn", spawn)
+        monkeypatch.setattr(capture, "_STARTUP_CHECK_SECONDS", 60)
+        if microphone:
+            mic = SimpleNamespace(ffmpeg_args=lambda: ["-f", "lavfi", "-i", "sine=frequency=440"])
+            operation = engine.start_audio_input("take", mic, profile(), tmp_path)
+            expected = tmp_path / "microphone.wav"
+        else:
+            operation = engine.start("take", [source("first")], profile(), tmp_path)
+            expected = tmp_path / "first.wav"
+        starting = asyncio.create_task(operation)
+        await opened.wait()
+        starting.cancel("startup request cancelled")
+        with pytest.raises(asyncio.CancelledError, match="startup request cancelled"):
+            await starting
+&gt;       assert process.returncode == 0
+E       assert None == 0
+E        +  where None = &lt;tests.test_capture_start_lifecycle.ControlledProcess object at 0x7fba15007bf0&gt;.returncode
+
+tests/test_capture_start_lifecycle.py:107: AssertionError</failure></testcase><testcase classname="tests.test_capture_start_lifecycle" name="test_cancel_during_startup_check_finishes_encoder_and_keeps_file[True]" time="0.002"><failure message="assert None == 0&#10; +  where None = &lt;tests.test_capture_start_lifecycle.ControlledProcess object at 0x7fba15007290&gt;.returncode">engine = &lt;modules.capture.FFmpegCaptureEngine object at 0x7fba15007d40&gt;
+tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-6/test_cancel_during_startup_che1')
+monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x7fba15007860&gt;
+microphone = True
+
+    @pytest.mark.parametrize("microphone", [False, True])
+    def test_cancel_during_startup_check_finishes_encoder_and_keeps_file(engine, tmp_path, monkeypatch, microphone):
+        async def run():
+            process = ControlledProcess()
+            opened = asyncio.Event()
+    
+            async def spawn(command, name, path):
+                cp = handle(name, path, command, process)
+                opened.set()
+                return cp
+    
+            monkeypatch.setattr(engine, "_spawn", spawn)
+            monkeypatch.setattr(capture, "_STARTUP_CHECK_SECONDS", 60)
+            if microphone:
+                mic = SimpleNamespace(ffmpeg_args=lambda: ["-f", "lavfi", "-i", "sine=frequency=440"])
+                operation = engine.start_audio_input("take", mic, profile(), tmp_path)
+                expected = tmp_path / "microphone.wav"
+            else:
+                operation = engine.start("take", [source("first")], profile(), tmp_path)
+                expected = tmp_path / "first.wav"
+            starting = asyncio.create_task(operation)
+            await opened.wait()
+            starting.cancel("startup request cancelled")
+            with pytest.raises(asyncio.CancelledError, match="startup request cancelled"):
+                await starting
+            assert process.returncode == 0
+            assert await engine.stop("take") == [expected]
+            assert not engine.is_capturing("take")
+    
+&gt;       asyncio.run(run())
+
+tests/test_capture_start_lifecycle.py:111: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    async def run():
+        process = ControlledProcess()
+        opened = asyncio.Event()
+    
+        async def spawn(command, name, path):
+            cp = handle(name, path, command, process)
+            opened.set()
+            return cp
+    
+        monkeypatch.setattr(engine, "_spawn", spawn)
+        monkeypatch.setattr(capture, "_STARTUP_CHECK_SECONDS", 60)
+        if microphone:
+            mic = SimpleNamespace(ffmpeg_args=lambda: ["-f", "lavfi", "-i", "sine=frequency=440"])
+            operation = engine.start_audio_input("take", mic, profile(), tmp_path)
+            expected = tmp_path / "microphone.wav"
+        else:
+            operation = engine.start("take", [source("first")], profile(), tmp_path)
+            expected = tmp_path / "first.wav"
+        starting = asyncio.create_task(operation)
+        await opened.wait()
+        starting.cancel("startup request cancelled")
+        with pytest.raises(asyncio.CancelledError, match="startup request cancelled"):
+            await starting
+&gt;       assert process.returncode == 0
+E       assert None == 0
+E        +  where None = &lt;tests.test_capture_start_lifecycle.ControlledProcess object at 0x7fba15007290&gt;.returncode
+
+tests/test_capture_start_lifecycle.py:107: AssertionError</failure></testcase><testcase classname="tests.test_capture_start_lifecycle" name="test_repeated_cancellation_waits_for_cleanup_and_preserves_original_error" time="1.005"><failure message="TimeoutError">fut = &lt;coroutine object Event.wait at 0x7fba14fd5ee0&gt;, timeout = 1
+
+    async def wait_for(fut, timeout):
+        """Wait for the single Future or coroutine to complete, with timeout.
+    
+        Coroutine will be wrapped in Task.
+    
+        Returns result of the Future or coroutine.  When a timeout occurs,
+        it cancels the task and raises TimeoutError.  To avoid the task
+        cancellation, wrap it in shield().
+    
+        If the wait is cancelled, the task is also cancelled.
+    
+        If the task suppresses the cancellation and returns a value instead,
+        that value is returned.
+    
+        This function is a coroutine.
+        """
+        # The special case for timeout &lt;= 0 is for the following case:
+        #
+        # async def test_waitfor():
+        #     func_started = False
+        #
+        #     async def func():
+        #         nonlocal func_started
+        #         func_started = True
+        #
+        #     try:
+        #         await asyncio.wait_for(func(), 0)
+        #     except asyncio.TimeoutError:
+        #         assert not func_started
+        #     else:
+        #         assert False
+        #
+        # asyncio.run(test_waitfor())
+    
+    
+        if timeout is not None and timeout &lt;= 0:
+            fut = ensure_future(fut)
+    
+            if fut.done():
+                return fut.result()
+    
+            await _cancel_and_wait(fut)
+            try:
+                return fut.result()
+            except exceptions.CancelledError as exc:
+                raise TimeoutError from exc
+    
+        async with timeouts.timeout(timeout):
+&gt;           return await fut
+                   ^^^^^^^^^
+
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/tasks.py:520: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = &lt;asyncio.locks.Event object at 0x7fba14ef2330 [unset]&gt;
+
+    async def wait(self):
+        """Block until the internal flag is true.
+    
+        If the internal flag is true on entry, return True
+        immediately.  Otherwise, block until another coroutine calls
+        set() to set the flag to true, then return True.
+        """
+        if self._value:
+            return True
+    
+        fut = self._get_loop().create_future()
+        self._waiters.append(fut)
+        try:
+&gt;           await fut
+E           asyncio.exceptions.CancelledError
+
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/locks.py:212: CancelledError
+
+The above exception was the direct cause of the following exception:
+
+engine = &lt;modules.capture.FFmpegCaptureEngine object at 0x7fba14ef0ad0&gt;
+tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-6/test_repeated_cancellation_wai0')
+monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x7fba14ef3500&gt;
+
+    def test_repeated_cancellation_waits_for_cleanup_and_preserves_original_error(engine, tmp_path, monkeypatch):
+        async def run():
+            process = ControlledProcess()
+            process.release = asyncio.Event()
+    
+            async def spawn(command, name, path):
+                if name == "second":
+                    raise RuntimeError("original spawn failure")
+                return handle(name, path, command, process)
+    
+            monkeypatch.setattr(engine, "_spawn", spawn)
+            starting = asyncio.create_task(engine.start("take", [source("first"), source("second")], profile(), tmp_path))
+            try:
+                await asyncio.wait_for(process.stopping.wait(), timeout=1)
+                starting.cancel("cancel during cleanup")
+                await asyncio.sleep(0)
+                assert not starting.done()
+                process.release.set()
+                with pytest.raises(RuntimeError, match="original spawn failure"):
+                    await starting
+                assert process.returncode == 0
+                assert await engine.stop("take") == [tmp_path / "first.wav"]
+            finally:
+                process.release.set()
+                if not starting.done():
+                    starting.cancel()
+                await asyncio.gather(starting, return_exceptions=True)
+    
+&gt;       asyncio.run(run())
+
+tests/test_capture_start_lifecycle.py:142: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+tests/test_capture_start_lifecycle.py:127: in run
+    await asyncio.wait_for(process.stopping.wait(), timeout=1)
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/tasks.py:519: in wait_for
+    async with timeouts.timeout(timeout):
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = &lt;Timeout [expired]&gt;
+exc_type = &lt;class 'asyncio.exceptions.CancelledError'&gt;
+exc_val = CancelledError(), exc_tb = &lt;traceback object at 0x7fba14e9f600&gt;
+
+    async def __aexit__(
+        self,
+        exc_type: Optional[Type[BaseException]],
+        exc_val: Optional[BaseException],
+        exc_tb: Optional[TracebackType],
+    ) -&gt; Optional[bool]:
+        assert self._state in (_State.ENTERED, _State.EXPIRING)
+    
+        if self._timeout_handler is not None:
+            self._timeout_handler.cancel()
+            self._timeout_handler = None
+    
+        if self._state is _State.EXPIRING:
+            self._state = _State.EXPIRED
+    
+            if self._task.uncancel() &lt;= self._cancelling and exc_type is exceptions.CancelledError:
+                # Since there are no new cancel requests, we're
+                # handling this.
+&gt;               raise TimeoutError from exc_val
+E               TimeoutError
+
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/timeouts.py:115: TimeoutError</failure></testcase><testcase classname="tests.test_capture_start_lifecycle" name="test_failed_abort_cleanup_keeps_encoder_owned_for_next_stop" time="0.002"><failure message="AssertionError: assert False&#10; +  where False = is_capturing('take')&#10; +    where is_capturing = &lt;modules.capture.FFmpegCaptureEngine object at 0x7fba14ef0680&gt;.is_capturing">engine = &lt;modules.capture.FFmpegCaptureEngine object at 0x7fba14ef0680&gt;
+tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-6/test_failed_abort_cleanup_keep0')
+monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x7fba14ef06b0&gt;
+caplog = &lt;_pytest.logging.LogCaptureFixture object at 0x7fba14ef1190&gt;
+
+    def test_failed_abort_cleanup_keeps_encoder_owned_for_next_stop(engine, tmp_path, monkeypatch, caplog):
+        async def run():
+            process = ControlledProcess()
+            process.fail_once = True
+    
+            async def spawn(command, name, path):
+                if name == "second":
+                    raise RuntimeError("original spawn failure")
+                return handle(name, path, command, process)
+    
+            monkeypatch.setattr(engine, "_spawn", spawn)
+            with pytest.raises(RuntimeError, match="original spawn failure"):
+                await engine.start("take", [source("first"), source("second")], profile(), tmp_path)
+            assert process.returncode is None
+            assert engine.is_capturing("take")
+            assert "injected stop failure" in caplog.text
+            assert await engine.stop("take") == [tmp_path / "first.wav"]
+            assert process.returncode == 0
+            assert process.wait_calls == 2
+            assert not engine.is_capturing("take")
+    
+&gt;       asyncio.run(run())
+
+tests/test_capture_start_lifecycle.py:166: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    async def run():
+        process = ControlledProcess()
+        process.fail_once = True
+    
+        async def spawn(command, name, path):
+            if name == "second":
+                raise RuntimeError("original spawn failure")
+            return handle(name, path, command, process)
+    
+        monkeypatch.setattr(engine, "_spawn", spawn)
+        with pytest.raises(RuntimeError, match="original spawn failure"):
+            await engine.start("take", [source("first"), source("second")], profile(), tmp_path)
+        assert process.returncode is None
+&gt;       assert engine.is_capturing("take")
+E       AssertionError: assert False
+E        +  where False = is_capturing('take')
+E        +    where is_capturing = &lt;modules.capture.FFmpegCaptureEngine object at 0x7fba14ef0680&gt;.is_capturing
+
+tests/test_capture_start_lifecycle.py:159: AssertionError</failure></testcase></testsuite></testsuites>

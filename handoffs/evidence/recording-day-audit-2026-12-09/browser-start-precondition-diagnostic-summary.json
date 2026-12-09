@@ -1,0 +1,223 @@
+{
+  "result": {
+    "passed": 3,
+    "failed": 0,
+    "skipped": 0,
+    "seconds": 35.28
+  },
+  "repository_unchanged": true,
+  "scratch_test_sha256": "9dcb061d0e9561b924ee2e498864ae6f884c1120f804453986bd551ce423042f",
+  "scope": "Diagnostic copied original three tests; added actual Program native-start event precondition and zero-delivery assertion only to60-second-delivery cases. Existing500ms setup wait, immediate stop semantics,1000ms bound and positive byte assertions were retained.",
+  "limit": "This instrumented run shows those three cases passed; no indefinite video guarantee is inferred from the event. It does not itself independently decode their stored blobs. The existing stronger controlled final-event test decodes actual saved media in its own runs.",
+  "tests": [
+    {
+      "test": "test_panic_interrupts_an_already_waiting_ordinary_stop",
+      "video_input_frames_at_stop": 10,
+      "native_start_after_call_ms": 1523.3,
+      "stop_after_call_ms": 2147.5,
+      "events": [
+        {
+          "after_start_ms": -14.6,
+          "kind": "construct",
+          "state": "inactive",
+          "tracks": [
+            "audio",
+            "video"
+          ]
+        },
+        {
+          "after_start_ms": 0.0,
+          "kind": "start-call",
+          "state": "inactive"
+        },
+        {
+          "after_start_ms": 1523.3,
+          "kind": "native-start",
+          "state": "recording",
+          "bytes": null,
+          "trusted": true,
+          "error": null
+        },
+        {
+          "after_start_ms": 2147.5,
+          "kind": "stop-call",
+          "state": "recording"
+        },
+        {
+          "after_start_ms": 2150.5,
+          "kind": "stop-return",
+          "state": "inactive"
+        },
+        {
+          "after_start_ms": 2162.9,
+          "kind": "native-dataavailable",
+          "state": "inactive",
+          "bytes": 47009,
+          "trusted": true,
+          "error": null
+        },
+        {
+          "after_start_ms": 2163.4,
+          "kind": "native-stop",
+          "state": "inactive",
+          "bytes": null,
+          "trusted": true,
+          "error": null
+        },
+        {
+          "after_start_ms": 2163.8,
+          "kind": "app-onstop",
+          "state": "inactive",
+          "event": "stop",
+          "trusted": true
+        }
+      ],
+      "saved_media_bytes": [
+        47009
+      ],
+      "page_errors": []
+    },
+    {
+      "test": "test_panic_stops_the_encoder_without_waiting_for_any_timer",
+      "video_input_frames_at_stop": 8,
+      "native_start_after_call_ms": 847.0,
+      "stop_after_call_ms": 1365.6,
+      "events": [
+        {
+          "after_start_ms": -12.5,
+          "kind": "construct",
+          "state": "inactive",
+          "tracks": [
+            "audio",
+            "video"
+          ]
+        },
+        {
+          "after_start_ms": 0.0,
+          "kind": "start-call",
+          "state": "inactive"
+        },
+        {
+          "after_start_ms": 847.0,
+          "kind": "native-start",
+          "state": "recording",
+          "bytes": null,
+          "trusted": true,
+          "error": null
+        },
+        {
+          "after_start_ms": 1365.6,
+          "kind": "stop-call",
+          "state": "recording"
+        },
+        {
+          "after_start_ms": 1366.5,
+          "kind": "stop-return",
+          "state": "inactive"
+        },
+        {
+          "after_start_ms": 1369.3,
+          "kind": "native-dataavailable",
+          "state": "inactive",
+          "bytes": 27225,
+          "trusted": true,
+          "error": null
+        },
+        {
+          "after_start_ms": 1369.6,
+          "kind": "native-stop",
+          "state": "inactive",
+          "bytes": null,
+          "trusted": true,
+          "error": null
+        },
+        {
+          "after_start_ms": 1369.7,
+          "kind": "app-onstop",
+          "state": "inactive",
+          "event": "stop",
+          "trusted": true
+        }
+      ],
+      "saved_media_bytes": [
+        27225
+      ],
+      "page_errors": []
+    },
+    {
+      "test": "test_short_stop_waits_for_native_media_and_commits_journal",
+      "video_input_frames_at_stop": 5,
+      "native_start_after_call_ms": 1728.5,
+      "stop_after_call_ms": 2016.4,
+      "events": [
+        {
+          "after_start_ms": -18.5,
+          "kind": "construct",
+          "state": "inactive",
+          "tracks": [
+            "audio",
+            "video"
+          ]
+        },
+        {
+          "after_start_ms": 0.0,
+          "kind": "start-call",
+          "state": "inactive"
+        },
+        {
+          "after_start_ms": 1728.5,
+          "kind": "native-start",
+          "state": "recording",
+          "bytes": null,
+          "trusted": true,
+          "error": null
+        },
+        {
+          "after_start_ms": 1728.5,
+          "kind": "native-dataavailable",
+          "state": "recording",
+          "bytes": 1,
+          "trusted": true,
+          "error": null
+        },
+        {
+          "after_start_ms": 2016.4,
+          "kind": "stop-call",
+          "state": "recording"
+        },
+        {
+          "after_start_ms": 2017.7,
+          "kind": "stop-return",
+          "state": "inactive"
+        },
+        {
+          "after_start_ms": 2044.5,
+          "kind": "native-dataavailable",
+          "state": "inactive",
+          "bytes": 18212,
+          "trusted": true,
+          "error": null
+        },
+        {
+          "after_start_ms": 2044.5,
+          "kind": "native-stop",
+          "state": "inactive",
+          "bytes": null,
+          "trusted": true,
+          "error": null
+        },
+        {
+          "after_start_ms": 2045.0,
+          "kind": "app-onstop",
+          "state": "inactive",
+          "event": "stop",
+          "trusted": true
+        }
+      ],
+      "saved_media_bytes": [
+        18213
+      ],
+      "page_errors": []
+    }
+  ]
+}

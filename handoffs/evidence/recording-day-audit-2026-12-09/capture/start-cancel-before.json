@@ -1,0 +1,9 @@
+{
+  "calls": [
+    "one",
+    "two"
+  ],
+  "first_encoder_returncode": null,
+  "active_sessions": [],
+  "stop_outputs": []
+}

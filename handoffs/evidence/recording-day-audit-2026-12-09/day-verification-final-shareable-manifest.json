@@ -1,0 +1,635 @@
+{
+  "finalized_utc": "2026-12-09T22:14:55.181160+00:00",
+  "root": "/workspace/scratch/7b1ba44565f8/day-audit-evidence",
+  "scope": "Final explicit shareable evidence selection for the day-verification agent: isolated environment and locked Rust source verification, original browser red/green repair proof, first failed full-candidate snapshot, native-zero-output diagnosis, and final test-only native-start correction. No later complete full-candidate green run is claimed. Ready acceptance is a separate agent/result.",
+  "result_boundaries": {
+    "locked_rust_tests": {
+      "passed": 59,
+      "failed": 0,
+      "ignored": 0
+    },
+    "optimized_source_continuity": {
+      "passed": 1
+    },
+    "optimized_source_full_host": {
+      "passed": 2
+    },
+    "first_full_candidate": {
+      "head": "72476dd979bae869017af8add2cea899b0ae37d4",
+      "passed": 337,
+      "failed": 7,
+      "skipped": 1,
+      "node_passed": 12
+    },
+    "targeted_input_observation": {
+      "passed": 2,
+      "failed": 1,
+      "real_native_final_bytes_in_failed_case": 0,
+      "video_input_frames_at_stop_in_failed_case": 5
+    },
+    "scratch_native_start_diagnostic": {
+      "passed": 3,
+      "native_start_latencies_ms": [
+        1523.3,
+        847.0
+      ]
+    },
+    "final_uninstrumented_browser_file": {
+      "passed": 5,
+      "failed": 0,
+      "skipped": 0,
+      "test_sha256": "eea7c25655688cf6c1710b9bcf3220392b5140704de5faa0c2eb1b86cd40deca",
+      "production_js_sha256": "47c80f7d7c0509e86a801a045ea924970ffeb25f7f53b78d0d278c095f75df2d"
+    },
+    "remaining_target_duration_failure": "Untouched efe6255 target: 7.433 seconds versus 3.7915 + 3.5 seconds; separate capture-agent evidence. No tolerance widened. Full native candidate held for Parts."
+  },
+  "files": [
+    {
+      "file": "BROWSER_START_PRECONDITION_HANDOFF.md",
+      "bytes": 5897,
+      "sha256": "20aca5af240930b8fd1ba2d1066dab23d95a8b1790ee772bcd55b7b207e4a0fa",
+      "category": "final_browser_followup"
+    },
+    {
+      "file": "BROWSER_STOP_ORDER_HANDOFF.md",
+      "category": "handoff",
+      "bytes": 7790,
+      "sha256": "4f508217b0e6f5c4302a3ceead9192c9342800bf9c9ccfd081526f45a0db6092",
+      "component_manifest": "day-verification-shareable-manifest.json"
+    },
+    {
+      "file": "ENVIRONMENT_AND_RUST_HANDOFF.md",
+      "category": "handoff",
+      "bytes": 12243,
+      "sha256": "4e77af13b54b3f74374503d0d5a1c4397d3323fa99a865e123a57d814f1694c0",
+      "component_manifest": "day-verification-shareable-manifest.json"
+    },
+    {
+      "file": "FULL_AUDIT_FIRST_RUN_HANDOFF.md",
+      "bytes": 7479,
+      "sha256": "1b71ad4b14bcc204857a6828b847d5a87286b78aebac44061f91c3b40b068bfa",
+      "component_manifest": "full-audit-first-run-shareable-manifest.json"
+    },
+    {
+      "file": "browser-final-precondition-command.json",
+      "bytes": 2628,
+      "sha256": "2c7854436d1de57399828e7bbbfc1738d513dff62fc4d249c1647d63661f5b98",
+      "category": "final_browser_followup"
+    },
+    {
+      "file": "browser-final-precondition-event-order.json",
+      "bytes": 559,
+      "sha256": "1f70cbb7f6adc5ff2f0d0acf1a2582135bc38de8fdd15bc7abd240313153e1f7",
+      "category": "final_browser_followup"
+    },
+    {
+      "file": "browser-final-precondition.txt",
+      "bytes": 1515,
+      "sha256": "7a74650b3ef28975b675e32684520d479e6eef6dbe438931ccd24d59acb69bfb",
+      "category": "final_browser_followup"
+    },
+    {
+      "file": "browser-final-precondition.xml",
+      "bytes": 984,
+      "sha256": "e746b88ba960efed62aabc4a8a34619f1ac17ef0f4ed683dc5b2db3353ba56e0",
+      "category": "final_browser_followup"
+    },
+    {
+      "file": "browser-input-observation-command.json",
+      "bytes": 2452,
+      "sha256": "7230b5b101a30542430c995c1715e82aa8d331ba30e4ea738da7ba81c9d2314e",
+      "component_manifest": "full-audit-first-run-shareable-manifest.json"
+    },
+    {
+      "file": "browser-input-observation-summary.json",
+      "bytes": 7249,
+      "sha256": "dcf18245b2a7bde5305f424823251e96bc69c2166e2391cd01aaf7915511bea2",
+      "component_manifest": "full-audit-first-run-shareable-manifest.json"
+    },
+    {
+      "file": "browser-input-observation.txt",
+      "bytes": 5576,
+      "sha256": "2b60f95a32687241c5cd428c7b182545cb2a68ce6e07ae83e6a83481db852a09",
+      "component_manifest": "full-audit-first-run-shareable-manifest.json"
+    },
+    {
+      "file": "browser-input-observation.xml",
+      "bytes": 4951,
+      "sha256": "6829cca01f42a0db159bac4731730c2a36a482e8087e58c8c40e169fc42f3679",
+      "component_manifest": "full-audit-first-run-shareable-manifest.json"
+    },
+    {
+      "file": "browser-order-before-command.json",
+      "category": "browser",
+      "bytes": 2033,
+      "sha256": "1df4f040f7dcdf4f2a99006052d3acfa5a965b28559c8ae0e93649a3812a55d0",
+      "component_manifest": "day-verification-shareable-manifest.json"
+    },
+    {
+      "file": "browser-order-before-timeline.json",
+      "category": "browser",
+      "bytes": 1496,
+      "sha256": "799682e04554f4dd37e8b648b604c935afb52ada584dd2ed9351ce01e84dfd38",
+      "component_manifest": "day-verification-shareable-manifest.json"
+    },
+    {
+      "file": "browser-order-before.txt",
+      "category": "browser",
+      "bytes": 1515,
+      "sha256": "022390b5d08fb3ff71aff3c06acdc44b30b046c1b4b479c0daff0e320cbbe961",
+      "component_manifest": "day-verification-shareable-manifest.json"
+    },
+    {
+      "file": "browser-order-before.xml",
+      "category": "browser",
+      "bytes": 679,
+      "sha256": "84807a932f846756253b0493eb2548a5a9089f332767cacda5b2b8e180073cbb",
+      "component_manifest": "day-verification-shareable-manifest.json"
+    },
+    {
+      "file": "browser-race-green-command.json",
+      "category": "browser",
+      "bytes": 2105,
+      "sha256": "553b9f2233c6bbbc4c861e2a8825c6927e07ff6b9039a6bef1216eb942ce4aea",
+      "component_manifest": "day-verification-shareable-manifest.json"
+    },
+    {
+      "file": "browser-race-green-event-order.json",
+      "category": "browser",
+      "bytes": 559,
+      "sha256": "81d44530831a29553899005f93bca80a8f28c1c43717d9f5b9c934c63b27d90e",
+      "component_manifest": "day-verification-shareable-manifest.json"
+    },
+    {
+      "file": "browser-race-green-trace-summary.json",
+      "category": "browser",
+      "bytes": 1493,
+      "sha256": "f83df17fc0035e7a58346c52c9856eb04369c8f28aa5cd9a4be6738f584764c4",
+      "component_manifest": "day-verification-shareable-manifest.json"
+    },
+    {
+      "file": "browser-race-green.txt",
+      "category": "browser",
+      "bytes": 1515,
+      "sha256": "24487c24eb1e63f3333b6838313b8a9377e819acb7ec74c05bb74537a70c1a35",
+      "component_manifest": "day-verification-shareable-manifest.json"
+    },
+    {
+      "file": "browser-race-green.xml",
+      "category": "browser",
+      "bytes": 983,
+      "sha256": "007db568f652376e6bf0496dd4caf9c52c6e41c5b88ed6e600910eed02d2727b",
+      "component_manifest": "day-verification-shareable-manifest.json"
+    },
+    {
+      "file": "browser-race-red-command.json",
+      "category": "browser",
+      "bytes": 1509,
+      "sha256": "ea48f12f66449c9108d3045acbf05711eb5a96c6323acf0b4ff9e375600b1f26",
+      "component_manifest": "day-verification-shareable-manifest.json"
+    },
+    {
+      "file": "browser-race-red-event-order.json",
+      "category": "browser",
+      "bytes": 729,
+      "sha256": "c377e1dddc35f68dbe37971eefac6097574008c812965bb170050a406b4d496f",
+      "component_manifest": "day-verification-shareable-manifest.json"
+    },
+    {
+      "file": "browser-race-red.txt",
+      "category": "browser",
+      "bytes": 7715,
+      "sha256": "6c1ba195593468f803c2d43631a3bff88984b0c805d515ebfb704d9366935a8b",
+      "component_manifest": "day-verification-shareable-manifest.json"
+    },
+    {
+      "file": "browser-race-red.xml",
+      "category": "browser",
+      "bytes": 6046,
+      "sha256": "7f962c220d02494ed388fc69afba9dd6460eea19252f5e7a84595dea89312bf7",
+      "component_manifest": "day-verification-shareable-manifest.json"
+    },
+    {
+      "file": "browser-standard-source.json",
+      "category": "handoff",
+      "bytes": 500,
+      "sha256": "d63edc42b0c49251f3946b8a36cecca4a1efdf899bef715bacb34b1434316f59",
+      "component_manifest": "day-verification-shareable-manifest.json"
+    },
+    {
+      "file": "browser-start-precondition-diagnostic-command.json",
+      "bytes": 2940,
+      "sha256": "1bf9b5c7b2ba79f88402e9b2f79f6c508d3db930d111a040acc5eddeb36c487a",
+      "category": "final_browser_followup"
+    },
+    {
+      "file": "browser-start-precondition-diagnostic-summary.json",
+      "bytes": 5893,
+      "sha256": "1f453562513848e310f227b23fdf9a6d2b78442d244ad51eb18ac52e1b925364",
+      "category": "final_browser_followup"
+    },
+    {
+      "file": "browser-start-precondition-diagnostic.txt",
+      "bytes": 1515,
+      "sha256": "90b1d4a50c1342113f4fab7797fa206a36e990b9240cf380cc53fc5ad40ca3ce",
+      "category": "final_browser_followup"
+    },
+    {
+      "file": "browser-start-precondition-diagnostic.xml",
+      "bytes": 799,
+      "sha256": "b4ef3b1bd056763d13e47c6ca0d485a04917d8a52f32123b78bf3fa9b572ede4",
+      "category": "final_browser_followup"
+    },
+    {
+      "file": "browser-start-precondition/test_recording_integration_browser.py",
+      "bytes": 10584,
+      "sha256": "9dcb061d0e9561b924ee2e498864ae6f884c1120f804453986bd551ce423042f",
+      "category": "final_browser_followup"
+    },
+    {
+      "file": "chromium-downloads.json",
+      "category": "environment",
+      "bytes": 1065,
+      "sha256": "1f41355d539b704483f75b27f9e64160e962906a2aa0c1a3292ccf76e2f534dc",
+      "component_manifest": "day-verification-shareable-manifest.json"
+    },
+    {
+      "file": "chromium-readiness-command.json",
+      "category": "environment",
+      "bytes": 560,
+      "sha256": "3b38e110c25a1192529d4629b8e8e936410ef57aeeb30dcdf28131c8dac5da14",
+      "component_manifest": "day-verification-shareable-manifest.json"
+    },
+    {
+      "file": "chromium-readiness.txt",
+      "category": "environment",
+      "bytes": 2894,
+      "sha256": "1b7b2de62622209d611fb91ba26571a94721c2e9f86248f293a0a6dec3fe20c2",
+      "component_manifest": "day-verification-shareable-manifest.json"
+    },
+    {
+      "file": "chromium-smoke/browser.json",
+      "category": "environment",
+      "bytes": 173,
+      "sha256": "17056b413a12926001ed017cb8ec0305f73554351b5927e0d39073e456d4dd40",
+      "component_manifest": "day-verification-shareable-manifest.json"
+    },
+    {
+      "file": "chromium-smoke/chromium-smoke.png",
+      "category": "environment",
+      "bytes": 7771,
+      "sha256": "5d88a0980541c6c285867eb1cc91426999d8f045d3432a846340e6c1b32f0ad8",
+      "component_manifest": "day-verification-shareable-manifest.json"
+    },
+    {
+      "file": "day-verification-shareable-manifest.json",
+      "bytes": 11718,
+      "sha256": "26b9d892f7a5b47d50091222c87c55500a9a335e16a39ce9b5a8874056432982",
+      "category": "component_manifest"
+    },
+    {
+      "file": "dependency-network-probes.json",
+      "category": "environment",
+      "bytes": 893,
+      "sha256": "69144c4de5c785943a0043821f21339ee26f31fb832812da2a326bfc6b72175b",
+      "component_manifest": "day-verification-shareable-manifest.json"
+    },
+    {
+      "file": "environment.json",
+      "category": "environment",
+      "bytes": 819,
+      "sha256": "61b6efdbdd9662b1f5e491358614e3d441e679c00f67686a0cf5e57f3acb3582",
+      "component_manifest": "day-verification-shareable-manifest.json"
+    },
+    {
+      "file": "extra-browser-final-command.json",
+      "category": "browser",
+      "bytes": 6282,
+      "sha256": "f740c591f6739aac2f5e808496dbf8f47d12a156a77150238ae6db61b6fa0bf1",
+      "component_manifest": "day-verification-shareable-manifest.json"
+    },
+    {
+      "file": "extra-browser-final.txt",
+      "category": "browser",
+      "bytes": 1515,
+      "sha256": "649630d499f733ff2111ea05fa548ff98f51392261929146ad8a03bb18653d6c",
+      "component_manifest": "day-verification-shareable-manifest.json"
+    },
+    {
+      "file": "extra-browser-final.xml",
+      "category": "browser",
+      "bytes": 704,
+      "sha256": "e0916b37521ae9f1f0a880b92a02a8493c053ef150eb469b58abaac5b1e59679",
+      "component_manifest": "day-verification-shareable-manifest.json"
+    },
+    {
+      "file": "full-audit-consolidated-command.json",
+      "bytes": 11008,
+      "sha256": "6d715879d1213c7dbdd002d3bc65536ed87a84fe426f9b85f879fe762cb6ae34",
+      "component_manifest": "full-audit-first-run-shareable-manifest.json"
+    },
+    {
+      "file": "full-audit-consolidated-node.txt",
+      "bytes": 1300,
+      "sha256": "650f4bb35572c279461610f4ba58f8e32dada703b8e4ac2729af4f59db743c5a",
+      "component_manifest": "full-audit-first-run-shareable-manifest.json"
+    },
+    {
+      "file": "full-audit-consolidated-redaction.json",
+      "bytes": 1001,
+      "sha256": "0c5e4fc59ee082b208e3f97693931868ece7c3febbf4020238c0965c044726b6",
+      "component_manifest": "full-audit-first-run-shareable-manifest.json"
+    },
+    {
+      "file": "full-audit-consolidated.redacted.txt",
+      "bytes": 27344,
+      "sha256": "372f8c715d381a99726d679f44851cea1a76bade1011b5f7c17e4e2b1e56b3f4",
+      "component_manifest": "full-audit-first-run-shareable-manifest.json"
+    },
+    {
+      "file": "full-audit-consolidated.redacted.xml",
+      "bytes": 78212,
+      "sha256": "b023706465bdfa3d59aea2fee56ad1f2cbd4baf8c3171b0df54f56f30a839a90",
+      "component_manifest": "full-audit-first-run-shareable-manifest.json"
+    },
+    {
+      "file": "full-audit-first-run-shareable-manifest.json",
+      "bytes": 3507,
+      "sha256": "56c571879e09de8eda05366c958adba6d3cfb7705d3fbf0098897e20f3b7f2a6",
+      "category": "component_manifest"
+    },
+    {
+      "file": "full-audit-first-run-summary.json",
+      "bytes": 3336,
+      "sha256": "fec6b763d591e0e87e67e7de4ee76969065a1fb4a1306dae32d1b8b6b25c964b",
+      "component_manifest": "full-audit-first-run-shareable-manifest.json"
+    },
+    {
+      "file": "initial-84-file-inventory.json",
+      "category": "reproducibility",
+      "bytes": 21481,
+      "sha256": "416ed0a5df6e56968a7a2719ae57897468da1fa83087c9827be46ee11f70efe6",
+      "component_manifest": "day-verification-shareable-manifest.json"
+    },
+    {
+      "file": "pip-check.txt",
+      "category": "environment",
+      "bytes": 30,
+      "sha256": "9261363b733079a641c2e4cc9bc46ffa1d8336945a87f807b6cf68847dbc9b09",
+      "component_manifest": "day-verification-shareable-manifest.json"
+    },
+    {
+      "file": "python-install-command.json",
+      "category": "environment",
+      "bytes": 482,
+      "sha256": "99723bb4d15164cc111af8ed5b47701f71f043cc5e160c2dec59c2be9542c9fb",
+      "component_manifest": "day-verification-shareable-manifest.json"
+    },
+    {
+      "file": "python-install.txt",
+      "category": "environment",
+      "bytes": 19825,
+      "sha256": "c1329ca00bef9e5d7ff0d6657566fd46208f16ec05a696f4511d79881f03c6ae",
+      "component_manifest": "day-verification-shareable-manifest.json"
+    },
+    {
+      "file": "run-browser-final.py",
+      "bytes": 3364,
+      "sha256": "26e87d73bb3b8d18092c8ae01c777af929c89efc609345b20a5c75404cfb14fd",
+      "category": "final_browser_followup"
+    },
+    {
+      "file": "run-browser-input-observation.py",
+      "bytes": 2729,
+      "sha256": "f0275b1006e783b4faad5ccbb64491e4bbbbd9bbee0f452b26a44983bd8f02b6",
+      "component_manifest": "full-audit-first-run-shareable-manifest.json"
+    },
+    {
+      "file": "run-browser-start-diagnostic.py",
+      "bytes": 2973,
+      "sha256": "82aec007353e1160fc0c21e761e58e3d5c20ebc343d50f7da27f93a837cda602",
+      "category": "final_browser_followup"
+    },
+    {
+      "file": "run-extra-verification.py",
+      "category": "reproducibility",
+      "bytes": 5069,
+      "sha256": "8446983209a123e30d8082fc91076a01d2ae6b1b13a3b2588a6ace4e0370c867",
+      "component_manifest": "day-verification-shareable-manifest.json"
+    },
+    {
+      "file": "run-full-audit-initial.py",
+      "bytes": 6604,
+      "sha256": "2b8cebcf67cdfa174790cf039cc27db6f2c42de769dc4b3031e61be6ff26c7d3",
+      "component_manifest": "full-audit-first-run-shareable-manifest.json"
+    },
+    {
+      "file": "run-full-audit.py",
+      "bytes": 6980,
+      "sha256": "f07bcb8094947659007209fe64873a0952b6ddb8aca355bb3e59d4aa20b847d5",
+      "component_manifest": "full-audit-first-run-shareable-manifest.json"
+    },
+    {
+      "file": "rust-build-command.json",
+      "category": "rust",
+      "bytes": 3067,
+      "sha256": "a979dc0dc7ff77b03ae5c6d152e12322a2adfa24e8824108f8dcdff2af73b3ef",
+      "component_manifest": "day-verification-shareable-manifest.json"
+    },
+    {
+      "file": "rust-build.txt",
+      "category": "rust",
+      "bytes": 12122,
+      "sha256": "2c4c0aa4a67435e7f83ad2f71efa9aaea9d37af46311dd18aed0af318e1aadb7",
+      "component_manifest": "day-verification-shareable-manifest.json"
+    },
+    {
+      "file": "rust-offline-vendor-check-command.json",
+      "category": "rust",
+      "bytes": 432,
+      "sha256": "554be4bf90667b12ee43a94e04ce1782c3e9518b525e4c207a3171120dd55670",
+      "component_manifest": "day-verification-shareable-manifest.json"
+    },
+    {
+      "file": "rust-offline-vendor-check.txt",
+      "category": "rust",
+      "bytes": 495,
+      "sha256": "a7857e628ea5133a3bbb17cc3c8800920888af886e00604cd26cf9e22d03e707",
+      "component_manifest": "day-verification-shareable-manifest.json"
+    },
+    {
+      "file": "rust-release-build-command.json",
+      "category": "rust",
+      "bytes": 998,
+      "sha256": "ebb9366ba10a6e3fd2cde9d254e03627cf7768934b8f17b0f052fe99f7a20fdd",
+      "component_manifest": "day-verification-shareable-manifest.json"
+    },
+    {
+      "file": "rust-release-build.txt",
+      "category": "rust",
+      "bytes": 7301,
+      "sha256": "2aa9b9eeb7463dbf1826fb3729be1189fac1b90a9e8dc4bea3916c0e0d617098",
+      "component_manifest": "day-verification-shareable-manifest.json"
+    },
+    {
+      "file": "rust-renderer-build-command.json",
+      "category": "rust",
+      "bytes": 624,
+      "sha256": "edc90a69aafdb15e711ed37e84536a3dcb5b8236922b5113f57b99fb3bf02fc4",
+      "component_manifest": "day-verification-shareable-manifest.json"
+    },
+    {
+      "file": "rust-renderer-build.txt",
+      "category": "rust",
+      "bytes": 3121,
+      "sha256": "d092890f244a0006369ce9707ce3fb5e2265890f0abd2f878651c8c56cbe8fe1",
+      "component_manifest": "day-verification-shareable-manifest.json"
+    },
+    {
+      "file": "rust-test-fixture.json",
+      "category": "rust",
+      "bytes": 345,
+      "sha256": "c3fed242ee4d87cfe8caf615f56ac8268884dc805db32554be4128e57b023a02",
+      "component_manifest": "day-verification-shareable-manifest.json"
+    },
+    {
+      "file": "rust-tests-command.json",
+      "category": "rust",
+      "bytes": 763,
+      "sha256": "ffcdceb854f853172db0a173f10fa7ba03c30a7557eff1669077c7ad14209217",
+      "component_manifest": "day-verification-shareable-manifest.json"
+    },
+    {
+      "file": "rust-tests-with-fixture-command.json",
+      "category": "rust",
+      "bytes": 1134,
+      "sha256": "7f348b8df1571b62676e64b932bbedbd6d6a0a8fd79930e479fcb867133817a4",
+      "component_manifest": "day-verification-shareable-manifest.json"
+    },
+    {
+      "file": "rust-tests-with-fixture.txt",
+      "category": "rust",
+      "bytes": 7880,
+      "sha256": "e49e6a0368bb046581142951538e390239a0546e5dff0115f70c206585b141eb",
+      "component_manifest": "day-verification-shareable-manifest.json"
+    },
+    {
+      "file": "rust-tests.txt",
+      "category": "rust",
+      "bytes": 10261,
+      "sha256": "b9b0f8a29a05ec25f80e7a0afab3dbae4a0fd6e4d149eeb6906ec0aa421b6ca8",
+      "component_manifest": "day-verification-shareable-manifest.json"
+    },
+    {
+      "file": "rust-toolchain-install.json",
+      "category": "rust",
+      "bytes": 672,
+      "sha256": "6364369628c74d4713985ef374325f60d8b34035c38ee66e42662b5d3c25d910",
+      "component_manifest": "day-verification-shareable-manifest.json"
+    },
+    {
+      "file": "rust-toolchain-install.txt",
+      "category": "rust",
+      "bytes": 1960,
+      "sha256": "0e5e46aee4a3fecd4bd267f12ec53f61dfd8434dadcfe7d854872f0647427569",
+      "component_manifest": "day-verification-shareable-manifest.json"
+    },
+    {
+      "file": "rustup-checksum.json",
+      "category": "rust",
+      "bytes": 347,
+      "sha256": "28d84b0f9ef6875c71703dcf055de5cd96e1a2c1df071c29c4c145d3bf4610aa",
+      "component_manifest": "day-verification-shareable-manifest.json"
+    },
+    {
+      "file": "source-release-continuity-command.json",
+      "category": "source_media",
+      "bytes": 8555,
+      "sha256": "16225cd86a6fc89b5be75ae3fcdc1264911687821ab2cb16c8b0a5247f65d2f3",
+      "component_manifest": "day-verification-shareable-manifest.json"
+    },
+    {
+      "file": "source-release-continuity-media-proof.json",
+      "category": "source_media",
+      "bytes": 3408,
+      "sha256": "11ab47e56daf97bf69a42f7f34ff5395d2b950ad03da3bf481cda1dfb1fab83f",
+      "component_manifest": "day-verification-shareable-manifest.json"
+    },
+    {
+      "file": "source-release-continuity.txt",
+      "category": "source_media",
+      "bytes": 1514,
+      "sha256": "7e3dcad9808c84575799a13b6d4c755f6d99014ff29b1b958803ee0a354dd76f",
+      "component_manifest": "day-verification-shareable-manifest.json"
+    },
+    {
+      "file": "source-release-continuity.xml",
+      "category": "source_media",
+      "bytes": 380,
+      "sha256": "355985b7226902486acea62f4d96c6e8ae7128361960f1b38fc0e16b477d90ec",
+      "component_manifest": "day-verification-shareable-manifest.json"
+    },
+    {
+      "file": "source-release-host-command.json",
+      "category": "source_media",
+      "bytes": 8577,
+      "sha256": "1ae2887782686d609e89e4af33446f991404fc34ec29a36e446f4b45a140a501",
+      "component_manifest": "day-verification-shareable-manifest.json"
+    },
+    {
+      "file": "source-release-host-media-proof.json",
+      "category": "source_media",
+      "bytes": 14817,
+      "sha256": "4925813754a0a47cdc3237295f1880daf22b4154bb96ee76f2f10b80f83e91c9",
+      "component_manifest": "day-verification-shareable-manifest.json"
+    },
+    {
+      "file": "source-release-host.txt",
+      "category": "source_media",
+      "bytes": 1515,
+      "sha256": "5696986a844ae5cd38666333ad6f796a101fcccb0914cc8a572c277a891a8562",
+      "component_manifest": "day-verification-shareable-manifest.json"
+    },
+    {
+      "file": "source-release-host.xml",
+      "category": "source_media",
+      "bytes": 581,
+      "sha256": "2f5aeb1ed26813954fe937a2305a4248b61548cda0f97cd865c1c27ca6463ad5",
+      "component_manifest": "day-verification-shareable-manifest.json"
+    },
+    {
+      "file": "test-inventory.json",
+      "category": "reproducibility",
+      "bytes": 23047,
+      "sha256": "3b10198d4d79bb913c64cc8520db3a1e2c5e43651a4d73503cd6c83a2bc98d5c",
+      "component_manifest": "day-verification-shareable-manifest.json"
+    },
+    {
+      "file": "trace_recording_events.py",
+      "category": "reproducibility",
+      "bytes": 3280,
+      "sha256": "8422126ca3b6c9e8ab5e3a31f112fa2df3e553082f2f28fea4ccbfc9429b72ec",
+      "component_manifest": "day-verification-shareable-manifest.json"
+    },
+    {
+      "file": "trace_recording_inputs.py",
+      "bytes": 2789,
+      "sha256": "9519ab2a3894c06d7ff3a81001a7e52404ce98e6f2bf1813d7e9db9c67513749",
+      "component_manifest": "full-audit-first-run-shareable-manifest.json"
+    }
+  ],
+  "total_bytes": 459555,
+  "checks": {
+    "all_selected_files_exist": true,
+    "all_selected_hashes_computed": true,
+    "credential_value_patterns_found": false,
+    "unredacted_full_run_outputs_excluded": true
+  },
+  "exclusions": [
+    "raw full-audit-consolidated.txt and .xml (redacted counterparts selected)",
+    "raw browser traces and browser device identifiers",
+    "runtime data/assets databases, auth material and configuration",
+    "encoded videos, frame logs, downloaded archives and compiled executables",
+    "other agents' evidence (integrated separately by root)"
+  ]
+}

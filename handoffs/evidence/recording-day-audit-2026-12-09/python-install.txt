@@ -1,0 +1,138 @@
+Collecting pytest==9.2.0
+  Downloading pytest-9.2.0-py3-none-any.whl.metadata (7.9 kB)
+Collecting pytest-asyncio==1.5.0
+  Downloading pytest_asyncio-1.5.0-py3-none-any.whl.metadata (4.4 kB)
+Collecting pytest-playwright==0.10.0
+  Downloading pytest_playwright-0.10.0-py3-none-any.whl.metadata (14 kB)
+Requirement already satisfied: playwright==1.62.0 in /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages (1.62.0)
+Collecting fastapi<0.116.0,>=0.115.0 (from -r /workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-12-09/requirements.txt (line 9))
+  Downloading fastapi-0.115.14-py3-none-any.whl.metadata (27 kB)
+Requirement already satisfied: uvicorn<1.0,>=0.27.0 in /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages (from uvicorn[standard]<1.0,>=0.27.0->-r /workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-12-09/requirements.txt (line 10)) (0.52.1)
+Collecting starlette<0.42.0,>=0.41.0 (from -r /workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-12-09/requirements.txt (line 11))
+  Downloading starlette-0.41.3-py3-none-any.whl.metadata (6.0 kB)
+Requirement already satisfied: pydantic<3.0,>=2.0 in /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages (from -r /workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-12-09/requirements.txt (line 12)) (2.13.4)
+Requirement already satisfied: httpx<1.0,>=0.27.0 in /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages (from httpx[socks]<1.0,>=0.27.0->-r /workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-12-09/requirements.txt (line 15)) (0.28.1)
+Collecting structlog<26.0,>=24.1.0 (from -r /workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-12-09/requirements.txt (line 16))
+  Downloading structlog-25.5.0-py3-none-any.whl.metadata (9.5 kB)
+Requirement already satisfied: websockets<18.0,>=12.0 in /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages (from -r /workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-12-09/requirements.txt (line 19)) (16.0)
+Collecting jinja2<4.0,>=3.1.0 (from -r /workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-12-09/requirements.txt (line 22))
+  Downloading jinja2-3.1.6-py3-none-any.whl.metadata (2.9 kB)
+Requirement already satisfied: python-multipart>=0.0.7 in /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages (from -r /workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-12-09/requirements.txt (line 23)) (0.0.32)
+Collecting aiosqlite>=0.19.0 (from -r /workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-12-09/requirements.txt (line 24))
+  Downloading aiosqlite-0.22.1-py3-none-any.whl.metadata (4.3 kB)
+Requirement already satisfied: numpy<3.0,>=1.26.0 in /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages (from -r /workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-12-09/requirements.txt (line 27)) (2.3.5)
+Requirement already satisfied: scikit-learn<2.0,>=1.4 in /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages (from -r /workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-12-09/requirements.txt (line 30)) (1.8.0)
+Requirement already satisfied: pyyaml<7.0,>=6.0 in /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages (from -r /workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-12-09/requirements.txt (line 32)) (6.0.3)
+Requirement already satisfied: psutil<8.0,>=5.9 in /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages (from -r /workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-12-09/requirements.txt (line 33)) (7.2.2)
+Collecting posix_ipc>=1.1.1 (from -r /workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-12-09/requirements.txt (line 37))
+  Downloading posix_ipc-1.3.2-cp312-cp312-manylinux_2_5_x86_64.manylinux1_x86_64.manylinux_2_17_x86_64.manylinux2014_x86_64.whl.metadata (2.5 kB)
+Collecting bcrypt<6.0,>=5.0.0 (from -r /workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-12-09/requirements.txt (line 40))
+  Downloading bcrypt-5.1.0-cp39-abi3-manylinux_2_34_x86_64.whl.metadata (6.2 kB)
+Collecting cryptography<49.0,>=48.0.1 (from -r /workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-12-09/requirements.txt (line 41))
+  Downloading cryptography-48.0.1-cp311-abi3-manylinux_2_34_x86_64.whl.metadata (4.3 kB)
+Requirement already satisfied: openpyxl<4,>=3.1.5 in /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages (from -r /workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-12-09/requirements.txt (line 54)) (3.1.5)
+Requirement already satisfied: pypdf<7,>=5.0 in /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages (from -r /workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-12-09/requirements.txt (line 55)) (6.21.4)
+Collecting pillow<13,>=10.0 (from -r /workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-12-09/requirements.txt (line 56))
+  Downloading pillow-12.3.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl.metadata (9.1 kB)
+Requirement already satisfied: PyJWT<3,>=2.10 in /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages (from PyJWT[crypto]<3,>=2.10->-r /workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-12-09/requirements.txt (line 58)) (2.13.0)
+Requirement already satisfied: mcp<2,>=1.29 in /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages (from -r /workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-12-09/requirements.txt (line 59)) (1.29.0)
+Collecting sse-starlette<3,>=2 (from -r /workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-12-09/requirements.txt (line 60))
+  Downloading sse_starlette-2.4.1-py3-none-any.whl.metadata (10 kB)
+Collecting iniconfig>=2 (from pytest==9.2.0)
+  Downloading iniconfig-2.3.1-py3-none-any.whl.metadata (2.8 kB)
+Requirement already satisfied: packaging>=24 in /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages (from pytest==9.2.0) (26.4)
+Collecting pluggy<2,>=1.6 (from pytest==9.2.0)
+  Downloading pluggy-1.7.0-py3-none-any.whl.metadata (5.0 kB)
+Requirement already satisfied: pygments>=2.15 in /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages (from pytest==9.2.0) (2.21.0)
+Requirement already satisfied: typing-extensions>=4.12 in /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages (from pytest-asyncio==1.5.0) (4.16.0)
+Collecting python-slugify<10.0.0,>=6.0.0 (from pytest-playwright==0.10.0)
+  Downloading python_slugify-9.2.1-py3-none-any.whl.metadata (13 kB)
+Requirement already satisfied: pyee<14,>=13 in /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages (from playwright==1.62.0) (13.0.1)
+Requirement already satisfied: greenlet<4.0.0,>=3.1.1 in /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages (from playwright==1.62.0) (3.5.5)
+Requirement already satisfied: click>=7.0 in /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages (from uvicorn<1.0,>=0.27.0->uvicorn[standard]<1.0,>=0.27.0->-r /workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-12-09/requirements.txt (line 10)) (8.4.2)
+Requirement already satisfied: h11>=0.8 in /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages (from uvicorn<1.0,>=0.27.0->uvicorn[standard]<1.0,>=0.27.0->-r /workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-12-09/requirements.txt (line 10)) (0.16.0)
+Requirement already satisfied: anyio<5,>=3.4.0 in /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages (from starlette<0.42.0,>=0.41.0->-r /workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-12-09/requirements.txt (line 11)) (4.14.2)
+Requirement already satisfied: annotated-types>=0.6.0 in /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages (from pydantic<3.0,>=2.0->-r /workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-12-09/requirements.txt (line 12)) (0.8.0)
+Requirement already satisfied: pydantic-core==2.46.4 in /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages (from pydantic<3.0,>=2.0->-r /workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-12-09/requirements.txt (line 12)) (2.46.4)
+Requirement already satisfied: typing-inspection>=0.4.2 in /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages (from pydantic<3.0,>=2.0->-r /workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-12-09/requirements.txt (line 12)) (0.4.3)
+Requirement already satisfied: certifi in /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages (from httpx<1.0,>=0.27.0->httpx[socks]<1.0,>=0.27.0->-r /workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-12-09/requirements.txt (line 15)) (2026.10.19)
+Requirement already satisfied: httpcore==1.* in /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages (from httpx<1.0,>=0.27.0->httpx[socks]<1.0,>=0.27.0->-r /workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-12-09/requirements.txt (line 15)) (1.0.9)
+Requirement already satisfied: idna in /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages (from httpx<1.0,>=0.27.0->httpx[socks]<1.0,>=0.27.0->-r /workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-12-09/requirements.txt (line 15)) (3.18)
+Collecting MarkupSafe>=2.0 (from jinja2<4.0,>=3.1.0->-r /workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-12-09/requirements.txt (line 22))
+  Downloading markupsafe-3.0.4-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl.metadata (2.7 kB)
+Requirement already satisfied: scipy>=1.10.0 in /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages (from scikit-learn<2.0,>=1.4->-r /workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-12-09/requirements.txt (line 30)) (1.17.0)
+Requirement already satisfied: joblib>=1.3.0 in /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages (from scikit-learn<2.0,>=1.4->-r /workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-12-09/requirements.txt (line 30)) (1.5.3)
+Requirement already satisfied: threadpoolctl>=3.2.0 in /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages (from scikit-learn<2.0,>=1.4->-r /workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-12-09/requirements.txt (line 30)) (3.6.0)
+Requirement already satisfied: cffi>=2.0.0 in /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages (from cryptography<49.0,>=48.0.1->-r /workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-12-09/requirements.txt (line 41)) (2.1.1)
+Requirement already satisfied: et-xmlfile in /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages (from openpyxl<4,>=3.1.5->-r /workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-12-09/requirements.txt (line 54)) (2.0.0)
+Requirement already satisfied: httpx-sse>=0.4 in /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages (from mcp<2,>=1.29->-r /workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-12-09/requirements.txt (line 59)) (0.4.3)
+Requirement already satisfied: jsonschema>=4.20.0 in /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages (from mcp<2,>=1.29->-r /workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-12-09/requirements.txt (line 59)) (4.26.0)
+Requirement already satisfied: pydantic-settings>=2.5.2 in /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages (from mcp<2,>=1.29->-r /workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-12-09/requirements.txt (line 59)) (2.15.0)
+Collecting socksio==1.* (from httpx[socks]<1.0,>=0.27.0->-r /workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-12-09/requirements.txt (line 15))
+  Downloading socksio-1.0.0-py3-none-any.whl.metadata (6.1 kB)
+Collecting text-unidecode>=1.3 (from python-slugify<10.0.0,>=6.0.0->pytest-playwright==0.10.0)
+  Downloading text_unidecode-1.3-py2.py3-none-any.whl.metadata (2.4 kB)
+Collecting httptools>=0.8.0 (from uvicorn[standard]<1.0,>=0.27.0->-r /workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-12-09/requirements.txt (line 10))
+  Downloading httptools-0.9.0-cp312-cp312-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl.metadata (3.5 kB)
+Requirement already satisfied: python-dotenv>=0.13 in /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages (from uvicorn[standard]<1.0,>=0.27.0->-r /workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-12-09/requirements.txt (line 10)) (1.2.2)
+Collecting uvloop>=0.15.1 (from uvicorn[standard]<1.0,>=0.27.0->-r /workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-12-09/requirements.txt (line 10))
+  Downloading uvloop-0.24.0-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl.metadata (4.9 kB)
+Collecting watchfiles>=0.20 (from uvicorn[standard]<1.0,>=0.27.0->-r /workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-12-09/requirements.txt (line 10))
+  Downloading watchfiles-1.3.0-cp310-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl.metadata (4.9 kB)
+Requirement already satisfied: pycparser in /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages (from cffi>=2.0.0->cryptography<49.0,>=48.0.1->-r /workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-12-09/requirements.txt (line 41)) (3.0)
+Requirement already satisfied: attrs>=22.2.0 in /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages (from jsonschema>=4.20.0->mcp<2,>=1.29->-r /workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-12-09/requirements.txt (line 59)) (26.1.0)
+Requirement already satisfied: jsonschema-specifications>=2023.03.6 in /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages (from jsonschema>=4.20.0->mcp<2,>=1.29->-r /workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-12-09/requirements.txt (line 59)) (2025.9.1)
+Requirement already satisfied: referencing>=0.28.4 in /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages (from jsonschema>=4.20.0->mcp<2,>=1.29->-r /workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-12-09/requirements.txt (line 59)) (0.37.0)
+Requirement already satisfied: rpds-py>=0.25.0 in /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages (from jsonschema>=4.20.0->mcp<2,>=1.29->-r /workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-12-09/requirements.txt (line 59)) (2026.6.3)
+Downloading pytest-9.2.0-py3-none-any.whl (411 kB)
+Downloading pytest_asyncio-1.5.0-py3-none-any.whl (17 kB)
+Downloading pytest_playwright-0.10.0-py3-none-any.whl (22 kB)
+Downloading fastapi-0.115.14-py3-none-any.whl (95 kB)
+Downloading starlette-0.41.3-py3-none-any.whl (73 kB)
+Downloading structlog-25.5.0-py3-none-any.whl (72 kB)
+Downloading jinja2-3.1.6-py3-none-any.whl (134 kB)
+Downloading bcrypt-5.1.0-cp39-abi3-manylinux_2_34_x86_64.whl (265 kB)
+Downloading cryptography-48.0.1-cp311-abi3-manylinux_2_34_x86_64.whl (4.7 MB)
+   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 4.7/4.7 MB 21.7 MB/s  0:00:00
+Downloading pillow-12.3.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl (6.9 MB)
+   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 6.9/6.9 MB 56.2 MB/s  0:00:00
+Downloading sse_starlette-2.4.1-py3-none-any.whl (10 kB)
+Downloading pluggy-1.7.0-py3-none-any.whl (27 kB)
+Downloading python_slugify-9.2.1-py3-none-any.whl (17 kB)
+Downloading socksio-1.0.0-py3-none-any.whl (12 kB)
+Downloading aiosqlite-0.22.1-py3-none-any.whl (17 kB)
+Downloading posix_ipc-1.3.2-cp312-cp312-manylinux_2_5_x86_64.manylinux1_x86_64.manylinux_2_17_x86_64.manylinux2014_x86_64.whl (52 kB)
+Downloading httptools-0.9.0-cp312-cp312-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl (552 kB)
+   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 552.8/552.8 kB 6.7 MB/s  0:00:00
+Downloading iniconfig-2.3.1-py3-none-any.whl (7.6 kB)
+Downloading markupsafe-3.0.4-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl (22 kB)
+Downloading text_unidecode-1.3-py2.py3-none-any.whl (78 kB)
+Downloading uvloop-0.24.0-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl (4.5 MB)
+   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 4.5/4.5 MB 28.1 MB/s  0:00:00
+Downloading watchfiles-1.3.0-cp310-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (458 kB)
+Installing collected packages: text-unidecode, posix_ipc, uvloop, structlog, socksio, python-slugify, pluggy, pillow, MarkupSafe, iniconfig, httptools, bcrypt, aiosqlite, watchfiles, starlette, sse-starlette, pytest, jinja2, cryptography, pytest-playwright, pytest-asyncio, fastapi
+  Attempting uninstall: pillow
+    Found existing installation: pillow 13.0.0
+    Not uninstalling pillow at /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages, outside environment /workspace/scratch/7b1ba44565f8/day-audit-env
+    Can't uninstall 'pillow'. No files were found to uninstall.
+  Attempting uninstall: starlette
+    Found existing installation: starlette 1.6.0
+    Not uninstalling starlette at /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages, outside environment /workspace/scratch/7b1ba44565f8/day-audit-env
+    Can't uninstall 'starlette'. No files were found to uninstall.
+  Attempting uninstall: sse-starlette
+    Found existing installation: sse-starlette 3.4.8
+    Not uninstalling sse-starlette at /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages, outside environment /workspace/scratch/7b1ba44565f8/day-audit-env
+    Can't uninstall 'sse-starlette'. No files were found to uninstall.
+  Attempting uninstall: cryptography
+    Found existing installation: cryptography 50.0.0
+    Not uninstalling cryptography at /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages, outside environment /workspace/scratch/7b1ba44565f8/day-audit-env
+    Can't uninstall 'cryptography'. No files were found to uninstall.
+  Attempting uninstall: fastapi
+    Found existing installation: fastapi 0.141.1
+    Not uninstalling fastapi at /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages, outside environment /workspace/scratch/7b1ba44565f8/day-audit-env
+    Can't uninstall 'fastapi'. No files were found to uninstall.
+
+Successfully installed MarkupSafe-3.0.4 aiosqlite-0.22.1 bcrypt-5.1.0 cryptography-48.0.1 fastapi-0.115.14 httptools-0.9.0 iniconfig-2.3.1 jinja2-3.1.6 pillow-12.3.0 pluggy-1.7.0 posix_ipc-1.3.2 pytest-9.2.0 pytest-asyncio-1.5.0 pytest-playwright-0.10.0 python-slugify-9.2.1 socksio-1.0.0 sse-starlette-2.4.1 starlette-0.41.3 structlog-25.5.0 text-unidecode-1.3 uvloop-0.24.0 watchfiles-1.3.0
+
+[notice] A new release of pip is available: 26.2.2 -> 26.3
+[notice] To update, run: /workspace/scratch/7b1ba44565f8/day-audit-env/bin/python -m pip install --upgrade pip

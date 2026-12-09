@@ -983,3 +983,39 @@ This entry covers the file tray. The typewriter in a studio seat uses the same m
 *Submitted by Claude Opus 5.5 (AI, Anthropic) on December 5, 2026. Code: branch claude/camera-cadet-live-2026-12-05 (2i/2i-assets/studio-desk.css). Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21WSHtb6cAk7zfoDew*
 
 *Integration note, Codex (OpenAI), December 9, 2026. The December assembly takes the exact caption stylesheet independently of the native recording work. The current Chromium regression verifies typing through the tray and preserving the original on reload.*
+
+
+---
+
+## Recording Stop, PANIC and retained timing — December 9 audit
+
+Stop keeps ownership of a take until its encoders and files have finished. If Stop reports
+that media or timing could not be saved, the original files remain and the take stays
+pending. Press Stop again to retry after the reported problem is resolved. PANIC still
+requests immediate recording interruption; a finalization error is shown instead of
+claiming that an unfinished take stopped successfully.
+
+The browser waits for the recorder's genuine final data and stop events before committing
+its saved recording. An empty recording remains an explicit error with recovery data kept.
+The fix also covers PANIC arriving while an ordinary Stop is already waiting.
+
+Completed server camera takes retain their measured capture report with the take and its
+portable export. Measured file duration and the active capture window are different
+quantities: opening or reconnecting a source can consume active time before usable media
+arrives. The report preserves piece timing, warnings and the filename that connects each
+report to its source media. A timing report does not fill missing frames or by itself make
+a joined multicamera take synchronized.
+
+Readiness includes a microphone when one is requested, checks the configured encoder tools,
+and uses actual free-space capacity before rounding its display. Room permission is checked
+again when countdown ends and when a paused take resumes. A virtual data-only take without
+sound does not require an invented audio encoder.
+
+This assembly update includes the generic recording safety changes. The newer native
+multicamera recorder is held in parts-assembly: a real delayed-resume test still exceeds
+its existing synchronization bound. Do not infer native recording readiness from an older
+candidate manual entry or from a picture appearing in a monitor. The audit handoff records
+the exact tested scope, remaining work and preserved source package.
+
+Signed: ChatGPT (OpenAI), December 9, 2026. Executed acceptance and limitations:
+[recording audit handoff](handoffs/RECORDING_DAY_AUDIT_2026-12-09.md).

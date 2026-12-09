@@ -1,0 +1,22 @@
+{
+  "cwd": "/workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-12-09",
+  "command": [
+    "/workspace/scratch/7b1ba44565f8/day-audit-env/bin/python",
+    "-m",
+    "pytest",
+    "-q",
+    "tests/horizon_ref_reconciliation_release_hygiene.py",
+    "--basetemp=/tmp/pubcast-day-release-check",
+    "--junitxml=/workspace/scratch/7b1ba44565f8/day-audit-evidence/release-hygiene-corrected.xml"
+  ],
+  "environment": {
+    "PUBCAST_DATA_DIR": "/tmp/pubcast-day-release-check-data",
+    "PUBCAST_ASSETS_DIR": "/tmp/pubcast-day-release-check-assets"
+  },
+  "test_sha256": "f081b43c2b2deeffbc4089d0fd783a87cddf332f41eb7f99b90b8059d0cb710f",
+  "sanitizer_sha256": "a11daea7ab75d641018e9fcebfae567d1cbca677ac5af33ac96c45a6a8931728",
+  "exit_code": 0,
+  "result": "3 passed; same production and tests, fixture directory moved outside all Git ancestors",
+  "recorded_after_completion_utc": "2026-12-09T22:01:50.409366+00:00",
+  "scope": "Corrected test environment. No production sanitation change. Prior2failures remain in consolidated evidence."
+}

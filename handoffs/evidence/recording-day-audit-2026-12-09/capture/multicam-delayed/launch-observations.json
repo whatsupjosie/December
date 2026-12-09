@@ -1,0 +1,34 @@
+[
+  {
+    "source_id": "rust_cam_1",
+    "file": "rust_cam_1.mp4",
+    "requested_unix": 1796851700.7553802,
+    "injected_launch_delay_seconds": 0.0,
+    "launch_requested_unix": 1796851700.7553816,
+    "launch_returned_unix": 1796851700.773934
+  },
+  {
+    "source_id": "rust_cam_2",
+    "file": "rust_cam_2.mp4",
+    "requested_unix": 1796851700.774079,
+    "injected_launch_delay_seconds": 0.0,
+    "launch_requested_unix": 1796851700.7740827,
+    "launch_returned_unix": 1796851700.7911108
+  },
+  {
+    "source_id": "rust_cam_1",
+    "file": "rust_cam_1.part002.mp4",
+    "requested_unix": 1796851705.1177866,
+    "injected_launch_delay_seconds": 0.0,
+    "launch_requested_unix": 1796851705.1177902,
+    "launch_returned_unix": 1796851705.135625
+  },
+  {
+    "source_id": "rust_cam_2",
+    "file": "rust_cam_2.part002.mp4",
+    "requested_unix": 1796851705.1346552,
+    "injected_launch_delay_seconds": 0.35,
+    "launch_requested_unix": 1796851705.485471,
+    "launch_returned_unix": 1796851705.5018096
+  }
+]

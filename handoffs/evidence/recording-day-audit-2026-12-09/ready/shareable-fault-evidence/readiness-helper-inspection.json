@@ -1,0 +1,46 @@
+[
+  {
+    "file": "/workspace/scratch/7b1ba44565f8/day-audit-evidence/full-audit-consolidated-work/faults0/data/recordings/kill_camcorder/live_red.webm",
+    "expected_ready": false,
+    "ready": false,
+    "error": "No recorded video frame reached /workspace/scratch/7b1ba44565f8/day-audit-evidence/full-audit-consolidated-work/faults0/data/recordings/kill_camcorder/live_red.webm within 0.5s before the planned kill: {'error': 'ffprobe did not finish within its bounded inspection'}",
+    "bytes_unchanged": true
+  },
+  {
+    "file": "/workspace/scratch/7b1ba44565f8/day-audit-evidence/full-audit-consolidated-work/faults0/data/recordings/kill_camcorder/live_blue.webm",
+    "expected_ready": true,
+    "ready": true,
+    "proof": {
+      "returncode": 0,
+      "stderr": "",
+      "bytes": 3718555,
+      "decoded_frames": 30,
+      "kind": "video",
+      "first_frame": {
+        "media_type": "video",
+        "pts_time": "0.000000"
+      },
+      "wait_seconds": 0.152
+    },
+    "bytes_unchanged": true
+  },
+  {
+    "file": "/workspace/scratch/7b1ba44565f8/day-audit-evidence/full-audit-consolidated-work/faults0/data/recordings/kill_data_only/sound_live_red.wav",
+    "expected_ready": true,
+    "ready": true,
+    "proof": {
+      "returncode": 0,
+      "stderr": "",
+      "bytes": 333902,
+      "decoded_frames": 12,
+      "kind": "audio",
+      "first_frame": {
+        "media_type": "audio",
+        "pts_time": "0.000000",
+        "nb_samples": 4096
+      },
+      "wait_seconds": 0.095
+    },
+    "bytes_unchanged": true
+  }
+]

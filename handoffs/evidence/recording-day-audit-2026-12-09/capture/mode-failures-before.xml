@@ -1,0 +1,793 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="15" skipped="0" tests="15" time="3.886" timestamp="2026-12-09T13:45:19.853638-08:00" hostname="9aec17c8c79c"><testcase classname="tests.test_recording_mode_failure_lifecycle" name="test_a_failed_sound_start_waits_for_its_sibling_before_stop" time="2.582"><failure message="AssertionError: a failed sibling detached a still-running source start&#10;assert not True&#10; +  where True = &lt;built-in method done of _asyncio.Task object at 0x7f9469182980&gt;()&#10; +    where &lt;built-in method done of _asyncio.Task object at 0x7f9469182980&gt; = &lt;Task finished name='Task-2' coro=&lt;RecordingModeController.begin() done, defined at /workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-12-09/modules/recording_modes.py:1550&gt; result=[]&gt;.done">tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-34/test_a_failed_sound_start_wait0')
+monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x7f946996fe30&gt;
+
+    def test_a_failed_sound_start_waits_for_its_sibling_before_stop(tmp_path, monkeypatch):
+        async def scenario():
+            recording, session, engine, controller, _, _ = setup_mode(tmp_path, monkeypatch, names=("bad", "late"))
+            entered, release = asyncio.Event(), asyncio.Event()
+            original = engine.start
+    
+            async def start(key, *args, **kwargs):
+                if key.endswith("~bad"):
+                    raise OSError("fixture: first source cannot start")
+                entered.set()
+                await release.wait()
+                return await original(key, *args, **kwargs)
+    
+            monkeypatch.setattr(engine, "start", start)
+            starting = asyncio.create_task(controller.begin(session))
+            try:
+                await entered.wait()
+                for _ in range(6):
+                    await asyncio.sleep(0)
+                assert not starting.done(), "a failed sibling detached a still-running source start"
+            finally:
+                release.set()
+                await starting
+                artifacts = await controller.end(session.session_id)
+            assert not engine.live
+            assert session.session_id + "~sound~late" in engine.stop_calls
+            assert len(artifacts) == len(recording.get_session(session.session_id).artifacts) == 1
+    
+&gt;       asyncio.run(scenario())
+
+tests/test_recording_mode_failure_lifecycle.py:128: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    async def scenario():
+        recording, session, engine, controller, _, _ = setup_mode(tmp_path, monkeypatch, names=("bad", "late"))
+        entered, release = asyncio.Event(), asyncio.Event()
+        original = engine.start
+    
+        async def start(key, *args, **kwargs):
+            if key.endswith("~bad"):
+                raise OSError("fixture: first source cannot start")
+            entered.set()
+            await release.wait()
+            return await original(key, *args, **kwargs)
+    
+        monkeypatch.setattr(engine, "start", start)
+        starting = asyncio.create_task(controller.begin(session))
+        try:
+            await entered.wait()
+            for _ in range(6):
+                await asyncio.sleep(0)
+&gt;           assert not starting.done(), "a failed sibling detached a still-running source start"
+E           AssertionError: a failed sibling detached a still-running source start
+E           assert not True
+E            +  where True = &lt;built-in method done of _asyncio.Task object at 0x7f9469182980&gt;()
+E            +    where &lt;built-in method done of _asyncio.Task object at 0x7f9469182980&gt; = &lt;Task finished name='Task-2' coro=&lt;RecordingModeController.begin() done, defined at /workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-12-09/modules/recording_modes.py:1550&gt; result=[]&gt;.done
+
+tests/test_recording_mode_failure_lifecycle.py:119: AssertionError</failure></testcase><testcase classname="tests.test_recording_mode_failure_lifecycle" name="test_a_failed_program_start_waits_for_its_sound_job" time="0.008"><failure message="AssertionError: picture failure detached the still-running sound startup&#10;assert not True&#10; +  where True = &lt;built-in method done of _asyncio.Task object at 0x7f946909f940&gt;()&#10; +    where &lt;built-in method done of _asyncio.Task object at 0x7f946909f940&gt; = &lt;Task finished name='Task-9' coro=&lt;RecordingModeController.begin() done, defined at /workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-12-09/modules/recording_modes.py:1550&gt; result=[]&gt;.done">tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-34/test_a_failed_program_start_wa0')
+monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x7f94a29d4bf0&gt;
+
+    def test_a_failed_program_start_waits_for_its_sound_job(tmp_path, monkeypatch):
+        async def scenario():
+            _, session, _, controller, _, _ = setup_mode(tmp_path, monkeypatch, kind="program")
+            entered, release = asyncio.Event(), asyncio.Event()
+    
+            async def broken_program(_take):
+                raise OSError("fixture: program failed")
+    
+            async def slow_sound(_take):
+                entered.set()
+                await release.wait()
+                return []
+    
+            monkeypatch.setattr(ModeTake, "_start_program", broken_program)
+            monkeypatch.setattr(ModeTake, "_start_sound", slow_sound)
+            starting = asyncio.create_task(controller.begin(session))
+            try:
+                await entered.wait()
+                for _ in range(6):
+                    await asyncio.sleep(0)
+                assert not starting.done(), "picture failure detached the still-running sound startup"
+            finally:
+                release.set()
+                await starting
+                await controller.end(session.session_id)
+    
+&gt;       asyncio.run(scenario())
+
+tests/test_recording_mode_failure_lifecycle.py:157: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    async def scenario():
+        _, session, _, controller, _, _ = setup_mode(tmp_path, monkeypatch, kind="program")
+        entered, release = asyncio.Event(), asyncio.Event()
+    
+        async def broken_program(_take):
+            raise OSError("fixture: program failed")
+    
+        async def slow_sound(_take):
+            entered.set()
+            await release.wait()
+            return []
+    
+        monkeypatch.setattr(ModeTake, "_start_program", broken_program)
+        monkeypatch.setattr(ModeTake, "_start_sound", slow_sound)
+        starting = asyncio.create_task(controller.begin(session))
+        try:
+            await entered.wait()
+            for _ in range(6):
+                await asyncio.sleep(0)
+&gt;           assert not starting.done(), "picture failure detached the still-running sound startup"
+E           AssertionError: picture failure detached the still-running sound startup
+E           assert not True
+E            +  where True = &lt;built-in method done of _asyncio.Task object at 0x7f946909f940&gt;()
+E            +    where &lt;built-in method done of _asyncio.Task object at 0x7f946909f940&gt; = &lt;Task finished name='Task-9' coro=&lt;RecordingModeController.begin() done, defined at /workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-12-09/modules/recording_modes.py:1550&gt; result=[]&gt;.done
+
+tests/test_recording_mode_failure_lifecycle.py:151: AssertionError</failure></testcase><testcase classname="tests.test_recording_mode_failure_lifecycle" name="test_failed_start_retains_its_partial_encoder_key_and_media[sound]" time="0.007"><failure message="AssertionError: the failed start's retained process key was forgotten&#10;assert not {'failure_take~sound~sound'}&#10; +  where {'failure_take~sound~sound'} = &lt;tests.test_recording_mode_failure_lifecycle.ControlledEngine object at 0x7f9468fb30e0&gt;.live">tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-34/test_failed_start_retains_its_0')
+monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x7f9468fb35c0&gt;
+kind = 'sound'
+
+    @pytest.mark.parametrize("kind", ["sound", "microphone", "program"])
+    def test_failed_start_retains_its_partial_encoder_key_and_media(tmp_path, monkeypatch, kind):
+        async def scenario():
+            recording, session, engine, controller, microphone, _ = setup_mode(tmp_path, monkeypatch, kind=kind)
+            suffix = {"sound": "~sound~sound", "microphone": "~microphone", "program": "~pgm0001"}[kind]
+            key = session.session_id + suffix
+            engine.start_errors.add(key)
+            await controller.begin(session, audio_input=microphone)
+            original = engine.paths[key].read_bytes()
+            artifacts = await controller.end(session.session_id)
+            assert not engine.live, "the failed start's retained process key was forgotten"
+            assert engine.stop_calls == [key]
+            assert len(artifacts) == len(recording.get_session(session.session_id).artifacts) == 1
+            assert Path(artifacts[0]["file_path"]).read_bytes() == original
+    
+&gt;       asyncio.run(scenario())
+
+tests/test_recording_mode_failure_lifecycle.py:175: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    async def scenario():
+        recording, session, engine, controller, microphone, _ = setup_mode(tmp_path, monkeypatch, kind=kind)
+        suffix = {"sound": "~sound~sound", "microphone": "~microphone", "program": "~pgm0001"}[kind]
+        key = session.session_id + suffix
+        engine.start_errors.add(key)
+        await controller.begin(session, audio_input=microphone)
+        original = engine.paths[key].read_bytes()
+        artifacts = await controller.end(session.session_id)
+&gt;       assert not engine.live, "the failed start's retained process key was forgotten"
+E       AssertionError: the failed start's retained process key was forgotten
+E       assert not {'failure_take~sound~sound'}
+E        +  where {'failure_take~sound~sound'} = &lt;tests.test_recording_mode_failure_lifecycle.ControlledEngine object at 0x7f9468fb30e0&gt;.live
+
+tests/test_recording_mode_failure_lifecycle.py:170: AssertionError</failure></testcase><testcase classname="tests.test_recording_mode_failure_lifecycle" name="test_failed_start_retains_its_partial_encoder_key_and_media[microphone]" time="0.005"><failure message="AssertionError: the failed start's retained process key was forgotten&#10;assert not {'failure_take~microphone'}&#10; +  where {'failure_take~microphone'} = &lt;tests.test_recording_mode_failure_lifecycle.ControlledEngine object at 0x7f94691101a0&gt;.live">tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-34/test_failed_start_retains_its_1')
+monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x7f9469a3c7d0&gt;
+kind = 'microphone'
+
+    @pytest.mark.parametrize("kind", ["sound", "microphone", "program"])
+    def test_failed_start_retains_its_partial_encoder_key_and_media(tmp_path, monkeypatch, kind):
+        async def scenario():
+            recording, session, engine, controller, microphone, _ = setup_mode(tmp_path, monkeypatch, kind=kind)
+            suffix = {"sound": "~sound~sound", "microphone": "~microphone", "program": "~pgm0001"}[kind]
+            key = session.session_id + suffix
+            engine.start_errors.add(key)
+            await controller.begin(session, audio_input=microphone)
+            original = engine.paths[key].read_bytes()
+            artifacts = await controller.end(session.session_id)
+            assert not engine.live, "the failed start's retained process key was forgotten"
+            assert engine.stop_calls == [key]
+            assert len(artifacts) == len(recording.get_session(session.session_id).artifacts) == 1
+            assert Path(artifacts[0]["file_path"]).read_bytes() == original
+    
+&gt;       asyncio.run(scenario())
+
+tests/test_recording_mode_failure_lifecycle.py:175: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    async def scenario():
+        recording, session, engine, controller, microphone, _ = setup_mode(tmp_path, monkeypatch, kind=kind)
+        suffix = {"sound": "~sound~sound", "microphone": "~microphone", "program": "~pgm0001"}[kind]
+        key = session.session_id + suffix
+        engine.start_errors.add(key)
+        await controller.begin(session, audio_input=microphone)
+        original = engine.paths[key].read_bytes()
+        artifacts = await controller.end(session.session_id)
+&gt;       assert not engine.live, "the failed start's retained process key was forgotten"
+E       AssertionError: the failed start's retained process key was forgotten
+E       assert not {'failure_take~microphone'}
+E        +  where {'failure_take~microphone'} = &lt;tests.test_recording_mode_failure_lifecycle.ControlledEngine object at 0x7f94691101a0&gt;.live
+
+tests/test_recording_mode_failure_lifecycle.py:170: AssertionError</failure></testcase><testcase classname="tests.test_recording_mode_failure_lifecycle" name="test_failed_start_retains_its_partial_encoder_key_and_media[program]" time="0.009"><failure message="AssertionError: the failed start's retained process key was forgotten&#10;assert not {'failure_take~pgm0001'}&#10; +  where {'failure_take~pgm0001'} = &lt;tests.test_recording_mode_failure_lifecycle.ControlledEngine object at 0x7f9468fb3aa0&gt;.live">tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-34/test_failed_start_retains_its_2')
+monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x7f9468fb2db0&gt;
+kind = 'program'
+
+    @pytest.mark.parametrize("kind", ["sound", "microphone", "program"])
+    def test_failed_start_retains_its_partial_encoder_key_and_media(tmp_path, monkeypatch, kind):
+        async def scenario():
+            recording, session, engine, controller, microphone, _ = setup_mode(tmp_path, monkeypatch, kind=kind)
+            suffix = {"sound": "~sound~sound", "microphone": "~microphone", "program": "~pgm0001"}[kind]
+            key = session.session_id + suffix
+            engine.start_errors.add(key)
+            await controller.begin(session, audio_input=microphone)
+            original = engine.paths[key].read_bytes()
+            artifacts = await controller.end(session.session_id)
+            assert not engine.live, "the failed start's retained process key was forgotten"
+            assert engine.stop_calls == [key]
+            assert len(artifacts) == len(recording.get_session(session.session_id).artifacts) == 1
+            assert Path(artifacts[0]["file_path"]).read_bytes() == original
+    
+&gt;       asyncio.run(scenario())
+
+tests/test_recording_mode_failure_lifecycle.py:175: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    async def scenario():
+        recording, session, engine, controller, microphone, _ = setup_mode(tmp_path, monkeypatch, kind=kind)
+        suffix = {"sound": "~sound~sound", "microphone": "~microphone", "program": "~pgm0001"}[kind]
+        key = session.session_id + suffix
+        engine.start_errors.add(key)
+        await controller.begin(session, audio_input=microphone)
+        original = engine.paths[key].read_bytes()
+        artifacts = await controller.end(session.session_id)
+&gt;       assert not engine.live, "the failed start's retained process key was forgotten"
+E       AssertionError: the failed start's retained process key was forgotten
+E       assert not {'failure_take~pgm0001'}
+E        +  where {'failure_take~pgm0001'} = &lt;tests.test_recording_mode_failure_lifecycle.ControlledEngine object at 0x7f9468fb3aa0&gt;.live
+
+tests/test_recording_mode_failure_lifecycle.py:170: AssertionError</failure></testcase><testcase classname="tests.test_recording_mode_failure_lifecycle" name="test_failed_mode_stop_preserves_ownership_for_retry[exception-sound]" time="0.007"><failure message="Failed: DID NOT RAISE ModeFinalizationError">tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-34/test_failed_mode_stop_preserve0')
+monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x7f946905f140&gt;
+kind = 'sound', failure = 'exception'
+
+    @pytest.mark.parametrize("kind", ["sound", "microphone", "program"])
+    @pytest.mark.parametrize("failure", ["exception", "still_running"])
+    def test_failed_mode_stop_preserves_ownership_for_retry(tmp_path, monkeypatch, kind, failure):
+        async def scenario():
+            recording, session, engine, controller, microphone, _ = setup_mode(tmp_path, monkeypatch, kind=kind)
+            await controller.begin(session, audio_input=microphone)
+            key, = engine.live
+            engine.stop_errors[key] = failure
+            with pytest.raises(ModeFinalizationError):
+                await controller.end(session.session_id)
+            assert session.session_id in controller._takes
+            assert session.session_id not in controller._finished
+            assert key in engine.live
+            artifacts = await controller.end(session.session_id)
+            assert not engine.live and engine.stop_calls == [key, key]
+            assert session.session_id not in controller._takes
+            assert len(artifacts) == len(recording.get_session(session.session_id).artifacts) == 1
+    
+&gt;       asyncio.run(scenario())
+
+tests/test_recording_mode_failure_lifecycle.py:196: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    async def scenario():
+        recording, session, engine, controller, microphone, _ = setup_mode(tmp_path, monkeypatch, kind=kind)
+        await controller.begin(session, audio_input=microphone)
+        key, = engine.live
+        engine.stop_errors[key] = failure
+&gt;       with pytest.raises(ModeFinalizationError):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE ModeFinalizationError
+
+tests/test_recording_mode_failure_lifecycle.py:186: Failed</failure></testcase><testcase classname="tests.test_recording_mode_failure_lifecycle" name="test_failed_mode_stop_preserves_ownership_for_retry[exception-microphone]" time="0.005"><failure message="Failed: DID NOT RAISE ModeFinalizationError">tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-34/test_failed_mode_stop_preserve1')
+monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x7f946905f6b0&gt;
+kind = 'microphone', failure = 'exception'
+
+    @pytest.mark.parametrize("kind", ["sound", "microphone", "program"])
+    @pytest.mark.parametrize("failure", ["exception", "still_running"])
+    def test_failed_mode_stop_preserves_ownership_for_retry(tmp_path, monkeypatch, kind, failure):
+        async def scenario():
+            recording, session, engine, controller, microphone, _ = setup_mode(tmp_path, monkeypatch, kind=kind)
+            await controller.begin(session, audio_input=microphone)
+            key, = engine.live
+            engine.stop_errors[key] = failure
+            with pytest.raises(ModeFinalizationError):
+                await controller.end(session.session_id)
+            assert session.session_id in controller._takes
+            assert session.session_id not in controller._finished
+            assert key in engine.live
+            artifacts = await controller.end(session.session_id)
+            assert not engine.live and engine.stop_calls == [key, key]
+            assert session.session_id not in controller._takes
+            assert len(artifacts) == len(recording.get_session(session.session_id).artifacts) == 1
+    
+&gt;       asyncio.run(scenario())
+
+tests/test_recording_mode_failure_lifecycle.py:196: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    async def scenario():
+        recording, session, engine, controller, microphone, _ = setup_mode(tmp_path, monkeypatch, kind=kind)
+        await controller.begin(session, audio_input=microphone)
+        key, = engine.live
+        engine.stop_errors[key] = failure
+&gt;       with pytest.raises(ModeFinalizationError):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE ModeFinalizationError
+
+tests/test_recording_mode_failure_lifecycle.py:186: Failed</failure></testcase><testcase classname="tests.test_recording_mode_failure_lifecycle" name="test_failed_mode_stop_preserves_ownership_for_retry[exception-program]" time="0.007"><failure message="Failed: DID NOT RAISE ModeFinalizationError">tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-34/test_failed_mode_stop_preserve2')
+monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x7f9469136120&gt;
+kind = 'program', failure = 'exception'
+
+    @pytest.mark.parametrize("kind", ["sound", "microphone", "program"])
+    @pytest.mark.parametrize("failure", ["exception", "still_running"])
+    def test_failed_mode_stop_preserves_ownership_for_retry(tmp_path, monkeypatch, kind, failure):
+        async def scenario():
+            recording, session, engine, controller, microphone, _ = setup_mode(tmp_path, monkeypatch, kind=kind)
+            await controller.begin(session, audio_input=microphone)
+            key, = engine.live
+            engine.stop_errors[key] = failure
+            with pytest.raises(ModeFinalizationError):
+                await controller.end(session.session_id)
+            assert session.session_id in controller._takes
+            assert session.session_id not in controller._finished
+            assert key in engine.live
+            artifacts = await controller.end(session.session_id)
+            assert not engine.live and engine.stop_calls == [key, key]
+            assert session.session_id not in controller._takes
+            assert len(artifacts) == len(recording.get_session(session.session_id).artifacts) == 1
+    
+&gt;       asyncio.run(scenario())
+
+tests/test_recording_mode_failure_lifecycle.py:196: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    async def scenario():
+        recording, session, engine, controller, microphone, _ = setup_mode(tmp_path, monkeypatch, kind=kind)
+        await controller.begin(session, audio_input=microphone)
+        key, = engine.live
+        engine.stop_errors[key] = failure
+&gt;       with pytest.raises(ModeFinalizationError):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE ModeFinalizationError
+
+tests/test_recording_mode_failure_lifecycle.py:186: Failed</failure></testcase><testcase classname="tests.test_recording_mode_failure_lifecycle" name="test_failed_mode_stop_preserves_ownership_for_retry[still_running-sound]" time="0.004"><failure message="Failed: DID NOT RAISE ModeFinalizationError">tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-34/test_failed_mode_stop_preserve3')
+monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x7f946905e750&gt;
+kind = 'sound', failure = 'still_running'
+
+    @pytest.mark.parametrize("kind", ["sound", "microphone", "program"])
+    @pytest.mark.parametrize("failure", ["exception", "still_running"])
+    def test_failed_mode_stop_preserves_ownership_for_retry(tmp_path, monkeypatch, kind, failure):
+        async def scenario():
+            recording, session, engine, controller, microphone, _ = setup_mode(tmp_path, monkeypatch, kind=kind)
+            await controller.begin(session, audio_input=microphone)
+            key, = engine.live
+            engine.stop_errors[key] = failure
+            with pytest.raises(ModeFinalizationError):
+                await controller.end(session.session_id)
+            assert session.session_id in controller._takes
+            assert session.session_id not in controller._finished
+            assert key in engine.live
+            artifacts = await controller.end(session.session_id)
+            assert not engine.live and engine.stop_calls == [key, key]
+            assert session.session_id not in controller._takes
+            assert len(artifacts) == len(recording.get_session(session.session_id).artifacts) == 1
+    
+&gt;       asyncio.run(scenario())
+
+tests/test_recording_mode_failure_lifecycle.py:196: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    async def scenario():
+        recording, session, engine, controller, microphone, _ = setup_mode(tmp_path, monkeypatch, kind=kind)
+        await controller.begin(session, audio_input=microphone)
+        key, = engine.live
+        engine.stop_errors[key] = failure
+&gt;       with pytest.raises(ModeFinalizationError):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE ModeFinalizationError
+
+tests/test_recording_mode_failure_lifecycle.py:186: Failed</failure></testcase><testcase classname="tests.test_recording_mode_failure_lifecycle" name="test_failed_mode_stop_preserves_ownership_for_retry[still_running-microphone]" time="0.006"><failure message="Failed: DID NOT RAISE ModeFinalizationError">tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-34/test_failed_mode_stop_preserve4')
+monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x7f946905fe00&gt;
+kind = 'microphone', failure = 'still_running'
+
+    @pytest.mark.parametrize("kind", ["sound", "microphone", "program"])
+    @pytest.mark.parametrize("failure", ["exception", "still_running"])
+    def test_failed_mode_stop_preserves_ownership_for_retry(tmp_path, monkeypatch, kind, failure):
+        async def scenario():
+            recording, session, engine, controller, microphone, _ = setup_mode(tmp_path, monkeypatch, kind=kind)
+            await controller.begin(session, audio_input=microphone)
+            key, = engine.live
+            engine.stop_errors[key] = failure
+            with pytest.raises(ModeFinalizationError):
+                await controller.end(session.session_id)
+            assert session.session_id in controller._takes
+            assert session.session_id not in controller._finished
+            assert key in engine.live
+            artifacts = await controller.end(session.session_id)
+            assert not engine.live and engine.stop_calls == [key, key]
+            assert session.session_id not in controller._takes
+            assert len(artifacts) == len(recording.get_session(session.session_id).artifacts) == 1
+    
+&gt;       asyncio.run(scenario())
+
+tests/test_recording_mode_failure_lifecycle.py:196: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    async def scenario():
+        recording, session, engine, controller, microphone, _ = setup_mode(tmp_path, monkeypatch, kind=kind)
+        await controller.begin(session, audio_input=microphone)
+        key, = engine.live
+        engine.stop_errors[key] = failure
+&gt;       with pytest.raises(ModeFinalizationError):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE ModeFinalizationError
+
+tests/test_recording_mode_failure_lifecycle.py:186: Failed</failure></testcase><testcase classname="tests.test_recording_mode_failure_lifecycle" name="test_failed_mode_stop_preserves_ownership_for_retry[still_running-program]" time="0.008"><failure message="Failed: DID NOT RAISE ModeFinalizationError">tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-34/test_failed_mode_stop_preserve5')
+monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x7f94686d7710&gt;
+kind = 'program', failure = 'still_running'
+
+    @pytest.mark.parametrize("kind", ["sound", "microphone", "program"])
+    @pytest.mark.parametrize("failure", ["exception", "still_running"])
+    def test_failed_mode_stop_preserves_ownership_for_retry(tmp_path, monkeypatch, kind, failure):
+        async def scenario():
+            recording, session, engine, controller, microphone, _ = setup_mode(tmp_path, monkeypatch, kind=kind)
+            await controller.begin(session, audio_input=microphone)
+            key, = engine.live
+            engine.stop_errors[key] = failure
+            with pytest.raises(ModeFinalizationError):
+                await controller.end(session.session_id)
+            assert session.session_id in controller._takes
+            assert session.session_id not in controller._finished
+            assert key in engine.live
+            artifacts = await controller.end(session.session_id)
+            assert not engine.live and engine.stop_calls == [key, key]
+            assert session.session_id not in controller._takes
+            assert len(artifacts) == len(recording.get_session(session.session_id).artifacts) == 1
+    
+&gt;       asyncio.run(scenario())
+
+tests/test_recording_mode_failure_lifecycle.py:196: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    async def scenario():
+        recording, session, engine, controller, microphone, _ = setup_mode(tmp_path, monkeypatch, kind=kind)
+        await controller.begin(session, audio_input=microphone)
+        key, = engine.live
+        engine.stop_errors[key] = failure
+&gt;       with pytest.raises(ModeFinalizationError):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE ModeFinalizationError
+
+tests/test_recording_mode_failure_lifecycle.py:186: Failed</failure></testcase><testcase classname="tests.test_recording_mode_failure_lifecycle" name="test_mode_artifact_registration_failure_retries_only_pending_media" time="0.005"><failure message="Failed: DID NOT RAISE ModeFinalizationError">tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-34/test_mode_artifact_registratio0')
+monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x7f94686d78f0&gt;
+
+    def test_mode_artifact_registration_failure_retries_only_pending_media(tmp_path, monkeypatch):
+        async def scenario():
+            recording, session, engine, controller, _, _ = setup_mode(tmp_path, monkeypatch, names=("a", "b"))
+            await controller.begin(session)
+            originals = {path: path.read_bytes() for path in engine.paths.values()}
+            register = recording.register_artifact
+            attempts = Counter()
+    
+            def flaky_registration(session_id, path, **kwargs):
+                attempts[path.name] += 1
+                if path.name == "sound_b.wav" and attempts[path.name] == 1:
+                    raise OSError("fixture: artifact metadata disk write failed")
+                return register(session_id, path, **kwargs)
+    
+            monkeypatch.setattr(recording, "register_artifact", flaky_registration)
+            with pytest.raises(ModeFinalizationError):
+                await controller.end(session.session_id)
+            assert not engine.live and len(session.artifacts) == 1
+            assert session.session_id in controller._takes
+            artifacts = await controller.end(session.session_id)
+            assert len(artifacts) == 1 and len(session.artifacts) == 2
+            assert attempts == {"sound_a.wav": 1, "sound_b.wav": 2}
+            assert len(engine.stop_calls) == 2, "retry restarted source finalization instead of registering kept media"
+            assert all(path.read_bytes() == content for path, content in originals.items())
+    
+&gt;       asyncio.run(scenario())
+
+tests/test_recording_mode_failure_lifecycle.py:224: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    async def scenario():
+        recording, session, engine, controller, _, _ = setup_mode(tmp_path, monkeypatch, names=("a", "b"))
+        await controller.begin(session)
+        originals = {path: path.read_bytes() for path in engine.paths.values()}
+        register = recording.register_artifact
+        attempts = Counter()
+    
+        def flaky_registration(session_id, path, **kwargs):
+            attempts[path.name] += 1
+            if path.name == "sound_b.wav" and attempts[path.name] == 1:
+                raise OSError("fixture: artifact metadata disk write failed")
+            return register(session_id, path, **kwargs)
+    
+        monkeypatch.setattr(recording, "register_artifact", flaky_registration)
+&gt;       with pytest.raises(ModeFinalizationError):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE ModeFinalizationError
+
+tests/test_recording_mode_failure_lifecycle.py:214: Failed</failure></testcase><testcase classname="tests.test_recording_mode_failure_lifecycle" name="test_failed_mode_finalization_keeps_route_active_then_retries[stop]" time="0.058"><failure message="Failed: DID NOT RAISE HTTPException">tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-34/test_failed_mode_finalization_0')
+monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x7f94686d48c0&gt;
+entry_point = 'stop'
+
+    @pytest.mark.parametrize("entry_point", ["stop", "panic"])
+    def test_failed_mode_finalization_keeps_route_active_then_retries(tmp_path, monkeypatch, entry_point):
+        async def scenario():
+            _, session, engine, _, _, router = setup_mode(tmp_path, monkeypatch, router=True)
+            await router.begin_take(session)
+            key, = engine.live
+            engine.stop_errors[key] = "exception"
+            path = "/api/recording/{session_id}/stop" if entry_point == "stop" else "/api/production/panic"
+            endpoint = next(route.endpoint for route in router.routes if route.path == path)
+    
+            async def invoke():
+                return await (endpoint(session.session_id, identity={"user_id": "fixture"}) if entry_point == "stop"
+                              else endpoint(identity={"user_id": "fixture"}))
+    
+            if entry_point == "stop":
+                with pytest.raises(HTTPException) as error:
+                    await invoke()
+                assert error.value.status_code == 409
+            else:
+                result = await invoke()
+                assert not result["ok"] and result["capture_errors"] and not result["sessions_stopped"]
+            assert session.state == RecordingState.ACTIVE and key in engine.live
+            await invoke()
+            assert session.state == RecordingState.STOPPED and not engine.live
+            assert len(session.artifacts) == 1 and engine.stop_calls == [key, key]
+    
+&gt;       asyncio.run(scenario())
+
+tests/test_recording_mode_failure_lifecycle.py:253: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    async def scenario():
+        _, session, engine, _, _, router = setup_mode(tmp_path, monkeypatch, router=True)
+        await router.begin_take(session)
+        key, = engine.live
+        engine.stop_errors[key] = "exception"
+        path = "/api/recording/{session_id}/stop" if entry_point == "stop" else "/api/production/panic"
+        endpoint = next(route.endpoint for route in router.routes if route.path == path)
+    
+        async def invoke():
+            return await (endpoint(session.session_id, identity={"user_id": "fixture"}) if entry_point == "stop"
+                          else endpoint(identity={"user_id": "fixture"}))
+    
+        if entry_point == "stop":
+&gt;           with pytest.raises(HTTPException) as error:
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           Failed: DID NOT RAISE HTTPException
+
+tests/test_recording_mode_failure_lifecycle.py:242: Failed</failure></testcase><testcase classname="tests.test_recording_mode_failure_lifecycle" name="test_failed_mode_finalization_keeps_route_active_then_retries[panic]" time="0.057"><failure message="assert (not True)">tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-34/test_failed_mode_finalization_1')
+monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x7f94687238c0&gt;
+entry_point = 'panic'
+
+    @pytest.mark.parametrize("entry_point", ["stop", "panic"])
+    def test_failed_mode_finalization_keeps_route_active_then_retries(tmp_path, monkeypatch, entry_point):
+        async def scenario():
+            _, session, engine, _, _, router = setup_mode(tmp_path, monkeypatch, router=True)
+            await router.begin_take(session)
+            key, = engine.live
+            engine.stop_errors[key] = "exception"
+            path = "/api/recording/{session_id}/stop" if entry_point == "stop" else "/api/production/panic"
+            endpoint = next(route.endpoint for route in router.routes if route.path == path)
+    
+            async def invoke():
+                return await (endpoint(session.session_id, identity={"user_id": "fixture"}) if entry_point == "stop"
+                              else endpoint(identity={"user_id": "fixture"}))
+    
+            if entry_point == "stop":
+                with pytest.raises(HTTPException) as error:
+                    await invoke()
+                assert error.value.status_code == 409
+            else:
+                result = await invoke()
+                assert not result["ok"] and result["capture_errors"] and not result["sessions_stopped"]
+            assert session.state == RecordingState.ACTIVE and key in engine.live
+            await invoke()
+            assert session.state == RecordingState.STOPPED and not engine.live
+            assert len(session.artifacts) == 1 and engine.stop_calls == [key, key]
+    
+&gt;       asyncio.run(scenario())
+
+tests/test_recording_mode_failure_lifecycle.py:253: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    async def scenario():
+        _, session, engine, _, _, router = setup_mode(tmp_path, monkeypatch, router=True)
+        await router.begin_take(session)
+        key, = engine.live
+        engine.stop_errors[key] = "exception"
+        path = "/api/recording/{session_id}/stop" if entry_point == "stop" else "/api/production/panic"
+        endpoint = next(route.endpoint for route in router.routes if route.path == path)
+    
+        async def invoke():
+            return await (endpoint(session.session_id, identity={"user_id": "fixture"}) if entry_point == "stop"
+                          else endpoint(identity={"user_id": "fixture"}))
+    
+        if entry_point == "stop":
+            with pytest.raises(HTTPException) as error:
+                await invoke()
+            assert error.value.status_code == 409
+        else:
+            result = await invoke()
+&gt;           assert not result["ok"] and result["capture_errors"] and not result["sessions_stopped"]
+E           assert (not True)
+
+tests/test_recording_mode_failure_lifecycle.py:247: AssertionError</failure></testcase><testcase classname="tests.test_recording_mode_failure_lifecycle" name="test_background_program_stop_failure_keeps_the_segment_retryable" time="0.011"><failure message="AssertionError: a failed background stop claimed the live encoder was stopped&#10;assert 'stopped' == 'closing'&#10;  &#10;  - closing&#10;  + stopped">tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-34/test_background_program_stop_f0')
+monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x7f94684beb70&gt;
+
+    def test_background_program_stop_failure_keeps_the_segment_retryable(tmp_path, monkeypatch):
+        async def scenario():
+            _, session, engine, controller, _, _ = setup_mode(tmp_path, monkeypatch, kind="program")
+            await controller.begin(session)
+            take = controller._takes[session.session_id]
+            segment, = take.segments.values()
+            engine.stop_errors[segment.key] = "exception"
+            take._close_later(segment.index)
+            await take._closes_finished()
+            assert segment.state == "closing", "a failed background stop claimed the live encoder was stopped"
+            artifacts = await controller.end(session.session_id)
+            assert not engine.live and engine.stop_calls == [segment.key, segment.key]
+            assert len(artifacts) == 1
+    
+&gt;       asyncio.run(scenario())
+
+tests/test_recording_mode_failure_lifecycle.py:270: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    async def scenario():
+        _, session, engine, controller, _, _ = setup_mode(tmp_path, monkeypatch, kind="program")
+        await controller.begin(session)
+        take = controller._takes[session.session_id]
+        segment, = take.segments.values()
+        engine.stop_errors[segment.key] = "exception"
+        take._close_later(segment.index)
+        await take._closes_finished()
+&gt;       assert segment.state == "closing", "a failed background stop claimed the live encoder was stopped"
+E       AssertionError: a failed background stop claimed the live encoder was stopped
+E       assert 'stopped' == 'closing'
+E         
+E         - closing
+E         + stopped
+
+tests/test_recording_mode_failure_lifecycle.py:265: AssertionError</failure></testcase></testsuite></testsuites>

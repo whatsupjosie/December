@@ -1,0 +1,403 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="7" skipped="1" tests="345" time="391.047" timestamp="2026-12-09T13:50:40.024850-08:00" hostname="9aec17c8c79c"><testcase classname="tests.test_recording_branch_reconciliation" name="test_native_take_cannot_bypass_machine_gate_even_with_host_override[no_ffmpeg]" time="2.636" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_native_take_cannot_bypass_machine_gate_even_with_host_override[not_writable]" time="0.002" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_native_take_cannot_bypass_machine_gate_even_with_host_override[disk_full]" time="0.004" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_rounding_capacity_never_allows_less_than_two_minutes" time="0.004" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_native_data_only_take_without_sound_does_not_require_an_encoder" time="0.006" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_native_main_camera_take_budgets_program_picture_without_phantom_sound" time="0.003" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_requested_microphone_is_gated_before_reserving_native_data_take" time="0.071" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_preflight_route_counts_only_the_requested_microphone_for_native_data[-False]" time="0.039" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_preflight_route_counts_only_the_requested_microphone_for_native_data[alsa:default-True]" time="0.032" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_requested_microphone_disk_capacity_is_gated_before_reserving_native_data_take" time="0.006" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_microphone_stem_budget_matches_the_selected_recording_mode[main_camera-1000000]" time="0.005" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_microphone_stem_budget_matches_the_selected_recording_mode[camcorder-0]" time="0.004" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_native_preflight_recognizes_explicit_encoder_tools_outside_path" time="0.005" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_preflight_and_start_agree_on_the_native_room_actually_on_air[state0-True-forbidden]" time="0.004" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_preflight_and_start_agree_on_the_native_room_actually_on_air[state1-False-consent]" time="0.003" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_preflight_and_start_agree_on_the_native_room_actually_on_air[state2-True-set again]" time="0.003" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_preflight_and_start_agree_on_the_native_room_actually_on_air[state3-True-known recording rule]" time="0.003" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_native_launch_keeps_the_shared_clock_crash_safety_and_child_ownership" time="0.003" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_invalid_later_native_source_never_leaves_an_earlier_encoder_running" time="0.002" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_panic_finishes_standalone_native_recording_and_cues_black" time="0.038" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_panic_reports_native_stop_failure_instead_of_a_false_success[exception]" time="0.042" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_panic_reports_native_stop_failure_instead_of_a_false_success[still_running]" time="0.039" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_panic_reports_native_stop_failure_instead_of_a_false_success[failed]" time="0.036" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_panic_reports_native_stop_failure_instead_of_a_false_success[ended_early]" time="0.136" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_shutdown_uses_the_same_native_capture_stop_path" time="0.034" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_native_activation_and_resume_recheck_room_before_committing_state[activate]" time="0.008" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_native_activation_and_resume_recheck_room_before_committing_state[resume]" time="0.011" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_native_resume_endpoint_refuses_unknown_room_before_starting_media" time="0.040" /><testcase classname="tests.test_capture_clock_probe" name="test_the_start_can_fall_before_the_spawn_when_the_first_packet_held_earlier_sound" time="0.001" /><testcase classname="tests.test_capture_clock_probe" name="test_a_start_further_back_than_any_packet_is_not_believed" time="0.000" /><testcase classname="tests.test_capture_clock_probe" name="test_reports_before_anything_was_written_say_nothing" time="0.001" /><testcase classname="tests.test_capture_clock_probe" name="test_ffmpeg_accepts_the_progress_arguments_and_reports_often" time="1.668" /><testcase classname="tests.test_capture_crash_safety" name="test_live_mp4_is_written_in_fragments_and_live_webm_closes_a_cluster_each_second" time="0.001" /><testcase classname="tests.test_capture_crash_safety" name="test_an_offline_render_is_an_ordinary_file" time="0.001" /><testcase classname="tests.test_capture_crash_safety" name="test_wav_keeps_flushing_every_packet" time="0.001" /><testcase classname="tests.test_capture_crash_safety" name="test_a_fragmented_mp4_killed_mid_write_still_plays" time="3.202" /><testcase classname="tests.test_capture_crash_safety" name="test_on_linux_a_child_gets_sigterm_when_its_parent_dies" time="0.052" /><testcase classname="tests.test_recording_start_gate" name="test_bitrates_are_read_the_way_profiles_write_them" time="0.001" /><testcase classname="tests.test_recording_start_gate" name="test_the_machine_report_counts_each_output_the_mode_makes" time="0.004" /><testcase classname="tests.test_recording_start_gate" name="test_a_mode_the_start_would_refuse_is_reported_by_the_same_rule" time="0.004" /><testcase classname="tests.test_recording_start_gate" name="test_disk_short_of_the_plan_warns_and_disk_for_under_two_minutes_refuses" time="0.004" /><testcase classname="tests.test_recording_start_gate" name="test_the_start_itself_refuses_and_leaves_nothing_behind" time="0.003" /><testcase classname="tests.test_recording_start_gate" name="test_no_ffmpeg_refuses_a_take_that_encodes_but_not_one_that_only_keeps_show_data" time="0.006" /><testcase classname="tests.test_recording_start_gate" name="test_a_folder_that_cannot_be_written_refuses" time="0.001" /><testcase classname="tests.test_recording_start_gate" name="test_a_started_take_carries_what_the_director_should_know" time="0.005" /><testcase classname="tests.test_recording_start_gate" name="test_every_start_path_goes_through_the_gate" time="0.003" /><testcase classname="tests.test_recording_start_gate" name="test_the_start_route_refuses_with_the_reason_and_the_preflight_route_explains" time="6.150" /><testcase classname="tests.test_studio_camera_preflight" name="test_default_cameras_are_visible_and_recordable" time="0.006" /><testcase classname="tests.test_studio_camera_preflight" name="test_recording_preflight_blocks_unknown_offline_and_private_policy" time="0.007" /><testcase classname="tests.test_studio_camera_preflight" name="test_studio_readiness_uses_program_camera_and_profiles" time="0.004" /><testcase classname="tests.test_studio_camera_preflight" name="test_mounted_camera_reports_do_not_count_registration_as_a_health_check" time="5.256" /><testcase classname="tests.test_camera_capture_cleanup" name="test_capture_closes_owned_pipes_even_when_process_already_exited" time="0.003" /><testcase classname="tests.test_camera_capture_cleanup" name="test_capture_reaps_forced_kill_and_closes_pipes" time="0.002" /><testcase classname="tests.test_native_video_recording" name="test_a_rust_camera_is_refused_with_a_reason_until_the_renderer_video_is_connected" time="0.001" /><testcase classname="tests.test_native_video_recording" name="test_the_profile_sets_the_drawn_size_and_rate" time="0.001" /><testcase classname="tests.test_native_video_recording" name="test_impossible_requests_are_refused" time="0.001" /><testcase classname="tests.test_native_video_recording" name="test_the_renderer_answer_must_be_local_and_well_formed" time="0.001" /><testcase classname="tests.test_native_video_recording" name="test_the_key_never_reaches_a_log_and_a_resume_gets_the_current_one" time="0.001" /><testcase classname="tests.test_native_video_recording" name="test_recording_accepts_a_rust_camera_once_connected_and_keeps_room_privacy" time="0.002" /><testcase classname="tests.test_native_video_recording" name="test_an_unknown_room_on_air_fails_closed" time="0.001" /><testcase classname="tests.test_native_video_recording" name="test_a_room_change_the_renderer_did_not_confirm_is_in_doubt_until_set_again" time="0.002" /><testcase classname="tests.test_native_video_recording" name="test_each_feed_is_tagged_with_its_take_and_the_report_reads_only_that_take" time="0.002" /><testcase classname="tests.test_native_video_recording" name="test_preflight_says_a_connected_rust_camera_is_recordable" time="0.001" /><testcase classname="tests.test_native_video_recording" name="test_two_rust_cameras_record_in_step_and_pause_through_the_studio_capture_engine" time="9.139" /><testcase classname="tests.test_rust_program_recorder" name="test_records_continuous_program_through_cuts_and_a_gap" time="5.654" /><testcase classname="tests.test_rust_program_recorder" name="test_renderer_dying_mid_take_keeps_a_playable_file_and_says_so" time="2.547" /><testcase classname="tests.test_rust_program_recorder" name="test_stream_requires_the_token" time="0.116" /><testcase classname="tests.test_rust_program_recorder" name="test_refuses_without_ffmpeg_or_renderer" time="0.003" /><testcase classname="tests.test_rust_program_recorder" name="test_native_start_checks_writable_storage_before_opening_a_stream" time="0.003" /><testcase classname="tests.test_rust_program_recorder" name="test_killed_native_encoder_keeps_decodable_early_video" time="2.744" /><testcase classname="tests.test_rust_program_recorder" name="test_shutting_down_mid_take_finishes_the_file" time="1.603" /><testcase classname="tests.test_rust_stage_2026_12_05" name="test_green_room_matches_the_walker" time="0.473" /><testcase classname="tests.test_rust_stage_2026_12_05" name="test_saved_spot_and_size_adjustment_are_used_and_never_rewritten" time="0.415" /><testcase classname="tests.test_rust_stage_2026_12_05" name="test_cans_and_camera_adjustments_follow_the_walker" time="0.001" /><testcase classname="tests.test_rust_stage_2026_12_05" name="test_bad_requests_say_why[request_0-no room]" time="0.003" /><testcase classname="tests.test_rust_stage_2026_12_05" name="test_bad_requests_say_why[request_1-no picture]" time="0.003" /><testcase classname="tests.test_rust_stage_2026_12_05" name="test_bad_requests_say_why[request_2-not on the floor]" time="0.004" /><testcase classname="tests.test_rust_stage_2026_12_05" name="test_bad_requests_say_why[request_3-no avatar]" time="0.004" /><testcase classname="tests.test_rust_stage_2026_12_05" name="test_bad_requests_say_why[request_4-give two a spot]" time="0.025" /><testcase classname="tests.test_rust_stage_2026_12_05" name="test_bad_requests_say_why[request_5-wide, medium or close]" time="0.028" /><testcase classname="tests.test_rust_stage_2026_12_05" name="test_bad_requests_say_why[request_6-two numbers]" time="0.003" /><testcase classname="tests.test_rust_stage_2026_12_05" name="test_furniture_blocks_and_covers" time="0.492" /><testcase classname="tests.test_rust_stage_2026_12_05" name="test_every_room_with_a_floor_can_be_staged" time="8.665" /><testcase classname="tests.test_rust_stage_2026_12_05" name="test_recording_rules_hold_even_with_a_looser_privacy_table" time="0.001" /><testcase classname="tests.test_rust_stage_2026_12_05" name="test_recorder_refuses_private_rooms_and_blackens_unknown_ones" time="0.003" /><testcase classname="tests.test_rust_stage_2026_12_05" name="test_new_take_is_refused_while_the_renderer_changes_rooms[set]" time="0.003" /><testcase classname="tests.test_rust_stage_2026_12_05" name="test_new_take_is_refused_while_the_renderer_changes_rooms[clear]" time="0.001" /><testcase classname="tests.test_rust_stage_2026_12_05" name="test_definite_room_refusal_restores_the_previous_certainty[None-set]" time="0.001" /><testcase classname="tests.test_rust_stage_2026_12_05" name="test_definite_room_refusal_restores_the_previous_certainty[None-clear]" time="0.001" /><testcase classname="tests.test_rust_stage_2026_12_05" name="test_definite_room_refusal_restores_the_previous_certainty[an earlier room change was not confirmed-set]" time="0.001" /><testcase classname="tests.test_rust_stage_2026_12_05" name="test_definite_room_refusal_restores_the_previous_certainty[an earlier room change was not confirmed-clear]" time="0.002" /><testcase classname="tests.test_rust_stage_2026_12_05" name="test_overlapping_room_changes_are_refused_without_clearing_pending_doubt[set]" time="0.002" /><testcase classname="tests.test_rust_stage_2026_12_05" name="test_overlapping_room_changes_are_refused_without_clearing_pending_doubt[clear]" time="0.001" /><testcase classname="tests.test_rust_stage_2026_12_05" name="test_cancelled_room_change_keeps_recording_refused_until_reconfirmed" time="0.001" /><testcase classname="tests.test_rust_stage_2026_12_05" name="test_shared_rust_take_keeps_room_privacy_until_it_stops[countdown]" time="0.003" /><testcase classname="tests.test_rust_stage_2026_12_05" name="test_shared_rust_take_keeps_room_privacy_until_it_stops[active]" time="0.001" /><testcase classname="tests.test_rust_stage_2026_12_05" name="test_shared_rust_take_keeps_room_privacy_until_it_stops[paused]" time="0.001" /><testcase classname="tests.test_rust_stage_2026_12_05" name="test_runtime_stop_releases_every_resource_when_recorder_finalization_fails[False]" time="0.001" /><testcase classname="tests.test_rust_stage_2026_12_05" name="test_runtime_stop_releases_every_resource_when_recorder_finalization_fails[True]" time="0.001" /><testcase classname="tests.test_rust_stage_2026_12_05" name="test_connection_does_not_treat_an_unconfirmed_room_as_blank[existing]" time="0.002" /><testcase classname="tests.test_rust_stage_2026_12_05" name="test_connection_does_not_treat_an_unconfirmed_room_as_blank[fresh]" time="0.002" /><testcase classname="tests.test_rust_stage_2026_12_05" name="test_connection_does_not_treat_an_unconfirmed_room_as_blank[restore]" time="0.001" /><testcase classname="tests.test_rust_stage_2026_12_05" name="test_routes_exist_and_need_a_connected_renderer" time="0.477" /><testcase classname="tests.test_rust_stage_2026_12_05" name="test_real_renderer_draws_the_room_and_keeps_the_old_one_on_failure" time="3.257" /><testcase classname="tests.test_rust_stage_2026_12_05" name="test_attaching_to_an_existing_private_stage_keeps_it_private_and_untouched" time="1.184" /><testcase classname="tests.test_rust_native_frame_route" name="test_verified_native_frame_route_returns_checked_png_and_headers" time="0.002" /><testcase classname="tests.test_rust_native_frame_route" name="test_runtime_only_claims_frame_after_stage_three_payload" time="0.002" /><testcase classname="tests.test_rust_program_authority.NativeProgramAuthorityTests" name="test_cut_away_and_back_during_readback_rejects_old_epoch" time="0.022" /><testcase classname="tests.test_rust_program_authority.NativeProgramAuthorityTests" name="test_direct_program_cut_demotes_old_native_camera" time="0.006" /><testcase classname="tests.test_rust_program_authority.NativeProgramAuthorityTests" name="test_non_native_program_demotes_native_and_rejects_snapshot" time="0.005" /><testcase classname="tests.test_rust_program_authority.NativeProgramAuthorityTests" name="test_pose_update_invalidates_old_proof_and_snapshot_uses_latest_revision" time="0.006" /><testcase classname="tests.test_rust_program_authority.NativeProgramAuthorityTests" name="test_rapid_cuts_reconcile_latest_canonical_selection" time="0.006" /><testcase classname="tests.test_rust_program_authority.NativeProgramAuthorityTests" name="test_reconnect_reconciles_known_slots" time="0.007" /><testcase classname="tests.test_rust_program_authority.NativeProgramAuthorityTests" name="test_rejected_demotion_fails_closed" time="0.004" /><testcase classname="tests.test_rust_program_authority.NativeProgramAuthorityTests" name="test_removed_program_invalidates_cached_proof_and_demotes_on_snapshot" time="0.005" /><testcase classname="tests.test_rust_program_authority.NativeProgramAuthorityTests" name="test_same_camera_in_both_buses_stays_program" time="0.008" /><testcase classname="tests.test_rust_program_authority.NativeProgramAuthorityTests" name="test_snapshot_rejects_wrong_frame_id_or_revision" time="0.005" /><testcase classname="tests.test_rust_program_authority.NativeProgramAuthorityTests" name="test_startup_reconciles_existing_program_and_preview" time="0.004" /><testcase classname="tests.test_rust_program_authority.NativeProgramAuthorityTests" name="test_take_swaps_native_roles_without_duplicate_modes" time="0.005" /><testcase classname="tests.test_rust_native_renderer_launcher" name="test_launcher_starts_packaged_renderer_and_reads_program_pixels" time="0.128" /><testcase classname="tests.test_camera_cadet_renderer_gate.RendererControlGateTests" name="test_cancellation_during_receive_discards_ambiguous_socket" time="0.004" /><testcase classname="tests.test_camera_cadet_renderer_gate.RendererControlGateTests" name="test_connection_alone_is_not_registration" time="0.004" /><testcase classname="tests.test_camera_cadet_renderer_gate.RendererControlGateTests" name="test_mismatched_request_closes_and_invalidates_socket" time="0.004" /><testcase classname="tests.test_camera_cadet_renderer_gate.RendererControlGateTests" name="test_rejected_command_disables_cadet_control" time="0.003" /><testcase classname="tests.test_camera_cadet_renderer_gate.RendererControlGateTests" name="test_wrong_camera_ack_never_registers" time="0.003" /><testcase classname="tests.test_camera_cadet_renderer_gate.NewestStateMirrorTests" name="test_a_cut_during_a_pose_send_is_not_lost" time="0.004" /><testcase classname="tests.test_camera_cadet_renderer_gate.NewestStateMirrorTests" name="test_burst_of_moves_sends_only_the_newest_pose" time="0.004" /><testcase classname="tests.test_camera_cadet_renderer_gate.NewestStateMirrorTests" name="test_cut_away_tells_the_old_program_camera" time="0.004" /><testcase classname="tests.test_camera_cadet_renderer_gate.NewestStateMirrorTests" name="test_non_rust_cameras_create_no_renderer_work" time="0.002" /><testcase classname="tests.test_camera_cadet_renderer_gate.NewestStateMirrorTests" name="test_take_reports_both_rust_cameras_current_modes" time="0.004" /><testcase classname="tests.test_camera_cadet_runtime.CameraCadetRuntimeTests" name="test_cadet_never_waits_on_renderer_or_other_cameras" time="0.007" /><testcase classname="tests.test_camera_cadet_runtime.CameraCadetRuntimeTests" name="test_disabled_runtime_cannot_assign" time="0.002" /><testcase classname="tests.test_camera_cadet_runtime.CameraCadetRuntimeTests" name="test_disconnected_and_private_sources_are_refused" time="0.003" /><testcase classname="tests.test_camera_cadet_runtime.CameraCadetRuntimeTests" name="test_idempotent_manual_command_releases" time="0.004" /><testcase classname="tests.test_camera_cadet_runtime.CameraCadetRuntimeTests" name="test_invalid_command_is_atomic_and_does_not_release" time="0.007" /><testcase classname="tests.test_camera_cadet_runtime.CameraCadetRuntimeTests" name="test_lost_observer_still_revokes_on_manual_generation" time="0.004" /><testcase classname="tests.test_camera_cadet_runtime.CameraCadetRuntimeTests" name="test_lost_renderer_ack_revokes_before_next_pose" time="0.006" /><testcase classname="tests.test_camera_cadet_runtime.CameraCadetRuntimeTests" name="test_owner_dependency_fails_closed_even_in_relaxed_mode" time="0.003" /><testcase classname="tests.test_camera_cadet_runtime.CameraCadetRuntimeTests" name="test_parallel_rehearsal_and_native_axes" time="0.006" /><testcase classname="tests.test_camera_cadet_runtime.CameraCadetRuntimeTests" name="test_restart_releases_all_old_assignments" time="0.003" /><testcase classname="tests.test_camera_cadet_runtime.CameraCadetRuntimeTests" name="test_scene_reload_revokes_assignment" time="0.003" /><testcase classname="tests.test_camera_cadet_canonical_manager.CanonicalCameraCadetTests" name="test_external_edit_releases_assignment_and_external_feed_cannot_be_assigned" time="0.002" /><testcase classname="tests.test_camera_cadet_canonical_manager.CanonicalCameraCadetTests" name="test_human_take_and_manual_release_are_authoritative" time="0.003" /><testcase classname="tests.test_camera_cadet_canonical_manager.CanonicalCameraCadetTests" name="test_parallel_operation_preserves_program_preview_and_manual_camera" time="0.002" /><testcase classname="tests.test_camera_cadet_canonical_manager.CanonicalCameraCadetTests" name="test_removed_source_does_not_get_recreated" time="0.001" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_full_round_trip_restores_types_and_values[modules.cameras_advanced]" time="0.006" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_full_round_trip_restores_types_and_values[modules.evo.camera_manager]" time="0.009" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_restart_does_not_resurrect_a_live_status[modules.cameras_advanced-connecting]" time="0.005" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_restart_does_not_resurrect_a_live_status[modules.cameras_advanced-online]" time="0.004" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_restart_does_not_resurrect_a_live_status[modules.cameras_advanced-recording]" time="0.005" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_restart_does_not_resurrect_a_live_status[modules.evo.camera_manager-connecting]" time="0.007" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_restart_does_not_resurrect_a_live_status[modules.evo.camera_manager-online]" time="0.008" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_restart_does_not_resurrect_a_live_status[modules.evo.camera_manager-recording]" time="0.004" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_restart_keeps_statuses_that_are_not_live_connections[modules.cameras_advanced-error]" time="0.003" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_restart_keeps_statuses_that_are_not_live_connections[modules.cameras_advanced-maintenance]" time="0.004" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_restart_keeps_statuses_that_are_not_live_connections[modules.cameras_advanced-offline]" time="0.004" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_restart_keeps_statuses_that_are_not_live_connections[modules.evo.camera_manager-error]" time="0.004" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_restart_keeps_statuses_that_are_not_live_connections[modules.evo.camera_manager-maintenance]" time="0.004" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_restart_keeps_statuses_that_are_not_live_connections[modules.evo.camera_manager-offline]" time="0.030" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_from_dict_ignores_unknown_keys_and_accepts_enum_values[modules.cameras_advanced]" time="0.003" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_from_dict_ignores_unknown_keys_and_accepts_enum_values[modules.evo.camera_manager]" time="0.001" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_from_dict_rejects_records_that_cannot_describe_a_camera[modules.cameras_advanced-record0]" time="0.001" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_from_dict_rejects_records_that_cannot_describe_a_camera[modules.cameras_advanced-record1]" time="0.001" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_from_dict_rejects_records_that_cannot_describe_a_camera[modules.cameras_advanced-record2]" time="0.001" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_from_dict_rejects_records_that_cannot_describe_a_camera[modules.cameras_advanced-record3]" time="0.001" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_from_dict_rejects_records_that_cannot_describe_a_camera[modules.cameras_advanced-record4]" time="0.001" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_from_dict_rejects_records_that_cannot_describe_a_camera[modules.cameras_advanced-not an object]" time="0.001" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_from_dict_rejects_records_that_cannot_describe_a_camera[modules.evo.camera_manager-record0]" time="0.001" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_from_dict_rejects_records_that_cannot_describe_a_camera[modules.evo.camera_manager-record1]" time="0.001" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_from_dict_rejects_records_that_cannot_describe_a_camera[modules.evo.camera_manager-record2]" time="0.001" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_from_dict_rejects_records_that_cannot_describe_a_camera[modules.evo.camera_manager-record3]" time="0.001" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_from_dict_rejects_records_that_cannot_describe_a_camera[modules.evo.camera_manager-record4]" time="0.001" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_from_dict_rejects_records_that_cannot_describe_a_camera[modules.evo.camera_manager-not an object]" time="0.001" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_one_bad_camera_entry_does_not_discard_the_others[modules.cameras_advanced]" time="0.011" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_one_bad_camera_entry_does_not_discard_the_others[modules.evo.camera_manager]" time="0.005" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_corrupt_file_is_kept_aside_and_defaults_are_used[modules.cameras_advanced]" time="0.006" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_corrupt_file_is_kept_aside_and_defaults_are_used[modules.evo.camera_manager]" time="0.004" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_backup_never_overwrites_an_earlier_backup" time="0.002" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_usb_probe_uses_video4linux2_for_dev_paths[modules.cameras_advanced]" time="0.002" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_usb_probe_uses_video4linux2_for_dev_paths[modules.evo.camera_manager]" time="0.003" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_usb_probe_uses_dshow_for_named_windows_devices[modules.cameras_advanced]" time="0.001" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_usb_probe_uses_dshow_for_named_windows_devices[modules.evo.camera_manager]" time="0.001" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_ip_probe_encodes_credentials_that_would_break_the_url[modules.cameras_advanced]" time="0.001" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_ip_probe_encodes_credentials_that_would_break_the_url[modules.evo.camera_manager]" time="0.001" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_rtsp_url_leaves_plain_credentials_and_anonymous_urls_unchanged" time="0.000" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_advanced_capture_args_use_the_same_encoded_url" time="0.000" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_remove_camera_works_from_synchronous_code[modules.cameras_advanced]" time="0.003" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_remove_camera_works_from_synchronous_code[modules.evo.camera_manager]" time="0.003" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_remove_camera_still_disconnects_when_a_loop_is_running[modules.cameras_advanced]" time="0.003" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_remove_camera_still_disconnects_when_a_loop_is_running[modules.evo.camera_manager]" time="0.003" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_removing_program_or_preview_clears_it_and_take_refuses" time="0.001" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_removing_an_unrelated_camera_leaves_program_and_preview" time="0.001" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_update_pose_rejects_non_finite_values_without_changing_state[nan-position]" time="0.001" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_update_pose_rejects_non_finite_values_without_changing_state[nan-rotation]" time="0.001" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_update_pose_rejects_non_finite_values_without_changing_state[inf-position]" time="0.001" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_update_pose_rejects_non_finite_values_without_changing_state[inf-rotation]" time="0.003" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_update_pose_rejects_non_finite_values_without_changing_state[-inf-position]" time="0.001" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_update_pose_rejects_non_finite_values_without_changing_state[-inf-rotation]" time="0.001" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_update_pose_still_accepts_valid_values" time="0.001" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_pose_switch_and_register_all_carry_focus" time="0.001" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_mirror_failure_is_recorded_not_lost" time="0.001" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_runtime_keeps_a_reference_to_in_flight_mirror_tasks_and_stop_cancels_them" time="0.051" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_status_still_never_claims_frame_proof" time="0.001" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_renderer_snapshot_is_authenticated_stage_two_without_claiming_pixels" time="0.002" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_virtual_recordings_are_marked_synthetic_and_real_media_is_not" time="2.960" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_stop_route_marks_the_saved_artifact_of_a_virtual_camera_as_synthetic" time="3.290" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_real_artifacts_keep_the_exact_old_record_shape" time="0.021" /><testcase classname="tests.test_mocap_parent_space_2026_12_05" name="test_arm_rotations_compose_back_to_what_was_seen[elbow0-wrist0]" time="0.004" /><testcase classname="tests.test_mocap_parent_space_2026_12_05" name="test_arm_rotations_compose_back_to_what_was_seen[elbow1-wrist1]" time="0.002" /><testcase classname="tests.test_mocap_parent_space_2026_12_05" name="test_arm_rotations_compose_back_to_what_was_seen[elbow2-wrist2]" time="0.001" /><testcase classname="tests.test_mocap_parent_space_2026_12_05" name="test_finger_parents" time="0.000" /><testcase classname="tests.test_mocap_parent_space_2026_12_05" name="test_leg_rotations_compose_back_to_what_was_seen[knee0-ankle0-toe0]" time="0.002" /><testcase classname="tests.test_mocap_parent_space_2026_12_05" name="test_leg_rotations_compose_back_to_what_was_seen[knee1-ankle1-toe1]" time="0.002" /><testcase classname="tests.test_mocap_parent_space_2026_12_05" name="test_the_performance_route_names_points_the_way_the_retargeter_reads_them" time="0.004" /><testcase classname="tests.test_recording_modes_unit" name="test_show_data_reads_back_and_verifies" time="0.004" /><testcase classname="tests.test_recording_modes_unit" name="test_a_crash_loses_at_most_the_last_second" time="0.004" /><testcase classname="tests.test_recording_modes_unit" name="test_an_altered_line_is_caught" time="0.003" /><testcase classname="tests.test_recording_modes_unit" name="test_a_take_never_overwrites_another_takes_data" time="0.001" /><testcase classname="tests.test_recording_modes_unit" name="test_cuts_become_exact_pieces_with_no_overlap" time="0.001" /><testcase classname="tests.test_recording_modes_unit" name="test_a_file_that_starts_early_is_used_from_the_cut_not_from_its_start" time="0.000" /><testcase classname="tests.test_recording_modes_unit" name="test_holes_and_short_files_become_black_of_exactly_their_length" time="0.001" /><testcase classname="tests.test_recording_modes_unit" name="test_slivers_shorter_than_a_frame_are_dropped" time="0.001" /><testcase classname="tests.test_recording_modes_unit" name="test_only_rooms_the_privacy_table_names_and_allows_enter_the_show_data" time="0.001" /><testcase classname="tests.test_recording_modes_unit" name="test_the_hub_reports_each_message_once_and_a_failing_listener_changes_nothing" time="0.008" /><testcase classname="tests.test_recording_modes_unit" name="test_mode_requests_are_checked_before_anything_starts" time="0.006" /><testcase classname="tests.test_recording_modes_unit" name="test_data_files_go_out_and_come_back_byte_for_byte" time="0.025" /><testcase classname="tests.test_recording_modes_unit" name="test_an_altered_or_missing_data_file_is_refused_and_leaves_nothing" time="0.020" /><testcase classname="tests.test_recording_modes_unit" name="test_a_take_from_before_modes_existed_still_loads_as_camcorder" time="0.007" /><testcase classname="tests.test_recording_modes_unit" name="test_a_stopped_take_can_be_joined_from_its_record_after_a_restart" time="1.520" /><testcase classname="tests.test_recording_modes_unit" name="test_cut_following_never_leaves_a_camera_recording_it_should_not" time="5.575" /><testcase classname="tests.test_studio25d_recording_guard" name="test_browser_confidence_feed_is_not_server_recordable" time="0.002" /><testcase classname="tests.test_capture_engine_safety" name="test_a_file_already_in_the_take_folder_is_never_written_over" time="1.955" /><testcase classname="tests.test_capture_engine_safety" name="test_a_paused_stretch_is_not_in_a_live_cameras_file" time="21.943" /><testcase classname="tests.test_capture_engine_safety" name="test_a_take_stopped_while_paused_keeps_what_was_recorded" time="5.131" /><testcase classname="tests.test_capture_engine_safety" name="test_a_join_that_cannot_be_checked_keeps_every_piece" time="6.925" /><testcase classname="tests.test_capture_engine_safety" name="test_a_file_camera_resumes_where_it_has_got_to" time="11.785" /><testcase classname="tests.test_capture_engine_safety" name="test_an_encoder_that_already_ended_does_not_block_the_pause" time="2.170" /><testcase classname="tests.test_capture_engine_safety" name="test_a_camera_that_cannot_come_back_after_a_pause_is_named" time="5.475" /><testcase classname="tests.test_capture_engine_safety" name="test_one_broken_camera_is_named_and_the_others_still_record" time="1.968" /><testcase classname="tests.test_capture_engine_safety" name="test_an_encoder_that_could_not_be_launched_is_reported_as_failed_to_start" time="0.017" /><testcase classname="tests.test_capture_engine_safety" name="test_every_camera_is_stopped_at_once" time="10.031" /><testcase classname="tests.test_capture_engine_safety" name="test_failed_sources_are_kept_with_the_saved_take_and_read_back" time="0.013" /><testcase classname="tests.test_capture_engine_safety" name="test_cancelled_multisource_start_finishes_real_encoder_and_retains_decodable_audio" time="0.506" /><testcase classname="tests.test_recording_portable_bundle" name="test_source_hashes_and_relink_on_independent_data_tree" time="0.021" /><testcase classname="tests.test_recording_portable_bundle" name="test_conversion_is_separate_from_original_media" time="0.110" /><testcase classname="tests.test_recording_portable_bundle" name="test_missing_media_never_produces_a_successful_incomplete_archive" time="0.012" /><testcase classname="tests.test_recording_portable_bundle" name="test_tampered_bundle_is_rejected_without_partial_import" time="0.013" /><testcase classname="tests.test_recording_portable_bundle" name="test_same_named_sources_keep_distinct_bytes" time="0.017" /><testcase classname="tests.test_recording_portable_bundle" name="test_missing_encoder_never_renames_original_bytes_as_converted_media" time="0.009" /><testcase classname="tests.test_recording_portable_bundle" name="test_existing_take_directory_cannot_be_overwritten_after_restart" time="0.011" /><testcase classname="tests.test_recording_portable_bundle" name="test_interrupted_capture_is_restored_as_interrupted_not_live" time="0.007" /><testcase classname="tests.test_recording_portable_bundle" name="test_storage_reports_observed_disk_space_without_invented_cloud_status" time="0.002" /><testcase classname="tests.test_recording_portable_bundle" name="test_simultaneous_exports_have_independent_completed_archives" time="0.015" /><testcase classname="tests.test_recording_portable_bundle" name="test_metadata_write_failure_preserves_previous_complete_file" time="0.011" /><testcase classname="tests.test_recording_portable_bundle" name="test_legacy_windows_paths_relink_without_original_machine" time="0.004" /><testcase classname="tests.test_recording_portable_bundle" name="test_nonportable_archive_paths_are_rejected_before_publication[media/../dialogue.wav]" time="0.002" /><testcase classname="tests.test_recording_portable_bundle" name="test_nonportable_archive_paths_are_rejected_before_publication[media/sub/dialogue.wav]" time="0.002" /><testcase classname="tests.test_recording_portable_bundle" name="test_nonportable_archive_paths_are_rejected_before_publication[media/C:dialogue.wav]" time="0.001" /><testcase classname="tests.test_recording_portable_bundle" name="test_metadata_failure_preserves_retryable_session" time="0.011" /><testcase classname="tests.test_recording_portable_bundle" name="test_same_named_external_source_remains_distinct_after_restart" time="0.016" /><testcase classname="tests.test_recording_portable_bundle" name="test_legacy_collapsed_tracks_cannot_export_the_same_bytes_twice" time="0.010" /><testcase classname="tests.test_recording_integrity_audit" name="test_same_length_corruption_is_rejected_and_hash_mutation_is_detected" time="0.049" /><testcase classname="tests.test_native_recording_host_integration" name="test_authenticated_host_records_native_cameras_and_panic_stops_native_program" time="11.466" /><testcase classname="tests.test_native_recording_host_integration" name="test_reentered_host_reconnects_the_existing_performer_to_the_live_renderer" time="6.628" /><testcase classname="tests.test_recording_integration_browser" name="test_short_stop_waits_for_native_media_and_commits_journal" time="13.581" /><testcase classname="tests.test_recording_integration_browser" name="test_panic_interrupts_an_already_waiting_ordinary_stop" time="5.125"><failure message="playwright._impl._errors.Error: Page.evaluate: Error: No encoded media reached this take's journal&#10;    at Object.assemble (http://127.0.0.1:54357/static/production25d_capture.js:59:23)&#10;    at finishRecording (http://127.0.0.1:54357/static/production25d_app.js:627:29)">studio = (&lt;Page url='http://127.0.0.1:54357/static/production25d.html'&gt;, &lt;BrowserContext browser=&lt;Browser type=&lt;BrowserType nam...th=/workspace/scratch/7b1ba44565f8/day-audit-env/browsers/chromium-1234/chrome-linux64/chrome&gt; version=151.0.7922.34&gt;&gt;)
+
+    def test_panic_interrupts_an_already_waiting_ordinary_stop(studio):
+        page, _ = studio
+        delay_first_delivery(page, 60000)
+        page.wait_for_timeout(500)  # encoder has frames, but has delivered no chunks
+&gt;       result = page.evaluate("""async () =&gt; {
+          const ordinary = PubCast25DStudio.stopRecording();
+          await new Promise(resolve =&gt; setTimeout(resolve, 50));
+          const started = performance.now();
+          const immediate = PubCast25DStudio.stopRecording({immediate:true});
+          while (integrationRecorder.state !== 'inactive') {
+            if (performance.now()-started &gt; 1000) throw Error('PANIC waited for encoder delivery');
+            await new Promise(resolve =&gt; setTimeout(resolve, 10));
+          }
+          const elapsed = performance.now()-started;
+          await Promise.all([ordinary, immediate]);
+          return {elapsed, bytes:(await PubCast25DStore.read((await PubCast25DStore.list())[0].id)).blob.size};
+        }""")
+
+tests/test_recording_integration_browser.py:46: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/playwright/sync_api/_generated.py:9385: in evaluate
+    self._sync(
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/playwright/_impl/_page.py:472: in evaluate
+    return await self._main_frame.evaluate(expression, arg)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/playwright/_impl/_frame.py:345: in evaluate
+    await self._channel.send(
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/playwright/_impl/_connection.py:76: in send
+    return await self._connection.wrap_api_call(
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = &lt;playwright._impl._connection.Connection object at 0x7f9e5b058ad0&gt;
+cb = &lt;function Channel.send.&lt;locals&gt;.&lt;lambda&gt; at 0x7f9e7ed57ba0&gt;
+is_internal = False, title = None
+
+    async def wrap_api_call(
+        self, cb: Callable[[], Any], is_internal: bool = False, title: str = None
+    ) -&gt; Any:
+        if self._api_zone.get():
+            return await cb()
+        task = asyncio.current_task(self._loop)
+        parsed_st = _attach_api_call_information(
+            getattr(task, "__pw_stack__", None) or _capture_stack_trace(),
+            is_internal,
+            title,
+        )
+        self._api_zone.set(parsed_st)
+        try:
+            return await cb()
+        except Exception as error:
+&gt;           raise rewrite_error(error, f"{parsed_st['apiName']}: {error}") from None
+E           playwright._impl._errors.Error: Page.evaluate: Error: No encoded media reached this take's journal
+E               at Object.assemble (http://127.0.0.1:54357/static/production25d_capture.js:59:23)
+E               at finishRecording (http://127.0.0.1:54357/static/production25d_app.js:627:29)
+
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/playwright/_impl/_connection.py:632: Error</failure></testcase><testcase classname="tests.test_recording_integration_browser" name="test_panic_stops_the_encoder_without_waiting_for_any_timer" time="9.469" /><testcase classname="tests.test_recording_integration_browser" name="test_panic_waits_for_native_final_data_before_finishing_the_journal" time="5.428" /><testcase classname="tests.test_recording_integration_browser" name="test_an_empty_durable_capture_journal_remains_an_explicit_failure" time="1.593" /><testcase classname="tests.test_capture_start_lifecycle" name="test_later_spawn_failure_stops_earlier_encoder_and_keeps_its_output[CancelledError]" time="0.010" /><testcase classname="tests.test_capture_start_lifecycle" name="test_later_spawn_failure_stops_earlier_encoder_and_keeps_its_output[RuntimeError]" time="0.003" /><testcase classname="tests.test_capture_start_lifecycle" name="test_cancel_during_startup_check_finishes_encoder_and_keeps_file[False]" time="0.005" /><testcase classname="tests.test_capture_start_lifecycle" name="test_cancel_during_startup_check_finishes_encoder_and_keeps_file[True]" time="0.004" /><testcase classname="tests.test_capture_start_lifecycle" name="test_repeated_cancellation_waits_for_cleanup_and_preserves_original_error" time="0.004" /><testcase classname="tests.test_capture_start_lifecycle" name="test_failed_abort_cleanup_keeps_encoder_owned_for_next_stop" time="0.003" /><testcase classname="tests.test_performer_streamer_lifecycle" name="test_concurrent_frames_drain_the_reconnect_buffer_once_in_order" time="0.001" /><testcase classname="tests.test_performer_streamer_lifecycle" name="test_a_socket_connected_after_close_is_closed_instead_of_reviving_the_sender" time="0.001" /><testcase classname="tests.test_performer_streamer_lifecycle" name="test_closed_sender_does_not_buffer_or_reconnect" time="0.002" /><testcase classname="tests.test_recording_mode_start_lifecycle" name="test_stop_waits_for_the_whole_mode_start_before_finalizing[False]" time="0.052" /><testcase classname="tests.test_recording_mode_start_lifecycle" name="test_stop_waits_for_the_whole_mode_start_before_finalizing[True]" time="0.048" /><testcase classname="tests.test_recording_mode_start_lifecycle" name="test_canceled_mode_request_still_registers_and_decodes_its_started_sound" time="1.077" /><testcase classname="tests.test_capture_report_portability" name="test_timing_survives_stop_restart_and_portable_export[timed_take]" time="0.066" /><testcase classname="tests.test_capture_report_portability" name="test_timing_survives_stop_restart_and_portable_export[capture_report]" time="0.324" /><testcase classname="tests.test_capture_report_portability" name="test_failed_timing_write_keeps_media_pending_for_the_next_stop" time="0.048" /><testcase classname="tests.test_capture_report_portability" name="test_capture_report_does_not_replace_an_unrelated_file" time="0.038" /><testcase classname="tests.test_capture_report_portability" name="test_failed_attachment_metadata_write_does_not_claim_success_in_memory" time="0.046" /><testcase classname="tests.test_capture_report_portability" name="test_capture_report_rejects_a_symlink_without_touching_its_target" time="0.080" /><testcase classname="tests.test_capture_report_portability" name="test_panic_keeps_failed_finalization_pending_and_retries[encoder]" time="0.150" /><testcase classname="tests.test_capture_report_portability" name="test_panic_keeps_failed_finalization_pending_and_retries[timing]" time="0.063" /><testcase classname="tests.test_capture_report_portability" name="test_both_stop_entry_points_restore_saved_reports_after_restart[stop]" time="0.085" /><testcase classname="tests.test_capture_report_portability" name="test_both_stop_entry_points_restore_saved_reports_after_restart[studio_action]" time="0.096" /><testcase classname="tests.test_native_recording_lifecycle_audit" name="test_failed_connection_after_renderer_launch_releases_owned_process[False-cancelled]" time="0.002" /><testcase classname="tests.test_native_recording_lifecycle_audit" name="test_failed_connection_after_renderer_launch_releases_owned_process[False-handshake]" time="0.002" /><testcase classname="tests.test_native_recording_lifecycle_audit" name="test_failed_connection_after_renderer_launch_releases_owned_process[True-cancelled]" time="0.001" /><testcase classname="tests.test_native_recording_lifecycle_audit" name="test_failed_connection_after_renderer_launch_releases_owned_process[True-handshake]" time="0.001" /><testcase classname="tests.test_native_recording_lifecycle_audit" name="test_stalled_encoder_cannot_hold_native_stop_open[False]" time="0.064" /><testcase classname="tests.test_native_recording_lifecycle_audit" name="test_stalled_encoder_cannot_hold_native_stop_open[True]" time="0.065" /><testcase classname="tests.test_native_recording_lifecycle_audit" name="test_cancelled_stop_still_waits_for_encoder_finalization[1]" time="0.002" /><testcase classname="tests.test_native_recording_lifecycle_audit" name="test_cancelled_stop_still_waits_for_encoder_finalization[2]" time="0.002" /><testcase classname="tests.test_native_recording_lifecycle_audit" name="test_unreaped_encoder_stays_owned_and_blocks_start_until_a_stop_retry" time="0.105" /><testcase classname="tests.test_native_recording_lifecycle_audit" name="test_cancelled_native_stop_preserves_real_decodable_media" time="1.508" /><testcase classname="tests.test_native_recording_lifecycle_audit" name="test_stalled_native_encoder_is_killed_and_keeps_real_early_media" time="3.850" /><testcase classname="tests.test_native_recording_lifecycle_audit" name="test_native_start_rechecks_room_after_stream_handshake[private]" time="0.005" /><testcase classname="tests.test_native_recording_lifecycle_audit" name="test_native_start_rechecks_room_after_stream_handshake[uncertain]" time="0.005" /><testcase classname="tests.test_recording_mode_failure_lifecycle" name="test_a_failed_sound_start_waits_for_its_sibling_before_stop" time="0.026" /><testcase classname="tests.test_recording_mode_failure_lifecycle" name="test_a_failed_program_start_waits_for_its_sound_job" time="0.020" /><testcase classname="tests.test_recording_mode_failure_lifecycle" name="test_failed_start_retains_its_partial_encoder_key_and_media[sound]" time="0.023" /><testcase classname="tests.test_recording_mode_failure_lifecycle" name="test_failed_start_retains_its_partial_encoder_key_and_media[microphone]" time="0.019" /><testcase classname="tests.test_recording_mode_failure_lifecycle" name="test_failed_start_retains_its_partial_encoder_key_and_media[program]" time="0.034" /><testcase classname="tests.test_recording_mode_failure_lifecycle" name="test_failed_mode_stop_preserves_ownership_for_retry[exception-sound]" time="0.036" /><testcase classname="tests.test_recording_mode_failure_lifecycle" name="test_failed_mode_stop_preserves_ownership_for_retry[exception-microphone]" time="0.064" /><testcase classname="tests.test_recording_mode_failure_lifecycle" name="test_failed_mode_stop_preserves_ownership_for_retry[exception-program]" time="0.069" /><testcase classname="tests.test_recording_mode_failure_lifecycle" name="test_failed_mode_stop_preserves_ownership_for_retry[still_running-sound]" time="0.059" /><testcase classname="tests.test_recording_mode_failure_lifecycle" name="test_failed_mode_stop_preserves_ownership_for_retry[still_running-microphone]" time="0.032" /><testcase classname="tests.test_recording_mode_failure_lifecycle" name="test_failed_mode_stop_preserves_ownership_for_retry[still_running-program]" time="0.033" /><testcase classname="tests.test_recording_mode_failure_lifecycle" name="test_mode_artifact_registration_failure_retries_only_pending_media" time="0.025" /><testcase classname="tests.test_recording_mode_failure_lifecycle" name="test_one_failed_stop_keeps_the_finished_siblings_media_for_retry" time="0.026" /><testcase classname="tests.test_recording_mode_failure_lifecycle" name="test_failed_mode_finalization_keeps_route_active_then_retries[stop]" time="0.215" /><testcase classname="tests.test_recording_mode_failure_lifecycle" name="test_failed_mode_finalization_keeps_route_active_then_retries[panic]" time="0.063" /><testcase classname="tests.test_recording_mode_failure_lifecycle" name="test_background_program_stop_failure_keeps_the_segment_retryable" time="0.027" /><testcase classname="tests.test_recording_modes_e2e" name="test_requests_a_mode_cannot_honour_are_refused_with_a_reason" time="13.654" /><testcase classname="tests.test_recording_modes_e2e" name="test_camcorder_records_as_before_and_keeps_the_show_data" time="5.349"><failure message="AssertionError: assert ['capture_rep...ata.jsonl.gz'] == ['recording_m...ata.jsonl.gz']&#10;  &#10;  At index 0 diff: 'capture_report.json' != 'recording_mode.json'&#10;  Left contains one more item: 'show_data.jsonl.gz'&#10;  Use -v to get more diff">host = namespace(base='http://127.0.0.1:46643', client=&lt;httpx.Client object at 0x7f9e64b70c80&gt;, proc=&lt;Popen: returncode: None...', started=1796853257.3868282, proc=&lt;Popen: returncode: None args: ['ffmpeg', '-v', 'error', '-nostdin', '-re', ...&gt;)})
+
+    def test_camcorder_records_as_before_and_keeps_the_show_data(host):
+        program(host, "live_red"); preview(host, "live_blue")
+        started, t0 = start(host, "mode_camcorder", "camcorder", sources=["live_red"])
+        assert started["mode"] == "camcorder" and started["record_data"] is True
+        at(t0, 2.0)
+        program(host, "live_blue")
+        at(t0, 4.0)
+        stopped = stop(host, "mode_camcorder")
+        names = [a["name"] for a in stopped["artifacts"]]
+        assert names == ["live_red.webm"], names
+        info = probe(session_dir(host, "mode_camcorder") / "live_red.webm")
+        assert info["video"] and info["audio"] and 3.0 &lt;= info["seconds"] &lt;= 5.5
+&gt;       assert sorted(stopped["data_files"]) == ["recording_mode.json", "show_data.jsonl.gz"]
+E       AssertionError: assert ['capture_rep...ata.jsonl.gz'] == ['recording_m...ata.jsonl.gz']
+E         
+E         At index 0 diff: 'capture_report.json' != 'recording_mode.json'
+E         Left contains one more item: 'show_data.jsonl.gz'
+E         Use -v to get more diff
+
+tests/test_recording_modes_e2e.py:280: AssertionError</failure></testcase><testcase classname="tests.test_recording_modes_e2e" name="test_data_only_records_no_picture_every_sound_and_the_show_data" time="7.588" /><testcase classname="tests.test_recording_modes_e2e" name="test_main_camera_records_only_the_camera_on_the_live_screen" time="17.449"><failure message="AssertionError: live_red was recorded 7.3 s for a 3.7 s stretch on the live screen&#10;assert 7.266 &lt;= ((3.6779 - 0.0134) + 3.5)">host = namespace(base='http://127.0.0.1:46643', client=&lt;httpx.Client object at 0x7f9e64b70c80&gt;, proc=&lt;Popen: returncode: None...', started=1796853257.3868282, proc=&lt;Popen: returncode: None args: ['ffmpeg', '-v', 'error', '-nostdin', '-re', ...&gt;)})
+
+    def test_main_camera_records_only_the_camera_on_the_live_screen(host):
+        program(host, "live_red"); preview(host, "live_blue")
+        started, t0 = start(host, "mode_main", "main_camera", sources=["live_red", "live_blue"])
+        assert started["mode"] == "main_camera"
+        plan = [(3.0, "live_blue"), (6.5, "live_red"), (9.5, "live_blue")]
+        for when, camera in plan:
+            at(t0, when)
+            program(host, camera)
+        at(t0, 13.0)
+        stopped = stop(host, "mode_main")
+        names = sorted(a["name"] for a in stopped["artifacts"])
+        assert names == ["program_0001_live_red.webm", "program_0002_live_blue.webm", "program_0003_live_red.webm",
+                         "program_0004_live_blue.webm", "sound_live_blue.wav", "sound_live_red.wav"], names
+&gt;       record, _ = _check_program(host, "mode_main", plan, t_stop=13.0)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_recording_modes_e2e.py:391: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+host = namespace(base='http://127.0.0.1:46643', client=&lt;httpx.Client object at 0x7f9e64b70c80&gt;, proc=&lt;Popen: returncode: None...', started=1796853257.3868282, proc=&lt;Popen: returncode: None args: ['ffmpeg', '-v', 'error', '-nostdin', '-re', ...&gt;)})
+session_id = 'mode_main'
+cut_plan = [(3.0, 'live_blue'), (6.5, 'live_red'), (9.5, 'live_blue')]
+t_stop = 13.0
+
+    def _check_program(host, session_id, cut_plan, *, t_stop):
+        """Judge a main-camera take's program file against its own record and against the cameras' clocks."""
+        record = mode_record(host, session_id, joined=True)
+        folder = session_dir(host, session_id)
+        assert record["assembly"]["state"] == "complete", record["assembly"]
+        assert not record["assembly"]["warnings"], record["assembly"]["warnings"]
+        path = folder / record["assembly"]["file"]
+        info = probe(path)
+        origin = record["assembly"]["origin"]
+        assert abs(info["seconds"] - (record["stopped_at"] - origin)) &lt; 0.3, "the program keeps real time"
+        cuts = [c for c in record["program"]["cuts"] if c["kind"] == "cut"]
+        assert [c["to"] for c in cuts] == [camera for _, camera in cut_plan]
+        for cut in cuts:
+            assert cut["effective_at"] &gt;= cut["requested_at"] - 0.005, "a cut never lands before it was asked for"
+            assert 0 &lt;= cut["late_by_ms"] &lt;= 3000, cut
+        # What camera the program shows, sampled ten times a second.
+        sampled = frames(path)
+        boundaries = [0.0] + [c["effective_at"] - origin for c in cuts] + [info["seconds"]]
+        order = ["R" if record["program"]["cuts"][0]["to"] == "live_red" else "B"]
+        for _, camera in cut_plan:
+            order.append("R" if camera == "live_red" else "B")
+        offsets = {"R": [], "B": []}
+        for t, colour, green in sampled:
+            stretch = max(i for i in range(len(boundaries) - 1) if t &gt;= boundaries[i])
+            if min(abs(t - b) for b in boundaries) &lt; 0.15:
+                continue                          # a frame either side of a cut may belong to either camera
+            assert colour == order[stretch], f"at {t:.2f} s the program shows {colour}, not {order[stretch]}"
+            camera = "live_red" if colour == "R" else "live_blue"
+            clock = green / RAMP                  # the camera's own clock, from the picture
+            wall = record["take_started_utc"] + origin + t
+            offsets[colour].append(circular(clock - (wall - host.senders[camera].started)))
+        for colour, values in offsets.items():
+            assert values, f"no {colour} frames to judge"
+            spread = float(np.percentile(values, 95) - np.percentile(values, 5))
+            # The same lag for every stretch of a camera: what the program shows after each cut is what that camera
+            # showed at that moment. (The lag itself is the sender's start-up and the network buffer, about the same
+            # for every stretch.)
+            assert spread &lt; 0.35, f"{colour}: picture time drifts by {spread:.2f} s across the cuts: {values}"
+        segments = record["program"]["segments"]
+        for interval in record["program"]["intervals"]:
+            if interval["segment"] is None or record["arm_preview"]:
+                continue          # an armed preview records while it waits on preview, by design
+            seg = next(s for s in segments if s["index"] == interval["segment"])
+            start = interval["start"] if interval["start"] is not None else seg["first_frame_at"]
+            end = interval["end"] if interval["end"] is not None else next(
+                s["first_frame_at"] for s in segments if s["index"] == interval["end_at_first_frame_of"])
+&gt;           assert seg["duration"] &lt;= (end - start) + 3.5, \
+                f"{seg['source_id']} was recorded {seg['duration']:.1f} s for a {end - start:.1f} s stretch on the live screen"
+E           AssertionError: live_red was recorded 7.3 s for a 3.7 s stretch on the live screen
+E           assert 7.266 &lt;= ((3.6779 - 0.0134) + 3.5)
+
+tests/test_recording_modes_e2e.py:370: AssertionError</failure></testcase><testcase classname="tests.test_recording_modes_e2e" name="test_an_armed_preview_takes_to_the_live_screen_with_no_delay" time="14.121" /><testcase classname="tests.test_recording_modes_e2e" name="test_every_screen_is_told_when_a_take_pauses_and_resumes" time="6.830" /><testcase classname="tests.test_recording_modes_e2e" name="test_a_paused_camcorder_take_leaves_the_pause_out_of_its_files" time="14.041" /><testcase classname="tests.test_recording_modes_e2e" name="test_a_paused_data_only_take_keeps_nothing_from_the_pause" time="11.889" /><testcase classname="tests.test_recording_modes_e2e" name="test_a_paused_main_camera_take_leaves_the_pause_out_of_the_program" time="18.200"><failure message="assert 3.5 &lt;= 3.455">host = namespace(base='http://127.0.0.1:46643', client=&lt;httpx.Client object at 0x7f9e64b70c80&gt;, proc=&lt;Popen: returncode: None...', started=1796853257.3868282, proc=&lt;Popen: returncode: None args: ['ffmpeg', '-v', 'error', '-nostdin', '-re', ...&gt;)})
+
+    def test_a_paused_main_camera_take_leaves_the_pause_out_of_the_program(host):
+        program(host, "live_red"); preview(host, "live_blue")
+        _, t0 = start(host, "pause_main", "main_camera", sources=["live_red", "live_blue"])
+        at(t0, 3.0)
+        program(host, "live_blue")
+        at(t0, 6.0)
+        pause(host, "pause_main")
+        at(t0, 7.0)
+        program(host, "live_red")                  # cut while paused: red is on the live screen when it resumes
+        at(t0, 10.0)
+        pause(host, "pause_main", False)
+        at(t0, 14.0)
+        stop(host, "pause_main")
+        record = mode_record(host, "pause_main", joined=True)
+        assert record["assembly"]["state"] == "complete", record["assembly"]
+        assert not record["assembly"]["warnings"], record["assembly"]["warnings"]
+        path = session_dir(host, "pause_main") / record["assembly"]["file"]
+        info = probe(path)
+        paused = record["paused_seconds"]
+&gt;       assert 3.5 &lt;= paused &lt;= 4.5
+E       assert 3.5 &lt;= 3.455
+
+tests/test_recording_modes_e2e.py:538: AssertionError</failure></testcase><testcase classname="tests.test_recording_modes_e2e" name="test_a_camera_in_the_dressing_room_is_never_recorded" time="11.031" /><testcase classname="tests.test_recording_modes_e2e" name="test_the_show_data_and_mode_record_travel_with_an_exported_take" time="0.800" /><testcase classname="tests.test_recording_faults_e2e" name="test_an_encoder_killed_mid_take_is_named_and_everything_handed_over_decodes[camcorder]" time="22.023"><failure message="AssertionError: live_red.webm is handed over but does not decode&#10;assert False&#10; +  where False = decodes(PosixPath('/workspace/scratch/7b1ba44565f8/day-audit-evidence/full-audit-consolidated-work/faults0/data/recordings/kill_camcorder/live_red.webm'))">rig = namespace(work=PosixPath('/workspace/scratch/7b1ba44565f8/day-audit-evidence/full-audit-consolidated-work/faults0'), h...pen: returncode: None args: ['ffmpeg', '-v', 'error', '-nostdin', '-re', ...&gt;}, password='[REDACTED_EPHEMERAL_TEST_PASSWORD]')
+mode = 'camcorder'
+
+    @pytest.mark.parametrize("mode", ["camcorder", "main_camera", "data_only"])
+    def test_an_encoder_killed_mid_take_is_named_and_everything_handed_over_decodes(rig, mode):
+        h = rig.host
+        program(h, "live_red")
+        sid = f"kill_{mode}"
+        start(h, sid, mode, sources=["live_red", "live_blue"])
+        folder = session_dir(h, sid)
+        time.sleep(3)
+        pids = encoders_for(folder)
+        assert len(pids) &gt;= 2, pids
+        # the one that matters most in each mode: the live screen's picture in main camera, a camera elsewhere
+        wanted = b"program_" if mode == "main_camera" else b"live_red"
+        cmds = {pid: Path(f"/proc/{pid}/cmdline").read_bytes().split(b"\0") for pid in pids}
+        victim = next(pid for pid, cmd in cmds.items() if any(wanted in part for part in cmd))
+        victim_cmd = cmds[victim]
+        os.kill(victim, signal.SIGKILL)
+        time.sleep(3)
+        stopped = stop(h, sid)
+        report = stopped.get("capture_report") or []
+        assert h.proc.poll() is None, "the host went down"
+        record = mode_record(h, sid, joined=True)
+        if mode == "camcorder":
+            named = [r for r in report if r.get("failed") or r.get("error")]
+        else:
+            reports = [s.get("report") or {} for s in record.get("sound") or []]
+            reports += [s.get("report") or {} for s in (record.get("program") or {}).get("segments", [])]
+            named = [r for r in reports if r.get("failed") or r.get("warnings") or r.get("error")]
+        assert named, f"no camera is named as having failed: {report or record}"
+        if mode == "main_camera":
+            assembly = record["assembly"]
+            take_seconds = record["stopped_at"]
+            assert assembly["state"] == "complete", assembly
+            # Program starts at the first available picture, at its reported origin.
+            # It must then cover the rest of the take, including black after the
+            # killed encoder, exactly as the ordinary main-camera acceptance checks.
+            path = folder / assembly["file"]
+            info = probe(path)
+            assert info["video"] and info["audio"]
+            assert info["seconds"] == pytest.approx(assembly["duration"], abs=0.01)
+            assert assembly["origin"] == pytest.approx(record["program"]["cuts"][0]["effective_at"], abs=0.001)
+            assert abs(info["seconds"] + assembly["origin"] - take_seconds) &lt; 0.6, (info, assembly, take_seconds)
+            assert any("stopped" in w for w in assembly["warnings"]), assembly["warnings"]
+            assert decodes(path), "the assembled fault recovery program does not fully decode"
+            assert assembly["pieces"][-1]["kind"] == "black", assembly["pieces"]
+            tail_start = sum(p["duration"] if p["kind"] == "black" else p["out"] - p["in"]
+                             for p in assembly["pieces"][:-1])
+            sampled = frames(path)
+            before = [colour for t, colour, _ in sampled if t &lt; tail_start - 0.2]
+            tail = [colour for t, colour, _ in sampled if tail_start + 0.2 &lt; t &lt; info["seconds"] - 0.2]
+            assert before and set(before) == {"R"}, "the saved live-red camera picture is absent"
+            assert tail and set(tail) == {"K"}, "the recovery file did not preserve the missing interval as black"
+        handed = [Path(a["file_path"]) for a in stopped.get("artifacts") or []]
+        assert handed, stopped
+        for f in handed:
+&gt;           assert decodes(f), f"{f.name} is handed over but does not decode"
+E           AssertionError: live_red.webm is handed over but does not decode
+E           assert False
+E            +  where False = decodes(PosixPath('/workspace/scratch/7b1ba44565f8/day-audit-evidence/full-audit-consolidated-work/faults0/data/recordings/kill_camcorder/live_red.webm'))
+
+tests/test_recording_faults_e2e.py:181: AssertionError</failure></testcase><testcase classname="tests.test_recording_faults_e2e" name="test_an_encoder_killed_mid_take_is_named_and_everything_handed_over_decodes[main_camera]" time="9.143" /><testcase classname="tests.test_recording_faults_e2e" name="test_an_encoder_killed_mid_take_is_named_and_everything_handed_over_decodes[data_only]" time="7.275" /><testcase classname="tests.test_recording_faults_e2e" name="test_the_next_take_records_normally_after_a_killed_encoder" time="4.238" /><testcase classname="tests.test_recording_faults_e2e" name="test_killing_the_host_leaves_no_encoder_running_and_the_take_comes_back_interrupted" time="10.774" /><testcase classname="tests.test_recording_faults_e2e" name="test_a_disk_that_fills_mid_take_ends_the_take_cleanly_and_keeps_what_was_written" time="0.227"><skipped type="pytest.skip" message="cannot mount a tmpfs here">/workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-12-09/tests/test_recording_faults_e2e.py:236: cannot mount a tmpfs here</skipped></testcase><testcase classname="tests.test_pubpartner_bootstrap_dependencies" name="test_requirement_versions_with_inline_comments_are_checked" time="0.021" /><testcase classname="tests.horizon_ref_reconciliation_release_hygiene" name="test_sanitizer_removes_runtime_secrets_user_profiles_and_generated_state" time="0.003"><failure message="ValueError: Sanitize a disposable release copy outside the Git checkout.">tmp_path = PosixPath('/workspace/scratch/7b1ba44565f8/day-audit-evidence/full-audit-consolidated-work/test_sanitizer_removes_runtime0')
+
+    def test_sanitizer_removes_runtime_secrets_user_profiles_and_generated_state(tmp_path: Path):
+        fixtures = {
+            "data/byok/secure/master.key": "secret",
+            "data/secure/master.key": "secret",
+            "data/users.db": "db",
+            "data/global/dm_requests.sqlite3": "db",
+            "data/conversation_archive/conversations.sqlite3": "db",
+            "data/memory/pubcast_memory.db": "db",
+            "data/memory_snapshot.json": "{}",
+            "data/writers_room/documents.sqlite3": "db",
+            "data/alex/josie/_alex_state.json": "{}",
+            "data/blackbox/capture.bbx": "runtime",
+            "data/dressing_room_security/josie.json": "{}",
+            "data/pub_partner_chat/default_default.jsonl": "{}\n",
+            "data/sessions/private-session.json": "{}",
+            "data/pubpartner/profiles/users/josie.json": "{}",
+            "data/emergency_bridge/commands/cmd.json": "{}",
+            "data/logs/production.jsonl": "{}\n",
+            "data/recordings/test_session/session.json": "{}",
+        }
+        for rel, text in fixtures.items():
+            path = tmp_path / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8")
+    
+&gt;       sanitize(tmp_path)
+
+tests/horizon_ref_reconciliation_release_hygiene.py:40: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/workspace/scratch/7b1ba44565f8/day-audit-evidence/full-audit-consolidated-work/test_sanitizer_removes_runtime0')
+
+    def sanitize(root: Path) -&gt; list[str]:
+        root = root.resolve()
+        if not root.is_dir():
+            raise ValueError("Specify an existing disposable release directory.")
+        if any((folder / ".git").exists() for folder in (root, *root.parents)):
+&gt;           raise ValueError("Sanitize a disposable release copy outside the Git checkout.")
+E           ValueError: Sanitize a disposable release copy outside the Git checkout.
+
+scripts/sanitize_release.py:108: ValueError</failure></testcase><testcase classname="tests.horizon_ref_reconciliation_release_hygiene" name="test_release_cli_omits_local_memory_and_preserves_bundled_seeds" time="0.043"><failure message="subprocess.CalledProcessError: Command '['/workspace/scratch/7b1ba44565f8/day-audit-env/bin/python', '/workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-12-09/scripts/sanitize_release.py', '/workspace/scratch/7b1ba44565f8/day-audit-evidence/full-audit-consolidated-work/test_release_cli_omits_local_m0/PubPartner package']' returned non-zero exit status 2.">tmp_path = PosixPath('/workspace/scratch/7b1ba44565f8/day-audit-evidence/full-audit-consolidated-work/test_release_cli_omits_local_m0')
+
+    def test_release_cli_omits_local_memory_and_preserves_bundled_seeds(tmp_path):
+        package = tmp_path / "PubPartner package"
+        vessel_file = "data/pubpartner/vessels/alex.pubpartner"
+        runtime_files = (
+            "data/.data_folder.lock",
+            "data/byok/secure/test-owner/credentials.json",
+            "data/conversation_archive/pubpartner_light.sqlite3-wal",
+            "data/jeremy/memory.db",
+            "data/pubpartner/calibration/test-owner/interview.json",
+            "data/pubpartner/cartridges/draft/memories.db",
+            "data/pubpartner/eq_observation/test-owner/readings.jsonl",
+            "data/pubpartner/memory_status.json",
+            "data/pubpartner/profiles/friends/alex.json",
+            "data/pubpartner/receipts/test-owner/proof.json",
+            "data/pubpartner/stones/test-owner.json",
+            "data/pubpartner/verbatim/test-owner/session/source.utf8",
+            vessel_file,
+            "data/pubpartner/vessels/alex.pubpartner-wal",
+            "data/pubpartner/work_notes/test-owner/note.json",
+            "data/writers_room/intelligence.sqlite3",
+        )
+        for name in runtime_files:
+            path = package / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("synthetic runtime state", encoding="utf-8")
+    
+        original = SCRIPTS.parent / vessel_file
+        vessel = package / vessel_file
+        clean_seed = original.read_bytes()
+        vessel.write_bytes(b"X" * len(clean_seed))
+    
+        bundled_files = (
+            "profiles/alex/identity.json",
+            "pubpartner_example_cartridge/character.yaml",
+        )
+        for name in bundled_files:
+            destination = package / name
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            destination.write_bytes((SCRIPTS.parent / name).read_bytes())
+&gt;       subprocess.run([sys.executable, str(SCRIPTS / "sanitize_release.py"), str(package)], check=True)
+
+tests/horizon_ref_reconciliation_release_hygiene.py:101: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+input = None, capture_output = False, timeout = None, check = True
+popenargs = (['/workspace/scratch/7b1ba44565f8/day-audit-env/bin/python', '/workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-...tch/7b1ba44565f8/day-audit-evidence/full-audit-consolidated-work/test_release_cli_omits_local_m0/PubPartner package'],)
+kwargs = {}
+
+    def run(*popenargs,
+            input=None, capture_output=False, timeout=None, check=False, **kwargs):
+        """Run command with arguments and return a CompletedProcess instance.
+    
+        The returned instance will have attributes args, returncode, stdout and
+        stderr. By default, stdout and stderr are not captured, and those attributes
+        will be None. Pass stdout=PIPE and/or stderr=PIPE in order to capture them,
+        or pass capture_output=True to capture both.
+    
+        If check is True and the exit code was non-zero, it raises a
+        CalledProcessError. The CalledProcessError object will have the return code
+        in the returncode attribute, and output &amp; stderr attributes if those streams
+        were captured.
+    
+        If timeout (seconds) is given and the process takes too long,
+         a TimeoutExpired exception will be raised.
+    
+        There is an optional argument "input", allowing you to
+        pass bytes or a string to the subprocess's stdin.  If you use this argument
+        you may not also use the Popen constructor's "stdin" argument, as
+        it will be used internally.
+    
+        By default, all communication is in bytes, and therefore any "input" should
+        be bytes, and the stdout and stderr will be bytes. If in text mode, any
+        "input" should be a string, and stdout and stderr will be strings decoded
+        according to locale encoding, or by "encoding" if set. Text mode is
+        triggered by setting any of text, encoding, errors or universal_newlines.
+    
+        The other arguments are the same as for the Popen constructor.
+        """
+        if input is not None:
+            if kwargs.get('stdin') is not None:
+                raise ValueError('stdin and input arguments may not both be used.')
+            kwargs['stdin'] = PIPE
+    
+        if capture_output:
+            if kwargs.get('stdout') is not None or kwargs.get('stderr') is not None:
+                raise ValueError('stdout and stderr arguments may not be used '
+                                 'with capture_output.')
+            kwargs['stdout'] = PIPE
+            kwargs['stderr'] = PIPE
+    
+        with Popen(*popenargs, **kwargs) as process:
+            try:
+                stdout, stderr = process.communicate(input, timeout=timeout)
+            except TimeoutExpired as exc:
+                process.kill()
+                if _mswindows:
+                    # Windows accumulates the output in a single blocking
+                    # read() call run on child threads, with the timeout
+                    # being done in a join() on those threads.  communicate()
+                    # _after_ kill() is required to collect that and add it
+                    # to the exception.
+                    exc.stdout, exc.stderr = process.communicate()
+                else:
+                    # POSIX _communicate already populated the output so
+                    # far into the TimeoutExpired exception.
+                    process.wait()
+                raise
+            except:  # Including KeyboardInterrupt, communicate handled that.
+                process.kill()
+                # We don't call process.wait() as .__exit__ does that for us.
+                raise
+            retcode = process.poll()
+            if check and retcode:
+&gt;               raise CalledProcessError(retcode, process.args,
+                                         output=stdout, stderr=stderr)
+E               subprocess.CalledProcessError: Command '['/workspace/scratch/7b1ba44565f8/day-audit-env/bin/python', '/workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-12-09/scripts/sanitize_release.py', '/workspace/scratch/7b1ba44565f8/day-audit-evidence/full-audit-consolidated-work/test_release_cli_omits_local_m0/PubPartner package']' returned non-zero exit status 2.
+
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/subprocess.py:571: CalledProcessError</failure></testcase><testcase classname="tests.horizon_ref_reconciliation_release_hygiene" name="test_sanitizer_refuses_a_checkout_before_touching_files" time="0.002" /><testcase classname="tests.horizon_ref_epete_voxel_bridge_pass_1" name="test_renderer_bridge_modules_import" time="0.000" /><testcase classname="tests.horizon_ref_epete_voxel_bridge_pass_1" name="test_app_connects_epete_to_real_voxel_renderer_honestly" time="1.687" /><testcase classname="tests.horizon_ref_epete_voxel_bridge_pass_1" name="test_existing_core_routes_survive_voxel_bridge_activation" time="0.539" /><testcase classname="tests.test_pubpartner_menus_browser" name="test_workspace_import_restores_appearance_and_rejects_partial_layout" time="8.052" /></testsuite></testsuites>

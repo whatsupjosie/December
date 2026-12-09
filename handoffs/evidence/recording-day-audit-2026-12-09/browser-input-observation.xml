@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="3" time="39.246" timestamp="2026-12-09T13:59:14.863136-08:00" hostname="9aec17c8c79c"><testcase classname="tests.test_recording_integration_browser" name="test_short_stop_waits_for_native_media_and_commits_journal" time="22.931" /><testcase classname="tests.test_recording_integration_browser" name="test_panic_interrupts_an_already_waiting_ordinary_stop" time="6.032" /><testcase classname="tests.test_recording_integration_browser" name="test_panic_stops_the_encoder_without_waiting_for_any_timer" time="9.643"><failure message="playwright._impl._errors.Error: Page.evaluate: Error: No encoded media reached this take's journal&#10;    at Object.assemble (http://127.0.0.1:55029/static/production25d_capture.js:59:23)&#10;    at finishRecording (http://127.0.0.1:55029/static/production25d_app.js:627:29)">studio = (&lt;Page url='http://127.0.0.1:55029/static/production25d.html'&gt;, &lt;BrowserContext browser=&lt;Browser type=&lt;BrowserType nam...th=/workspace/scratch/7b1ba44565f8/day-audit-env/browsers/chromium-1234/chrome-linux64/chrome&gt; version=151.0.7922.34&gt;&gt;)
+
+    def test_panic_stops_the_encoder_without_waiting_for_any_timer(studio):
+        """2026-11-13: PANIC used to rely on the ordinary Stop's 100 ms poll noticing a
+        flag. Browsers slow timers in background tabs, so that poll can take a second or
+        longer. Here every short timer is held for five seconds; PANIC must still stop
+        every encoder (program and independent sources) inside the PANIC call itself."""
+        page, _ = studio
+        delay_first_delivery(page, 60000)
+        page.wait_for_timeout(500)
+&gt;       result = page.evaluate("""async () =&gt; {
+          const nativeTimeout = window.setTimeout;
+          window.setTimeout = (fn, ms, ...rest) =&gt; nativeTimeout(fn, ms &lt;= 200 ? 5000 : ms, ...rest);
+          try {
+            const ordinary = PubCast25DStudio.stopRecording();
+            await Promise.resolve();
+            const before = integrationRecorders.map(r =&gt; r.state);
+            const immediate = PubCast25DStudio.stopRecording({immediate:true});
+            const after = integrationRecorders.map(r =&gt; r.state);
+            window.setTimeout = nativeTimeout;
+            await Promise.all([ordinary, immediate]);
+            const sessions = await PubCast25DStore.list();
+            return {before, after, sessions: sessions.length,
+              bytes:(await PubCast25DStore.read(sessions[0].id)).blob.size};
+          } finally { window.setTimeout = nativeTimeout; }
+        }""")
+
+tests/test_recording_integration_browser.py:72: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/playwright/sync_api/_generated.py:9385: in evaluate
+    self._sync(
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/playwright/_impl/_page.py:472: in evaluate
+    return await self._main_frame.evaluate(expression, arg)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/playwright/_impl/_frame.py:345: in evaluate
+    await self._channel.send(
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/playwright/_impl/_connection.py:76: in send
+    return await self._connection.wrap_api_call(
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = &lt;playwright._impl._connection.Connection object at 0x7f53cf44b260&gt;
+cb = &lt;function Channel.send.&lt;locals&gt;.&lt;lambda&gt; at 0x7f5394bdf1a0&gt;
+is_internal = False, title = None
+
+    async def wrap_api_call(
+        self, cb: Callable[[], Any], is_internal: bool = False, title: str = None
+    ) -&gt; Any:
+        if self._api_zone.get():
+            return await cb()
+        task = asyncio.current_task(self._loop)
+        parsed_st = _attach_api_call_information(
+            getattr(task, "__pw_stack__", None) or _capture_stack_trace(),
+            is_internal,
+            title,
+        )
+        self._api_zone.set(parsed_st)
+        try:
+            return await cb()
+        except Exception as error:
+&gt;           raise rewrite_error(error, f"{parsed_st['apiName']}: {error}") from None
+E           playwright._impl._errors.Error: Page.evaluate: Error: No encoded media reached this take's journal
+E               at Object.assemble (http://127.0.0.1:55029/static/production25d_capture.js:59:23)
+E               at finishRecording (http://127.0.0.1:55029/static/production25d_app.js:627:29)
+
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/playwright/_impl/_connection.py:632: Error</failure></testcase></testsuite></testsuites>

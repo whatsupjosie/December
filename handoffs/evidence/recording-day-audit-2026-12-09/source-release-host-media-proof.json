@@ -1,0 +1,457 @@
+{
+  "source_release_renderer_sha256": "e46c92132ba6f4b5d4ad35870614e3c30b72db58d5d94a4248cad9ab380fb389",
+  "native_program": {
+    "take": "20261209-134300-888feb",
+    "fps": 30,
+    "state": "complete",
+    "started_unix": 1796852580.8211946,
+    "video": "/workspace/scratch/7b1ba44565f8/day-audit-evidence/source-release-host-work/test_authenticated_host_record0/data/native_recordings/20261209-134300-888feb.webm",
+    "frame_log": "/workspace/scratch/7b1ba44565f8/day-audit-evidence/source-release-host-work/test_authenticated_host_record0/data/native_recordings/20261209-134300-888feb.frames.jsonl",
+    "frames_received": 31,
+    "video_frames": 31,
+    "repeated_frames": 0,
+    "black_frames": 0,
+    "skipped_frames": 0,
+    "cameras": [
+      "rust_cam_1"
+    ],
+    "error": null,
+    "audio": false,
+    "host_permission": false,
+    "private_frames": 0,
+    "preflight": {
+      "warnings": [],
+      "issues": [],
+      "minutes_of_disk": 745.5
+    },
+    "encoder_running": false,
+    "finalization_pending": false,
+    "encoder_returncode": 0,
+    "finalized_unix": 1796852581.859296,
+    "ended_unix": 1796852581.8593538
+  },
+  "shared_capture_report": [
+    {
+      "source_id": "rust_cam_1",
+      "output_file": "rust_cam_1.mp4",
+      "returncode": 0,
+      "output_bytes": 82499,
+      "wall_seconds": 2.64,
+      "encoded_seconds": 2.53,
+      "speed": 0.973,
+      "warnings": [],
+      "log": "/workspace/scratch/7b1ba44565f8/day-audit-evidence/source-release-host-work/test_authenticated_host_record0/data/recordings/native_host_camcorder/rust_cam_1.mp4.ffmpeg.log",
+      "media_seconds": 2.6,
+      "timing": [
+        {
+          "piece": 1,
+          "file": "rust_cam_1.mp4",
+          "spawned_at": 1796852581.8821,
+          "media_seconds": 2.6,
+          "ended_early": false,
+          "start": 1796852582.0759,
+          "end": 1796852584.6759,
+          "anchored": "measured",
+          "startup_seconds": 0.1938,
+          "tail_lost_seconds": 0.0
+        }
+      ],
+      "renderer": {
+        "camera_id": "rust_cam_1",
+        "take": "native_host_camcorder",
+        "pieces": [
+          {
+            "backlog": 0,
+            "black": 0,
+            "camera_id": "rust_cam_1",
+            "drawn": 81,
+            "dropped": 0,
+            "duplicated": 0,
+            "ended_because": "the reader hung up",
+            "ended_unix": 1796852584.6607301,
+            "feed": 1,
+            "first_slot": 83,
+            "first_slot_unix": 1796852581.9913754,
+            "fps": 30,
+            "height": 360,
+            "last_gap": null,
+            "max_backlog": 1,
+            "queued": 81,
+            "started_unix": 1796852581.9736967,
+            "take": "native_host_camcorder",
+            "unwritten_at_end": 1,
+            "width": 640,
+            "written": 80
+          }
+        ],
+        "written": 80,
+        "queued": 81,
+        "drawn": 81,
+        "duplicated": 0,
+        "dropped": 0,
+        "black": 0,
+        "unwritten_at_end": 1,
+        "black_reasons": [],
+        "max_backlog": 1,
+        "max_backlog_seconds": 0.033,
+        "unwritten_seconds": 0.033,
+        "first_picture_unix": 1796852581.9913754
+      }
+    },
+    {
+      "source_id": "rust_cam_2",
+      "output_file": "rust_cam_2.mp4",
+      "returncode": 0,
+      "output_bytes": 36876,
+      "wall_seconds": 2.63,
+      "encoded_seconds": 2.5,
+      "speed": 0.973,
+      "warnings": [],
+      "log": "/workspace/scratch/7b1ba44565f8/day-audit-evidence/source-release-host-work/test_authenticated_host_record0/data/recordings/native_host_camcorder/rust_cam_2.mp4.ffmpeg.log",
+      "media_seconds": 2.5667,
+      "timing": [
+        {
+          "piece": 1,
+          "file": "rust_cam_2.mp4",
+          "spawned_at": 1796852581.8988,
+          "media_seconds": 2.5667,
+          "ended_early": false,
+          "start": 1796852582.0731,
+          "end": 1796852584.6398,
+          "anchored": "measured",
+          "startup_seconds": 0.1744,
+          "tail_lost_seconds": 0.0
+        }
+      ],
+      "renderer": {
+        "camera_id": "rust_cam_2",
+        "take": "native_host_camcorder",
+        "pieces": [
+          {
+            "backlog": 0,
+            "black": 0,
+            "camera_id": "rust_cam_2",
+            "drawn": 80,
+            "dropped": 0,
+            "duplicated": 0,
+            "ended_because": "the reader hung up",
+            "ended_unix": 1796852584.6323652,
+            "feed": 2,
+            "first_slot": 83,
+            "first_slot_unix": 1796852581.9913754,
+            "fps": 30,
+            "height": 360,
+            "last_gap": null,
+            "max_backlog": 1,
+            "queued": 80,
+            "started_unix": 1796852581.978492,
+            "take": "native_host_camcorder",
+            "unwritten_at_end": 1,
+            "width": 640,
+            "written": 79
+          }
+        ],
+        "written": 79,
+        "queued": 80,
+        "drawn": 80,
+        "duplicated": 0,
+        "dropped": 0,
+        "black": 0,
+        "unwritten_at_end": 1,
+        "black_reasons": [],
+        "max_backlog": 1,
+        "max_backlog_seconds": 0.033,
+        "unwritten_seconds": 0.033,
+        "first_picture_unix": 1796852581.9913754
+      }
+    }
+  ],
+  "panic": {
+    "ok": true,
+    "sessions_stopped": [
+      "native:20261209-134300-888feb"
+    ],
+    "capture_errors": [],
+    "audio_muted": true,
+    "blackout_cued": true,
+    "panic_seq": 1796852581.8140712
+  },
+  "lifespan": {
+    "same_manager": true,
+    "same_performer": true,
+    "streamer_replaced": true,
+    "native_frame_after_restart": true,
+    "camera_id": "rust_cam_1",
+    "instance_count": 71
+  },
+  "media": [
+    {
+      "file": "/workspace/scratch/7b1ba44565f8/day-audit-evidence/source-release-host-work/test_authenticated_host_record0/data/native_recordings/20261209-134300-888feb.webm",
+      "bytes": 37375,
+      "sha256": "93674d6716728f3d1d58e33ca29691f283e12cd648255b875b1abd13b95660f8",
+      "ffprobe_exit": 0,
+      "probe": {
+        "streams": [
+          {
+            "index": 0,
+            "codec_name": "vp8",
+            "codec_long_name": "On2 VP8",
+            "profile": "0",
+            "codec_type": "video",
+            "codec_tag_string": "[0][0][0][0]",
+            "codec_tag": "0x0000",
+            "width": 640,
+            "height": 360,
+            "coded_width": 640,
+            "coded_height": 360,
+            "closed_captions": 0,
+            "film_grain": 0,
+            "has_b_frames": 0,
+            "sample_aspect_ratio": "1:1",
+            "display_aspect_ratio": "16:9",
+            "pix_fmt": "yuv420p",
+            "level": -99,
+            "color_range": "tv",
+            "field_order": "progressive",
+            "refs": 1,
+            "r_frame_rate": "30/1",
+            "avg_frame_rate": "30/1",
+            "time_base": "1/1000",
+            "start_pts": 0,
+            "start_time": "0.000000",
+            "nb_read_frames": "31",
+            "disposition": {
+              "default": 0,
+              "dub": 0,
+              "original": 0,
+              "comment": 0,
+              "lyrics": 0,
+              "karaoke": 0,
+              "forced": 0,
+              "hearing_impaired": 0,
+              "visual_impaired": 0,
+              "clean_effects": 0,
+              "attached_pic": 0,
+              "timed_thumbnails": 0,
+              "non_diegetic": 0,
+              "captions": 0,
+              "descriptions": 0,
+              "metadata": 0,
+              "dependent": 0,
+              "still_image": 0,
+              "multilayer": 0
+            },
+            "tags": {
+              "ENCODER": "Lavc61.19.101 libvpx",
+              "DURATION": "00:00:01.033000000"
+            }
+          }
+        ],
+        "format": {
+          "filename": "/workspace/scratch/7b1ba44565f8/day-audit-evidence/source-release-host-work/test_authenticated_host_record0/data/native_recordings/20261209-134300-888feb.webm",
+          "nb_streams": 1,
+          "nb_programs": 0,
+          "nb_stream_groups": 0,
+          "format_name": "matroska,webm",
+          "format_long_name": "Matroska / WebM",
+          "start_time": "0.000000",
+          "duration": "1.033000",
+          "size": "37375",
+          "bit_rate": "289448",
+          "probe_score": 100,
+          "tags": {
+            "ENCODER": "Lavf61.7.103"
+          }
+        }
+      },
+      "full_decode_exit": 0,
+      "full_decode_stderr": ""
+    },
+    {
+      "file": "/workspace/scratch/7b1ba44565f8/day-audit-evidence/source-release-host-work/test_authenticated_host_record0/data/recordings/native_host_camcorder/rust_cam_1.mp4",
+      "bytes": 82499,
+      "sha256": "c3c2b943ab27dedc77f97715f3c70126909199400483cb8fc05dafba39914718",
+      "ffprobe_exit": 0,
+      "probe": {
+        "streams": [
+          {
+            "index": 0,
+            "codec_name": "h264",
+            "codec_long_name": "H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10",
+            "profile": "High",
+            "codec_type": "video",
+            "codec_tag_string": "avc1",
+            "codec_tag": "0x31637661",
+            "width": 640,
+            "height": 360,
+            "coded_width": 640,
+            "coded_height": 368,
+            "closed_captions": 0,
+            "film_grain": 0,
+            "has_b_frames": 2,
+            "pix_fmt": "yuv420p",
+            "level": 30,
+            "chroma_location": "left",
+            "field_order": "progressive",
+            "refs": 4,
+            "is_avc": "true",
+            "nal_length_size": "4",
+            "id": "0x1",
+            "r_frame_rate": "30/1",
+            "avg_frame_rate": "30/1",
+            "time_base": "1/15360",
+            "start_pts": 1024,
+            "start_time": "0.066667",
+            "duration_ts": 39936,
+            "duration": "2.600000",
+            "bit_rate": "248191",
+            "bits_per_raw_sample": "8",
+            "nb_read_frames": "78",
+            "extradata_size": 44,
+            "disposition": {
+              "default": 1,
+              "dub": 0,
+              "original": 0,
+              "comment": 0,
+              "lyrics": 0,
+              "karaoke": 0,
+              "forced": 0,
+              "hearing_impaired": 0,
+              "visual_impaired": 0,
+              "clean_effects": 0,
+              "attached_pic": 0,
+              "timed_thumbnails": 0,
+              "non_diegetic": 0,
+              "captions": 0,
+              "descriptions": 0,
+              "metadata": 0,
+              "dependent": 0,
+              "still_image": 0,
+              "multilayer": 0
+            },
+            "tags": {
+              "language": "und",
+              "handler_name": "VideoHandler",
+              "vendor_id": "[0][0][0][0]",
+              "encoder": "Lavc61.19.101 libx264"
+            }
+          }
+        ],
+        "format": {
+          "filename": "/workspace/scratch/7b1ba44565f8/day-audit-evidence/source-release-host-work/test_authenticated_host_record0/data/recordings/native_host_camcorder/rust_cam_1.mp4",
+          "nb_streams": 1,
+          "nb_programs": 0,
+          "nb_stream_groups": 0,
+          "format_name": "mov,mp4,m4a,3gp,3g2,mj2",
+          "format_long_name": "QuickTime / MOV",
+          "start_time": "0.066667",
+          "duration": "2.600000",
+          "size": "82499",
+          "bit_rate": "253843",
+          "probe_score": 100,
+          "tags": {
+            "major_brand": "iso5",
+            "minor_version": "512",
+            "compatible_brands": "iso5iso6mp41",
+            "encoder": "Lavf61.7.103"
+          }
+        }
+      },
+      "full_decode_exit": 0,
+      "full_decode_stderr": ""
+    },
+    {
+      "file": "/workspace/scratch/7b1ba44565f8/day-audit-evidence/source-release-host-work/test_authenticated_host_record0/data/recordings/native_host_camcorder/rust_cam_2.mp4",
+      "bytes": 36876,
+      "sha256": "c2e3ce1cc7facb2a479d150f139db12a418c25f9060a5c8fe4439b2f39bceaf7",
+      "ffprobe_exit": 0,
+      "probe": {
+        "streams": [
+          {
+            "index": 0,
+            "codec_name": "h264",
+            "codec_long_name": "H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10",
+            "profile": "High",
+            "codec_type": "video",
+            "codec_tag_string": "avc1",
+            "codec_tag": "0x31637661",
+            "width": 640,
+            "height": 360,
+            "coded_width": 640,
+            "coded_height": 368,
+            "closed_captions": 0,
+            "film_grain": 0,
+            "has_b_frames": 2,
+            "pix_fmt": "yuv420p",
+            "level": 30,
+            "chroma_location": "left",
+            "field_order": "progressive",
+            "refs": 4,
+            "is_avc": "true",
+            "nal_length_size": "4",
+            "id": "0x1",
+            "r_frame_rate": "30/1",
+            "avg_frame_rate": "30/1",
+            "time_base": "1/15360",
+            "start_pts": 1024,
+            "start_time": "0.066667",
+            "duration_ts": 39424,
+            "duration": "2.566667",
+            "bit_rate": "109237",
+            "bits_per_raw_sample": "8",
+            "nb_read_frames": "77",
+            "extradata_size": 44,
+            "disposition": {
+              "default": 1,
+              "dub": 0,
+              "original": 0,
+              "comment": 0,
+              "lyrics": 0,
+              "karaoke": 0,
+              "forced": 0,
+              "hearing_impaired": 0,
+              "visual_impaired": 0,
+              "clean_effects": 0,
+              "attached_pic": 0,
+              "timed_thumbnails": 0,
+              "non_diegetic": 0,
+              "captions": 0,
+              "descriptions": 0,
+              "metadata": 0,
+              "dependent": 0,
+              "still_image": 0,
+              "multilayer": 0
+            },
+            "tags": {
+              "language": "und",
+              "handler_name": "VideoHandler",
+              "vendor_id": "[0][0][0][0]",
+              "encoder": "Lavc61.19.101 libx264"
+            }
+          }
+        ],
+        "format": {
+          "filename": "/workspace/scratch/7b1ba44565f8/day-audit-evidence/source-release-host-work/test_authenticated_host_record0/data/recordings/native_host_camcorder/rust_cam_2.mp4",
+          "nb_streams": 1,
+          "nb_programs": 0,
+          "nb_stream_groups": 0,
+          "format_name": "mov,mp4,m4a,3gp,3g2,mj2",
+          "format_long_name": "QuickTime / MOV",
+          "start_time": "0.066667",
+          "duration": "2.566667",
+          "size": "36876",
+          "bit_rate": "114938",
+          "probe_score": 100,
+          "tags": {
+            "major_brand": "iso5",
+            "minor_version": "512",
+            "compatible_brands": "iso5iso6mp41",
+            "encoder": "Lavf61.7.103"
+          }
+        }
+      },
+      "full_decode_exit": 0,
+      "full_decode_stderr": ""
+    }
+  ]
+}

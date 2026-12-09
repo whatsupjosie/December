@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="4" skipped="0" tests="4" time="2.901" timestamp="2026-12-09T13:30:58.980806-08:00" hostname="9aec17c8c79c"><testcase classname="tests.test_capture_report_portability" name="test_timing_survives_stop_restart_and_portable_export[timed_take]" time="2.274"><failure message="AssertionError: stop discarded its capture-clock and native feed evidence&#10;assert 'capture_report.json' in []&#10; +  where [] = RecordingSession(session_id='timed_take', sources=['wide_shot'], profile_id='audio_only', operator='fixture', preset=N...=None)], markers=[], recovery=None, ingest=None, mode='camcorder', record_data=False, data_files=[], capture_errors=[]).data_files">tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-26/test_timing_survives_stop_rest0')
+monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x7f007c7578f0&gt;
+session_id = 'timed_take'
+
+    @pytest.mark.parametrize("session_id", ["timed_take", "capture_report"])
+    def test_timing_survives_stop_restart_and_portable_export(tmp_path, monkeypatch, session_id):
+        service, session, media, reports, _, router = take_with_completed_capture(tmp_path, monkeypatch, session_id)
+        original = media.read_bytes()
+        asyncio.run(router.end_take(session_id))
+        restored = create_recording_service(service.base_dir, create_default_cameras())
+        saved_session = restored.get_session(session_id)
+        report_name = "capture_report.data.json" if session_id == "capture_report" else "capture_report.json"
+&gt;       assert report_name in saved_session.data_files, "stop discarded its capture-clock and native feed evidence"
+E       AssertionError: stop discarded its capture-clock and native feed evidence
+E       assert 'capture_report.json' in []
+E        +  where [] = RecordingSession(session_id='timed_take', sources=['wide_shot'], profile_id='audio_only', operator='fixture', preset=N...=None)], markers=[], recovery=None, ingest=None, mode='camcorder', record_data=False, data_files=[], capture_errors=[]).data_files
+
+tests/test_capture_report_portability.py:64: AssertionError</failure></testcase><testcase classname="tests.test_capture_report_portability" name="test_timing_survives_stop_restart_and_portable_export[capture_report]" time="0.045"><failure message="AssertionError: stop discarded its capture-clock and native feed evidence&#10;assert 'capture_report.data.json' in []&#10; +  where [] = RecordingSession(session_id='capture_report', sources=['wide_shot'], profile_id='audio_only', operator='fixture', pres...=None)], markers=[], recovery=None, ingest=None, mode='camcorder', record_data=False, data_files=[], capture_errors=[]).data_files">tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-26/test_timing_survives_stop_rest1')
+monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x7f00b60158e0&gt;
+session_id = 'capture_report'
+
+    @pytest.mark.parametrize("session_id", ["timed_take", "capture_report"])
+    def test_timing_survives_stop_restart_and_portable_export(tmp_path, monkeypatch, session_id):
+        service, session, media, reports, _, router = take_with_completed_capture(tmp_path, monkeypatch, session_id)
+        original = media.read_bytes()
+        asyncio.run(router.end_take(session_id))
+        restored = create_recording_service(service.base_dir, create_default_cameras())
+        saved_session = restored.get_session(session_id)
+        report_name = "capture_report.data.json" if session_id == "capture_report" else "capture_report.json"
+&gt;       assert report_name in saved_session.data_files, "stop discarded its capture-clock and native feed evidence"
+E       AssertionError: stop discarded its capture-clock and native feed evidence
+E       assert 'capture_report.data.json' in []
+E        +  where [] = RecordingSession(session_id='capture_report', sources=['wide_shot'], profile_id='audio_only', operator='fixture', pres...=None)], markers=[], recovery=None, ingest=None, mode='camcorder', record_data=False, data_files=[], capture_errors=[]).data_files
+
+tests/test_capture_report_portability.py:64: AssertionError</failure></testcase><testcase classname="tests.test_capture_report_portability" name="test_failed_timing_write_keeps_media_pending_for_the_next_stop" time="0.052"><failure message="Failed: DID NOT RAISE CaptureNotFinished">tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-26/test_failed_timing_write_keeps0')
+monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x7f007bd60dd0&gt;
+
+    def test_failed_timing_write_keeps_media_pending_for_the_next_stop(tmp_path, monkeypatch):
+        service, session, media, reports, engine, router = take_with_completed_capture(tmp_path, monkeypatch)
+        from modules import recording as recording_module
+        write = recording_module.write_json
+        fail_once = [True]
+    
+        def write_report(path, value):
+            if Path(path).name == "capture_report.json" and fail_once[0]:
+                fail_once[0] = False
+                raise OSError("fixture: timing disk write failed")
+            return write(path, value)
+    
+        monkeypatch.setattr(recording_module, "write_json", write_report)
+&gt;       with pytest.raises(CaptureNotFinished, match="timing"):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE CaptureNotFinished
+
+tests/test_capture_report_portability.py:94: Failed</failure></testcase><testcase classname="tests.test_capture_report_portability" name="test_capture_report_does_not_replace_an_unrelated_file" time="0.035"><failure message="Failed: DID NOT RAISE CaptureNotFinished">tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-26/test_capture_report_does_not_r0')
+monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x7f007bc11460&gt;
+
+    def test_capture_report_does_not_replace_an_unrelated_file(tmp_path, monkeypatch):
+        service, session, media, _, _, router = take_with_completed_capture(tmp_path, monkeypatch)
+        unrelated = media.parent / "capture_report.json"
+        original = b'{"owner_data":"keep this original"}'
+        unrelated.write_bytes(original)
+&gt;       with pytest.raises(CaptureNotFinished, match="timing"):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE CaptureNotFinished
+
+tests/test_capture_report_portability.py:109: Failed</failure></testcase></testsuite></testsuites>

@@ -1,0 +1,50 @@
+{
+  "states": [
+    "inactive",
+    "inactive"
+  ],
+  "beforeDelivery": [
+    {
+      "event": "finish",
+      "native": false,
+      "trusted": false
+    }
+  ],
+  "events": [
+    {
+      "event": "finish",
+      "native": false,
+      "trusted": false
+    },
+    {
+      "event": "dataavailable",
+      "bytes": 16618,
+      "trusted": true
+    },
+    {
+      "event": "finish",
+      "native": true,
+      "trusted": true
+    },
+    {
+      "event": "stop",
+      "trusted": true
+    }
+  ],
+  "outcomes": [
+    {
+      "status": "fulfilled",
+      "error": null
+    },
+    {
+      "status": "fulfilled",
+      "error": null
+    }
+  ],
+  "sessions": 1,
+  "bytes": 16618,
+  "decoded": {
+    "width": 1280,
+    "height": 720
+  }
+}

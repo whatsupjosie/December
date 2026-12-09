@@ -1,0 +1,48 @@
+{
+  "path": "/workspace/scratch/7b1ba44565f8/day-audit-evidence/full-audit-consolidated-work/faults0/data/recordings/kill_camcorder/live_red.webm",
+  "bytes": 674,
+  "sha256": "3fb6de961d5ef871e4d08b1b93c299edb23dda96fd4573d0791d07b4f526b5aa",
+  "probe": {
+    "command": [
+      "ffprobe",
+      "-v",
+      "error",
+      "-count_frames",
+      "-show_entries",
+      "format:stream=index,codec_type,codec_name,width,height,duration,nb_read_frames",
+      "-of",
+      "json",
+      "/workspace/scratch/7b1ba44565f8/day-audit-evidence/full-audit-consolidated-work/faults0/data/recordings/kill_camcorder/live_red.webm"
+    ],
+    "returncode": 1,
+    "stdout": "{\n\n}\n",
+    "stderr": "/workspace/scratch/7b1ba44565f8/day-audit-evidence/full-audit-consolidated-work/faults0/data/recordings/kill_camcorder/live_red.webm: End of file\n"
+  },
+  "decode": {
+    "command": [
+      "ffmpeg",
+      "-v",
+      "error",
+      "-nostdin",
+      "-i",
+      "/workspace/scratch/7b1ba44565f8/day-audit-evidence/full-audit-consolidated-work/faults0/data/recordings/kill_camcorder/live_red.webm",
+      "-f",
+      "null",
+      "-"
+    ],
+    "returncode": 187,
+    "stdout": "",
+    "stderr": "[in#0 @ 0x557ed26c7000] Error opening input: End of file\nError opening input file /workspace/scratch/7b1ba44565f8/day-audit-evidence/full-audit-consolidated-work/faults0/data/recordings/kill_camcorder/live_red.webm.\nError opening input files: End of file\n"
+  },
+  "encoder_log_tail": "ffmpeg stats and -progress period set to 0.05.\n[h264 @ 0x55a833dc49c0] non-existing PPS 0 referenced\n    Last message repeated 1 times\n[h264 @ 0x55a833dc49c0] no frame!\n[h264 @ 0x55a833dc49c0] non-existing PPS 0 referenced\n    Last message repeated 1 times\n[h264 @ 0x55a833dc49c0] no frame!\n[h264 @ 0x55a833dc49c0] non-existing PPS 0 referenced\n    Last message repeated 1 times\n[h264 @ 0x55a833dc49c0] no frame!\n[h264 @ 0x55a833dc49c0] non-existing PPS 0 referenced\n    Last message repeated 1 times\n[h264 @ 0x55a833dc49c0] no frame!\n[h264 @ 0x55a833dc49c0] non-existing PPS 0 referenced\n    Last message repeated 1 times\n[h264 @ 0x55a833dc49c0] no frame!\nInput #0, mpegts, from 'udp://239.255.7.1:5004?reuse=1&localaddr=127.0.0.1':\n  Duration: N/A, start: 3.277333, bitrate: N/A\n  Program 1 \n    Metadata:\n      service_name    : Service01\n      service_provider: FFmpeg\n  Stream #0:0[0x100]: Video: h264 (Constrained Baseline) ([27][0][0][0] / 0x001B), yuv420p(progressive), 160x90 [SAR 1:1 DAR 16:9], 30 fps, 30 tbr, 90k tbn\n  Stream #0:1[0x101]: Audio: aac (LC) ([15][0][0][0] / 0x000F), 48000 Hz, mono, fltp, 71 kb/s\nStream mapping:\n  Stream #0:0 -> #0:0 (h264 (native) -> vp9 (libvpx-vp9))\n  Stream #0:1 -> #0:1 (aac (native) -> opus (libopus))\nPress [q] to stop, [?] for help\n[libvpx-vp9 @ 0x55a833dc54c0] v1.15.0\nOutput #0, webm, to '/workspace/scratch/7b1ba44565f8/day-audit-evidence/full-audit-consolidated-work/faults0/data/recordings/kill_camcorder/live_red.webm':\n  Metadata:\n    encoder         : Lavf61.7.103\n  Stream #0:0: Video: vp9, yuv420p(tv, progressive), 1280x720 [SAR 1:1 DAR 16:9], q=2-31, 8000 kb/s, 30 fps, 1k tbn\n      Metadata:\n        encoder         : Lavc61.19.101 libvpx-vp9\n      Side data:\n        cpb: bitrate max/min/avg: 0/0/0 buffer size: 0 vbv_delay: N/A\n  Stream #0:1: Audio: opus, 48000 Hz, mono, flt, 192 kb/s\n      Metadata:\n        encoder         : Lavc61.19.101 libopus\nframe=    0 fps=0.0 q=0.0 size=       1KiB time=N/A bitrate=N/A dup=14 drop=0 speed=N/A    \nframe=    0 fps=0.0 q=0.0 size=       1KiB time=N/A bitrate=N/A dup=14 drop=0 speed=N/A    \nframe=    0 fps=0.0 q=0.0 size=       1KiB time=N/A bitrate=N/A dup=14 drop=0 speed=N/A    \nframe=    0 fps=0.0 q=0.0 size=       1KiB time=N/A bitrate=N/A dup=14 drop=0 speed=N/A    \nframe=    0 fps=0.0 q=0.0 size=       1KiB time=N/A bitrate=N/A dup=14 drop=0 speed=N/A    \nframe=    0 fps=0.0 q=0.0 size=       1KiB time=N/A bitrate=N/A dup=14 drop=0 speed=N/A    \nframe=    0 fps=0.0 q=0.0 size=       1KiB time=N/A bitrate=N/A dup=14 drop=0 speed=N/A    \nframe=    0 fps=0.0 q=0.0 size=       1KiB time=N/A bitrate=N/A dup=14 drop=0 speed=N/A    \nframe=    0 fps=0.0 q=0.0 size=       1KiB time=N/A bitrate=N/A dup=14 drop=0 speed=N/A    \nframe=    0 fps=0.0 q=0.0 size=       1KiB time=N/A bitrate=N/A dup=14 drop=0 speed=N/A    \nframe=    0 fps=0.0 q=0.0 size=       1KiB time=N/A bitrate=N/A dup=14 drop=0 speed=N/A    \nframe=    0 fps=0.0 q=0.0 size=       1KiB time=N/A bitrate=N/A dup=14 drop=0 speed=N/A    \n",
+  "reported_failure": {
+    "source_id": "live_red",
+    "output_file": "live_red.webm",
+    "returncode": -9,
+    "output_bytes": 674,
+    "media_seconds": null,
+    "failed": true,
+    "error": "FFmpeg exited with status -9: Metadata: | encoder         : Lavc61.19.101 libopus; the partial recording is kept"
+  },
+  "scope": "SIGKILL happened before any encoded frames were committed; this does not establish recovery of an established mid-take recording."
+}

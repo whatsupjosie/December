@@ -1,0 +1,21 @@
+{
+  "python": "3.12.16",
+  "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "pytest": "9.2.0",
+  "pytest-asyncio": "1.5.0",
+  "fastapi": "0.115.14",
+  "starlette": "0.41.3",
+  "playwright": "1.62.0",
+  "pytest-playwright": "0.10.0",
+  "jinja2": "3.1.6",
+  "websockets": "16.0",
+  "pip_check": {
+    "exit_code": 0,
+    "output": "No broken requirements found."
+  },
+  "ffmpeg": "ffmpeg version 7.1.6-0+deb13u1 Copyright (c) 2000-2026 the FFmpeg developers",
+  "ffprobe": "ffprobe version 7.1.6-0+deb13u1 Copyright (c) 2007-2026 the FFmpeg developers",
+  "node": "v24.22.3",
+  "isolated_venv": "/workspace/scratch/7b1ba44565f8/day-audit-env",
+  "playwright_version_note": "Matches prior executed reconciliation suite (1.62.0), differs from requirements-dev.txt pin 1.56.0; full runtime requirements.txt installed."
+}

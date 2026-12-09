@@ -1,0 +1,177 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="3" skipped="0" tests="3" time="4.520" timestamp="2026-12-09T13:08:53.217311-08:00" hostname="9aec17c8c79c"><testcase classname="tests.test_performer_streamer_lifecycle" name="test_concurrent_frames_drain_the_reconnect_buffer_once_in_order" time="4.092"><failure message="AssertionError: [None, IndexError('pop from an empty deque')]&#10;assert [None, IndexE...empty deque')] == [None, None]&#10;  &#10;  At index 1 diff: IndexError('pop from an empty deque') != None&#10;  Use -v to get more diff">def test_concurrent_frames_drain_the_reconnect_buffer_once_in_order():
+        async def scenario():
+            streamer = PerformerStreamer("ws://unused")
+            await streamer.send_frame(frame(1))
+            entered = asyncio.Event()
+            release = asyncio.Event()
+            sent = []
+    
+            class Socket:
+                async def send(self, message):
+                    sent.append(json.loads(message)["timestamp"])
+                    entered.set()
+                    await release.wait()
+    
+            streamer._ws = Socket()
+            streamer._connected = True
+            first = asyncio.create_task(streamer.send_frame(frame(2)))
+            await entered.wait()
+            second = asyncio.create_task(streamer.send_frame(frame(3)))
+            await asyncio.sleep(0)
+            release.set()
+            results = await asyncio.gather(first, second, return_exceptions=True)
+            assert results == [None, None], results
+            assert sent == [1, 2, 3], sent
+            assert not streamer._buf
+    
+&gt;       asyncio.run(scenario())
+
+tests/test_performer_streamer_lifecycle.py:42: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    async def scenario():
+        streamer = PerformerStreamer("ws://unused")
+        await streamer.send_frame(frame(1))
+        entered = asyncio.Event()
+        release = asyncio.Event()
+        sent = []
+    
+        class Socket:
+            async def send(self, message):
+                sent.append(json.loads(message)["timestamp"])
+                entered.set()
+                await release.wait()
+    
+        streamer._ws = Socket()
+        streamer._connected = True
+        first = asyncio.create_task(streamer.send_frame(frame(2)))
+        await entered.wait()
+        second = asyncio.create_task(streamer.send_frame(frame(3)))
+        await asyncio.sleep(0)
+        release.set()
+        results = await asyncio.gather(first, second, return_exceptions=True)
+&gt;       assert results == [None, None], results
+E       AssertionError: [None, IndexError('pop from an empty deque')]
+E       assert [None, IndexE...empty deque')] == [None, None]
+E         
+E         At index 1 diff: IndexError('pop from an empty deque') != None
+E         Use -v to get more diff
+
+tests/test_performer_streamer_lifecycle.py:38: AssertionError</failure></testcase><testcase classname="tests.test_performer_streamer_lifecycle" name="test_a_socket_connected_after_close_is_closed_instead_of_reviving_the_sender" time="0.009"><failure message="AssertionError: [None]&#10;assert False&#10; +  where False = isinstance(None, ConnectionError)">monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x7f2f09fa5310&gt;
+
+    def test_a_socket_connected_after_close_is_closed_instead_of_reviving_the_sender(monkeypatch):
+        async def scenario():
+            streamer = PerformerStreamer("ws://unused")
+            entered = asyncio.Event()
+            release = asyncio.Event()
+    
+            class Socket:
+                closed = False
+    
+                async def close(self):
+                    self.closed = True
+    
+            socket = Socket()
+    
+            async def connect(_url):
+                entered.set()
+                await release.wait()
+                return socket
+    
+            monkeypatch.setattr("modules.avatar_performer.websockets.connect", connect)
+            connecting = asyncio.create_task(streamer.connect(max_attempts=1))
+            await entered.wait()
+            await streamer.close()
+            release.set()
+            result = await asyncio.gather(connecting, return_exceptions=True)
+            assert isinstance(result[0], ConnectionError), result
+            assert socket.closed
+            assert not streamer._connected
+            assert streamer._ws is None
+    
+&gt;       asyncio.run(scenario())
+
+tests/test_performer_streamer_lifecycle.py:75: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    async def scenario():
+        streamer = PerformerStreamer("ws://unused")
+        entered = asyncio.Event()
+        release = asyncio.Event()
+    
+        class Socket:
+            closed = False
+    
+            async def close(self):
+                self.closed = True
+    
+        socket = Socket()
+    
+        async def connect(_url):
+            entered.set()
+            await release.wait()
+            return socket
+    
+        monkeypatch.setattr("modules.avatar_performer.websockets.connect", connect)
+        connecting = asyncio.create_task(streamer.connect(max_attempts=1))
+        await entered.wait()
+        await streamer.close()
+        release.set()
+        result = await asyncio.gather(connecting, return_exceptions=True)
+&gt;       assert isinstance(result[0], ConnectionError), result
+E       AssertionError: [None]
+E       assert False
+E        +  where False = isinstance(None, ConnectionError)
+
+tests/test_performer_streamer_lifecycle.py:70: AssertionError</failure></testcase><testcase classname="tests.test_performer_streamer_lifecycle" name="test_closed_sender_does_not_buffer_or_reconnect" time="0.001"><failure message="assert not deque(['{&quot;avatar_id&quot;: &quot;performer&quot;, &quot;timestamp&quot;: 1, &quot;motion_data&quot;: {}, &quot;layer_info&quot;: {}}'])&#10; +  where deque(['{&quot;avatar_id&quot;: &quot;performer&quot;, &quot;timestamp&quot;: 1, &quot;motion_data&quot;: {}, &quot;layer_info&quot;: {}}']) = &lt;modules.avatar_performer.PerformerStreamer object at 0x7f2ee8badb20&gt;._buf">def test_closed_sender_does_not_buffer_or_reconnect():
+        async def scenario():
+            streamer = PerformerStreamer("ws://unused")
+            await streamer.close()
+            await streamer.send_frame(frame(1))
+            assert not streamer._buf
+            assert streamer._reconnect_task is None
+    
+&gt;       asyncio.run(scenario())
+
+tests/test_performer_streamer_lifecycle.py:86: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    async def scenario():
+        streamer = PerformerStreamer("ws://unused")
+        await streamer.close()
+        await streamer.send_frame(frame(1))
+&gt;       assert not streamer._buf
+E       assert not deque(['{"avatar_id": "performer", "timestamp": 1, "motion_data": {}, "layer_info": {}}'])
+E        +  where deque(['{"avatar_id": "performer", "timestamp": 1, "motion_data": {}, "layer_info": {}}']) = &lt;modules.avatar_performer.PerformerStreamer object at 0x7f2ee8badb20&gt;._buf
+
+tests/test_performer_streamer_lifecycle.py:83: AssertionError</failure></testcase></testsuite></testsuites>

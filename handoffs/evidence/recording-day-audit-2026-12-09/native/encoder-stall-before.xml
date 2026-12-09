@@ -1,0 +1,153 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="1" time="3.823" timestamp="2026-12-09T13:18:10.844445-08:00" hostname="9aec17c8c79c"><testcase classname="tests.test_native_recording_lifecycle_audit" name="test_stalled_encoder_cannot_hold_native_stop_open" time="3.464"><failure message="AssertionError: a stalled encoder kept stop pending beyond all configured deadlines&#10;assert &lt;Task pending name='Task-3' coro=&lt;RustProgramRecorder.stop() running at /workspace/scratch/7b1ba44565f8/PubCast-day-au...opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/tasks.py:922, Task.task_wakeup()]&gt;&gt; in set()">tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-16/test_stalled_encoder_cannot_ho0')
+monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x7f234d77ffe0&gt;
+
+    def test_stalled_encoder_cannot_hold_native_stop_open(tmp_path, monkeypatch):
+        """A blocked media pipe must reach a bounded terminate/kill/reap sequence."""
+        from modules import rust_program_recorder as native
+    
+        for name in ("ENCODER_WRITE_TIMEOUT", "ENCODER_FINISH_TIMEOUT", "ENCODER_TERMINATE_TIMEOUT"):
+            monkeypatch.setattr(native, name, 0.02, raising=False)
+        monkeypatch.setattr(native, "ENCODER_KILL_TIMEOUT", 1.0, raising=False)
+        picture = black_png(64, 36)
+        runtime = SimpleNamespace(cameras=SimpleNamespace(get_program_source=lambda: SimpleNamespace(source_id="cam")))
+        recorder = RustProgramRecorder(runtime, tmp_path)
+        summary = {"video": str(tmp_path / "stalled.webm"), "frame_log": str(tmp_path / "stalled.frames.jsonl"),
+                   "frames_received": 0, "video_frames": 0, "repeated_frames": 0, "black_frames": 0,
+                   "skipped_frames": 0, "cameras": [], "error": None, "private_frames": 0}
+    
+        async def scenario():
+            draining, release, ended = asyncio.Event(), asyncio.Event(), asyncio.Event()
+            calls = []
+    
+            class Encoder:
+                pid, returncode = 1, None
+    
+                def __init__(self):
+                    self.stdin = SimpleNamespace(write=lambda data: None, drain=self.drain, close=lambda: calls.append("close"))
+    
+                async def drain(self):
+                    draining.set()
+                    await release.wait()
+    
+                async def wait(self):
+                    await ended.wait()
+                    return self.returncode
+    
+                def terminate(self):
+                    calls.append("terminate")
+    
+                def kill(self):
+                    calls.append("kill")
+                    self.returncode = -9
+                    ended.set()
+    
+            encoder = Encoder()
+    
+            async def spawn(*args, **kwargs):
+                (tmp_path / "stalled.part.webm").write_bytes(b"retained partial output")
+                return encoder
+    
+            class Stream:
+                async def recv(self):
+                    return json.dumps({
+                        "protocol": STREAM_PROTOCOL, "type": "frame", "seq": 1, "elapsed_ms": 0,
+                        "frame": {"base64": base64.b64encode(picture).decode(),
+                                  "sha256": hashlib.sha256(picture).hexdigest(), "width": 64, "height": 36,
+                                  "camera_id": "cam", "camera_revision": 1},
+                    })
+    
+                async def close(self):
+                    calls.append("socket-close")
+    
+            monkeypatch.setattr(asyncio, "create_subprocess_exec", spawn)
+            monkeypatch.setattr(native.child_lifetime, "adopt", lambda pid: True)
+            recorder._task = asyncio.create_task(recorder._record(Stream(), "ffmpeg", 30, summary))
+            await asyncio.wait_for(draining.wait(), 1)
+            stopper = asyncio.create_task(recorder.stop())
+            try:
+                done, _ = await asyncio.wait({stopper}, timeout=0.5)
+                assert stopper in done, "a stalled encoder kept stop pending beyond all configured deadlines"
+                await stopper
+                assert calls == ["socket-close", "close", "terminate", "kill"]
+                assert encoder.returncode == -9
+                assert summary["state"] == "failed" and "stopped accepting video" in summary["error"]
+                assert Path(summary["video"]).name == "stalled.part.webm"
+                assert Path(summary["video"]).read_bytes() == b"retained partial output"
+                assert (tmp_path / "stalled.json").is_file()
+            finally:
+                release.set()
+                encoder.returncode = encoder.returncode if encoder.returncode is not None else 0
+                ended.set()
+                await asyncio.gather(stopper, return_exceptions=True)
+    
+&gt;       asyncio.run(scenario())
+
+tests/test_native_recording_lifecycle_audit.py:161: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    async def scenario():
+        draining, release, ended = asyncio.Event(), asyncio.Event(), asyncio.Event()
+        calls = []
+    
+        class Encoder:
+            pid, returncode = 1, None
+    
+            def __init__(self):
+                self.stdin = SimpleNamespace(write=lambda data: None, drain=self.drain, close=lambda: calls.append("close"))
+    
+            async def drain(self):
+                draining.set()
+                await release.wait()
+    
+            async def wait(self):
+                await ended.wait()
+                return self.returncode
+    
+            def terminate(self):
+                calls.append("terminate")
+    
+            def kill(self):
+                calls.append("kill")
+                self.returncode = -9
+                ended.set()
+    
+        encoder = Encoder()
+    
+        async def spawn(*args, **kwargs):
+            (tmp_path / "stalled.part.webm").write_bytes(b"retained partial output")
+            return encoder
+    
+        class Stream:
+            async def recv(self):
+                return json.dumps({
+                    "protocol": STREAM_PROTOCOL, "type": "frame", "seq": 1, "elapsed_ms": 0,
+                    "frame": {"base64": base64.b64encode(picture).decode(),
+                              "sha256": hashlib.sha256(picture).hexdigest(), "width": 64, "height": 36,
+                              "camera_id": "cam", "camera_revision": 1},
+                })
+    
+            async def close(self):
+                calls.append("socket-close")
+    
+        monkeypatch.setattr(asyncio, "create_subprocess_exec", spawn)
+        monkeypatch.setattr(native.child_lifetime, "adopt", lambda pid: True)
+        recorder._task = asyncio.create_task(recorder._record(Stream(), "ffmpeg", 30, summary))
+        await asyncio.wait_for(draining.wait(), 1)
+        stopper = asyncio.create_task(recorder.stop())
+        try:
+            done, _ = await asyncio.wait({stopper}, timeout=0.5)
+&gt;           assert stopper in done, "a stalled encoder kept stop pending beyond all configured deadlines"
+E           AssertionError: a stalled encoder kept stop pending beyond all configured deadlines
+E           assert &lt;Task pending name='Task-3' coro=&lt;RustProgramRecorder.stop() running at /workspace/scratch/7b1ba44565f8/PubCast-day-au...opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/tasks.py:922, Task.task_wakeup()]&gt;&gt; in set()
+
+tests/test_native_recording_lifecycle_audit.py:147: AssertionError</failure></testcase></testsuite></testsuites>

@@ -1,0 +1,56 @@
+--- a/modules/recording_modes.py
++++ b/modules/recording_modes.py
+@@ -806,7 +806,8 @@
+         engine = self.controller.capture_engine
+         seg.stop_requested_at = seg.stop_requested_at or time.time()
+         paths = await self._stop_encoder(seg.key, synthetic=seg.synthetic)
+-        if paths and not seg.file.is_file():
++        # A failed start may have reserved a new name beside an existing original.
++        if paths:
+             seg.file = paths[0]
+         report = engine.report(seg.key) if hasattr(engine, "report") else []
+         seg.report = report[0] if report else {}
+--- a/tests/test_recording_mode_failure_lifecycle.py
++++ b/tests/test_recording_mode_failure_lifecycle.py
+@@ -4,6 +4,7 @@
+ The engine writes small PCM fixtures directly; no FFmpeg, renderer or network runs.
+ """
+ import asyncio
++import json
+ from collections import Counter
+ from pathlib import Path
+ from types import SimpleNamespace
+@@ -288,3 +289,33 @@
+         assert len(artifacts) == 1
+ 
+     asyncio.run(scenario())
++
++
++def test_failed_program_start_uses_reserved_output_without_touching_an_existing_file(tmp_path, monkeypatch):
++    async def scenario():
++        recording, session, engine, controller, _, _ = setup_mode(tmp_path, monkeypatch, kind="program")
++        folder = recording._session_dir(session.session_id)
++        predicted = folder / "program_0001_sound.mp4"
++        original = b"previous original must remain untouched"
++        predicted.write_bytes(original)
++        actual = folder / "program_0001_sound-2.mp4"
++        key = session.session_id + "~pgm0001"
++        engine.start_errors.add(key)
++
++        async def interrupted_start(start_key, *args, **kwargs):
++            return engine._open(start_key, actual)
++
++        monkeypatch.setattr(engine, "start", interrupted_start)
++        await controller.begin(session)
++        partial = actual.read_bytes()
++        segment, = controller._takes[session.session_id].segments.values()
++        artifacts = await controller.end(session.session_id)
++        assert predicted.read_bytes() == original
++        assert actual.read_bytes() == partial and not engine.live
++        assert len(artifacts) == 1 and Path(artifacts[0]["file_path"]) == actual
++        assert segment.file == actual, "predicted filename selected an unrelated preserved original"
++        assert segment.report["output_file"] == actual.name
++        saved = json.loads((folder / "recording_mode.json").read_text())
++        assert saved["program"]["segments"][0]["file"] == actual.name
++
++    asyncio.run(scenario())

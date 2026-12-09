@@ -1,0 +1,19 @@
+{
+  "started_utc": "2026-12-09T21:09:42.717715+00:00",
+  "command": [
+    "cargo",
+    "build",
+    "--locked",
+    "--bin",
+    "ws_renderer"
+  ],
+  "cwd": "/workspace/scratch/7b1ba44565f8/day-audit-env/rust-source",
+  "note": "Actual executable build, unoptimized debug profile. No execution and no replacement of packaged binaries.",
+  "exit_code": 0,
+  "finished_utc": "2026-12-09T21:09:55.175097+00:00",
+  "binary": {
+    "path": "/workspace/scratch/7b1ba44565f8/day-audit-env/rust-target/debug/ws_renderer",
+    "bytes": 146570200,
+    "sha256": "f67a87cee7807475295e276a27d3e292d6c47b53183ae82eb79b551fe824ccfb"
+  }
+}

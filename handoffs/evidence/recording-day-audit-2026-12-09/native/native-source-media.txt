@@ -1,0 +1,64 @@
+/workspace/scratch/7b1ba44565f8/day-audit-env/lib/python3.12/site-packages/pytest_asyncio/plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+.........F........................................                       [100%]
+=================================== FAILURES ===================================
+____________ test_records_continuous_program_through_cuts_and_a_gap ____________
+
+tmp_path = PosixPath('/workspace/scratch/7b1ba44565f8/day-audit-evidence/native/pytest-native-media/test_records_continuous_progra0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7ff8eb2ff9e0>
+
+    @needs_real
+    def test_records_continuous_program_through_cuts_and_a_gap(tmp_path, monkeypatch):
+        async def scenario():
+            cameras, runtime = await _runtime(monkeypatch, RENDERER)
+            cameras.register(CameraSource(source_id="webcam", name="Webcam", location="x",
+                                          description="not native", transport=CameraTransport.WEBCAM, endpoint="0"))
+            recorder = RustProgramRecorder(runtime, tmp_path)
+            runtime.recorder = recorder
+            stop = asyncio.Event()
+            performer = asyncio.create_task(_perform(runtime, stop))
+            try:
+                cameras.set_program_source("rust_cam_1")
+                await asyncio.sleep(0.3)
+                await recorder.start(30)
+                with pytest.raises(RuntimeError, match="already running"):
+                    await recorder.start(30)
+                await asyncio.sleep(1.5)
+                cameras.set_program_source("rust_cam_2")
+                await asyncio.sleep(1.5)
+                cameras.set_program_source("webcam")          # no native Program
+                await asyncio.sleep(1.0)
+                cameras.set_program_source("rust_cam_1")
+                await asyncio.sleep(1.0)
+                return (await recorder.stop())["take"]
+            finally:
+                stop.set()
+                await asyncio.gather(performer, return_exceptions=True)
+                await runtime.stop()
+    
+        take = asyncio.run(scenario())
+        assert take["state"] == "complete", take
+        info = _decoded_frames(take["video"])
+        assert (info["width"], info["height"]) == (640, 360)
+        assert int(info["nb_read_frames"]) == take["video_frames"]
+        assert 130 <= take["video_frames"] <= 165          # about five seconds at 30 fps
+        assert take["cameras"] == ["rust_cam_1", "rust_cam_2"]
+>       assert take["frames_received"] >= 90               # new pictures, not one held still
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       assert 73 >= 90
+
+tests/test_rust_program_recorder.py:113: AssertionError
+=============================== warnings summary ===============================
+../../../../opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/anyio/pytest_plugin.py:14
+  /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/anyio/pytest_plugin.py:14: PytestRemovedIn10Warning: _pytest.python.CallSpec2 has been renamed to CallSpec.
+  The CallSpec2 alias will be removed in pytest 10.
+  Update imports to use CallSpec instead.
+  See https://docs.pytest.org/en/stable/deprecations.html#callspec2-renamed
+    from _pytest.python import CallSpec2
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_rust_program_recorder.py::test_records_continuous_program_through_cuts_and_a_gap
+1 failed, 49 passed, 1 warning in 39.17s

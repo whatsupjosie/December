@@ -1,0 +1,211 @@
+/workspace/scratch/7b1ba44565f8/day-audit-env/lib/python3.12/site-packages/pytest_asyncio/plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+FFF                                                                      [100%]
+=================================== FAILURES ===================================
+_______ test_concurrent_frames_drain_the_reconnect_buffer_once_in_order ________
+
+    def test_concurrent_frames_drain_the_reconnect_buffer_once_in_order():
+        async def scenario():
+            streamer = PerformerStreamer("ws://unused")
+            await streamer.send_frame(frame(1))
+            entered = asyncio.Event()
+            release = asyncio.Event()
+            sent = []
+    
+            class Socket:
+                async def send(self, message):
+                    sent.append(json.loads(message)["timestamp"])
+                    entered.set()
+                    await release.wait()
+    
+            streamer._ws = Socket()
+            streamer._connected = True
+            first = asyncio.create_task(streamer.send_frame(frame(2)))
+            await entered.wait()
+            second = asyncio.create_task(streamer.send_frame(frame(3)))
+            await asyncio.sleep(0)
+            release.set()
+            results = await asyncio.gather(first, second, return_exceptions=True)
+            assert results == [None, None], results
+            assert sent == [1, 2, 3], sent
+            assert not streamer._buf
+    
+>       asyncio.run(scenario())
+
+tests/test_performer_streamer_lifecycle.py:42: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    async def scenario():
+        streamer = PerformerStreamer("ws://unused")
+        await streamer.send_frame(frame(1))
+        entered = asyncio.Event()
+        release = asyncio.Event()
+        sent = []
+    
+        class Socket:
+            async def send(self, message):
+                sent.append(json.loads(message)["timestamp"])
+                entered.set()
+                await release.wait()
+    
+        streamer._ws = Socket()
+        streamer._connected = True
+        first = asyncio.create_task(streamer.send_frame(frame(2)))
+        await entered.wait()
+        second = asyncio.create_task(streamer.send_frame(frame(3)))
+        await asyncio.sleep(0)
+        release.set()
+        results = await asyncio.gather(first, second, return_exceptions=True)
+>       assert results == [None, None], results
+E       AssertionError: [None, IndexError('pop from an empty deque')]
+E       assert [None, IndexE...empty deque')] == [None, None]
+E         
+E         At index 1 diff: IndexError('pop from an empty deque') != None
+E         Use -v to get more diff
+
+tests/test_performer_streamer_lifecycle.py:38: AssertionError
+------------------------------ Captured log setup ------------------------------
+WARNING  modules.auth:auth.py:65 PUBCAST_JWT_SECRET is not set — using a secure process-local secret. Tokens will not survive restart. Launch through run_pubpartner.py for a persistent secret.
+WARNING  modules.audio_devices:audio_devices.py:67 sounddevice unavailable (ModuleNotFoundError: No module named 'sounddevice'). Server-side audio device enumeration disabled; browser-side enumeration is unaffected.
+WARNING  modules.evo.facial_performance:facial_performance.py:65 DeepFace not available — facial analysis in simulation mode
+WARNING  modules.evo.facial_performance:facial_performance.py:77 MediaPipe not available — landmark analysis disabled
+WARNING  pubcast:main.py:641 CORS: '*' origin with credentials is not allowed by browsers - allow_credentials forced False. Set PUBCAST_ALLOWED_ORIGINS to specific origin.
+_ test_a_socket_connected_after_close_is_closed_instead_of_reviving_the_sender _
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f2f09fa5310>
+
+    def test_a_socket_connected_after_close_is_closed_instead_of_reviving_the_sender(monkeypatch):
+        async def scenario():
+            streamer = PerformerStreamer("ws://unused")
+            entered = asyncio.Event()
+            release = asyncio.Event()
+    
+            class Socket:
+                closed = False
+    
+                async def close(self):
+                    self.closed = True
+    
+            socket = Socket()
+    
+            async def connect(_url):
+                entered.set()
+                await release.wait()
+                return socket
+    
+            monkeypatch.setattr("modules.avatar_performer.websockets.connect", connect)
+            connecting = asyncio.create_task(streamer.connect(max_attempts=1))
+            await entered.wait()
+            await streamer.close()
+            release.set()
+            result = await asyncio.gather(connecting, return_exceptions=True)
+            assert isinstance(result[0], ConnectionError), result
+            assert socket.closed
+            assert not streamer._connected
+            assert streamer._ws is None
+    
+>       asyncio.run(scenario())
+
+tests/test_performer_streamer_lifecycle.py:75: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    async def scenario():
+        streamer = PerformerStreamer("ws://unused")
+        entered = asyncio.Event()
+        release = asyncio.Event()
+    
+        class Socket:
+            closed = False
+    
+            async def close(self):
+                self.closed = True
+    
+        socket = Socket()
+    
+        async def connect(_url):
+            entered.set()
+            await release.wait()
+            return socket
+    
+        monkeypatch.setattr("modules.avatar_performer.websockets.connect", connect)
+        connecting = asyncio.create_task(streamer.connect(max_attempts=1))
+        await entered.wait()
+        await streamer.close()
+        release.set()
+        result = await asyncio.gather(connecting, return_exceptions=True)
+>       assert isinstance(result[0], ConnectionError), result
+E       AssertionError: [None]
+E       assert False
+E        +  where False = isinstance(None, ConnectionError)
+
+tests/test_performer_streamer_lifecycle.py:70: AssertionError
+_______________ test_closed_sender_does_not_buffer_or_reconnect ________________
+
+    def test_closed_sender_does_not_buffer_or_reconnect():
+        async def scenario():
+            streamer = PerformerStreamer("ws://unused")
+            await streamer.close()
+            await streamer.send_frame(frame(1))
+            assert not streamer._buf
+            assert streamer._reconnect_task is None
+    
+>       asyncio.run(scenario())
+
+tests/test_performer_streamer_lifecycle.py:86: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    async def scenario():
+        streamer = PerformerStreamer("ws://unused")
+        await streamer.close()
+        await streamer.send_frame(frame(1))
+>       assert not streamer._buf
+E       assert not deque(['{"avatar_id": "performer", "timestamp": 1, "motion_data": {}, "layer_info": {}}'])
+E        +  where deque(['{"avatar_id": "performer", "timestamp": 1, "motion_data": {}, "layer_info": {}}']) = <modules.avatar_performer.PerformerStreamer object at 0x7f2ee8badb20>._buf
+
+tests/test_performer_streamer_lifecycle.py:83: AssertionError
+=============================== warnings summary ===============================
+../../../../opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/anyio/pytest_plugin.py:14
+  /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/anyio/pytest_plugin.py:14: PytestRemovedIn10Warning: _pytest.python.CallSpec2 has been renamed to CallSpec.
+  The CallSpec2 alias will be removed in pytest 10.
+  Update imports to use CallSpec instead.
+  See https://docs.pytest.org/en/stable/deprecations.html#callspec2-renamed
+    from _pytest.python import CallSpec2
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_performer_streamer_lifecycle.py::test_concurrent_frames_drain_the_reconnect_buffer_once_in_order
+FAILED tests/test_performer_streamer_lifecycle.py::test_a_socket_connected_after_close_is_closed_instead_of_reviving_the_sender
+FAILED tests/test_performer_streamer_lifecycle.py::test_closed_sender_does_not_buffer_or_reconnect
+3 failed, 1 warning in 4.54s

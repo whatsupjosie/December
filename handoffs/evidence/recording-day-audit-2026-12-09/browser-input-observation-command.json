@@ -1,0 +1,40 @@
+{
+  "command": [
+    "/workspace/scratch/7b1ba44565f8/day-audit-env/bin/python",
+    "-m",
+    "pytest",
+    "-q",
+    "-rs",
+    "-p",
+    "trace_recording_inputs",
+    "tests/test_recording_integration_browser.py::test_short_stop_waits_for_native_media_and_commits_journal",
+    "tests/test_recording_integration_browser.py::test_panic_interrupts_an_already_waiting_ordinary_stop",
+    "tests/test_recording_integration_browser.py::test_panic_stops_the_encoder_without_waiting_for_any_timer",
+    "--basetemp",
+    "/workspace/scratch/7b1ba44565f8/day-audit-evidence/browser-input-observation-work",
+    "--junitxml",
+    "/workspace/scratch/7b1ba44565f8/day-audit-evidence/browser-input-observation.xml"
+  ],
+  "environment": {
+    "PLAYWRIGHT_BROWSERS_PATH": "/workspace/scratch/7b1ba44565f8/day-audit-env/browsers",
+    "PUBCAST_DATA_DIR": "/workspace/scratch/7b1ba44565f8/day-audit-evidence/browser-input-observation-data",
+    "PUBCAST_ASSETS_DIR": "/workspace/scratch/7b1ba44565f8/day-audit-evidence/browser-input-observation-assets",
+    "PUBCAST_TRACE_DIR": "/workspace/scratch/7b1ba44565f8/day-audit-evidence/browser-input-observation-traces",
+    "PYTHONPATH": "/workspace/scratch/7b1ba44565f8/day-audit-evidence:/workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-12-09"
+  },
+  "cwd": "/workspace/scratch/7b1ba44565f8/PubCast-day-audit-2026-12-09",
+  "head": "72476dd979bae869017af8add2cea899b0ae37d4",
+  "started_utc": "2026-12-09T21:59:14.205004+00:00",
+  "files_sha256": {
+    "static/production25d_app.js": "47c80f7d7c0509e86a801a045ea924970ffeb25f7f53b78d0d278c095f75df2d",
+    "static/production25d_capture.js": "11d80a70a1395619bad9d154e79a206146cac5acd13aa589c43babadfd41f6df",
+    "static/production25d_storage.js": "bacd65b178aa3af87eb538fbca7a2c7009e15539e061d8de5a3fe3cbc1575320",
+    "static/production25d_sources.js": "4665da15f81d5f09c7a0e886b5e013895c67d0ea2cf316ff43f1ec79e9bcd9ac",
+    "tests/test_recording_integration_browser.py": "de86faf926c520da4f7b994d229a0860f02561da58cf7f60dfa2393f5a19a537",
+    "tests/test_production25d_browser.py": "3c60eab16b5ba92d667f089daddf01ef918c7ca98b4020de950e38fed5ff797b"
+  },
+  "note": "Unchanged original test timing/thresholds. Observation uses a cloned video track/MediaStreamTrackProcessor, does not block recording or force frames; observer itself may affect scheduling.",
+  "exit_code": 1,
+  "finished_utc": "2026-12-09T21:59:54.626187+00:00",
+  "changed_during_run": []
+}

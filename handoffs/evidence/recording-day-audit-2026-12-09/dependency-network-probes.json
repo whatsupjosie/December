@@ -1,0 +1,30 @@
+[
+  {
+    "name": "rust-stable-manifest",
+    "url": "https://static.rust-lang.org/dist/channel-rust-stable.toml",
+    "at_utc": "2026-12-09T21:06:00.756901+00:00",
+    "status": 200,
+    "size": "893976"
+  },
+  {
+    "name": "rustup-installer",
+    "url": "https://static.rust-lang.org/rustup/dist/x86_64-unknown-linux-gnu/rustup-init",
+    "at_utc": "2026-12-09T21:06:04.785082+00:00",
+    "status": 200,
+    "size": "21347088"
+  },
+  {
+    "name": "chrome-headless-shell-linux64.zip",
+    "url": "https://storage.googleapis.com/chrome-for-testing-public/151.0.7922.34/linux64/chrome-headless-shell-linux64.zip",
+    "at_utc": "2026-12-09T21:06:08.725819+00:00",
+    "status": 200,
+    "size": "120231126"
+  },
+  {
+    "name": "crates-index-config",
+    "url": "https://index.crates.io/config.json",
+    "at_utc": "2026-12-09T21:06:13.026551+00:00",
+    "status": 200,
+    "size": "76"
+  }
+]
