@@ -229,7 +229,8 @@ def setup_text(server: str, username: str, key: str, model: str) -> Dict[str, st
 
 
 def create_bridge_router(bridge: NudgeBridge, userdb: Any, doors: Any, require_role: Callable[[str], Any],
-                         nudge: Callable[[str, str], Awaitable[bool]], server_url: Callable[[Any], str]):
+                         nudge: Callable[[str, str], Awaitable[bool]], server_url: Callable[[Any], str],
+                         disconnect: Optional[Callable[[str, str], Awaitable[int]]] = None):
     router = APIRouter(prefix="/api/bridge", tags=["nudge-bridge"])
 
     async def body_of(request: Request) -> Dict[str, Any]:
@@ -305,7 +306,8 @@ def create_bridge_router(bridge: NudgeBridge, userdb: Any, doors: Any, require_r
 
     @router.post("/guests/{username}/revoke")
     async def revoke(username: str, identity: Dict[str, Any] = Depends(require_role("owner"))):
-        """Takes the AI off the guest list and changes its key to one nobody has. Nothing is deleted."""
+        """Takes the AI off the guest list, changes its key to one nobody has, and closes its links if it is here now.
+        Nothing is deleted; a new key (above) brings it back."""
         rec = bridge.guests().get(username)
         if not rec:
             raise HTTPException(404, "No invited AI by that name")
@@ -313,7 +315,8 @@ def create_bridge_router(bridge: NudgeBridge, userdb: Any, doors: Any, require_r
         await userdb.update_password_hash(username, auth_module.get_password_hash(secrets.token_urlsafe(32)))
         doors.set_invited("_place", username, False)
         bridge.save_guest(username, dict(rec, active=False))
-        return {"ok": True, "username": username, "active": False}
+        closed = await disconnect(username, "The owner took this AI off the guest list.") if disconnect else 0
+        return {"ok": True, "username": username, "active": False, "disconnected": closed}
 
     @router.post("/nudge")
     async def nudge_room(request: Request, identity: Dict[str, Any] = Depends(require_role("mod"))):

@@ -308,6 +308,14 @@ class Hub:
             logger.exception("Private room authorization unavailable; denying outgoing frame")
             return False
 
+    def chat_refusal(self, user_id: str) -> str:
+        """Why this person may not say anything in chat right now ('' when they may). The walker's say box asks too."""
+        return self._chat_refusal(str(user_id))
+
+    def listener_hides(self, listener: Any, author: str) -> bool:
+        """Whether `listener` muted `author` for themselves (their chat is then never even sent to them)."""
+        return self.hides_chat is not None and bool(author) and self._listener_hides(listener, author)
+
     def _listener_hides(self, listener: Any, author: str) -> bool:
         try:
             return bool(self.hides_chat(str(listener or ""), author))

@@ -1796,7 +1796,8 @@ window.addEventListener("pubcast:world", e => {
     case "said": heard(m); break;
     case "say_result":
       if (!m.ok) toast({ waiting_for_a_person: "The room is waiting for a person to speak", too_fast: "A little slower, please",
-                         not_in_a_room: "Walk into a room first", sign_in: "Sign in to talk", empty: "" }[m.reason] || "That wasn\u2019t sent", 3200);
+                         not_in_a_room: "Walk into a room first", sign_in: "Sign in to talk", empty: "",
+                         refused: m.message || "" }[m.reason] || "That wasn\u2019t sent", 3200);
       break;
     case "knock_result": {
       const door = m.door || S.knockFor || "_place", label = roomLabel(door);

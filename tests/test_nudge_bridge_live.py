@@ -222,3 +222,63 @@ def test_an_ai_and_josie_meet_talk_and_jeremy_nudges_the_ai(host):
     assert owner("POST", base, "/api/bridge/guests/claude/revoke").json()["active"] is False
     assert httpx.post(base + "/api/auth/login", json={"username": "claude", "password": inv["key"]}).status_code == 401
     assert [g["active"] for g in owner("GET", base, "/api/bridge/guests").json()["guests"]] == [False]
+
+
+def walker_lines(page):
+    return page.evaluate("[...document.querySelectorAll('#roomTalk .rt')].map(e => e.textContent)")
+
+
+def test_the_say_box_obeys_mutes_and_chat_bans_and_revoking_ends_a_connected_ai(host):
+    """The bridge and the Cricket rules together (2026-12-09 integration): a personal mute keeps that walker's words
+    off the listener's page, in a room with its own chat (Green Room) and in one without (Monument Entrance); a chat ban
+    refuses the say box without dropping the link; taking an AI off the guest list ends the link it has open."""
+    base, port, data = host
+    inv = owner("POST", base, "/api/bridge/guests", json={"name": "Gem", "model": "Gemini"}).json()
+    cfg = json.loads(inv["setup"]["claude_desktop"])["mcpServers"]["pubcast"]
+    ai = Mcp(cfg["command"], cfg["args"], dict(os.environ, **cfg["env"]))
+    josie_auth = {"Authorization": f"Bearer {tok('josie', 'owner')}"}
+    try:
+        with sync_api.sync_playwright() as p:
+            try:
+                browser = p.chromium.launch(args=["--no-sandbox", "--use-gl=swiftshader", "--enable-unsafe-swiftshader"])
+            except Exception as exc:
+                pytest.skip(f"no Chromium available: {exc}")
+            _, josie = _signed_in(browser, "josie", "owner")
+            for room, view, name in (("green_room", "green_room/main", "Green Room"),
+                                     ("monument", "monument/day", "Monument Entrance")):
+                josie.goto(base + "/walk?view=" + view)
+                josie.wait_for_function("document.documentElement.dataset.ready === '1' && window.PubCastWalk.S.doors && "
+                                        f"window.PubCastWalk.S.room && window.PubCastWalk.S.room.id === '{room}'", timeout=40000)
+                assert ai.text("enter_pubcast", room=name).startswith("You are in"), name
+                josie.wait_for_function("window.PubCastWalk.S.peers.has('gem')", timeout=20000)
+
+                # Josie mutes Gem for herself: Gem is still heard by others, but nothing of Gem's reaches her page
+                assert httpx.post(base + "/api/speech/mutes", json={"user_id": "gem"}, headers=josie_auth).status_code == 200
+                assert ai.text("say", words=f"Muted line in {name}.") == "Said."
+                time.sleep(2)
+                assert not any("Muted line" in line for line in walker_lines(josie)), walker_lines(josie)
+                assert httpx.delete(base + "/api/speech/mutes/gem", headers=josie_auth).status_code == 200
+                time.sleep(1.3)                                     # the say box's pace: bursts of three, then 0.8 a second
+                assert ai.text("say", words=f"Heard line in {name}.") == "Said."
+                sync_api.expect(josie.locator("#roomTalk")).to_contain_text(f"Heard line in {name}.", timeout=15000)
+
+                # a chat ban refuses the say box with the chat's own reason, and the AI is still connected
+                assert httpx.post(base + "/api/governance/chat-ban", json={"user_id": "gem", "reason": "testing"},
+                                  headers=josie_auth).status_code == 200
+                refused = ai.text("say", words="Banned line.")
+                assert refused.startswith("Not said.") and "banned from chat" in refused, refused
+                assert "You are in" in ai.call("look").content[0].text
+                assert httpx.post(base + "/api/governance/chat-unban", json={"user_id": "gem"},
+                                  headers=josie_auth).status_code == 200
+                assert not any("Banned line" in line for line in walker_lines(josie))
+
+            # taken off the guest list while here: the link it has open is closed, and its page figure goes
+            revoked = owner("POST", base, "/api/bridge/guests/gem/revoke").json()
+            assert revoked["active"] is False and revoked["disconnected"] >= 1, revoked
+            josie.wait_for_function("!window.PubCastWalk.S.peers.has('gem')", timeout=20000)
+            told = ai.text("listen", seconds=2)
+            assert "no longer invited" in told, told
+            assert josie.errors == [], josie.errors
+            browser.close()
+    finally:
+        ai.close()

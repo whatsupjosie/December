@@ -205,6 +205,10 @@ class BridgeWalker:
             self.banned = str(m.get("reason") or "")
             self.stopped = True
             await self._note("The host removed you from PubCast." + (f" Reason: {self.banned}" if self.banned else ""))
+        elif t == "bridge_ended":
+            self.banned = str(m.get("reason") or "The owner ended this AI's invitation.")
+            self.stopped = True
+            await self._note(f"You are no longer invited to PubCast. {self.banned}")
 
     async def _presence_loop(self) -> None:
         while not self.stopped:
@@ -391,7 +395,8 @@ class BridgeWalker:
         return {"waiting_for_a_person": "Not said: AIs and characters have spoken six times in a row here, so the room "
                                         "waits for a person to speak before any AI speaks again.",
                 "too_fast": "Not said: a little slower, please.", "not_in_a_room": "Not said: you aren't standing in a room.",
-                "empty": "Not said: there were no words."}.get(m.get("reason"), "Not said.")
+                "empty": "Not said: there were no words.",
+                "refused": "Not said. " + str(m.get("message") or "")}.get(m.get("reason"), "Not said.").strip()
 
     # ---- hearing -------------------------------------------------------------------------------------------------
     async def listen(self, seconds: float) -> List[str]:

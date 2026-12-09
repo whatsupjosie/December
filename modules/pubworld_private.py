@@ -80,6 +80,10 @@ class PubWorldPrivate:
                 self._roles[user_id.casefold()] = str(role)
             self._ids_by_key[user_id.casefold()] = user_id
 
+    def sockets_of(self, user_id: str) -> List[Any]:
+        """Every walker socket this person has open (a page, or an AI's connector)."""
+        return list(self._by_user.get(str(user_id).casefold(), ()))
+
     def role(self, user_id: str) -> Optional[str]:
         return self._roles.get(str(user_id).casefold())
 

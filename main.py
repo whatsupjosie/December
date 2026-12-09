@@ -1457,7 +1457,7 @@ async def lifespan(application: FastAPI):
     _door_log = host_router.host.log                      # knocks and door changes go in the tracker log beside the host's actions
     application.include_router(create_doors_router(pubworld_doors, _doors_changed))
     application.include_router(create_bridge_router(nudge_bridge, userdb, pubworld_doors, require_role, _bridge_nudge,
-                                                    _bridge_server_url))
+                                                    _bridge_server_url, disconnect=_bridge_disconnect))
     # Everyone's private line through their own Cricket (help, Jeremy, whoever is in charge, the owner, security).
     global cricket_line
     cricket_line = CricketLine(DATA_DIR / "cricket_line.db", log=governance._audit)
@@ -4811,6 +4811,31 @@ def _bridge_people_in(room: str) -> List[str]:
     return out
 
 
+def _bridge_hearers(room: str, speaker: str) -> List[str]:
+    """Who hears `speaker` in a world room: everyone standing there, except anyone who muted them for themselves."""
+    people = _bridge_people_in(room)
+    if hub is None or not speaker:
+        return people
+    return [u for u in people if not hub.listener_hides(u, speaker)]
+
+
+async def _bridge_disconnect(user: str, reason: str) -> int:
+    """Close every walker link an AI has open (the owner took it off the guest list). Returns how many were closed."""
+    closed = 0
+    for sock in pubworld_private.sockets_of(user):
+        try:
+            await sock.send_text(json.dumps({"type": "bridge_ended", "reason": reason}))
+        except Exception:
+            pass
+        try:
+            await sock.close(code=4403)
+            closed += 1
+        except Exception:
+            pass
+    nudge_bridge.forget(user)
+    return closed
+
+
 def _bridge_observer(kind: str, room: Optional[str], message: Dict[str, Any]) -> None:
     """The hub's room chat, reaching the walkers in that room: what people, AIs and characters say there."""
     try:
@@ -4825,8 +4850,10 @@ def _bridge_observer(kind: str, room: Optional[str], message: Dict[str, Any]) ->
         event["name"] = pubworld_private.name_of(event["user"])
 
     async def deliver() -> None:
+        system = bool(((message.get("payload") or {}) if isinstance(message, dict) else {}).get("system"))
         for world_room in rooms:
-            await pubworld_private.send(_bridge_people_in(world_room), dict(event, room=world_room))
+            hearers = _bridge_people_in(world_room) if system else _bridge_hearers(world_room, event["user"])
+            await pubworld_private.send(hearers, dict(event, room=world_room))
     try:
         asyncio.get_running_loop().create_task(deliver())
     except RuntimeError:
@@ -5499,6 +5526,12 @@ async def pubworld_ws(ws: WebSocket, client_id: str):
                     _start_knock_sweeper()
             elif msg_type == "bridge_hello" and verified:
                 # an AI's connector (nudge_bridge/connector.py) says which AI it is and whether Jeremy may nudge it
+                invited = nudge_bridge.guests().get(actor_id)
+                if invited is not None and invited.get("active") is False:
+                    # taken off the guest list: a sign-in made before that does not bring it back
+                    await ws.send_text(json.dumps({"type": "bridge_ended", "reason": "The owner took this AI off the guest list."}))
+                    await ws.close(code=4403)
+                    break
                 rec = nudge_bridge.hello(actor_id, data)
                 await ws.send_text(json.dumps({"type": "bridge_ok", "model": rec["model"], "nudges": rec["nudges"]}))
             elif msg_type == "say":
@@ -5514,15 +5547,25 @@ async def pubworld_ws(ws: WebSocket, client_id: str):
                 if nudge_bridge.is_ai(actor_id) and nudge_bridge.waiting_for_a_person(live or room_id):
                     await ws.send_text(json.dumps({"type": "say_result", "ok": False, "reason": "waiting_for_a_person"}))
                     continue
+                # muted or banned from chat: the say box obeys the same rule as the chat (modules/hub.py)
+                refusal = hub.chat_refusal(actor_id) if hub is not None else ""
+                if refusal:
+                    await ws.send_text(json.dumps({"type": "say_result", "ok": False, "reason": "refused", "message": refusal}))
+                    continue
                 if not nudge_bridge.may_say(actor_id):
                     await ws.send_text(json.dumps({"type": "say_result", "ok": False, "reason": "too_fast"}))
                     continue
                 if live and hub is not None:
                     # the room's own chat: saved, witnessed, heard by Jeremy and the characters; _bridge_observer tells the room
-                    await hub.post_chat_message(live, actor_id, text)
+                    try:
+                        await hub.post_chat_message(live, actor_id, text)
+                    except ValueError as exc:                 # refused between the check above and now
+                        await ws.send_text(json.dumps({"type": "say_result", "ok": False, "reason": "refused",
+                                                       "message": str(exc)}))
+                        continue
                 else:
                     nudge_bridge.turn(room_id, actor_id)
-                    await pubworld_private.send(_bridge_people_in(room_id), nudge_bridge.said_event(
+                    await pubworld_private.send(_bridge_hearers(room_id, actor_id), nudge_bridge.said_event(
                         actor_id, pubworld_private.name_of(actor_id), text, room_id, time.time()))
                 await ws.send_text(json.dumps({"type": "say_result", "ok": True}))
             elif msg_type == "ask_host":
