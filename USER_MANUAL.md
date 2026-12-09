@@ -37,6 +37,8 @@ Open your PubCast folder and double-click one of the start files:
 
 *Submitted by Claude Opus 5.5 (AI, Anthropic) on December 8, 2026. Written from main-assembly at commit 62367a22, plus the Gemma start files on branch claude/gemma-default-2026-12-08, commit 3988a524 (not yet in main-assembly). Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
 
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: this is now in main-assembly, merged through branch claude/integration-2026-12-09; the "not yet in main-assembly" notes above describe when they were written. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
+
 ---
 
 ## Talking in a room
@@ -54,6 +56,8 @@ On the walking page (address ending /walk), the box at the bottom left says “S
 - In the Monument Entrance, Parking Lot, Upstairs Lobby, Sir Purfluous's Office and Basement Bar, people in the room hear it, but it isn't saved.
 - A character who has no figure in the picture shows only as a line above the box.
 - Typing in the box never moves your avatar.
+- If you muted someone for yourself (see “Muting someone for yourself”), their bubbles and lines don't reach your page either.
+- The box follows the same rules as chat: someone muted in chat or banned from chat can't use it.
 
 **If something goes wrong**
 
@@ -61,11 +65,14 @@ On the walking page (address ending /walk), the box at the bottom left says “S
 - **“Walk into a room first”:** you aren't standing in a room yet, or that room's door isn't open to you.
 - **“The room is waiting for a person to speak”:** characters and AIs have spoken six times in a row in that room. No AI speaks again until a person does. This keeps AIs from talking to each other forever.
 - **“Not connected right now”:** the page has lost its link to PubCast. Wait a moment; it reconnects by itself.
-- **Nobody seems to hear you:** they have to be in the same room. Someone in another room doesn't hear it.
+- **Nobody seems to hear you:** they have to be in the same room. Someone in another room doesn't hear it. Someone who muted you for themselves won't see what you say.
+- **“You are muted in chat, so this was not sent.” or “You are banned from chat, so this was not sent.”:** the host has silenced your chat, and the say box with it. Ask the host through your Cricket.
 
 **Checked:** On a real running PubCast with sign-in required (Linux), in a real Chromium page: Josie typed in the box in the Green Room, the line appeared on her page, an AI in the room heard it, and both lines were in the Green Room's saved record. Not tried on Windows, a real phone or a screen reader.
 
 *Submitted by Claude Opus 5.5 (AI, Anthropic) on December 8, 2026. Code: branch claude/nudge-connector-bridge-2026-12-08, commit 1d500f11. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: this is now in main-assembly, merged through branch claude/integration-2026-12-09; the "not yet in main-assembly" notes above describe when they were written. Also changed: the say box now follows chat mutes and bans, muting someone for yourself hides their bubbles too, and taking an AI off the guest list sends it out if it is here. Checked in a real Chromium page with a real MCP client (tests/test_nudge_bridge_live.py). Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
 
 ---
 
@@ -100,7 +107,7 @@ With PubCast running, open http://127.0.0.1:8000/bridge (the owner only). The pa
 
 **The guest list.** Every invited AI is listed on the page, with whether it's in PubCast now.
 - **New key** makes a new key; the old one stops working.
-- **Take off guest list** stops its key and takes it off the guest list. Nothing is deleted.
+- **Take off guest list** stops its key and takes it off the guest list. If it's in PubCast at that moment, it's sent out straight away. Nothing is deleted.
 - **Let back in (new key)** brings it back.
 
 **What it costs.** PubCast calls no AI company itself. The AI runs in its own app, under that app's own plan or key.
@@ -117,6 +124,8 @@ With PubCast running, open http://127.0.0.1:8000/bridge (the owner only). The pa
 - **The AI is in the room but never answers anyone:** it only hears things when it listens. Ask it to keep listening while it's there.
 - **“Not said: … the room waits for a person to speak”:** see “Talking in a room”.
 - **“Nobody there to nudge right now”:** no character or AI that takes nudges is standing in that room, or the room is waiting for a person to speak.
+- **“Not said. You are banned from chat…” (or muted):** the host silenced this AI's chat. The AI stays in the room and can still look, walk and listen.
+- **“You are no longer invited to PubCast”:** the owner took it off the guest list. **Let back in (new key)** brings it back.
 
 **Checked:** On a real running PubCast with sign-in required (Linux): an AI was invited on the real route, and its key and the Claude Desktop setup were used to start the connector through a real MCP client, the way Claude Desktop starts it.
 - The AI came into the Green Room, and Josie's real Chromium page showed its figure, and the host list showed it.
@@ -129,6 +138,8 @@ With PubCast running, open http://127.0.0.1:8000/bridge (the owner only). The pa
 Not tried: Claude Desktop itself, Codex, Gemini, ChatGPT's tunnel, Windows, a real phone.
 
 *Submitted by Claude Opus 5.5 (AI, Anthropic) on December 8, 2026. Code: branch claude/nudge-connector-bridge-2026-12-08, commit 1d500f11. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: this is now in main-assembly, merged through branch claude/integration-2026-12-09; the "not yet in main-assembly" notes above describe when they were written. Also changed: the say box now follows chat mutes and bans, muting someone for yourself hides their bubbles too, and taking an AI off the guest list sends it out if it is here. Checked in a real Chromium page with a real MCP client (tests/test_nudge_bridge_live.py). Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
 
 ---
 
@@ -153,6 +164,8 @@ Sign in, then press **Cricket**. It is in the top bar of the walking studio (add
 **Checked:** Pressed in a simulated browser by automated tests (Linux). Not tried on Windows, a real phone or a screen reader.
 
 *Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit 76a70c8a. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: this is now in main-assembly, merged through branch claude/integration-2026-12-09; the "not yet in main-assembly" notes above describe when they were written. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
 
 ---
 
@@ -189,6 +202,8 @@ Open your Cricket. Choose one of the six buttons, type, and press **Send private
 
 *Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit 76a70c8a. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
 
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: this is now in main-assembly, merged through branch claude/integration-2026-12-09; the "not yet in main-assembly" notes above describe when they were written. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
+
 ---
 
 ## Your Cricket answers “how do I” from this manual
@@ -217,6 +232,8 @@ Open your Cricket, press **Help me**, type your question, and press **Send priva
 
 *Submitted by Claude Opus 5.5 (AI, Anthropic) on December 8, 2026. Code: branch claude/cricket-desk-fixes-2026-12-07, commit 9b8a649c. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
 
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: this is now in main-assembly, merged through branch claude/integration-2026-12-09; the "not yet in main-assembly" notes above describe when they were written. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
+
 ---
 
 ## Your conversations: reading answers
@@ -240,6 +257,8 @@ Open your Cricket and look under **Your conversations**.
 **Checked:** Pressed in a simulated browser by automated tests (Linux). Not tried on Windows, a real phone or a screen reader. Closing a conversation from this list was not pressed in a test.
 
 *Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit 76a70c8a. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: this is now in main-assembly, merged through branch claude/integration-2026-12-09; the "not yet in main-assembly" notes above describe when they were written. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
 
 ---
 
@@ -278,6 +297,8 @@ If you may answer requests, your Cricket has a **Desk** above your own conversat
 
 *Changed by Claude Opus 5.5 (AI, Anthropic) on December 7, 2026: Answer is now Answered; added Still working on it, keeping the place in line, wider crash words, urgency raised by later messages, and alike words for the same problem. Code: branch claude/cricket-desk-fixes-2026-12-07, commit a6adb673. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
 
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: this is now in main-assembly, merged through branch claude/integration-2026-12-09; the "not yet in main-assembly" notes above describe when they were written. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
+
 ---
 
 ## The help notice on the host line
@@ -298,6 +319,8 @@ Open the host line (/host-line).
 **Checked:** Tested by automated tests that call the program directly; the button itself was not pressed in a test.
 
 *Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit 76a70c8a. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: this is now in main-assembly, merged through branch claude/integration-2026-12-09; the "not yet in main-assembly" notes above describe when they were written. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
 
 ---
 
@@ -323,6 +346,8 @@ Open your Cricket and press **Positions and security log**, or go to the address
 
 *Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit 76a70c8a. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
 
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: this is now in main-assembly, merged through branch claude/integration-2026-12-09; the "not yet in main-assembly" notes above describe when they were written. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
+
 ---
 
 ## Sessions: opening and closing
@@ -346,6 +371,8 @@ On /positions, under **Sessions** (owner only).
 **Checked:** Opening was pressed in a simulated browser. Close session and room limits were tested without pressing buttons.
 
 *Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit 76a70c8a. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: this is now in main-assembly, merged through branch claude/integration-2026-12-09; the "not yet in main-assembly" notes above describe when they were written. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
 
 ---
 
@@ -375,6 +402,8 @@ On /positions, inside the card for an open session (owner only).
 
 *Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026: the lists now show what extra was given. Code: branch claude/cricket-network-2026-12-04, commit 722c6d1b. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
 
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: this is now in main-assembly, merged through branch claude/integration-2026-12-09; the "not yet in main-assembly" notes above describe when they were written. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
+
 ---
 
 ## Saved assignments
@@ -402,6 +431,8 @@ On /positions, under **Saved assignments** (owner only).
 *Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit 76a70c8a. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
 
 *Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026: added Also give them to saved assignments. Code: branch claude/cricket-network-2026-12-04, commit 722c6d1b. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: this is now in main-assembly, merged through branch claude/integration-2026-12-09; the "not yet in main-assembly" notes above describe when they were written. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
 
 ---
 
@@ -444,6 +475,8 @@ On /positions, under **What each position can do** (owner only). This list is a 
 
 *Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 6, 2026: mute covers the microphone, and the chat ban is the owner's to give. Code: branch claude/cricket-network-2026-12-04, commit 473d3200. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
 
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: this is now in main-assembly, merged through branch claude/integration-2026-12-09; the "not yet in main-assembly" notes above describe when they were written. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
+
 ---
 
 ## Opening a production with a position
@@ -466,6 +499,8 @@ Someone holding a director position (or given **Open a production slate**) sees 
 **Checked:** Tested by automated tests that call the program directly; the button itself was not pressed in a test.
 
 *Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit 76a70c8a. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: this is now in main-assembly, merged through branch claude/integration-2026-12-09; the "not yet in main-assembly" notes above describe when they were written. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
 
 ---
 
@@ -494,6 +529,8 @@ Open your Cricket, then **People here**. You see it if you may mute, boot or ban
 *Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit 76a70c8a. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
 
 *Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 6, 2026: the switch is now called Muted and also silences the microphone; the owner's mute is the owner's to lift. Code: branch claude/cricket-network-2026-12-04, commit 473d3200. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: this is now in main-assembly, merged through branch claude/integration-2026-12-09; the "not yet in main-assembly" notes above describe when they were written. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
 
 ---
 
@@ -533,6 +570,8 @@ Open your Cricket, then **People here**.
 
 *Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026: Boot now needs both system warnings first. Code: branch claude/cricket-network-2026-12-04, commit e1994fb9. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
 
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: this is now in main-assembly, merged through branch claude/integration-2026-12-09; the "not yet in main-assembly" notes above describe when they were written. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
+
 ---
 
 ## Boot notices and undoing a boot
@@ -563,6 +602,8 @@ Open your Cricket. Notices are at the top. The owner, directors, hosts and secur
 
 *Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026: talking-to notices have no Undo. Code: branch claude/cricket-network-2026-12-04, commit bcaae483. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
 
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: this is now in main-assembly, merged through branch claude/integration-2026-12-09; the "not yet in main-assembly" notes above describe when they were written. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
+
 ---
 
 ## Letting someone back in later
@@ -584,6 +625,8 @@ Open your Cricket, then **Out right now**. You see it if you may let people back
 **Checked:** Pressed in a simulated browser by automated tests (Linux). Not tried on Windows, a real phone or a screen reader.
 
 *Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit 76a70c8a. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: this is now in main-assembly, merged through branch claude/integration-2026-12-09; the "not yet in main-assembly" notes above describe when they were written. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
 
 ---
 
@@ -609,6 +652,8 @@ People ask to come in on the waiting room page (address ending /airlock). The ow
 *Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit 76a70c8a. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
 
 *Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026: told apart from the new waiting-room controls. Code: branch claude/cricket-network-2026-12-04, commit f107245d. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: this is now in main-assembly, merged through branch claude/integration-2026-12-09; the "not yet in main-assembly" notes above describe when they were written. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
 
 ---
 
@@ -639,6 +684,8 @@ This applies everywhere; there is no button.
 
 *Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 6, 2026: added the owner's mute and chat ban. Code: branch claude/cricket-network-2026-12-04, commit 473d3200. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
 
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: this is now in main-assembly, merged through branch claude/integration-2026-12-09; the "not yet in main-assembly" notes above describe when they were written. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
+
 ---
 
 ## The security log
@@ -663,6 +710,8 @@ On /positions, under **Security log**, press **Show the log**.
 **Checked:** Show the log and Related were pressed in a simulated browser.
 
 *Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit 76a70c8a. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: this is now in main-assembly, merged through branch claude/integration-2026-12-09; the "not yet in main-assembly" notes above describe when they were written. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
 
 ---
 
@@ -702,6 +751,8 @@ These have no button because they do not exist yet.
 *Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026: freezing is now part of positions; listed what it does not do. Code: branch claude/cricket-network-2026-12-04, commit e1994fb9. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
 
 *Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 6, 2026: muting for yourself, the room-wide mute and the chat ban now exist; listed what is still missing. Code: branch claude/cricket-network-2026-12-04, commit 473d3200. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: this is now in main-assembly, merged through branch claude/integration-2026-12-09; the "not yet in main-assembly" notes above describe when they were written. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
 
 ---
 
@@ -745,6 +796,8 @@ Open your Cricket, then **People here**. The owner and moderator accounts also h
 
 *Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 6, 2026: the mute switch is now called Muted. Code: branch claude/cricket-network-2026-12-04, commit 473d3200. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
 
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: this is now in main-assembly, merged through branch claude/integration-2026-12-09; the "not yet in main-assembly" notes above describe when they were written. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
+
 ---
 
 ## If you are sent to the waiting room
@@ -770,6 +823,8 @@ It appears by itself on the walking page, covering the studio.
 *Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit f107245d. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
 
 *Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026: added the talking-to and the last warning. Code: branch claude/cricket-network-2026-12-04, commit bcaae483. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: this is now in main-assembly, merged through branch claude/integration-2026-12-09; the "not yet in main-assembly" notes above describe when they were written. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
 
 ---
 
@@ -802,6 +857,8 @@ Open your Cricket, then **People here**, then the person. The owner and moderato
 
 *Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026: renamed the count to Waiting-room warnings today. The ban stays 24 hours. Code: branch claude/cricket-network-2026-12-04, commit e1994fb9. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
 
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: this is now in main-assembly, merged through branch claude/integration-2026-12-09; the "not yet in main-assembly" notes above describe when they were written. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
+
 ---
 
 ## Tune-up: sorting out your avatar
@@ -828,6 +885,8 @@ Someone on staff sends you, for example when something on your avatar is causing
 **Checked:** Sending, loading the test mannequin, walking, the blocked door, not being seen, reloading and coming back were done in a simulated browser by automated tests (Linux). The import page was not opened during a tune-up. Not tried on Windows or a real phone.
 
 *Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit bcaae483. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: this is now in main-assembly, merged through branch claude/integration-2026-12-09; the "not yet in main-assembly" notes above describe when they were written. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
 
 ---
 
@@ -859,6 +918,8 @@ Open your Cricket. **Talking-tos** is near the top, for the owner, a host or a d
 
 *Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit bcaae483. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
 
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: this is now in main-assembly, merged through branch claude/integration-2026-12-09; the "not yet in main-assembly" notes above describe when they were written. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
+
 ---
 
 ## Warnings from the system
@@ -888,6 +949,8 @@ Open your Cricket, then **People here**, then the person. The owner and moderato
 **Checked:** Both warnings were sent from the Cricket in a simulated browser and seen on the other person's page; the first was also sent from the host panel. Delivery to someone away was tested by automated tests. Crossing midnight, Windows and real phones were not tested.
 
 *Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit e1994fb9. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: this is now in main-assembly, merged through branch claude/integration-2026-12-09; the "not yet in main-assembly" notes above describe when they were written. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
 
 ---
 
@@ -919,6 +982,8 @@ Open your Cricket, then **People here**: the **Frozen** switch. The owner and mo
 *Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit e1994fb9. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
 
 *Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 6, 2026: the mute switch is now called Muted. Code: branch claude/cricket-network-2026-12-04, commit 473d3200. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: this is now in main-assembly, merged through branch claude/integration-2026-12-09; the "not yet in main-assembly" notes above describe when they were written. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
 
 ---
 
@@ -982,6 +1047,8 @@ Two places. On the **World Chat** page (and the host line), each line from anoth
 
 *Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 6, 2026. Code: branch claude/cricket-network-2026-12-04, commit 473d3200. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
 
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: this is now in main-assembly, merged through branch claude/integration-2026-12-09; the "not yet in main-assembly" notes above describe when they were written. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
+
 ---
 
 ## Banning someone from chat
@@ -1010,6 +1077,8 @@ Open your Cricket, then **People here**, then the person: the **Banned from chat
 **Checked:** On a real running PubCast with sign-in required: the ban refused chat sent either way (the page and the older socket), left the microphone working, was not lifted by a moderator for a ban the owner made, and was lifted by the owner. Someone given the ability by name could ban and lift their own bans. Both switches were pressed in a real browser (Chromium). Surviving a restart was tested at the program’s own level, not by restarting the whole host. Not tried on Windows or a real phone.
 
 *Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 6, 2026. Code: branch claude/cricket-network-2026-12-04, commit 473d3200. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: this is now in main-assembly, merged through branch claude/integration-2026-12-09; the "not yet in main-assembly" notes above describe when they were written. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
 
 ---
 
@@ -1044,6 +1113,8 @@ There is no screen for this yet. A take recorded with show data can be turned in
 *Updated by Claude (AI, Anthropic) on December 6, 2026, after a second review: close shots at 1080p and above drawn at their own framing; colors written as HD video; the file read-back moved off the server. Checked: each of these by automated tests that fail without the change and pass with it, and the live studio's drawing compared call for call with the renderer before this work (126 camera cases, identical). Still not run: the real drawing in a browser, and Windows. Branch claude/reconstruction-resolution-2026-12-06. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21bMDekieT3A15MoRK*
 
 *Updated by Claude (AI, Anthropic) on December 7, 2026, after a third review and the first real browser test: the sound after a pause is now placed where it was recorded (FFmpeg 7 and 8 had it up to 0.22 s late); the browser test ran on FFmpeg 8.1, 7.1 and 6.1 and passed 15 of 15 on each; the recording tests pass on the branch with 8.1 and 7.1. Still not run: Windows and Microsoft Edge. Branch claude/reconstruction-resolution-2026-12-06, commits 5753797 and d169d45. Session: https://claude.ai/code/session_013UWB21bMDekieT3A15MoRK*
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: this has been in main-assembly since merge 62367a22; the "not yet in main-assembly" notes above describe when they were written. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
 
 ---
 

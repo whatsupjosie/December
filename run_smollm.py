@@ -1,9 +1,10 @@
 """Launch a local CPU model and the existing authenticated Reach host.
 
 The model is chosen by alias from the model registry (modules/model_registry.py
-plus data/model_registry.json). SmolLM2 is the default. Any other model needs a
-registry entry with its .gguf file name, SHA-256, context size and tier, and the
-file placed in models/.
+plus data/model_registry.json). Gemma 4 E2B (Q4) is the default (DEFAULT_LOCAL_MODEL
+in modules/model_registry.py); SmolLM2 is still there as `--model smollm2`. Any other
+model needs a registry entry with its .gguf file name, SHA-256, context size and
+tier, and the file placed in models/.
 """
 from pathlib import Path
 import argparse
