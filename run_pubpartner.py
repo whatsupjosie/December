@@ -76,8 +76,10 @@ def main() -> int:
     root = Path(__file__).resolve().parent
     os.chdir(root)
     data_dir = Path(args.data_dir).expanduser().resolve()
-    os.environ.setdefault("PUBPARTNER_DATA_DIR", str(data_dir))
-    os.environ.setdefault("PUBCAST_DATA_DIR", str(data_dir))
+    # Publish the selected folder before modules resolve their storage paths.
+    # Preflight, the standalone app and shared PubCast modules must agree.
+    os.environ["PUBPARTNER_DATA_DIR"] = str(data_dir)
+    os.environ["PUBCAST_DATA_DIR"] = str(data_dir)
     os.environ.setdefault("PUBCAST_ENFORCE_AUTH", "0" if args.unsafe_no_auth else "1")
     os.environ.setdefault("PUBPARTNER_ONLY", "1")
 

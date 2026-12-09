@@ -222,10 +222,12 @@ def _free_port() -> int:
         return sock.getsockname()[1]
 
 
-def _launch(data_dir: Path, port: int, secret: str) -> subprocess.Popen:
+def _launch(data_dir: Path, port: int, secret: str, *, inherited_dirs: dict[str, str] | None = None) -> subprocess.Popen:
     env = {**os.environ, "PUBCAST_JWT_SECRET": secret}
     for key in ("PUBPARTNER_DATA_DIR", "PUBCAST_DATA_DIR", "PUBCAST_ENFORCE_AUTH"):
         env.pop(key, None)
+    if inherited_dirs:
+        env.update(inherited_dirs)
     proc = subprocess.Popen([sys.executable, "run_pubpartner.py", "--no-browser", "--port", str(port),
                              "--data-dir", str(data_dir)], cwd=ROOT, env=env,
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
@@ -249,6 +251,32 @@ def _quit(proc: subprocess.Popen) -> None:
     except subprocess.TimeoutExpired:
         proc.kill()
         proc.wait()
+
+
+def test_launcher_uses_selected_folder_for_vessel_and_auth(tmp_path, monkeypatch):
+    import modules.auth as auth
+
+    secret = secrets.token_urlsafe(48)
+    monkeypatch.setattr(auth, "_SECRET_KEY", secret)
+    selected = tmp_path / "selected"
+    old_partner = tmp_path / "old-partner"
+    old_cast = tmp_path / "old-cast"
+    port = _free_port()
+    proc = _launch(selected, port, secret, inherited_dirs={
+        "PUBPARTNER_DATA_DIR": str(old_partner),
+        "PUBCAST_DATA_DIR": str(old_cast),
+    })
+    try:
+        policy = f"http://127.0.0.1:{port}/api/pubmanager/policy"
+        assert httpx.get(policy, timeout=10).status_code == 401
+        assert httpx.get(policy, headers=_auth("author"), timeout=10).status_code == 200
+        assert (selected / "pubpartner" / "preflight_latest.json").is_file()
+        assert (selected / "pubpartner" / "vessels" / "alex.pubpartner").is_file()
+        assert (selected / "users.db").is_file()
+        assert not old_partner.exists()
+        assert not old_cast.exists()
+    finally:
+        _quit(proc)
 
 
 def test_signed_in_turns_through_the_launched_program_carry_the_character_and_survive_a_restart(tmp_path, ollama, monkeypatch):

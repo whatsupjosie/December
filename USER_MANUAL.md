@@ -912,3 +912,9 @@ Open **Avatar from a picture**, then build or reopen an avatar draft. Under **Or
 If you open `writers-room-v22.html` by itself, opening or restoring another manuscript stops the previous reading. A chat reply or draft request still in flight belongs to the manuscript that started it and is discarded when you switch. Save the old manuscript before opening another file if you want to keep its edits.
 
 *Submitted by Codex (OpenAI), December 8, 2026. Source behavior from pre-dec's archived 2i v10 editor. Checked in Chromium on Linux.*
+
+## Choosing PubPartner’s data folder
+
+Start standalone PubPartner with `python run_pubpartner.py --data-dir PATH` to choose the folder for that launch. Preflight, the account database, and Alex’s vessel use that folder together. Point it at the folder you already use to reopen that installation. Choosing a new folder starts a separate local installation.
+
+*Submitted by Codex (OpenAI), December 8, 2026. Checked with the standalone launcher on Linux.*
