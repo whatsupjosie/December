@@ -348,6 +348,13 @@ class AvatarBinding:
 # MOCAP RETARGETER
 # ─────────────────────────────────────────────────────────────────────────────
 
+_FINGERS = ("Thumb_", "Index_", "Middle_", "Ring_", "Pinky_")
+_SPINE_PARENTS = {"Spine_01": "Pelvis", "Spine_02": "Spine_01", "Spine_03": "Spine_02",
+                  "Neck_01": "Spine_03", "Head": "Neck_01"}
+_LIMB_PARENTS = {"Clavicle": "Spine_03", "UpperArm": "Clavicle", "LowerArm": "UpperArm", "Hand": "LowerArm",
+                 "Thigh": "Pelvis", "Calf": "Thigh", "Foot": "Calf"}
+
+
 class MocapRetargeter:
     """
     Converts world-space MediaPipe landmark positions into LOCAL-space
@@ -370,12 +377,16 @@ class MocapRetargeter:
         "UpperArm_R": ("Clavicle_R", "UpperArm_R"),
         "LowerArm_R": ("UpperArm_R", "LowerArm_R"),
         "Hand_R":     ("LowerArm_R", "Hand_R"),
-        "Thigh_L":    ("Pelvis",     "Thigh_L"),
-        "Calf_L":     ("Thigh_L",    "Calf_L"),
-        "Foot_L":     ("Calf_L",     "Foot_L"),
-        "Thigh_R":    ("Pelvis",     "Thigh_R"),
-        "Calf_R":     ("Thigh_R",    "Calf_R"),
-        "Foot_R":     ("Calf_R",     "Foot_R"),
+        # Legs: the capture names each leg point for the bone that STARTS there (hip = Thigh, knee = Calf,
+        # ankle = Foot, toe = Toe; mocap_precision.POSE_LANDMARK_MAP), and PoseProcessor turns the thigh
+        # from hip to knee. Measuring Thigh from Pelvis to the hip turned it sideways and each lower bone by
+        # the one above it, so a standing figure folded its legs up (studio take, Dec 6 2026).
+        "Thigh_L":    ("Thigh_L",    "Calf_L"),
+        "Calf_L":     ("Calf_L",     "Foot_L"),
+        "Foot_L":     ("Foot_L",     "Toe_L"),
+        "Thigh_R":    ("Thigh_R",    "Calf_R"),
+        "Calf_R":     ("Calf_R",     "Foot_R"),
+        "Foot_R":     ("Foot_R",     "Toe_R"),
     }
 
     def __init__(self, binding: AvatarBinding):
@@ -434,6 +445,14 @@ class MocapRetargeter:
             )
 
         retargeted = self._apply_clavicle_correction(retargeted, poses)
+        # Finger bones arrive with their own world-measured turns.
+        for joint_name, pose in poses.items():
+            if joint_name.startswith(_FINGERS):
+                retargeted[joint_name] = pose
+        # The directions above are measured in the world. The skeleton applies
+        # each rotation on top of its parent's, so express them that way.
+        pelvis = poses["Pelvis"].rotation if "Pelvis" in poses else Quaternion.identity()
+        retargeted = self._to_parent_space(retargeted, pelvis)
 
         if "Pelvis" in poses:
             p = poses["Pelvis"]
@@ -443,12 +462,39 @@ class MocapRetargeter:
                 confidence=p.confidence,
             )
 
-        # Pass finger bones through
-        for joint_name, pose in poses.items():
-            if joint_name.startswith(("Thumb_", "Index_", "Middle_", "Ring_", "Pinky_")):
-                retargeted[joint_name] = pose
-
         return retargeted
+
+    @staticmethod
+    def _parent_of(joint_name: str) -> Optional[str]:
+        """The joint this one hangs from in the 25-bone PubCast skeleton."""
+        if joint_name in _SPINE_PARENTS:
+            return _SPINE_PARENTS[joint_name]
+        bone, _, side = joint_name.rpartition("_")
+        if joint_name.startswith(_FINGERS):
+            finger, number, side = joint_name.split("_")
+            return f"Hand_{side}" if number == "01" else f"{finger}_{int(number) - 1:02d}_{side}"
+        parent = _LIMB_PARENTS.get(bone)
+        if parent is None:
+            return None
+        return parent if parent in ("Pelvis", "Spine_03") else f"{parent}_{side}"
+
+    def _to_parent_space(self, turns: Dict[str, JointPose], pelvis: Quaternion) -> Dict[str, JointPose]:
+        """World rotations in, rotations relative to each joint's parent out. A bone
+        that was not seen is taken to follow its parent."""
+        def world(name: Optional[str]) -> Quaternion:
+            while name is not None and name != "Pelvis":
+                if name in turns:
+                    return turns[name].rotation
+                name = self._parent_of(name)
+            return pelvis
+
+        local: Dict[str, JointPose] = {}
+        for name, pose in turns.items():
+            p = world(self._parent_of(name))
+            inverse = Quaternion(-p.x, -p.y, -p.z, p.w)
+            local[name] = JointPose(pose.position, inverse.multiply(pose.rotation),
+                                    pose.confidence, pose.is_mirrored)
+        return local
 
     def _compute_scale_factor(self, poses: Dict[str, JointPose]) -> float:
         """Derive world→avatar scale from live shoulder width."""
@@ -656,6 +702,8 @@ class PerformerStreamer:
         self._buf:       Deque[str] = deque(maxlen=self.MAX_BUFFER)
         self._connected = False
         self._reconnect_delay = 2.0
+        self._reconnect_task: Optional[asyncio.Task] = None
+        self._closed = False   # set by close(): no reconnect may start afterwards
 
     async def connect(self, max_attempts: Optional[int] = None):
         """
@@ -670,7 +718,7 @@ class PerformerStreamer:
                              is running, which is the normal case.
         """
         attempt = 0
-        while True:
+        while not self._closed:
             try:
                 self._ws = await websockets.connect(self._url)
                 self._connected = True
@@ -689,6 +737,7 @@ class PerformerStreamer:
                     f"retry in {self._reconnect_delay}s"
                 )
                 await asyncio.sleep(self._reconnect_delay)
+        raise ConnectionError("PerformerStreamer was closed before it connected")
 
     async def send_frame(self, frame: PerformedFrame):
         payload = {
@@ -703,29 +752,47 @@ class PerformerStreamer:
             self._buf.append(msg)
             return
 
+        # Older frames go first. A frame leaves the buffer only once it was sent,
+        # so a failed send keeps it, and the new frame waits behind it in order.
         while self._buf:
             try:
-                await self._ws.send(self._buf.popleft())
+                await self._ws.send(self._buf[0])
             except (websockets.exceptions.ConnectionClosed, Exception):
                 self._connected = False
-                self._buf.appendleft(msg)
-                self._reconnect_task = asyncio.create_task(self._reconnect())
+                self._buf.append(msg)
+                self._schedule_reconnect()
                 return
+            self._buf.popleft()
 
         try:
             await self._ws.send(msg)
         except (websockets.exceptions.ConnectionClosed, Exception):
             self._connected = False
             self._buf.append(msg)
-            self._reconnect_task = asyncio.create_task(self._reconnect())
+            self._schedule_reconnect()
+
+    def _schedule_reconnect(self) -> None:
+        """One reconnect at a time, and none once closed."""
+        if self._closed or (self._reconnect_task is not None and not self._reconnect_task.done()):
+            return
+        self._reconnect_task = asyncio.create_task(self._reconnect())
 
     async def _reconnect(self):
         await asyncio.sleep(self._reconnect_delay)
         await self.connect()
 
     async def close(self):
+        """Close the socket and end any reconnect still trying, so shutdown leaves nothing running."""
+        self._closed = True
+        task, self._reconnect_task = self._reconnect_task, None
+        if task is not None and not task.done() and task is not asyncio.current_task():
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
         if self._ws:
-            await self._ws.close()
+            try:
+                await self._ws.close()
+            except Exception:
+                logger.debug("PerformerStreamer socket close failed", exc_info=True)
         self._connected = False
 
 
@@ -906,6 +973,11 @@ class AvatarPerformerManager:
         Pass max_attempts when calling from app startup so boot can't hang.
         """
         self._streamer = PerformerStreamer(self._url)
+        # A stopped host can re-enter its lifespan with the same manager and
+        # performers. Their old sender is closed; keep the performers and bind
+        # them to the new connection before accepting another pose.
+        for performer in list(self._performers.values()):
+            performer.streamer = self._streamer
         try:
             await self._streamer.connect(max_attempts=max_attempts)
         except Exception:

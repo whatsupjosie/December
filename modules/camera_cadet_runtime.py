@@ -158,10 +158,8 @@ class CameraCadetRuntime:
             except (TypeError, ValueError, AttributeError):
                 self.release(source_id)
         self.operator.scene = scene
-        # Existing Rust bridge serializes requests. Do not pile up automatic
-        # pose writes while earlier camera events await that bridge.
-        if self.rust.camera_mirror_busy():
-            return
+        # The Cadet never waits on anyone. It steps toward its framing live, every tick; the Rust
+        # bridge sends each camera's newest pose only, so these steps cannot pile up a backlog.
         self._frames = self.operator.tick()  # Unknown recording exposure is treated as visible.
         for source_id in tuple(self._assignments):
             if source_id not in self.operator.nodes:
