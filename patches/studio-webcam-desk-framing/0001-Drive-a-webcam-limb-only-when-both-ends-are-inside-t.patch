@@ -1,0 +1,282 @@
+From cd8bdd159b274545cf68336d45ff3e8438e19c1f Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 9 Dec 2026 00:53:32 -0800
+Subject: [PATCH 1/2] Drive a webcam limb only when both ends are inside the
+ picture
+
+MediaPipe keeps estimating landmarks outside the camera picture, such as a
+seated performer's legs, often above the Studio's 0.35 confidence floor.
+On a desk-framed picture the old confidence-only check moved a hidden leg
+in 171 of 309 frames.
+
+The tracker now marks each body joint as inside the image when every 2D
+image landmark it is built from lies within the picture. The Studio
+webcam route sends that flag as a fifth value per joint, and the Studio
+drives a limb only when both of its ends are inside and meet the existing
+confidence floor. Any other limb keeps the avatar's own animation for
+that frame. The face and limbs still in view keep tracking.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk
+---
+ modules/avatar_performer.py          |  3 +
+ modules/mocap_precision.py           | 34 +++++++++++
+ modules/performance/studio_webcam.py |  6 +-
+ static/studio_live_pose.js           | 10 +++-
+ tests/test_studio_webcam.py          |  7 ++-
+ tests/test_studio_webcam_framing.py  | 89 ++++++++++++++++++++++++++++
+ 6 files changed, 144 insertions(+), 5 deletions(-)
+ create mode 100644 tests/test_studio_webcam_framing.py
+
+diff --git a/modules/avatar_performer.py b/modules/avatar_performer.py
+index b10dd959..fd841d8d 100644
+--- a/modules/avatar_performer.py
++++ b/modules/avatar_performer.py
+@@ -179,6 +179,9 @@ class PrecisionMocapFrame:
+     joint_poses:       Dict[str, JointPose]
+     blendshapes:       Dict[str, float] = field(default_factory=dict)
+     global_confidence: float = 1.0
++    # True for a joint whose source landmarks all lie inside the camera picture.
++    # Empty when the producer has no 2D image landmarks to judge by.
++    joints_in_image:   Dict[str, bool] = field(default_factory=dict)
+ 
+ 
+ @dataclass
+diff --git a/modules/mocap_precision.py b/modules/mocap_precision.py
+index b46bf4d4..becda955 100644
+--- a/modules/mocap_precision.py
++++ b/modules/mocap_precision.py
+@@ -396,6 +396,16 @@ SYNTHETIC_JOINTS: Dict[str, Tuple[int, int]] = {
+     "Neck_01":  (11, 0),    # left shoulder → nose (approximate)
+ }
+ 
++# The pose landmarks each body joint's position is built from. A joint is inside
++# the camera picture only when every one of these landmarks is. The clavicles sit
++# between the shoulder midpoint and their own shoulder, so both shoulders count.
++JOINT_IMAGE_LANDMARKS: Dict[str, Tuple[int, ...]] = {
++    **{name: (index,) for index, name in POSE_LANDMARK_MAP.items()},
++    **SYNTHETIC_JOINTS,
++    "Clavicle_L": (11, 12),
++    "Clavicle_R": (11, 12),
++}
++
+ HAND_LANDMARK_MAP: Dict[int, str] = {
+     1: "Thumb_01", 2: "Thumb_02", 3: "Thumb_03",
+     5: "Index_01", 6: "Index_02", 7: "Index_03",
+@@ -533,6 +543,27 @@ class PoseProcessor:
+ 
+         return poses
+ 
++    @staticmethod
++    def joints_in_image(normalized_landmarks) -> Dict[str, bool]:
++        """Which body joints the camera actually sees, from the 2D image landmarks.
++
++        MediaPipe still estimates landmarks outside the picture (a seated performer's
++        legs, a hand past the edge), sometimes with high visibility. Those estimates are
++        guesses, so a joint counts as seen only when every landmark it is built from lies
++        inside the image (normalized 0..1 on both axes).
++        """
++        if normalized_landmarks is None:
++            return {}
++        image = normalized_landmarks.landmark
++
++        def inside(index):
++            if index >= len(image):
++                return False
++            x, y = float(image[index].x), float(image[index].y)
++            return math.isfinite(x) and math.isfinite(y) and 0.0 <= x <= 1.0 and 0.0 <= y <= 1.0
++
++        return {name: all(inside(i) for i in sources) for name, sources in JOINT_IMAGE_LANDMARKS.items()}
++
+     def global_confidence(self, poses: Dict[str, JointPose]) -> float:
+         """Overall tracking quality weighted by key joint visibility."""
+         key_joints = [
+@@ -997,6 +1028,7 @@ class MocapPrecisionCapture:
+             stage_start = time.monotonic()
+ 
+             joint_poses: Dict[str, JointPose] = {}
++            in_image: Dict[str, bool] = {}
+ 
+             if results.pose_world_landmarks:
+                 joint_poses.update(
+@@ -1005,6 +1037,7 @@ class MocapPrecisionCapture:
+                         results.pose_landmarks,
+                     )
+                 )
++                in_image = self._pose_proc.joints_in_image(results.pose_landmarks)
+ 
+             if self.cfg.enable_hands:
+                 if results.left_hand_landmarks:
+@@ -1065,6 +1098,7 @@ class MocapPrecisionCapture:
+                 joint_poses=joint_poses,
+                 blendshapes=blendshapes,
+                 global_confidence=global_conf,
++                joints_in_image={name: in_image.get(name, False) for name in joint_poses},
+             )
+ 
+             for cb in list(self._callbacks):
+diff --git a/modules/performance/studio_webcam.py b/modules/performance/studio_webcam.py
+index ec3daf10..8906fc6c 100644
+--- a/modules/performance/studio_webcam.py
++++ b/modules/performance/studio_webcam.py
+@@ -45,11 +45,15 @@ class StudioWebcam:
+         self._frame = None
+ 
+     def _receive(self, frame):
++        # Each joint is [x, y, z, confidence, in_image]. in_image is 1 only when the
++        # tracker saw the joint inside the webcam picture; the Studio drives a limb
++        # only when both of its ends are seen.
++        in_image = getattr(frame, "joints_in_image", None) or {}
+         joints = {}
+         for name, pose in frame.joint_poses.items():
+             point = pose.position.tolist()
+             if all(math.isfinite(value) for value in (*point, pose.confidence)):
+-                joints[name] = [*point, float(pose.confidence)]
++                joints[name] = [*point, float(pose.confidence), 1 if in_image.get(name) else 0]
+         blendshapes = {
+             name: float(weight) for name, weight in frame.blendshapes.items()
+             if math.isfinite(weight)
+diff --git a/static/studio_live_pose.js b/static/studio_live_pose.js
+index af5fd7e3..80cb99ab 100644
+--- a/static/studio_live_pose.js
++++ b/static/studio_live_pose.js
+@@ -1,6 +1,12 @@
+-/* Apply tracked limb directions and facial weights to the loaded actor's own rig. */
++/* Apply tracked limb directions and facial weights to the loaded actor's own rig.
++   A joint arrives as [x, y, z, confidence, in_image]. A limb follows the tracker only
++   when both of its ends were inside the webcam picture and clear the confidence floor;
++   otherwise that limb keeps the avatar's own animation for the frame. */
+ import { Quaternion, Vector3 } from "three";
+ 
++const MIN_CONFIDENCE = 0.35;
++const seen = joint => joint && joint[4] === 1 && joint[3] >= MIN_CONFIDENCE;
++
+ const LIMBS = [
+   ["spine01", "spine", "spine02", "spine1", "Pelvis", "Spine_03"],
+   ["neck01", "neck", "head", "head", "Spine_03", "Head"],
+@@ -68,7 +74,7 @@ export function bindLivePose(root) {
+       let body = 0, face = 0;
+       for (const { bone, axis, from, to } of targets) {
+         const a = frame.joints[from], b = frame.joints[to];
+-        if (!a || !b || Math.min(a[3], b[3]) < 0.35) continue;
++        if (!seen(a) || !seen(b)) continue;
+         direction.set(b[0] - a[0], a[1] - b[1], a[2] - b[2]);
+         if (direction.lengthSq() < 1e-8) continue;
+         bone.parent.getWorldQuaternion(parentRotation).invert();
+diff --git a/tests/test_studio_webcam.py b/tests/test_studio_webcam.py
+index c9cbfd1f..655bdca7 100644
+--- a/tests/test_studio_webcam.py
++++ b/tests/test_studio_webcam.py
+@@ -43,9 +43,12 @@ def test_studio_webcam_routes_fence_owner_and_clear_stale_pose(client, main_modu
+         assert client.get(path, headers=owner).json() == {"frame": None}
+         assert client.post(endpoint, headers=owner, json={}).status_code == 409
+         point = SimpleNamespace(position=np.array([0, 1, 2]), confidence=0.8)
+-        capture.deliver(SimpleNamespace(frame_index=7, joint_poses={"Head": point}, blendshapes={"jawOpen": 0.6}))
++        capture.deliver(SimpleNamespace(frame_index=7, joint_poses={"Head": point, "Foot_L": point},
++                                        joints_in_image={"Head": True, "Foot_L": False},
++                                        blendshapes={"jawOpen": 0.6}))
+         assert client.get(path, headers=owner).json() == {
+-            "frame": {"sequence": 7, "joints": {"Head": [0, 1, 2, .8]}, "face": {"jawOpen": .6}}
++            "frame": {"sequence": 7, "joints": {"Head": [0, 1, 2, .8, 1], "Foot_L": [0, 1, 2, .8, 0]},
++                      "face": {"jawOpen": .6}}
+         }
+         with bridge._frame_lock:
+             bridge._received = time.monotonic() - 2
+diff --git a/tests/test_studio_webcam_framing.py b/tests/test_studio_webcam_framing.py
+new file mode 100644
+index 00000000..4c8d728a
+--- /dev/null
++++ b/tests/test_studio_webcam_framing.py
+@@ -0,0 +1,89 @@
++"""Desk framing: the real tracker marks which joints the webcam picture actually shows.
++
++MediaPipe keeps estimating a seated performer's hidden legs, sometimes above the Studio's
++confidence floor. These checks run the real Holistic model on a real picture, once full
++length and once cropped like a desk webcam, through the same capture loop the Studio uses.
++"""
++import time
++from pathlib import Path
++
++import numpy as np
++import pytest
++
++cv2 = pytest.importorskip("cv2")
++pytest.importorskip("mediapipe")
++
++ROOT = Path(__file__).resolve().parents[1]
++SHEET = ROOT / "assets/avatar/cast/pete/reference/pink_haired_biker_jacket_turnaround_sheet.png"
++# The Studio's limbs, as (start joint, end joint): static/studio_live_pose.js LIMBS.
++# A joint is named for the bone that ends at it, so Thigh_L is the hip point.
++ARM_LIMBS = [(a + s, b + s) for a, b in (("Clavicle", "UpperArm"), ("UpperArm", "LowerArm")) for s in ("_L", "_R")]
++LEG_LIMBS = [(a + s, b + s) for a, b in (("Thigh", "Calf"), ("Calf", "Foot"), ("Foot", "Toe")) for s in ("_L", "_R")]
++TORSO_LIMBS = [("Pelvis", "Spine_03"), ("Spine_03", "Head")]
++
++
++def drives(joints, limb):
++    """The Studio's rule: both ends inside the picture and at or above the confidence floor."""
++    return all(name in joints and joints[name][4] == 1 and joints[name][3] >= .35 for name in limb)
++
++
++
++def webcam_picture(bottom):
++    """The sheet's front view, from the top of the head down to `bottom`, on a 640x480 frame."""
++    figure = cv2.imread(str(SHEET))[0:bottom, 0:210]
++    scale = 480 / figure.shape[0]
++    figure = cv2.resize(figure, (int(figure.shape[1] * scale), 480))
++    frame = np.full((480, 640, 3), 235, np.uint8)
++    left = (640 - figure.shape[1]) // 2
++    frame[:, left:left + figure.shape[1]] = figure
++    return frame
++
++
++def tracked(monkeypatch, picture, count=60):
++    """Every frame the Studio would receive while the camera shows `picture`."""
++    class Camera:
++        def __init__(self, *_): pass
++        def isOpened(self): return True
++        def set(self, *_): return True
++        def get(self, *_): return 0
++        def read(self):
++            time.sleep(1 / 24)
++            return True, picture.copy()
++        def release(self): pass
++
++    monkeypatch.setattr(cv2, "VideoCapture", Camera)
++    from modules.performance.studio_webcam import StudioWebcam, open_capture
++
++    received, frames = StudioWebcam(), []
++
++    def receive(frame):
++        received._receive(frame)
++        frames.append(received._frame["joints"])
++
++    capture = open_capture(0)
++    capture.add_frame_callback(receive)
++    capture.start()
++    try:
++        deadline = time.monotonic() + 40
++        while len(frames) < count and time.monotonic() < deadline:
++            time.sleep(.1)
++    finally:
++        capture.stop()
++    assert len(frames) >= count, "The tracker produced too few frames"
++    return frames[10:]  # the face calibrates on the first frames
++
++
++def test_full_length_picture_drives_every_limb(monkeypatch):
++    for joints in tracked(monkeypatch, webcam_picture(900)):
++        for limb in TORSO_LIMBS + ARM_LIMBS + LEG_LIMBS:
++            assert drives(joints, limb), limb
++
++
++def test_desk_framing_never_drives_hidden_legs_and_keeps_arms(monkeypatch):
++    # Measured on this picture: the old confidence-only rule moved a hidden leg in about
++    # half of the frames (171 of 309 over 15 seconds); MediaPipe's guesses come and go.
++    for joints in tracked(monkeypatch, webcam_picture(520)):
++        for limb in TORSO_LIMBS[1:] + ARM_LIMBS:
++            assert drives(joints, limb), limb
++        for limb in LEG_LIMBS:
++            assert not drives(joints, limb), limb
+-- 
+2.43.0
+

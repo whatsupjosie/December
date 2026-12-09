@@ -404,3 +404,14 @@ Source `whatsupjosie/pre-dec`, `claude/studio-assembly-2026-11-23`, commit `4421
 ## December native Studio recording reconciliation
 
 The [reviewed replay patch and installation gate](patches/recording-reconciliation-dec9/README.md) preserve the exact additional December changes atop `chatgpt/recording-reconciliation-2026-12-09` at `fa7bd631d5c086887440c1743d28307366721ab7`. The candidate connects native camera output to the mounted Studio recorder and retains the current capture clocks, modes and safety gates. In a combined run, two native cameras differed by seven frames against the existing six-frame limit. A Chromium PANIC case also reproduced on published assembly with an empty media journal. The [full handoff](handoffs/PUBCAST_DECEMBER_09_VERIFICATION_HANDOFF.md) gives the exact reconstruction, passed tests, blockers and next checks. The Foresight typewriter fix was installed separately.
+
+## Studio webcam desk framing
+
+[Two patches by Claude, December 9, 2026](patches/studio-webcam-desk-framing/README.md), made on top of Codex's webcam performer branch `chatgpt/studio-live-performer-2026-12-08` at `fdbe6d19`.
+
+- **What it does:** a limb follows the webcam only when both of its ends are inside the picture; anything else keeps the performer's animation.
+- **How it was checked:** a real-Studio recorded-take test.
+- **Why it is waiting:**
+  - Codex's webcam feature underneath it is not in main-assembly.
+  - The take showed two unfixed problems in that feature: the head bows forward, and sideways arm raises twist or move the wrong arm.
+- **Where the commits are:** branch `claude/studio-desk-framing-2026-12-09` holds the same two commits.
