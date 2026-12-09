@@ -43,7 +43,7 @@ def studio(origin):
         context.add_init_script("""sessionStorage.setItem('pubcast_user',
           JSON.stringify({username:'director',user_id:'director',role:'owner'}));
           sessionStorage.setItem('pubcast_token','test-token');""")
-        state = {"sessions": {}, "starts": 0, "stops": 0,
+        state = {"sessions": {}, "starts": 0, "stops": 0, "preflights": [],
                  "start_errors": [], "stop_reports": [], "drop_start_reply": False}
         camera = {"id": "cam_main", "name": "Main camera", "transport": "local"}
         def route_handler(route):
@@ -57,6 +57,7 @@ def studio(origin):
             if path == "/api/switcher/state":
                 data = {"program": "cam_main", "preview": "cam_main", "sources": [camera]}
             elif path == "/api/recording/preflight":
+                state["preflights"].append(body)
                 data = {"ready": True, "ok": True, "issues": [], "warnings": [], "sources": body.get("sources", [])}
             elif path == "/api/recording/sessions":
                 data = list(state["sessions"].values())
@@ -126,6 +127,19 @@ def test_a_clean_take_still_says_rec_confirmed(studio):
     record_action(page, "stopped")
     assert "Idle (closed)" in card(page)
     assert state["stops"] == 1
+
+
+def test_readiness_checks_the_selected_mode(studio):
+    page, state = studio
+    options = page.locator("#operatorRecordingOptions")
+    for mode in ("data_only", "main_camera", "camcorder"):
+        options.get_by_role("combobox", name="Recording mode").select_option(mode)
+        with page.expect_response(lambda response: response.url.endswith("/api/recording/preflight")):
+            options.get_by_role("button", name="CHECK READINESS").click()
+        assert state["preflights"][-1] == {
+            "sources": ["cam_main"], "profile_id": "broadcast_mp4", "mode": mode,
+            "record_data": True, "host_override": False,
+        }
 
 
 def test_a_camera_that_failed_to_start_is_named_at_once(studio):

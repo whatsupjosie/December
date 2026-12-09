@@ -71,10 +71,13 @@
       setSnapshot(await request("/api/switcher/state"));
       const payload=buildPayload(snapshot,mode.value,[...selection]);const checkedRevision=revision;
       status.textContent="Checking selected sources and recording profile...";
-      const report=await request("/api/recording/preflight",{sources:payload.sources,profile_id:payload.profile_id,host_override:false});
+      const report=await request("/api/recording/preflight",{
+        sources:payload.sources,profile_id:payload.profile_id,mode:payload.mode,
+        record_data:payload.record_data,host_override:false
+      });
       if(checkedRevision!==revision)throw Error("Camera registry or selection changed during readiness check");
       if(typeof report.ready!=="boolean"||!Array.isArray(report.issues))throw Error("Invalid readiness report");
-      // Existing preflight is video-oriented. Data-only intentionally writes no pictures.
+      // Visibility still reports picture readiness. Data-only intentionally writes no pictures.
       const issues=report.issues.filter(x=>!(payload.mode==="data_only"&&x.code==="source_not_recordable"));
       if(issues.length||(!report.ready&&report.issues.length===0))throw Error(issues.map(x=>x.message||x.code).join("; ")||"Recording preflight not ready");
       const warnings=(report.warnings||[]).map(x=>x.message||x.code).filter(Boolean);
