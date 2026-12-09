@@ -1,0 +1,124 @@
+Command: recording-test-env/bin/python -m pytest -q tests/test_rust_stage_2026_12_05.py -k 'finalization_fails or unconfirmed_room_as_blank' --tb=short
+FFFFF                                                                    [100%]
+=================================== FAILURES ===================================
+_ test_runtime_stop_releases_every_resource_when_recorder_finalization_fails[False] _
+tests/test_rust_stage_2026_12_05.py:308: in test_runtime_stop_releases_every_resource_when_recorder_finalization_fails
+    asyncio.run(scenario())
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+tests/test_rust_stage_2026_12_05.py:303: in scenario
+    assert observed == {"socket_closed": True, "renderer_stopped": True}
+E   AssertionError: assert {'socket_clos...opped': False} == {'socket_clos...topped': True}
+E
+E     Differing items:
+E     {'socket_closed': False} != {'socket_closed': True}
+E     {'renderer_stopped': False} != {'renderer_stopped': True}
+E     Use -v to get more diff
+------------------------------ Captured log setup ------------------------------
+WARNING  modules.audio_devices:audio_devices.py:67 sounddevice unavailable (ModuleNotFoundError: No module named 'sounddevice'). Server-side audio device enumeration disabled; browser-side enumeration is unaffected.
+WARNING  modules.evo.facial_performance:facial_performance.py:65 DeepFace not available — facial analysis in simulation mode
+WARNING  modules.evo.facial_performance:facial_performance.py:77 MediaPipe not available — landmark analysis disabled
+WARNING  pubcast:main.py:641 CORS: '*' origin with credentials is not allowed by browsers - allow_credentials forced False. Set PUBCAST_ALLOWED_ORIGINS to specific origin.
+_ test_runtime_stop_releases_every_resource_when_recorder_finalization_fails[True] _
+tests/test_rust_stage_2026_12_05.py:308: in test_runtime_stop_releases_every_resource_when_recorder_finalization_fails
+    asyncio.run(scenario())
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+tests/test_rust_stage_2026_12_05.py:303: in scenario
+    assert observed == {"socket_closed": True, "renderer_stopped": True}
+E   AssertionError: assert {'socket_clos...opped': False} == {'socket_clos...topped': True}
+E
+E     Differing items:
+E     {'socket_closed': False} != {'socket_closed': True}
+E     {'renderer_stopped': False} != {'renderer_stopped': True}
+E     Use -v to get more diff
+____ test_connection_does_not_treat_an_unconfirmed_room_as_blank[existing] _____
+tests/test_rust_stage_2026_12_05.py:379: in test_connection_does_not_treat_an_unconfirmed_room_as_blank
+    asyncio.run(scenario())
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+tests/test_rust_stage_2026_12_05.py:363: in scenario
+    await runtime.start()
+modules/rust_camera_runtime.py:114: in start
+    await self._open_video()
+tests/test_rust_stage_2026_12_05.py:348: in open_video
+    with pytest.raises(PermissionError, match="not.*confirmed"):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE PermissionError
+______ test_connection_does_not_treat_an_unconfirmed_room_as_blank[fresh] ______
+tests/test_rust_stage_2026_12_05.py:379: in test_connection_does_not_treat_an_unconfirmed_room_as_blank
+    asyncio.run(scenario())
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+tests/test_rust_stage_2026_12_05.py:363: in scenario
+    await runtime.start()
+modules/rust_camera_runtime.py:114: in start
+    await self._open_video()
+tests/test_rust_stage_2026_12_05.py:348: in open_video
+    with pytest.raises(PermissionError, match="not.*confirmed"):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE PermissionError
+_____ test_connection_does_not_treat_an_unconfirmed_room_as_blank[restore] _____
+tests/test_rust_stage_2026_12_05.py:379: in test_connection_does_not_treat_an_unconfirmed_room_as_blank
+    asyncio.run(scenario())
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+tests/test_rust_stage_2026_12_05.py:363: in scenario
+    await runtime.start()
+modules/rust_camera_runtime.py:114: in start
+    await self._open_video()
+tests/test_rust_stage_2026_12_05.py:348: in open_video
+    with pytest.raises(PermissionError, match="not.*confirmed"):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE PermissionError
+=============================== warnings summary ===============================
+../../../../opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/anyio/pytest_plugin.py:14
+  /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/anyio/pytest_plugin.py:14: PytestRemovedIn10Warning: _pytest.python.CallSpec2 has been renamed to CallSpec.
+  The CallSpec2 alias will be removed in pytest 10.
+  Update imports to use CallSpec instead.
+  See https://docs.pytest.org/en/stable/deprecations.html#callspec2-renamed
+    from _pytest.python import CallSpec2
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_rust_stage_2026_12_05.py::test_runtime_stop_releases_every_resource_when_recorder_finalization_fails[False]
+FAILED tests/test_rust_stage_2026_12_05.py::test_runtime_stop_releases_every_resource_when_recorder_finalization_fails[True]
+FAILED tests/test_rust_stage_2026_12_05.py::test_connection_does_not_treat_an_unconfirmed_room_as_blank[existing]
+FAILED tests/test_rust_stage_2026_12_05.py::test_connection_does_not_treat_an_unconfirmed_room_as_blank[fresh]
+FAILED tests/test_rust_stage_2026_12_05.py::test_connection_does_not_treat_an_unconfirmed_room_as_blank[restore]
+5 failed, 28 deselected, 1 warning in 2.98s

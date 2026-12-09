@@ -1,0 +1,168 @@
+{
+  "scope": "Selected textual evidence; runtime stores and unaudited server logs excluded. No candidate values found by the listed patterns. Additional owned verification artifacts were manually reviewed by verification agent.",
+  "patterns": [
+    "jwt",
+    "bearer_value",
+    "credential_url",
+    "private_key",
+    "provider_token"
+  ],
+  "files": [
+    {
+      "file": "README.md",
+      "bytes": 5320,
+      "sha256": "27d47f5819c44b7d2b7cede6ba3d58627838b73969797ccbe761dfd81ea3d983",
+      "before_normalization_sha256": "585783dcc400170e4b9506b8088c69d85e750fa1f6c06dc2f401f560854e8d44"
+    },
+    {
+      "file": "baseline-focused.txt",
+      "bytes": 1521,
+      "sha256": "ecca4127553b5281b01596839860d85cd34a994db88f5a04fa38b63964b13a63"
+    },
+    {
+      "file": "baseline-focused.xml",
+      "bytes": 5837,
+      "sha256": "d222754900f4f7d73025abc9fc00c3c7110fd1fe410eeb3e02ddcfd46506c69c",
+      "before_normalization_sha256": "2b8f4ef592b1e4644eceaa76401a80264516dc241bec9dddf6e515e97be88e61"
+    },
+    {
+      "file": "baseline-pause-media-proof.json",
+      "bytes": 2811,
+      "sha256": "f5d5d8d0f37019b34086d85567f984a2d17fc8fdc0092315adf38d1282008609"
+    },
+    {
+      "file": "baseline-pause.txt",
+      "bytes": 8142,
+      "sha256": "98a6f2cf0efd537c8c16dbd297c6d4066eb19ac3e96b632d01bd4861931c3640",
+      "before_normalization_sha256": "534bef04b584314baa11c61fa3d045a4586e897554d24e102538b8571b1eda4b"
+    },
+    {
+      "file": "baseline-pause.xml",
+      "bytes": 5476,
+      "sha256": "792b85b62ee755054e6c38d8c21dd579afd886f853aec81dca629bbc92be00aa",
+      "before_normalization_sha256": "fd1167e66a25bde699e8786b86959d4b58ab5e686e44ef0153817b96d101d477"
+    },
+    {
+      "file": "chromium-browser.json",
+      "bytes": 173,
+      "sha256": "17056b413a12926001ed017cb8ec0305f73554351b5927e0d39073e456d4dd40"
+    },
+    {
+      "file": "chromium-downloads.json",
+      "bytes": 991,
+      "sha256": "3ecee14d633d7c8b9953eee71705adadce03892f6fa95977f0941e7b1b6a3768"
+    },
+    {
+      "file": "chromium-readiness.txt",
+      "bytes": 2914,
+      "sha256": "3f3df064ca1a290f837e8744df483ad73ad7aceecb25ef070e3ec4a0285e00cd"
+    },
+    {
+      "file": "concurrent-target.txt",
+      "bytes": 1520,
+      "sha256": "0018fc3455917ff81ee0f3da5d06eb7ef7d63680da7f6ea77670146b19d21a12"
+    },
+    {
+      "file": "concurrent-target.xml",
+      "bytes": 400,
+      "sha256": "69086dce9b047eca5f6349fe44fda24417100f7cbb080b96a43e188ee2419d0f",
+      "before_normalization_sha256": "32b566b8d5116149efd4b2b11e65cd7a0701116c2fa780d18d3a23c798536d9d"
+    },
+    {
+      "file": "consolidated-command.json",
+      "bytes": 5985,
+      "sha256": "6c816d007a873fe1237a511c0a3eb92c781e23dd50a1b255a5a1a4d649cc686a"
+    },
+    {
+      "file": "consolidated.txt",
+      "bytes": 4305,
+      "sha256": "3031417d6d145bae460ba1f6c294bb253661416bfed43ddabceee4ab70a17455",
+      "before_normalization_sha256": "dc1bbd57cd62f52aa5edbb5ef23d2a89b3d568414758602bdb1c317a4865ca7b"
+    },
+    {
+      "file": "consolidated.xml",
+      "bytes": 42197,
+      "sha256": "e675e9f13ce3f68c6e2ecf9b9b543ffd8f8fc41563b47aff9c02b9d219fadb76",
+      "before_normalization_sha256": "a212fd3390245dec9927d64c9bab9d57a80707e2d1b50cad43e7a962cc55a819"
+    },
+    {
+      "file": "environment.json",
+      "bytes": 558,
+      "sha256": "4595a55b89c80a85dc620decca3b677c1432f44a9efb11d841c911da6c04416b"
+    },
+    {
+      "file": "fault-suite-skips.txt",
+      "bytes": 2057,
+      "sha256": "3aabe0629262b4e4c038df42d8974e919fb8560484f60a4fdaad07b8210848a9"
+    },
+    {
+      "file": "fault-suite-skips.xml",
+      "bytes": 2890,
+      "sha256": "cffcbf4d6bba8894e4395f60f4401151491b36ef89d074c984f19b8346e9dd8e",
+      "before_normalization_sha256": "0e38a712326351efc085a5407fa6f74581f8cb0c318018d85921dcaa78f93a44"
+    },
+    {
+      "file": "history-verification.json",
+      "bytes": 2555,
+      "sha256": "c472334baaf693299ed9da960f40998d8de8b9a6a5af9d2b6769573495ebf73a"
+    },
+    {
+      "file": "integration-pause-retry.txt",
+      "bytes": 5166,
+      "sha256": "5f875436a3b404a43e7315b6ffc1ee49f901838fe122c02c373fff48a3d7a8ca",
+      "before_normalization_sha256": "66c95213334c89a8cac51f3e5052e264863fde33f83c4b8a59254e955c47385a"
+    },
+    {
+      "file": "integration-pause-retry.xml",
+      "bytes": 3181,
+      "sha256": "68f9bd519c6c7d29ea62f60ede04ba899d9725c969334b06594c3a01e94cf6c0",
+      "before_normalization_sha256": "93b5d59c6b49fbca1451fd05b7eb1e58563d82f51ea4d8f10d9a6aeb8b3ce115"
+    },
+    {
+      "file": "microphone-before.txt",
+      "bytes": 4362,
+      "sha256": "9841c67508ff9052c97326ddb088576d71f49ed443c2db06a67a793ba8860692",
+      "before_normalization_sha256": "8ce5028a75648b53752b6c699cf04b30c30ff292b0122fea2b62299101d90c55"
+    },
+    {
+      "file": "native-host-media-proof.json",
+      "bytes": 2023,
+      "sha256": "58cdb1f0fa35639224004151e776fb685cb0dff9ab13025cbdad1ff813ee014d"
+    },
+    {
+      "file": "native-lifecycle-privacy-before.txt",
+      "bytes": 8203,
+      "sha256": "980a0b2f355d97bfa0f0cdd3d87b270a64b6f4b173aa153ae59fbc64e5c22fa9",
+      "before_normalization_sha256": "3bbf889497e3d5e24a2f52c54f115225097698f946b31218443280b5dc235ff5"
+    },
+    {
+      "file": "native-resume-before.txt",
+      "bytes": 7133,
+      "sha256": "ccf3c43463c8afacdb9a7748d5c77cdeda5167d6353fe0568886cecdae56bf5f",
+      "before_normalization_sha256": "976209ab3a265eb165fa44bf74346a8e07b8c214cc34ccdc394c1a4b0d341e74"
+    },
+    {
+      "file": "node-contracts.txt",
+      "bytes": 1299,
+      "sha256": "4e058315fdc6b6a11c3952c09f8d78dad7ffe58211eed67d801b27b95453c701"
+    },
+    {
+      "file": "performer-reentry-before.txt",
+      "bytes": 14474,
+      "sha256": "d7c346cf6e61fb229bacde0774be8c6107a29fa4f9a04792b5f19988c78eb7fe",
+      "before_normalization_sha256": "d25935e504b94904c9875ea66c2a51a6a8673d16092af05a677cd301c5adb653"
+    },
+    {
+      "file": "reconciliation-unit.txt",
+      "bytes": 1520,
+      "sha256": "f3e0c1d26d792b3a5f1d49f6f09139365cbb54bcb461e6eba718085f0b480db0"
+    },
+    {
+      "file": "reconciliation-unit.xml",
+      "bytes": 4858,
+      "sha256": "8a9b911edf710acd2146b8529266f25abfcf1b4bff9285af52b32bf821785060",
+      "before_normalization_sha256": "747b77173be875bac4d0eeeb0a675aeefd7dd68503f938fe88b2b25a7fdc4ca3"
+    }
+  ],
+  "normalization": "Only copied .txt/.xml trailing whitespace was removed; all assertions/results/timings/messages retained. README was updated to document this."
+}

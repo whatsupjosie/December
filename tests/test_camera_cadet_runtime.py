@@ -123,3 +123,13 @@ class CameraCadetRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.runtime.start()
         self.assertEqual(self.runtime.status()["assignments"], {})
         self.assertTrue(self.runtime.status()["running"])
+
+    async def test_cadet_never_waits_on_renderer_or_other_cameras(self):
+        sid = "rust_cam_1"
+        self.rust.camera_mirror_busy = lambda *a: True   # even if the bridge reports work in flight
+        self.runtime.assign(sid, self.request)
+        before = list(self.manager.get(sid).rotation)
+        self.manager.update_pose("human", rotation=[9, 9, 9])   # another camera moving
+        self.tick(10)
+        self.assertNotEqual(self.manager.get(sid).rotation, before)
+        self.assertIn(sid, self.runtime.status()["assignments"])

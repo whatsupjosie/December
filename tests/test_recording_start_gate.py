@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 import modules.studio_camera_preflight as pf
-from modules.cameras import create_default_cameras
+from modules.cameras import CameraSource, CameraTransport, create_default_cameras
 from modules.recording import create_recording_service
 from modules.studio_camera_preflight import PreflightRefusal, bits_per_second, recording_preflight
 
@@ -31,8 +31,12 @@ def test_the_machine_report_counts_each_output_the_mode_makes(tmp_path):
     per_minute = (50e6 + 320e3) * 2 * pf.DISK_MARGIN / 8 * 60
     assert cam["machine"]["estimated_bytes_per_minute"] == round(per_minute)
     assert cam["machine"]["writable"] and cam["gate"]["pass"] and cam["ready"]
-    data = recording_preflight(cameras, recording, sources=["wide_shot"], profile_id="broadcast_mp4", mode="data_only")
-    assert [o["output"] for o in data["machine"]["outputs"]] == ["wide_shot sound (audio_only)"]
+    # The default wide_shot is a virtual picture with no sound. Budget a real
+    # audio-bearing transport, and verify the virtual camera adds no phantom stem.
+    cameras.register(CameraSource("guest", "Guest", "pubworld", "", CameraTransport.SRT,
+                                  "srt://127.0.0.1:12000", audio_enabled=True))
+    data = recording_preflight(cameras, recording, sources=["wide_shot", "guest"], profile_id="broadcast_mp4", mode="data_only")
+    assert [o["output"] for o in data["machine"]["outputs"]] == ["guest sound (audio_only)"]
     assert not list(Path(recording.recordings_dir).glob(".preflight-*"))       # its test write is cleaned up
 
 

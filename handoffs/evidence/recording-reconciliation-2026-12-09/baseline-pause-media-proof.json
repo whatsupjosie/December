@@ -1,0 +1,93 @@
+{
+  "baseline_commit": "3205654bfceed7408bc87079f2cc55bab9b81b62",
+  "test": "tests/test_capture_engine_safety.py::test_a_paused_stretch_is_not_in_a_live_cameras_file",
+  "test_file_sha256": "9bdcc2d6c387e9baaadc37f0079dd1030b1c51a2a26304b5ebe3d25e3ed2ec49",
+  "pytest_result": "1 failed, 0 skipped in 25.86s",
+  "failed_assertion": "assert not report[\"warnings\"]",
+  "media_at_assertion": {
+    "duration": 13.94,
+    "streams": [
+      "audio",
+      "video"
+    ]
+  },
+  "duration_difference": 1.31,
+  "duration_tolerance_assertion_passed": true,
+  "report_at_assertion": {
+    "encoded_seconds": 13.58,
+    "join": {
+      "file": "cam.webm",
+      "pieces": [
+        "cam.part001.webm",
+        "cam.part002.webm"
+      ],
+      "state": "joined"
+    },
+    "log": "/workspace/scratch/7b1ba44565f8/recording-verification/baseline-pause-work/test_a_paused_stretch_is_not_i0/take/cam.part002.webm.ffmpeg.log",
+    "output_bytes": 9878205,
+    "paused_seconds": 5.39,
+    "pieces": 2,
+    "recorded_seconds": 15.25,
+    "returncode": 0,
+    "source_id": "cam",
+    "speed": 0.89,
+    "timing": [
+      {
+        "anchored": "measured",
+        "end": 1796815383.6057,
+        "ended_early": false,
+        "file": "cam.part001.webm",
+        "media_seconds": 8.0,
+        "piece": 1,
+        "spawned_at": 1796815375.3792,
+        "start": 1796815375.6057,
+        "startup_seconds": 0.2265,
+        "tail_lost_seconds": 0.0
+      },
+      {
+        "anchored": "measured",
+        "end": 1796815396.941,
+        "ended_early": false,
+        "file": "cam.part002.webm",
+        "media_seconds": 5.933,
+        "piece": 2,
+        "spawned_at": 1796815388.3811,
+        "start": 1796815391.008,
+        "startup_seconds": 2.6269,
+        "tail_lost_seconds": 0.0
+      }
+    ],
+    "wall_seconds": 20.62,
+    "warnings": [
+      "Encoder ran at 0.89x real time: this recording is shorter than the take and the missing footage is not recoverable. Use a lighter profile or a faster preset (PUBCAST_CAPTURE_X264_PRESET)."
+    ]
+  },
+  "media_file": "/workspace/scratch/7b1ba44565f8/recording-verification/baseline-pause-work/test_a_paused_stretch_is_not_i0/take/cam.webm",
+  "media_sha256": "2279f1d0f43fd1448d685e6c891e05a76fdc4edb5b8b1d4ace17ff1d76a7bd68",
+  "probe": {
+    "programs": [],
+    "stream_groups": [],
+    "streams": [
+      {
+        "codec_name": "vp9",
+        "codec_type": "video",
+        "width": 1280,
+        "height": 720,
+        "r_frame_rate": "30/1",
+        "nb_read_frames": "418"
+      },
+      {
+        "codec_name": "opus",
+        "codec_type": "audio",
+        "r_frame_rate": "0/0",
+        "nb_read_frames": "680"
+      }
+    ],
+    "format": {
+      "duration": "13.940000",
+      "size": "9878205"
+    }
+  },
+  "full_decode_returncode": 0,
+  "full_decode_stderr": ""
+}

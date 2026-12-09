@@ -1,0 +1,125 @@
+/workspace/scratch/7b1ba44565f8/recording-test-env/lib/python3.12/site-packages/pytest_asyncio/plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /workspace/scratch/7b1ba44565f8/recording-test-env/bin/python
+cachedir: .pytest_cache
+rootdir: /workspace/scratch/7b1ba44565f8/December-recording-baseline
+configfile: pytest.ini
+plugins: asyncio-1.5.0, playwright-0.10.0, anyio-4.14.2
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collecting ... collected 1 item
+
+tests/test_capture_engine_safety.py::test_a_paused_stretch_is_not_in_a_live_cameras_file FAILED [100%]
+
+=================================== FAILURES ===================================
+_____________ test_a_paused_stretch_is_not_in_a_live_cameras_file ______________
+
+tmp_path = PosixPath('/workspace/scratch/7b1ba44565f8/recording-verification/baseline-pause-work/test_a_paused_stretch_is_not_i0')
+
+    @pytest.mark.skipif(shutil.which("ffprobe") is None, reason="ffprobe is not installed")
+    def test_a_paused_stretch_is_not_in_a_live_cameras_file(tmp_path):
+        # Suspending FFmpeg left a 5 s pause in the file: the stream waited and was written on resume.
+        port = 24000 + os.getpid() % 1000
+        camera = _live_camera(port)
+        take = tmp_path / "take"
+        take.mkdir()
+
+        async def run():
+            engine = _engine()
+            [path] = await engine.start("take", [_udp_source("cam", port)], _video_profile(tmp_path), take)
+            await asyncio.sleep(7.0)
+            assert await engine.pause("take") == []
+            assert engine.is_paused("take")
+            await asyncio.sleep(1.0)
+            held = path.stat().st_size
+            await asyncio.sleep(4.0)
+            assert path.stat().st_size == held, "the file grew while the take was paused"
+            assert await engine.resume("take") == []
+            await asyncio.sleep(7.0)
+            await engine.stop("take")
+            return engine, path
+
+        try:
+            engine, path = asyncio.run(run())
+        finally:
+            camera.terminate()
+        [report] = engine.report("take")
+        media = _probe(path)
+        assert report["join"]["state"] == "joined", report
+        assert report["paused_seconds"] >= 5.0
+        assert media["streams"] == ["audio", "video"]
+        # 14 s recorded around a 5 s pause: the file holds the recorded time, not the wall time.
+        assert media["duration"] <= report["wall_seconds"] - 4.0, (media, report)
+        assert abs(media["duration"] - report["recorded_seconds"]) < 1.5, (media, report)
+>       assert not report["warnings"], report["warnings"]
+E       AssertionError: ['Encoder ran at 0.89x real time: this recording is shorter than the take and the missing footage is not recoverable. Use a lighter profile or a faster preset (PUBCAST_CAPTURE_X264_PRESET).']
+E       assert not ['Encoder ran at 0.89x real time: this recording is shorter than the take and the missing footage is not recoverable. Use a lighter profile or a faster preset (PUBCAST_CAPTURE_X264_PRESET).']
+
+camera     = <Popen: returncode: None args: ['/usr/bin/ffmpeg', '-v', 'error', '-re', '-f...>
+engine     = <modules.capture.FFmpegCaptureEngine object at 0x7f97a0bab8c0>
+media      = {'duration': 13.94, 'streams': ['audio', 'video']}
+path       = PosixPath('/workspace/scratch/7b1ba44565f8/recording-verification/baseline-pause-work/test_a_paused_stretch_is_not_i0/take/cam.webm')
+port       = 24005
+report     = {'encoded_seconds': 13.58,
+ 'join': {'file': 'cam.webm',
+          'pieces': ['cam.part001.webm', 'cam.part002.webm'],
+          'state': 'joined'},
+ 'log': '/workspace/scratch/7b1ba44565f8/recording-verification/baseline-pause-work/test_a_paused_stretch_is_not_i0/take/cam.part002.webm.ffmpeg.log',
+ 'output_bytes': 9878205,
+ 'paused_seconds': 5.39,
+ 'pieces': 2,
+ 'recorded_seconds': 15.25,
+ 'returncode': 0,
+ 'source_id': 'cam',
+ 'speed': 0.89,
+ 'timing': [{'anchored': 'measured',
+             'end': 1796815383.6057,
+             'ended_early': False,
+             'file': 'cam.part001.webm',
+             'media_seconds': 8.0,
+             'piece': 1,
+             'spawned_at': 1796815375.3792,
+             'start': 1796815375.6057,
+             'startup_seconds': 0.2265,
+             'tail_lost_seconds': 0.0},
+            {'anchored': 'measured',
+             'end': 1796815396.941,
+             'ended_early': False,
+             'file': 'cam.part002.webm',
+             'media_seconds': 5.933,
+             'piece': 2,
+             'spawned_at': 1796815388.3811,
+             'start': 1796815391.008,
+             'startup_seconds': 2.6269,
+             'tail_lost_seconds': 0.0}],
+ 'wall_seconds': 20.62,
+ 'warnings': ['Encoder ran at 0.89x real time: this recording is shorter than '
+              'the take and the missing footage is not recoverable. Use a '
+              'lighter profile or a faster preset '
+              '(PUBCAST_CAPTURE_X264_PRESET).']}
+run        = <function test_a_paused_stretch_is_not_in_a_live_cameras_file.<locals>.run at 0x7f979ef74fe0>
+take       = PosixPath('/workspace/scratch/7b1ba44565f8/recording-verification/baseline-pause-work/test_a_paused_stretch_is_not_i0/take')
+tmp_path   = PosixPath('/workspace/scratch/7b1ba44565f8/recording-verification/baseline-pause-work/test_a_paused_stretch_is_not_i0')
+
+tests/test_capture_engine_safety.py:128: AssertionError
+------------------------------ Captured log setup ------------------------------
+WARNING  modules.auth:auth.py:65 PUBCAST_JWT_SECRET is not set — using a secure process-local secret. Tokens will not survive restart. Launch through run_pubpartner.py for a persistent secret.
+WARNING  modules.audio_devices:audio_devices.py:67 sounddevice unavailable (ModuleNotFoundError: No module named 'sounddevice'). Server-side audio device enumeration disabled; browser-side enumeration is unaffected.
+WARNING  modules.evo.facial_performance:facial_performance.py:65 DeepFace not available — facial analysis in simulation mode
+WARNING  modules.evo.facial_performance:facial_performance.py:77 MediaPipe not available — landmark analysis disabled
+WARNING  pubcast:main.py:641 CORS: '*' origin with credentials is not allowed by browsers - allow_credentials forced False. Set PUBCAST_ALLOWED_ORIGINS to specific origin.
+------------------------------ Captured log call -------------------------------
+WARNING  modules.capture:capture.py:123 Unknown transport 'udp' for endpoint 'udp://127.0.0.1:24005?fifo_size=100000&overrun_nonfatal=1' — using raw -i
+=============================== warnings summary ===============================
+../../../../opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/anyio/pytest_plugin.py:14
+  /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/anyio/pytest_plugin.py:14: PytestRemovedIn10Warning: _pytest.python.CallSpec2 has been renamed to CallSpec.
+  The CallSpec2 alias will be removed in pytest 10.
+  Update imports to use CallSpec instead.
+  See https://docs.pytest.org/en/stable/deprecations.html#callspec2-renamed
+    from _pytest.python import CallSpec2
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /workspace/scratch/7b1ba44565f8/recording-verification/baseline-pause.xml -
+======================== 1 failed, 1 warning in 25.86s =========================

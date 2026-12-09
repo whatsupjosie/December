@@ -24,6 +24,7 @@ from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED, ZIP_STORED
 
 from .cameras import CameraManager, CameraSource, CameraTransport
 from .persistence import write_json
+from . import native_video
 
 logger = logging.getLogger(__name__)
 
@@ -261,7 +262,12 @@ class RecordingService:
                     "use the local full-resolution recorder until media ingest is connected"
                 )
             if camera.transport == CameraTransport.VOXEL_3D and camera.endpoint.startswith("rust://"):
-                raise ValueError(f"Native voxel source '{source_id}' has pose control only and no recordable media.")
+                # The Rust renderer draws this camera for the take (modules/native_video.py) once it is connected.
+                if not native_video.available():
+                    raise ValueError(f"Rust camera '{source_id}' cannot be recorded yet: the renderer's camera video "
+                                     "is not connected. Turn on Rust camera control and start the renderer.")
+                # Its picture is the room on air, whatever room the camera is filed under.
+                native_video.check_room(host_override)
             policy = self.room_policy(camera.location)
             rule = policy.get("recording", "allowed")
             if rule == "never" and not host_override:
@@ -320,6 +326,7 @@ class RecordingService:
         countdown_seconds: int = 5,
         mode: str = "camcorder",
         record_data: bool = True,
+        audio_input: Any = None,
     ) -> RecordingSession:
         from .recording_modes import validate_mode_request  # recording_modes imports this module
 
@@ -343,7 +350,8 @@ class RecordingService:
             # gate cannot be skipped by any of them. It refuses only what would certainly lose the take.
             from .studio_camera_preflight import start_gate  # it imports this module
             preflight = start_gate(self.cameras, self, sources=sources, profile_id=profile_id,
-                                   host_override=host_override, mode=mode, record_data=record_data)
+                                   host_override=host_override, mode=mode, record_data=record_data,
+                                   audio_input=audio_input)
         else:
             preflight = None
 
@@ -435,6 +443,9 @@ class RecordingService:
         session = self.get_session(session_id)
         if session.state not in {RecordingState.REQUESTED, RecordingState.COUNTDOWN}:
             raise ValueError(f"Cannot activate session in state {session.state}")
+        # A countdown can outlive a renderer reconnect or a room change. The
+        # permission checked when the take was requested is not current proof.
+        self._validate_sources(session.sources, host_override=session.host_override)
         self._commit_metadata(session, state=RecordingState.ACTIVE, updated_at=time.time())
         self._blackbox_event("recording.state", actor=session.operator, data={"session_id": session.session_id, "state": "active"})
         logger.info("Recording session %s is now active", session_id)
@@ -579,6 +590,8 @@ class RecordingService:
         session = self.get_session(session_id)
         if session.state not in {RecordingState.ACTIVE, RecordingState.PAUSED}:
             raise ValueError("Cannot pause a session that is not active")
+        if not paused:
+            self._validate_sources(session.sources, host_override=session.host_override)
         self._commit_metadata(session, state=RecordingState.PAUSED if paused else RecordingState.ACTIVE, updated_at=time.time())
         self._blackbox_event("recording.state", actor=session.operator, data={"session_id": session.session_id, "state": session.state.value, "paused": paused})
         logger.info("Recording session %s %s", session_id, "paused" if paused else "resumed")

@@ -11,15 +11,18 @@ use bytemuck::{Pod, Zeroable};
 use nalgebra::{Isometry3, Matrix4, Perspective3, Point3, Vector3};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
-use tokio::sync::oneshot;
+use std::sync::{Arc, Mutex, MutexGuard};
 use wgpu::util::DeviceExt;
 
 use crate::camera_control::FrameCameraState;
+use crate::stage::Stage;
+use crate::stage_gpu::{Mocap, StagePainter};
 use crate::RenderTick;
 
 pub const FRAME_WIDTH: u32 = 640;
 pub const FRAME_HEIGHT: u32 = 360;
 const FRAME_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
+const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct NativeFrame {
@@ -32,6 +35,9 @@ pub struct NativeFrame {
     pub instance_count: u32,
     pub sha256: String,
     pub base64: String,
+    /// The 2.5D room this picture was drawn in, when a stage is set.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stage: Option<String>,
 }
 
 #[repr(C)]
@@ -58,7 +64,16 @@ struct CameraUniform {
     view_proj: [[f32; 4]; 4],
 }
 
+/// Cheap handle to the GPU state. Drawing happens on a blocking thread so a slow
+/// GPU readback never stalls the socket and mocap tasks.
 pub struct NativeFrameRenderer {
+    gpu: Arc<Gpu>,
+}
+
+struct Gpu {
+    /// One frame at a time: the camera uniform is shared, so writing it and
+    /// submitting the pass that reads it must not interleave with another request.
+    draw: Mutex<()>,
     device: wgpu::Device,
     queue: wgpu::Queue,
     pipeline: wgpu::RenderPipeline,
@@ -67,7 +82,29 @@ pub struct NativeFrameRenderer {
     vertex_buffer: wgpu::Buffer,
     index_buffer: wgpu::Buffer,
     index_count: u32,
+    stage: StagePainter,
+    /// For the per-picture camera uniforms of a video slot (several cameras in one submission).
+    camera_layout: wgpu::BindGroupLayout,
 }
+
+/// One camera's picture at a chosen size, for continuous video.
+#[derive(Clone)]
+pub struct VideoJob {
+    pub camera: FrameCameraState,
+    pub width: u32,
+    pub height: u32,
+}
+
+/// What every picture of one video slot shows: the same moment for every camera.
+pub enum VideoScene {
+    Blocks(RenderTick),
+    Stage { stage: Arc<Stage>, seconds: f32, mocap: Mocap },
+}
+
+/// Smallest and largest video picture: even sizes only (the encoders' 4:2:0 needs them), up to 4K UHD.
+pub const VIDEO_MIN_SIDE: u32 = 16;
+pub const VIDEO_MAX_WIDTH: u32 = 3840;
+pub const VIDEO_MAX_HEIGHT: u32 = 2160;
 
 impl NativeFrameRenderer {
     pub async fn new() -> anyhow::Result<Self> {
@@ -95,7 +132,8 @@ impl NativeFrameRenderer {
                 &wgpu::DeviceDescriptor {
                     label: Some("PubCast native frame device"),
                     required_features: wgpu::Features::empty(),
-                    required_limits: wgpu::Limits::downlevel_defaults(),
+                    // Room pictures and avatar textures may be larger than the downlevel minimum.
+                    required_limits: wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits()),
                 },
                 None,
             )
@@ -172,7 +210,13 @@ impl NativeFrameRenderer {
                 front_face: wgpu::FrontFace::Ccw,
                 ..Default::default()
             },
-            depth_stencil: None,
+            depth_stencil: Some(wgpu::DepthStencilState {
+                format: DEPTH_FORMAT,
+                depth_write_enabled: true,
+                depth_compare: wgpu::CompareFunction::Less,
+                stencil: wgpu::StencilState::default(),
+                bias: wgpu::DepthBiasState::default(),
+            }),
             multisample: wgpu::MultisampleState::default(),
             multiview: None,
         });
@@ -187,42 +231,67 @@ impl NativeFrameRenderer {
             contents: bytemuck::cast_slice(&indices),
             usage: wgpu::BufferUsages::INDEX,
         });
-        Ok(Self { device, queue, pipeline, camera_buffer, camera_bind_group,
-            vertex_buffer, index_buffer, index_count: indices.len() as u32 })
+        let stage = StagePainter::new(&device, FRAME_FORMAT);
+        Ok(Self { gpu: Arc::new(Gpu { draw: Mutex::new(()), device, queue, pipeline, camera_buffer,
+            camera_bind_group, vertex_buffer, index_buffer, index_count: indices.len() as u32, stage,
+            camera_layout }) })
     }
 
     pub async fn render(&self, camera: &FrameCameraState, tick: &RenderTick) -> anyhow::Result<NativeFrame> {
         let instances = instances_for(tick);
+        let (gpu, camera) = (Arc::clone(&self.gpu), camera.clone());
+        tokio::task::spawn_blocking(move || gpu.draw_frame(&camera, &instances))
+            .await
+            .context("native frame task failed")?
+    }
+
+    /// Every camera of one video slot, drawn in one GPU submission and read back as
+    /// raw RGBA rows (top row first, no padding). One result per job, in order: a
+    /// camera that cannot be drawn fails alone and the others still get their picture.
+    pub async fn render_video(&self, jobs: Vec<VideoJob>, scene: Arc<VideoScene>)
+                              -> anyhow::Result<Vec<anyhow::Result<Vec<u8>>>> {
+        let gpu = Arc::clone(&self.gpu);
+        tokio::task::spawn_blocking(move || gpu.draw_video(&jobs, &scene))
+            .await
+            .context("video frame task failed")?
+    }
+
+    /// The 2.5D stage: `seconds` is the animation clock.
+    pub async fn render_stage(&self, camera: &FrameCameraState, stage: Arc<Stage>, seconds: f32, mocap: Mocap)
+                              -> anyhow::Result<NativeFrame> {
+        let (gpu, camera) = (Arc::clone(&self.gpu), camera.clone());
+        tokio::task::spawn_blocking(move || gpu.draw_stage(&camera, &stage, seconds, &mocap))
+            .await
+            .context("native frame task failed")?
+    }
+}
+
+impl Gpu {
+    fn draw_frame(&self, camera: &FrameCameraState, instances: &[Instance]) -> anyhow::Result<NativeFrame> {
         if instances.is_empty() {
             return Err(anyhow!("the admitted scene has no drawable objects or performer joints"));
         }
-        let uniform = CameraUniform { view_proj: matrix_columns(&view_projection(camera)?) };
+        let uniform = CameraUniform { view_proj: matrix_columns(&view_projection(camera, FRAME_WIDTH, FRAME_HEIGHT)?) };
+        let turn = self.draw.lock().map_err(|_| anyhow!("an earlier native frame failed mid-draw; restart the renderer"))?;
         self.queue.write_buffer(&self.camera_buffer, 0, bytemuck::bytes_of(&uniform));
         let instance_buffer = self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("PubCast frame instances"),
-            contents: bytemuck::cast_slice(&instances),
+            contents: bytemuck::cast_slice(instances),
             usage: wgpu::BufferUsages::VERTEX,
         });
-        let texture = self.device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("PubCast readable native frame"),
-            size: wgpu::Extent3d { width: FRAME_WIDTH, height: FRAME_HEIGHT, depth_or_array_layers: 1 },
+        let texture = self.frame_texture();
+        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+        let depth = self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("PubCast native frame depth"),
+            size: texture.size(),
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
-            format: FRAME_FORMAT,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+            format: DEPTH_FORMAT,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
             view_formats: &[],
         });
-        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-        let unpadded = FRAME_WIDTH * 4;
-        let padded = ((unpadded + wgpu::COPY_BYTES_PER_ROW_ALIGNMENT - 1)
-            / wgpu::COPY_BYTES_PER_ROW_ALIGNMENT) * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
-        let readback = self.device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("PubCast native frame readback"),
-            size: (padded * FRAME_HEIGHT) as u64,
-            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-            mapped_at_creation: false,
-        });
+        let depth_view = depth.create_view(&wgpu::TextureViewDescriptor::default());
         let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
             label: Some("PubCast native frame commands"),
         });
@@ -237,7 +306,11 @@ impl NativeFrameRenderer {
                         store: wgpu::StoreOp::Store,
                     },
                 })],
-                depth_stencil_attachment: None,
+                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                    view: &depth_view,
+                    depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Clear(1.0), store: wgpu::StoreOp::Discard }),
+                    stencil_ops: None,
+                }),
                 occlusion_query_set: None,
                 timestamp_writes: None,
             });
@@ -248,9 +321,187 @@ impl NativeFrameRenderer {
             pass.set_index_buffer(self.index_buffer.slice(..), wgpu::IndexFormat::Uint16);
             pass.draw_indexed(0..self.index_count, 0, 0..instances.len() as u32);
         }
+        let png = self.read_back(encoder, &texture, turn)?;
+        Ok(described(png, camera, 1, instances.len() as u32, None))
+    }
+
+    fn draw_stage(&self, camera: &FrameCameraState, stage: &Stage, seconds: f32, mocap: &Mocap) -> anyhow::Result<NativeFrame> {
+        let turn = self.draw.lock().map_err(|_| anyhow!("an earlier native frame failed mid-draw; restart the renderer"))?;
+        let texture = self.frame_texture();
+        let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("PubCast stage frame commands"),
+        });
+        let (draw_calls, performers) = self.stage.encode(&self.device, &self.queue, &mut encoder, &texture,
+                                                         stage, camera, seconds, mocap)?;
+        let png = self.read_back(encoder, &texture, turn)?;
+        Ok(described(png, camera, draw_calls, performers, Some(stage.id.clone())))
+    }
+
+    fn frame_texture(&self) -> wgpu::Texture {
+        self.sized_texture(FRAME_WIDTH, FRAME_HEIGHT)
+    }
+
+    fn sized_texture(&self, width: u32, height: u32) -> wgpu::Texture {
+        self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("PubCast readable native frame"),
+            size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: FRAME_FORMAT,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+        })
+    }
+
+    fn draw_video(&self, jobs: &[VideoJob], scene: &VideoScene) -> anyhow::Result<Vec<anyhow::Result<Vec<u8>>>> {
+        let instances = match scene { VideoScene::Blocks(tick) => instances_for(tick), VideoScene::Stage { .. } => Vec::new() };
+        let instance_buffer = (!instances.is_empty()).then(|| self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("PubCast video instances"),
+            contents: bytemuck::cast_slice(&instances),
+            usage: wgpu::BufferUsages::VERTEX,
+        }));
+        let turn = self.draw.lock().map_err(|_| anyhow!("an earlier native frame failed mid-draw; restart the renderer"))?;
+        let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("PubCast video slot commands"),
+        });
+        // Per job: Ok((readback buffer, padded row bytes, width, height)) or why it could not be drawn.
+        let mut pending: Vec<anyhow::Result<(wgpu::Buffer, u32, u32, u32)>> = Vec::with_capacity(jobs.len());
+        for job in jobs {
+            let drawn = (|| -> anyhow::Result<(wgpu::Buffer, u32, u32, u32)> {
+                let (width, height) = (job.width, job.height);
+                anyhow::ensure!(width % 2 == 0 && height % 2 == 0
+                    && (VIDEO_MIN_SIDE..=VIDEO_MAX_WIDTH).contains(&width)
+                    && (VIDEO_MIN_SIDE..=VIDEO_MAX_HEIGHT).contains(&height),
+                    "video size {width}x{height} is not an even size from 16x16 to 3840x2160");
+                let texture = self.sized_texture(width, height);
+                match scene {
+                    VideoScene::Stage { stage, seconds, mocap } => {
+                        self.stage.encode(&self.device, &self.queue, &mut encoder, &texture, stage, &job.camera, *seconds, mocap)?;
+                    }
+                    VideoScene::Blocks(_) => {
+                        let Some(instance_buffer) = instance_buffer.as_ref() else {
+                            return Err(anyhow!("the admitted scene has no drawable objects or performer joints"));
+                        };
+                        // Its own uniform: a shared one would be overwritten by the next camera
+                        // before this submission runs.
+                        let uniform = CameraUniform { view_proj: matrix_columns(&view_projection(&job.camera, width, height)?) };
+                        let buffer = self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                            label: Some("PubCast video camera uniform"),
+                            contents: bytemuck::bytes_of(&uniform),
+                            usage: wgpu::BufferUsages::UNIFORM,
+                        });
+                        let bind_group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                            label: Some("PubCast video camera bind group"),
+                            layout: &self.camera_layout,
+                            entries: &[wgpu::BindGroupEntry { binding: 0, resource: buffer.as_entire_binding() }],
+                        });
+                        self.encode_blocks(&mut encoder, &texture, &bind_group, instance_buffer, instances.len() as u32);
+                    }
+                }
+                let padded = padded_row(width);
+                let readback = self.device.create_buffer(&wgpu::BufferDescriptor {
+                    label: Some("PubCast video readback"),
+                    size: (padded * height) as u64,
+                    usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+                    mapped_at_creation: false,
+                });
+                copy_to_buffer(&mut encoder, &texture, &readback, padded, width, height);
+                Ok((readback, padded, width, height))
+            })();
+            pending.push(drawn);
+        }
+        self.queue.submit(Some(encoder.finish()));
+        let (tx, rx) = std::sync::mpsc::channel();
+        let mut waiting = 0;
+        for (index, entry) in pending.iter().enumerate() {
+            if let Ok((buffer, ..)) = entry {
+                let tx = tx.clone();
+                buffer.slice(..).map_async(wgpu::MapMode::Read, move |result| { let _ = tx.send((index, result)); });
+                waiting += 1;
+            }
+        }
+        drop(tx);
+        self.device.poll(wgpu::Maintain::Wait);
+        let mut mapped: Vec<Option<Result<(), wgpu::BufferAsyncError>>> = (0..pending.len()).map(|_| None).collect();
+        for _ in 0..waiting {
+            let (index, result) = rx.recv().context("video readback callback dropped")?;
+            mapped[index] = Some(result);
+        }
+        let mut results = Vec::with_capacity(pending.len());
+        for (index, entry) in pending.into_iter().enumerate() {
+            results.push(match entry {
+                Err(error) => Err(error),
+                Ok((buffer, padded, width, height)) => match mapped[index].take() {
+                    Some(Ok(())) => {
+                        let rgba = unpad(&buffer.slice(..).get_mapped_range(), padded, width, height);
+                        buffer.unmap();
+                        Ok(rgba)
+                    }
+                    Some(Err(error)) => Err(anyhow!("video readback mapping failed: {error}")),
+                    None => Err(anyhow!("video readback never completed")),
+                },
+            });
+        }
+        drop(turn);
+        Ok(results)
+    }
+
+    fn encode_blocks(&self, encoder: &mut wgpu::CommandEncoder, texture: &wgpu::Texture, camera: &wgpu::BindGroup,
+                     instances: &wgpu::Buffer, instance_count: u32) {
+        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+        let depth = self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("PubCast video depth"),
+            size: texture.size(),
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: DEPTH_FORMAT,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            view_formats: &[],
+        });
+        let depth_view = depth.create_view(&wgpu::TextureViewDescriptor::default());
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("PubCast video block pass"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: &view,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(wgpu::Color { r: 0.015, g: 0.02, b: 0.03, a: 1.0 }),
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                view: &depth_view,
+                depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Clear(1.0), store: wgpu::StoreOp::Discard }),
+                stencil_ops: None,
+            }),
+            occlusion_query_set: None,
+            timestamp_writes: None,
+        });
+        pass.set_pipeline(&self.pipeline);
+        pass.set_bind_group(0, camera, &[]);
+        pass.set_vertex_buffer(0, self.vertex_buffer.slice(..));
+        pass.set_vertex_buffer(1, instances.slice(..));
+        pass.set_index_buffer(self.index_buffer.slice(..), wgpu::IndexFormat::Uint16);
+        pass.draw_indexed(0..self.index_count, 0, 0..instance_count);
+    }
+
+    /// Submit, copy the picture back from the GPU and encode it as PNG.
+    fn read_back(&self, mut encoder: wgpu::CommandEncoder, texture: &wgpu::Texture, turn: MutexGuard<'_, ()>)
+                 -> anyhow::Result<Vec<u8>> {
+        let unpadded = FRAME_WIDTH * 4;
+        let padded = ((unpadded + wgpu::COPY_BYTES_PER_ROW_ALIGNMENT - 1)
+            / wgpu::COPY_BYTES_PER_ROW_ALIGNMENT) * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
+        let readback = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("PubCast native frame readback"),
+            size: (padded * FRAME_HEIGHT) as u64,
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
         encoder.copy_texture_to_buffer(
             wgpu::ImageCopyTexture {
-                texture: &texture,
+                texture,
                 mip_level: 0,
                 origin: wgpu::Origin3d::ZERO,
                 aspect: wgpu::TextureAspect::All,
@@ -267,10 +518,10 @@ impl NativeFrameRenderer {
         );
         self.queue.submit(Some(encoder.finish()));
         let slice = readback.slice(..);
-        let (tx, rx) = oneshot::channel();
+        let (tx, rx) = std::sync::mpsc::channel();
         slice.map_async(wgpu::MapMode::Read, move |result| { let _ = tx.send(result); });
         self.device.poll(wgpu::Maintain::Wait);
-        rx.await.context("native frame readback callback dropped")?
+        rx.recv().context("native frame readback callback dropped")?
             .context("native frame readback mapping failed")?;
         let mapped = slice.get_mapped_range();
         let mut rgba = vec![0u8; (unpadded * FRAME_HEIGHT) as usize];
@@ -280,23 +531,55 @@ impl NativeFrameRenderer {
         }
         drop(mapped);
         readback.unmap();
-        let png = encode_png(&rgba)?;
-        let sha256 = format!("{:x}", Sha256::digest(&png));
-        Ok(NativeFrame {
-            mime: "image/png",
-            width: FRAME_WIDTH,
-            height: FRAME_HEIGHT,
-            camera_id: camera.camera_id.clone(),
-            camera_revision: camera.revision,
-            draw_calls: 1,
-            instance_count: instances.len() as u32,
-            sha256,
-            base64: base64::engine::general_purpose::STANDARD.encode(png),
-        })
+        drop(turn); // PNG encoding does not touch the GPU; let the next frame start.
+        encode_png(&rgba)
     }
 }
 
-fn view_projection(camera: &FrameCameraState) -> anyhow::Result<Matrix4<f32>> {
+fn described(png: Vec<u8>, camera: &FrameCameraState, draw_calls: u32, instance_count: u32, stage: Option<String>) -> NativeFrame {
+    NativeFrame {
+        mime: "image/png",
+        width: FRAME_WIDTH,
+        height: FRAME_HEIGHT,
+        camera_id: camera.camera_id.clone(),
+        camera_revision: camera.revision,
+        draw_calls,
+        instance_count,
+        sha256: format!("{:x}", Sha256::digest(&png)),
+        base64: base64::engine::general_purpose::STANDARD.encode(png),
+        stage,
+    }
+}
+
+fn padded_row(width: u32) -> u32 {
+    let unpadded = width * 4;
+    ((unpadded + wgpu::COPY_BYTES_PER_ROW_ALIGNMENT - 1) / wgpu::COPY_BYTES_PER_ROW_ALIGNMENT) * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT
+}
+
+fn copy_to_buffer(encoder: &mut wgpu::CommandEncoder, texture: &wgpu::Texture, buffer: &wgpu::Buffer,
+                  padded: u32, width: u32, height: u32) {
+    encoder.copy_texture_to_buffer(
+        wgpu::ImageCopyTexture { texture, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
+        wgpu::ImageCopyBuffer {
+            buffer,
+            layout: wgpu::ImageDataLayout { offset: 0, bytes_per_row: Some(padded), rows_per_image: Some(height) },
+        },
+        wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+    );
+}
+
+/// GPU rows are padded to 256 bytes; video rows are exactly `width * 4`.
+fn unpad(mapped: &[u8], padded: u32, width: u32, height: u32) -> Vec<u8> {
+    let row = (width * 4) as usize;
+    let mut rgba = Vec::with_capacity(row * height as usize);
+    for y in 0..height as usize {
+        let at = y * padded as usize;
+        rgba.extend_from_slice(&mapped[at..at + row]);
+    }
+    rgba
+}
+
+fn view_projection(camera: &FrameCameraState, width: u32, height: u32) -> anyhow::Result<Matrix4<f32>> {
     let p = camera.pose.position.ok_or_else(|| anyhow!("Program camera has no position"))?;
     let r = camera.pose.rotation.ok_or_else(|| anyhow!("Program camera has no rotation"))?;
     let fov = camera.pose.fov.ok_or_else(|| anyhow!("Program camera has no field of view"))?;
@@ -309,7 +592,7 @@ fn view_projection(camera: &FrameCameraState) -> anyhow::Result<Matrix4<f32>> {
     let eye = Point3::new(p[0] as f32, p[1] as f32, p[2] as f32);
     let target = eye + forward;
     let view = Isometry3::look_at_rh(&eye, &target, &Vector3::y()).to_homogeneous();
-    let projection = Perspective3::new(FRAME_WIDTH as f32 / FRAME_HEIGHT as f32,
+    let projection = Perspective3::new(width as f32 / height as f32,
         (fov as f32).to_radians(), 0.1, 200.0).to_homogeneous();
     let depth = Matrix4::new(
         1.0, 0.0, 0.0, 0.0,
@@ -328,7 +611,10 @@ fn instances_for(tick: &RenderTick) -> Vec<Instance> {
             result.push(instance(model, [0.56, 0.67, 0.78, 1.0]));
         }
     }
-    for (avatar_index, avatar) in tick.avatars.iter().enumerate() {
+    // An id wrapped in double underscores is a diagnostic stand-in (e-PETE sends "__epete_probe__" every
+    // second to prove the renderer still listens); it is not a performer and never belongs in a picture.
+    let shown = tick.avatars.iter().filter(|a| !(a.avatar_id.starts_with("__") && a.avatar_id.ends_with("__")));
+    for (avatar_index, avatar) in shown.enumerate() {
         let tint = if avatar_index % 2 == 0 { [0.91, 0.38, 0.55, 1.0] } else { [0.30, 0.70, 0.94, 1.0] };
         for matrix in avatar.world_matrices.chunks_exact(16) {
             if let Some(model) = matrix_from_flat(matrix) {
@@ -362,6 +648,7 @@ fn encode_png(rgba: &[u8]) -> anyhow::Result<Vec<u8>> {
         let mut encoder = png::Encoder::new(&mut encoded, FRAME_WIDTH, FRAME_HEIGHT);
         encoder.set_color(png::ColorType::Rgba);
         encoder.set_depth(png::BitDepth::Eight);
+        encoder.set_compression(png::Compression::Fast);
         let mut writer = encoder.write_header().context("PNG header failed")?;
         writer.write_image_data(rgba).context("PNG encoding failed")?;
     }
@@ -399,7 +686,8 @@ mod tests {
 
     #[test]
     fn camera_cut_changes_view_projection() {
-        assert_ne!(view_projection(&camera(0.0)).unwrap(), view_projection(&camera(2.0)).unwrap());
+        assert_ne!(view_projection(&camera(0.0), FRAME_WIDTH, FRAME_HEIGHT).unwrap(),
+                   view_projection(&camera(2.0), FRAME_WIDTH, FRAME_HEIGHT).unwrap());
     }
 
     #[test]
@@ -409,6 +697,67 @@ mod tests {
             blendshapes: Default::default(), joint_count: 1, joint_names: vec!["Pelvis".into()],
         }] };
         assert_eq!(instances_for(&tick).len(), 1);
+    }
+
+    fn block(x: f32, y: f32, z: f32, size: f32) -> crate::SceneRenderObject {
+        let mut model = Matrix4::<f32>::new_nonuniform_scaling(&Vector3::new(size, size, size));
+        model[(0, 3)] = x;
+        model[(1, 3)] = y;
+        model[(2, 3)] = z;
+        crate::SceneRenderObject { object_id: format!("b{z}"), kind: "static_mesh".into(), mesh_id: None,
+            material_id: None, model_matrix: model.as_slice().to_vec() }
+    }
+
+    fn scene(objects: Vec<crate::SceneRenderObject>) -> RenderTick {
+        RenderTick { tick: 1, timestamp: 0.0, avatars: vec![],
+            scene: SceneRenderQueue { scene_name: Some("test".into()), objects } }
+    }
+
+    fn centre_pixel(frame: &NativeFrame) -> [u8; 4] {
+        let png = base64::engine::general_purpose::STANDARD.decode(&frame.base64).unwrap();
+        let mut reader = png::Decoder::new(png.as_slice()).read_info().unwrap();
+        let mut pixels = vec![0u8; reader.output_buffer_size()];
+        reader.next_frame(&mut pixels).unwrap();
+        let at = ((FRAME_HEIGHT / 2) * FRAME_WIDTH + FRAME_WIDTH / 2) as usize * 4;
+        [pixels[at], pixels[at + 1], pixels[at + 2], pixels[at + 3]]
+    }
+
+    #[tokio::test]
+    async fn a_performer_behind_a_set_piece_stays_hidden() {
+        let renderer = NativeFrameRenderer::new().await.unwrap();
+        // Camera at z = 4 looking toward -z: the set piece at z = 1 is nearer than
+        // the performer joint at z = -2. Joints are drawn last and in another colour.
+        let near = block(0.0, 1.65, 1.0, 0.8);
+        let mut joint = Matrix4::<f32>::new_scaling(1.2 / 0.07);
+        joint[(1, 3)] = 1.65;
+        joint[(2, 3)] = -2.0;
+        let mut both = scene(vec![near.clone()]);
+        both.avatars.push(RenderedAvatar { avatar_id: "behind".into(), timestamp: 0.0,
+            world_matrices: joint.as_slice().to_vec(), blendshapes: Default::default(),
+            joint_count: 1, joint_names: vec!["Pelvis".into()] });
+        let alone = renderer.render(&camera(0.0), &scene(vec![near])).await.unwrap();
+        let covered = renderer.render(&camera(0.0), &both).await.unwrap();
+        assert_eq!(centre_pixel(&covered), centre_pixel(&alone), "the far performer painted over the near set piece");
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 8)]
+    async fn simultaneous_requests_each_get_their_own_cameras_picture() {
+        let renderer = std::sync::Arc::new(NativeFrameRenderer::new().await.unwrap());
+        let tick = scene(vec![block(0.0, 1.65, 0.0, 0.8)]);
+        let positions = [0.0, 0.6, -0.6, 1.2];
+        let mut expected = Vec::new();
+        for x in positions {
+            expected.push(renderer.render(&camera(x), &tick).await.unwrap().sha256);
+        }
+        for _round in 0..25 {
+            let jobs: Vec<_> = positions.iter().map(|&x| {
+                let (renderer, tick) = (renderer.clone(), tick.clone());
+                tokio::spawn(async move { renderer.render(&camera(x), &tick).await.unwrap().sha256 })
+            }).collect();
+            for (index, job) in jobs.into_iter().enumerate() {
+                assert_eq!(job.await.unwrap(), expected[index], "a frame was drawn with another request's camera");
+            }
+        }
     }
 
     #[tokio::test]
@@ -425,5 +774,27 @@ mod tests {
         assert_eq!(a.mime, "image/png");
         assert!(a.base64.len() > 100);
         assert_ne!(a.sha256, b.sha256, "a real camera cut must change read-back pixels");
+    }
+
+    #[tokio::test]
+    async fn one_video_slot_draws_every_camera_at_its_own_size() {
+        let renderer = NativeFrameRenderer::new().await.unwrap();
+        let tick = scene(vec![block(0.0, 1.65, 0.0, 0.8)]);
+        let scene = Arc::new(VideoScene::Blocks(tick));
+        let jobs = vec![
+            VideoJob { camera: camera(0.0), width: 320, height: 180 },
+            VideoJob { camera: camera(1.2), width: 320, height: 180 },
+            VideoJob { camera: camera(0.0), width: 64, height: 48 },
+            VideoJob { camera: camera(0.0), width: 63, height: 48 },
+        ];
+        let pictures = renderer.render_video(jobs, scene).await.unwrap();
+        let a = pictures[0].as_ref().unwrap();
+        let b = pictures[1].as_ref().unwrap();
+        let small = pictures[2].as_ref().unwrap();
+        assert_eq!(a.len(), 320 * 180 * 4, "raw RGBA with no row padding");
+        assert_eq!(small.len(), 64 * 48 * 4);
+        assert_ne!(a, b, "two cameras in one slot must see different pictures");
+        assert!(a.chunks_exact(4).any(|pixel| pixel[..3] != a[..3]), "the picture must not be one flat colour");
+        assert!(pictures[3].is_err(), "an odd width is refused without spoiling the others");
     }
 }

@@ -27,6 +27,7 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional
 
 from .cameras import CameraManager, CameraSource, CameraStatus, CameraTransport
 from .recording import RecordingService
+from . import native_video
 
 
 GATE_MINUTES = 2.0            # disk for less than this much of the take: refused
@@ -74,8 +75,10 @@ def camera_visibility_report(camera: CameraSource, status: Optional[CameraStatus
     online = bool(status.online) if status is not None else True
 
     native_control = camera.transport == CameraTransport.VOXEL_3D and camera.endpoint.startswith("rust://")
-    if native_control:
-        issues.append(_issue("native_media_unavailable", "Native voxel camera is registered for pose control only. No media stream is available."))
+    native_video_ready = native_control and native_video.available()
+    if native_control and not native_video_ready:
+        issues.append(_issue("native_media_unavailable", "Rust camera video is not connected: the renderer is not running "
+                                                         "with Rust camera control on, so this camera cannot be recorded."))
     if not online:
         issues.append(_issue("camera_offline", "Camera status is offline."))
     last_health_check = status.last_check if status is not None else None
@@ -104,7 +107,9 @@ def camera_visibility_report(camera: CameraSource, status: Optional[CameraStatus
         warnings.append(_issue("private_source", "Camera is marked private; recording needs policy approval.", "warning"))
 
     confidence = "status_only"
-    if native_control:
+    if native_video_ready:
+        confidence = "native_video"
+    elif native_control:
         confidence = "control_only"
     elif camera.transport == CameraTransport.VIRTUAL:
         confidence = "synthetic_virtual_frame"
@@ -156,6 +161,7 @@ def recording_preflight(
     record_data: Any = True,
     planned_minutes: float = PLANNED_MINUTES,
     default_cameras: bool = True,
+    audio_input: Any = None,
 ) -> Dict[str, Any]:
     """``default_cameras=False`` judges exactly the cameras given (the start gate: the start has already chosen)."""
     selected = [str(item).strip() for item in (sources or []) if str(item).strip()]
@@ -211,6 +217,13 @@ def recording_preflight(
         camera_reports.append(report)
         if not report["recordable"]:
             issues.append(_issue("source_not_recordable", f"Camera source '{source_id}' is not currently recordable."))
+        if native_video.is_native(camera.transport, camera.endpoint):
+            # Native cameras draw the room on air, which can differ from their
+            # registry location. Use the same fail-closed check as an actual start.
+            try:
+                native_video.check_room(host_override)
+            except PermissionError as exc:
+                issues.append(_issue("native_room_refused", str(exc)))
         policy = recording.room_policy(camera.location)
         rule = str(policy.get("recording") or "allowed")
         if rule == "never" and not host_override:
@@ -220,7 +233,8 @@ def recording_preflight(
         elif rule == "host_policy":
             warnings.append(_issue("host_policy", f"Recording policy for {camera.location} is host-defined.", "warning"))
 
-    machine = machine_report(recording, mode_name or "camcorder", selected, profile_id, planned_minutes)
+    machine = machine_report(recording, mode_name or "camcorder", selected, profile_id, planned_minutes,
+                             audio_input=audio_input)
     issues.extend(machine.pop("issues"))
     warnings.extend(machine.pop("warnings"))
     ready = not issues
@@ -240,9 +254,10 @@ def recording_preflight(
     }
 
 
-def _outputs(recording: RecordingService, mode: str, sources: List[str], profile_id: str) -> List[Dict[str, Any]]:
+def _outputs(recording: RecordingService, mode: str, sources: List[str], profile_id: str,
+             *, audio_input: Any = None) -> List[Dict[str, Any]]:
     """What the take will encode, one entry per output file, with its bitrate (None: the profile does not say)."""
-    from .recording_modes import SOUND_PROFILE_ID
+    from .recording_modes import SOUND_PROFILE_ID, _NO_SOUND_TRANSPORTS
     try:
         profile = recording.get_profile(profile_id)
     except KeyError:
@@ -260,19 +275,38 @@ def _outputs(recording: RecordingService, mode: str, sources: List[str], profile
         sound = None
     if mode not in ("data_only", "main_camera"):
         return [{"output": f"{s} ({profile_id})", "bps": rate(profile)} for s in sources]
-    out = [{"output": f"{s} sound ({SOUND_PROFILE_ID})", "bps": rate(sound) if sound else None} for s in sources]
+    # Match ModeTake._start_sound: a native camera has picture only. Counting
+    # nonexistent sound tracks can refuse a data-only take that needs no encoder.
+    sound_sources = [s for s in sources if (camera := recording.cameras.get(s)) is not None
+                     and camera.audio_enabled and camera.transport.value not in _NO_SOUND_TRANSPORTS]
+    out = [{"output": f"{s} sound ({SOUND_PROFILE_ID})", "bps": rate(sound) if sound else None}
+           for s in sound_sources]
+    if audio_input is not None:
+        # These modes record a separate microphone WAV; camcorder embeds it in
+        # its first source instead and already budgets that file above.
+        out.append({"output": f"microphone ({SOUND_PROFILE_ID})", "bps": rate(sound) if sound else None})
     if mode == "main_camera":
         out.append({"output": f"program ({profile_id})", "bps": rate(profile)})
     return out
 
 
 def machine_report(recording: RecordingService, mode: str, sources: List[str], profile_id: str,
-                   planned_minutes: float = PLANNED_MINUTES) -> Dict[str, Any]:
+                   planned_minutes: float = PLANNED_MINUTES, *, ffmpeg: Optional[str] = None,
+                   audio_input: Any = None) -> Dict[str, Any]:
     """Can this machine keep the take: tools, a writable folder, and disk. Returns findings in 'issues'/'warnings'."""
     issues: List[Dict[str, str]] = []
     warnings: List[Dict[str, str]] = []
-    outputs = _outputs(recording, mode, sources, profile_id)
-    report: Dict[str, Any] = {"ffmpeg": shutil.which("ffmpeg"), "ffprobe": shutil.which("ffprobe"),
+    outputs = _outputs(recording, mode, sources, profile_id, audio_input=audio_input)
+    # The recorder supports configured binaries as well as PATH. The gate must
+    # judge the tools capture will actually use, including the standalone native encoder.
+    from .capture import _ffmpeg_bin
+    from .recording_modes import _ffprobe_bin
+    if ffmpeg is None:
+        try:
+            ffmpeg = _ffmpeg_bin()
+        except EnvironmentError:
+            ffmpeg = None
+    report: Dict[str, Any] = {"ffmpeg": ffmpeg, "ffprobe": _ffprobe_bin(),
                               "outputs": outputs, "encodes": bool(outputs)}
     if outputs and not report["ffmpeg"]:
         issues.append(_issue("no_ffmpeg", "FFmpeg is not installed, and this take encodes: nothing would be recorded."))
@@ -305,6 +339,7 @@ def machine_report(recording: RecordingService, mode: str, sources: List[str], p
     bytes_per_minute = sum(known) * DISK_MARGIN / 8 * 60 if known else None
     report["estimated_bytes_per_minute"] = round(bytes_per_minute) if bytes_per_minute else None
     report["minutes_of_disk"] = None
+    report["disk_below_minimum"] = False
     planned = max(0.0, float(planned_minutes))
     report["planned_minutes"] = planned
     if unknown:
@@ -312,6 +347,9 @@ def machine_report(recording: RecordingService, mode: str, sources: List[str], p
     if report["free_bytes"] is not None and bytes_per_minute:
         minutes = report["free_bytes"] / bytes_per_minute
         report["minutes_of_disk"] = round(minutes, 1)
+        # The displayed estimate is rounded; admission must use the actual
+        # capacity so 1.96 minutes cannot round up past the two-minute gate.
+        report["disk_below_minimum"] = minutes < GATE_MINUTES
         if minutes < GATE_MINUTES:
             issues.append(_issue("disk_full", f"The disk holds about {minutes:.1f} minutes of this take; "
                                               f"at least {GATE_MINUTES:.0f} are needed to roll."))
@@ -329,7 +367,7 @@ def gate_findings(machine: Mapping[str, Any]) -> Dict[str, Any]:
     if machine.get("writable") is False:
         refusals.append(_issue("not_writable", "The recordings folder cannot be written."))
     minutes = machine.get("minutes_of_disk")
-    if minutes is not None and minutes < GATE_MINUTES:
+    if machine.get("disk_below_minimum", minutes is not None and minutes < GATE_MINUTES):
         refusals.append(_issue("disk_full", f"The disk holds about {minutes:.1f} minutes of this take; "
                                             f"at least {GATE_MINUTES:.0f} are needed."))
     return {"pass": not refusals, "refusals": refusals}

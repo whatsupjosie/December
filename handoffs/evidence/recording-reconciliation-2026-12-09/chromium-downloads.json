@@ -1,0 +1,21 @@
+{
+  "reason": "Playwright CDN returned HTTP 403; exact corresponding official Google distribution returned 200",
+  "version": "151.0.7922.34",
+  "playwright_revision": "1234",
+  "files": [
+    {
+      "file": "/workspace/scratch/7b1ba44565f8/recording-browser-downloads/chrome-headless-shell-linux64.zip",
+      "bytes": 120231126,
+      "sha256": "3cfc2bd00d1bafcf8a68dc74c9c92bb7150ddc8d26ade948a776316e1cec4f14",
+      "md5": "792047b3c2625d7d4b0fc7c4fc67d7ad",
+      "source": "https://storage.googleapis.com/chrome-for-testing-public/151.0.7922.34/linux64/chrome-headless-shell-linux64.zip"
+    },
+    {
+      "file": "/workspace/scratch/7b1ba44565f8/recording-browser-downloads/chrome-linux64.zip",
+      "bytes": 193282658,
+      "sha256": "ae8736ac28bc69278551500f219fc749575648263c43ec5990749eff43b9fcf8",
+      "md5": "d0396d5ed8a9977fc1d359c279734fc7",
+      "source": "https://storage.googleapis.com/chrome-for-testing-public/151.0.7922.34/linux64/chrome-linux64.zip"
+    }
+  ]
+}
