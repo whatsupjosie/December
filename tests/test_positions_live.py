@@ -435,66 +435,73 @@ def test_naming_two_people_one_of_them_staff_reaches_the_owner_alone(host):
     invite(base, "dee", "vic", "robin")
 
     async def run():
-        walkers = [await Walker.open(port, f"pl-{n}", n, "owner" if n == "josie" else "guest")
+        # Each test on this shared server uses its own walker ids and session names, so one test's open session or
+        # leftover link never decides another's result.
+        walkers = [await Walker.open(port, f"pl-name-{n}", n, "owner" if n == "josie" else "guest")
                    for n in ("josie", "dee", "vic", "robin")]
-        shoot = ok(owner(base, "POST", "/api/positions/sessions", json={"name": "Friday shoot", "kind": "shoot", "rooms": []}), 201)["session"]
-        ok(owner(base, "POST", f"/api/positions/sessions/{shoot['id']}/grants", json={"user": "dee", "position": "director"}), 201)
-        sent = ok(api(base, "POST", "/api/cricket/reports", "vic", "guest",
-                      json={"kind": "help", "text": "Dee and Robin are arguing beside my mic"}))
-        assert sent["went_to"] == "Sent to the owner only, because of who it names."
-        report = sent["report"]["id"]
-        assert report not in [d["id"] for d in line(base, "dee", "guest")["desk"]]
-        assert report in [d["id"] for d in line(base, "josie", "owner")["desk"]]
-        for walker in walkers:
-            await walker.ws.close()
+        try:
+            shoot = ok(owner(base, "POST", "/api/positions/sessions",
+                             json={"name": "Naming check shoot", "kind": "shoot", "rooms": []}), 201)["session"]
+            ok(owner(base, "POST", f"/api/positions/sessions/{shoot['id']}/grants", json={"user": "dee", "position": "director"}), 201)
+            sent = ok(api(base, "POST", "/api/cricket/reports", "vic", "guest",
+                          json={"kind": "help", "text": "Dee and Robin are arguing beside my mic"}))
+            assert sent["went_to"] == "Sent to the owner only, because of who it names."
+            report = sent["report"]["id"]
+            assert report not in [d["id"] for d in line(base, "dee", "guest")["desk"]]
+            assert report in [d["id"] for d in line(base, "josie", "owner")["desk"]]
+        finally:
+            for walker in walkers:
+                await walker.ws.close()
 
     asyncio.run(run())
 
 
 def test_the_chat_muted_switch_really_silences_the_studio_chat(host):
     base, port, data = host
-    seed(data, "vic")
+    seed(data, "mia")
     seed_owner(data)
-    invite(base, "vic")
+    invite(base, "mia")
 
     def say(text):
-        return api(base, "POST", "/api/chat/rooms/world/send", "vic", "guest", json={"text": text})
+        return api(base, "POST", "/api/chat/rooms/world/send", "mia", "guest", json={"text": text})
 
     async def run():
-        vic = await Walker.open(port, "pl-vic", "vic", "guest")
-        ok(say("before the mute"))
-        ok(owner(base, "POST", "/api/governance/mute", json={"user_id": "vic"}))
-        refused = say("while muted")
-        assert refused.status_code == 409 and refused.json()["detail"] == "You are muted in chat, so this was not sent."
-        ok(owner(base, "POST", "/api/governance/unmute", json={"user_id": "vic"}))
-        ok(say("after the mute"))
-        said = [m["text"] for m in ok(owner(base, "GET", "/api/chat/rooms/world?limit=20"))["recent_messages"]]
-        assert "while muted" not in said and {"before the mute", "after the mute"} <= set(said)
-        await vic.ws.close()
+        mia = await Walker.open(port, "pl-mute-mia", "mia", "guest")
+        try:
+            ok(say("before the mute"))
+            ok(owner(base, "POST", "/api/governance/mute", json={"user_id": "mia"}))
+            refused = say("while muted")
+            assert refused.status_code == 409 and refused.json()["detail"] == "You are muted in chat, so this was not sent."
+            ok(owner(base, "POST", "/api/governance/unmute", json={"user_id": "mia"}))
+            ok(say("after the mute"))
+            said = [m["text"] for m in ok(owner(base, "GET", "/api/chat/rooms/world?limit=20"))["recent_messages"]]
+            assert "while muted" not in said and {"before the mute", "after the mute"} <= set(said)
+        finally:
+            await mia.ws.close()
 
     asyncio.run(run())
 
 
 def test_only_the_owner_bans_for_good_until_the_owner_gives_that_to_someone(host):
     base, port, data = host
-    seed(data, "sec", "vic")
+    seed(data, "secb", "bea")
     seed_owner(data)
-    invite(base, "sec", "vic")
+    invite(base, "secb", "bea")
 
     def ban(who, role, **body):
-        return api(base, "POST", "/api/governance/ban", who, role, json={"user_id": "vic", "reason": "test", **body})
+        return api(base, "POST", "/api/governance/ban", who, role, json={"user_id": "bea", "reason": "test", **body})
 
     def lift():
-        ok(owner(base, "POST", "/api/governance/unban", json={"user_id": "vic"}))
+        ok(owner(base, "POST", "/api/governance/unban", json={"user_id": "bea"}))
 
     async def run():
-        vic = await Walker.open(port, "pl-vic", "vic", "guest")
-        event = ok(owner(base, "POST", "/api/positions/sessions", json={"name": "Big day", "kind": "event", "rooms": []}), 201)["session"]
+        vic = await Walker.open(port, "pl-ban-bea", "bea", "guest")
+        event = ok(owner(base, "POST", "/api/positions/sessions", json={"name": "Ban rules day", "kind": "event", "rooms": []}), 201)["session"]
         grants = f"/api/positions/sessions/{event['id']}/grants"
-        first = ok(owner(base, "POST", grants, json={"user": "sec", "position": "security_manager"}), 201)["id"]
-        me = ok(api(base, "GET", "/api/positions/me", "sec", "guest"))
+        first = ok(owner(base, "POST", grants, json={"user": "secb", "position": "security_manager"}), 201)["id"]
+        me = ok(api(base, "GET", "/api/positions/me", "secb", "guest"))
         assert "boot" in me["authorities"] and "ban" not in me["authorities"]
-        assert ban("sec", "guest", ban_type="permanent").status_code == 403       # the security manager position
+        assert ban("secb", "guest", ban_type="permanent").status_code == 403       # the security manager position
         for body in ({"ban_type": "permanent"}, {"ban_type": "temporary"}, {"ban_type": "temporary", "duration_hours": 25}):
             refused = ban("modacct", "mod", **body)                              # a moderator account, no position
             assert refused.status_code == 403 and "Only the owner" in refused.json()["detail"], (body, refused.text)
@@ -503,12 +510,12 @@ def test_only_the_owner_bans_for_good_until_the_owner_gives_that_to_someone(host
         assert ban("modacct", "mod", ban_type="temporary", duration_hours=6).status_code == 409
         early = ban("modacct", "mod")                                             # a session ban is a boot
         assert early.status_code == 409 and "both system warnings" in early.json()["detail"], early.text
-        warned(base, data, "vic")
+        warned(base, data, "bea")
         ok(ban("modacct", "mod"))                                                 # a boot, as before
         lift()
         ok(owner(base, "POST", f"/api/positions/grants/{first}/revoke"))
-        ok(owner(base, "POST", grants, json={"user": "sec", "position": "security_manager", "extras": ["ban"]}), 201)
-        ok(ban("sec", "guest", ban_type="permanent"))                             # the owner chose to give it
+        ok(owner(base, "POST", grants, json={"user": "secb", "position": "security_manager", "extras": ["ban"]}), 201)
+        ok(ban("secb", "guest", ban_type="permanent"))                             # the owner chose to give it
         lift()
         ok(ban("josie", "owner", ban_type="permanent"))
         await vic.ws.close()
