@@ -794,15 +794,19 @@ class FFmpegCaptureEngine:
         pieces = cp.all_pieces(end)
         speed, encoded, any_unopened, recorded = None, None, False, 0.0
         warnings: List[str] = []
+        measured_durations: List[Optional[float]] = []
         for piece in pieces:
             piece_speed, piece_encoded, text = self._log_stats(piece.log_path)
             if piece_encoded is not None:
                 encoded = (encoded or 0.0) + piece_encoded
             speed = piece_speed if len(pieces) == 1 else speed
-            if piece.path.exists() and piece.path.stat().st_size > 0:
+            media_duration = cp.piece_seconds.get(piece.path.name)
+            in_join = cp.join.get("state") == "joined" and piece.path.name in cp.join.get("pieces", [])
+            if (piece.path.exists() and piece.path.stat().st_size > 0) or (
+                in_join and (media_duration is not None or piece_encoded)
+            ):
                 recorded += max(0.0, (piece.stopped_at or end) - piece.started_at)
-            elif cp.join.get("state") == "joined" and piece.path.name in cp.join.get("pieces", []) and piece_encoded:
-                recorded += max(0.0, (piece.stopped_at or end) - piece.started_at)   # its file is now in the joined one
+                measured_durations.append(media_duration)
             if text and "Input #0" not in text:
                 any_unopened = True
             if piece.returncode not in _STOPPED_CLEANLY + (None,):
@@ -819,9 +823,13 @@ class FFmpegCaptureEngine:
         if size == 0:
             warnings.append("No media was written for this source")
         if speed is not None and speed < _LAG_SPEED and recorded >= 3.0:
-            warnings.append(f"Encoder ran at {speed:.2f}x real time: this recording is shorter than the take "
-                            "and the missing footage is not recoverable. Use a lighter profile or a faster preset "
-                            "(PUBCAST_CAPTURE_X264_PRESET).")
+            if len(pieces) > 1:
+                warnings.append(f"Capture covered {speed:.0%} of its active window: this recording is shorter "
+                                "than the take. Check camera startup or reconnect delays and encoder load.")
+            else:
+                warnings.append(f"Encoder ran at {speed:.2f}x real time: this recording is shorter than the take "
+                                "and the missing footage is not recoverable. Use a lighter profile or a faster preset "
+                                "(PUBCAST_CAPTURE_X264_PRESET).")
         if cp.join.get("state") == "failed":
             warnings.append(f"The pieces of this paused recording could not be joined, so each is kept: {cp.join.get('error')}")
         elif cp.join.get("state") == "unchecked":
@@ -830,6 +838,14 @@ class FFmpegCaptureEngine:
         report = {"source_id": cp.source_id, "returncode": cp.proc.returncode, "output_bytes": size,
                   "wall_seconds": round(end - cp.started_at, 2), "encoded_seconds": encoded, "speed": speed,
                   "warnings": warnings, "log": cp.log_path.as_posix() if cp.log_path else None}
+        # Measured file time is independent of the legacy active-window total,
+        # which also includes time spent waiting for the encoder or source.
+        durations = [duration for duration in measured_durations if duration is not None]
+        report["media_seconds"] = (
+            round(sum(durations), 4)
+            if durations and len(durations) == len(measured_durations) and cp.proc.returncode is not None
+            else None
+        )
         suspended = cp.suspended_seconds(end)
         if suspended > 0 or len(pieces) > 1:
             report["paused_seconds"] = round(suspended, 2)

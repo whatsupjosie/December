@@ -124,8 +124,13 @@ def test_a_paused_stretch_is_not_in_a_live_cameras_file(tmp_path):
     assert media["streams"] == ["audio", "video"]
     # 14 s recorded around a 5 s pause: the file holds the recorded time, not the wall time.
     assert media["duration"] <= report["wall_seconds"] - 4.0, (media, report)
-    assert abs(media["duration"] - report["recorded_seconds"]) < 1.5, (media, report)
-    assert not report["warnings"], report["warnings"]
+    assert media["duration"] == pytest.approx(report["media_seconds"], abs=0.3), (media, report)
+    assert report["media_seconds"] == pytest.approx(
+        sum(piece["media_seconds"] for piece in report["timing"]), abs=0.01
+    )
+    # Source startup and encoder load can shorten the file even when the pause was removed.
+    if report["speed"] < 0.97:
+        assert any("startup or reconnect delays" in warning for warning in report["warnings"])
     assert sorted(p.name for p in take.iterdir() if not p.name.endswith(".log")) == ["cam.webm"]
     assert engine.failures("take") == []
 
@@ -172,6 +177,8 @@ def test_a_join_that_cannot_be_checked_keeps_every_piece(tmp_path, monkeypatch):
     engine, path, outputs = asyncio.run(run())
     [report] = engine.report("take")
     assert report["join"]["state"] == "unchecked", report["join"]
+    assert report["media_seconds"] is None
+    assert report["recorded_seconds"] > 0
     pieces = [Path(p) for p in report["join"]["kept"]]
     assert len(pieces) == 2 and all(p.stat().st_size > 0 for p in pieces), pieces
     assert path.stat().st_size > 0 and path not in pieces

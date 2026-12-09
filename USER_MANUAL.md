@@ -785,6 +785,8 @@ Two places, once a take is recording:
 
 *Updated by Claude (AI, Anthropic) on December 7, 2026: with FFmpeg 7 and 8, **PAUSE** and **STOP** now take effect within about a twentieth of a second. Before, those versions could take up to half a second to act on it, so a little more was recorded after the button was pressed. Measured in a Linux cloud sandbox with FFmpeg 8.1: a live camera paused and stopped by the same test kept 15.7 to 16.0 seconds with this change and 16.1 seconds without it. FFmpeg 6.1 already stopped promptly. The recording tests pass with FFmpeg 8.1 and 7.1. Still not pressed in a real browser; not tried on Windows. Branch claude/reconstruction-resolution-2026-12-06, commit 5753797. Session: https://claude.ai/code/session_013UWB21bMDekieT3A15MoRK*
 
+*Updated by Codex (AI, OpenAI) on December 9, 2026, in `harvest/capture-report-2026-12-09`: if a short resumed take is flagged in the recording station, check how long the camera took to reconnect as well as encoder speed. The stop response lists measured footage under `media_seconds` and keeps the active capture window under `recorded_seconds` for paused sources. An unavailable file measurement is reported as null. Checked on Linux with Reach and FFmpeg. Windows and physical cameras were not tested.*
+
 ---
 
 ## Muting someone for yourself
