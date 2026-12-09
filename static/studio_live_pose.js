@@ -1,5 +1,11 @@
-/* Apply tracked limb directions and facial weights to the loaded actor's own rig. */
+/* Apply tracked limb directions and facial weights to the loaded actor's own rig.
+   A joint arrives as [x, y, z, confidence, in_image]. A limb follows the tracker only
+   when both of its ends were inside the webcam picture and clear the confidence floor;
+   otherwise that limb keeps the avatar's own animation for the frame. */
 import { Quaternion, Vector3 } from "three";
+
+const MIN_CONFIDENCE = 0.35;
+const seen = joint => joint && joint[4] === 1 && joint[3] >= MIN_CONFIDENCE;
 
 const LIMBS = [
   ["spine01", "spine", "spine02", "spine1", "Pelvis", "Spine_03"],
@@ -68,7 +74,7 @@ export function bindLivePose(root) {
       let body = 0, face = 0;
       for (const { bone, axis, from, to } of targets) {
         const a = frame.joints[from], b = frame.joints[to];
-        if (!a || !b || Math.min(a[3], b[3]) < 0.35) continue;
+        if (!seen(a) || !seen(b)) continue;
         direction.set(b[0] - a[0], a[1] - b[1], a[2] - b[2]);
         if (direction.lengthSq() < 1e-8) continue;
         bone.parent.getWorldQuaternion(parentRotation).invert();

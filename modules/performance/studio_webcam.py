@@ -45,11 +45,15 @@ class StudioWebcam:
         self._frame = None
 
     def _receive(self, frame):
+        # Each joint is [x, y, z, confidence, in_image]. in_image is 1 only when the
+        # tracker saw the joint inside the webcam picture; the Studio drives a limb
+        # only when both of its ends are seen.
+        in_image = getattr(frame, "joints_in_image", None) or {}
         joints = {}
         for name, pose in frame.joint_poses.items():
             point = pose.position.tolist()
             if all(math.isfinite(value) for value in (*point, pose.confidence)):
-                joints[name] = [*point, float(pose.confidence)]
+                joints[name] = [*point, float(pose.confidence), 1 if in_image.get(name) else 0]
         blendshapes = {
             name: float(weight) for name, weight in frame.blendshapes.items()
             if math.isfinite(weight)

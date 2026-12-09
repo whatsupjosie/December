@@ -43,9 +43,12 @@ def test_studio_webcam_routes_fence_owner_and_clear_stale_pose(client, main_modu
         assert client.get(path, headers=owner).json() == {"frame": None}
         assert client.post(endpoint, headers=owner, json={}).status_code == 409
         point = SimpleNamespace(position=np.array([0, 1, 2]), confidence=0.8)
-        capture.deliver(SimpleNamespace(frame_index=7, joint_poses={"Head": point}, blendshapes={"jawOpen": 0.6}))
+        capture.deliver(SimpleNamespace(frame_index=7, joint_poses={"Head": point, "Foot_L": point},
+                                        joints_in_image={"Head": True, "Foot_L": False},
+                                        blendshapes={"jawOpen": 0.6}))
         assert client.get(path, headers=owner).json() == {
-            "frame": {"sequence": 7, "joints": {"Head": [0, 1, 2, .8]}, "face": {"jawOpen": .6}}
+            "frame": {"sequence": 7, "joints": {"Head": [0, 1, 2, .8, 1], "Foot_L": [0, 1, 2, .8, 0]},
+                      "face": {"jawOpen": .6}}
         }
         with bridge._frame_lock:
             bridge._received = time.monotonic() - 2

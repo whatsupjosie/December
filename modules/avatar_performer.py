@@ -179,6 +179,9 @@ class PrecisionMocapFrame:
     joint_poses:       Dict[str, JointPose]
     blendshapes:       Dict[str, float] = field(default_factory=dict)
     global_confidence: float = 1.0
+    # True for a joint whose source landmarks all lie inside the camera picture.
+    # Empty when the producer has no 2D image landmarks to judge by.
+    joints_in_image:   Dict[str, bool] = field(default_factory=dict)
 
 
 @dataclass

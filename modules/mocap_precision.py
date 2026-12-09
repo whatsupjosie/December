@@ -396,6 +396,16 @@ SYNTHETIC_JOINTS: Dict[str, Tuple[int, int]] = {
     "Neck_01":  (11, 0),    # left shoulder → nose (approximate)
 }
 
+# The pose landmarks each body joint's position is built from. A joint is inside
+# the camera picture only when every one of these landmarks is. The clavicles sit
+# between the shoulder midpoint and their own shoulder, so both shoulders count.
+JOINT_IMAGE_LANDMARKS: Dict[str, Tuple[int, ...]] = {
+    **{name: (index,) for index, name in POSE_LANDMARK_MAP.items()},
+    **SYNTHETIC_JOINTS,
+    "Clavicle_L": (11, 12),
+    "Clavicle_R": (11, 12),
+}
+
 HAND_LANDMARK_MAP: Dict[int, str] = {
     1: "Thumb_01", 2: "Thumb_02", 3: "Thumb_03",
     5: "Index_01", 6: "Index_02", 7: "Index_03",
@@ -532,6 +542,27 @@ class PoseProcessor:
                 )
 
         return poses
+
+    @staticmethod
+    def joints_in_image(normalized_landmarks) -> Dict[str, bool]:
+        """Which body joints the camera actually sees, from the 2D image landmarks.
+
+        MediaPipe still estimates landmarks outside the picture (a seated performer's
+        legs, a hand past the edge), sometimes with high visibility. Those estimates are
+        guesses, so a joint counts as seen only when every landmark it is built from lies
+        inside the image (normalized 0..1 on both axes).
+        """
+        if normalized_landmarks is None:
+            return {}
+        image = normalized_landmarks.landmark
+
+        def inside(index):
+            if index >= len(image):
+                return False
+            x, y = float(image[index].x), float(image[index].y)
+            return math.isfinite(x) and math.isfinite(y) and 0.0 <= x <= 1.0 and 0.0 <= y <= 1.0
+
+        return {name: all(inside(i) for i in sources) for name, sources in JOINT_IMAGE_LANDMARKS.items()}
 
     def global_confidence(self, poses: Dict[str, JointPose]) -> float:
         """Overall tracking quality weighted by key joint visibility."""
@@ -997,6 +1028,7 @@ class MocapPrecisionCapture:
             stage_start = time.monotonic()
 
             joint_poses: Dict[str, JointPose] = {}
+            in_image: Dict[str, bool] = {}
 
             if results.pose_world_landmarks:
                 joint_poses.update(
@@ -1005,6 +1037,7 @@ class MocapPrecisionCapture:
                         results.pose_landmarks,
                     )
                 )
+                in_image = self._pose_proc.joints_in_image(results.pose_landmarks)
 
             if self.cfg.enable_hands:
                 if results.left_hand_landmarks:
@@ -1065,6 +1098,7 @@ class MocapPrecisionCapture:
                 joint_poses=joint_poses,
                 blendshapes=blendshapes,
                 global_confidence=global_conf,
+                joints_in_image={name: in_image.get(name, False) for name in joint_poses},
             )
 
             for cb in list(self._callbacks):
