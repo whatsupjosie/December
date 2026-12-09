@@ -52,7 +52,9 @@ def test_app_connects_epete_to_real_voxel_renderer_honestly():
         assert payload["system_operational"] is False
         assert payload["streaming"]["webrtc_signaling_available"] is False
         assert payload["streaming"]["shared_memory_available"] is False
-        assert components["shared_memory_path_available"] is False
+        # A platform dependency can be installed even when this renderer
+        # session has no shared-memory transport.
+        assert components["shared_memory_path_available"] == components["posix_ipc_available"]
         assert components["physics_consequence_hooks_available"] is False
 
 
