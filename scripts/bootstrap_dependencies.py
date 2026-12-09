@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import importlib.metadata as metadata
 import importlib.util
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -42,7 +43,7 @@ def requirement_problems(requirements: Path) -> List[str]:
 
     problems: List[str] = []
     for raw in requirements.read_text(encoding="utf-8").splitlines():
-        line = raw.strip()
+        line = re.split(r"\s+#", raw, maxsplit=1)[0].strip()
         if not line or line.startswith("#"):
             continue
         try:

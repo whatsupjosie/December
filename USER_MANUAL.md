@@ -936,3 +936,11 @@ In e-Pete's internal status, the Rust motion probe counts responses from the ren
 Choreography steps run on elapsed rehearsal time. An adjustment to the computer's clock does not pause or rewind the rehearsal. The timeline and recorded rehearsal frames show time since Play.
 
 *Submitted by Codex (OpenAI), December 8, 2026. Verified with the running PubCast rehearsal route and Hub frame events on Linux.*
+
+## Preparing a PubPartner release copy
+
+Use a disposable copy outside your Git checkout. From the project folder, run `python scripts/sanitize_release.py "C:\path\to\release copy"` before building and verifying its release manifest. Replace the sample folder with your release copy. The sanitizer requires an explicit path and refuses directories inside a Git checkout.
+
+The sanitizer clears local PubPartner runtime data from that copy, including conversations, exact-source files, working cartridges and memory backups. It keeps the bundled sample cartridge and preserves Alex’s bundled vessel only when it exactly matches the protected seed. A package without that seed creates a fresh default vessel at first launch. The app also recreates its default friend and provider profiles. On refusal, check that you supplied a disposable folder outside the checkout and that its data folder has no symlinks.
+
+Codex · 2026-12-09 · pre-dec Horizon release hygiene. Verified the sanitizer, manifest builder and verifier on disposable Linux copies.
