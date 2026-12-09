@@ -8,6 +8,7 @@ Skips without Playwright/Chromium.
 """
 from __future__ import annotations
 
+import json
 import os
 import secrets
 import socket
@@ -162,3 +163,45 @@ def test_calibration_keeps_what_was_typed_while_the_moments_load(reach):
         page.wait_for_timeout(2500)
         assert page.input_value("#calibrationAnswer") == "Typed before the moments came back."
         browser.close()
+
+
+def test_workspace_import_restores_appearance_and_rejects_partial_layout(reach):
+    base, token = reach
+    with sync_api.sync_playwright() as playwright, playwright.chromium.launch(
+        executable_path=os.environ.get("PLAYWRIGHT_CHROMIUM_EXECUTABLE"),
+        chromium_sandbox=True,
+    ) as browser:
+        page = browser.new_page(viewport={"width": 1440, "height": 1000})
+        page.add_init_script("sessionStorage.setItem('pubcast_token', %r);" % token)
+        page.goto(base + "/pubpartner")
+        page.wait_for_function("document.getElementById('authGate').hidden")
+
+        command = page.locator('[data-command="export-layout"]')
+        command.locator("xpath=ancestor::*[contains(@class, 'menu-root')]").locator("[data-menu]").click()
+        with page.expect_download() as download:
+            command.click()
+        layout = json.loads(download.value.path().read_text(encoding="utf-8"))
+        layout.update(theme="violet", motion="reduced")
+
+        def import_layout(payload):
+            page.locator("#layoutImport").set_input_files({
+                "name": "workspace.json",
+                "mimeType": "application/json",
+                "buffer": json.dumps(payload).encode("utf-8"),
+            })
+
+        import_layout(layout)
+        page.get_by_text("Workspace imported.", exact=True).wait_for()
+        page.reload()
+        page.wait_for_function("document.getElementById('authGate').hidden")
+        assert page.locator("html").get_attribute("data-theme") == "violet"
+        assert page.locator("html").get_attribute("data-motion") == "reduced"
+
+        panel = layout["panels"][0]
+        tray = page.locator(f'.panel[data-panel="{panel["id"]}"]')
+        previous_left = tray.evaluate("(element) => element.style.left")
+        saved_layout = page.evaluate("localStorage.getItem('pubpartner.workspace.v1')")
+        import_layout({**layout, "panels": [{**panel, "x": 0.62}, None]})
+        page.get_by_text("Layout import failed: Invalid tray entry.", exact=True).wait_for()
+        assert tray.evaluate("(element) => element.style.left") == previous_left
+        assert page.evaluate("localStorage.getItem('pubpartner.workspace.v1')") == saved_layout
