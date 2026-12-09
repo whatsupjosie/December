@@ -1,0 +1,25 @@
+name: Rust receiver authority gate
+on:
+  push:
+    branches: [rust-receiver-authority-2026-12-05]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  receiver:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Use installed stable Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup override set stable
+      - name: Use online dependencies in disposable checkout
+        run: |
+          mv rust_crate/.cargo/config.toml "$RUNNER_TEMP/pubcast-vendor-config.toml"
+          cargo fetch --manifest-path rust_crate/Cargo.toml --locked
+      - name: Compile and test receiver authority
+        run: cargo test --manifest-path rust_crate/Cargo.toml --locked --bin ws_renderer camera_control::tests -- --test-threads=1
+      - name: Build renderer binary
+        run: cargo build --manifest-path rust_crate/Cargo.toml --locked --bin ws_renderer

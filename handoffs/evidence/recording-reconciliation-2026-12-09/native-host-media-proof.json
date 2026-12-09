@@ -1,0 +1,79 @@
+{
+  "run": "consolidated-final",
+  "scope": "Generated performer; real authenticated host, packaged Linux renderer and FFmpeg. The executed test fully decoded and checked nonflat pixels for these files. Video only, not frame-exact synchronization or hardware acceptance.",
+  "native_summary": {
+    "state": "complete",
+    "fps": 30,
+    "video_frames": 33,
+    "frames_received": 31,
+    "repeated_frames": 2,
+    "black_frames": 0,
+    "error": null,
+    "audio": false
+  },
+  "media": [
+    {
+      "file": "20261209-032114-3db9ea.webm",
+      "bytes": 42169,
+      "sha256": "5500f6da9dbfe6ffcae2fec9a00bafcf36266cfc6f05cc3ead27a82dba9a233e",
+      "probe": {
+        "programs": [],
+        "stream_groups": [],
+        "streams": [
+          {
+            "codec_name": "vp8",
+            "codec_type": "video",
+            "width": 640,
+            "height": 360,
+            "nb_read_frames": "33"
+          }
+        ],
+        "format": {
+          "duration": "1.100000"
+        }
+      }
+    },
+    {
+      "file": "rust_cam_1.mp4",
+      "bytes": 77888,
+      "sha256": "6039c524da46f1a3856f09cb3b51c65f68856ea33edc0c1e71e65254ed1c279e",
+      "probe": {
+        "programs": [],
+        "stream_groups": [],
+        "streams": [
+          {
+            "codec_name": "h264",
+            "codec_type": "video",
+            "width": 640,
+            "height": 360,
+            "nb_read_frames": "75"
+          }
+        ],
+        "format": {
+          "duration": "2.500000"
+        }
+      }
+    },
+    {
+      "file": "rust_cam_2.mp4",
+      "bytes": 35632,
+      "sha256": "07de3192c498bf197ae0e392f6dedf2607cb79adae5c0459efaba6111261e11d",
+      "probe": {
+        "programs": [],
+        "stream_groups": [],
+        "streams": [
+          {
+            "codec_name": "h264",
+            "codec_type": "video",
+            "width": 640,
+            "height": 360,
+            "nb_read_frames": "78"
+          }
+        ],
+        "format": {
+          "duration": "2.600000"
+        }
+      }
+    }
+  ]
+}

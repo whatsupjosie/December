@@ -151,6 +151,7 @@ def create_production_router(
     program_audio_state: Optional[ProgramAudioState] = None,
     include_overlapping_compat_routes: bool = True,
     emergency_snapshot: Optional[Callable[[], Awaitable[Dict[str, Any]]]] = None,
+    native_recorder: Optional[Callable[[], Any]] = None,
 ) -> APIRouter:
     """Create the production API router."""
     async def protect_encoded_take(request: HTTPConnection):
@@ -445,13 +446,41 @@ def create_production_router(
                 except Exception as exc:
                     errors.append({"session_id": session_id, "error": str(exc)})
 
+        async def finish_native() -> None:
+            # The native Program stream is a separate video-only recorder. It
+            # must still obey the same PANIC/shutdown boundary as studio takes.
+            if native_recorder is None:
+                return
+            session_id = "native_program"
+            try:
+                recorder = native_recorder()
+                if recorder is None:
+                    return
+                before = recorder.status()
+                previous_take = (before.get("take") or {}).get("take")
+                # Always acquire the recorder's stop lock: a start may still be
+                # awaiting the renderer and not yet appear active in status().
+                result = await recorder.stop()
+                take = result.get("take") or {}
+                if take.get("take"):
+                    session_id = "native:" + str(take["take"])
+                if result.get("recording"):
+                    errors.append({"session_id": session_id, "error": "Native Program encoder is still recording"})
+                elif before.get("recording") or take.get("take") != previous_take:
+                    stopped.append(session_id)
+                    if take.get("state") != "complete" or take.get("error"):
+                        errors.append({"session_id": session_id,
+                                       "error": take.get("error") or "Native Program recording did not finish completely"})
+            except Exception as exc:
+                errors.append({"session_id": session_id, "error": str(exc)})
+
         sessions = [session for session in recording.list_sessions()
                     if session.state in active_states
                     or session.session_id in capture_start_tasks
                     or session.session_id in capture_stop_tasks
                     or session.session_id in unregistered_outputs
                     or bool(capture_engine and capture_engine.is_capturing(session.session_id))]
-        await asyncio.gather(*(finish(session) for session in sessions))
+        await asyncio.gather(*(finish(session) for session in sessions), finish_native())
         if errors:
             logger.warning("%s: capture problems %s", reason, errors)
         return {"stopped": stopped, "errors": errors}
@@ -944,7 +973,8 @@ def create_production_router(
 
         try:
             if live and not paused:
-                # Check current room permission before reopening any media.
+                # Validate before reopening media, not only when committing the
+                # resumed state. A paused native feed may have lost room certainty.
                 recording._validate_sources(session.sources, host_override=session.host_override)
             # The camcorder path's cameras (every chosen camera, for the whole take) ...
             if live and capture_engine is not None and capture_engine.is_capturing(session_id):

@@ -1,0 +1,18 @@
+{
+  "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "python": "3.12.16",
+  "pytest": "9.2.0",
+  "pytest-asyncio": "1.5.0",
+  "fastapi": "0.115.14",
+  "starlette": "0.41.3",
+  "websockets": "16.0",
+  "playwright": "1.62.0",
+  "pytest-playwright": "0.10.0",
+  "ffmpeg": "ffmpeg version 7.1.6-0+deb13u1 Copyright (c) 2000-2026 the FFmpeg developers",
+  "ffprobe": "ffprobe version 7.1.6-0+deb13u1 Copyright (c) 2007-2026 the FFmpeg developers",
+  "node": "v24.22.3",
+  "pip_check": {
+    "exit_code": 0,
+    "output": "No broken requirements found."
+  }
+}

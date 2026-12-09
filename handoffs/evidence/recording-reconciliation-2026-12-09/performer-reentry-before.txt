@@ -1,0 +1,148 @@
+/workspace/scratch/7b1ba44565f8/recording-test-env/lib/python3.12/site-packages/pytest_asyncio/plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+F                                                                        [100%]
+=================================== FAILURES ===================================
+__ test_reentered_host_reconnects_the_existing_performer_to_the_live_renderer __
+
+tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-16/test_reentered_host_reconnects0')
+
+    def test_reentered_host_reconnects_the_existing_performer_to_the_live_renderer(tmp_path):
+>       run = _run_host(LIFESPAN_SCENARIO, tmp_path, "lifespan-host")
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_native_recording_host_integration.py:320:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+scenario = "\nimport json\nimport time\n\nfrom fastapi.testclient import TestClient\n\nimport main\nfrom modules.auth import crea...ive_frame_after_restart': True,\n      'camera_id': frame['camera_id'], 'instance_count': frame['instance_count']}))\n"
+tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-16/test_reentered_host_reconnects0')
+log_name = 'lifespan-host'
+
+    def _run_host(scenario: str, tmp_path: Path, log_name: str):
+        binary = Path(os.environ.get("PUBCAST_TEST_RENDERER") or (
+            ROOT / "bin" / ("ws_renderer.exe" if os.name == "nt" else "ws_renderer")))
+        if not binary.is_file() or not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
+            pytest.skip("needs a native ws_renderer binary, ffmpeg and ffprobe")
+        control_port, video_port = _ports()
+        env = dict(os.environ,
+            PUBCAST_DATA_DIR=str(tmp_path / "data"), PUBCAST_ASSETS_DIR=str(tmp_path / "assets"),
+            PUBCAST_ENFORCE_AUTH="1", PUBCAST_JWT_SECRET=secrets.token_urlsafe(48),
+            PUBCAST_ENABLE_RUST_CAMERA_CONTROL="1", PUBCAST_AUTO_START_RUST_RENDERER="1",
+            PUBCAST_CAMERA_CONTROL_TOKEN=secrets.token_hex(32), PUBCAST_RENDERER_BINARY=str(binary.resolve()),
+            PUBCAST_RUST_CAMERA_CONTROL_URL=f"ws://127.0.0.1:{control_port}", PUBCAST_VIDEO_PORT=str(video_port),
+        )
+        run = subprocess.run([sys.executable, "-c", scenario], cwd=ROOT, env=env,
+                             capture_output=True, text=True, timeout=180)
+        (tmp_path / f"{log_name}.stdout.log").write_text(run.stdout, encoding="utf-8")
+        (tmp_path / f"{log_name}.stderr.log").write_text(run.stderr, encoding="utf-8")
+>       assert run.returncode == 0, run.stderr[-8000:] + run.stdout[-3000:]
+E       AssertionError: 43 [INFO] pubcast:     Lighting Lab:  /static/pubcast_lighting_explorer.html
+E         2026-12-09 03:04:48,543 [INFO] pubcast:     Voxel API:     /api/voxel/assets  |  /api/voxel/generate
+E         2026-12-09 03:04:48,543 [INFO] pubcast:     Studio API:    /api/studio/status  |  /api/studio/preflight
+E         2026-12-09 03:04:48,543 [INFO] pubcast:     Unity WS:      /unity/ws/{client_id}
+E         2026-12-09 03:04:48,543 [INFO] pubcast:     Studio WS:     /studio/ws
+E         2026-12-09 03:04:48,543 [INFO] pubcast.timeline_routes: Registered handler for camera
+E         2026-12-09 03:04:48,543 [INFO] pubcast.timeline_routes: Registered handler for lighting
+E         2026-12-09 03:04:48,543 [INFO] pubcast.timeline_routes: Registered handler for chat
+E         2026-12-09 03:04:48,543 [INFO] pubcast.timeline_routes: Registered handler for record
+E         2026-12-09 03:04:48,543 [INFO] pubcast: [INIT] Timeline event handlers registered
+E         2026-12-09 03:04:48,544 [INFO] pubcast.hotspots: Registered handler for action type: transition
+E         2026-12-09 03:04:48,544 [INFO] pubcast: [INIT] Hotspot event handlers registered
+E         2026-12-09 03:04:48,544 [INFO] pubcast: [INIT] Camera logging enabled
+E         2026-12-09 03:04:48,853 [INFO] pubcast.performer: PerformerStreamer connected to ws://127.0.0.1:49567
+E         2026-12-09 03:04:48,853 [INFO] pubcast.performer: AvatarPerformerManager started
+E         2026-12-09 03:04:48,896 [INFO] pubcast.performer: AvatarPerformer created: lifespan_fixture [MANNY]
+E         2026-12-09 03:04:48,905 [INFO] httpx: HTTP Request: POST http://testserver/api/cameras/switch "HTTP/1.1 200 OK"
+E         2026-12-09 03:04:48,906 [INFO] pubcast: — PubCast AI shutting down —
+E         2026-12-09 03:04:48,907 [INFO] modules.evo.epete: [E-Pete] Stopped
+E         2026-12-09 03:04:48,907 [INFO] modules.evo.evo_integration: [EVO] Orchestrator stopped
+E         2026-12-09 03:04:48,910 [INFO] pubcast.pete_enhanced: e-PETE: Shutting down twin engine system...
+E         2026-12-09 03:04:48,914 [INFO] pubcast.pete_enhanced: e-PETE: twin engine diagnostics shutdown complete.
+E         2026-12-09 03:04:48,918 [INFO] pubcast.bridge: 🌉 VoxelBridge: closing...
+E         2026-12-09 03:04:48,919 [INFO] pubcast.bridge: ✅ VoxelBridge closed
+E         2026-12-09 03:04:48,919 [INFO] jeremy_cricket: 🦗 Jeremy Cricket has taken his final bow.
+E         2026-12-09 03:04:48,920 [INFO] pubcast: — PubCast AI stopped —
+E         2026-12-09 03:04:48,925 [INFO] thinking_context.memory: UniversalMemorySystem: no snapshot at /tmp/pytest-of-agent/pytest-16/test_reentered_host_reconnects0/data/memory_snapshot.json — starting fresh.
+E         2026-12-09 03:04:48,925 [INFO] thinking_context: 🆕 ThinkingContext: fresh session — no prior memory.
+E         2026-12-09 03:04:48,925 [INFO] jeremy_cricket: 🦗 Jeremy Cricket: Conversation Orchestra Conductor — ready.
+E         2026-12-09 03:04:48,926 [INFO] jeremy_cricket: ✅ JeremyCricket ready. 0 character(s) known.
+E         2026-12-09 03:04:48,926 [INFO] jeremy_cricket: 🦗 Jeremy now watching room 'studio'.
+E         2026-12-09 03:04:48,926 [INFO] thinking_context: ThinkingContext: watching room 'studio'
+E         2026-12-09 03:04:48,926 [INFO] jeremy_cricket: 🦗 Jeremy now watching room 'green_room'.
+E         2026-12-09 03:04:48,926 [INFO] thinking_context: ThinkingContext: watching room 'green_room'
+E         2026-12-09 03:04:48,926 [INFO] thinking_context: ✅ ThinkingContext: mounted and ready.
+E         2026-12-09 03:04:48,927 [INFO] modules.data_folder_lock: Data folder held by this PubCast (main.py): /tmp/pytest-of-agent/pytest-16/test_reentered_host_reconnects0/data
+E         2026-12-09 03:04:48,931 [INFO] pubcast.system_memory: SystemMemory ready at /tmp/pytest-of-agent/pytest-16/test_reentered_host_reconnects0/data/system/system_memory.db
+E         2026-12-09 03:04:48,931 [INFO] pubcast.pete_enhanced: e-PETE: Initializing internal twin-engine diagnostics...
+E         2026-12-09 03:04:48,931 [INFO] pubcast.pete_enhanced: e-PETE: Connecting to renderer bridge...
+E         2026-12-09 03:04:48,931 [INFO] pubcast.bridge: 🌉 VoxelBridge: establishing twin engine connection...
+E         2026-12-09 03:04:48,931 [WARNING] pubcast.bridge: 🌉 SHM segment not found
+E         2026-12-09 03:04:48,932 [ERROR] pubcast.bridge: ❌ TCP connection failed: [Errno 111] Connection refused
+E         2026-12-09 03:04:48,932 [ERROR] pubcast.bridge: 🚨 Bridge using Path C (File System) - severe performance impact
+E         2026-12-09 03:04:48,932 [INFO] pubcast.bridge: 🌉 Bridge background tasks started
+E         2026-12-09 03:04:48,932 [WARNING] pubcast.pete_enhanced: e-PETE: bridge fallback path accepted command test; primary bridge not active (status=emergency)
+E         2026-12-09 03:04:48,932 [INFO] pubcast.pete_enhanced: e-PETE: Setting up Rust renderer WebSocket adapter...
+E         2026-12-09 03:04:48,934 [INFO] pubcast.bridge: 🌉 Heartbeat started
+E         2026-12-09 03:04:48,934 [INFO] pubcast.bridge: 🌉 Command processor started
+E         2026-12-09 03:04:48,934 [INFO] pubcast.bridge: 🌉 Health monitor started
+E         2026-12-09 03:04:49,040 [INFO] pubcast.pete_enhanced: e-PETE: Rust renderer WebSocket connected
+E         2026-12-09 03:04:49,040 [INFO] pubcast.pete_enhanced: e-PETE: Starting internal runtime health monitoring...
+E         2026-12-09 03:04:49,040 [INFO] pubcast.pete_enhanced: e-PETE: Twin engine monitoring started
+E         2026-12-09 03:04:49,040 [INFO] pubcast.pete_enhanced: e-PETE: Running bridge/streaming integration check...
+E         2026-12-09 03:04:49,040 [INFO] pubcast.pete_enhanced: e-PETE: Testing current available renderer pipeline without claiming full WebRTC/SHM...
+E         2026-12-09 03:04:49,541 [INFO] pubcast.pete_enhanced: e-PETE: renderer transport test passed
+E         2026-12-09 03:04:49,541 [INFO] pubcast.pete_enhanced: e-PETE: renderer-path latency check passed: 16.9ms
+E         2026-12-09 03:04:49,541 [INFO] pubcast.pete_enhanced: e-PETE: voxel renderer connected over real Rust WebSocket; full browser WebRTC/SHM remains unavailable.
+E         2026-12-09 03:04:49,541 [INFO] pubcast.twin_engine: Twin engine startup complete: degraded
+E         2026-12-09 03:04:49,542 [INFO] pubcast: [14] Surface manager ready — reused existing owner
+E         2026-12-09 03:04:49,542 [INFO] pubcast: [16] Voxel asset manager ready — reused existing owner (0 assets)
+E         2026-12-09 03:04:49,542 [INFO] pubcast: [18] Studio Control ready — reused existing owner
+E         2026-12-09 03:04:49,542 [INFO] modules.evo.epete: [E-Pete] Engine node registered
+E         2026-12-09 03:04:49,542 [INFO] modules.evo.epete: [E-Pete] Switchblade registered
+E         2026-12-09 03:04:49,542 [INFO] modules.evo.epete: [E-Pete] Started
+E         2026-12-09 03:04:49,542 [INFO] modules.evo.evo_integration: [EVO] Orchestrator started — E-Pete online, Pete ready
+E         2026-12-09 03:04:59,750 [INFO] modules.evo.epete: [E-Pete] Stopped
+E         2026-12-09 03:04:59,750 [INFO] modules.evo.evo_integration: [EVO] Orchestrator stopped
+E         2026-12-09 03:04:59,750 [INFO] jeremy_cricket: 🦗 Jeremy Cricket has taken his final bow.
+E         2026-12-09 03:04:59,750 [INFO] pubcast.pete_enhanced: e-PETE: Shutting down twin engine system...
+E         2026-12-09 03:04:59,758 [INFO] pubcast.pete_enhanced: e-PETE: twin engine diagnostics shutdown complete.
+E         2026-12-09 03:04:59,758 [WARNING] modules.hub: BlackBox system event receipt failed: internal_pete_status
+E         2026-12-09 03:04:59,758 [INFO] pubcast.bridge: 🌉 VoxelBridge: closing...
+E         2026-12-09 03:04:59,758 [INFO] pubcast.bridge: ✅ VoxelBridge closed
+E         2026-12-09 03:04:59,760 [INFO] thinking_context: ThinkingContext: shutting down Jeremy...
+E         2026-12-09 03:04:59,760 [INFO] jeremy_cricket: 🦗 Jeremy released room 'studio'.
+E         2026-12-09 03:04:59,760 [INFO] jeremy_cricket: 🦗 Jeremy released room 'green_room'.
+E         2026-12-09 03:04:59,760 [INFO] jeremy_cricket: 🦗 Jeremy Cricket has taken his final bow.
+E         2026-12-09 03:04:59,760 [INFO] thinking_context: ThinkingContext: saving memory to /tmp/pytest-of-agent/pytest-16/test_reentered_host_reconnects0/data/memory_snapshot.json
+E         2026-12-09 03:04:59,760 [INFO] thinking_context.memory: UniversalMemorySystem: saved 0 character(s), 0 global entries -> /tmp/pytest-of-agent/pytest-16/test_reentered_host_reconnects0/data/memory_snapshot.json
+E         2026-12-09 03:04:59,760 [INFO] thinking_context: ThinkingContext: memory saved.
+E         Traceback (most recent call last):
+E           File "<string>", line 39, in <module>
+E           File "<string>", line 18, in connected
+E         AssertionError: second lifespan performer did not reconnect: running=False, connected=False, closed=True
+E         2026-12-09 03:04:47 [warning  ] CameraManager not available, using standalone mode
+E         2026-12-09 03:04:47 [info     ] vision_manager_init
+E
+E       assert 1 == 0
+E        +  where 1 = CompletedProcess(args=['/workspace/scratch/7b1ba44565f8/recording-test-env/bin/python', '-c', "\nimport json\nimport t...connected\nAssertionError: second lifespan performer did not reconnect: running=False, connected=False, closed=True\n').returncode
+
+tests/test_native_recording_host_integration.py:297: AssertionError
+------------------------------ Captured log setup ------------------------------
+WARNING  modules.auth:auth.py:65 PUBCAST_JWT_SECRET is not set — using a secure process-local secret. Tokens will not survive restart. Launch through run_pubpartner.py for a persistent secret.
+WARNING  modules.audio_devices:audio_devices.py:67 sounddevice unavailable (ModuleNotFoundError: No module named 'sounddevice'). Server-side audio device enumeration disabled; browser-side enumeration is unaffected.
+WARNING  modules.evo.facial_performance:facial_performance.py:65 DeepFace not available — facial analysis in simulation mode
+WARNING  modules.evo.facial_performance:facial_performance.py:77 MediaPipe not available — landmark analysis disabled
+WARNING  pubcast:main.py:641 CORS: '*' origin with credentials is not allowed by browsers - allow_credentials forced False. Set PUBCAST_ALLOWED_ORIGINS to specific origin.
+=============================== warnings summary ===============================
+../../../../opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/anyio/pytest_plugin.py:14
+  /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/anyio/pytest_plugin.py:14: PytestRemovedIn10Warning: _pytest.python.CallSpec2 has been renamed to CallSpec.
+  The CallSpec2 alias will be removed in pytest 10.
+  Update imports to use CallSpec instead.
+  See https://docs.pytest.org/en/stable/deprecations.html#callspec2-renamed
+    from _pytest.python import CallSpec2
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_native_recording_host_integration.py::test_reentered_host_reconnects_the_existing_performer_to_the_live_renderer
+1 failed, 1 warning in 20.48s

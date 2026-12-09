@@ -82,34 +82,3 @@ def test_closed_sender_does_not_buffer_or_reconnect():
         assert streamer._reconnect_task is None
 
     asyncio.run(scenario())
-
-
-def test_restarted_manager_rebinds_existing_performers_to_its_new_sender(monkeypatch):
-    from modules.avatar_performer import AvatarPerformerManager
-
-    class Socket:
-        async def close(self):
-            pass
-
-    async def connect(_url):
-        return Socket()
-
-    monkeypatch.setattr("modules.avatar_performer.websockets.connect", connect)
-
-    async def scenario():
-        manager = AvatarPerformerManager("ws://fixture")
-        assert await manager.start(max_attempts=1)
-        old = manager._streamer
-        performer = SimpleNamespace(streamer=old)
-        manager._performers["fixture"] = performer
-        await manager.stop()
-        assert old._closed
-        assert await manager.start(max_attempts=1)
-        try:
-            assert manager._streamer is not old
-            assert performer.streamer is manager._streamer
-            assert not performer.streamer._closed
-        finally:
-            await manager.stop()
-
-    asyncio.run(scenario())

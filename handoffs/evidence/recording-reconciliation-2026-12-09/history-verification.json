@@ -1,0 +1,53 @@
+{
+  "checked_utc": "2026-12-09T11:30:06.006070+00:00",
+  "remote_refs": {
+    "refs/heads/claude/studio-multicam-recording-2026-12-06": "02f13b7ecf3e95c36ddd259dae51dad46f200459",
+    "refs/heads/main": "d4c9c30fb3c6e5ac083bd255a210d9b5e6f14063",
+    "refs/heads/main-assembly": "f35c922f987b8928289b8747e0927ecc608aebe3"
+  },
+  "branch": "chatgpt/recording-reconciliation-2026-12-09",
+  "first_merge": "2c736fcc96d921b4a4f2f7b6f57f882e41463163",
+  "initial_target": "3205654bfceed7408bc87079f2cc55bab9b81b62",
+  "comparison_target_only_donor_only": "34\t14",
+  "both_current_tips_are_ancestors": true,
+  "consolidated_files_unchanged_after_concurrent_merge": true,
+  "preserved_files": {
+    "bin/ws_renderer": {
+      "blob": "e41f0a930aac3d0b01378c92c8adf760d1187af0",
+      "sha256": "a91e6130fd486705213b862fbf8ee2ffd213494d0538151ae2e4b62779ef2fed",
+      "matches_ref": "02f13b7"
+    },
+    "bin/ws_renderer.exe": {
+      "blob": "562c295af0d08582671ac7baf6ef1588240dca5d",
+      "sha256": "451d4700fb20d7e285949d17e032740829501a55ac1aec0b29adbf67c7b37ac1",
+      "matches_ref": "02f13b7"
+    },
+    "data/pubpartner/vessels/alex.pubpartner": {
+      "blob": "96fa66a728d07d5ff43b0d3d7fc17a466765cec1",
+      "sha256": "f6b5d8901669ce8b8c27a7f06d11bd211e040c8de7c3bcb73a21b737dfa1a4a1",
+      "matches_ref": "3205654"
+    },
+    "static/pubpartner.js": {
+      "blob": "6c37c3e709e0eb23495509ab640f50151c3cbd97",
+      "sha256": "dde91c0e248b6cef112d1bfc3386892f85aec9574607e85351c56033bd0a2dd7",
+      "matches_ref": "f35c922"
+    },
+    "tests/test_pubpartner_menus_browser.py": {
+      "blob": "8076a81fd0dcea9672adcd71aa7d3c48673d40ee",
+      "sha256": "d43cac2a4690299bdb0fccacd3604988cb82e099256217be5d40e13db3eace4e",
+      "matches_ref": "f35c922"
+    },
+    "saved-workflows-inactive/rust-receiver-authority-gate.yml": {
+      "blob": "d8e0be7752cf7c0a3d050f318c76109a2ce5384c",
+      "matches_ref": "02f13b7:.github/workflows/rust-receiver-authority-gate.yml"
+    }
+  },
+  "rust_source_matches_donor": true,
+  "local_code_head": "3de4c37a90671d73aa4be8ca1da4486a7b0e9e70",
+  "published_code_merge": "923dedd2ca0cbfa2bbac011769a5b0ff97ba7c49",
+  "published_concurrent_merge": "c5194fb2a970b6e70b6cea89af38bede38fc5d14",
+  "published_code_tree": "5e0032db12090ef9b1dccbe7ed8194e5770736f3",
+  "published_concurrent_tree": "4ab35c990846fb5a8981da9bacade16c84549236",
+  "published_trees_match_local_validation_trees": true,
+  "publication": "Connected GitHub Git-object API; CLI lacked write credentials; only a new branch will be created."
+}

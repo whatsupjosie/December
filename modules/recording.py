@@ -24,6 +24,7 @@ from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED, ZIP_STORED
 
 from .cameras import CameraManager, CameraSource, CameraTransport
 from .persistence import write_json
+from . import native_video
 
 logger = logging.getLogger(__name__)
 
@@ -261,7 +262,12 @@ class RecordingService:
                     "use the local full-resolution recorder until media ingest is connected"
                 )
             if camera.transport == CameraTransport.VOXEL_3D and camera.endpoint.startswith("rust://"):
-                raise ValueError(f"Native voxel source '{source_id}' has pose control only and no recordable media.")
+                # The Rust renderer draws this camera for the take (modules/native_video.py) once it is connected.
+                if not native_video.available():
+                    raise ValueError(f"Rust camera '{source_id}' cannot be recorded yet: the renderer's camera video "
+                                     "is not connected. Turn on Rust camera control and start the renderer.")
+                # Its picture is the room on air, whatever room the camera is filed under.
+                native_video.check_room(host_override)
             policy = self.room_policy(camera.location)
             rule = policy.get("recording", "allowed")
             if rule == "never" and not host_override:
@@ -437,7 +443,7 @@ class RecordingService:
         session = self.get_session(session_id)
         if session.state not in {RecordingState.REQUESTED, RecordingState.COUNTDOWN}:
             raise ValueError(f"Cannot activate session in state {session.state}")
-        # A countdown can outlive a room policy change. The
+        # A countdown can outlive a renderer reconnect or a room change. The
         # permission checked when the take was requested is not current proof.
         self._validate_sources(session.sources, host_override=session.host_override)
         self._commit_metadata(session, state=RecordingState.ACTIVE, updated_at=time.time())

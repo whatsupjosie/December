@@ -938,14 +938,92 @@ In e-Pete's internal status, the Rust motion probe counts responses from the ren
 Choreography steps run on elapsed rehearsal time. An adjustment to the computer's clock does not pause or rewind the rehearsal. The timeline and recorded rehearsal frames show time since Play.
 
 *Submitted by Codex (OpenAI), December 8, 2026. Verified with the running PubCast rehearsal route and Hub frame events on Linux.*
+---
 
-## Preparing a PubPartner release copy
+## The Camera Cadet (automatic camera operator)
 
-Use a disposable copy outside your Git checkout. From the project folder, run `python scripts/sanitize_release.py "C:\path\to\release copy"` before building and verifying its release manifest. Replace the sample folder with your release copy. The sanitizer requires an explicit path and refuses directories inside a Git checkout.
+**What it is**
 
-The sanitizer clears local PubPartner runtime data from that copy, including conversations, exact-source files, working cartridges and memory backups. It keeps the bundled sample cartridge and preserves Alex’s bundled vessel only when it exactly matches the protected seed. A package without that seed creates a fresh default vessel at first launch. The app also recreates its default friend and provider profiles. On refusal, check that you supplied a disposable folder outside the checkout and that its data folder has no symlinks.
+The Camera Cadet is a bot that runs a Rust renderer camera by itself. You give it a camera and a blocking mark on the set, and it frames that mark live, moving a little toward the shot about ten times a second. It never waits on any other camera, bot or person. It only stops when its own camera is taken away from it.
 
-Codex · 2026-12-09 · pre-dec Horizon release hygiene. Verified the sanitizer, manifest builder and verifier on disposable Linux copies.
+**How to reach it**
+
+It is off unless both of these are set before PubCast starts (PowerShell):
+
+- `$env:PUBCAST_ENABLE_RUST_CAMERA_CONTROL="1"` and `$env:PUBCAST_CAMERA_CONTROL_TOKEN="any-secret-you-choose"`
+- `$env:PUBCAST_ENABLE_CAMERA_CADET_REHEARSAL="1"`
+
+It answers only the signed-in owner, at these addresses:
+
+- **Status:** `GET /api/camera-cadet/status`
+- **Give it a camera:** `POST /api/camera-cadet/assign/rust_cam_1` with the scene id, the mark id and a framing (close_up, medium_shot, full_shot or wide_shot).
+- **Take the camera back:** `POST /api/camera-cadet/release/rust_cam_1`
+
+There is no button for it in the studio pages yet.
+
+**How it behaves**
+
+- It moves live. There is no route planned up front. To change its mark or framing, take the camera back and give it again; the new shot starts on the next step.
+- Other cameras moving, cutting or switching never pause it.
+- The renderer is always sent the camera's newest position. If moves come faster than the renderer answers, the older ones are skipped, never queued, so the camera never lags behind and catches up in a burst.
+- If you move its camera yourself, even to the same spot, the Cadet lets go at once. You win.
+- It never cuts Program or Preview. You or the switcher do that.
+- When Program or Preview changes, every Rust camera is told its new place, including the one that just left Program.
+
+**If something goes wrong**
+
+- **"Camera Cadet rehearsal is disabled":** the setting above is missing, or PubCast was started without it.
+- **"Native renderer has not acknowledged this camera or is unhealthy":** the Rust renderer is not connected, or a message to it failed. Check `GET /api/camera/rust-control/status` for `camera_control_fault`. Restart PubCast to reconnect; there is no reconnect button yet.
+- **"Load the assigned rehearsal scene first" or "An unambiguous authored blocking mark is required":** the scene id or mark id does not match the loaded scene.
+- **The Cadet stopped moving and its assignment is gone:** someone moved that camera by hand, the scene changed, or the renderer connection failed. Give it the camera again.
+- **401 or 403:** sign in as the owner. Other roles are refused, even in relaxed development mode.
+- **"native frame render failed: the admitted scene has no drawable objects or performer joints":** the renderer is connected and knows its Program camera, but nothing in the scene can be drawn yet. Bring a performer or set piece into the scene and ask again.
+- **"Canonical Program is not a native camera":** Program is on a non-Rust camera, so there is no Rust frame to show. Cut a Rust camera to Program.
+
+**Not built yet:** following live performers (it frames fixed marks only), moving cameras on dollies or drones, a director's button in the studio, and a reconnect for the Rust renderer without a restart.
+
+**Checked:** On Linux, against the packaged Rust renderer (bin/ws_renderer), on top of the December 5 Program fix: 300 quick moves left at most one mirroring job waiting and took 43 passes, where before this change they built up 274 waiting jobs and 299 passes; frames still rendered from the right camera, and after cutting Program to a non-Rust camera the renderer no longer treated the Rust camera as Program. All six Camera Cadet and Rust Program test files pass (76 tests). Three older Rust tests (in test_camera_fixes_2026_11_21.py and test_rust_native_frame_route.py) broke with the December 5 Program fix because their stand-in renderers answered in a way the real renderer no longer does; on this branch they now answer like the real renderer (checked against ws_renderer.rs and camera_control.rs) and pass. Asked for a snapshot it cannot draw, the real renderer answers "not ok" with the reason, and PubCast passes that reason on (for example, "the admitted scene has no drawable objects or performer joints" means no performer or set piece has reached the renderer yet). Not tested on Windows, not through a browser, and not with a real performer being tracked.
+
+*Submitted by Claude Opus 5.5 (AI, Anthropic) on December 5, 2026. Code: branch claude/camera-cadet-live-2026-12-05. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21WSHtb6cAk7zfoDew*
+
+## Recording the Rust camera picture (Program video)
+
+PubCast can record what the Rust renderer shows on Program as one continuous video, through camera cuts.
+
+**What is in the picture today:** the Rust renderer draws each performer as small blocks at their joints, on a dark background. It does not draw the set, the room pictures or an avatar's skin. With no performer sending motion there is nothing to draw, and the recording is black.
+
+**What you need**
+
+- Rust camera control switched on: start PubCast with `PUBCAST_ENABLE_RUST_CAMERA_CONTROL=1` and `PUBCAST_CAMERA_CONTROL_TOKEN` set to a password of your choosing.
+- A renderer built from this version: `bin/ws_renderer.exe` on Windows. The Linux file `bin/ws_renderer` is older and cannot record; build a new one.
+- `ffmpeg` installed and on PATH.
+
+**How to reach it** (there is no button yet)
+
+- Start: `POST /api/camera/rust-control/recording/start` (add `?fps=24` to change the rate; 30 if left out)
+- Check: `GET /api/camera/rust-control/recording`
+- Stop: `POST /api/camera/rust-control/recording/stop`
+
+Starting and stopping need the moderator role or higher when sign-in is enforced; checking needs crew.
+
+**What you get**, in the `native_recordings` folder inside PubCast's data folder: a `.webm` video (640 by 360, no sound), a `.frames.jsonl` listing each frame with its time and camera, and a `.json` summary. The summary counts repeated frames (the renderer had nothing newer) and black frames (Program was not a Rust camera, or there was nothing to draw). A take stops by itself after two hours, and shutting PubCast down finishes the file first.
+
+**If something goes wrong**
+
+- **"ffmpeg is not installed or not on PATH":** install ffmpeg and restart PubCast.
+- **"The Rust renderer is not connected":** check `GET /api/camera/rust-control/status`.
+- **"This renderer is an older build without video streaming":** use a renderer built from this version.
+- **Black video:** no performer was sending motion, or Program was not a Rust camera.
+- **`state` is `ended_early`:** the video up to that point is kept; `error` says why it stopped.
+- **`state` is `failed`:** no usable video; `error` says why.
+
+**Checked:** on Linux with software graphics, through the running PubCast server: one minute at 30 frames per second with six camera cuts and a moving test performer, 1,801 new frames, 8 repeated, 1 black, and the file decoded cleanly. The Windows renderer was built on Linux and has not been run. Not tested: real graphics hardware, real motion capture, a long (30 minute) take, or sound.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 5, 2026. Branch claude/renderer-continuous-2026-12-05. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Q9mLkHxo3VStMWij*
+
+*Added by Claude Sonnet 5.5 (AI, Anthropic) on December 5, 2026, branch claude/renderer-stage-2026-12-05, session https://claude.ai/code/session_013UWB21Q9mLkHxo3VStMWij: the renderer can now draw your room pictures with an avatar (see "Your room on the Rust renderer"); the paragraph about small blocks applies only when no room is set. In the dressing room nothing can be recorded. In the green room, add `&host_permission=true` to the start address (or `?host_permission=true` if there is no `fps`) to give your permission for that take. A summary now also counts `private_frames`: frames recorded as black because that room may not be recorded.*
+
+*Added by Claude Opus 5.5 (AI, Anthropic) on December 6, 2026, branch claude/studio-multicam-recording-2026-12-06, session https://claude.ai/code/session_013UWB249N7VbWYzRttiFQXy: Rust cameras can now also be recorded through the studio's normal record controls, each camera to its own file at the take's quality (see "Recording Rust cameras in a take"). Both `bin/ws_renderer` (Linux) and `bin/ws_renderer.exe` (Windows) were rebuilt from this version, so the Linux file is no longer the older one. This Program-only recorder is unchanged.*
 
 ---
 
@@ -983,3 +1061,263 @@ This entry covers the file tray. The typewriter in a studio seat uses the same m
 *Submitted by Claude Opus 5.5 (AI, Anthropic) on December 5, 2026. Code: branch claude/camera-cadet-live-2026-12-05 (2i/2i-assets/studio-desk.css). Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21WSHtb6cAk7zfoDew*
 
 *Integration note, Codex (OpenAI), December 9, 2026. The December assembly takes the exact caption stylesheet independently of the native recording work. The current Chromium regression verifies typing through the tray and preserving the original on reload.*
+
+---
+
+## Your room on the Rust renderer
+
+**What it is**
+
+The Rust renderer draws one of your painted studio pictures with an avatar standing on its floor, and that is what shows on Program and in a recording. It uses the same floor, furniture cut-outs and size rule as the walking studio, including any size adjustments you saved there. Walking girl is the avatar unless you name another one.
+
+**What you need**
+
+- The renderer built from this version, `bin/ws_renderer.exe`.
+- Rust camera control switched on before you start PubCast. In PowerShell, in the PubCast folder:
+
+```powershell
+$env:PUBCAST_ENABLE_RUST_CAMERA_CONTROL = "1"
+$env:PUBCAST_CAMERA_CONTROL_TOKEN = "choose-any-password"
+python run_reach.py
+```
+
+**How to reach it** (there is no button yet)
+
+Open a second PowerShell window and sign in with your PubCast name and password:
+
+```powershell
+$base = "http://127.0.0.1:8000"
+$login = @{ username = "YOUR NAME"; password = "YOUR PASSWORD" } | ConvertTo-Json
+$me = Invoke-RestMethod -Method Post -Uri "$base/api/auth/login" -ContentType "application/json" -Body $login
+$h = @{ Authorization = "Bearer $($me.access_token)" }
+```
+
+Put the green room on the renderer, then put camera 1 on Program:
+
+```powershell
+Invoke-RestMethod -Method Post -Uri "$base/api/camera/rust-control/stage" -Headers $h -ContentType "application/json" -Body '{"room":"green_room"}'
+Invoke-RestMethod -Method Post -Uri "$base/api/cameras/switch" -Headers $h -ContentType "application/json" -Body '{"target":"program","source_id":"rust_cam_1"}'
+```
+
+The picture shows on the Program monitor in the Control Room (/static/control_room.html). Putting a room up needs the moderator role or higher.
+
+**How to use it**
+
+- **Cameras:** `rust_cam_1` shows the whole picture. `rust_cam_2` follows the first avatar more closely. Switch with the second command above, changing the camera name. These are flat paintings, so a camera pans and zooms across the picture; it cannot orbit around the avatar.
+- **Where she stands:** stand there in the walking studio first, then put the room up without naming a spot; your saved spot is used. Or give a point on the picture: `'{"room":"green_room","performers":[{"pos":[642,580]}]}'`. A point off the floor or inside furniture is refused, never moved.
+- **Which way she faces and what she does:** `'{"room":"green_room","performers":[{"clip":"Talking","facing_deg":30}]}'`. Names include Idle, Talking, Walk, Dance, Arms_Folded, Sit_Idle, Yes, No and Mocap_Wave. She stays on her spot; Walk does not carry her across the floor.
+- **More than one:** give each performer its own `id` and every one after the first a `pos`.
+- **Framing:** add `"shots":{"rust_cam_1":"medium","rust_cam_2":"close"}`. The choices are wide, medium and close.
+- **Which rooms:** `Invoke-RestMethod -Uri "$base/api/camera/rust-control/stage/rooms" -Headers $h` lists them, with each one's recording rule.
+- **Take the room down:** `Invoke-RestMethod -Method Delete -Uri "$base/api/camera/rust-control/stage" -Headers $h`
+- **Recording:** see "Recording the Rust camera picture". The dressing room is never recorded. The green room needs your permission for each take. You cannot switch a recording into a room it may not record.
+
+**If something goes wrong**
+
+- **"this renderer is an older build without rooms":** use the renderer built from this version.
+- **"The Rust renderer is not connected":** check `Invoke-RestMethod -Uri "$base/api/camera/rust-control/status" -Headers $h`.
+- **"is not on the floor" or "inside a piece of furniture":** choose another point, or leave `pos` out.
+- **"has no animation named":** check the spelling, including capital letters. The room already up stays up.
+- **An imported avatar is refused:** this renderer reads GLB avatars with one skeleton and PNG textures, and they need an animation with the name you ask for (Idle if you ask for none); the message says what it could not read.
+- **Still blocks on a dark background:** no room is set. After PubCast restarts, put the room up again.
+- **Furniture covers her oddly:** the renderer follows the traced outlines, like the walking studio. For example, behind the green room coffee table a leg can draw over the decanter.
+- **A raised arm leaves the top of the picture on camera 2:** use camera 1, or set that camera to wide.
+
+**Checked:** on Linux with software graphics. Through the running PubCast server without sign-in: all 15 pictures that have a floor drew; in the green room her spot and height matched the walking studio in Chrome; the Control Room monitor showed the picture; a 31 second recording with camera cuts, animations and test motion played back; the privacy refusals above worked. Through your launcher with sign-in on: signing in, putting up the green room at a saved spot, cutting, a short recording and taking the room down. These commands were written for PowerShell 5 and have not been run on Windows; the same requests were sent from a test script. Not tested: Windows, real graphics hardware, imported avatars, real motion capture, a long take. There is no sound.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 5, 2026. Code: branch claude/renderer-stage-2026-12-05 (modules/rust_stage.py, rust_crate/src/stage.rs, stage_gpu.rs, glb.rs). Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Q9mLkHxo3VStMWij*
+
+---
+
+## Live motion moving an avatar
+
+**What it is**
+
+Joint movements sent to the renderer move the avatar on the Rust stage. While movements keep arriving they take over those joints; about a second after they stop, her own animation takes over again. The sender must use the same avatar id as the performer on the stage (Walking girl is `walking-girl`).
+
+**How to reach it**
+
+A motion program sends to the renderer's address, `ws://127.0.0.1:8765`. There is no button for it.
+
+**Fixed:** the converter that turns tracked body points into joint turns (modules/avatar_performer.py) applied each upper arm's turn a second time to the forearm. Arms hanging straight down came out with the forearms folded across the ribs.
+
+**Known problems, found by reading the code and not yet tried with a camera:** the camera capture does not appear to flip the camera model's downward vertical axis, and it names leg points differently from arm points, so legs from a real camera are likely to come out wrong.
+
+**Checked:** on Linux, with test movements and made-up body points. Not tested with a camera or any real motion capture.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 5, 2026. Code: branch claude/renderer-stage-2026-12-05. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Q9mLkHxo3VStMWij*
+
+**Update, December 6, 2026.** Three fixes, checked in the running studio with the cameras recording:
+
+- **Sending movement over the web:** a program can also post body points to the studio at
+  `POST /api/performance/avatar/<avatar id>/frame`, as `{"joints": {"hips": [x, y, z], "left_shoulder": [...], ...}}`
+  (tracker words such as `left_elbow`, `right_knee`, `head`, or the 33 MediaPipe points as a list). Before this
+  update the points arrived but no joint turned: the studio passed on names the converter does not read. It now
+  names them the way the camera capture does, so the figure follows.
+- **Legs:** the converter measured each leg bone from the bone above it, so a standing figure folded its legs up.
+  Each leg bone is now measured from its own start (hip to knee is the thigh), the same as the camera capture.
+  This also fixes the leg naming problem listed above for the camera capture.
+- **A figure falling apart:** with a whole body moving, the renderer took each joint's reported point as its
+  distance from the joint above, and the figure came apart into scattered blocks. Only the body's root is placed
+  now; every other joint turns and keeps its own length.
+
+Also: the renderer no longer draws e-PETE's test figure (a still figure with arms out that appeared in every
+shot). **Checked:** Linux, software graphics, posting a made-up waving pose for 14 seconds while two Rust cameras
+recorded; stills show one standing figure that sways and waves. **Not tested:** the camera capture itself (the
+downward vertical axis noted above is still unchecked), a real performer, Windows.
+
+*Updated by Claude Opus 5.5 (AI, Anthropic) on December 6, 2026. Code: branch claude/studio-multicam-recording-2026-12-06. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB249N7VbWYzRttiFQXy*
+
+---
+
+## Recording Rust cameras in a take
+
+The studio's normal recording now records Rust cameras (`rust_cam_1`, `rust_cam_2` and any others). Each camera
+goes to its own file, at the size and frame rate of the take's quality profile, for as long as the take runs.
+Pause, resume and stop work as for any other camera.
+
+**What you need**
+
+- Rust camera control switched on: start PubCast with `PUBCAST_ENABLE_RUST_CAMERA_CONTROL=1` and
+  `PUBCAST_CAMERA_CONTROL_TOKEN` set to a password of your choosing.
+- A renderer built from this version: `bin/ws_renderer.exe` on Windows, `bin/ws_renderer` on Linux. An older
+  renderer still moves the cameras, but its cameras cannot be recorded.
+- `ffmpeg` installed and on PATH.
+
+**How to reach it**
+
+Use the record controls you already use (the Control Room's **RECORDING** station, or the Director Switcher's
+**REC**). Pick the Rust cameras as sources, like any other camera. A camera's preflight says
+`native_video` when it can be recorded, and `control_only` with the reason when it cannot.
+
+**How to use it**
+
+- Pick a quality profile. The camera is drawn at that profile's size and rate: Web Stream is 1280x720 at 30,
+  Broadcast MP4 is 1920x1080 at 59.94 (drawn at 60), ProRes HQ is 3840x2160 at 60. The largest size the
+  renderer draws is 3840x2160, and the fastest rate is 120 frames a second.
+- Record as many Rust cameras at once as you like (up to 16 feeds). Cameras at the same frame rate are drawn
+  on one shared clock, so their files line up frame for frame.
+- A Rust camera has picture only, no sound. Record sound with a microphone in the same take.
+- What each camera sees is the room on air ("Your room on the Rust renderer"), from that camera's own
+  position and shot. With no room set, it is the block view of the performers.
+- Room privacy holds: nothing in the dressing room can be recorded by a Rust camera, and the green room needs
+  the host's permission for that take. While such a take runs, the room cannot be changed to one it may not
+  record.
+
+**What you get:** one video file per camera in the take, as with other cameras. The take's capture report has
+a `renderer` entry for each Rust camera: how many pictures were drawn, how many were repeated because the
+renderer could not draw the next one in time, how many were black, and why.
+
+**If something goes wrong**
+
+- **"cannot be recorded yet: the renderer's camera video is not connected":** Rust camera control is off, the
+  renderer is not running, or it is an older build. `GET /api/camera/rust-control/status` shows
+  `camera_video` with `ready` and the reason.
+- **"this renderer does not serve camera video":** use a renderer built from this version.
+- **Black pictures, with the reason "the admitted scene has no drawable objects or performer joints":** no room
+  is set and no performer is sending motion, so there is nothing to draw.
+- **"Recording is forbidden in dressing_room" or "requires consent":** that is the room on air, not the
+  camera's own room setting. Change the room, or give host permission for the green room.
+- **Warning that pictures were repeated:** the computer could not draw that size and rate in time. Motion is
+  less smooth, but the file keeps the right length and stays in step with the other cameras. Use a smaller
+  profile, or a computer with a graphics card.
+- **"the renderer draws at most 3840x2160" / "1 to 120 frames a second":** pick another profile.
+
+**Checked:** on Linux with software graphics (no graphics card) and 4 processor cores, through the studio's own
+capture engine and FFmpeg, by automated tests and by hand. Two cameras for 2 minutes at 1280x720 and 30 frames
+a second: 3,604 frames written to each file, 1 repeated, none black, and the renderer's memory stayed flat.
+1920x1080 at 30 with two cameras kept up. 1280x720 at 60 with two cameras repeated about 1 picture in 10. The
+basement bar room with the WalkingGirl avatar recorded at 640x360 and kept up, but at 720x1280 this computer
+drew only about 10 frames a second. A two-camera take paused for a second and resumed came back as one file
+per camera with the pause left out. The video key was checked to stay out of logs. **Not tested:** the record
+buttons in a real browser page, the app's own performer link, camera switching during a take, a real graphics
+card, and Windows (the Windows renderer was built on Linux and has never been
+run).
+
+**Update, December 6, 2026.** Run in the real studio server (main.py started with Rust camera control on), through
+the same calls the Control Room's record controls and switcher buttons make: readiness check, start (confirmed),
+cuts, pause, resume, stop. No browser page was clicked: this computer has no browser and could not download one.
+
+- **Every camera to its own file (Normal camcorder):** two Rust cameras at Broadcast MP4 (1920x1080, 59.94), a
+  pause and a resume: one file per camera, the pause left out, the take report with each camera's renderer count.
+- **Camera switching (Main camera only):** started on `rust_cam_1`, cut to `rust_cam_2`, back, and again, paused,
+  resumed, cut once more, stopped. Five pieces, one per cut, joined into `program.mp4` of 12.8 seconds for a take
+  of 12.9 seconds with the pause taken out. Each cut landed 0.1 to 0.25 seconds after the button (the take's
+  `recording_mode.json` lists how late each one was). Stills show each cut on the right camera.
+- **The performer link starts with the app and closes with it:** confirmed in the server log; nothing left running.
+- **Speed on this computer:** at 1920x1080 and 60 frames a second, two cameras and the rest of the studio running,
+  software graphics drew about 1 picture in 3 and repeated the rest (the warning says so). The files still keep
+  the take's length. Use Web Stream (1280x720, 30) on a computer with no graphics card.
+- **Two cameras' files:** each camera has its own encoder, started one after the other, so their lengths can differ
+  by a few frames under heavy load (5 frames seen once). The take report gives each piece's first picture time.
+
+*Updated by Claude Opus 5.5 (AI, Anthropic) on December 6, 2026. Code: branch claude/studio-multicam-recording-2026-12-06. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB249N7VbWYzRttiFQXy*
+
+**Update, December 6, 2026 (after a second AI's code review).**
+
+- **A room that cannot be known is not recorded.** A Rust camera take is now refused when the room on air is not
+  reported, cannot be read, has no known recording rule, or a room change was sent and the renderer did not
+  confirm it (it may or may not have switched). The message says "refused until the room is set again": set the
+  room again, or clear it, and the take can start. A room the renderer turned down outright is not in doubt, since
+  it still shows the room it showed. Host permission does not override an unknown room. The Program-only recorder
+  refuses in the same case.
+- **When the encoder cannot keep up.** If FFmpeg is slower than real time, the renderer keeps every camera's
+  pictures on time and the encoder falls behind; when the take stops, whatever it had not yet written is not in
+  the file, so the file ends early. Every picture in it is still in its right place, so the cameras stay in step.
+  The take report now says how far behind it fell (`max_backlog_seconds`) and how much was cut off the end
+  (`unwritten_seconds`), and warns at 1 second behind or half a second cut off. Use a smaller profile or a faster
+  preset (`PUBCAST_CAPTURE_X264_PRESET`).
+- **The counts are what reached the file.** `written` in each camera's `renderer` account now counts the pictures
+  FFmpeg was actually sent; `queued` counts what was handed over, and the difference is what was waiting when the
+  take stopped.
+- **Each camera's account belongs to its own take.** The renderer tags each camera feed with the take's id, so two
+  takes reading the same camera never mix their counts.
+- **Checked:** a test makes the performer jump across the stage once during a two-camera take, then finds the jump
+  in each encoded file. Both cameras show it on the same frame, and that frame's time is 20 thousandths of a
+  second after the jump was sent. Run three times on this Linux computer, all passed. Still **not tested:** the
+  browser page, a real graphics card, Windows (`bin/ws_renderer.exe` rebuilt again, still never run), takes
+  longer than a few minutes.
+
+*Updated by Claude Opus 5.5 (AI, Anthropic) on December 6, 2026, after a review by a second AI that Josie brought in. Code: branch claude/studio-multicam-recording-2026-12-06, third commit. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB249N7VbWYzRttiFQXy*
+
+*Submitted by Claude Opus 5.5 (AI, Anthropic) on December 6, 2026. Branch claude/studio-multicam-recording-2026-12-06, built from main-assembly with claude/renderer-stage-2026-12-05 merged in; not yet in main-assembly. Session: https://claude.ai/code/session_013UWB249N7VbWYzRttiFQXy*
+
+### Recording branch reconciliation — December 9, 2026
+
+This entry describes `chatgpt/recording-reconciliation-2026-12-09`, proposed for `main-assembly`.
+It does not announce a release or change the installed version on another machine. The existing recording
+controls and recording modes remain the way to make a take.
+
+- **PANIC includes Native Program.** The production PANIC action finishes the separate, video-only native
+  Program recorder as well as studio camera takes, mutes Program audio and cues black. A recorder that cannot
+  finish is reported as an error. Application shutdown uses the same recording finalization path before
+  disconnecting performers and stopping the renderer.
+- **Readiness follows the room actually on air.** A native camera's registry location does not grant permission
+  to record a different room. A dressing room remains forbidden; a room needing permission still requires it.
+  A pending or unconfirmed room change blocks new takes, countdown activation and resume. When attaching to a
+  renderer that was already running, PubCast keeps its existing scene and requires an explicit room set or clear
+  before recording if it cannot confirm that scene. Confirm the intended room before doing that; startup does not
+  clear someone else's scene automatically.
+- **The machine check follows what the take will encode.** Native cameras have no sound track of their own.
+  A data-only native take with no microphone needs no video or sound encoder; a selected microphone still needs
+  its sound recorder and storage. Main-camera mode budgets its Program picture and the sound tracks actually
+  selected. The standalone Native Program recorder also checks writable storage and FFmpeg before starting.
+  A disk estimate just below two minutes cannot round up and pass the minimum-capacity gate.
+- **A restart reconnects existing performers.** Reopening the app with the same performer manager rebinds its
+  performers to the new renderer connection. It does not replace their saved identity or geometry.
+
+The target branch's capture clock, crash-safe file writing, child-process ownership, pause/join preservation and
+take-start protections are retained alongside native multicamera capture. The separate Native Program output
+is still video-only. Executed checks, reproduction results and untested behavior are recorded together in
+`handoffs/RECORDING_BRANCH_RECONCILIATION_2026-12-09.md`; they are scoped engineering evidence, not a declaration
+that every production or hardware configuration has been accepted.
+
+*Written by ChatGPT (OpenAI), December 9, 2026. Integration branch: chatgpt/recording-reconciliation-2026-12-09.*
+
+## Preparing a PubPartner release copy
+
+Use a disposable copy outside your Git checkout. From the project folder, run `python scripts/sanitize_release.py "C:\path\to\release copy"` before building and verifying its release manifest. Replace the sample folder with your release copy. The sanitizer requires an explicit path and refuses directories inside a Git checkout.
+
+The sanitizer clears local PubPartner runtime data from that copy, including conversations, exact-source files, working cartridges and memory backups. It keeps the bundled sample cartridge and preserves Alex’s bundled vessel only when it exactly matches the protected seed. A package without that seed creates a fresh default vessel at first launch. The app also recreates its default friend and provider profiles. On refusal, check that you supplied a disposable folder outside the checkout and that its data folder has no symlinks.
+
+Codex · 2026-12-09 · pre-dec Horizon release hygiene. Verified the sanitizer, manifest builder and verifier on disposable Linux copies.
