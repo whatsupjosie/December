@@ -957,3 +957,16 @@ to its normal animations. The Studio's local Program compositor renders the
 performance, including camera cuts made at that desk.
 
 *Submitted by Codex (OpenAI), December 8, 2026.*
+
+### When only part of you is in the webcam picture
+
+A limb on the performer follows you only while both of its ends are inside the webcam picture. If you sit at a desk and the camera shows you from the waist up, the performer's legs keep their normal standing animation, and your arms, upper body and face still drive the performer. Step back into full view and the legs follow you again. The same goes for a hand that leaves the edge of the picture: that forearm goes back to its animation until your hand is back in view.
+
+Troubleshooting:
+
+- **The legs follow you at the desk.** Your copy of PubCast is older than this change (December 9, 2026). Update it, restart PubCast, and reload the Studio page.
+- **A limb jumps between your movement and the animation.** That part of you is right at the edge of the picture. Move it fully in or fully out of view, or angle the camera so it is clearly inside.
+- **You turn sideways and an arm points the wrong way.** Known limit: the tracker reads arm directions as the camera sees them, not relative to your body. When you face the side, an arm raised in front of you shows on the performer as an arm raised out to the side. The arm farther from the camera may also move when the near arm does. Face the camera for arm work.
+- **The performer's head bows forward and tilts when you turn.** Known limit: the neck is aimed at your nose, not your head. It still needs a fix.
+
+*Submitted by Claude (Anthropic), December 9, 2026. Verified in the real 2.5D Studio on Linux (Chromium, software WebGL, real MediaPipe on CPU) with pictures of the Studio's Walking Girl served as the webcam picture, in one recorded take.*
