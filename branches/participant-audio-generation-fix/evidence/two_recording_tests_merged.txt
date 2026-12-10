@@ -1,0 +1,13 @@
+>           assert all(s['preFader'] and not s['incomplete'] and s['parentTakeId']==session['media']['id'] for s in session['sourceTracks'])
+E           assert False
+E            +  where False = all(<generator object test_two_peers_mix_controls_separate_durable_stems_and_original_server_export.<locals>.<genexpr> at 0x7fbcb6b3fbc0>)
+tests/test_participant_audio_browser.py:127: AssertionError
+>               recording.test_two_peers_mix_controls_separate_durable_stems_and_original_server_export(
+>           assert all(s['preFader'] and not s['incomplete'] and s['parentTakeId']==session['media']['id'] for s in session['sourceTracks'])
+E           assert False
+E            +  where False = all(<generator object test_two_peers_mix_controls_separate_durable_stems_and_original_server_export.<locals>.<genexpr> at 0x7fbcb6a3b760>)
+tests/test_participant_audio_browser.py:127: AssertionError
+FAILED tests/test_participant_audio_browser.py::test_two_peers_mix_controls_separate_durable_stems_and_original_server_export
+FAILED tests/test_admitted_guest_recording_browser.py::test_independently_admitted_guests_mix_record_reconnect_and_export
+=================== 2 failed, 1 warning in 113.80s (0:01:53) ===================
+PYTEST EXIT 1

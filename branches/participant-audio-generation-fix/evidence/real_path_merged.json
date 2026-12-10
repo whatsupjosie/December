@@ -1,0 +1,38 @@
+{
+ "label": "merged",
+ "tree": "/home/claude/ma-wt",
+ "commit": "27c0d7caf2d00c2ab0e2d8317964bdad575814f7",
+ "1_first_connect": {
+  "guest_closed": false,
+  "guest_on_newest_mic": true,
+  "guest_status": "Microphone connected. The director can record your voice.",
+  "director_peers": 1
+ },
+ "2_after_disconnect": {
+  "guest_closed": true,
+  "guest_on_newest_mic": false,
+  "guest_status": "Disconnected. Your microphone is off.",
+  "director_peers": 0
+ },
+ "3_reconnected_new_mic": {
+  "guest_closed": false,
+  "guest_on_newest_mic": true,
+  "guest_status": "Microphone connected. The director can record your voice.",
+  "director_peers": 1
+ },
+ "4_after_old_mic_ended": {
+  "guest_closed": false,
+  "guest_on_newest_mic": true,
+  "guest_status": "Microphone connected. The director can record your voice.",
+  "director_peers": 1
+ },
+ "5_after_current_mic_ended": {
+  "guest_closed": true,
+  "guest_on_newest_mic": false,
+  "guest_status": "Disconnected. Microphone contribution is off.",
+  "director_peers": 0
+ },
+ "page_errors": [],
+ "replacement_survived_stale_event": true,
+ "current_mic_end_still_disconnects": true
+}

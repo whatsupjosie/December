@@ -1,0 +1,77 @@
+From 75662704731b7610c094784df47ff15b2004556e Mon Sep 17 00:00:00 2001
+From: whatsupjosie <whatsupjosie@gmail.com>
+Date: Sat, 5 Dec 2026 08:55:46 -0800
+Subject: [PATCH 2/2] Regression test for stale participant microphone events
+
+---
+ tests/test_participant_audio_generation.cjs | 58 +++++++++++++++++++++
+ 1 file changed, 58 insertions(+)
+ create mode 100644 tests/test_participant_audio_generation.cjs
+
+diff --git a/tests/test_participant_audio_generation.cjs b/tests/test_participant_audio_generation.cjs
+new file mode 100644
+index 00000000..355ccae4
+--- /dev/null
++++ b/tests/test_participant_audio_generation.cjs
+@@ -0,0 +1,58 @@
++'use strict';
++const assert = require('node:assert/strict');
++const { readFileSync } = require('node:fs');
++const path = require('node:path');
++const vm = require('node:vm');
++const { test } = require('node:test');
++
++test('retired microphone ended event cannot close a replacement connection', async () => {
++  const ended = [];
++  const makeStream = () => {
++    const track = {
++      readyState: 'live', stop() {},
++      addEventListener(name, fn) {
++        assert.equal(name, 'ended');
++        ended.push(fn);
++      }
++    };
++    return { getTracks: () => [track], getAudioTracks: () => [track] };
++  };
++  class Context {
++    constructor() {
++      this.sampleRate = 48000;
++      this.state = 'running';
++      this.audioWorklet = { addModule: async () => {} };
++      this.destination = {};
++    }
++    async resume() {}
++    createMediaStreamSource() { return { connect() {}, disconnect() {} }; }
++    async close() { this.state = 'closed'; }
++  }
++  class Worklet {
++    constructor() { this.port = {}; }
++    connect() {}
++    disconnect() {}
++  }
++  const window = { addEventListener() {} };
++  vm.runInNewContext(readFileSync(path.join(__dirname, '../static/participant_audio.js'), 'utf8'), {
++    window, location: { pathname: '/studio' },
++    AudioContext: Context, AudioWorkletNode: Worklet,
++    setTimeout: fn => fn()
++  });
++  const audio = new window.PubCastParticipantAudio({ mixer: { inputSessionStops: new Set() } });
++  audio.request = async () => ({ room: 'r', peer: 'p', key: 'k', sample_rate: 48000 });
++  audio.socket = async () => { audio.worker = { postMessage() {}, terminate() {} }; };
++  await audio.join('r', { consent: true, stream: makeStream() });
++  await audio.close();
++  const replacement = makeStream();
++  await audio.join('r', { consent: true, stream: replacement });
++  try {
++    ended[0]();
++    assert.equal(audio.closed, false);
++    assert.equal(audio.stream, replacement);
++    ended[1]();
++    assert.equal(audio.closed, true);
++  } finally {
++    await audio.close();
++  }
++});
+-- 
+2.43.0
+

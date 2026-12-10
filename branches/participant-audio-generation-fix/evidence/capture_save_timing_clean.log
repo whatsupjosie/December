@@ -1,0 +1,96 @@
+    0.37 === START tests/test_participant_audio_browser.py::test_two_peers_mix_controls_separate_durable_stems_and_original_server_export
+   19.49 page2336 production25d.html console.log: [capture pubcas] push 15618B at 1192ms pendingChunks=1 pendingBytes=15618
+   19.68 page2336 production25d.html console.log: [capture pubcas] push 13686B at 1102ms pendingChunks=1 pendingBytes=13686
+   19.90 page2336 production25d.html console.log: [capture pubcas] push 372B at 1148ms pendingChunks=1 pendingBytes=372
+   20.12 page2336 production25d.html console.log: [capture pubcas] push 1B at 1364ms pendingChunks=1 pendingBytes=1
+   20.33 page2336 production25d.html console.log: [capture pubcas] saved chunk 1 pendingBytes=0 gapSinceLastSave=2024ms
+   20.52 page2336 production25d.html console.log: [capture pubcas] push 16438B at 2215ms pendingChunks=1 pendingBytes=16438
+   20.73 page2336 production25d.html console.log: [capture pubcas] saved chunk 1 pendingBytes=0 gapSinceLastSave=2151ms
+   20.73 page2336 production25d.html console.log: [capture pubcas] push 17404B at 2152ms pendingChunks=1 pendingBytes=17404
+   20.95 page2336 production25d.html console.log: [capture pubcas] push 254B at 2197ms pendingChunks=2 pendingBytes=626
+   21.18 page2336 production25d.html console.log: [capture pubcas] push 70665B at 2427ms pendingChunks=2 pendingBytes=70666
+   21.32 page2336 production25d.html console.log: [capture pubcas] saved chunk 1 pendingBytes=254 gapSinceLastSave=2541ms
+   21.60 page2336 production25d.html console.log: [capture pubcas] push 16438B at 3292ms pendingChunks=2 pendingBytes=32876
+   21.77 page2336 production25d.html console.log: [capture pubcas] saved chunk 1 pendingBytes=70665 gapSinceLastSave=3023ms
+   21.78 page2336 production25d.html console.log: [capture pubcas] push 16438B at 3201ms pendingChunks=2 pendingBytes=33842
+   21.94 page2336 production25d.html console.log: [capture pubcas] push 254B at 3180ms pendingChunks=2 pendingBytes=508
+   22.24 page2336 production25d.html console.log: [capture pubcas] push 24552B at 3493ms pendingChunks=2 pendingBytes=95217
+   22.63 page2336 production25d.html console.log: [capture pubcas] push 16438B at 4320ms pendingChunks=3 pendingBytes=49314
+   22.74 page2336 production25d.html console.log: [capture pubcas] saved chunk 2 pendingBytes=32876 gapSinceLastSave=2415ms
+   22.85 page2336 production25d.html console.log: [capture pubcas] push 16438B at 4270ms pendingChunks=3 pendingBytes=50280
+   23.03 page2336 production25d.html console.log: [capture pubcas] push 268B at 4274ms pendingChunks=3 pendingBytes=776
+   23.39 page2336 production25d.html console.log: [capture pubcas] push 40801B at 4636ms pendingChunks=3 pendingBytes=136018
+   23.72 page2336 production25d.html console.log: [capture pubcas] push 17404B at 5413ms pendingChunks=3 pendingBytes=50280
+   23.88 page2336 production25d.html console.log: [capture pubcas] saved chunk 2 pendingBytes=32876 gapSinceLastSave=3145ms
+   23.88 page2336 production25d.html console.log: [capture pubcas] push 17404B at 5297ms pendingChunks=3 pendingBytes=50280
+   24.04 page2336 production25d.html console.log: [capture pubcas] push 254B at 5288ms pendingChunks=4 pendingBytes=1030
+   24.20 page2336 production25d.html console.log: [capture pubcas] saved chunk 2 pendingBytes=776 gapSinceLastSave=2908ms
+   24.52 page2336 production25d.html console.log: [capture pubcas] push 61457B at 5773ms pendingChunks=4 pendingBytes=197475
+   24.61 page2336 production25d.html console.log: [capture pubcas] saved chunk 2 pendingBytes=126810 gapSinceLastSave=2828ms
+   24.74 page2336 production25d.html console.log: [capture pubcas] push 18386B at 6436ms pendingChunks=4 pendingBytes=68666
+   25.79 page2336 production25d.html console.log: [capture pubcas] push 198B at 7039ms pendingChunks=4 pendingBytes=974
+   25.80 page2336 production25d.html console.log: [capture pubcas] push 15472B at 7217ms pendingChunks=4 pendingBytes=65752
+   25.80 page2336 production25d.html console.log: [capture pubcas] push 966B at 7490ms pendingChunks=5 pendingBytes=69632
+   25.80 page2336 production25d.html console.log: [capture pubcas] push 16457B at 7041ms pendingChunks=4 pendingBytes=143267
+   26.46 page2336 production25d.html console.log: [capture pubcas] saved chunk 3 pendingBytes=53194 gapSinceLastSave=3718ms
+   26.79 page2336 production25d.html console.log: [capture pubcas] push 494B at 8033ms pendingChunks=5 pendingBytes=1468
+   26.79 page2336 production25d.html console.log: [capture pubcas] push 74670B at 8033ms pendingChunks=5 pendingBytes=217937
+   26.79 page2336 production25d.html console.log: [capture pubcas] push 31910B at 8209ms pendingChunks=5 pendingBytes=97662
+   26.79 page2336 production25d.html console.log: [capture pubcas] push 31910B at 8483ms pendingChunks=5 pendingBytes=85104
+   26.96 page2336 production25d.html console.log: [capture pubcas] saved chunk 3 pendingBytes=81224 gapSinceLastSave=3085ms
+   27.33 page2336 production25d.html console.log: [capture pubcas] saved chunk 3 pendingBytes=1214 gapSinceLastSave=3128ms
+   27.62 page2336 production25d.html console.log: [capture pubcas] saved chunk 3 pendingBytes=193385 gapSinceLastSave=3007ms
+   27.84 page2336 production25d.html console.log: [capture pubcas] push 16438B at 9270ms pendingChunks=5 pendingBytes=97662
+   27.85 page2336 production25d.html console.log: [capture pubcas] push 16438B at 9543ms pendingChunks=6 pendingBytes=101542
+   27.85 page2336 production25d.html console.log: [capture pubcas] push 268B at 9095ms pendingChunks=5 pendingBytes=1482
+   27.85 page2336 production25d.html console.log: [capture pubcas] push 64995B at 9094ms pendingChunks=5 pendingBytes=258380
+   28.95 page2336 production25d.html console.log: [capture pubcas] push 1213B at 10203ms pendingChunks=6 pendingBytes=2695
+   28.96 page2336 production25d.html console.log: [capture pubcas] push 17404B at 10378ms pendingChunks=6 pendingBytes=115066
+   28.96 page2336 production25d.html console.log: [capture pubcas] push 17404B at 10652ms pendingChunks=7 pendingBytes=118946
+   29.07 page2336 production25d.html console.log: [capture pubcas] saved chunk 4 pendingBytes=102508 gapSinceLastSave=2602ms
+   29.07 page2336 production25d.html console.log: [capture pubcas] push 61830B at 10314ms pendingChunks=6 pendingBytes=320210
+   29.17 page2336 production25d.html console.log: [capture pubcas] push 3863B at 10865ms pendingChunks=7 pendingBytes=106371
+   29.80 page2336 production25d.html console.log: [capture pubcas] saved chunk 4 pendingBytes=98628 gapSinceLastSave=2841ms
+   30.01 page2336 production25d.html console.log: [capture pubcas] push 268B at 11254ms pendingChunks=7 pendingBytes=2963
+   30.01 page2336 production25d.html console.log: [capture pubcas] push 17404B at 11430ms pendingChunks=6 pendingBytes=116032
+   30.18 page2336 production25d.html console.log: [capture pubcas] saved chunk 4 pendingBytes=2695 gapSinceLastSave=2856ms
+   30.19 page2336 production25d.html console.log: [capture pubcas] push 48198B at 11434ms pendingChunks=7 pendingBytes=368408
+   30.57 page2336 production25d.html console.log: [capture pubcas] saved chunk 4 pendingBytes=327607 gapSinceLastSave=2963ms
+   31.01 page2336 production25d.html console.log: [capture pubcas] push 254B at 12254ms pendingChunks=7 pendingBytes=2949
+   31.01 page2336 production25d.html console.log: [capture pubcas] push 16438B at 12429ms pendingChunks=7 pendingBytes=132470
+   31.35 page2336 production25d.html console.log: [capture pubcas] push 58403B at 12592ms pendingChunks=7 pendingBytes=386010
+   31.64 page2336 production25d.html console.log: [capture pubcas] saved chunk 5 pendingBytes=88967 gapSinceLastSave=2582ms
+   32.07 page2336 production25d.html console.log: [capture pubcas] push 254B at 13312ms pendingChunks=8 pendingBytes=3203
+   32.07 page2336 production25d.html console.log: [capture pubcas] push 16438B at 13492ms pendingChunks=8 pendingBytes=148908
+   32.17 page2336 production25d.html console.log: [capture pubcas] saved chunk 5 pendingBytes=131504 gapSinceLastSave=2372ms
+   32.43 page2336 production25d.html console.log: [capture pubcas] push 61309B at 13679ms pendingChunks=8 pendingBytes=447319
+   32.53 page2336 production25d.html console.log: [capture pubcas] saved chunk 5 pendingBytes=2949 gapSinceLastSave=2342ms
+   32.84 page2336 production25d.html console.log: [capture pubcas] push 20555B at 14094ms pendingChunks=9 pendingBytes=467874 STOPPED: Local saving cannot keep up. Recording stopped to preserve available media.
+   32.93 page2336 production25d.html console.log: [capture pubcas] push 14505B at 14359ms pendingChunks=8 pendingBytes=146009
+   32.93 page2336 production25d.html console.log: [capture pubcas] push 225B at 14184ms pendingChunks=8 pendingBytes=3174
+   32.94 page2336 production25d.html console.log: [capture pubcas] push 12719B at 992ms pendingChunks=1 pendingBytes=12719
+   33.62 page2336 production25d.html console.log: [capture pubcas] saved chunk 5 pendingBytes=406417 gapSinceLastSave=3045ms
+   34.00 page2336 production25d.html console.log: [capture pubcas] saved chunk 6 pendingBytes=70581 gapSinceLastSave=2339ms
+   34.51 page2336 production25d.html console.log: [capture pubcas] saved chunk 6 pendingBytes=130537 gapSinceLastSave=2343ms
+   34.92 page2336 production25d.html console.log: [capture pubcas] saved chunk 6 pendingBytes=2976 gapSinceLastSave=2389ms
+   35.82 page2336 production25d.html console.log: [capture pubcas] saved chunk 1 pendingBytes=0 gapSinceLastSave=3867ms
+   36.62 page2336 production25d.html console.log: [capture pubcas] saved chunk 7 pendingBytes=69615 gapSinceLastSave=2628ms
+   37.51 page2336 production25d.html console.log: [capture pubcas] saved chunk 7 pendingBytes=98627 gapSinceLastSave=2995ms
+   38.11 page2336 production25d.html console.log: [capture pubcas] saved chunk 7 pendingBytes=2482 gapSinceLastSave=3182ms
+   38.98 page2336 production25d.html console.log: [capture pubcas] saved chunk 8 pendingBytes=37705 gapSinceLastSave=2372ms
+   39.87 page2336 production25d.html console.log: [capture pubcas] saved chunk 8 pendingBytes=82189 gapSinceLastSave=2358ms
+   40.53 page2336 production25d.html console.log: [capture pubcas] saved chunk 8 pendingBytes=2214 gapSinceLastSave=2426ms
+   42.06 page2336 production25d.html console.log: [capture pubcas] saved chunk 9 pendingBytes=21267 gapSinceLastSave=3072ms
+   42.47 page2336 production25d.html console.log: [capture pubcas] saved chunk 9 pendingBytes=64785 gapSinceLastSave=2597ms
+   42.71 page2336 production25d.html console.log: [capture pubcas] saved chunk 9 pendingBytes=1001 gapSinceLastSave=2185ms
+   43.61 page2336 production25d.html console.log: [capture pubcas] saved chunk 10 pendingBytes=3863 gapSinceLastSave=1558ms
+   44.06 page2336 production25d.html console.log: [capture pubcas] saved chunk 10 pendingBytes=47381 gapSinceLastSave=1602ms
+   44.70 page2336 production25d.html console.log: [capture pubcas] saved chunk 10 pendingBytes=733 gapSinceLastSave=1993ms
+   45.12 page2336 production25d.html console.log: [capture pubcas] saved chunk 11 pendingBytes=0 gapSinceLastSave=1510ms
+   45.55 page2336 production25d.html console.log: [capture pubcas] saved chunk 11 pendingBytes=30943 gapSinceLastSave=1487ms
+   46.95 page2336 production25d.html console.log: [capture pubcas] saved chunk 11 pendingBytes=479 gapSinceLastSave=2248ms
+   47.42 page2336 production25d.html console.log: [capture pubcas] saved chunk 12 pendingBytes=14505 gapSinceLastSave=1872ms
+   48.88 page2336 production25d.html console.log: [capture pubcas] saved chunk 12 pendingBytes=225 gapSinceLastSave=1930ms
+   49.23 page2336 production25d.html console.log: [capture pubcas] saved chunk 13 pendingBytes=0 gapSinceLastSave=1811ms
+   51.07 page2336 production25d.html console.log: [capture pubcas] saved chunk 13 pendingBytes=0 gapSinceLastSave=2187ms
+   53.32 === END tests/test_participant_audio_browser.py::test_two_peers_mix_controls_separate_durable_stems_and_original_server_export: failed
