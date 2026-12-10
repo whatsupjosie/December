@@ -163,12 +163,12 @@ pubpartner/cartridge.py,100644,blob,e90b5636f701b0f0db4ee61f13ebb16bef4bc189,G02
 pubpartner/claude_desktop/manifest.json,100644,blob,f8a342d94b642b3f82ecc144151e7d92573b2b32,G091,bb5b3253b8829018039dd3b122da79dbf11b4549,pubpartner/claude_desktop/manifest.json,,Structured data or settings for manifest,directory and filename
 pubpartner/claude_desktop/server.js,100644,blob,0df39b5e7ff8b942c51ad80d54080499df2372c9,G091,bb5b3253b8829018039dd3b122da79dbf11b4549,pubpartner/claude_desktop/server.js,,JavaScript for server,directory and filename
 pubpartner/cli.py,100644,blob,06845ffdb1cea8e7e5e2787a458be39c973e634c,G002,df737caaeff206e4128932532663776af74ec0e8,pubpartner/cli.py,,Python source for cli,directory and filename
-pubpartner/companion_mode.py,100644,blob,eeafc21b83710b45f2183baf4892649b6f789bb5,G141,ec7895a3c08cde769d2d3997c8bc8fe3d042e637,pubpartner/companion_mode.py,,Python source for companion mode,directory and filename
+pubpartner/companion_mode.py,100644,blob,eeafc21b83710b45f2183baf4892649b6f789bb5,G141,ec7895a3c08cde769d2d3997c8bc8fe3d042e637,pubpartner/companion_mode.py,avatars-and-mocap/repos/pubpartner/companion_mode.py,Python source for companion mode,directory and filename
 pubpartner/connector.py,100644,blob,0605a64d8f62bbea82cd2fa3a87bafbb668986ff,G091,bb5b3253b8829018039dd3b122da79dbf11b4549,pubpartner/connector.py,,Python source for connector,directory and filename
 pubpartner/connector.py,100644,blob,2267cbb0baa05c75da1bc8079ceb01a0bfa49c58,,36318f1fa33ac9ba67d0d916ddedd02216c9b522,,,Python source for connector,directory and filename
 pubpartner/connector.py,100644,blob,7f8843afec7f4974c9351ba860c90b476f5adef9,,5fb6eadaf60fde2e905cd57b3993a89c1938b6e6,,,Python source for connector,directory and filename
 pubpartner/connector.py,100644,blob,efcd046cb41496930e47fe4d5d4a0fbee3dce9be,,c4a1a5ada2b80840c1845b4ba1d5436dbbc452f4,,,Python source for connector,directory and filename
-pubpartner/link.py,100644,blob,8a474039d3747dc388574a5ba837f5377706dbd7,G141,ec7895a3c08cde769d2d3997c8bc8fe3d042e637,pubpartner/link.py,,Python source for link,directory and filename
+pubpartner/link.py,100644,blob,8a474039d3747dc388574a5ba837f5377706dbd7,G141,ec7895a3c08cde769d2d3997c8bc8fe3d042e637,pubpartner/link.py,avatars-and-mocap/repos/pubpartner/link.py,Python source for link,directory and filename
 pubpartner/memory_store.py,100644,blob,5be9000ac321845417546557002d1d967d4cab28,G002,df737caaeff206e4128932532663776af74ec0e8,pubpartner/memory_store.py,,Python source for memory store,directory and filename
 pubpartner/portable_runtime.py,100644,blob,c465bf2fffc19045acefc5d8d901aa36f61c9c05,G002,df737caaeff206e4128932532663776af74ec0e8,pubpartner/portable_runtime.py,,Python source for portable runtime,directory and filename
 pubpartner/prompt_assembler.py,100644,blob,46e5b1046bf05e9c8aaf89cf23f47fc79c7129ff,G020,df737caaeff206e4128932532663776af74ec0e8,,,Python source for prompt assembler,directory and filename
