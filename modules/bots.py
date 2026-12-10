@@ -497,7 +497,11 @@ class BotManager:
             if hint is None and cfg.bot_id == "sir_purfluous" and payload.get("text"):
                 try:
                     from .purfluous_cue_cards import cues_for
-                    hint = cues_for(payload["text"], history)
+                    hint = cues_for(
+                        payload["text"],
+                        history,
+                        speaker=str(payload.get("user_id") or "") or None,
+                    )
                 except Exception as cue_exc:  # cues are advisory; never block a reply
                     logger.warning("Sir Purfluous cue cards failed: %s", cue_exc)
             prompt = self._build_prompt(cfg, history, stage_hint=hint)
@@ -590,15 +594,21 @@ class BotManager:
                 REPLY_WAS_OFFLINE.set(True)
                 lines = prompt.rstrip().splitlines()
                 latest = "status"
+                latest_speaker = None
                 for line in reversed(lines[:-1]):
                     if re.match(r"^(?:[^:\n]{1,128}):\s+", line) and not line.startswith(("System instruction:", "Stage direction (private):")):
-                        latest = line.split(":", 1)[1].strip()
+                        latest_speaker, latest = line.split(":", 1)
+                        latest = latest.strip()
                         break
                 hist = []
                 for line in lines[:-1]:
                     if ": " in line and not line.startswith(("System instruction:", "Stage direction (private):")):
                         who, _, said = line.partition(": ")
                         hist.append({"speaker": who, "text": said})
+                if config.bot_id == "sir_purfluous" and latest_speaker:
+                    hist = [entry for entry in hist
+                            if entry["speaker"] == latest_speaker
+                            or "purfluous" in entry["speaker"].casefold()]
                 return respond(latest, hist)
 
             if config.settings.get("offline_character", False):

@@ -91,6 +91,37 @@ def test_bot_manager_hands_the_model_the_composed_prompt():
     assert cfg.system_prompt == SIR_PURFLUOUS_PROFILE.system_prompt
 
 
+def test_bot_manager_scopes_room_read_to_the_current_speaker(monkeypatch):
+    import types
+    from modules import purfluous_cue_cards
+
+    cfg = _config()
+    hub = FakeHub({"studio": [
+        {"user": "Alice", "user_id": "u1", "text": "I worked through every page of the scene today"},
+        {"user": "Bob", "user_id": "u2", "text": "sure thing pal"},
+    ]})
+    mgr = _manager(hub)
+    mgr._cricket_keeper = None
+    captured = {}
+
+    def cues(message, history, speaker=None):
+        captured.update(message=message, history=history, speaker=speaker)
+        return None
+
+    async def provider(config, prompt):
+        return "Indeed."
+
+    monkeypatch.setattr(purfluous_cue_cards, "cues_for", cues)
+    mgr._call_provider = provider
+    session = types.SimpleNamespace(config=cfg, busy=True, last_reply_at=0.0)
+    payload = {"room": "studio", "user": "Bob", "user_id": "u2", "text": "sure thing pal"}
+    result = asyncio.run(mgr._generate_and_send(session, payload))
+
+    assert result == {"ok": True, "offline": False}
+    assert captured["speaker"] == "u2"
+    assert captured["history"] == hub.history["studio"][:-1]
+
+
 # ── prompt sent once ─────────────────────────────────────────────────────────
 
 def test_transcript_no_longer_repeats_the_system_prompt():
