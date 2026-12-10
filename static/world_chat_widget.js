@@ -5,8 +5,9 @@
   'use strict';
   const identity = () => (window.ReachAuth && window.ReachAuth.getUser()) || {};
   const clientName = () => identity().username || identity().user_id || localStorage.getItem('pubcast.clientId') || 'anon';
+  const requestTimeoutMs = 12000;
   const fetchRoom = async (url, options = {}) => {
-    const response = await fetch(url, { ...options, cache: 'no-store', headers: {'Accept':'application/json', ...(options.headers || {})} });
+    const response = await fetch(url, { ...options, cache: 'no-store', signal: AbortSignal.timeout(requestTimeoutMs), headers: {'Accept':'application/json', ...(options.headers || {})} });
     if (!response.ok) {
       let detail;
       try { detail = (await response.json()).detail; } catch (_) {}
@@ -24,8 +25,39 @@
     const form = root.querySelector('[data-world-form]');
     const input = root.querySelector('[data-world-input]');
     const send = root.querySelector('[data-world-send]');
+    const mic = root.querySelector('[data-world-mic]');
+    if (mic) window.PubcastSpeech?.bindDictation(mic, input);
     let previous = '', inflight = false, sending = false, socket = null, pendingSend = null;
     let notice = '', noticeUntil = 0;                // what a Mute just did, kept in view past the next refresh
+    let deliveryNotice = '';
+    const draftOwner = identity().user_id;
+    const draftKey = draftOwner && root.hasAttribute('data-world-restore-draft')
+      ? `pubcast.2i.chat-draft.${ROOM}.${draftOwner}` : null;
+    if (draftKey) {
+      try {
+        const saved = JSON.parse(sessionStorage.getItem(draftKey));
+        if (typeof saved?.text === 'string') {
+          input.value = saved.text;
+          if (saved.pendingId && saved.text.trim()) {
+            pendingSend = {text: saved.text, id: saved.pendingId};
+            deliveryNotice = 'Previous delivery unconfirmed. Check room history before resending.';
+          }
+        }
+      } catch (_) { /* The live composer still works when storage is unavailable. */ }
+    }
+    function preserveDraft() {
+      if (!draftKey) return;
+      try {
+        if (input.value) {
+          const pendingId = pendingSend?.text === input.value ? pendingSend.id : null;
+          sessionStorage.setItem(draftKey, JSON.stringify({text: input.value, pendingId}));
+        } else {
+          sessionStorage.removeItem(draftKey);
+        }
+      } catch (_) { /* Keep the live text if storage is unavailable. */ }
+    }
+    input.addEventListener('input', preserveDraft);
+    if (deliveryNotice) status.textContent = deliveryNotice;
     function visible() { return root.getClientRects().length > 0 && (!root.closest('details') || root.closest('details').open); }
     // Josie: "any user, any guest can mute any individual that they want, only to them though, not to the whole room."
     function muteLink(message) {
@@ -81,9 +113,12 @@
           if (pinned) log.scrollTop = log.scrollHeight;
         }
         const connected = socket && socket.readyState === WebSocket.OPEN;
+        if (sending || deliveryNotice) return;
         status.textContent = notice && Date.now() < noticeUntil ? notice
           : `${LABEL} · ${entries.length} recent messages · ${connected ? 'live' : 'reconnecting / refresh'}`;
-      } catch (error) { status.textContent = `${LABEL} unavailable: ${error.message}`; }
+      } catch (error) {
+        if (!sending && !deliveryNotice) status.textContent = `${LABEL} unavailable: ${error.message}`;
+      }
       finally { inflight = false; }
     }
     /* Buttons beside one of Jeremy's lines. A "note" action ("No") first opens a short note for the visitor. */
@@ -166,7 +201,7 @@
     if (download) download.addEventListener('click', async () => {
       download.disabled = true;
       try {
-        const response = await fetch(`/api/chat/rooms/${ROOM}/export`, {cache:'no-store'});
+        const response = await fetch(`/api/chat/rooms/${ROOM}/export`, {cache:'no-store', signal:AbortSignal.timeout(requestTimeoutMs)});
         if (!response.ok) throw new Error(`Room log HTTP ${response.status}`);
         const blob = await response.blob();
         const objectURL = URL.createObjectURL(blob);
@@ -198,7 +233,10 @@
         try { pendingSend = {text:exact, id:newMessageId()}; }
         catch (error) { status.textContent = `Cannot prepare message: ${error.message}`; return; }
       }
+      deliveryNotice = '';
+      preserveDraft();
       sending = true; send.disabled = true;
+      status.textContent = 'Sending…';
       try {
         const receipt = await fetchRoom(`/api/chat/rooms/${ROOM}/send`, {method:'POST', headers:{'Content-Type':'application/json', 'X-Client-Id':clientName()},
           body:JSON.stringify({text:exact, client_message_id:pendingSend.id})});
@@ -206,23 +244,44 @@
         // the server confirms that the original UUID was actually committed.
         if (input.value === exact) input.value = '';
         pendingSend = null;
-        await refresh();
-        if (receipt.duplicate) status.textContent = 'Message was already saved · no duplicate sent.';
-        if (receipt.warnings?.length) status.textContent = `Message saved · ${receipt.warnings.join('; ')}`;
+        preserveDraft();
+        notice = receipt.duplicate ? 'Message was already saved · no duplicate sent.' : 'Message sent.';
+        if (receipt.warnings?.length) notice += ` ${receipt.warnings.join('; ')}`;
+        noticeUntil = Date.now() + 8000;
+        status.textContent = notice;
         input.focus();
       } catch (error) {
-        status.textContent = /(muted|banned from) (in )?chat/.test(error.message) ? error.message   // refused outright: nothing to check
-          : `Delivery unconfirmed: ${error.message}. Check room history before resending; your draft is still here.`;
+        if (/(muted|banned from) (in )?chat/.test(error.message)) {
+          pendingSend = null;
+          preserveDraft();
+          notice = error.message;
+          noticeUntil = Date.now() + 8000;
+          status.textContent = notice;
+        } else {
+          deliveryNotice = `Delivery unconfirmed: ${error.message}. Check room history before resending; your draft is still here.`;
+          status.textContent = deliveryNotice;
+        }
       }
-      finally { sending = false; send.disabled = false; }
+      finally { sending = false; send.disabled = false; void refresh(); }
     });
     input.addEventListener('keydown', event => {
-      if (event.key === 'Enter' && !event.shiftKey) {event.preventDefault(); form.requestSubmit();}
+      if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {event.preventDefault(); form.requestSubmit();}
     });
-    refresh();
-    ensureSocket();
-    const timer = setInterval(() => { ensureSocket(); refresh(); }, 2000);
-    window.addEventListener('pagehide', () => { clearInterval(timer); socket?.close(); }, {once:true});
+    function connect() { ensureSocket(); refresh(); }
+    let timer = setInterval(connect, 2000);
+    connect();
+    window.addEventListener('pagehide', () => {
+      clearInterval(timer);
+      const closing = socket;
+      socket = null;
+      closing?.close();
+    });
+    window.addEventListener('pageshow', event => {
+      if (!event.persisted) return;
+      clearInterval(timer);
+      timer = setInterval(connect, 2000);
+      connect();
+    });
     root.addEventListener('world-chat:refresh', refresh);
   }
   document.querySelectorAll('[data-world-chat]').forEach(attach);

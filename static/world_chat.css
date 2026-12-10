@@ -19,3 +19,24 @@
 .world-chat-widget .world-action-note input{flex:1;min-width:0;font:inherit;border-radius:6px;padding:5px 7px;background:rgba(0,0,0,.2);color:inherit;border:1px solid rgba(180,170,145,.35)}
 .world-chat-widget .world-entry .world-mute{float:right;margin:-2px 0 0 8px;font:11px system-ui,sans-serif;background:transparent;color:#9aa0b4;border:1px solid rgba(160,155,145,.35);border-radius:5px;padding:1px 7px;cursor:pointer}
 .world-chat-widget .world-entry .world-mute:hover,.world-chat-widget .world-entry .world-mute:focus-visible{color:#eee8dd;border-color:#d7b36c}
+
+.twoi-chat-page {
+  box-sizing:border-box; height:100dvh; margin:0; padding:12px;
+  display:flex; flex-direction:column; gap:10px;
+  background:#16120d; color:#f0e5d4; font:14px/1.4 system-ui,sans-serif;
+}
+.twoi-chat-page header { display:flex; align-items:center; flex-wrap:wrap; gap:8px 12px; }
+.twoi-chat-page h1 { margin:0 auto 0 0; color:#e5c88c; font:600 20px Georgia,serif; }
+.twoi-chat-page h2 { margin:0; font-size:14px; }
+.twoi-chat-page a { color:#e5c88c; }
+.twoi-chat-page header button {
+  font:inherit; cursor:pointer; border:1px solid #8f7858; border-radius:5px;
+  padding:4px 8px; background:transparent; color:#f0e5d4;
+}
+.twoi-chat-page main { flex:1; }
+.twoi-chat-page [data-world-form] { align-items:stretch; }
+.twoi-chat-page [data-world-form] button { max-width:8em; }
+.twoi-chat-page [data-dictation-review] textarea { box-sizing:border-box; display:block; margin-bottom:5px; }
+.twoi-chat-page [data-dictation-review] button + button { margin-left:5px; }
+.twoi-chat-page [data-world-mic].listening { border-color:#e8a07d; }
+.twoi-chat-page #pubcast-slate-open { position:static; align-self:flex-end; }

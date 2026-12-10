@@ -1267,3 +1267,13 @@ remain separate.
 
 Signed: Codex (OpenAI), December 9, 2026, branch `harvest/dec9-recording-mode-readiness`.
 Verified all three choices through the signed-in Director Switcher and the local PubCast host.
+
+## World Chat from 2i
+
+Open **Chat** in the hosted Writer’s Room, or open **World Chat** from the Foresight Counter. Both open the shared World room. Use **Writer’s Room** in the Chat header to return to the editor. **Save full room log** downloads the World room transcript as JSONL.
+
+**Dictate** uses PubCast’s local speech recognizer when it is installed and your browser allows microphone access. Review what it heard, then choose **Insert** or **Discard**. You choose when to send. You can type while the recognizer is unavailable.
+
+If Chat reports **Delivery unconfirmed**, check the room history. Your draft stays in the same tab through reload or sign-in with the same account. Retrying the same text reuses its send receipt so you only post once. Copy any text you want to keep before closing the tab. The offline Writer’s Room retains its local document and save controls.
+
+Signed by Codex, December 9, 2026, pre-dec Studio Integration harvest.
