@@ -35,7 +35,7 @@ def test_foresight_uses_canonical_absolute_portal_targets_and_auth_boot():
     text = (STATIC / "foresight.html").read_text(encoding="utf-8")
     assert '<script src="/static/reach_auth.js"></script>' in text
     assert '<script src="/static/foresight.config.js"></script>' in text
-    assert "url:'/static/world_chat.html'" in text
+    assert "url:'/2i/chat'" in text
     assert "url:'/pub-partner-chat'" in text
     assert "twoIUi: '/writers-room'" in text
     assert "await window.ReachAuth.requireSession('/foresight')" in text
@@ -69,10 +69,12 @@ def test_shared_auth_client_only_decorates_same_origin_fetches(tmp_path):
 const fs=require('fs'); const vm=require('vm');
 const mem=()=>{{const d=new Map();return {{getItem:k=>d.has(k)?d.get(k):null,setItem:(k,v)=>d.set(k,String(v)),removeItem:k=>d.delete(k)}}}};
 global.window=global; global.top=global;
+const listeners=new Map(), redirects=[];
+global.addEventListener=(event,handler)=>listeners.set(event,handler);
 global.sessionStorage=mem(); global.localStorage=mem();
-global.location={{origin:'http://127.0.0.1:8000',href:'http://127.0.0.1:8000/static/bar.html',pathname:'/static/bar.html',search:'',hash:'',assign:u=>{{global.redirect=u;}}}};
+global.location={{origin:'http://127.0.0.1:8000',href:'http://127.0.0.1:8000/static/bar.html',pathname:'/static/bar.html',search:'',hash:'',assign:u=>redirects.push(u)}};
 const calls=[];
-global.fetch=async (input,init)=>{{calls.push({{url:typeof input==='string'?input:input.url,headers:Object.fromEntries(new Headers(init?.headers || (input instanceof Request?input.headers:{{}})).entries())}});return new Response('{{"ok":true}}',{{status:200,headers:{{'content-type':'application/json'}}}});}};
+global.fetch=async (input,init)=>{{const url=typeof input==='string'?input:input.url;calls.push({{url,headers:Object.fromEntries(new Headers(init?.headers || (input instanceof Request?input.headers:{{}})).entries())}});return new Response('{{"ok":true}}',{{status:url==='/api/expired'?401:200,headers:{{'content-type':'application/json'}}}});}};
 vm.runInThisContext(fs.readFileSync({str(client)!r},'utf8'),{{filename:'reach_auth.js'}});
 sessionStorage.setItem('pubcast_token','abc123'); sessionStorage.setItem('pubcast_user',JSON.stringify({{username:'alice',role:'owner'}}));
 (async()=>{{
@@ -86,6 +88,11 @@ sessionStorage.setItem('pubcast_token','abc123'); sessionStorage.setItem('pubcas
  if('x-dev-role' in a.headers) throw new Error('legacy role leaked');
  if('authorization' in b.headers) throw new Error('cross-origin bearer leaked');
  if(c.headers['x-dev-role']!=='mod' || c.headers['x-client-id']!=='legacy-user') throw new Error('relaxed-mode legacy headers were altered');
+ await Promise.all([fetch('/api/expired'),fetch('/api/expired')]);
+ if(redirects.join()!=='/login?next=%2Fstatic%2Fbar.html') throw new Error('concurrent expiry redirected more than once');
+ listeners.get('pageshow')({{persisted:true}});
+ await fetch('/api/expired');
+ if(redirects.length!==2) throw new Error('restored page could not redirect after expiry');
  console.log('ok');
 }})().catch(e=>{{console.error(e);process.exit(1)}});
 ''', encoding="utf-8")

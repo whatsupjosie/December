@@ -34,7 +34,7 @@ async def main():
         await E('window.__programs.open("world_chat", {})')
         await frames(pg, 3)
         src = await E('window.__counter.trays[0].stack[0].body.querySelector("iframe").getAttribute("src")')
-        check('World Chat opens on request as the live page', src == '/static/world_chat.html', src)
+        check('World Chat opens on request as the live page', src == '/2i/chat', src)
 
         # open the programs the way the menus and the fan do
         clock = [1e6]

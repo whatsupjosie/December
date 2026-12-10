@@ -98,7 +98,7 @@ def test_ui_shared_api_and_deliberate_collab_commit():
     foresight=(ROOT/'static/foresight.html').read_text()
     writer=(ROOT/'2i/index.html').read_text()
     world=(ROOT/'static/world_chat_widget.js').read_text()
-    assert "url:'/static/world_chat.html'" in foresight
+    assert "url:'/2i/chat'" in foresight
     # the widget opens the world room unless a page names another room (the hosts' line uses data-room="hostline")
     assert "? root.dataset.room : 'world'" in world
     assert '/api/chat/rooms/${ROOM}?limit=100' in world

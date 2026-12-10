@@ -9,6 +9,10 @@
   const USER_KEY = 'pubcast_user';
   const CLIENT_KEY = 'pubcast.clientId';
   const nativeFetch = window.fetch.bind(window);
+  let loginRedirectPending = false;
+  window.addEventListener('pageshow', event => {
+    if (event.persisted) loginRedirectPending = false;
+  });
 
   function getToken() {
     return sessionStorage.getItem(TOKEN_KEY) || '';
@@ -54,6 +58,8 @@
   }
 
   function redirectToLogin(next) {
+    if (loginRedirectPending) return;
+    loginRedirectPending = true;
     const target = next || (location.pathname + location.search + location.hash);
     const url = '/login?next=' + encodeURIComponent(target || '/foresight');
     try {
