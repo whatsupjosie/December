@@ -64,6 +64,7 @@ class VoiceRestorationResult:
     protected_text_preserved: bool = True
     warnings: List[str] = field(default_factory=list)
     provider_neutralization: Dict[str, Any] = field(default_factory=dict)
+    writing_tics: Dict[str, int] = field(default_factory=dict)
 
     def as_dict(self) -> Dict[str, Any]:
         return {
@@ -79,6 +80,7 @@ class VoiceRestorationResult:
             "protected_text_preserved": self.protected_text_preserved,
             "warnings": self.warnings,
             "provider_neutralization": self.provider_neutralization,
+            **({"writing_tics": self.writing_tics} if self.writing_tics else {}),
         }
 
 
@@ -182,6 +184,18 @@ class FriendVoiceRestorer:
                 text = replacement
                 applied.append("replace_stock_fake_autobiography_with_truthful_boundary")
 
+        # Never tell the person what they feel (owner's rule; modules/alex_reply_check.py). A sentence that
+        # does is removed when the rest of the reply stands without it; otherwise kept and flagged.
+        if not protected and not any(mark in text for mark in ('"', "“", "”")):
+            from .alex_reply_check import remove_attributions
+            checked, found, removed = remove_attributions(text, current_message)
+            if found:
+                rules_used.append("never_tell_them_what_they_feel")
+                if removed:
+                    text = checked
+                    applied.append("removed_sentence_telling_them_what_they_feel")
+                else:
+                    warnings.append("reply_tells_them_what_they_feel; it was the whole reply, so it was kept")
         if alex_packet:
             rules_used.append("active_alex_state_checked")
         if guidance:
@@ -211,7 +225,17 @@ class FriendVoiceRestorer:
             protected_text_preserved=protected_ok,
             warnings=self._dedupe(warnings),
             provider_neutralization=neutral.as_dict(),
+            writing_tics=self._tics(text),
         )
+
+    @staticmethod
+    def _tics(text: str) -> Dict[str, int]:
+        """Scotoma-2's tic families, counted for the receipt only; nothing is rewritten for style."""
+        try:
+            from .alex_reply_check import count_tics
+            return count_tics(text)
+        except Exception:
+            return {}
 
 
     def _safe_to_replace_stock_sentence(

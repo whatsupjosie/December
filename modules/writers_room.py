@@ -139,9 +139,15 @@ def create_writers_room_router(data_dir: Path) -> APIRouter:
 
     @router.get("/config")
     async def config(identity=Depends(current_identity)):
+        # 2i uses the same AI the person chose for PubPartner (modules/ai_choice.py); with no choice
+        # it keeps the local launcher default and carries the notice so 2i can ask.
+        from .ai_choice import NOTICE, AIChoiceStore, chosen_or_default
+        has_choice = bool(AIChoiceStore(data_dir).get(identity["user_id"]).get("choice"))
         return {
             "ok": True, "user_id": identity["user_id"], "build": "reach-writers-room-1",
-            "provider": default_provider(),
+            "provider": chosen_or_default(data_dir, identity["user_id"]),
+            "ai_choice": {"needs_choice": not has_choice, "notice": None if has_choice else NOTICE,
+                          "choose_url": "/api/pubpartner/ai-choice"},
             "documents": "server", "partner_status_url": "/api/pubpartner/status",
         }
 

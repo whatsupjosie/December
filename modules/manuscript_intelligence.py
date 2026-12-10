@@ -8,7 +8,8 @@ import time
 from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException, Request
 from modules.route_security import current_identity
-from modules.local_model_config import default_provider
+from modules.local_model_config import default_provider  # noqa: F401  (kept for callers that import it here)
+from modules.ai_choice import chosen_or_default
 
 MAX_CHAPTERS=500
 MAX_LINES=30000
@@ -112,7 +113,7 @@ def make_router(data_dir: Path):
         if not isinstance(instruction,str) or not instruction.strip() or len(instruction)>2000:
             raise HTTPException(422,'instruction must be 1–2000 characters')
         message='Continue this manuscript. Return only new prose, no preamble.\nInstruction: '+instruction+'\nRecent manuscript:\n'+'\n'.join(context)
-        result=await spine.run_turn(user_id=owner(identity),session_id='manuscript-'+p,project_id=p,room_id='2i',message=message,friend=None,user_primer=None,provider=default_provider(),task={'mode':'manuscript_continuation','goal':'write_only_requested_new_prose'},output={'fmt':'plain','len':'as_requested'},safety=None,content_kind='manuscript',language='en-US',history=None,max_memories=6,prompt_mode='full',allow_fallback=False)
+        result=await spine.run_turn(user_id=owner(identity),session_id='manuscript-'+p,project_id=p,room_id='2i',message=message,friend=None,user_primer=None,provider=chosen_or_default(data_dir,owner(identity)),task={'mode':'manuscript_continuation','goal':'write_only_requested_new_prose'},output={'fmt':'plain','len':'as_requested'},safety=None,content_kind='manuscript',language='en-US',history=None,max_memories=6,prompt_mode='full',allow_fallback=False)
         provider=result.get('provider_result') or {}
         if not provider.get('ok'): raise HTTPException(503, provider.get('error') or 'PubPartner model unavailable')
         answer=str(result.get('friend_response') or '').strip()

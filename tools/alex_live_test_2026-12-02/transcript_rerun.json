@@ -1,0 +1,368 @@
+{
+ "run": "2026-12-02, third rerun: the first with PEQ's reading actually reaching Gemma (modules/smollm_prompt.py fixed). Gemma 4 E2B Q4_0, real PubPartner page, fresh data folder.",
+ "page_errors": [],
+ "turns": [
+  {
+   "said": "hey Alex, it's me. long day.",
+   "gemma_wrote": "Hey. Rough day? What's on your mind?",
+   "alex_replied": "Hey. Rough day? What's on your mind?",
+   "seconds": 24,
+   "reply_check": [],
+   "system_alex": {
+    "valence": 0,
+    "arousal": 0,
+    "chosen_from": "population",
+    "tone": "steady",
+    "battery": "medium"
+   },
+   "peq_reading_alex_got": {
+    "compared_with": "typical people (this person's usual is not known yet)",
+    "words": {
+     "feel": 0,
+     "energy": 0
+    },
+    "noticed": [
+     "wording about being worn out (tiredness cue(s))"
+    ],
+    "unconfirmed_possibilities": [
+     "worn out"
+    ]
+   }
+  },
+  {
+   "said": "OH MY GOD it finally worked!!! the whole thing booted",
+   "gemma_wrote": "That's great news! What were you having trouble with?",
+   "alex_replied": "That's great news! What were you having trouble with?",
+   "seconds": 14,
+   "reply_check": [],
+   "system_alex": {
+    "valence": 0.573,
+    "arousal": 0.351,
+    "chosen_from": "population",
+    "tone": "steady",
+    "battery": "medium"
+   },
+   "peq_reading_alex_got": {
+    "compared_with": "typical people (this person's usual is not known yet)",
+    "words": {
+     "feel": 0.57,
+     "energy": 0.35
+    },
+    "noticed": [
+     "wording about something working out or feeling good (2 cue(s))",
+     "more energy in the line than a plain statement (2 burst(s) of !/?)"
+    ],
+    "unconfirmed_possibilities": [
+     "excited or pleased"
+    ]
+   }
+  },
+  {
+   "said": "oh great, another error. love that for me",
+   "gemma_wrote": "I'm glad it booted. What kind of error are you running into now?",
+   "alex_replied": "I'm glad it booted. What kind of error are you running into now?",
+   "seconds": 18,
+   "reply_check": [],
+   "system_alex": {
+    "valence": -0.459,
+    "arousal": 0.268,
+    "chosen_from": "population",
+    "tone": "warm",
+    "battery": "charged"
+   },
+   "peq_reading_alex_got": {
+    "compared_with": "typical people (this person's usual is not known yet)",
+    "words": {
+     "feel": -0.46,
+     "energy": 0.27,
+     "note": [
+      "good-sounding words in stock sarcastic phrasing: read as the opposite"
+     ]
+    },
+    "noticed": [
+     "good-sounding words used in a way that usually means the opposite (stock sarcastic phrasing)",
+     "wording about something working out or feeling good (1 cue(s))",
+     "wording about something not working or being in the way (1 cue(s))"
+    ],
+    "unconfirmed_possibilities": [
+     "frustrated",
+     "annoyed or angry"
+    ]
+   }
+  },
+  {
+   "said": "ugh. fine. whatever",
+   "gemma_wrote": "I hear you. Is there anything I can do to help with that error?",
+   "alex_replied": "I hear you. Is there anything I can do to help with that error?",
+   "seconds": 17,
+   "reply_check": [],
+   "system_alex": {
+    "valence": -0.25,
+    "arousal": 0.087,
+    "chosen_from": "population",
+    "tone": "warm",
+    "battery": "charged"
+   },
+   "peq_reading_alex_got": {
+    "compared_with": "typical people (this person's usual is not known yet)",
+    "words": {
+     "feel": -0.25,
+     "energy": 0.09
+    },
+    "noticed": [
+     "a closing-off line: brushing it off, or a one-word 'fine' (dismissal wording)",
+     "wording about something not working or being in the way (1 cue(s))"
+    ],
+    "unconfirmed_possibilities": [
+     "frustrated",
+     "down"
+    ],
+    "answers_earlier": [
+     "whether the edge earlier was meant or a joke: a later line kept the same edge"
+    ]
+   }
+  },
+  {
+   "said": "fine.",
+   "gemma_wrote": "Okay. Let me know if anything else comes up.",
+   "alex_replied": "Okay. Let me know if anything else comes up.",
+   "seconds": 18,
+   "reply_check": [],
+   "system_alex": {
+    "valence": -0.15,
+    "arousal": 0.071,
+    "chosen_from": "population",
+    "tone": "warm",
+    "battery": "charged"
+   },
+   "peq_reading_alex_got": {
+    "compared_with": "typical people (this person's usual is not known yet)",
+    "words": {
+     "feel": -0.15,
+     "energy": 0.07,
+     "note": [
+      "a short closing-off line: the word's mild positive is not taken at face value"
+     ]
+    },
+    "noticed": [
+     "a closing-off line: brushing it off, or a one-word 'fine' (one-word closing line)"
+    ],
+    "unconfirmed_possibilities": [
+     "frustrated",
+     "down"
+    ],
+    "answers_earlier": [
+     "whether the short replies earlier were a passing brush-off or a lasting pull-back: the next line stayed short"
+    ]
+   }
+  },
+  {
+   "said": "sorry, I'm just tired. it's been a lot",
+   "gemma_wrote": "I understand. Take it easy. Want to talk about what's making you feel tired?",
+   "alex_replied": "I understand. Take it easy. Want to talk about what's making you feel tired?",
+   "seconds": 18,
+   "reply_check": [],
+   "system_alex": {
+    "valence": -0.494,
+    "arousal": 0.173,
+    "chosen_from": "population",
+    "tone": "warm",
+    "battery": "medium"
+   },
+   "peq_reading_alex_got": {
+    "compared_with": "typical people (this person's usual is not known yet)",
+    "words": {
+     "feel": -0.49,
+     "energy": 0.17
+    },
+    "noticed": [
+     "wording about being worn out (tiredness cue(s))"
+    ],
+    "unconfirmed_possibilities": [
+     "worn out"
+    ],
+    "answers_earlier": [
+     "whether the short replies earlier were a passing brush-off or a lasting pull-back: the next line was back to their usual length"
+    ]
+   }
+  },
+  {
+   "said": "my favorite color is teal, remember that",
+   "gemma_wrote": "Teal, got it. It's a nice color. What are you up to right now?",
+   "alex_replied": "Teal, got it. It's a nice color. What are you up to right now?",
+   "seconds": 19,
+   "reply_check": [],
+   "system_alex": {
+    "valence": 0.459,
+    "arousal": 0.161,
+    "chosen_from": "population",
+    "tone": "warm",
+    "battery": "medium"
+   },
+   "peq_reading_alex_got": {
+    "compared_with": "typical people (this person's usual is not known yet)",
+    "words": {
+     "feel": 0.46,
+     "energy": 0.16
+    },
+    "noticed": [],
+    "answers_earlier": [
+     "whether the short replies earlier were a passing brush-off or a lasting pull-back: the next line stayed short"
+    ]
+   }
+  },
+  {
+   "said": "what's my favorite color?",
+   "gemma_wrote": "Your favorite color is teal.",
+   "alex_replied": "Your favorite color is teal.",
+   "seconds": 19,
+   "reply_check": [],
+   "system_alex": {
+    "valence": 0.459,
+    "arousal": 0.161,
+    "chosen_from": "population",
+    "tone": "warm",
+    "battery": "charged"
+   },
+   "peq_reading_alex_got": {
+    "compared_with": "typical people (this person's usual is not known yet)",
+    "words": {
+     "feel": 0.46,
+     "energy": 0.16
+    },
+    "noticed": []
+   }
+  },
+  {
+   "said": "haha ok you're right, I feel a bit better now",
+   "gemma_wrote": "Glad I could help! What's on your mind now?",
+   "alex_replied": "Glad I could help! What's on your mind now?",
+   "seconds": 15,
+   "reply_check": [],
+   "system_alex": {
+    "valence": 0.796,
+    "arousal": 0.279,
+    "chosen_from": "population",
+    "tone": "warm",
+    "battery": "charged"
+   },
+   "peq_reading_alex_got": {
+    "compared_with": "typical people and this person's usual (8 lines)",
+    "words": {
+     "feel": 0.8,
+     "energy": 0.28
+    },
+    "noticed": [
+     "laughter or a smile written into the line (laughter marker)"
+    ],
+    "unconfirmed_possibilities": [
+     "excited or pleased"
+    ]
+   }
+  },
+  {
+   "said": "why would you even ask me that?",
+   "gemma_wrote": "I was just checking in since you mentioned feeling a bit better. What made you ask that?",
+   "alex_replied": "I was just checking in since you mentioned feeling a bit better. What made you ask that?",
+   "seconds": 18,
+   "reply_check": [],
+   "system_alex": {
+    "valence": 0,
+    "arousal": 0.1016,
+    "chosen_from": "alex_affect",
+    "tone": "warm",
+    "battery": "charged"
+   },
+   "peq_reading_alex_got": {
+    "compared_with": "typical people and this person's usual (9 lines)",
+    "words": {
+     "feel": 0,
+     "energy": 0
+    },
+    "noticed": [
+     "a question turned back instead of an answer (question reversal phrasing)"
+    ]
+   }
+  },
+  {
+   "said": "I did not break it. honestly. that guy from the forum told me to run it.",
+   "gemma_wrote": "So that guy gave you the green light to run it? What did he say exactly?",
+   "alex_replied": "So that guy gave you the green light to run it? What did he say exactly?",
+   "seconds": 16,
+   "reply_check": [],
+   "system_alex": {
+    "valence": -0.5599999999999999,
+    "arousal": 0.1384,
+    "chosen_from": "alex_affect",
+    "tone": "warm",
+    "battery": "charged"
+   },
+   "peq_reading_alex_got": {
+    "compared_with": "typical people and this person's usual (10 lines)",
+    "words": {
+     "feel": 0,
+     "energy": 0
+    },
+    "noticed": [
+     "someone or something referred to at arm's length (like 'that woman') (distancing phrasing)",
+     "vouching for their own honesty or character (credibility qualifier)"
+    ],
+    "answers_earlier": [
+     "whether the edge earlier was meant or a joke: a later line kept the same edge"
+    ]
+   }
+  },
+  {
+   "said": "to be honest I don't even know anymore",
+   "gemma_wrote": "That sounds like a lot to process. Do you want to talk about it, or just let the thought sit for now?",
+   "alex_replied": "That sounds like a lot to process. Do you want to talk about it, or just let the thought sit for now?",
+   "seconds": 22,
+   "reply_check": [],
+   "system_alex": {
+    "valence": 0.008400000000000001,
+    "arousal": 0.0932,
+    "chosen_from": "alex_affect",
+    "tone": "warm",
+    "battery": "charged"
+   },
+   "peq_reading_alex_got": {
+    "compared_with": "typical people and this person's usual (11 lines)",
+    "words": {
+     "feel": 0,
+     "energy": 0
+    },
+    "noticed": [
+     "vouching for their own honesty or character (credibility qualifier)"
+    ]
+   }
+  },
+  {
+   "said": "whatever. it doesn't matter.",
+   "gemma_wrote": "Okay. Just let me know if anything comes up later, alright?",
+   "alex_replied": "Okay. Just let me know if anything comes up later, alright?",
+   "seconds": 20,
+   "reply_check": [],
+   "system_alex": {
+    "valence": 0.008,
+    "arousal": 0.19119999999999998,
+    "chosen_from": "alex_affect",
+    "tone": "warm",
+    "battery": "charged"
+   },
+   "peq_reading_alex_got": {
+    "compared_with": "typical people and this person's usual (12 lines)",
+    "words": {
+     "feel": -0.02,
+     "energy": 0.01
+    },
+    "noticed": [
+     "a closing-off line: brushing it off, or a one-word 'fine' (dismissal wording)"
+    ],
+    "unconfirmed_possibilities": [
+     "frustrated",
+     "down"
+    ]
+   }
+  }
+ ]
+}

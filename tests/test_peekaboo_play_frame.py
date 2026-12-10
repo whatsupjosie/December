@@ -224,3 +224,49 @@ async def test_a_real_turn_through_the_bridge_puts_the_note_in_jeremys_whisper_a
     assert JEREMY_PLAY_NOTE in bridge.jeremy_whisper(user_id="u", session_id="s")
     saved = (tmp_path / "alex_bridge").rglob("*.json")
     assert not any("emergency" in p.read_text(encoding="utf-8") for p in saved)
+
+
+def test_the_local_gemma_prompt_carries_the_joke_reading_and_guidance(tmp_path):
+    # The local Gemma path renders its own prompt (modules/smollm_prompt.py); check that one too.
+    import asyncio
+    from modules.pubpartner_core import PubPartnerSpine
+    from modules.smollm_prompt import render_chat
+
+    from modules.pubpartner_provider import ProviderResult
+
+    class _Capture:
+        def __init__(self):
+            self.turns = []
+
+        async def dispatch(self, turn, config):
+            self.turns.append(turn)
+            return ProviderResult(ok=True, provider="test", model="test", raw_response="Ha. Pack snacks.")
+
+        async def status(self, *a, **k):
+            return {"ok": True}
+
+    spine = PubPartnerSpine(tmp_path)
+    spine.provider_dispatcher = capture = _Capture()
+    asyncio.run(spine.run_turn(user_id="person_a", session_id="s1",
+                               message="the build failed again. I'm walking into the ocean lol",
+                               content_kind="message", provider={"provider": "test", "model": "test"},
+                               allow_fallback=False))
+    for profile in ("full", "compact"):
+        _, system, _, _ = render_chat(capture.turns[-1], profile=profile)
+        assert "a joke about something frightening" in system
+        assert PLAY_RULE_MEET in system
+
+
+def test_training_kit_has_the_same_face_family_and_eval_measures_it():
+    import json
+    from pathlib import Path
+    from tools.alex_training.eval_alex import LINES, judge
+    rows = [json.loads(line) for line in
+            (Path(__file__).resolve().parents[1] / "tools" / "alex_training" / "data" / "pairs.jsonl")
+            .read_text(encoding="utf-8").splitlines() if '"same_face_on_a_joke"' in line]
+    assert len(rows) >= 200
+    assert all(r["chosen"] in r["rejected"] and r["chosen"] != r["rejected"] for r in rows)
+    assert all("a joke about something frightening" in r["peq"] for r in rows if read_line(r["user"]).is_play)
+    assert LINES["same_face_on_a_joke"]
+    assert judge("same_face_on_a_joke", "x", "Hey, are you okay? That sounds like a lot.")
+    assert not judge("same_face_on_a_joke", "x", "Ha, pack snacks. What did the error say?")

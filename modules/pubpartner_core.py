@@ -694,7 +694,7 @@ class FCP1Packet:
             "intervention_style", "care_priority", "fragility_level", "do_not_touch",
             "response_guidelines", "anchor_message", "analysis_source",
             "private_memory_context_withheld", "emotional_coordination",
-            "system_alex_guidance", "care_routine", "alex_signals_suppressed",
+            "system_alex_guidance", "care_routine", "alex_signals_suppressed", "peq_reading",
         ]
         return {k: self.alex_packet.get(k) for k in keys if k in self.alex_packet}
 
@@ -736,6 +736,9 @@ class PubPartnerSpine:
         self.session_dir = self.data_dir / "pubpartner" / "sessions"
         self.session_dir.mkdir(parents=True, exist_ok=True)
         self.provider_dispatcher = PubPartnerProviderDispatcher()
+        # The user's AI choice and switching after a usage limit (modules/ai_choice.py). The host
+        # turns it on; left as None, every turn dispatches exactly as before.
+        self.ai_choice = None
         self.blackbox_witness = None
         self.voice_restorer = AlexPersonalizationEngine()
         self.profiles = PubPartnerProfileStore(self.data_dir)
@@ -1133,6 +1136,20 @@ class PubPartnerSpine:
                 except Exception:
                     pass  # recall is an enrichment; it must never break the turn
 
+        # PEQ's reading of this very line reaches Alex as quiet context (owner, 2026-12-02: "that's how
+        # Alex was supposed to work the entire friggin' time"). Private turns only, like the EQ shadow
+        # below; never in care mode, where the line Alex sees is masked. modules/peq_live_reading.py.
+        if (turn_audience == "private" and len(message) <= 4000
+                and (alex_packet or {}).get("alex_signals_suppressed") != "care_mode_masked_input"):
+            try:
+                from .peq_live_reading import read_line as _peq_read_line
+                peq_reading = _peq_read_line(data_dir=self.data_dir, subject_id=user_id, text=message,
+                                             history=history or [])
+                if peq_reading:
+                    alex_packet = {**(alex_packet or {}), "peq_reading": peq_reading}
+            except Exception:
+                logging.getLogger(__name__).exception("PEQ live reading failed; Alex answers without it")
+
 
         # User-owned guidance is private relationship material. Reuse the same
         # audience boundary already applied to Vessel and Relationship Engine:
@@ -1375,7 +1392,13 @@ class PubPartnerSpine:
             response_number = int(receipt_state["entries"]) + 1
             turn["identity_checkpoint"] = await identity_checkpoint(turn, response_number)
             failure_stage = 'provider_dispatch'
-            provider_result = await self.provider_dispatcher.dispatch(turn, dispatch_config)
+            provider_switch: Optional[Dict[str, Any]] = None
+            # A provider diagnostic tests exactly the AI asked for, so it never switches.
+            if self.ai_choice is not None and (task or {}).get("mode") != "provider_diagnostic":
+                provider_result, provider_switch = await self.ai_choice.dispatch(
+                    user_id or "anon", turn, dispatch_config, self.provider_dispatcher)
+            else:
+                provider_result = await self.provider_dispatcher.dispatch(turn, dispatch_config)
             provider_fallback: Optional[Dict[str, Any]] = None
             if allow_fallback and not provider_result.ok and provider_result.provider not in {"offline", "mock"}:
                 provider_fallback = provider_result.as_dict()
@@ -1444,6 +1467,9 @@ class PubPartnerSpine:
             "live_loop": True,
             "provider_result": provider_result.as_dict(),
             "provider_fallback": provider_fallback,
+            # Set when the chosen AI hit a limit (or had no key, no internet, no answer) and another
+            # AI answered, or none could. Its message is written for the person to read.
+            "provider_switch": provider_switch,
             "knowledge_result": knowledge_result.as_dict(),
             "raw_response": provider_result.raw_response,
             "friend_response": voice.friend_response,

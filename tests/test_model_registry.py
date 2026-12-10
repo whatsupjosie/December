@@ -85,7 +85,11 @@ def test_bad_alias_refused(tmp_path):
 
 def test_launcher_model_follows_env(tmp_path, monkeypatch):
     monkeypatch.setenv("PUBCAST_MODEL_REGISTRY", str(write_registry(tmp_path, {"standin-large": GEMMA_STANDIN})))
-    assert mr.launcher_model().alias == "gemma4-e2b" == mr.DEFAULT_LOCAL_MODEL   # Josie's choice, 2026-11-30
+    monkeypatch.delenv("PUBCAST_LOCAL_MODEL_ALIAS", raising=False)
+    monkeypatch.delenv("PUBCAST_DEFAULT_MODEL", raising=False)
+    # With no launcher alias set, the default is the one chosen in modules/default_model.py.
+    assert mr.launcher_model().alias == "gemma4-e2b"
+    assert mr.DEFAULT_LOCAL_MODEL == "gemma4-e2b"   # Josie's choice, 2026-11-30
     monkeypatch.setenv("PUBCAST_LOCAL_MODEL_ALIAS", "standin-large")
     assert mr.launcher_model().context_tokens == 32768
     monkeypatch.setenv("PUBCAST_LOCAL_MODEL_ALIAS", "nope")
@@ -212,7 +216,7 @@ def test_the_start_files_name_their_model_and_gemma_is_the_default():
     assert "--model smollm2" in (root / "START_SMOLLM_WINDOWS.bat").read_text()
     assert "--model smollm2" in (root / "start_smollm.sh").read_text()
     launcher = (root / "run_smollm.py").read_text()
-    assert "default=DEFAULT_LOCAL_MODEL" in launcher and '"--reasoning", "off"' in launcher
+    assert "default=default_alias()" in launcher and '"--reasoning", "off"' in launcher
     for alias in ("gemma4-e2b", "gemma4-e2b-q6", "gemma4-e4b", "gemma4-e4b-q2", "gemma4-e2b-uncensored",
                   "gemma4-e4b-uncensored"):
         assert mr.get_model(alias).temperature == 1.0, alias      # Google's setting for chat

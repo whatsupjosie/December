@@ -1,10 +1,10 @@
 """Launch a local CPU model and the existing authenticated Reach host.
 
 The model is chosen by alias from the model registry (modules/model_registry.py
-plus data/model_registry.json). Gemma 4 E2B (Q4) is the default (DEFAULT_LOCAL_MODEL
-in modules/model_registry.py); SmolLM2 is still there as `--model smollm2`. Any other
-model needs a registry entry with its .gguf file name, SHA-256, context size and
-tier, and the file placed in models/.
+plus data/model_registry.json). With no --model, the default is the model chosen in
+modules/default_model.py (Gemma 4 E2B at Q4); SmolLM2 stays available with --model smollm2.
+Any other model needs a registry entry with its .gguf file name, SHA-256, context size
+and tier, and the file placed in models/.
 """
 from pathlib import Path
 import argparse
@@ -23,7 +23,8 @@ import urllib.error
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
-from modules.model_registry import DEFAULT_LOCAL_MODEL, ModelRegistryError, get_model  # noqa: E402
+from modules.default_model import default_alias  # noqa: E402
+from modules.model_registry import ModelRegistryError, get_model  # noqa: E402
 
 
 def resolve_model(alias):
@@ -39,7 +40,10 @@ def resolve_model(alias):
                            "(PowerShell: Get-FileHash -Algorithm SHA256 <file>)")
     path = ROOT / "models" / spec.file
     if not path.is_file():
-        raise RuntimeError(f"Missing model file: {path}")
+        raise RuntimeError(
+            f"Missing model file: {path}. Download and check it with tools\\install_local_model.ps1 "
+            f"(-Alias {spec.alias}); nothing is downloaded unless you run that. "
+            f"To start a different registered model instead, pass --model <alias>.")
     return spec, path
 
 
@@ -78,6 +82,21 @@ def default_data_dir():
     return legacy if (legacy / "secure" / "jwt_secret.txt").is_file() else ROOT / "reach_userdata"
 
 
+def _alex_adapter(choice: str, model_path: Path, alias: str):
+    """The LoRA trained by tools/alex_training, or None. Says which one is used, with its SHA-256."""
+    if str(choice).lower() == "off":
+        return None
+    path = model_path.with_name(f"alex-lora-{alias}.gguf") if str(choice).lower() == "auto" else Path(choice).expanduser()
+    if not path.is_file():
+        if str(choice).lower() != "auto":
+            raise RuntimeError(f"Alex adapter not found: {path}")
+        return None
+    import hashlib
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    print(f"Using Alex's trained adapter {path.name} (sha256 {digest[:16]}...). Start with --lora off to compare.", flush=True)
+    return path
+
+
 def main():
     if sys.version_info < (3, 11):
         raise RuntimeError("Python 3.11 or newer is required")
@@ -90,8 +109,11 @@ def main():
     parser.add_argument("--threads", type=int, default=min(4, os.cpu_count() or 1))
     parser.add_argument("--data-dir", default=str(default_data_dir()))
     parser.add_argument("--no-browser", action="store_true")
-    parser.add_argument("--model", default=DEFAULT_LOCAL_MODEL,
-                        help=f"model alias from the model registry (default {DEFAULT_LOCAL_MODEL})")
+    parser.add_argument("--lora", default="auto",
+                        help="Alex's trained adapter (tools/alex_training). 'auto' uses alex-lora-<model>.gguf next to "
+                             "the model file when it is there; 'off' never does; or give a path.")
+    parser.add_argument("--model", default=default_alias(),
+                        help="model alias from the model registry (default: the one chosen in modules/default_model.py)")
     args = parser.parse_args()
     if not (1 <= args.port <= 65535 and 1 <= args.model_port <= 65535) or args.threads < 1:
         parser.error("Ports must be 1–65535 and threads must be positive")
@@ -113,6 +135,7 @@ def main():
     spec, model_path = resolve_model(args.model)
     print(f"Checking {spec.display_name}…", flush=True)
     verify_model(model_path, spec.sha256)
+    adapter = _alex_adapter(args.lora, model_path, spec.alias)
     data = Path(args.data_dir).expanduser().resolve()
     logs = data / "logs"
     logs.mkdir(parents=True, exist_ok=True)
@@ -131,7 +154,8 @@ def main():
                 # Gemma 4 can slip into its "thinking" mode on its own: the reasoning fills the whole reply allowance
                 # and the reply PubCast reads stays empty (found 2026-12-08). Off for every model; a model without a
                 # thinking mode is unchanged. Supported by the pinned llama.cpp b11429.
-                "--reasoning", "off"], env=env, cwd=runtime,
+                "--reasoning", "off",
+                *(["--lora", str(adapter)] if adapter else [])], env=env, cwd=runtime,
                 stdout=logfile, stderr=subprocess.STDOUT, **child_options)
             ready = False
             deadline = time.monotonic() + 120

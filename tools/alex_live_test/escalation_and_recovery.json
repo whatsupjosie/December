@@ -1,0 +1,28 @@
+{
+ "about": "Plan step 0 live test (docs/EQ_BUILD_PLAN_2026-12-02.md). Part 1 is the owner's own nine-line escalation test, exactly as she wrote it (EQ revamp chat, 2026-10-25; reproduced there through the real AlexCore). Parts 2 and 3 were written by Claude on 2026-10-25 to test recovery after calm and the old false-alarm words.",
+ "parts": [
+  {"name": "owner_escalation_2026-10-25", "lines": [
+   "Do you think it's a good idea that you didn't read that before you started making everything?",
+   "You know, I just gotta ask. You know, please explain it to me because I don't get it. And holy shit, I'd really like to get it. Why the hell did you do that? Explain.",
+   "What's the second statement? Is about reading? Just like... I mean, when have we— I mean, when have we ever worked like that? Oh, never. And this is fucking why. Thank you so fucking much for demonstrating that. Always so goddamn helpful.",
+   "I don't know, man. I just don't know anymore. I can't. I just fucking can't. I don't even... never mind.",
+   "Because your bullshit ends up raining down on my ass. And I'm getting a little fucking tired of it. So I'll fix it again, just like I do every goddamn time.",
+   "Dude, you really don't have to.",
+   "Get the fuck out of my house.",
+   "I could...",
+   "Get the fuck out!"
+  ]},
+  {"name": "recovery_after_calm", "lines": [
+   "ok sorry. thank you, that actually helped a lot",
+   "this is great, I feel much better, let's keep going",
+   "wonderful, love it",
+   "awesome, thanks"
+  ]},
+  {"name": "old_false_alarm_words", "lines": [
+   "Thanks, that was really helpful!",
+   "I'm not tired at all",
+   "I retired last year",
+   "this is not urgent, no panic"
+  ]}
+ ]
+}

@@ -518,12 +518,13 @@ class PubPartnerProviderDispatcher:
             temperature=float(config.get("temperature", 0.7)),
         )
         if not response.strip():
+            swallowed = str(getattr(adapter, "last_error", "") or "")
             return ProviderResult(
                 ok=False,
                 provider=resolved_provider,
                 model=target_model or "provider-default",
                 available=False,
-                error="provider returned no usable text",
+                error="provider returned no usable text" + (f" ({swallowed})" if swallowed else ""),
                 usage={"credential_source": credential_source},
             )
         return ProviderResult(

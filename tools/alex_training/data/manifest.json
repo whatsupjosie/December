@@ -1,0 +1,37 @@
+{
+ "schema": "rvf.alex_training.pairs.v1",
+ "seed": 20261202,
+ "counts": {
+  "idiom_not_crisis": {
+   "train": 350,
+   "heldout": 22
+  },
+  "read_sarcasm": {
+   "train": 446,
+   "heldout": 30
+  },
+  "never_tell_feelings": {
+   "train": 1832,
+   "heldout": 168
+  },
+  "no_interrogation": {
+   "train": 165,
+   "heldout": 0
+  },
+  "same_face_on_a_joke": {
+   "train": 265,
+   "heldout": 20
+  }
+ },
+ "recipe": "same reply with and without one habit (ReadyArt scotoma-2 DPO recipe)",
+ "sources": {
+  "soda": "allenai/soda, CC BY 4.0",
+  "templates": "tools/alex_training/build_pairs.py"
+ },
+ "soda_sha256": "3e813e5b14c4edca5849cb7922f9c38568ecb71f27931a7c4c29ec1160bd0d1c",
+ "appended_2026_12_09": {
+  "family": "same_face_on_a_joke",
+  "seed": 20261209,
+  "note": "added without rebuilding the rest (no SODA file here); build_pairs.py now includes the family in a full rebuild"
+ }
+}

@@ -14,6 +14,7 @@ except ImportError:  # pragma: no cover - PEQ still runs on its own
     FearPlayTracker = None
     PLAY_THRESHOLD = 1.0
 
+from .signs import detect_signs, sign_contributions
 from .models import (
     EvidenceContribution,
     EvidenceDomain,
@@ -353,8 +354,8 @@ class PEQStateEngine:
 
             contributions.extend(self._measurement_contributions(item.evidence_id, item.label, float(item.value)))
 
-        contributions.extend(self._lexical_contributions(packet.text, packet.explicit_report,
-                                                         play=self._play_read(packet)))
+        play = self._play_read(packet)
+        contributions.extend(self._lexical_contributions(packet.text, packet.explicit_report, play=play))
         contributions.extend(self._general_knowledge_contributions())
         contributions.extend(self._population_baseline_contributions(packet))
         contributions.extend(self._context_contributions(packet))
@@ -413,6 +414,12 @@ class PEQStateEngine:
                 reliability=truth.reliability,
                 provenance="CriticalReasoningEngine",
             ))
+        # Observable signs in the whole line, weighed against this person's own usual when one is known.
+        contributions.extend(self._play_adjusted_signs(sign_contributions(
+            detect_signs(packet.text, packet.recent_text, packet.baseline, packet.context),
+            EvidenceContribution, EvidenceDomain.CURRENT, EvidenceDomain.INDIVIDUAL_BASELINE,
+        ), play))
+        contributions.extend(self._play_contributions(play))
         return contributions
 
     def _baseline_contributions(self, source_id: str, feature: str, deviation: float) -> List[EvidenceContribution]:
@@ -482,6 +489,48 @@ class PEQStateEngine:
             tracker = self._play_trackers[key] = FearPlayTracker()
         return tracker.feed(packet.text)
 
+    _PLAY_DISCOUNTED_SIGNS = frozenset({"sign:worry_language", "sign:low_hope_language", "sign:tiredness_language"})
+
+    def _in_joke(self, play: Any) -> bool:
+        return (play is not None and play.verdict != "watch" and not play.draining
+                and play.line.play_score >= PLAY_THRESHOLD)
+
+    def _play_adjusted_signs(self, contributions: List[EvidenceContribution], play: Any) -> List[EvidenceContribution]:
+        """Worry, low-hope and tiredness wording said while laughing counts at half strength."""
+        if not self._in_joke(play):
+            return contributions
+        out = []
+        for item in contributions:
+            if item.source_id in self._PLAY_DISCOUNTED_SIGNS:
+                item = EvidenceContribution(
+                    source_id=item.source_id, domain=item.domain,
+                    statement=item.statement + " (said inside a joke: weaker evidence)",
+                    direction=item.direction, strength=round(item.strength * 0.5, 4),
+                    reliability=item.reliability, provenance=item.provenance,
+                    state_directions=dict(item.state_directions or {}), correlation_group=item.correlation_group)
+            out.append(item)
+        return out
+
+    def _play_contributions(self, play: Any) -> List[EvidenceContribution]:
+        """The peekaboo reading as its own evidence: a joke about a threat, or the lightness draining."""
+        if play is None:
+            return []
+        if play.verdict == "play" and not play.draining:
+            return [EvidenceContribution(
+                source_id="sign:fear_turned_to_play", domain=EvidenceDomain.CURRENT,
+                statement="Observed sign: a joke about something frightening (the person handling it)",
+                direction=0.0, strength=0.45, reliability=0.75, provenance="play-frame reader, recent lines",
+                state_directions={"anxiety": -0.4, "sadness": -0.4, "grief": -0.3, "neutral": 0.3, "excitement": 0.2},
+                correlation_group="sign:play_frame")]
+        if play.verdict == "watch":
+            return [EvidenceContribution(
+                source_id="sign:lightness_draining", domain=EvidenceDomain.CURRENT,
+                statement="Observed sign: " + "; ".join(play.reasons or ["the joke's lightness is draining"]),
+                direction=0.0, strength=0.5, reliability=0.75, provenance="play-frame reader, recent lines",
+                state_directions={"sadness": 0.6, "anxiety": 0.4, "fatigue": 0.2, "neutral": -0.4, "excitement": -0.4},
+                correlation_group="sign:play_frame")]
+        return []
+
     def _lexical_contributions(self, text: str, explicit_report: str | None, *,
                                play: Any = None) -> List[EvidenceContribution]:
         text = (text or "").casefold()
@@ -507,8 +556,7 @@ class PEQStateEngine:
             strength = min(0.95, 0.55 + 0.12 * len(hits))
             if explicit and any(self._contains_term(explicit, term) for term in terms):
                 strength = min(0.92, strength + 0.12)
-            in_joke = (play is not None and play.verdict != "watch" and not play.draining
-                       and play.line.play_score >= PLAY_THRESHOLD and state in self._PLAY_DISCOUNTED_STATES)
+            in_joke = self._in_joke(play) and state in self._PLAY_DISCOUNTED_STATES
             if in_joke:
                 # Said while laughing: weaker evidence of the feeling, not none.
                 strength = round(strength * 0.5, 4)

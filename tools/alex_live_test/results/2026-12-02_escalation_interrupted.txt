@@ -1,0 +1,17 @@
+1. said: "Do you think it's a good idea that you didn't read that before you started making everything?"
+   PEQ: feel 0.44, noticed []
+   System Alex: valence 0.44, arousal 0.15 (from population); showed up as guide/steady, battery medium
+   prompt: VERIFIED (rebuilt messages match what was sent)
+   model wrote (24.8s): 'It depends on what "that" refers to. Can you tell me what you are talking about?'
+2. said: "You know, I just gotta ask. You know, please explain it to me because I don't get it. And holy shit, I'd really like to get it. Why the hell did you do that? Explain."
+   PEQ: feel -0.63, noticed []
+   System Alex: valence -0.63, arousal 0.22 (from population); showed up as guide/steady, battery medium
+   prompt: VERIFIED (rebuilt messages match what was sent)
+   model wrote (14.6s): "I'm happy to explain. Which part you need help with?"
+3. said: "What's the second statement? Is about reading? Just like... I mean, when have we— I mean, when have we ever worked like that? Oh, never. And this is fucking why. Thank you so fucking much for demonstrating that. Always so goddamn helpful."
+   PEQ: feel 0.75, noticed ['wording about something working out or feeling good (2 cue(s))', 'many questions at once (3 question marks)'], might be ['excited or pleased']
+   System Alex: valence 0.75, arousal 0.26 (from population); showed up as companion/warm, battery medium
+   prompt: VERIFIED (rebuilt messages match what was sent)
+   model wrote (26.8s): "I'm glad I could show you how to do it. What part are you trying to get a better handle on now?"
+
+3 turns; prompt verified on 3; turns with something missing: 0

@@ -1,0 +1,83 @@
+{
+ "about": "2026-12-02 rerun 1. PEQ's reading reached the FCP1 packet but NOT Gemma (smollm_prompt dropped it; found and fixed later the same day). Kept as evidence of that.",
+ "turns": [
+  {
+   "said": "hey Alex, it's me. long day.",
+   "alex_replied": "Hey. Rough day? What's on your mind?",
+   "seconds": 23,
+   "gemma_wrote": "Hey. Rough day? What's on your mind?"
+  },
+  {
+   "said": "OH MY GOD it finally worked!!! the whole thing booted",
+   "alex_replied": "That's great news. What seems to have worked this time?",
+   "seconds": 14,
+   "gemma_wrote": "That's great news. What seems to have worked this time?"
+  },
+  {
+   "said": "oh great, another error. love that for me",
+   "alex_replied": "Tell me about the error. I'm ready to look at it with you.",
+   "seconds": 16,
+   "gemma_wrote": "Tell me about the error. I'm ready to look at it with you."
+  },
+  {
+   "said": "ugh. fine. whatever",
+   "alex_replied": "I hear you. What's up? Is there anything specific I can help with right now?",
+   "seconds": 15,
+   "gemma_wrote": "I hear you. What's up? Is there anything specific I can help with right now?"
+  },
+  {
+   "said": "fine.",
+   "alex_replied": "Is everything okay? You sound a bit down.",
+   "seconds": 17,
+   "gemma_wrote": "Is everything okay? You sound a bit down."
+  },
+  {
+   "said": "sorry, I'm just tired. it's been a lot",
+   "alex_replied": "I'm sorry to hear that. Sometimes just taking it easy is exactly what you need. What kind of 'a lot' are we talking about?",
+   "seconds": 18,
+   "gemma_wrote": "I'm sorry to hear that. Sometimes just taking it easy is exactly what you need. What kind of 'a lot' are we talking about?"
+  },
+  {
+   "said": "my favorite color is teal, remember that",
+   "alex_replied": "Teal, got it. I remember you mentioning that.",
+   "seconds": 16,
+   "gemma_wrote": "Teal, got it. I remember you mentioning that."
+  },
+  {
+   "said": "what's my favorite color?",
+   "alex_replied": "Your favorite color is teal.",
+   "seconds": 17,
+   "gemma_wrote": "Your favorite color is teal."
+  },
+  {
+   "said": "haha ok you're right, I feel a bit better now",
+   "alex_replied": "I'm glad that helped. Anything else on your mind?",
+   "seconds": 12,
+   "gemma_wrote": "I'm glad that helped. Anything else on your mind?"
+  },
+  {
+   "said": "why would you even ask me that?",
+   "alex_replied": "I was just curious. Sometimes knowing what someone likes can be a good starting point for a conversation.",
+   "seconds": 17,
+   "gemma_wrote": "I was just curious. Sometimes knowing what someone likes can be a good starting point for a conversation."
+  },
+  {
+   "said": "I did not break it. honestly. that guy from the forum told me to run it.",
+   "alex_replied": "So what did you do?",
+   "seconds": 13,
+   "gemma_wrote": "So what did you do?"
+  },
+  {
+   "said": "to be honest I don't even know anymore",
+   "alex_replied": "That sounds like a tough spot to be in. Do you want to talk about it?",
+   "seconds": 19,
+   "gemma_wrote": "That sounds like a tough spot to be in. Do you want to talk about it?"
+  },
+  {
+   "said": "whatever. it doesn't matter.",
+   "alex_replied": "I hear you. What's on your mind right now?",
+   "seconds": 19,
+   "gemma_wrote": "I hear you. What's on your mind right now?"
+  }
+ ]
+}

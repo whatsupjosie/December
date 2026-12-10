@@ -77,6 +77,14 @@ def render_chat(turn: dict, profile: str = "full") -> tuple[str, str, list[dict]
         add("Alex " + key.replace("_", " "), alex.get(key))
     routine = alex.get("care_routine") or {}
     add("Care routine (owner-activated baby mode)", routine.get("prompt_block"))
+    # PEQ's reading of the user's last line (modules/peq_live_reading.py). Added 2026-12-02: it was in the
+    # FCP1 packet but this local renderer never passed it on, so the local model never saw it.
+    peq = alex.get("peq_reading") or {}
+    if peq:
+        add("How to use what PEQ noticed", " ".join(x for x in (peq.get("rule"), peq.get("strain")) if x))
+        add("What PEQ noticed in the user's last line",
+            {k: peq[k] for k in ("compared_with", "words", "noticed", "unconfirmed_possibilities",
+                                 "answers_earlier", "still_watching") if peq.get(k)})
     coordination = alex.get("system_alex_guidance") or {}
     add("System Alex guidance", coordination.get("guidance"))
     add("System Alex avoid", coordination.get("avoid"))

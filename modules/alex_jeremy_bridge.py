@@ -397,6 +397,9 @@ class AlexJeremyBridge:
             affect=getattr(alex, "_last_affect_reading", None),
             data_label=data_label,
         )
+        self._publish_population(user_id=user_id, session_id=session_id, room_id=room_id, text=text,
+                                 affect=getattr(alex, "_last_affect_reading", None), data_label=data_label,
+                                 metadata=metadata)
         judgment = self.emotional_orchestrator.adjudicate(
             subject_id=user_id, session_id=session_id, room_id=room_id
         )
@@ -589,6 +592,32 @@ class AlexJeremyBridge:
         label = self._judgment_label(judgment, req.data_label)
         return shared_view(judgment.to_dict(), label, event_id=req.event_id or req.correlation_id)
 
+
+    def _publish_population(self, *, user_id: str, session_id: str, room_id: str, text: str,
+                            affect: Any, data_label: DataLabel, metadata: Optional[Dict[str, Any]]) -> None:
+        """The typical-person reading of this line, weighted by how little System Alex knows the person yet.
+
+        Owner's design (2026-12-02): the baseline is standard, typical, statistically normal human
+        response; the person's own baseline takes over as it matures. modules/eq_population_baseline.py.
+        A failure here costs only this witness, never the turn.
+        """
+        try:
+            from . import eq_population_baseline as population
+            from .peq import signs as peq_signs
+            maturity = ((affect or {}).get("meta") or {}).get("baseline_maturity", 0.0) if isinstance(affect, dict) else 0.0
+            confidence = population.confidence_for(maturity)
+            if confidence <= 0.0:
+                return
+            reading = population.read(text, peq_signs.detect_signs(text))
+            self.emotional_orchestrator.publish_secondary(
+                source=population.SOURCE, subject_id=user_id, session_id=session_id, room_id=room_id,
+                dimensions={"valence": reading["valence"], "arousal": reading["arousal"]},
+                confidence=confidence, provenance=population.PROVENANCE,
+                event_id=str((affect or {}).get("turn_id") or (metadata or {}).get("source_id") or ""),
+                expires_after=180.0, data_label=data_label,
+            )
+        except Exception:
+            logger.exception("Population baseline reading failed; System Alex continues without it")
 
     @staticmethod
     def _conversation_guidance(judgment: Any) -> Dict[str, Any]:

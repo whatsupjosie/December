@@ -158,6 +158,7 @@ async def _run_friend_layer(app: FastAPI):
         alex_bridge=alex_bridge,
         cricket_keeper=cricket,
         vessel_runtime=vessel,
+        ai_choice=True,
     )
     spine_holder["spine"] = spine
     # Memory self-check before the first request (stones, vessel copy, memory map); shared with main.py.

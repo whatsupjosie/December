@@ -241,12 +241,15 @@ def get_model(alias: str, registry: Optional[Dict[str, ModelSpec]] = None) -> Mo
 
 # The local model PubCast starts when nobody picks one. Josie, 2026-11-30: "Okay, E2B Q4 it is. Until we find something
 # better." Swap it with run_smollm.py --model <alias>, or change this one line.
-DEFAULT_LOCAL_MODEL = "gemma4-e2b"
+from .default_model import DEFAULT_MODEL_ALIAS as DEFAULT_LOCAL_MODEL  # noqa: E402  one source of truth
 
 
 def launcher_alias() -> str:
-    """The model the local launcher was started with (set by run_smollm.py)."""
-    return os.getenv("PUBCAST_LOCAL_MODEL_ALIAS", "").strip().lower() or DEFAULT_LOCAL_MODEL
+    """The model the local launcher was started with (set by run_smollm.py).
+
+    When the launcher did not say, the default is the one chosen in modules/default_model.py."""
+    from .default_model import default_alias
+    return os.getenv("PUBCAST_LOCAL_MODEL_ALIAS", "").strip().lower() or default_alias()
 
 
 def launcher_model() -> ModelSpec:
