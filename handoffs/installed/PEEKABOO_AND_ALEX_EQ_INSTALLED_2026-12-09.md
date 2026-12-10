@@ -29,7 +29,8 @@ Branch `claude/peekaboo-eq-principle-2026-12-09`, fast-forwarded into `main-asse
 
 - `tests/test_peekaboo_play_frame.py`: 29 passed. Each of the wiring points was broken on purpose once, and the tests caught every break. They include a full PubPartner turn showing the guidance in the prompt the model receives (hosted and local Gemma prompts), and a full Alex-Jeremy bridge turn whose saved packet holds no user words.
 - The suites for Alex, EQ, PEQ, PubPartner, models, providers, AI choice, guest identity, Sir Purfluous, walker voice and route guards (non-browser), run after the merge with main-assembly `91779538`: 919 passed, 4 skipped, 4 failed.
-- The 4 failures are in `tests/test_pubpartner_connections.py`. They fail the same way on clean main-assembly `c9de0135` and `91779538`. They were not caused here and not diagnosed.
+- The 4 failures are in `tests/test_pubpartner_connections.py`. Diagnosed later the same night: this sandbox has Playwright's Chromium build 1243, and the tests expect 1194. With the shim in `handoffs/INTEGRATION_RUN_2026-12-09.md` ("Browser tests here"), all 30 pass on this branch.
+- Real Chromium, PubPartner and PEQ pages: `tests/test_peq_observer_pubpartner_page.py` and `tests/test_pubpartner_menus_browser.py`, 12 passed and 1 failed. The failure is `test_workspace_import_restores_appearance_and_rejects_partial_layout`. It also fails on main-assembly `91779538` before this merge; its log says "Chromium sandboxing failed!".
 - The Alex vessel blob is unchanged.
 
 ## Not done
