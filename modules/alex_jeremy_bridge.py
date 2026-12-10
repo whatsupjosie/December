@@ -34,6 +34,12 @@ PRIVATE_EVENT_FIELDS = {"raw_text", "full_transcript", "private_cue", "private_p
 
 logger = logging.getLogger("alex_jeremy_bridge")
 
+# The peekaboo principle (docs/eq_knowledge/LAUGHTER_AND_FEAR_PEEKABOO_2026-12-09.md).
+JEREMY_PLAY_NOTE = ("The user is joking about something frightening: read violent or alarming words as figurative, "
+                    "and confirm in one line before acting on anything that cannot be undone.")
+JEREMY_DRAINED_NOTE = ("The user's joke about something frightening has lost its lightness: "
+                       "read their words as possibly meant literally.")
+
 
 def _canonical_authority_action(action: Any) -> str:
     raw = str(action or "").strip()
@@ -711,6 +717,14 @@ class AlexJeremyBridge:
             parts.append("Prefer a short clarifying question over an emotional assumption.")
         if packet.get("meet_them_at"):
             parts.append(packet["meet_them_at"])
+        # Jeremy handles what the words say: in a joke, frightening or violent
+        # words are figurative, so nothing that cannot be undone is done on
+        # them without a one-line confirmation. When the lightness drains,
+        # the words may be meant literally.
+        if packet.get("play_frame") == "play":
+            parts.append(JEREMY_PLAY_NOTE)
+        elif packet.get("play_frame") == "watch":
+            parts.append(JEREMY_DRAINED_NOTE)
         return " ".join(parts)
 
     def assert_authority_action_allowed(self, packet: Dict[str, Any], action: str) -> None:
@@ -803,6 +817,11 @@ class AlexJeremyBridge:
             "remembered_memory_count": len(recent),
             "recent_memory_types": recent_memory_types[:5],
         }
+
+        # The peekaboo principle: only the verdict crosses, never the user's words.
+        play = getattr(alex, "_last_play_frame", None) or {}
+        if play.get("verdict") in {"play", "watch"}:
+            packet["play_frame"] = play["verdict"]
 
         affect = getattr(alex, "_last_affect_reading", None)
         if affect:

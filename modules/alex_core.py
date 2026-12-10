@@ -966,6 +966,19 @@ class AlexCore:
                 return True
         return False
 
+    def _play_verdict(self, text: str):
+        """This person's play-frame reading of the line, or None if unavailable."""
+        tracker = getattr(self, "_play_tracker", None)
+        if tracker is None:
+            try:
+                from companion_support.play_frame import FearPlayTracker
+            except ImportError:
+                return None
+            tracker = self._play_tracker = FearPlayTracker()
+        verdict = tracker.feed(text)
+        self._last_play_frame = verdict.to_dict()
+        return verdict
+
     def _analyze_input(self, text: str, typing_speed: float):
         """Analyze user state from input characteristics"""
         distress = False
@@ -984,9 +997,15 @@ class AlexCore:
         # Stress indicators (whole words only, negation-aware: "helpful" and
         # "this is not urgent, no panic" are not stress).
         probe = self._HELP_REQUEST.sub(" ", text_lower)
+        # The peekaboo principle (docs/eq_knowledge/LAUGHTER_AND_FEAR_PEEKABOO_2026-12-09.md):
+        # alarm words inside a joke are the person handling the fear, so they
+        # count for less, unless the lightness has drained over recent turns.
+        play = self._play_verdict(text)
+        joking = play is not None and play.verdict == "play"
         if self._keyword_hit(probe, ('help', 'urgent', 'crisis', 'emergency', 'panic', 'cant', "can't")):
-            self._user_state.stress_level = min(1.0, self._user_state.stress_level + 0.3)
-            distress = True
+            self._user_state.stress_level = min(1.0, self._user_state.stress_level + (0.1 if joking else 0.3))
+            if not joking:
+                distress = True
 
         # Confusion indicators
         if self._keyword_hit(text_lower, ('confused', 'dont understand', "don't understand", 'lost', 'unclear')):

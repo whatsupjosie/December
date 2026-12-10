@@ -8,6 +8,12 @@ from typing import Any, Dict, Iterable, List, Mapping, Sequence
 from cre_eq.engine import CriticalReasoningEngine, ObservationExtractor
 from cre_eq.models import ObservationPacket
 
+try:  # the peekaboo principle; the repository root holds companion_support
+    from companion_support.play_frame import PLAY_THRESHOLD, FearPlayTracker
+except ImportError:  # pragma: no cover - PEQ still runs on its own
+    FearPlayTracker = None
+    PLAY_THRESHOLD = 1.0
+
 from .models import (
     EvidenceContribution,
     EvidenceDomain,
@@ -66,6 +72,9 @@ class PEQStateEngine:
     def __init__(self, truth_engine: CriticalReasoningEngine | None = None) -> None:
         self.observation_extractor = ObservationExtractor()
         self.truth_engine = truth_engine or CriticalReasoningEngine()
+        # One play-frame tracker per person, so a joke is read against that
+        # person's recent lines (docs/eq_knowledge/LAUGHTER_AND_FEAR_PEEKABOO_2026-12-09.md).
+        self._play_trackers: Dict[str, Any] = {}
 
     @classmethod
     def _recognized_explicit_state(cls, explicit_report: str | None) -> str:
@@ -344,7 +353,8 @@ class PEQStateEngine:
 
             contributions.extend(self._measurement_contributions(item.evidence_id, item.label, float(item.value)))
 
-        contributions.extend(self._lexical_contributions(packet.text, packet.explicit_report))
+        contributions.extend(self._lexical_contributions(packet.text, packet.explicit_report,
+                                                         play=self._play_read(packet)))
         contributions.extend(self._general_knowledge_contributions())
         contributions.extend(self._population_baseline_contributions(packet))
         contributions.extend(self._context_contributions(packet))
@@ -457,7 +467,23 @@ class PEQStateEngine:
             out.append(EvidenceContribution(source_id, EvidenceDomain.CURRENT, "Observed facial arousal is elevated; this is non-specific across excitement, anger, anxiety, and frustration.", 0.0, value, 0.65))
         return out
 
-    def _lexical_contributions(self, text: str, explicit_report: str | None) -> List[EvidenceContribution]:
+    _PLAY_DISCOUNTED_STATES = frozenset({"anxiety", "sadness", "grief", "anger", "frustration", "fatigue"})
+    _PLAY_TRACKER_LIMIT = 512
+
+    def _play_read(self, packet: ObservationPacket):
+        """Read the line with the person's own play-frame tracker, or None."""
+        if FearPlayTracker is None or not packet.text:
+            return None
+        key = str(packet.subject_id or "")
+        tracker = self._play_trackers.get(key)
+        if tracker is None:
+            if len(self._play_trackers) >= self._PLAY_TRACKER_LIMIT:
+                self._play_trackers.pop(next(iter(self._play_trackers)))
+            tracker = self._play_trackers[key] = FearPlayTracker()
+        return tracker.feed(packet.text)
+
+    def _lexical_contributions(self, text: str, explicit_report: str | None, *,
+                               play: Any = None) -> List[EvidenceContribution]:
         text = (text or "").casefold()
         explicit = (explicit_report or "").casefold()
         explicit_state = self.ALIASES.get(explicit, explicit) if explicit else ""
@@ -481,11 +507,17 @@ class PEQStateEngine:
             strength = min(0.95, 0.55 + 0.12 * len(hits))
             if explicit and any(self._contains_term(explicit, term) for term in terms):
                 strength = min(0.92, strength + 0.12)
+            in_joke = (play is not None and play.verdict != "watch" and not play.draining
+                       and play.line.play_score >= PLAY_THRESHOLD and state in self._PLAY_DISCOUNTED_STATES)
+            if in_joke:
+                # Said while laughing: weaker evidence of the feeling, not none.
+                strength = round(strength * 0.5, 4)
             directions = {candidate: (-0.15 if candidate != state else 1.0) for candidate in self.STATES}
             out.append(EvidenceContribution(
                 source_id=f"lexical:{state}",
                 domain=EvidenceDomain.CURRENT,
-                statement=f"Current lexical signal associated with {state}: {', '.join(hits)}",
+                statement=(f"Current lexical signal associated with {state}: {', '.join(hits)}"
+                           + (" (said inside a joke: weaker evidence)" if in_joke else "")),
                 direction=0.0,
                 strength=strength,
                 reliability=0.88 if not explicit else 0.96,

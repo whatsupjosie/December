@@ -19,6 +19,17 @@ from .observation_engine import ObservationEngine, unquoted_text
 from .safeguards import AgencyPreserver
 
 
+# Guidance from the peekaboo principle. Draft wording by Claude, 2026-12-09, for
+# the owner to change: a joke about a frightening thing is the person handling
+# it; the reply that completes it is the same companion coming back, not a new,
+# careful voice. If the lightness drains, the joke is let go.
+PLAY_RULE_MEET = ("They are joking about something that frightens them; that is them handling it. "
+                  "Meet the joke as yourself, in your usual voice, not a careful new one, and stay quietly alert.")
+PLAY_RULE_JOIN = "Join the joke they started; do not add new jokes about their fears."
+PLAY_RULE_DRAINED = ("The lightness has drained from what they were joking about. Let the joke go and stay "
+                     "with them as yourself; do not argue with the pain and do not feed it.")
+
+
 class CompanionAdvisor:
     SCHEMA = "pubcast.companion.advisory.v1"
 
@@ -77,6 +88,13 @@ class CompanionAdvisor:
             rules.append("Offer presence without imposing a script or delaying a requested practical task.")
         elif bundle.is_seeking_help:
             rules.append("The user explicitly invited practical help; continue the requested work.")
+        # The peekaboo principle (docs/eq_knowledge/LAUGHTER_AND_FEAR_PEEKABOO_2026-12-09.md).
+        play = self.pacing.last_play
+        if play.verdict == "play":
+            rules.append(PLAY_RULE_MEET)
+            rules.append(PLAY_RULE_JOIN)
+        elif play.verdict == "watch":
+            rules.append(PLAY_RULE_DRAINED)
         if self.contradictions.open_contradictions():
             rules.append("Explicit statements differ; treat changed context or preference as possible, not dishonesty.")
         if acceptance.what_to_avoid_saying:
@@ -96,6 +114,7 @@ class CompanionAdvisor:
                 "known_patterns": [p.user_phrasing for p in self.novelty.known_patterns[-4:]],
                 "statement_tensions": self.contradictions.summary(),
                 "acceptance_avoid_count": len(acceptance.what_to_avoid_saying),
+                "play_frame": play.to_dict(),
                 "history_rows_used": len(permitted), "guidance": guidance}
 
     def review(self, message: str, response: str, *, content_kind="message") -> dict:

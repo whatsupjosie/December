@@ -49,6 +49,8 @@ from datetime import datetime, timedelta
 from enum import Enum
 from typing import Optional
 
+from .play_frame import FearPlayTracker, Verdict, strip_harmless_targets
+
 
 # ─────────────────────────────────────────────
 # Core Types
@@ -289,12 +291,48 @@ class PacingEngine:
         self.hold_turns_remaining: int = 0
         self.in_grief_mode: bool = False
         self.weight_history: list[tuple[datetime, GriefWeight]] = []
+        # The peekaboo principle (docs/eq_knowledge/LAUGHTER_AND_FEAR_PEEKABOO_2026-12-09.md):
+        # a joke about a frightening thing is the person handling it, so its
+        # threat words do not put the companion into crisis pacing. If the
+        # lightness drains over the next turns, nothing is discounted.
+        self.play = FearPlayTracker()
+        self.last_play: Verdict = Verdict()
 
     def assess(self, user_text: str) -> PacingReport:
         """
         Given a user message, decide what kind of response is appropriate.
         """
         weight = self.detector.detect(user_text)
+        play = self.play.feed(user_text)
+        self.last_play = play
+
+        # A violent verb aimed at a thing ("I'm going to kill this bug") is not
+        # a threat to anyone: read the line again without it.
+        if play.line.harmless_target and weight != GriefWeight.NONE:
+            weight = self.detector.detect(strip_harmless_targets(user_text))
+
+        # Fear turned to play: meet the joke as yourself and stay alert. The
+        # weight is remembered, but grief mode and crisis holds are not entered.
+        if play.verdict == "play" and weight != GriefWeight.NONE:
+            self.weight_history.append((datetime.utcnow(), weight))
+            if weight == GriefWeight.ACUTE:
+                # Explicit wording, even joking: stay close one turn, block
+                # nothing but argument, and let the next turns decide.
+                return PacingReport(
+                    decision=PacingDecision.HOLD,
+                    grief_weight=weight,
+                    turns_to_hold=1,
+                    presence_style=PresenceStyle.WITNESS,
+                    blocked_contributions=["challenge"],
+                    allowed_contributions=["connect", "clarify", "advance", "space"],
+                    reason="Joke about something frightening: meet it as yourself, stay alert",
+                )
+            return PacingReport(
+                decision=PacingDecision.READY,
+                grief_weight=GriefWeight.LIGHT,
+                allowed_contributions=["advance", "connect", "clarify"],
+                reason="Fear turned to play: meet the joke as yourself, stay alert",
+            )
 
         # Track weight over session
         if weight != GriefWeight.NONE:
@@ -401,6 +439,19 @@ class PacingEngine:
                 presence_style=PresenceStyle.CURIOSITY,
                 blocked_contributions=["advance"] if self.hold_turns_remaining > 1 else [],
                 reason=f"Still holding after grief — {self.hold_turns_remaining} turns remaining",
+            )
+
+        # The lightness drained from a joke about a threat, but no other
+        # signal fired: stay one turn rather than moving on.
+        if play.verdict == "watch":
+            return PacingReport(
+                decision=PacingDecision.HOLD,
+                grief_weight=self.current_weight,
+                turns_to_hold=1,
+                presence_style=PresenceStyle.CURIOSITY,
+                blocked_contributions=["challenge"],
+                allowed_contributions=["clarify", "connect", "space"],
+                reason="The lightness drained from what they were joking about: stay with them",
             )
 
         # Default: move normally

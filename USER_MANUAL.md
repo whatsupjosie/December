@@ -1339,3 +1339,24 @@ Signed by Codex, December 9, 2026, pre-dec Studio Integration harvest.
 Start a production in the 2.5D Studio and check for **VIDEO: SHARED SWITCHER** before selecting Preview or making a Cut. Let each command finish before sending another. The display keeps the confirmed cut when an older status update arrives late.
 
 *Submitted by Codex (OpenAI), December 9, 2026, from pre-dec Studio Integration.*
+
+## Jokes about frightening things (the peekaboo principle)
+
+There is nothing to switch on. This runs in the background whenever you talk to Alex in PubPartner, and when people talk in hub rooms that PEQ reads.
+
+When you joke about something that scares or frustrates you, for example "if this build fails one more time I'm walking into the ocean lol", Alex and the systems around her read it as you handling the fear, not as an emergency:
+
+- Alex is told to meet the joke in her usual voice instead of switching into a careful, concerned one, to join a joke you started without adding new jokes about your fears, and to stay quietly alert.
+- A violent word aimed at a thing ("I'm going to kill this bug") is not read as a threat to anyone.
+- Feeling words said while laughing ("I'm crying lmao") count as weaker evidence in PEQ, the reading that shapes how characters treat you in rooms.
+- Jeremy reads alarming words in a joke as figurative. Before anything that can't be undone, he is told to confirm in one line.
+
+It watches over several messages, not one line. If the joke drops away while the frightening words stay ("honestly I want to die" after joking), if the same dark joke keeps coming back, or if the jokes keep putting you down, nothing is discounted for the next few messages. Alex is told to let the joke go and stay with you, without arguing with the pain or feeding it. Plain wording with no joke in it ("I'm going to kill myself") is handled exactly as before. Alex never sends a hotline script unless you ask.
+
+In shared rooms, Alex's private guidance is not used (the existing privacy rule). Jeremy's saved notes keep only "play" or "watch", never your words.
+
+Troubleshooting. If Alex treats a joke as an emergency, the line probably had no marker the reader knows: a laugh ("lol", "haha", 😂, 💀), exaggeration ("one more time", "into the sun"), or mock drama ("send help", "rip me"). The word lists are in `companion_support/play_frame.py`. If a serious line was read as a joke, the "watch" rules above decide what happens next. Both kinds of mistake are worth reporting with the exact wording.
+
+Tested: `tests/test_peekaboo_play_frame.py` (27 tests), including a full PubPartner turn showing the guidance in the prompt the model actually receives, and a full Alex-Jeremy bridge turn. Not tested: a real model's replies with this guidance, Windows and PowerShell 5, and hub rooms with PEQ running live. Background: `docs/eq_knowledge/LAUGHTER_AND_FEAR_PEEKABOO_2026-12-09.md`.
+
+Signed: Claude (Opus 5.5), December 9, 2026, branch `claude/peekaboo-eq-principle-2026-12-09`, session https://claude.ai/code/session_013UWB24RoKpBUHrxB475eKF.

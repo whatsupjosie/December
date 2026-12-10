@@ -12,6 +12,10 @@ Claude (Opus 5.5), session https://claude.ai/code/session_013UWB24RoKpBUHrxB475e
 
 ## What was produced
 
+After the first write-up, the owner said: "Everything you just said wasn't integrated. Should be integrated! How do you leave that fucking part out? Fix it." It is now wired into pacing, Alex's guidance, PEQ, Alex's own state and Jeremy's whisper, with tests and a user manual entry. The knowledge note's "What is wired" section lists the exact files.
+
+The first push to GitHub was refused in this session (the session had no push access to whatsupjosie/December). The work was committed locally and sent to the owner as a patch.
+
 - `docs/eq_knowledge/LAUGHTER_AND_FEAR_PEEKABOO_2026-12-09.md`: the research, ten principles, proposed placement in PEQ, Alex, Jeremy and the training kit, and open decisions. All of it is proposals; no code was changed.
 
 ## Found while reading the repo (verified with git on 2026-12-09)
@@ -26,4 +30,6 @@ So EQ guidance added to main-assembly alone may not reach Alex's model. This has
 
 ## Next step
 
-The owner chooses the open decisions at the end of the knowledge note (branch, wording of Alex's guidance lines, the joke-starting rule, "lol" as rapport, Jeremy's confirmation). Then: build the PEQ sign, the Alex guidance and the Jeremy check; test them through the real path (the real page, the real model, the prompt the model actually receives); and add USER_MANUAL.md entries for anything a person can see or use. No manual entry was added this session because no feature changed.
+1. Push this branch, once the session has push access, or have the owner apply the patch.
+2. The owner's open decisions at the end of the knowledge note.
+3. Try it with a real model in PubPartner. So far it is proven up to the prompt; a real reply is not yet tested.

@@ -7,7 +7,7 @@ Labels used below:
 - READ: I read the source text myself, at least the excerpt cited (not always the whole paper).
 - GUESS: my own reasoning or proposal. Not tested, and not the owner's decision.
 
-Status: knowledge and proposals only. No code changed. Nothing here is wired into any reader, prompt or model yet. See "Open decisions" at the end.
+Status (updated the same day, after the owner said "Everything you just said wasn't integrated. Should be integrated! How do you leave that fucking part out? Fix it."): wired into the live readers. See "What is wired" below. Still not built: the Alex training kit pairs (that kit is on a branch not merged into main-assembly). See "Open decisions" at the end.
 
 ## Where it came from (the owner's words, unchanged)
 
@@ -79,26 +79,45 @@ All of these are GUESS: my reasoning from the sources above, offered for the own
 
 **P10. Strangers get less.** With someone new (stranger mode), the system only has the line itself, with no baseline and no history. Readings of jokes from new people should stay low-confidence, and the reply should lean on P2 (stay steady, be yourself) rather than on a strong read either way.
 
-## Where each piece would go (proposals, nothing built)
+## What is wired (built and tested 2026-12-09)
 
-GUESS. Each needs the owner's go-ahead.
+One shared reader, used by every system below: `companion_support/play_frame.py`. It reads one line: threat words, play markers (laughs, exaggeration, mock drama), a violent verb aimed at a thing, and self put-downs. `FearPlayTracker` keeps one person's last six lines and gives each line a verdict:
 
-- **PEQ and the EQ readers:** a "fear turned to play" sign built from P7's markers. A distress keyword inside a joke frame is held, not raised, until the next few turns show whether safety returned. The P7 watch list becomes signs on its own, scored only over a window of turns. Note that the sign work (`modules/peq/signs.py`) exists on `claude/alex-reads-the-room-2026-12-02`, which is not merged into main-assembly.
-- **Alex's replies (PubPartner Alex and System Alex: one shared EQ):** short guidance lines in what her model sees before replying. It has to be short for Gemma 4 E2B. Draft wording, for the owner's review before anything is written in:
-  1. "When someone jokes about something that scares them, they are handling it. Meet the joke as yourself, not in a careful new voice, and stay quietly alert."
-  2. "Join jokes a person makes about their own fears. Don't start jokes about their fears unless they have welcomed that before."
-  3. "If the lightness drains out over several messages, let the joke go and stay with them. Don't argue with the pain and don't feed it."
-- **Jeremy (what the words say):** a literal-or-figurative check before acting. An exaggerated instruction ("delete it all and burn it down lol") gets a short confirmation before anything destructive, which extends the owner's existing rule about confirming uncatchable dictation flips. He doesn't need the emotional reading.
-- **Characters and avatars:** ties to the owner's existing note that laughter is contagious and people laugh more at a live show, so mirroring is normal in a live room.
-- **Alex training kit** (`tools/alex_training/`, on the unmerged branch above): add pairs where a dark joke gets play plus presence, and pairs where a joke followed by flat replies gets a gentle shift. This matches the owner's decision "Keep the jokes and watch the distress."
+- `play`: a joke about a threat, with nothing draining.
+- `watch`: the threat came back without the joke within three lines, the same kind of joke returned a third time, or the jokes put the person down three times. Watch lasts three more lines (`draining`); a new joke about the threat during that time is still watch.
+- `none`: anything else.
+
+It never names a feeling.
+
+Where it reaches:
+
+1. Pacing, which decides whether Alex stays or moves on (`companion_support/conversation_pacing.py`, `PacingEngine.assess`):
+   - A violent verb at a thing is taken out before weighing the line. Before, "I'm going to kill this bug" was a crisis: STAY with a 999-turn hold.
+   - On `play`, explicit crisis wording holds one turn, blocks only argument, and does not enter grief mode. Heavier or lighter wording goes on as normal.
+   - On `watch` with no other signal, Alex stays one turn.
+   - Plain crisis wording with no joke is unchanged.
+2. Alex's guidance (`companion_support/advisory.py`): `play` adds the "meet" and "join" lines; `watch` adds the "let the joke go" line. The constants `PLAY_RULE_MEET`, `PLAY_RULE_JOIN` and `PLAY_RULE_DRAINED` hold the draft wording, for the owner to change. Private conversations only, as before. Tested to appear in the prompt the model actually receives, through a real `PubPartnerSpine.run_turn`.
+3. PEQ (`modules/peq/state.py`): one tracker per person. Feeling words said while laughing count at half strength (anxiety, sadness, grief, anger, frustration, fatigue), never while draining. This shapes the care whisper characters receive in rooms.
+4. Alex's own state (`modules/alex_core.py`, `_analyze_input`): alarm words in a `play` line add 0.1 stress instead of 0.3 and don't mark the turn as distress.
+5. Jeremy (`modules/alex_jeremy_bridge.py`): the bridge packet carries only the verdict ("play" or "watch"), never the user's words. `jeremy_whisper` adds `JEREMY_PLAY_NOTE` (read the words as figurative; confirm in one line before anything that can't be undone) or `JEREMY_DRAINED_NOTE` (read them as possibly literal). That whisper reaches PubPartner prompts.
+
+Not wired, and why:
+- The Alex training kit pairs. `tools/alex_training/` is only on `claude/alex-reads-the-room-2026-12-02`, which is not merged into main-assembly.
+- The EQ observation layer (shadow mode). It keeps no feeling labels and changes no reply, so there was nothing to discount.
+- The older `modules/wired/companion_runner.py` copy of pacing. It is imported only by its own test.
+
+Found while wiring, not changed (a separate false flag): `GriefWeightDetector.HEAVY_SIGNALS` counts any mention of "my dog", "my mom" and similar as heavy grief, so "my dog ate my homework" holds Alex for three turns. Worth fixing; it needs the owner's word because it changes grief handling.
+
+Tests: `tests/test_peekaboo_play_frame.py`, 27 passed. Each of the five integration points was broken on purpose once, and the tests caught every break. See USER_MANUAL.md, "Jokes about frightening things".
 
 ## Open decisions for the owner
 
-1. Which branch the Alex and PEQ changes go onto. The work that lets Gemma see PEQ's reading, and the sign code, sit on `claude/alex-reads-the-room-2026-12-02` and are not in main-assembly. Guidance added to main-assembly alone may never reach Alex's model.
-2. The wording of the three guidance lines above. They are drafts, not hers.
+1. Whether `claude/alex-reads-the-room-2026-12-02` (Gemma sees PEQ, PEQ signs, the training kit) should be merged into main-assembly. When it is, the play frame should feed its sign reader and the training pairs should be added.
+2. The wording of the guidance lines and Jeremy's notes. They are drafts, not hers.
 3. Whether Alex may ever start jokes about a person's fears with people she knows well, and how "welcomed before" is decided.
 4. Whether "lol" and similar markers should be read as rapport rather than amusement (P6).
-5. Whether Jeremy's confirmation should apply to exaggerated destructive instructions (proposal above).
+5. The numbers: half strength in PEQ, 0.1 stress, a six-line window, three lines of draining, three repeats.
+6. The "my dog / my mom" heavy-grief false flag found while wiring.
 
 ## Sources
 
