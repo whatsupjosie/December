@@ -1,3 +1,15 @@
+## Joining a production as a visitor
+
+Open **Join a production** on the host’s PubCast. Sir Purfluous welcomes you and shows the host’s entry contract. Use the Waiting Room FAQ for help with the contract, your visiting card, or tonight’s event.
+
+Enter your invitation code, then choose **Open my copy** to approve your visiting card from your own PubCast. The **Review this host’s entry information** link opens the host’s contract. After signing, return to the visitor window. Sir Purfluous tells you when you’re waiting or when the host has made a decision. Choose **Enter the studio** when it appears.
+
+On the Airlock page, the required consent choices let you continue once the contract loads. Reload if the page says it could not load the contract.
+
+If you own the host copy, open **Host guests** and use **Save tonight’s answer** to publish the event description. Visitors on either entry screen can read it. Save an empty answer to restore Sir Purfluous’s usual reply.
+
+*Updated by Codex on December 9, 2026.*
+
 ## Starting PubCast on Windows
 
 **How to reach it**

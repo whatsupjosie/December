@@ -57,6 +57,13 @@ body{
 .host-line{
   font-size:0.74rem;line-height:1.55;color:var(--cream);
 }
+.host-faq{margin:20px 0 0;color:var(--cream)}
+.host-faq h2{font-size:1.1rem;margin:0 0 8px}
+.host-faq p{margin:0 0 10px}
+.host-faq details{margin:6px 0}
+.host-faq details p{margin:6px 0 10px 1em}
+.host-faq summary{cursor:pointer;color:var(--brass)}
+.host-faq a{color:var(--brass)}
 
 /* Steps */
 .step{display:none}
@@ -175,13 +182,13 @@ body{
   <div class="airlock-body">
     <div class="host-note" aria-live="polite">
       <div class="host-name" id="hostName">Sir Purfluous</div>
-      <div class="host-line" id="hostLine">Welcome to the threshold, Sancho.</div>
+      <div class="host-line" id="hostLine">Welcome to PubCast!</div>
     </div>
 
     <!-- STEP 1: Terms -->
     <div class="step active" id="step1">
       <div class="step-label">◆ Step 1 — Terms &amp; Consent ◆</div>
-      <div class="consent-box" id="termsBox">Loading terms...</div>
+      <div class="consent-box" id="termsBox" aria-live="polite">Loading the host’s entry contract…</div>
       <div class="check-row">
         <input type="checkbox" id="chkTos">
         <label class="check-label" for="chkTos">
@@ -206,6 +213,10 @@ body{
       <div class="btn-row">
         <button class="btn primary" id="btnStep1" onclick="nextStep(2)" disabled>CONTINUE</button>
       </div>
+      <section class="host-faq" aria-labelledby="host-faq-title">
+        <h2 id="host-faq-title">Waiting Room FAQ</h2>
+        <div id="host-faq"></div>
+      </section>
     </div>
 
     <!-- STEP 2: Identity -->
@@ -252,6 +263,7 @@ body{
   </div>
 </div>
 
+<script src="/static/waiting_room_host.js"></script>
 <script>
 const COLORS = [
   {name:'Cyan',hex:'#4DC8FF'},{name:'Pink',hex:'#FF4DC8'},
@@ -263,16 +275,23 @@ let selectedColor = '#4DC8FF';
 let userId = 'user_' + Math.random().toString(36).slice(2,10);
 let entryId = null;
 const STEP_STATES = {1:'consent', 2:'identity', 3:'pending', 4:'approved'};
+let termsReady = false;
 
-async function loadHostLine(state='arrival') {
-  try {
-    const resp = await fetch(`/api/governance/waiting-room/host?state=${encodeURIComponent(state)}`);
-    if (!resp.ok) return;
-    const data = await resp.json();
-    document.getElementById('hostName').textContent = data.display_name || 'Sir Purfluous';
-    document.getElementById('hostLine').textContent = data.line || 'Welcome to the threshold, Sancho.';
-  } catch {}
+function updateContinue() {
+  const accepted = ['chkTos','chkAi'].every(id => document.getElementById(id).checked);
+  document.getElementById('btnStep1').disabled = !termsReady || !accepted;
 }
+
+const termsBox = document.getElementById('termsBox');
+const waitingHost = window.PubcastWaitingRoomHost.mount({
+  line: document.getElementById('hostLine'),
+  terms: termsBox,
+  faq: {container: document.getElementById('host-faq'), contract: termsBox, invited: false},
+  termsReady(ready) {
+    termsReady = ready;
+    updateContinue();
+  },
+});
 
 // Build color grid
 const grid = document.getElementById('colorGrid');
@@ -289,20 +308,9 @@ COLORS.forEach((c,i) => {
   grid.appendChild(div);
 });
 
-// Load terms
-fetch('/api/governance/terms').then(r=>r.json()).then(d=>{
-  document.getElementById('termsBox').textContent = d.terms || 'Terms not available.';
-}).catch(()=>{
-  document.getElementById('termsBox').textContent =
-    'PUBCAST AI — TERMS OF SERVICE\n\n1. Respect all participants.\n2. AI characters are present.\n3. Some rooms are recorded.\n4. The host may moderate at any time.\n\nBy continuing, you accept these terms.';
-});
-
 // Consent checkboxes enable continue
 ['chkTos','chkAi','chkRec'].forEach(id=>{
-  document.getElementById(id).addEventListener('change', ()=>{
-    const all = ['chkTos','chkAi'].every(i=>document.getElementById(i).checked);
-    document.getElementById('btnStep1').disabled = !all;
-  });
+  document.getElementById(id).addEventListener('change', updateContinue);
 });
 
 // Name enables enter
@@ -313,10 +321,8 @@ document.getElementById('nameInput').addEventListener('input', e=>{
 function nextStep(n) {
   document.querySelectorAll('.step').forEach(s=>s.classList.remove('active'));
   document.getElementById('step'+n).classList.add('active');
-  loadHostLine(STEP_STATES[n] || 'pending');
+  waitingHost.show(STEP_STATES[n] || 'pending');
 }
-
-loadHostLine('arrival');
 
 async function requestEntry() {
   const name = document.getElementById('nameInput').value.trim();
@@ -372,6 +378,7 @@ async function pollApproval() {
       return;
     }
     if (data.status === 'denied') {
+      waitingHost.show('denied');
       alert('Entry was not approved. Please contact the host if you think this is a mistake.');
       return;
     }
