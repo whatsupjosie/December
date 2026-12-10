@@ -1431,3 +1431,27 @@ Tested: `tests/test_peekaboo_play_frame.py` (29 tests). These include a full Pub
 
 Signed: Claude (Opus 5.5), December 9, 2026, branch `claude/peekaboo-eq-principle-2026-12-09`, session https://claude.ai/code/session_013UWB24RoKpBUHrxB475eKF.
 Updated: Claude (Opus 5.5), December 9, 2026, same branch. Added the PEQ live-reading and training-kit lines after the Alex and EQ branches were merged into this branch.
+
+## Sending your microphone to a production (participant audio)
+
+This lets someone who isn't at the director's computer send their microphone into a production. The director can mix it into the program and record it as its own track.
+
+For the director: in the 2.5D Studio, press **START PRODUCTION**, then **OPEN AUDIO DESK** under **PARTICIPANT AUDIO**. The **Participant invitation** box fills with a link (an address ending in `participant_audio.html?room=` and a code). Send that link to the person. Each microphone that connects appears below it with a level meter, **MUTE**, **SOLO**, **Level** and three EQ sliders. **CLOSE AUDIO DESK** disconnects everyone.
+
+For the participant: sign in to PubCast first (the page has a **Sign in to PubCast** link). Open the director's link, tick "I agree to send my microphone to this production and have it recorded", press **CONNECT MICROPHONE** and allow the microphone. The page says "Microphone connected. The director can record your voice." Use headphones. Nothing is sent back to you through this page. Press **DISCONNECT** to stop.
+
+Changing microphones: if you press **DISCONNECT** and connect again with a different microphone, a late "this microphone ended" signal from the old one no longer cuts off the new one. If the microphone you're using right now ends (unplugged, or the browser stops it), you are disconnected, as before; press **CONNECT MICROPHONE** to come back.
+
+Troubleshooting (these are the page's own messages):
+- "Ask the director for an audio invitation": the address has no room in it. Open the exact link the director sent.
+- "Sign in before connecting audio": sign in, then open the link again.
+- "Consent to send and record your microphone is required": tick the agreement box first.
+- "Leave the dressing room before contributing audio": you can't send your microphone from the dressing room.
+- "No live microphone audio track": the browser gave the page no working microphone. Check it is plugged in and allowed for this page, then connect again.
+- "This device cannot match the production audio sample rate": this device can't record at the production's sample rate; try another device or browser.
+- Director sees "Start a production before opening its audio desk": press **START PRODUCTION** first.
+- If you're cut off right after reconnecting with a different microphone, the copy you're running doesn't have this change yet. It is in main-assembly from the merge of branch `participant-audio-generation-fix`.
+
+Tested (Linux, December 10, 2026): on a real running PubCast with sign-in required, with the real director page and the real participant page in Chromium, pressing the page's own buttons: connect, disconnect, connect again with a new microphone, then the old microphone's late "ended" signal. Without this change the participant was cut off and the director lost them. With it, both stayed connected. Ending the current microphone still disconnected them. `tests/test_participant_audio_generation.cjs` fails without the change and passes with it. The other participant-audio tests (26) show no difference with and without the change: 24 pass on both, and two recording tests fail the same way on both, because the studio stopped the recording when saving fell behind on this test machine (recorded in the integration run's ledger on parts-assembly). Not tested: a real microphone being unplugged (the old microphone's signal was sent by hand; the microphones were test tones), Windows and PowerShell 5, phones.
+
+Signed: Claude (Opus 5.5), December 10, 2026. Code from branch `participant-audio-generation-fix` (`75662704`, December 5), merged into main-assembly in the integration run (Phase B, row 1). Session https://claude.ai/code/session_013UWB22nvWkZD1tA3TZUG46.
