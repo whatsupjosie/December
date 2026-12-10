@@ -72,6 +72,7 @@ class PubWorldPrivate:
         self._ids_by_key: Dict[str, str] = {}
         self.on_room_change: Optional[Callable[[str, str, str], None]] = None      # (person, room they left, room they entered)
         self.pending_for: Optional[Callable[[str], List[Dict[str, Any]]]] = None   # what a newly connected page of this person must be told (host holds)
+        self.tag_of: Optional[Callable[[str], Dict[str, Any]]] = None    # name tag extras from the host: {"ai", "real_name"}
 
     def register(self, user_id: str, ws: Any, role: Optional[str] = None) -> None:
         if isinstance(user_id, str) and user_id.strip():
@@ -166,9 +167,17 @@ class PubWorldPrivate:
     def public(self, rec: Dict[str, Any]) -> Dict[str, Any]:
         """What other players may know about someone: never their measurements, round trip or the host's notes."""
         key = rec["user_id"].casefold()
-        return {"user": rec["user_id"], "name": self._names.get(key, rec["user_id"]), "room": rec.get("room", ""),
-                "view": rec.get("view", ""), "pos": rec.get("pos"), "char": rec.get("char", ""), "avatar": rec.get("avatar", ""),
-                "vx": rec.get("vx", 0.0), "vy": rec.get("vy", 0.0), "moving": bool(rec.get("moving")), "pet": rec.get("pet")}
+        out = {"user": rec["user_id"], "name": self._names.get(key, rec["user_id"]), "room": rec.get("room", ""),
+               "view": rec.get("view", ""), "pos": rec.get("pos"), "char": rec.get("char", ""), "avatar": rec.get("avatar", ""),
+               "vx": rec.get("vx", 0.0), "vy": rec.get("vy", 0.0), "moving": bool(rec.get("moving")), "pet": rec.get("pet"),
+               "ai": False, "real_name": ""}
+        if self.tag_of:                                   # name tags: decided by the host, never by the page
+            try:
+                tag = self.tag_of(rec["user_id"]) or {}
+                out["ai"], out["real_name"] = bool(tag.get("ai")), str(tag.get("real_name") or "")[:60]
+            except Exception:
+                logger.exception("name tag lookup failed")
+        return out
 
     def neighbours(self, user_id: str, room: str, view: str, now: Optional[float] = None) -> List[str]:
         """Everyone else standing in the same picture (same room and view), fresh within PEER_MAX_AGE."""

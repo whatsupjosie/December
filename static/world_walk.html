@@ -33,6 +33,29 @@ button:hover:not(:disabled) { border-color: var(--accent); }
 button:disabled { opacity: .5; cursor: not-allowed; }
 button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 #back { background: rgba(10,10,16,.78); color: #fff; border-color: rgba(255,255,255,.3); }
+/* Who is speaking and who is who (2026-12-09). These sit on #figLayer, a layer ABOVE the picture, never drawn into the
+   canvas: PubCast's recorder records the picture, so speaking marks and name tags are never in a recording. Josie: "I
+   don't want the full body of text written on the screen over the characters ... That'll screw up video capture." */
+#figLayer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 4; }
+#figLayer .fig { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; gap: 3px; transform: translate(-50%, -100%); will-change: transform; }
+#figLayer .fig[hidden] { display: none; }
+#figLayer .spk { width: 34px; height: 14px; position: relative; opacity: 0; transition: opacity .18s; }
+#figLayer .fig.speaking .spk { opacity: 1; }
+#figLayer .spk i { position: absolute; bottom: 0; width: 3px; border-radius: 2px; background: #ffe9a8; box-shadow: 0 0 6px 2px rgba(255,211,107,.85), 0 0 14px 4px rgba(255,190,80,.45); transform-origin: bottom center; animation: spkPulse .9s ease-in-out infinite; }
+#figLayer .spk i:nth-child(1) { left: 5px; height: 8px; transform: rotate(-28deg); animation-delay: .15s; }
+#figLayer .spk i:nth-child(2) { left: 15.5px; height: 13px; }
+#figLayer .spk i:nth-child(3) { left: 26px; height: 8px; transform: rotate(28deg); animation-delay: .3s; }
+@keyframes spkPulse { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
+#figLayer .nt { background: rgba(14,18,28,.82); color: #fff; border: 1px solid rgba(255,255,255,.22); border-radius: 9px; padding: 2px 9px 3px; text-align: center; line-height: 1.2; white-space: nowrap; max-width: 220px; }
+#figLayer .nt[hidden] { display: none; }
+#figLayer .nt .h { font: 600 12px system-ui, sans-serif; overflow: hidden; text-overflow: ellipsis; }
+#figLayer .nt .ai { display: inline-block; margin-left: 5px; padding: 0 5px; border-radius: 5px; background: rgba(120,200,255,.25); color: #bfe6ff; font: 700 10px system-ui, sans-serif; letter-spacing: .05em; vertical-align: 1px; }
+#figLayer .nt .rn { font: 400 11px system-ui, sans-serif; color: rgba(255,255,255,.72); overflow: hidden; text-overflow: ellipsis; }
+#figLayer .nt .rn:empty { display: none; }
+#figLayer .fig.pet .nt { background: rgba(40,42,60,.75); }
+#tagsBtn[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
+#sayMic { border-radius: 999px; padding: 8px 12px; }
+#sayMic[aria-pressed="true"] { background: rgba(160,20,20,.85); border-color: #ff6b6b; color: #fff; }
 /* Talking in the room (2026-12-08, the Nudge Connector Bridge): the say box and the last few things said here. */
 #sayBar { position: absolute; left: 12px; bottom: 12px; z-index: 6; display: flex; gap: 6px; width: min(420px, calc(100% - 24px)); }
 #sayBar input { flex: 1; min-width: 0; padding: 8px 12px; border-radius: 999px; border: 1px solid var(--accent); background: rgba(10,10,16,.82); color: #fff; font-size: 14px; }
@@ -150,6 +173,7 @@ textarea { width: 100%; height: 90px; background: var(--bg); color: var(--ink); 
 <div id="app">
   <div id="stage">
     <canvas id="c" aria-label="Room picture. Click the floor to walk."></canvas>
+    <div id="figLayer" aria-hidden="true"></div>
     <div id="banner">
       <button id="back" hidden>&larr; Back</button>
       <span class="chip warn" id="chipStatus">PREVIEW &middot; proposed, nothing approved</span>
@@ -158,11 +182,12 @@ textarea { width: 100%; height: 90px; background: var(--bg); color: var(--ink); 
       <button id="twoiNotebook" type="button">Notebook</button>
       <button id="twoiSeat" type="button" hidden>Sit at typewriter</button>
       <a class="chip" id="classicLink" href="/world" title="Open this room in the classic PubWorld page">Classic view</a>
+      <button class="chip" id="tagsBtn" type="button" aria-pressed="true" title="Name tags on your screen only. They are never in a PubCast recording.">Name tags</button>
     </div>
     <div id="bubble" hidden role="dialog" aria-live="polite"></div>
     <div id="toast" role="status"></div>
     <div id="roomTalk" aria-live="polite" aria-label="What was just said in this room"></div>
-    <form id="sayBar" autocomplete="off"><input id="sayText" type="text" maxlength="400" placeholder="Say something to the room" aria-label="Say something to the room"><button type="submit">Say</button></form>
+    <form id="sayBar" autocomplete="off"><input id="sayText" type="text" maxlength="400" placeholder="Say something to the room" aria-label="Say something to the room"><button id="sayMic" type="button" aria-pressed="false" title="Speak instead of typing: press, talk, press again. What you said appears here for you to check, then press Enter.">Mic</button><button type="submit">Say</button></form>
     <div id="hostBanner" hidden role="alert" aria-live="assertive"><div class="hb-title"></div><div class="hb-text"></div><div class="hb-time"></div></div>
     <div id="screen" hidden role="alertdialog" aria-modal="true" aria-labelledby="screenTitle" aria-describedby="screenText"><div class="sc-box"><div class="sc-title" id="screenTitle"></div><div class="sc-text" id="screenText"></div><div class="sc-time" id="screenTime"></div><button type="button" id="screenReply" class="chip" hidden>Write back (your Cricket)</button><button type="button" id="screenOk" class="chip" hidden>I understand</button></div></div>
     <div id="sysWarn" hidden role="alertdialog" aria-labelledby="swTitle" aria-describedby="swText"><div class="sw-title" id="swTitle">A message from the system</div>
@@ -233,6 +258,17 @@ textarea { width: 100%; height: 90px; background: var(--bg); color: var(--ink); 
     </section>
     <h2>Where</h2>
     <select id="viewSel" aria-label="Room and picture"></select>
+
+    <section id="tagPanel" aria-label="Your name tag">
+      <h2>Your name tag</h2>
+      <div class="small dim">Everyone sees your handle<span id="tagHandle"></span>. Your real name shows under it only if you add it and tick the box.</div>
+      <label class="col small" for="tagReal">Real name (optional)</label>
+      <input id="tagReal" type="text" maxlength="60" autocomplete="name" style="width:100%">
+      <label><input type="checkbox" id="tagShow"> Show my real name under my handle</label>
+      <div class="btnrow"><button id="tagSave" type="button">Save name tag</button></div>
+      <div id="tagStatus" class="small" role="status" aria-live="polite"></div>
+      <label><input type="checkbox" id="voiceOn" checked> Speak what AIs say out loud</label>
+    </section>
 
     <h2>Walk as</h2>
     <label><input type="radio" name="char" value="pete" checked> <span>Pete 5'8"</span></label>
@@ -978,11 +1014,7 @@ function drawLabels(c) {
       pillText(c, h.label, Math.min(Math.max(sx, 50), S.fit.cw - 50), Math.min(sy + 22, S.fit.ch - 12), "#06202e", "rgba(150,215,255,.92)");
     }
   }
-  for (const fg of figureList()) if (fg.peer && fg.tag) {        // the other players' names, over their heads
-    const [sx, sy] = toScreen(fg.p), top = sy - fg.H * S.fit.s * (fg.pet ? 1.05 : 1.02);
-    pillText(c, fg.tag, Math.min(Math.max(sx, 60), S.fit.cw - 60), Math.max(top - 12, 14), "#fff", fg.pet ? "rgba(40,42,60,.75)" : "rgba(30,90,120,.88)");
-  }
-  drawSpeech(c);
+  // Names and who is speaking are not drawn here: see updateFigLayer (a layer above the picture, never recorded).
   if (window.PubCastPet) window.PubCastPet.overlay(c);     // the dogs' balls, treats and barks
   if (S.show.refs) for (const fg of figureList()) {
     if (fg.peer || fg.pet) continue;
@@ -1145,7 +1177,7 @@ function frame(t) {
     }
     if (window.PubCastPet) window.PubCastPet.step(dt);
     stepPeers(dt); sendMove();
-    draw(); updateReadout();
+    draw(); updateFigLayer(); updateReadout();
   }
   requestAnimationFrame(frame);
 }
@@ -1626,7 +1658,8 @@ function upsertPeer(m) {
   const k = peerKey(m.user); let pr = S.peers.get(k);
   if (!pr) { pr = { key: k, dp: m.pos.slice(), petDp: null, glbFor: null, petFor: null }; S.peers.set(k, pr); }
   Object.assign(pr, { user: m.user, name: m.name || m.user, char: m.char, avatar: m.avatar || "", pos: m.pos.slice(),
-                      vx: +m.vx || 0, vy: +m.vy || 0, moving: !!m.moving, pet: m.pet || null, at: performance.now() });
+                      vx: +m.vx || 0, vy: +m.vy || 0, moving: !!m.moving, pet: m.pet || null, at: performance.now(),
+                      ai: m.ai === true, real_name: typeof m.real_name === "string" ? m.real_name.slice(0, 60) : "" });
   if (pr.pet && !pr.petDp) pr.petDp = pr.pet.pos.slice();
   if (!pr.pet) pr.petDp = null;
   wearPeer(pr);
@@ -1727,14 +1760,18 @@ function applyDoors(d) {
   if (window.PubCastLive) window.PubCastLive.sendPresence();
 }
 /* ------------------------------ talking in the room ------------------------- */
-/* What someone says shows as a speech bubble over them for a few seconds and as a line in the room's talk log. A
-   character who has no figure in this picture (Jeremy, Sir Purfluous...) shows in the log only. */
+/* What someone says goes in the room's talk log in the corner (the chat box). Over the speaker there are no words: a few
+   glowing lines while they speak, and a talking gesture if their body has one (Josie, 2026-12-09). An AI's words are
+   also spoken aloud with PubCast's own voice, when this PubCast has one. A character with no figure in this picture
+   (Jeremy, Sir Purfluous...) shows in the log only. */
 const TALK_LINES = 6, TALK_KEEP_MS = 45000;
 function myKey() { try { const u = window.ReachAuth && window.ReachAuth.getUser && window.ReachAuth.getUser(); return peerKey(u && (u.username || u.user_id)); } catch (e) { return ""; } }
+/* How long the speaking glow stays for a line that is not spoken aloud: about the time it takes to say it. */
+const speakingMs = text => Math.min(10000, Math.max(1200, 70 * text.length));
 function heard(m) {
   if (!S.room || m.room !== S.room.id || typeof m.text !== "string") return;
-  const now = performance.now();
-  S.said.set(peerKey(m.user), { text: m.text, until: now + 4500 + 55 * m.text.length });
+  const key = peerKey(m.user), now = performance.now();
+  S.said.set(key, { until: now + speakingMs(m.text) });
   const box = $("roomTalk"), line = document.createElement("div");
   line.className = "rt" + (m.ai ? " ai" : "");
   const who = document.createElement("b"); who.textContent = (m.name || m.user || "Someone");
@@ -1743,39 +1780,195 @@ function heard(m) {
   while (box.children.length > TALK_LINES) box.firstChild.remove();
   setTimeout(() => line.classList.add("old"), TALK_KEEP_MS);
   setTimeout(() => line.remove(), TALK_KEEP_MS + 800);
+  if (m.ai && key !== myKey()) voice.say(key, m.voice, m.text);
 }
-function wrapLines(c, text, width, most) {
-  const words = text.split(" "), lines = [];
-  let line = "";
-  for (const w of words) {
-    const t = line ? line + " " + w : w;
-    if (c.measureText(t).width > width && line) { lines.push(line); line = w; } else line = t;
-    if (lines.length === most) break;
+
+/* ---- AI voices: each AI line is made once by the host (/api/pubworld/voice/<id>) and played here, in the order said ---- */
+const voice = {
+  queue: [], busy: false, broken: false, played: 0, last: "",   // last: what happened to the last line (for the host's checks)
+  on() { return $("voiceOn").checked && !this.broken; },
+  say(key, id, text) {
+    if (!this.on() || !id) return;
+    this.queue.push({ key, id, text });
+    if (this.queue.length > 6) this.queue.shift();          // far behind: drop the oldest rather than talk forever
+    this.next();
+  },
+  async next() {
+    if (this.busy || !this.queue.length) return;
+    this.busy = true;
+    const { key, id, text } = this.queue.shift();
+    try {
+      const headers = {}, token = window.ReachAuth && window.ReachAuth.getToken && window.ReachAuth.getToken();
+      if (token) headers.Authorization = "Bearer " + token;
+      const r = await fetch("/api/pubworld/voice/" + encodeURIComponent(id), { headers });
+      if (!r.ok) { this.last = "no voice for that line (" + r.status + ")"; return; }
+      const url = URL.createObjectURL(await r.blob()), audio = new Audio(url);
+      const seconds = Number(r.headers.get("X-Duration")) || 0;
+      await new Promise(done => {
+        const end = () => { const s = S.said.get(key); if (s) s.until = performance.now(); URL.revokeObjectURL(url); done(); };
+        audio.onplaying = () => { S.said.set(key, { until: performance.now() + (seconds ? seconds * 1000 + 150 : speakingMs(text)) }); this.played++; this.last = "played"; };
+        audio.onended = end; audio.onerror = end;
+        audio.play().catch(e => { this.last = "could not play: " + (e && e.message || e); end(); });
+      });
+    } catch (e) {
+      this.last = "no answer: " + (e && e.message || e);   /* a network hiccup: the words are still in the chat */
+    } finally {
+      this.busy = false;
+      if (this.queue.length) this.next();
+    }
+  },
+  stop() { this.queue.length = 0; }
+};
+$("voiceOn").addEventListener("change", () => { try { localStorage.setItem("pubcast.walk.voices", $("voiceOn").checked ? "1" : "0"); } catch (e) {} if (!$("voiceOn").checked) voice.stop(); });
+try { if (localStorage.getItem("pubcast.walk.voices") === "0") $("voiceOn").checked = false; } catch (e) {}
+
+/* ---- the layer above the picture: speaking glow and name tags (never part of the picture, so never recorded) ---- */
+const TAGS_KEY = "pubcast.walk.nametags";
+S.tagsOn = (() => { try { return localStorage.getItem(TAGS_KEY) !== "0"; } catch (e) { return true; } })();
+S.me = { handle: "", realName: "" };
+S.figEls = new Map();
+S.talking = new Set();
+function setTagsButton() { $("tagsBtn").setAttribute("aria-pressed", S.tagsOn ? "true" : "false"); $("tagsBtn").textContent = S.tagsOn ? "Name tags: on" : "Name tags: off"; }
+$("tagsBtn").addEventListener("click", () => {
+  S.tagsOn = !S.tagsOn;                                     // this computer only: nobody else's tags or recording change
+  try { localStorage.setItem(TAGS_KEY, S.tagsOn ? "1" : "0"); } catch (e) {}
+  setTagsButton();
+});
+setTagsButton();
+function figEl(key) {
+  let el = S.figEls.get(key);
+  if (!el) {
+    el = document.createElement("div"); el.className = "fig"; el.dataset.who = key;
+    el.innerHTML = '<div class="spk"><i></i><i></i><i></i></div><div class="nt"><div class="h"></div><div class="rn"></div></div>';
+    $("figLayer").appendChild(el); S.figEls.set(key, el);
   }
-  if (lines.length < most && line) lines.push(line);
-  if (lines.length === most && lines.join(" ").length < text.length) lines[most - 1] = lines[most - 1].replace(/\s*\S*$/, "") + "\u2026";
-  return lines;
+  return el;
 }
-function drawSpeech(c) {
-  if (!S.said.size || !S.view || !S.view.zones.length) return;
-  const now = performance.now(), me = myKey();
-  for (const [k, v] of [...S.said]) if (v.until < now) S.said.delete(k);
-  for (const fg of figureList()) {
-    if (fg.pet) continue;
-    const key = fg.main ? me : fg.peer ? fg.peer.key : null, said = key ? S.said.get(key) : null;
-    if (!said) continue;
-    c.font = "500 13px system-ui, sans-serif";
-    const lines = wrapLines(c, said.text, 220, 4), lh = 17;
-    const w = Math.max(...lines.map(l => c.measureText(l).width)) + 20, h = lines.length * lh + 12;
-    const [sx, sy] = toScreen(fg.p), top = sy - fg.H * S.fit.s * 1.02 - (fg.peer ? 30 : 12);
-    const x = Math.min(Math.max(sx - w / 2, 6), S.fit.cw - w - 6), y = Math.max(top - h, 6);
-    c.fillStyle = "rgba(255,255,255,.95)"; c.strokeStyle = "rgba(20,20,30,.5)"; c.lineWidth = 1;
-    c.beginPath(); c.roundRect ? c.roundRect(x, y, w, h, 10) : c.rect(x, y, w, h); c.fill(); c.stroke();
-    c.beginPath(); c.moveTo(Math.min(Math.max(sx - 6, x + 10), x + w - 16), y + h); c.lineTo(Math.min(Math.max(sx, x + 16), x + w - 10), y + h + 8); c.lineTo(Math.min(Math.max(sx + 6, x + 22), x + w - 4), y + h); c.fill();
-    c.fillStyle = "#14141c"; c.textAlign = "left"; c.textBaseline = "top";
-    lines.forEach((l, i) => c.fillText(l, x + 10, y + 6 + i * lh));
+function setTag(el, handle, ai, realName) {
+  const h = el.querySelector(".h"), rn = el.querySelector(".rn");
+  if (el.dataset.tag !== handle + "\u0000" + ai + "\u0000" + realName) {
+    el.dataset.tag = handle + "\u0000" + ai + "\u0000" + realName;
+    h.textContent = handle;
+    if (ai) { const b = document.createElement("span"); b.className = "ai"; b.textContent = "AI"; h.appendChild(b); }
+    rn.textContent = realName || "";
   }
 }
+function updateFigLayer() {
+  const now = performance.now(), seen = new Set(), G = window.PubCastGLB, me = myKey(), placed = [];
+  const list = S.view && S.view.zones.length ? figureList() : [];
+  for (const fg of list) {
+    if (!fg.main && !fg.peer) continue;                     // reference figures are measuring tools, not people
+    const key = fg.main ? "me" : (fg.pet ? "pet:" : "") + fg.peer.key;
+    const who = fg.main ? me : fg.pet ? null : fg.peer.key;
+    seen.add(key);
+    const el = figEl(key);
+    const said = who ? S.said.get(who) : null, speaking = !!(said && said.until > now);
+    el.classList.toggle("speaking", speaking); el.classList.toggle("pet", !!fg.pet);
+    const handle = fg.main ? (S.me.handle || me || "You") : (fg.tag || fg.peer.user || "");
+    setTag(el, handle, !fg.main && !fg.pet && !!fg.peer.ai, fg.pet ? "" : fg.main ? S.me.realName : (fg.peer.real_name || ""));
+    el.querySelector(".nt").hidden = !S.tagsOn || !handle;
+    el.hidden = !speaking && (!S.tagsOn || !handle);
+    if (!el.hidden) {
+      const [sx, sy] = toScreen(fg.p), top = sy - fg.H * S.fit.s * (fg.pet ? 1.05 : 1.02) - 4;
+      placed.push({ el, x: Math.min(Math.max(sx, 70), S.fit.cw - 70), y: Math.max(top, 40), w: el.offsetWidth || 80, h: el.offsetHeight || 20 });
+    }
+    // the talking gesture and, on faces with a jaw, the mouth: only while speaking and standing still
+    const gkey = fg.main ? fg.char : fg.glb;
+    if (G && gkey && G.has(gkey) && !fg.pet) {
+      const moving = fg.main ? S.moving : !!(fg.motion && fg.motion.moving);
+      if (speaking) {
+        if (!moving) G.talk(gkey);
+        if (G.setJaw) G.setJaw(gkey, 0.12 + 0.28 * Math.abs(Math.sin(now / 90)));
+        S.talking.add(gkey);
+      } else if (S.talking.has(gkey)) {
+        G.quiet(gkey); if (G.setJaw) G.setJaw(gkey, 0); S.talking.delete(gkey);
+      }
+    }
+  }
+  // People standing close together: their tags stack upward instead of covering each other (nearest the bottom first)
+  placed.sort((a, b) => b.y - a.y);
+  const boxes = [];
+  for (const t of placed) {
+    let y = t.y;
+    for (let moved = true, n = 0; moved && n < 12; n++) {
+      moved = false;
+      for (const b of boxes) if (Math.abs(t.x - b.x) < (t.w + b.w) / 2 + 2 && y > b.y - b.h - 2 && y - t.h < b.y + 2) { y = b.y - b.h - 3; moved = true; }
+    }
+    boxes.push({ x: t.x, y, w: t.w, h: t.h });
+    t.el.style.transform = `translate(${Math.round(t.x)}px, ${Math.round(y)}px) translate(-50%, -100%)`;
+  }
+  for (const [key, el] of S.figEls) if (!seen.has(key)) { el.remove(); S.figEls.delete(key); }
+}
+
+/* ---- your own name tag: the handle is your PubCast name; the real name is yours to show or not ---- */
+async function nameTagApi(method, body) {
+  const headers = { "Content-Type": "application/json" }, token = window.ReachAuth && window.ReachAuth.getToken && window.ReachAuth.getToken();
+  if (!token) return null;
+  headers.Authorization = "Bearer " + token;
+  const r = await fetch("/api/pubworld/nametag", { method, headers, body: body ? JSON.stringify(body) : undefined });
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || "Not saved (" + r.status + ")");
+  return r.json();
+}
+async function loadMyTag() {
+  try {
+    const t = await nameTagApi("GET"); if (!t) { $("tagPanel").hidden = true; return; }
+    S.me.handle = t.handle || ""; S.me.realName = t.show_real_name ? t.real_name : "";
+    $("tagHandle").textContent = S.me.handle ? " (" + S.me.handle + ")" : "";
+    $("tagReal").value = t.real_name || ""; $("tagShow").checked = !!t.show_real_name;
+  } catch (e) { $("tagStatus").textContent = String(e.message || e); }
+}
+$("tagSave").addEventListener("click", async () => {
+  $("tagStatus").textContent = "Saving…";
+  try {
+    const t = await nameTagApi("PUT", { real_name: $("tagReal").value, show_real_name: $("tagShow").checked });
+    if (!t) { $("tagStatus").textContent = "Sign in to have a name tag"; return; }
+    S.me.realName = t.show_real_name ? t.real_name : ""; $("tagShow").checked = !!t.show_real_name;
+    $("tagStatus").textContent = t.show_real_name ? "Saved. Your real name shows under your handle." : "Saved. Only your handle shows.";
+  } catch (e) { $("tagStatus").textContent = String(e.message || e); }
+});
+loadMyTag();
+
+/* ---- speaking instead of typing: the microphone, turned into text by PubCast's own speech-to-text ---- */
+const mic = { rec: null, chunks: [], stream: null, timer: 0 };
+async function micStart() {
+  const headers = {}, token = window.ReachAuth && window.ReachAuth.getToken && window.ReachAuth.getToken();
+  if (token) headers.Authorization = "Bearer " + token;
+  try {
+    const st = await (await fetch("/api/stt/status", { headers })).json();
+    if (!st.available) { toast("Speech-to-text isn’t installed on this PubCast" + (st.reason ? ": " + st.reason : "") + ". Type instead.", 5200); return; }
+  } catch (e) { toast("PubCast didn’t answer; type instead", 3200); return; }
+  try { mic.stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+  catch (e) { toast("The microphone isn’t available (blocked or in use)", 4200); return; }
+  mic.chunks = [];
+  mic.rec = new MediaRecorder(mic.stream);
+  mic.rec.ondataavailable = e => { if (e.data && e.data.size) mic.chunks.push(e.data); };
+  mic.rec.onstop = micSend;
+  mic.rec.start();
+  $("sayMic").setAttribute("aria-pressed", "true"); $("sayMic").textContent = "Stop";
+  mic.timer = setTimeout(micStop, 55000);                   // PubCast takes at most a minute at a time
+}
+function micStop() {
+  clearTimeout(mic.timer);
+  if (mic.rec && mic.rec.state !== "inactive") mic.rec.stop();
+  if (mic.stream) mic.stream.getTracks().forEach(t => t.stop());
+  $("sayMic").setAttribute("aria-pressed", "false"); $("sayMic").textContent = "Mic";
+}
+async function micSend() {
+  const blob = new Blob(mic.chunks, { type: (mic.rec && mic.rec.mimeType) || "audio/webm" }); mic.rec = null;
+  if (!blob.size) return;
+  $("sayMic").disabled = true; $("sayMic").textContent = "…";
+  try {
+    const headers = { "Content-Type": blob.type.split(";")[0] || "audio/webm" }, token = window.ReachAuth && window.ReachAuth.getToken && window.ReachAuth.getToken();
+    if (token) headers.Authorization = "Bearer " + token;
+    const r = await fetch("/api/stt/transcribe", { method: "POST", headers, body: blob });
+    const out = await r.json().catch(() => ({}));
+    const text = String(out.text || out.transcript || "").trim();
+    if (!r.ok || !text) { toast(r.ok ? "Nothing was heard; try again" : (out.detail || "Speech-to-text failed"), 3600); return; }
+    // what you said goes in the box for you to check; Enter sends it (PubCast never sends a transcript unchecked)
+    const box = $("sayText"); box.value = (box.value ? box.value + " " : "") + text; box.focus();
+  } finally { $("sayMic").disabled = false; $("sayMic").textContent = "Mic"; }
+}
+$("sayMic").addEventListener("click", () => { if (mic.rec && mic.rec.state === "recording") micStop(); else micStart(); });
 $("sayBar").addEventListener("submit", e => {
   e.preventDefault();
   const box = $("sayText"), text = box.value.trim();
@@ -2274,7 +2467,7 @@ window.PubCastWalk = {
   occluderInFront, objectBaseY, blockedAt, floorContains, distanceToFloor, doorReach, groupDoors, startPosition, setView, goTo,
   findPath, nearestWalkable, walkable, pxForInches,
   avatarPx, figureList, hitTest, toScreen, toPicture, sizingOf, draw, resize, centroid, defaultStart,
-  showHotspotBubble, runLive, hideBubble,
+  showHotspotBubble, runLive, hideBubble, voice, updateFigLayer,
 };
 (async function boot() {
   S.tune = loadTune(); S.cans = loadCans();

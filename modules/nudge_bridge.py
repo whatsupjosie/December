@@ -83,6 +83,7 @@ class NudgeBridge:
         self._budget: Dict[str, Tuple[float, float]] = {}
         self._lock = threading.Lock()
         self._file = Path(data_dir) / "nudge_bridge" / "guests.json"
+        self._ai_accounts: Optional[set] = None    # invited AI accounts, read once and kept current by save_guest
         # set by main.py: send an event to people's walker links; who is standing in a room (placed, door open)
         self.send: Optional[Callable[[List[str], Dict[str, Any]], Awaitable[int]]] = None
         self.people_in: Optional[Callable[[str], List[str]]] = None
@@ -107,6 +108,15 @@ class NudgeBridge:
     def is_ai(self, user: str) -> bool:
         return str(user).casefold() in self._ais
 
+    def is_ai_account(self, user: str) -> bool:
+        """An AI, for anyone's name tag: connected through the bridge now, or an account the owner made for an AI."""
+        key = str(user).casefold()
+        if key in self._ais:
+            return True
+        if self._ai_accounts is None:
+            self._ai_accounts = {name.casefold() for name in self.guests()}
+        return key in self._ai_accounts
+
     def ais(self) -> List[Dict[str, Any]]:
         with self._lock:
             return [dict(r) for r in self._ais.values()]
@@ -128,7 +138,7 @@ class NudgeBridge:
         return True
 
     def said_event(self, user: str, name: str, text: str, room: str, at: float) -> Dict[str, Any]:
-        return {"type": "said", "user": user, "name": name, "text": text, "room": room, "at": at, "ai": self.is_ai(user)}
+        return {"type": "said", "user": user, "name": name, "text": text, "room": room, "at": at, "ai": self.is_ai_account(user)}
 
     async def tell_room(self, room: str, event: Dict[str, Any]) -> int:
         if not self.send or not self.people_in:
@@ -207,6 +217,7 @@ class NudgeBridge:
             tmp = self._file.with_suffix(".tmp")
             tmp.write_text(json.dumps(data, indent=2), encoding="utf-8")
             tmp.replace(self._file)
+            self._ai_accounts = {name.casefold() for name in data}
 
 
 def setup_text(server: str, username: str, key: str, model: str) -> Dict[str, str]:

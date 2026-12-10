@@ -320,6 +320,9 @@ function draw(ctx, character, cx, fy, H, motion) {
       inst.activeGesture = null;
     }
   }
+  if (moving && inst.activeGesture && inst.activeGesture.talk) {      // walking off mid-sentence: the legs walk, the talk stops
+    inst.activeGesture.action.stop(); inst.activeGesture = null;
+  }
   const gesturing = !!inst.activeGesture;
   // an act (a held clip such as eating or playing dead) takes over from walk/idle, fading in and out
   inst.actW += ((inst.act && inst.act.action ? 1 : 0) - inst.actW) * Math.min(1, 10 * dt);   // a pose keeps idle underneath
@@ -447,6 +450,26 @@ function act(character, spec) {
   inst.act = { action, clip: clip.name, duration: clip.duration / speed, loop: !!spec.loop };
   return true;
 }
+/* A talking gesture from the rig's own clips while someone speaks (2026-12-09): "Talking" (or "talk") standing still.
+   Not while seated or holding another act, and not while walking (the caller checks): those keep their own motion and
+   get only the speaking glow. Returns true while a talking gesture is playing; false when the rig has none. */
+function talk(character) {
+  const inst = avatars.get(character);
+  if (!inst || !inst.mixer) return false;
+  if (inst.activeGesture) return !!inst.activeGesture.talk;
+  if (inst.act || inst.posing && inst.poseW > 0.05) return false;
+  const clip = inst.clipAssets.find(c => /^(talking|talk)$/i.test(c.name.replace(/^.*\|/, "")));
+  if (!clip) return false;
+  const action = inst.mixer.clipAction(clip);
+  action.reset(); action.setLoop(THREE.LoopOnce, 1); action.clampWhenFinished = false;
+  action.setEffectiveWeight(1); action.play();
+  inst.activeGesture = { action, elapsed: 0, duration: Math.max(.05, clip.duration), talk: true };
+  return true;
+}
+function quiet(character) {                   // the speaker stopped: let a talking gesture end now
+  const inst = avatars.get(character);
+  if (inst && inst.activeGesture && inst.activeGesture.talk) { inst.activeGesture.action.stop(); inst.activeGesture = null; }
+}
 function setJaw(character, weight) {
   const inst = avatars.get(character);
   if (!inst?.mouth.length || !Number.isFinite(weight)) return false;
@@ -461,5 +484,5 @@ function info(character) {
 
 function hasPose(character, name) { const i = avatars.get(character); return !!(i && poseBones(i, String(name))); }
 
-window.PubCastGLB = { load, clear, has, draw, playClip, act, hasPose, setJaw, setHologram, info, state };
+window.PubCastGLB = { load, clear, has, draw, playClip, act, hasPose, talk, quiet, setJaw, setHologram, info, state };
 document.dispatchEvent(new Event("pubcast-glb-ready"));

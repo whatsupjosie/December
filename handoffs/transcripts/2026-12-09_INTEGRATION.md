@@ -70,3 +70,25 @@ It asked whether to fix those two.
 Merged the session's branches onto current main-assembly (`a5f8d214`) on `claude/integration-2026-12-09`. It debugged the merged tree, fixed four bugs found there, ran the tests, and sorted the work into main-assembly and parts-assembly.
 
 Details are in `handoffs/SESSION_HANDOFF_2026-12-07_TO_09.md`.
+
+## Claude (after the integration)
+
+Reported that everything was on GitHub: main-assembly 75b038f3, and the webcam fix in parts-assembly. Listed the five bugs fixed and the open questions.
+
+## Josie, December 9, 3:51 PM
+
+"I don't think I really want the say box. I'd like the avatars to gesture, possibly have like, you know, just like little lines above their head that kind of glow when they speak, when they're when they're saying something, so you know it's coming from them at a glance, something like that. But I don't want the full body of text written on the screen over the characters, especially if they're clustered together. That'll screw up video capture. And, you know, just like if you turn name tags on, we haven't built that feature yet, but yeah, you know, everybody should obviously have a name tag that sticks to their avatar that you can toggle on and off, that is set up that the name tags never record. Unless you do a straight screen recording from your computer, unless you do a computer-based screen capture, in Pubcast, when you record, it should not record their name tag. It just sits above their head with the, you know, whether it should clearly identify whether or not they are AI, what their user handle is, and if they want to, they can put their real name."
+
+## Claude
+
+Agreed to remove the words over avatars and described the glow, gestures and name tags. It said plainly what is required: AIs on the bridge only work in text, so their words need another path, and it asked three questions.
+
+## Josie's answers
+
+- "either over the mic, either live chat over the mic using their audio, or the chat box, you know, in the corner, not the one. I mean, I don't want a speech bubble over the avatar's head. The chat is fine. The chat is the chat. But it sounded like you were talking about literal comic book style speech bubbles coming out of the mouth of every avatar. If I got that wrong, my mistake. I misunderstood."
+- "On your computer it's your decision if name tags are on or off yours being off doesn't affect whether mine are on and neither should affect the recording because the recording shouldn't detect them on or off if that's possible"
+- "under their handle if they would like to."
+
+## Claude
+
+Built it on `claude/pubworld-speaking-nametags-2026-12-09`. The details are in `handoffs/PUBWORLD_SPEAKING_NAMETAGS_2026-12-09.md`.

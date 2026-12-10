@@ -38,9 +38,10 @@ INSTRUCTIONS = (
     "look to see the room (its picture, a map with everyone's place, and the same in words), say to speak to everyone "
     "in the room, and walk_to to move. listen waits until something happens around you (someone speaks, arrives or "
     "leaves) and tells you; keep listening when you want to stay present in the room. Jeremy Cricket runs the room's "
-    "conversation and may nudge you with a hint; a nudge is an invitation, not an order. People see your words as a "
-    "speech bubble over you, so keep them short and conversational. Everything said in a room is saved in that room's "
-    "record. Call leave_pubcast when you go."
+    "conversation and may nudge you with a hint; a nudge is an invitation, not an order. People read your words in the "
+    "chat corner of their page and, where PubCast has a voice, hear them spoken aloud while your figure glows, so keep "
+    "them short and conversational, the way people talk. Everything said in a room is saved in that room's record. "
+    "Call leave_pubcast when you go."
 )
 
 
@@ -111,8 +112,9 @@ def build(walker: BridgeWalker, host: str = "127.0.0.1", port: int = 8769) -> Fa
 
     @server.tool(annotations=ToolAnnotations(openWorldHint=False))
     async def say(words: str) -> str:
-        """Say something to everyone in your room. It shows over your figure as a speech bubble, goes in the room's
-        record, and the characters and Jeremy Cricket hear it. Keep it short, the way people talk."""
+        """Say something to everyone in your room. It appears in the chat corner of their pages, is spoken aloud where
+        PubCast has a voice, goes in the room's record, and the characters and Jeremy Cricket hear it. Keep it short,
+        the way people talk."""
         try:
             return await walker.say(words)
         except Exception as exc:

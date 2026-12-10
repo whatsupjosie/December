@@ -173,7 +173,7 @@ def test_an_ai_and_josie_meet_talk_and_jeremy_nudges_the_ai(host):
             assert "You are in Green Room" in words and "josie: about" in words and "Door" not in words.split("Doors:")[0]
             assert "to Writers' Room" in words
 
-            # it speaks: a bubble over it and a line in the room talk on Josie's page
+            # it speaks: a line in the chat corner of Josie's page (no words over it), and it glows while speaking
             assert ai.text("say", words="Hello, Josie. Claude here, on the bridge.") == "Said."
             sync_api.expect(josie.locator("#roomTalk")).to_contain_text("Hello, Josie. Claude here, on the bridge.", timeout=15000)
             sync_api.expect(josie.locator("#roomTalk .rt.ai")).to_have_count(1)

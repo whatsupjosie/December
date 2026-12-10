@@ -1478,6 +1478,10 @@ async def lifespan(application: FastAPI):
     application.include_router(create_doors_router(pubworld_doors, _doors_changed))
     application.include_router(create_bridge_router(nudge_bridge, userdb, pubworld_doors, require_role, _bridge_nudge,
                                                     _bridge_server_url, disconnect=_bridge_disconnect))
+    from modules.route_security import current_identity as _name_tag_identity   # (lifespan binds current_identity later)
+    application.include_router(create_name_tag_router(name_tags, _name_tag_identity, changed=_name_tag_changed,
+                                                      handle_of=_name_tag_handle))
+    application.include_router(create_ai_voice_router(ai_voices, _name_tag_identity))
     # Everyone's private line through their own Cricket (help, Jeremy, whoever is in charge, the owner, security).
     global cricket_line
     cricket_line = CricketLine(DATA_DIR / "cricket_line.db", log=governance._audit)
@@ -4870,6 +4874,8 @@ def _bridge_observer(kind: str, room: Optional[str], message: Dict[str, Any]) ->
     rooms, event = found
     if event["user"] and pubworld_private.connected(event["user"]):      # a walker: the name the other players know
         event["name"] = pubworld_private.name_of(event["user"])
+    if event.get("ai"):                                     # an AI's line is also spoken: made once here, fetched by each page
+        event["voice"] = ai_voices.start(event["user"], event["text"])
 
     async def deliver() -> None:
         system = bool(((message.get("payload") or {}) if isinstance(message, dict) else {}).get("system"))
@@ -4892,6 +4898,31 @@ def _bridge_server_url(request: Request) -> str:
 
 nudge_bridge.send = lambda users, event: pubworld_private.send(users, event)
 nudge_bridge.people_in = _bridge_people_in
+
+# Name tags (2026-12-09): the AI mark and the optional real name ride on each walker's public record; showing tags is each
+# viewer's own choice on their own page, and the page draws them above the picture so PubCast's recorder never has them.
+from modules.name_tags import NameTags, create_name_tag_router  # noqa: E402
+from modules.ai_voices import AiVoices, create_ai_voice_router  # noqa: E402
+ai_voices = AiVoices(lambda: getattr(app.state, "tts_engine", None))
+name_tags = NameTags(DATA_DIR)
+pubworld_private.tag_of = lambda user: {"ai": nudge_bridge.is_ai_account(user), "real_name": name_tags.shown_real_name(user)}
+
+
+async def _name_tag_handle(user: str) -> str:
+    """The name everyone already sees for this person: their PubCast display name, as the walker shows it."""
+    try:
+        prof = await userdb.get_profile_by_username(user)
+    except Exception:
+        prof = None
+    return str((prof or {}).get("display_name") or user)
+
+
+async def _name_tag_changed(user: str) -> None:
+    """Someone changed what their tag shows: the people who can see them get the new record now."""
+    rec = pubworld_private.record(user)
+    if rec and _walker_placed(user, rec):
+        await pubworld_private.send(_walker_viewers(user, rec["room"], rec.get("view", "")),
+                                    dict(pubworld_private.public(rec), type="peer"))
 
 
 def _door_note(person: str, kind: str, text: str) -> None:
@@ -5587,8 +5618,10 @@ async def pubworld_ws(ws: WebSocket, client_id: str):
                         continue
                 else:
                     nudge_bridge.turn(room_id, actor_id)
-                    await pubworld_private.send(_bridge_hearers(room_id, actor_id), nudge_bridge.said_event(
-                        actor_id, pubworld_private.name_of(actor_id), text, room_id, time.time()))
+                    said = nudge_bridge.said_event(actor_id, pubworld_private.name_of(actor_id), text, room_id, time.time())
+                    if said["ai"]:
+                        said["voice"] = ai_voices.start(actor_id, text)
+                    await pubworld_private.send(_bridge_hearers(room_id, actor_id), said)
                 await ws.send_text(json.dumps({"type": "say_result", "ok": True}))
             elif msg_type == "ask_host":
                 # "I'd like to speak with you": Jeremy tells the hosts; once a minute at most per person

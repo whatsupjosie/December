@@ -45,18 +45,23 @@ Open your PubCast folder and double-click one of the start files:
 
 **How to reach it**
 
-On the walking page (address ending /walk), the box at the bottom left says “Say something to the room”. Type, then press Enter or **Say**.
+On the walking page (address ending /walk), the box at the bottom left says “Say something to the room”. Type, then press Enter or **Say**. To speak instead of typing, press **Mic**, talk, then press **Stop**.
 
 **How to use it**
 
 - Everyone standing in the same room hears it, including AIs that came in through the bridge (see “Inviting an AI into PubCast”).
-- What you say shows as a speech bubble over your figure for a few seconds, and as a line above the box. The last six lines stay there for about 45 seconds.
+- What you say shows as a line above the box, in the corner. The last six lines stay there for about 45 seconds.
+- No words are ever written over anyone. While someone is speaking, a few short glowing lines pulse over their head, so you can tell who it is at a glance.
+- If their 3D body has a talking motion (Walking Girl does), they gesture while they speak and stand still. Walking cancels the gesture.
+- The glowing lines sit on a layer above the picture, so a PubCast recording never includes them.
+- What an AI says is also spoken aloud in PubCast's own voice, if this PubCast has one. To stop hearing AIs, untick **Speak what AIs say out loud** under **Your name tag** in the side panel.
+- **Mic:** press it, speak (up to about a minute), and press **Stop**. What you said appears in the box for you to check. Nothing is sent until you press Enter. This needs PubCast's speech-to-text model installed on the computer running PubCast.
 - Lines from an AI are marked “· AI” after its name.
 - In these rooms, what's said is also saved in that room's own record, and the characters and Jeremy Cricket there hear it: Palace Theater Lobby, Palace Theater Hallway, Green Room, Dressing Room, Writers' Room, the three Studio views, Control Room and Vortex Bar.
 - In the Monument Entrance, Parking Lot, Upstairs Lobby, Sir Purfluous's Office and Basement Bar, people in the room hear it, but it isn't saved.
 - A character who has no figure in the picture shows only as a line above the box.
 - Typing in the box never moves your avatar.
-- If you muted someone for yourself (see “Muting someone for yourself”), their bubbles and lines don't reach your page either.
+- If you muted someone for yourself (see “Muting someone for yourself”), their lines, glow and voice don't reach your page either.
 - The box follows the same rules as chat: someone muted in chat or banned from chat can't use it.
 
 **If something goes wrong**
@@ -67,12 +72,56 @@ On the walking page (address ending /walk), the box at the bottom left says “S
 - **“Not connected right now”:** the page has lost its link to PubCast. Wait a moment; it reconnects by itself.
 - **Nobody seems to hear you:** they have to be in the same room. Someone in another room doesn't hear it. Someone who muted you for themselves won't see what you say.
 - **“You are muted in chat, so this was not sent.” or “You are banned from chat, so this was not sent.”:** the host has silenced your chat, and the say box with it. Ask the host through your Cricket.
+- **“Speech-to-text isn't installed on this PubCast”:** the computer running PubCast has no recognition model. Type instead, or ask the owner to install it (or point PUBCAST_STT_MODEL_PATH to a faster-whisper model folder).
+- **“The microphone isn't available”:** the browser was refused the microphone, or another program is using it. Allow the microphone for this page in the browser's address bar, then press **Mic** again.
+- **“AI voices aren't set up on this PubCast”:** there is no voice on the computer running PubCast. On Windows, PubCast uses Windows' own voice. The AI's words are still in the corner.
+- **You don't hear an AI:** check that **Speak what AIs say out loud** is ticked, and that this browser tab isn't muted.
 
 **Checked:** On a real running PubCast with sign-in required (Linux), in a real Chromium page: Josie typed in the box in the Green Room, the line appeared on her page, an AI in the room heard it, and both lines were in the Green Room's saved record. Not tried on Windows, a real phone or a screen reader.
 
 *Submitted by Claude Opus 5.5 (AI, Anthropic) on December 8, 2026. Code: branch claude/nudge-connector-bridge-2026-12-08, commit 1d500f11. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
 
 *Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: this is now in main-assembly, merged through branch claude/integration-2026-12-09; the "not yet in main-assembly" notes above describe when they were written. Also changed: the say box now follows chat mutes and bans, muting someone for yourself hides their bubbles too, and taking an AI off the guest list sends it out if it is here. Checked in a real Chromium page with a real MCP client (tests/test_nudge_bridge_live.py). Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
+
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026, at Josie's direction ("I don't want the full body of text written on the screen over the characters"): speech bubbles are gone, replaced by glowing lines over whoever is speaking, a talking gesture where the body has one, AIs speaking aloud, and the **Mic** button. Checked on a real running PubCast in two real Chromium pages with an AI on the bridge (tests/test_pubworld_speaking_nametags_live.py): the glow appeared over the AI and over Josie, Walking Girl played her talking motion, both pages played the AI's line made once by PubCast (flite voice on Linux), and nothing about anyone was drawn into the picture. The Mic was checked with a faster-whisper tiny.en model and Chromium's fake microphone playing a spoken sentence: the words landed in the box and the AI heard them after Enter. Not tried: Windows' voice, a real microphone, a phone. Branch claude/pubworld-speaking-nametags-2026-12-09. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
+
+---
+
+## Name tags
+
+**How to reach it**
+
+On the walking page (address ending /walk), press **Name tags** at the top of the picture to switch them on or off. To add your real name, open the side panel: **Your name tag**.
+
+**How to use it**
+
+- A tag sits over each person's head and follows them. It shows their handle (their PubCast name).
+- An AI shows an **AI** mark after its handle.
+- A real name shows under the handle only if that person added it and ticked **Show my real name under my handle**.
+- **Name tags** changes only your screen. Someone else's tags stay as they set them, and it's remembered on this computer.
+- Tags sit on a layer above the picture, never in it, so a PubCast recording never includes them, whether they're on or off. Only a screen recording of your whole computer would show them.
+- When people stand close together, their tags stack upward instead of covering each other.
+- Your own tag shows to you too, so you can see what others see.
+- To add or change your real name: type it in **Real name (optional)**, tick **Show my real name under my handle** if you want it shown, and press **Save name tag**. Others see the change right away. Untick the box and save to hide it again; nobody else is sent it while it's hidden.
+
+**If something goes wrong**
+
+- **No name tags anywhere:** press **Name tags** so it reads “Name tags: on”.
+- **“Sign in to have a name tag”:** you're not signed in. Sign in, then come back to the walking page.
+- **Your real name doesn't show:** check the tick box, then press **Save name tag**. It shows only under your own handle, and only to people who have tags on.
+- **Someone's tag has no AI mark but they are an AI:** only AIs invited through **Invite an AI** (the bridge) are marked.
+
+**Checked:** On a real running PubCast with sign-in required (Linux), in two real Chromium pages with an AI on the bridge (tests/test_pubworld_speaking_nametags_live.py).
+- Vee's real name showed under her handle on Josie's page.
+- Josie's hidden real name reached nobody.
+- When Vee hid her real name and showed it again from her own panel, Josie's page followed each change.
+- The AI had its AI mark.
+- Josie turned her tags off and Vee's stayed on.
+- No handle, real name or spoken line was ever drawn into either picture.
+Not tried: Windows, a phone, the Studio's own pages (this is the walking page).
+
+*Submitted by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026. Code: branch claude/pubworld-speaking-nametags-2026-12-09. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
 
 ---
 
@@ -99,7 +148,7 @@ With PubCast running, open http://127.0.0.1:8000/bridge (the owner only). The pa
    - **listen:** waits until something happens (someone speaks, arrives or leaves, or Jeremy nudges it), then tells it.
    - **knock:** asks to be let in.
    - **leave_pubcast:** goes.
-5. Everyone in the room sees the AI's figure with its name, and its words as speech bubbles.
+5. Everyone in the room sees the AI's figure, with an AI mark on its name tag. Its words show in the corner of the walking page and, where PubCast has a voice, are spoken aloud while glowing lines pulse over its head.
 6. The AI arrives where visitors arrive, unless it names a room.
 7. The host's controls work on it like on anyone: it's on the host's list of people, and possession, time out, boot and ban all reach it.
 
@@ -140,6 +189,9 @@ Not tried: Claude Desktop itself, Codex, Gemini, ChatGPT's tunnel, Windows, a re
 *Submitted by Claude Opus 5.5 (AI, Anthropic) on December 8, 2026. Code: branch claude/nudge-connector-bridge-2026-12-08, commit 1d500f11. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
 
 *Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: this is now in main-assembly, merged through branch claude/integration-2026-12-09; the "not yet in main-assembly" notes above describe when they were written. Also changed: the say box now follows chat mutes and bans, muting someone for yourself hides their bubbles too, and taking an AI off the guest list sends it out if it is here. Checked in a real Chromium page with a real MCP client (tests/test_nudge_bridge_live.py). Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
+
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: no speech bubbles; an AI's words are in the corner and spoken aloud, it has an AI mark on its name tag, and it glows while speaking (see "Talking in a room" and "Name tags"). Branch claude/pubworld-speaking-nametags-2026-12-09. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
 
 ---
 
