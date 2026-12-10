@@ -17,7 +17,12 @@ Labels: RAN = run and seen. READ = opened and read. COUNTED = measured by a git 
 ## Rules for this run (all standing rules from the owner and the repo)
 
 1. Never push to `main`. Never force-push anything. Never delete anything: no branches, no files, nothing on her machine.
-2. For each piece, cut a task branch from current `origin/main-assembly`, named `claude/integrate-<piece>-<date>`. When it passes, update `main-assembly` by **fast-forward only** (`git push origin HEAD:main-assembly`, never `-f`). If main-assembly moved, merge it in, retest, then fast-forward.
+2. **No new branches.** The owner, 2026-12-09, on seeing a task branch: "Why are you making this another separate branch? That's the exact opposite fucking point I'm trying to make!" So:
+   - Work directly on `main-assembly` in your local clone, and push only `main-assembly`.
+   - Push by fast-forward only: plain `git push origin main-assembly`, never `-f`.
+   - Push only when the piece has passed. Work that hasn't passed stays local, uncommitted or in local commits, and is never pushed. To drop it: `git reset --hard origin/main-assembly`, local only.
+   - To bring a piece in, merge its existing remote branch locally (`git merge origin/<branch>`). Don't create or push any branch, task or otherwise.
+   - If main-assembly moved on GitHub while you worked, `git pull --no-rebase origin main-assembly`, retest, then push.
 3. Commit as Claude (`Claude <noreply@anthropic.com>`), never as Josie. End every commit message with the session's `Co-Authored-By` and `Claude-Session` lines.
 4. For each installed piece:
    - an installed handoff in `handoffs/installed/<PIECE>_INSTALLED_<date>.md`
@@ -93,7 +98,7 @@ Many branches are stacked inside each other, so integrate the **tip** of each li
 
 - Go in table order: small and independent first, the big renderer line in the middle, avatars after it, records last.
 - One piece at a time.
-- After each piece, commit the ledger update to main-assembly with that piece, then stop and start the next piece fresh.
+- After each piece, commit the ledger update to main-assembly with that piece (same push), then stop and start the next piece fresh.
 - If you notice yourself losing track (re-reading the same files, unsure what's done), stop. Write the cursor and a plain note of where you are, and end the run. The next run resumes from the cursor.
 - Never run the whole table as one big merge.
 
@@ -109,4 +114,5 @@ Next piece: row 1, `participant-audio-generation-fix`. Nothing in this table has
 
 ## Progress log
 
+- 2026-12-09, Claude (Opus 5.5): rule 2 changed to "no new branches" at the owner's word. Two branches from tonight are fully contained in main-assembly and hold nothing extra: `claude/peekaboo-eq-principle-2026-12-09` and `claude/integration-run-handoff-2026-12-09`. Deleting them waits on her say-so (rule 1).
 - 2026-12-09, Claude (Opus 5.5): wrote this ledger and the run prompt (`handoffs/INTEGRATION_RUN_PROMPT_2026-12-09.md`). Already installed tonight, before this run: the peekaboo principle and Alex's December 1 and 2 EQ branches (`handoffs/installed/PEEKABOO_AND_ALEX_EQ_INSTALLED_2026-12-09.md`, main-assembly `6f55e028`).
