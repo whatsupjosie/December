@@ -52,6 +52,8 @@ import time
 from dataclasses import dataclass, field, asdict
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+from companion_support.eq_foundation import EQ_READER_GUIDANCE
+
 SCHEMA_VERSION = 1
 
 
@@ -187,7 +189,7 @@ A figure of speech ("this is killing me") is whose: figure_of_speech. A story, s
 def build_form_prompt(text: str, recent_turns: Optional[List[str]] = None,
                       person_style: str = "", rejected_readings: Optional[List[str]] = None) -> str:
     """The exact text to send to whichever model fills the form."""
-    parts = [FORM_INSTRUCTIONS]
+    parts = [EQ_READER_GUIDANCE, FORM_INSTRUCTIONS]
     if person_style:
         parts.append("Their normal way of writing: " + person_style)
     if rejected_readings:

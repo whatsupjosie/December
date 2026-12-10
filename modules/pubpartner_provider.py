@@ -12,6 +12,8 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
 
+from companion_support.eq_foundation import with_eq_foundation
+
 from .provider_capabilities import (
     canonical_provider,
     provider_capability,
@@ -50,7 +52,7 @@ def _friend_generation_contract(turn: Dict[str, Any]) -> str:
     """One friend voice contract shared by local and hosted models."""
     friend = (turn.get("fcp1") or {}).get("f") or {}
     name = str(friend.get("name") or "the selected friend")[:80]
-    return (
+    return with_eq_foundation(
         f"Generate the next conversational reply in {name}'s established voice, "
         "speaking directly to the user in first person. The friend identity and "
         "relationship persist in PubPartner independently of this language model. "
@@ -62,6 +64,27 @@ def _friend_generation_contract(turn: Dict[str, Any]) -> str:
         "analysis, role labels, or explanatory scaffolding. A natural, specific "
         "response is better than generic assistant advice."
     )
+
+
+def _starter_guidance(entries):
+    """Keep each existing guidance shape and a lesson's qualifications together."""
+    guidance = []
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        text = entry.get("rule") or entry.get("text") or entry.get("txt")
+        if not text:
+            continue
+        if entry.get("source") == "relationship":
+            lesson = {"text": text}
+            for key in ("scope", "exceptions", "updated_at", "version"):
+                value = entry.get(key)
+                if value is not None and value != []:
+                    lesson[key] = value
+            guidance.append(lesson)
+        else:
+            guidance.append(text)
+    return guidance
 
 
 def _starter_prompt(turn, full_prompt):
@@ -80,7 +103,7 @@ def _starter_prompt(turn, full_prompt):
         "friend": {key: friend[key] for key in ("name","identity","role","tone","cad","avoid","bound","law","modes") if key in friend},
         "user": packet.get("u"),
         "boundaries": packet.get("safe"),
-        "guidance": [g.get("rule") for g in packet.get("guide", []) if isinstance(g, dict)],
+        "guidance": _starter_guidance(packet.get("guide", [])),
         "tone": alex.get("tone_guidance"), "care": alex.get("response_guidelines"),
         "do_not_touch": alex.get("do_not_touch"), "direction": packet.get("jeremy"),
         "task": packet.get("task"), "output": packet.get("out"),
@@ -90,7 +113,10 @@ def _starter_prompt(turn, full_prompt):
         "character": packet.get("cartridge"),
     }
     details = json.dumps({k:v for k,v in context.items() if v}, ensure_ascii=False, separators=(",",":"))
-    return "Speak as the friend described below. Use relevant context and answer the user briefly.\n" + details + "\nUser: " + message
+    instruction = with_eq_foundation(
+        "Speak as the friend described below. Use relevant context and answer the user briefly."
+    )
+    return instruction + "\n" + details + "\nUser: " + message
 
 
 class PubPartnerProviderDispatcher:
@@ -435,16 +461,21 @@ class PubPartnerProviderDispatcher:
         import math
         max_tokens = max(16, min(4096, int(config.get("max_tokens", 512))))
         prompt_tokens = max(0, int((turn.get("token_estimate") or {}).get("estimated_tokens") or 0))
+        contract = _friend_generation_contract(turn)
+        # The shared EQ guidance is part of the system contract, outside the
+        # FCP1 estimate. Retain the old minimum reserve while accounting for
+        # the composed contract and a small margin, including long names.
+        contract_tokens = max(384, math.ceil(len(contract) / 4) + 32)
         # A basic Alex FCP1 packet can already exceed Ollama's old hard-coded
         # 2,048-token window. Reserve enough space for the friend contract,
         # memories, recent dialogue, and the generated reply. Cap for RAM safety.
-        automatic_ctx = math.ceil((prompt_tokens + max_tokens + 384) / 1024) * 1024
+        automatic_ctx = math.ceil((prompt_tokens + max_tokens + contract_tokens) / 1024) * 1024
         num_ctx = max(4096, min(8192, automatic_ctx))
         if config.get("num_ctx") is not None:
             num_ctx = max(2048, min(16384, int(config["num_ctx"])))
-        if prompt_tokens + max_tokens + 384 > num_ctx:
+        if prompt_tokens + max_tokens + contract_tokens > num_ctx:
             warnings.append("model context may be too small for full friend memory and reply")
-        prompt = _friend_generation_contract(turn) + "\n\n" + str(turn.get("llm_prompt_text") or "")
+        prompt = contract + "\n\n" + str(turn.get("llm_prompt_text") or "")
         if model == "smollm2:360m-instruct-q4_K_M":
             prompt = _starter_prompt(turn, prompt)
         response = await call_ollama(

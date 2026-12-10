@@ -19,6 +19,8 @@ from collections import deque
 from enum import Enum
 import uuid
 
+from companion_support.eq_foundation import with_eq_foundation
+
 # ============================================================================
 # ENUMS & DATACLASSES
 # ============================================================================
@@ -594,10 +596,12 @@ class WiredOrchestrator:
         Build contextualized prompt for agent.
         Includes memory, care level instructions, and conversation history.
         """
-        system = f"""You are {agent_config.name}, a character in a virtual production studio.
+        system = with_eq_foundation(f"""You are {agent_config.name}, a character in a virtual production studio.
 Specialties: {', '.join(agent_config.specialties)}
 Care context: User is in {care_level.name} state.
+""")
 
+        system += f"""
 {memory_context}
 
 Recent conversation:

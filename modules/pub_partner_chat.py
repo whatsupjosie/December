@@ -5,6 +5,8 @@ import time
 from pathlib import Path
 from typing import Any, Dict, Mapping
 
+from companion_support.eq_foundation import with_eq_foundation
+
 from .ai_providers import generate_with_profile
 from .ai_runtime import AIProfile, load_ai_runtime_config
 from .ai_runtime_slots import DEFAULT_MODEL_SLOTS, build_model_slot_status
@@ -91,6 +93,7 @@ async def chat_with_pub_partner(*, repo_root: Path, data_dir: Path, body: Mappin
         system += "\n\n" + str(alex_ctx["jeremy_whisper"])
     if role == "pub_partner_alex":
         system += "\n\nRemember: this is the user's Pub partner Alex, not the internal systems Alex."
+    system = with_eq_foundation(system)
     _append_history(data_dir, session_id, user_id, {"direction": "user", "ts": time.time(), "requested_role": requested_role, "role": role, "slot": slot_key, "profile": profile.name, "model": profile.model, "switchblade": decision.to_dict(), "message": message})
     overrides = body.get("options") if isinstance(body.get("options"), dict) else None
     active_profile = profile

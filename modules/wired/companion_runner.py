@@ -36,6 +36,8 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import AsyncGenerator, Any, Optional
 
+from companion_support.eq_foundation import with_eq_foundation
+
 from .companion_core import CompanionCore, create_companion
 from .anti_parroting import ContributionType
 from .meaning_maker import MeaningCategory, GrowthSignal
@@ -80,7 +82,7 @@ def compile_system_prompt(
     growth: str,
     recent_meaning: list,
 ) -> str:
-    sections = [BASE_IDENTITY]
+    sections = [with_eq_foundation(BASE_IDENTITY)]
 
     # THIS MOMENT
     moment = ["[THIS MOMENT]"]

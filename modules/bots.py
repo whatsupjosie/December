@@ -19,6 +19,8 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence, Set
 
 from pydantic import ValidationError
 
+from companion_support.eq_foundation import with_eq_foundation
+
 from .models import BotConfig, BotProvider, UserState
 from .turn_requests import TurnRequests
 from .persistence import read_json, write_json
@@ -578,6 +580,11 @@ class BotManager:
         return "\n".join(lines)
 
     async def _call_provider(self, config: BotConfig, prompt: str) -> str:
+        # Compose for this call only. Authored profiles and the conversation
+        # parsed by offline responders remain exactly as supplied.
+        config = config.model_copy(update={
+            "system_prompt": with_eq_foundation(config.system_prompt),
+        })
         # The speaking model is primary. The local canonical responder is an
         # explicitly limited contingency if credentials or provider are unavailable.
         if config.bot_id in OFFLINE_RESPONDERS:

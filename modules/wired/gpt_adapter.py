@@ -17,6 +17,8 @@ import asyncio
 from typing import AsyncIterator, Optional, Dict, List, Any
 from dataclasses import dataclass
 
+from companion_support.eq_foundation import with_eq_foundation
+
 try:
     from openai import AsyncOpenAI, APIError
 except ImportError:
@@ -267,7 +269,7 @@ class GPTAdapter:
             tone_guidance=tone,
         )
         
-        return system_prompt
+        return with_eq_foundation(system_prompt)
     
     def _build_messages(
         self,

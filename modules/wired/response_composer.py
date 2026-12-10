@@ -28,6 +28,8 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Optional
 
+from companion_support.eq_foundation import with_eq_foundation
+
 from .director import ContributionDecision, ContributionIntent
 from .conversation_state import ConversationState
 from .anti_parroting import ContributionType
@@ -104,7 +106,7 @@ You speak like a human, not like a help system."""
         ctx = state.response_composer_context()
 
         system = "\n\n".join([
-            self.IDENTITY,
+            with_eq_foundation(self.IDENTITY),
             self._build_context_section(ctx, state),
             self._build_intent_section(decision),
             self._build_constraints_section(decision, ctx),
