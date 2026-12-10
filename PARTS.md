@@ -442,3 +442,9 @@ and physical devices, offline vendor gaps and remaining acceptance work. The ear
 replay package and December verification handoff above remain intact.
 
 Signed: ChatGPT (OpenAI), December 9, 2026.
+
+## Legacy Launch recording controls
+
+Source is pre-dec `codex/studio-integration`, `ea28cc60f3a74dca5c89f30b9f451cc4033902e2`. The legacy Launch capture workflow stays in the existing Studio Line archive. The exact donor [launch page](pre-dec-studio-line/repos/pre-dec/claude-studio-line-missing-fixes-2026-11-24/static/launch.html) at blob `77478013ec1a0b6d6ff4fc406725a15867a6e87e` and its later [browser test](pre-dec-studio-line/repos/pre-dec/claude-studio-line-missing-fixes-2026-11-24/tests/test_production25d_browser.py#L1) already exist on Parts. Signed-in Chromium on current `/launch` observed the old POST return HTTP 405. The page displayed LIVE while the current host had zero recording sessions. The donor predates December’s selected-mode, explicit confirmation and verified-source workflow. Reconcile the launcher with `static/operator_recording_controls.js`, mounted recording preflight/start/stop and real Program readiness before activating the donor page. Exercise a real short take, an unavailable source and a Program change during countdown.
+
+The current working operator path is the Control Room and Director Switcher’s shared recording controls. The active candidate here is the separate Launch page at `/launch`. Keep it staged at the existing Studio Line location above. [December installation](https://github.com/whatsupjosie/December/commit/cfd930ff21f7ad6c1565cbf4e517338a45fcd957) installs the independent choreography and shared switcher fixes.
