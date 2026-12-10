@@ -81,3 +81,14 @@ Run `git apply --check PATH_TO_PATCH`, then `git apply PATH_TO_PATCH`. Do not ap
 Install runtime dependencies with `python -m pip install -r requirements.txt` during setup; normal application use does not run an installer. Launch `python run_reach.py --start-page foresight-counter`. First-run local account setup uses /login. In a blank tray choose Import, or use File > Open. Saved files includes both working copies and local folder files. Development > Host shell opens the console; Python files also expose Check Python and Run Python.
 
 For development verification only, install requirements-dev.txt and the local browser needed by the test runner. Those tools are not runtime prerequisites.
+
+### Run Chromium tests locally
+
+Install the test dependencies, then install and verify Playwright’s matching Chromium once per checkout.
+
+```sh
+python -m pip install -r requirements.txt -r requirements-dev.txt
+python tools/test_chromium.py --install --check
+```
+
+Run a focused Studio browser check with `python tools/test_chromium.py -- tests/test_production25d_browser.py -k approved_voxel`. The runner verifies Chromium before launching pytest. It uses the ignored `.pubcast-browsers/` cache, or `PLAYWRIGHT_BROWSERS_PATH` if set. Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE` to use an existing Chromium binary with the Studio test fixture. Only `--install` downloads Chromium. Linux requires Chromium’s system libraries, and tests that decode recordings need FFmpeg on PATH.

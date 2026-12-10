@@ -19,6 +19,7 @@ tools/world_src/proof_sheets/
 
 # Test sandbox output (reports, throwaway environments, captured frames)
 .sandbox/
+.pubcast-browsers/
 artifacts/bella_live/
 
 # PubPartner memory tune-up 2026-11-27: automatic private copies of the live vessel and the memory map.
