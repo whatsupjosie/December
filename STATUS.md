@@ -15,6 +15,35 @@ Each system needs explicit user-facing acceptance criteria. Track its status as 
 
 Check the release candidate across Studio and Control Room, capture and export, speech and avatars, Alex and Jeremy, access and consent, offline operation, and supported devices. Track verified capabilities and open gates in the existing integration and acceptance ledgers. Verify and reuse existing implementations before replacing them.
 
+### Windows release checklist
+
+**Open.** There is no Windows laptop available for the physical-device checks. The engineering team owns this checklist and will run it before closing production acceptance. Continue runtime integration, Linux and browser verification, and fixes that can be exercised now. Keep full-show and endurance runs in the production-proof phase.
+
+Run against the exact integrated release candidate with disposable data. Record the commit, Windows build, PowerShell version, browser, GPU and drivers, devices, result and evidence for each item. Record any unsupported or blocked configuration explicitly. A Windows VM can cover software paths. Hardware checks require the corresponding real devices.
+
+**Install, launch and storage**
+
+- [ ] Clean install and first run as a standard user with Windows PowerShell 5.1. Exercise the distributed PubCast launcher, direct Reach launch, the offline 2i launcher and the standalone PubPartner launcher. Verify prerequisite discovery without developer-specific paths, startup with no network, clean shutdown and relaunch. Test the packaged executable where shipped.
+- [ ] Run from paths with spaces and non-ASCII names and with a separate data root. Check the supported Python/runtime combinations and platform binaries, including FFmpeg, FFprobe and any optional tracker or local speech packages used by the candidate. Verify that optional components can be absent while offline core workflows still start.
+- [ ] Back up the app, restore into a new location with the original unavailable, and read back a manuscript, workspace file, cartridge, session, avatar, studio progress, Counter layout and playable take after restart. Verify original bytes and the isolation of private data. Exercise interrupted writes, full and unavailable destination storage, and Windows file locking and retry. [Recovery acceptance](docs/RECOVERY_ACCEPTANCE_2026-11-01.md)
+
+**Foresight, 2i and PubPartner**
+
+- [ ] Launch Foresight on the supported Windows browser, including the Edge path used by the Windows checks. Open and switch trays, check scaling, keyboard access and graphics fallback, and verify layout and files after full host/browser restart. Run `CHECK_FORESIGHT_WINDOWS.ps1` on the same candidate.
+- [ ] Open 2i from Foresight and from the offline launcher. Exercise Notebook, Typewriter and Standard views, native open/save/reopen, Save Now during an in-flight write, failed-save recovery, reload and competing windows. Verify the newest text independently on disk and exercise the deployed IndexedDB migration and recovery paths. Check supported office-file import/export without altering the source. [2i beta gates](docs/2i-public-beta-plan-2026-11-18.md)
+- [ ] Open PubPartner in Reach and standalone. Create, select, export and restore a cartridge, then restart and verify identity, voice, avatar and permitted memory recall. Verify local/offline response and the configured model where available, plus private-memory exclusion from shared turns. Exercise the Windows launcher and the real-launcher memory probe.
+- [ ] Exercise each supported Windows AI connector client on its normal entry path. Verify admission, room observation, talk and walk, a nudge the guest can decline, and clean disconnect/reconnect. Check the actual provider/tunnel only where included in the candidate. [Nudge Connector Bridge](handoffs/NUDGE_CONNECTOR_BRIDGE_2026-12-08.md)
+
+**Studio, devices and recorded output**
+
+- [ ] Build the Windows Rust target from the shipped sources and dependencies, including an offline rebuild where promised, and launch the packaged Windows renderer. On real GPU hardware verify DX12 startup, renderer shutdown/restart, authoritative Program frames after a camera cut, and avatar motion visible in Studio. [Rust build](rust_crate/VENDORED.md) · [Recording audit](handoffs/RECORDING_DAY_AUDIT_2026-12-09.md)
+- [ ] Walk from Foresight into the studio and open the Control Room. Verify room and avatar state after restart, camera configuration and saved moves, Program/Preview cut and dissolve, VTR or local clip playback, and audio routing. With two independent clients, exercise consent/admission, room voice, mute and reconnect using their actual devices.
+- [ ] Use an actual webcam, microphone, speakers/headphones and supported phone or external feed. Exercise permission refusal/regrant, device selection and unplug/replug. Verify live picture and wired Program audio, editable local dictation, speech playback/Stop, optional Windows voices when enabled, and visible avatar lip/face motion for rigs that support it. [Speech limits](docs/SPEECH_SYSTEM.md)
+- [ ] Exercise live body and face tracking where included. Use a full-body shot, seated crop and sideways turn. Verify on-screen limbs and facial motions, stable behavior in low light and normal animation for joints out of frame. Verify the release Python version can install and load the tracker.
+- [ ] Record through the actual Studio and Control Room controls in Normal, Data Only and Program-only modes. Exercise camera cuts, audio routing, pause/resume, Stop and PANIC. Independently decode the required Program output and independent tracks, check slate/timecode and track identity, and reopen the take after restart. Exercise disconnect, storage failure, and interrupted recording. Verify that incomplete takes remain recoverable and a subsequent take uses a new destination.
+- [ ] Terminate the Windows host mid-take and verify renderer/encoder child cleanup in Task Manager, including FFmpeg, plus recovery and a clean restart. Use Windows-native evidence for process lifetime and storage faults. [Control Room completion](handoffs/CONTROL_ROOM_ENGINE_COMPLETION.md)
+- [ ] During production proof, run the sustained multi-device show with physical sources, independent guest audio, camera cuts, a planned reconnect, Program and isolated tracks, and cross-device sync measurements. Read back artifacts from beginning, middle and end. Import and relink the export in an independent Windows Resolve session. Verify replay or selective native output only where the candidate claims it.
+
 ### Studio speech and Pete
 
 Local synthesized speech drives the bundled Pete rig through the Studio's dialogue mixer. Chromium with local Flite has verified rendered mouth movement, signal on the Program mixer, and neutral reset on Stop, normal completion, and production shutdown. This is audio-level mouth movement. Phoneme timing, phoneme-specific shapes, real device checks, and casting through the shared camera pool remain open. The original Studio cast remains the default.

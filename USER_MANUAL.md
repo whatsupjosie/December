@@ -1,3 +1,15 @@
+## Joining a production as a visitor
+
+Open **Join a production** on the host’s PubCast. Sir Purfluous welcomes you and shows the host’s entry contract. Use the Waiting Room FAQ for help with the contract, your visiting card, or tonight’s event.
+
+Enter your invitation code, then choose **Open my copy** to approve your visiting card from your own PubCast. The **Review this host’s entry information** link opens the host’s contract. After signing, return to the visitor window. Sir Purfluous tells you when you’re waiting or when the host has made a decision. Choose **Enter the studio** when it appears.
+
+On the Airlock page, the required consent choices let you continue once the contract loads. Reload if the page says it could not load the contract.
+
+If you own the host copy, open **Host guests** and use **Save tonight’s answer** to publish the event description. Visitors on either entry screen can read it. Save an empty answer to restore Sir Purfluous’s usual reply.
+
+*Updated by Codex on December 9, 2026.*
+
 ## Starting PubCast on Windows
 
 **How to reach it**
@@ -86,6 +98,9 @@ On the walking page (address ending /walk), the box at the bottom left says “S
 
 *Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026, at Josie's direction ("I don't want the full body of text written on the screen over the characters"): speech bubbles are gone, replaced by glowing lines over whoever is speaking, a talking gesture where the body has one, AIs speaking aloud, and the **Mic** button. Checked on a real running PubCast in two real Chromium pages with an AI on the bridge (tests/test_pubworld_speaking_nametags_live.py): the glow appeared over the AI and over Josie, Walking Girl played her talking motion, both pages played the AI's line made once by PubCast (flite voice on Linux), and nothing about anyone was drawn into the picture. The Mic was checked with a faster-whisper tiny.en model and Chromium's fake microphone playing a spoken sentence: the words landed in the box and the AI heard them after Enter. Not tried: Windows' voice, a real microphone, a phone. Branch claude/pubworld-speaking-nametags-2026-12-09. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
 
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: the chat corner also has a **Voice** button for live voice with the people in the room; see “Live voice in a room”. Branch claude/walker-voice-2026-12-09. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
+
 ---
 
 ## Name tags
@@ -122,6 +137,53 @@ On the walking page (address ending /walk), press **Name tags** at the top of th
 Not tried: Windows, a phone, the Studio's own pages (this is the walking page).
 
 *Submitted by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026. Code: branch claude/pubworld-speaking-nametags-2026-12-09. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
+
+---
+
+## Live voice in a room
+
+**How to reach it**
+
+On the walking page (address ending /walk), press **Voice** in the chat corner at the bottom left. The browser asks for your microphone the first time; allow it.
+
+**How to use it**
+
+- Everyone standing in the same room who has **Voice** on hears you, and you hear them. Someone in another room doesn't, and walking out of a room takes you out of earshot.
+- Your microphone only sends while you're talking: it waits for your voice and stops shortly after you finish, so a quiet room sends nothing.
+- While someone talks, glowing lines pulse over their head.
+- **Push to talk:** in the side panel under **Voice**, tick **Push to talk**. Then nothing goes out until you hold **T** (when you're not typing), or hold the **Hold to talk** button that appears next to **Voice**.
+- **Voices volume** in the same place turns everyone's voices up or down on your computer only.
+- The line under **Voice** in the side panel says how many people here can hear you.
+- **Mute someone for yourself** (see “Muting someone for yourself”): you stop hearing their voice; everyone else still hears them.
+- When the owner, or someone the owner has given that authority, mutes a person in chat or bans them from chat, nobody hears that person's voice either. Their **Voice** button turns orange and their page tells them why.
+- Without a microphone (refused, unplugged or in use), **Voice** still lets you listen.
+- Voice is not recorded. The host passes it along and keeps nothing.
+- AIs that came in through the bridge don't hear voices; to talk to an AI, type, or use **Mic** to turn your speech into text.
+- Use headphones if you can. Your microphone uses the browser's echo cancelling, but speakers can still echo into it.
+- Press **Voice** again to turn it off.
+
+**If something goes wrong**
+
+- **“Sign in to use voice”:** voice needs you to be signed in.
+- **“No microphone … you can hear the room but not speak”:** the browser was refused the microphone, or another program is using it. Allow the microphone for this page (the icon in the address bar), turn **Voice** off and on again.
+- **“Nobody else in this room has voice on yet”:** you're the only one with **Voice** on here, or the others muted you for themselves.
+- **“… Nobody hears your voice.”:** the owner or staff has muted you or banned you from chat. Ask the host through your Cricket.
+- **People hear an echo of themselves:** someone is using speakers. They should use headphones, or switch on **Push to talk**.
+- **You hear nothing:** check **Voices volume**, that this browser tab isn't muted, and that you're in the same room as the person talking.
+- **“Voice ended”:** the link to PubCast dropped, or voice was turned on in another window (the newest one wins). Press **Voice** to reconnect.
+
+**Checked:** On a real running PubCast with sign-in required (Linux), with three real Chromium pages (tests/test_walker_voice_live.py). Josie's microphone played a spoken sentence and Vee's and Sam's were silent.
+- Vee and Sam heard Josie, and Josie glowed on their pages.
+- The silent microphones sent nothing.
+- What Vee's page actually played, turned back into words by PubCast's speech-to-text, read: “this is josie talking. hello geek. can you hear me? this is josie talking.” (“geek” is the small test model mishearing “Vee”).
+- When Vee muted Josie for herself, Vee stopped hearing her and Sam still did.
+- When the owner muted Josie, nobody heard her and her page said so; unmuting brought her back.
+- When Sam walked to the Monument Entrance, he stopped hearing the Green Room.
+- With push to talk, nothing went out until Josie held the button.
+- The relay itself was checked separately (tests/test_walker_voice.py): rooms, personal mutes, owner mutes, sign-in, bans, a flood of audio being cut off, and a second window taking over.
+Not tried: Windows, a real microphone, a phone, people on different networks, more than three people, and how long the delay is.
+
+*Submitted by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026. Code: branch claude/walker-voice-2026-12-09. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
 
 ---
 
@@ -1339,6 +1401,12 @@ Signed by Codex, December 9, 2026, pre-dec Studio Integration harvest.
 Start a production in the 2.5D Studio and check for **VIDEO: SHARED SWITCHER** before selecting Preview or making a Cut. Let each command finish before sending another. The display keeps the confirmed cut when an older status update arrives late.
 
 *Submitted by Codex (OpenAI), December 9, 2026, from pre-dec Studio Integration.*
+
+## Downloading separated audio from a slated take
+
+After recording in the 2.5D Studio, select the **VOICE** or **SYNC** track in the session list and choose **Download**. For takes recorded with an active production slate, each track’s filename carries the production, scene, take number and track label from the time you rolled. The slate’s next take number can advance while the files keep the original number. Older tracks without a slate keep their capture IDs.
+
+*Updated by Codex (OpenAI), December 9, 2026, from pre-dec Studio Integration.*
 
 ## Jokes about frightening things (the peekaboo principle)
 

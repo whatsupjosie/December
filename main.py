@@ -5433,6 +5433,41 @@ async def _replay_host_state(ws: WebSocket, user_id: str) -> None:
             positions.warning_received(warning["id"])
 
 
+# Live voice on the walking page (2026-12-09): people in the same room hear each other. See modules/walker_voice.py.
+from modules.walker_voice import WalkerVoice  # noqa: E402
+
+
+def _voice_who(token: str):
+    payload = auth_module.decode_access_token(token) if token else None
+    user = str((payload or {}).get("sub") or "").strip()
+    return (user, str(payload.get("role") or "guest")) if user else None
+
+
+def _voice_room(user: str) -> Optional[str]:
+    rec = pubworld_private.record(user)
+    return rec["room"] if _walker_placed(user, rec) else None
+
+
+walker_voice = WalkerVoice(
+    authenticate=_voice_who,
+    banned=lambda user: governance.is_banned(user) if governance is not None else (False, ""),
+    room_of=_voice_room,
+    hearers=_bridge_hearers,
+    refusal=lambda user: hub.chat_refusal(user) if hub is not None else "",
+)
+
+
+@app.websocket("/pubworld/voice")
+async def pubworld_voice(ws: WebSocket):
+    """Live voice between people standing in the same room. The first message is {"type":"auth","token":...,
+    "codec":"mulaw16k"}; after that, binary frames: u32 sequence, u8 codec (1 = mu-law), 16 kHz samples."""
+    origin, host_header = ws.headers.get("origin"), ws.headers.get("host")
+    if origin and origin not in {f"http://{host_header}", f"https://{host_header}"}:
+        await ws.close(code=1008, reason="Same-origin voice only")
+        return
+    await walker_voice.serve(ws)
+
+
 @app.websocket("/pubworld/ws/{client_id}")
 async def pubworld_ws(ws: WebSocket, client_id: str):
     """PubWorld live channel with an in-band JWT handshake when auth is enforced.

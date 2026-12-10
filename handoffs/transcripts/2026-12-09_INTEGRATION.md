@@ -92,3 +92,15 @@ Agreed to remove the words over avatars and described the glow, gestures and nam
 ## Claude
 
 Built it on `claude/pubworld-speaking-nametags-2026-12-09`. The details are in `handoffs/PUBWORLD_SPEAKING_NAMETAGS_2026-12-09.md`.
+
+## Claude
+
+Reported that the name tags, glow, AI voices and Mic were in main-assembly. It said live voice between people didn't exist yet, and asked: "Should I build live voice chat between people in Pub World next?"
+
+## Josie, December 9, 6:54 PM
+
+"Yes"
+
+## Claude
+
+Built live voice on `claude/walker-voice-2026-12-09`. People in the same room hear each other through the host, with personal mutes, owner mutes, push-to-talk, and nothing recorded. The details are in `handoffs/WALKER_VOICE_2026-12-09.md`.

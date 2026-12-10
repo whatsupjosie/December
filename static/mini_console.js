@@ -69,6 +69,7 @@
     const version = motionVersion;
     const id = encodeURIComponent(camera.value);
     busy = true;
+    say("Moving camera…");
     try {
       if (!rig) {
         const current = await request("pose/" + id);

@@ -540,3 +540,64 @@ def test_approved_voxel_prop_reaches_cut_and_decoded_take(studio, production_ser
         assert not page.problems
     finally:
         api.put(package, headers=headers, json={"placement": None}).raise_for_status()
+
+
+def test_slate_names_downloaded_voice_and_sync_tracks(studio, production_server):
+    page, _ = studio
+    _, auth, api = production_server
+    headers = {"Authorization": "Bearer " + auth["access_token"]}
+    path = "/api/studio/slate"
+    api.post("/api/production/video-cue", headers=headers,
+             json={"cue": "blackout", "enabled": False}).raise_for_status()
+    created = api.post(path, headers=headers, json={"action": "create"})
+    created.raise_for_status()
+    try:
+        edited = api.post(path, headers=headers, json={
+            "action": "edit", "revision": created.json()["slate"]["revision"],
+            "data": {"fields": {"production": "Pilot", "scene": "12A", "scene_title": "Night Shift",
+                                "studio_package": "news", "take": "07"}},
+        })
+        edited.raise_for_status()
+        wait_for_actors(page)
+        page.click("#start")
+        page.wait_for_function("switcherLink.textContent === 'VIDEO: SHARED SWITCHER'")
+        # A real stream from Web Audio exercises the same independent encoder as guest voice.
+        page.evaluate("""() => {
+            const mixer = PubcastProgramAudio, audio = mixer.ensureContext();
+            const oscillator = audio.createOscillator(), output = audio.createMediaStreamDestination();
+            oscillator.frequency.value = 440;
+            oscillator.connect(output);
+            oscillator.start();
+            mixer.attachInput('slate-voice-fixture', output.stream, {label: 'Fixture voice'});
+            window.slateFixtureTone = oscillator;
+        }""")
+        record_short_take(page)
+        page.evaluate("slateFixtureTone.stop()")
+        session = page.evaluate("async () => (await PubCast25DStore.list())[0]")
+        tracks = session["sourceTracks"]
+        assert {track["kind"] for track in tracks} == {"voice", "sync-reference"}
+        assert all(track["slate"]["take"] == "07" for track in tracks)
+        for label, filename_part in (("Fixture voice", "Fixture-voice"), ("Clacker reference", "Clacker-reference")):
+            page.locator("#sessionList button").filter(has_text=label).click()
+            with page.expect_download() as downloaded:
+                page.click("#download")
+            assert downloaded.value.suggested_filename.startswith(f"Pilot-Scene-12A-Night-Shift-Take-07-{filename_part}_")
+            assert downloaded.value.path().stat().st_size > 0
+        page.locator("#sessionList button").filter(has_text="Fixture voice").click()
+        page.locator("#archiveSave").click()
+        page.locator("#archiveList button").filter(has_text="Fixture voice").wait_for(timeout=30000)
+        archive = "/api/studio25d/recordings"
+        archived = next(take for take in api.get(archive, headers=headers).json()["takes"]
+                        if "Fixture voice" in (take["title"] or ""))
+        assert archived["state"] == "complete"
+        media = api.get(f"{archive}/{archived['id']}/media", headers=headers)
+        media.raise_for_status()
+        assert "Pilot-Scene-12A-Night-Shift-Take-07-Fixture-voice_" in media.headers["Content-Disposition"]
+        assert len(media.content) == archived["expected_bytes"]
+        current = api.get(path, headers=headers).json()
+        assert [take["take"] for take in current["takes"]] == ["07"]
+        assert current["slate"]["fields"]["take"] == "08"
+        assert not page.problems
+    finally:
+        current = api.get(path, headers=headers).json()["slate"]
+        api.post(path, headers=headers, json={"action": "end", "revision": current["revision"]}).raise_for_status()
