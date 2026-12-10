@@ -1,6 +1,8 @@
+> **December has three branches (the owner, 2026-12-09, her words):** "Main assembly, parts assembly, archive. In main assembly, we're supposed to have the build. That's it. Parts assembly, things that we're working on. When we're done working on them, we're supposed to integrate them. Once they're integrated, they're supposed to go to archive." Don't create or push any other branch: "Why are you making this another separate branch? That's the exact opposite fucking point I'm trying to make!" Push only `main-assembly`, `parts-assembly` and `archive`, by fast-forward, never forced. Never `main`. The run that brings December into this shape is in progress. Its ledger is `handoffs/INTEGRATION_RUN_2026-12-09.md` on the `parts-assembly` branch; read it before any work.
+
 > **Owner's design is the spec (2026-12-02):** read [docs/OWNER_DESIGN_IS_THE_SPEC.md](docs/OWNER_DESIGN_IS_THE_SPEC.md) before anything else. Her own words, not summaries, decide what gets built; "done" means verified through the real page, the real model and the prompt it actually receives.
 
-> **Read first:** [ABOUT.md](ABOUT.md), [QUALITY_STANDARDS.md](QUALITY_STANDARDS.md) and [ENGINEERING_HANDOFF_BEYOND_OCTOBER.md](ENGINEERING_HANDOFF_BEYOND_OCTOBER.md). Then the protocol below. Work on a branch; `main` changes only with the owner's authorization.
+> **Read first:** [ABOUT.md](ABOUT.md), [QUALITY_STANDARDS.md](QUALITY_STANDARDS.md) and [ENGINEERING_HANDOFF_BEYOND_OCTOBER.md](ENGINEERING_HANDOFF_BEYOND_OCTOBER.md). Then the protocol below. Work on the three branches above only; `main` changes only with the owner's authorization.
 
 ---
 

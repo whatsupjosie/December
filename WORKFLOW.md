@@ -27,3 +27,9 @@ It "graduates and replaces main".
 ## The other repos
 
 The storage repos are "the file pile". Parts-Live-Archive holds "the stars that made it out of the pile."
+
+## Three branches (2026-12-09)
+
+"Those are the 3 branches that are supposed to be in main assembly. There's in December, there's supposed to be 3 branches. Main assembly, parts assembly, archive. In main assembly, we're supposed to have the build. That's it. Parts assembly, things that we're working on. When we're done working on them, we're supposed to integrate them. Once they're integrated, they're supposed to go to archive. It's really fucking simple, and I laid this out already."
+
+"Why are you making this another separate branch? That's the exact opposite fucking point I'm trying to make!"
