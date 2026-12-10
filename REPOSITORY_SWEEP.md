@@ -1,5 +1,7 @@
 # December source sweep
 
+[Pre-dec searchable file and archive index](pre-dec-inventory/README.md) · [Beyond-October searchable inventory](beyond-october-inventory/README.md)
+
 Baseline assembly 06c69eb, parts 94ef55b, main 38787ec. Current verified assembly 6616b6d2b0066a70505fae47170425271af7143c. Beyond-October source harvest is accounted for.
 
 Sir Purfluous recovery archive follow-up (PARTS.md item 10): the `sir_purfluous_bot(1).zip` member `sir_purfluous_bot/director.py` supplied the slow, underplay and stress transformations. December's existing `modules/sir_purfluous_runtime.py` applies these to explicit quoted-line demonstrations after existing intents. The offline BotManager path returned the actor's line with the rehearsal beat. All 17 focused responder checks passed. The full original director remains in the parts archive. Other archive behaviors and the repository-wide archive audit remain open.
