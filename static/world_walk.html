@@ -56,6 +56,10 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 #tagsBtn[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
 #sayMic { border-radius: 999px; padding: 8px 12px; }
 #sayMic[aria-pressed="true"] { background: rgba(160,20,20,.85); border-color: #ff6b6b; color: #fff; }
+#voiceBtn, #voiceTalk { border-radius: 999px; padding: 8px 12px; }
+#voiceBtn[aria-pressed="true"] { background: rgba(20,120,70,.9); border-color: #5fe3a1; color: #fff; }
+#voiceBtn.refused { background: rgba(120,60,10,.9); border-color: #ffb35c; }
+#voiceTalk.held { background: rgba(20,120,70,.9); color: #fff; }
 /* Talking in the room (2026-12-08, the Nudge Connector Bridge): the say box and the last few things said here. */
 #sayBar { position: absolute; left: 12px; bottom: 12px; z-index: 6; display: flex; gap: 6px; width: min(420px, calc(100% - 24px)); }
 #sayBar input { flex: 1; min-width: 0; padding: 8px 12px; border-radius: 999px; border: 1px solid var(--accent); background: rgba(10,10,16,.82); color: #fff; font-size: 14px; }
@@ -187,7 +191,7 @@ textarea { width: 100%; height: 90px; background: var(--bg); color: var(--ink); 
     <div id="bubble" hidden role="dialog" aria-live="polite"></div>
     <div id="toast" role="status"></div>
     <div id="roomTalk" aria-live="polite" aria-label="What was just said in this room"></div>
-    <form id="sayBar" autocomplete="off"><input id="sayText" type="text" maxlength="400" placeholder="Say something to the room" aria-label="Say something to the room"><button id="sayMic" type="button" aria-pressed="false" title="Speak instead of typing: press, talk, press again. What you said appears here for you to check, then press Enter.">Mic</button><button type="submit">Say</button></form>
+    <form id="sayBar" autocomplete="off"><input id="sayText" type="text" maxlength="400" placeholder="Say something to the room" aria-label="Say something to the room"><button id="sayMic" type="button" aria-pressed="false" title="Speak instead of typing: press, talk, press again. What you said appears here for you to check, then press Enter.">Mic</button><button id="voiceBtn" type="button" aria-pressed="false" title="Live voice with the people in this room. Headphones stop your speakers from echoing into your microphone.">Voice</button><button id="voiceTalk" type="button" hidden title="Hold to talk (or hold T)">Hold to talk</button><button type="submit">Say</button></form>
     <div id="hostBanner" hidden role="alert" aria-live="assertive"><div class="hb-title"></div><div class="hb-text"></div><div class="hb-time"></div></div>
     <div id="screen" hidden role="alertdialog" aria-modal="true" aria-labelledby="screenTitle" aria-describedby="screenText"><div class="sc-box"><div class="sc-title" id="screenTitle"></div><div class="sc-text" id="screenText"></div><div class="sc-time" id="screenTime"></div><button type="button" id="screenReply" class="chip" hidden>Write back (your Cricket)</button><button type="button" id="screenOk" class="chip" hidden>I understand</button></div></div>
     <div id="sysWarn" hidden role="alertdialog" aria-labelledby="swTitle" aria-describedby="swText"><div class="sw-title" id="swTitle">A message from the system</div>
@@ -268,6 +272,12 @@ textarea { width: 100%; height: 90px; background: var(--bg); color: var(--ink); 
       <div class="btnrow"><button id="tagSave" type="button">Save name tag</button></div>
       <div id="tagStatus" class="small" role="status" aria-live="polite"></div>
       <label><input type="checkbox" id="voiceOn" checked> Speak what AIs say out loud</label>
+      <h2>Voice</h2>
+      <div class="small dim">Press <b>Voice</b> in the chat corner to talk live with the people in this room. Nothing is recorded. Headphones stop echo.</div>
+      <label><input type="checkbox" id="voicePtt"> Push to talk (hold <b>T</b>, or hold the button)</label>
+      <label class="col small" for="voiceVol">Voices volume</label>
+      <input id="voiceVol" type="range" min="0" max="200" value="100" style="width:100%" aria-label="Voices volume">
+      <div id="voiceStatus" class="small" role="status" aria-live="polite"></div>
     </section>
 
     <h2>Walk as</h2>
@@ -350,6 +360,7 @@ textarea { width: 100%; height: 90px; background: var(--bg); color: var(--ink); 
 <script type="importmap">{"imports":{"three":"/static/vendor/three-0.160.0/build/three.module.js","three/addons/":"/static/vendor/three-0.160.0/examples/jsm/"}}</script>
 <script type="module" src="/static/world_walk_glb.js"></script>
 <script src="/static/world_walk_live.js"></script>
+<script src="/static/walker_voice.js"></script>
 <script src="/static/cricket_line.js"></script>
 <script>window.PubCastWhere = () => (typeof S === "undefined" ? {} : { room: (S.room && S.room.id) || "", view: (S.view && S.view.id) || "" });</script>
 <script src="/static/world_pet.js"></script>
@@ -1969,6 +1980,76 @@ async function micSend() {
   } finally { $("sayMic").disabled = false; $("sayMic").textContent = "Mic"; }
 }
 $("sayMic").addEventListener("click", () => { if (mic.rec && mic.rec.state === "recording") micStop(); else micStart(); });
+
+/* ---- live voice with the people in this room (static/walker_voice.js, modules/walker_voice.py) ---- */
+const VOICE_PTT_KEY = "pubcast.walk.voice.ptt", VOICE_VOL_KEY = "pubcast.walk.voice.volume";
+const talk = { voice: null, held: false };
+function voiceStatus(text) { $("voiceStatus").textContent = text; $("voiceBtn").title = text || "Live voice with the people in this room."; }
+function voiceListenersText(n) {
+  return n === 0 ? "Voice on. Nobody else in this room has voice on yet." : n === 1 ? "Voice on. 1 person here can hear you." : "Voice on. " + n + " people here can hear you.";
+}
+function voiceSpeaking(key) { S.said.set(peerKey(key), { until: performance.now() + 350 }); }
+async function voiceStart() {
+  const token = window.ReachAuth && window.ReachAuth.getToken && window.ReachAuth.getToken();
+  if (!token) { toast("Sign in to use voice", 3200); return; }
+  if (!window.PubCastVoice) { toast("Voice didn’t load on this page; reload it", 3600); return; }
+  const v = talk.voice = new window.PubCastVoice({
+    token,
+    onSpeaking: voiceSpeaking,
+    onSending: () => voiceSpeaking(myKey()),
+    onState(kind, detail) {
+      if (kind === "listen-only") { toast("No microphone (" + detail + "): you can hear the room but not speak. Allow the microphone and press Voice again.", 6000); voiceStatus("Listening only: no microphone."); }
+      else if (kind === "on") voiceStatus(detail === "listen-only" ? "Listening only: no microphone." : "Voice on.");
+      else if (kind === "listeners" && !v.listenOnly && !v.refused) voiceStatus(voiceListenersText(detail));
+      else if (kind === "refused") { $("voiceBtn").classList.add("refused"); voiceStatus(detail + " Nobody hears your voice."); toast(detail + " Nobody hears your voice.", 4200); }
+      else if (kind === "allowed") { $("voiceBtn").classList.remove("refused"); voiceStatus("Voice on."); }
+      else if (kind === "mic-lost") { toast("Your microphone stopped (unplugged or taken by another program)", 4200); }
+      else if (kind === "closed") { voiceOff(); toast(detail ? "Voice ended: " + detail : "Voice ended; press Voice to reconnect", 4200); }
+      else if (kind === "error") { voiceOff(); toast(detail, 4200); }
+    },
+  });
+  $("voiceBtn").setAttribute("aria-pressed", "true"); $("voiceBtn").textContent = "Voice on";
+  try {
+    await v.start();
+    v.setMode($("voicePtt").checked ? "ptt" : "open");
+    v.setGain(+$("voiceVol").value / 100);
+    $("voiceTalk").hidden = !$("voicePtt").checked || v.listenOnly;
+  } catch (e) { voiceOff(); toast(String(e.message || e), 4200); }
+}
+function voiceOff() {
+  if (talk.voice) talk.voice.stop();
+  talk.voice = null; talk.held = false;
+  $("voiceBtn").setAttribute("aria-pressed", "false"); $("voiceBtn").textContent = "Voice"; $("voiceBtn").classList.remove("refused");
+  $("voiceTalk").hidden = true; $("voiceTalk").classList.remove("held");
+  voiceStatus("");
+}
+function voiceHold(on) {
+  if (!talk.voice || !$("voicePtt").checked || talk.held === on) return;
+  talk.held = on; talk.voice.setTalking(on); $("voiceTalk").classList.toggle("held", on);
+}
+$("voiceBtn").addEventListener("click", () => { if (talk.voice) voiceOff(); else voiceStart(); });
+$("voiceTalk").addEventListener("pointerdown", e => { e.preventDefault(); voiceHold(true); });
+for (const ev of ["pointerup", "pointerleave", "pointercancel"]) $("voiceTalk").addEventListener(ev, () => voiceHold(false));
+window.addEventListener("keydown", e => {
+  // T talks unless you're typing, or sitting at a station whose keys are its own (then use the Hold to talk button)
+  if ((e.key === "t" || e.key === "T") && !e.repeat && !atStation() && !/^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || "") && !(e.target && e.target.isContentEditable)) voiceHold(true);
+});
+window.addEventListener("keyup", e => { if (e.key === "t" || e.key === "T") voiceHold(false); });
+window.addEventListener("blur", () => voiceHold(false));
+$("voicePtt").addEventListener("change", () => {
+  const ptt = $("voicePtt").checked;
+  try { localStorage.setItem(VOICE_PTT_KEY, ptt ? "1" : "0"); } catch (e) {}
+  if (talk.voice) { talk.voice.setMode(ptt ? "ptt" : "open"); talk.voice.setTalking(false); talk.held = false; $("voiceTalk").hidden = !ptt || talk.voice.listenOnly; }
+});
+$("voiceVol").addEventListener("input", () => {
+  try { localStorage.setItem(VOICE_VOL_KEY, $("voiceVol").value); } catch (e) {}
+  if (talk.voice) talk.voice.setGain(+$("voiceVol").value / 100);
+});
+try {
+  if (localStorage.getItem(VOICE_PTT_KEY) === "1") $("voicePtt").checked = true;
+  const vol = localStorage.getItem(VOICE_VOL_KEY); if (vol !== null && !isNaN(+vol)) $("voiceVol").value = vol;
+} catch (e) {}
+window.addEventListener("pagehide", () => { if (talk.voice) talk.voice.stop(); });
 $("sayBar").addEventListener("submit", e => {
   e.preventDefault();
   const box = $("sayText"), text = box.value.trim();
@@ -2467,7 +2548,7 @@ window.PubCastWalk = {
   occluderInFront, objectBaseY, blockedAt, floorContains, distanceToFloor, doorReach, groupDoors, startPosition, setView, goTo,
   findPath, nearestWalkable, walkable, pxForInches,
   avatarPx, figureList, hitTest, toScreen, toPicture, sizingOf, draw, resize, centroid, defaultStart,
-  showHotspotBubble, runLive, hideBubble, voice, updateFigLayer,
+  showHotspotBubble, runLive, hideBubble, voice, updateFigLayer, talk,
 };
 (async function boot() {
   S.tune = loadTune(); S.cans = loadCans();
