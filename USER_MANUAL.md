@@ -1357,6 +1357,9 @@ In shared rooms, Alex's private guidance is not used (the existing privacy rule)
 
 Troubleshooting. If Alex treats a joke as an emergency, the line probably had no marker the reader knows: a laugh ("lol", "haha", 😂, 💀), exaggeration ("one more time", "into the sun"), or mock drama ("send help", "rip me"). The word lists are in `companion_support/play_frame.py`. If a serious line was read as a joke, the "watch" rules above decide what happens next. Both kinds of mistake are worth reporting with the exact wording.
 
-Tested: `tests/test_peekaboo_play_frame.py` (27 tests), including a full PubPartner turn showing the guidance in the prompt the model actually receives, and a full Alex-Jeremy bridge turn. Not tested: a real model's replies with this guidance, Windows and PowerShell 5, and hub rooms with PEQ running live. Background: `docs/eq_knowledge/LAUGHTER_AND_FEAR_PEEKABOO_2026-12-09.md`.
+PEQ's reading, which Alex's model sees, also says when a line is a joke about something frightening, or when the lightness is draining. Alex's training kit has a matching family, so a trained adapter learns to answer jokes in her own voice.
+
+Tested: `tests/test_peekaboo_play_frame.py` (29 tests). These include a full PubPartner turn showing the guidance in the prompt the model actually receives (hosted and local Gemma prompts) and a full Alex-Jeremy bridge turn. Not tested: a real model's replies with this guidance, Windows and PowerShell 5, and hub rooms with PEQ running live. Background: `docs/eq_knowledge/LAUGHTER_AND_FEAR_PEEKABOO_2026-12-09.md`.
 
 Signed: Claude (Opus 5.5), December 9, 2026, branch `claude/peekaboo-eq-principle-2026-12-09`, session https://claude.ai/code/session_013UWB24RoKpBUHrxB475eKF.
+Updated: Claude (Opus 5.5), December 9, 2026, same branch. Added the PEQ live-reading and training-kit lines after the Alex and EQ branches were merged into this branch.

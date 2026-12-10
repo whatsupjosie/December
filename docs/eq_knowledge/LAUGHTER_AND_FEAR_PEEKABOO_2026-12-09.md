@@ -101,10 +101,16 @@ Where it reaches:
 4. Alex's own state (`modules/alex_core.py`, `_analyze_input`): alarm words in a `play` line add 0.1 stress instead of 0.3 and don't mark the turn as distress.
 5. Jeremy (`modules/alex_jeremy_bridge.py`): the bridge packet carries only the verdict ("play" or "watch"), never the user's words. `jeremy_whisper` adds `JEREMY_PLAY_NOTE` (read the words as figurative; confirm in one line before anything that can't be undone) or `JEREMY_DRAINED_NOTE` (read them as possibly literal). That whisper reaches PubPartner prompts.
 
-Not wired, and why:
-- The Alex training kit pairs. `tools/alex_training/` is only on `claude/alex-reads-the-room-2026-12-02`, which is not merged into main-assembly.
-- The EQ observation layer (shadow mode). It keeps no feeling labels and changes no reply, so there was nothing to discount.
-- The older `modules/wired/companion_runner.py` copy of pacing. It is imported only by its own test.
+Second round, the same evening, after the owner said: "Dude, why are they still not fucking wired? ... You're supposed to be integrating it all into one fucking program, not just making another pile." These branches were merged into this one. None of them had been in main-assembly.
+- `claude/eq-step0-provable-turns-2026-12-02`, which includes `claude/alex-reads-the-room-2026-12-02`, `claude/peq-observer-2026-12-01`, `claude/peq-symptoms-2026-12-01`, `claude/peq-pubpartner-page-2026-12-02` and `claude/ai-choice-2026-12-02`. It brings: Gemma seeing PEQ's reading, PEQ's sign detector, the reply check, the AI choice menu, and the Alex training kit.
+- `claude/design-is-the-spec-2026-12-02`, `claude/eq-hughes-research-2026-12-02`, `claude/eq-small-model-test-2026-11-29` and `claude/alex-live-test-2026-12-02`.
+
+The play frame then joined those parts:
+6. PEQ's signs (`modules/peq/state.py`): worry, low-hope and tiredness signs said while joking count at half strength. "Fear turned to play" and "lightness draining" are their own evidence.
+7. PEQ's live reading, which Alex's model sees (`modules/peq_live_reading.py`): it says "a joke about something frightening: the person handling it; meet it as yourself", or that the lightness is draining. Tested in the prompt rendered for the local Gemma model, in both the full and compact profiles.
+8. The training kit (`tools/alex_training/`): a new family, `same_face_on_a_joke`, with 265 training and 20 held-out pairs. Each pair is the same reply with and without a careful new voice in front of it. `eval_alex.py` now measures it. It was added to the existing data without a full rebuild, because the SODA file isn't here; `build_pairs.py` includes it in any future rebuild. The adapter has not been retrained.
+
+Not merged, on purpose: `alex` and `claude/eq-prep-2026-11-27` share no history with main-assembly. They are the Alex program's own standalone branch, which WORKFLOW.md keeps separate ("Their own folders are for them").
 
 Found while wiring, not changed (a separate false flag): `GriefWeightDetector.HEAVY_SIGNALS` counts any mention of "my dog", "my mom" and similar as heavy grief, so "my dog ate my homework" holds Alex for three turns. Worth fixing; it needs the owner's word because it changes grief handling.
 

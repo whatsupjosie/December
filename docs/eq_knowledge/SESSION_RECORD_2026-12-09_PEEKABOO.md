@@ -18,6 +18,8 @@ The first push to GitHub was refused in this session (the session had no push ac
 
 - `docs/eq_knowledge/LAUGHTER_AND_FEAR_PEEKABOO_2026-12-09.md`: the research, ten principles, proposed placement in PEQ, Alex, Jeremy and the training kit, and open decisions. All of it is proposals; no code was changed.
 
+Then the owner said: "Dude, why are they still not fucking wired? And if they're live in Claude, Jesus fucking Christ, what the fuck are you guys doing? What the fuck are you not doing? You're supposed to be integrating it all into one fucking program, not just making another pile." The EQ and Alex branches that had never reached main-assembly were merged into this branch, and the play frame was joined to PEQ's signs, PEQ's live reading and the training kit. The knowledge note lists them.
+
 ## Found while reading the repo (verified with git on 2026-12-09)
 
 These branches are NOT ancestors of main-assembly `c9de0135`:
@@ -26,7 +28,9 @@ These branches are NOT ancestors of main-assembly `c9de0135`:
 - `claude/eq-hughes-research-2026-12-02`
 - `alex`
 
-So EQ guidance added to main-assembly alone may not reach Alex's model. This has to be settled before building.
+They are now merged into this branch (see above). `alex` stays separate on purpose: it is the Alex program's own standalone branch.
+
+Not EQ, and not merged here. About 30 other branches (studio, recording, renderer, avatars, camera) are not in main-assembly either. Today's ChatGPT branches are other AIs' current work. Which of these graduate is the owner's call under WORKFLOW.md.
 
 ## Next step
 
