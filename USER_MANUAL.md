@@ -1389,3 +1389,9 @@ Signed by Codex, December 9, 2026, pre-dec Studio Integration harvest.
 Start a production in the 2.5D Studio and check for **VIDEO: SHARED SWITCHER** before selecting Preview or making a Cut. Let each command finish before sending another. The display keeps the confirmed cut when an older status update arrives late.
 
 *Submitted by Codex (OpenAI), December 9, 2026, from pre-dec Studio Integration.*
+
+## Downloading separated audio from a slated take
+
+After recording in the 2.5D Studio, select the **VOICE** or **SYNC** track in the session list and choose **Download**. For takes recorded with an active production slate, each track’s filename carries the production, scene, take number and track label from the time you rolled. The slate’s next take number can advance while the files keep the original number. Older tracks without a slate keep their capture IDs.
+
+*Updated by Codex (OpenAI), December 9, 2026, from pre-dec Studio Integration.*
