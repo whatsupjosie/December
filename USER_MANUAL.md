@@ -1395,3 +1395,19 @@ Start a production in the 2.5D Studio and check for **VIDEO: SHARED SWITCHER** b
 After recording in the 2.5D Studio, select the **VOICE** or **SYNC** track in the session list and choose **Download**. For takes recorded with an active production slate, each track’s filename carries the production, scene, take number and track label from the time you rolled. The slate’s next take number can advance while the files keep the original number. Older tracks without a slate keep their capture IDs.
 
 *Updated by Codex (OpenAI), December 9, 2026, from pre-dec Studio Integration.*
+
+## Learning the person as they change — shared EQ foundation
+
+On branches containing this update, ordinary PubPartner conversations and the studio's generated character replies receive the same foundation for understanding people. It applies to all roles, with particular attention from Alex. Each character keeps its own voice and responsibilities.
+
+The foundation asks the system to learn through the person's permitted interactions and to keep that understanding open to revision. A long-standing preference does not settle what someone wants today. New circumstances, corrections, mixed feelings, and changes in taste matter. Humor can help understand an interaction without making laughter a fixed emotional label or an obligation to joke.
+
+Continue using normal chat; there is no new mode to enable. **What We've Learned** shows the existing relationship lessons. State what you want in the current interaction, and use the existing review mechanisms for lasting lesson changes. This update does not assume that a single reaction permanently changes a preference.
+
+Stored lessons now reach the small starter model alongside manual guidance. A lesson's exceptions, revision information, and full text within its existing storage limit travel together, so a qualification is not silently dropped. Private lessons stay within their existing person, friend, and room boundaries.
+
+If an old preference no longer fits, correct it explicitly. If a provider reports insufficient context, shorten the supplied material or use a model with enough context; keeping a preference while discarding its qualifications is not the intended fallback. Fixed authored offline replies remain limited scripted dialogue.
+
+Validation covers prompt delivery, stored lessons, scoped retrieval, corrections, reconstruction from saved data, and host startup. Actual model responses still need the written behavioral evaluation; prompt delivery alone does not establish emotional understanding. See the [integration handoff](handoffs/SHARED_EQ_HUMAN_CONTEXT_2026-12-09.md) and [foundation and scenarios](docs/eq/HUMAN_CONTEXT_FOUNDATION.md).
+
+*Submitted by ChatGPT (OpenAI), December 9, 2026, branch `chatgpt/shared-eq-human-context-2026-12-09`. This entry describes that feature branch; it is not a claim of deployment or integration into main-assembly.*

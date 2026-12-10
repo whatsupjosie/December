@@ -4,6 +4,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from companion_support.eq_foundation import EQ_FOUNDATION
 from modules.pubpartner_core import PubPartnerSpine
 from modules import ai_providers, ai_runtime
 
@@ -27,6 +28,7 @@ async def test_runtime_profile_dispatch_keeps_guidance_and_reports_fallback(tmp_
     assert result["provider_result"]["usage"]["fallback_used"] is primary_fails
     assert generate.await_count == (2 if primary_fails else 1)
     assert "companion_advisory" in generate.call_args.args[2]
+    assert generate.call_args.kwargs["system"].count(EQ_FOUNDATION) == 1
     assert result["friend_response"] == response.text
 
 

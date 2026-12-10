@@ -325,9 +325,15 @@ class RelationshipEngine:
                 "id": row.get("lesson_id"),
                 "kind": kind,
                 "scope": row.get("scope"),
-                "text": _clip(row.get("text"), 280),
+                "text": _clip(row.get("text"), MAX_LESSON_TEXT),
                 "confidence": round(float(row.get("confidence", 0.0)), 3),
                 "source": "relationship",
+                # A preference without its user-supplied exceptions can say
+                # the opposite of what the person intended. Keep qualifications
+                # and revision provenance with the existing scoped lesson.
+                "exceptions": list(row.get("exceptions") or []),
+                "updated_at": row.get("updated_at"),
+                "version": row.get("version", 1),
             })
             if len(compacted) >= limit:
                 break

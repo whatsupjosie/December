@@ -17,6 +17,8 @@ from __future__ import annotations
 import hashlib
 import json
 
+from companion_support.eq_foundation import EQ_FOUNDATION_ID, with_eq_foundation
+
 
 COMPACT_MAX_MEMORIES = 3
 COMPACT_MAX_HISTORY = 6
@@ -113,7 +115,7 @@ def render_chat(turn: dict, profile: str = "full") -> tuple[str, str, list[dict]
     if compact and len(history) > COMPACT_MAX_HISTORY:
         history = history[-COMPACT_MAX_HISTORY:]
     system.append("The latest user request and its requested output format take priority over general conversational style. Do not repeat the request or the background. For manuscript work, return only the requested new prose.")
-    system_text = "\n".join(system)
+    system_text = with_eq_foundation("\n".join(system))
     messages = [{"role": "system", "content": system_text}, *history, {"role": "user", "content": source}]
     wire = json.dumps(messages, ensure_ascii=False, separators=(",", ":"))
     # Request safety ceiling only. Actual context is measured with the bundled
@@ -122,6 +124,7 @@ def render_chat(turn: dict, profile: str = "full") -> tuple[str, str, list[dict]
         raise ValueError("Local request is too large; shorten the excerpt or history")
     evidence = {"prompt_adapter": "local_chat_compact_v1" if compact else "smollm_chat_v2",
                 "prompt_profile": profile,
+                "eq_foundation": EQ_FOUNDATION_ID,
                 "effective_messages_sha256": hashlib.sha256(wire.encode()).hexdigest(),
                 "effective_messages_bytes": len(wire.encode()), "source_preserved_exactly": True,
                 "duplicate_current_custody_notes_omitted": len(memories) - len(meaningful_memories)}

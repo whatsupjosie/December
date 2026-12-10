@@ -3,14 +3,16 @@ Assembles the final system prompt for a turn: character identity + voice +
 appearance, plus the memories most relevant to the current message, packed
 to fit a token budget.
 
-The character block is never dropped — a character with no memory context is
-still recognizably itself. When the budget is tight, memories are dropped
-lowest-score-first until what remains fits.
+The character and shared human-context blocks are never dropped — a character
+with no memory context is still recognizably itself. When the budget is tight,
+memories are dropped lowest-score-first until what remains fits.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+
+from companion_support.eq_foundation import with_eq_foundation
 
 from .cartridge import Cartridge
 from .memory_store import ScoredMemory
@@ -87,10 +89,11 @@ def assemble_prompt(
 
     Retrieves up to `max_memories` memories relevant to `query` (or the most
     recent/important memories if query is empty), then packs as many as fit
-    within `token_budget` after the character block, highest-score first.
+    within `token_budget` after character and shared human-context guidance,
+    highest-score first.
     """
-    character_block = _character_block(cartridge)
-    character_tokens = count_tokens(character_block)
+    fixed_block = with_eq_foundation(_character_block(cartridge)) + "\n"
+    fixed_tokens = count_tokens(fixed_block)
 
     if query.strip():
         candidates = cartridge.memory.query(query, top_k=max_memories)
@@ -104,7 +107,7 @@ def assemble_prompt(
             reverse=True,
         )[:max_memories]
 
-    remaining_budget = token_budget - character_tokens
+    remaining_budget = token_budget - fixed_tokens
     included: list[ScoredMemory] = []
     truncated = False
 
@@ -129,7 +132,7 @@ def assemble_prompt(
     else:
         memory_block = ""
 
-    full_text = character_block + memory_block
+    full_text = fixed_block + memory_block
     return AssembledPrompt(
         text=full_text,
         token_count=count_tokens(full_text),

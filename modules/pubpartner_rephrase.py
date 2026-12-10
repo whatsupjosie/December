@@ -23,6 +23,8 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
 
+from companion_support.eq_foundation import with_eq_foundation
+
 from .pubpartner_voice import (
     AlexPersonalizationEngine,
     VoiceRestorationResult,
@@ -201,7 +203,8 @@ class AlexRephrasingEngine(AlexPersonalizationEngine):
 
     # -- prompt -----------------------------------------------------------------
     def build_system_prompt(self, voice_prompt: str, mode: str) -> str:
-        return "\n\n".join(part for part in (str(voice_prompt or "").strip(), REPHRASE_RULES, _MODE_NOTES.get(mode, _MODE_NOTES["normal"])) if part)
+        voice = with_eq_foundation(str(voice_prompt or "").strip())
+        return "\n\n".join(part for part in (voice, REPHRASE_RULES, _MODE_NOTES.get(mode, _MODE_NOTES["normal"])) if part)
 
     # -- main entry -------------------------------------------------------------
     def restore(  # type: ignore[override]
