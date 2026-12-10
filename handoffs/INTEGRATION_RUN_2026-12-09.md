@@ -25,7 +25,7 @@ So December is:
 
 ## Where December stands (COUNTED 2026-12-09, main-assembly `ba6565b2`)
 
-- **No `archive` branch exists.** The archive was made as a separate repo, `whatsupjosie/parts-live-archive` (memory notes: created Nov 24). Earlier sessions moved finished parts into that repo.
+- **`archive` branch: none existed when this was counted. Phase A made it (2026-12-09, tip `125ca309`; see the Progress log).** Before that, the archive was a separate repo, `whatsupjosie/parts-live-archive` (memory notes: created Nov 24), where earlier sessions had moved finished parts. That repo's whole history is now the start of `archive`; the repo itself is unchanged.
 - **89 branches on GitHub instead of 3.**
   - 45 are already fully inside main-assembly. Their names are leftovers.
   - 26 hold work that isn't in main-assembly. They come to 16 pieces, because many are stacked (the map below).
@@ -63,7 +63,7 @@ So December is:
 
 ## The steps, in order
 
-**Phase A: make the archive branch (one session).**
+**Phase A: make the archive branch (one session).** DONE 2026-12-09, `archive` at `125ca309`. Step 1 was done differently on purpose, as the Progress log says: instead of an orphan with only the latest files, `archive` took parts-live-archive's whole history (its own root, still sharing nothing with main-assembly), so its commit IDs, which 20 main-assembly handoffs quote, resolve inside December.
 1. Create `archive` in December as its own set of files, the way parts-assembly is (`git checkout --orphan archive`).
 2. Copy in the whole `whatsupjosie/parts-live-archive` repo at its own paths, plus a README that says where it came from (that repo's commit ID). Check that the tree matches.
 3. Leave the parts-live-archive repo as it is (rule 3).
@@ -152,8 +152,16 @@ Already fully inside main-assembly (COUNTED 2026-12-09): `backup/main-before-ass
 
 ## Cursor
 
-Next step: Phase A (make the `archive` branch). Nothing in Phases A to D has been started.
+Next step: Phase B, row 1: `participant-audio-generation-fix`. Phase A is done. Nothing in Phases B to D has been started.
+
+Before you start, know this (RAN 2026-12-09, 22:00 to 22:30): another AI is committing to `main-assembly` and `parts-assembly` tonight under the author name `whatsupjosie` (main-assembly `914ee969`, parts-assembly `5487600`, `b547d07`, `3acc2d31`). Fetch both branches fresh right before you merge or push, and expect a push to be refused if it moved; fetch again and redo on top, never force. `archive` is about 65 MB of history; to add files to it, `git fetch --depth 1 origin archive` is enough.
 
 ## Progress log
 
 - 2026-12-09, Claude (Opus 5.5): wrote this ledger on parts-assembly and the run prompt (`handoffs/INTEGRATION_RUN_PROMPT_2026-12-09.md`, next to it). An earlier draft of both was in main-assembly at `d51c86a1` and `ba6565b2`; this replaces it, and main-assembly keeps only a pointer. Already installed tonight, before this run: the peekaboo principle and Alex's December 1 and 2 EQ branches (main-assembly `6f55e028`; its record is `handoffs/installed/PEEKABOO_AND_ALEX_EQ_INSTALLED_2026-12-09.md` in main-assembly, which goes to archive in Phase C).
+- 2026-12-09 22:30, Claude (Opus 5.5), session https://claude.ai/code/session_013UWB22nvWkZD1tA3TZUG46: **Phase A done.** Made `archive` in December and pushed it (new branch, no force). Tip `125ca309b1fcc1f977fcffc26dd773730df50925`.
+  - What it holds: `whatsupjosie/parts-live-archive` `main` at `3dc6f87a5d7f8396d85b936f6d65b91d5ad30485` with all 19 of its commits and IDs (root `ae6add26`, "Archive Liar's Dice"), plus one commit of mine adding `ABOUT_THIS_BRANCH.md` (where it came from; her three-branch words). That repo's `README.md` stays as it was; nothing else was added.
+  - Why not the literal step 1 (`--orphan`, latest files only): 20 handoffs in main-assembly quote parts-live-archive commit IDs. Bringing the history keeps those IDs findable inside December, and nothing of that repo is left only outside December. It still shares no history with main-assembly or parts-assembly (RAN: no merge base; GitHub had no record of `ae6add26` in December before the push).
+  - Checked (RAN): parts-live-archive's other five branches each have zero commits not in its `main`, so `main` is the whole repo. The tree at `3dc6f87a` in `archive` is the same tree object as the source (`3ac49c13`). All 5,159 entries match by mode, blob ID and path; the tip adds only `ABOUT_THIS_BRANCH.md` (5,160 files). Read back from GitHub: tip `125ca309`, tree `1a0f3541`, both equal to local. No Git LFS in that repo. Its `.github/workflows` files are only inside vendored Rust crates (`renderer-crates-vendored/files/rust_crate/vendor/*/`), not at the root, so GitHub can't run them.
+  - Left unchanged: the `whatsupjosie/parts-live-archive` repo (she gave permission to change it tonight; this step didn't need to), `main`, `main-assembly` (`914ee969`), and every other branch. No tests run: this step changed no code.
+  - Found, not part of this run (READ, not fixed): in parts-assembly `3acc2d31` (the other AI, 22:16, "Sweep: account Word recovery and stage Base/Horizon policy"), `REPOSITORY_SWEEP.md` is no longer readable text. It went from 718 lines of UTF-8 (215,219 bytes at `b547d074`) to 150,060 bytes of binary with 55 null bytes. Most of it is the real text shifted by half a byte behind 46 junk bytes; it breaks again about halfway, and about 200 lines of the old file don't come back. The last good copy is at `b547d074`. Owner decision: whether Claude restores it, or the AI that wrote it does.
