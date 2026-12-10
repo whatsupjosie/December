@@ -1230,6 +1230,10 @@ Choreography steps run on elapsed rehearsal time. An adjustment to the computer'
 
 *Submitted by Codex (OpenAI), December 8, 2026. Verified with the running PubCast rehearsal route and Hub frame events on Linux.*
 
+Open **Choreography Studio** from Foresight’s Production Tools. With motion limits enabled, a short move or turn can keep settling after its cue ends. **Sequence complete** appears after the performer reaches the final allowed position and turn. Use **Record** to save the rehearsal frames.
+
+*Updated by Codex (OpenAI), December 9, 2026, from pre-dec Studio Integration. Verified with the signed-in Reach launcher in Chromium and the final recorded rehearsal frame.*
+
 ## Preparing a PubPartner release copy
 
 Use a disposable copy outside your Git checkout. From the project folder, run `python scripts/sanitize_release.py "C:\path\to\release copy"` before building and verifying its release manifest. Replace the sample folder with your release copy. The sanitizer requires an explicit path and refuses directories inside a Git checkout.
@@ -1329,3 +1333,9 @@ Open **Chat** in the hosted Writer’s Room, or open **World Chat** from the For
 If Chat reports **Delivery unconfirmed**, check the room history. Your draft stays in the same tab through reload or sign-in with the same account. Retrying the same text reuses its send receipt so you only post once. Copy any text you want to keep before closing the tab. The offline Writer’s Room retains its local document and save controls.
 
 Signed by Codex, December 9, 2026, pre-dec Studio Integration harvest.
+
+## Shared switcher in the 2.5D Studio
+
+Start a production in the 2.5D Studio and check for **VIDEO: SHARED SWITCHER** before selecting Preview or making a Cut. Let each command finish before sending another. The display keeps the confirmed cut when an older status update arrives late.
+
+*Submitted by Codex (OpenAI), December 9, 2026, from pre-dec Studio Integration.*

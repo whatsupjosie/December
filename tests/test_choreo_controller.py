@@ -6,6 +6,8 @@ from __future__ import annotations
 
 import asyncio
 
+import pytest
+
 from modules.choreography_controller import AvatarSim, ChoreoController
 
 
@@ -117,3 +119,39 @@ def test_playback_finishes_steps_and_emits_each_scheduled_cue_once():
     assert positions[-1] == 1
     assert hub.events[-1]["type"] == "choreo_complete"
     assert not controller.status()["running"]
+
+
+@pytest.mark.asyncio
+async def test_constrained_cue_reaches_bounded_target_before_reporting_completion():
+    class Hub:
+        def __init__(self):
+            self.frames = []
+            self.complete = asyncio.Event()
+
+        async def broadcast_system_event(self, event):
+            if event["type"] == "choreo_frame":
+                frame = event["payload"]["avatars"][0]
+                self.frames.append((frame["position"][0], frame["rotation"][1]))
+            elif event["type"] == "choreo_complete":
+                self.complete.set()
+
+    hub = Hub()
+    controller = ChoreoController(hub)
+    await controller.start(
+        room="stage", avatars=[{"id": "pete"}],
+        steps=[
+            {"avatar_id": "pete", "animation_type": "walk", "start_time": .04,
+             "duration": .001, "target_position": [1.0, 0.0, 0.0]},
+            {"avatar_id": "pete", "animation_type": "turn", "start_time": .04,
+             "duration": .001, "target_rotation": [0.0, 18.0, 0.0]},
+        ],
+        tick_hz=40, constraints={"enabled": True, "x_max": .12, "max_horizontal_speed": .5,
+                                 "max_turn_rate_deg": 60},
+    )
+    try:
+        await asyncio.wait_for(hub.complete.wait(), timeout=2)
+        assert hub.frames[-1] == pytest.approx((.12, 18.0))
+        assert any(0 < position < .12 for position, _ in hub.frames)
+        assert any(0 < angle < 18 for _, angle in hub.frames)
+    finally:
+        await controller.stop()

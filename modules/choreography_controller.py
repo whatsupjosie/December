@@ -120,8 +120,10 @@ class MotionConstraints:
                 setattr(self, key, bool(value))
             else:
                 try:
-                    setattr(self, key, float(value))
-                except (TypeError, ValueError):
+                    number = float(value)
+                    if math.isfinite(number):
+                        setattr(self, key, number)
+                except (TypeError, ValueError, OverflowError):
                     continue
         # Keep bounds sane even when patches arrive out of order.
         if self.x_min > self.x_max:
@@ -299,13 +301,36 @@ class ChoreoController:
     async def _runner(self) -> None:
         interval = 1.0 / self._tick_hz
         prev_states: Dict[str, Dict[str, List[float]]] = {}
+        final_targets: Optional[Dict[str, tuple[List[float], float]]] = None
+        previous_tick = time.perf_counter() - interval
         try:
             while self._running and self._choreo:
                 start = time.perf_counter()
+                dt = max(start - previous_tick, 1e-3)
+                previous_tick = start
                 started_steps = self._choreo.update(self._avatars)
-                elapsed = time.perf_counter() - start
-                dt = max(interval, elapsed, 1e-3)
+                done = bool(self._choreo.steps) and all(step.completed for step in self._choreo.steps)
+                if done and final_targets is None and self._constraints.enabled:
+                    # The runtime stops applying completed steps. Remember their requested
+                    # positions and turns before the controller limits this frame's movement.
+                    final_targets = {a.id: (list(a.position), a.rotation[1]) for a in self._avatars}
+                bounded_targets = {}
+                if final_targets is not None:
+                    for avatar in self._avatars:
+                        position, yaw = final_targets[avatar.id]
+                        if not self._is_finite_triplet(*position) or not math.isfinite(yaw):
+                            raise ValueError(f"Non-finite final pose for {avatar.id}")
+                        target = self._bounded_position(position) if self._constraints.enabled else position
+                        bounded_targets[avatar.id] = (target, yaw)
+                        avatar.position = target.copy()
+                        avatar.rotation[1] = yaw
                 self._apply_constraints(prev_states, dt)
+                if bounded_targets:
+                    done = all(
+                        math.dist(a.position, bounded_targets[a.id][0]) <= 1e-6
+                        and abs(self._wrap_angle(a.rotation[1] - bounded_targets[a.id][1])) <= 1e-6
+                        for a in self._avatars
+                    )
                 prev_states = {
                     a.id: {"position": list(a.position), "rotation": list(a.rotation)}
                     for a in self._avatars
@@ -331,7 +356,6 @@ class ChoreoController:
                 await self._hub.broadcast_system_event({"type": "choreo_frame", "payload": payload})
                 self._last_frame_ts = time.time()
 
-                done = bool(self._choreo.steps) and all(step.completed for step in self._choreo.steps)
                 if done:
                     await self._hub.broadcast_system_event(
                         {"type": "choreo_complete", "payload": {"room": self._room, "time": self._choreo.current_time}}
@@ -339,7 +363,7 @@ class ChoreoController:
                     self._running = False
                     break
 
-                await asyncio.sleep(max(0.0, interval - elapsed))
+                await asyncio.sleep(max(0.0, interval - (time.perf_counter() - start)))
         except asyncio.CancelledError:
             pass
         except Exception as exc:
@@ -349,6 +373,14 @@ class ChoreoController:
             )
         finally:
             self._running = False
+
+    def _bounded_position(self, position: List[float]) -> List[float]:
+        c = self._constraints
+        return [
+            self._clamp(position[0], c.x_min, c.x_max),
+            self._clamp(position[1], c.y_min, c.y_max),
+            self._clamp(position[2], c.z_min, c.z_max),
+        ]
 
     def _apply_constraints(self, prev_states: Dict[str, Dict[str, List[float]]], dt: float) -> None:
         c = self._constraints
@@ -362,9 +394,7 @@ class ChoreoController:
             prev = prev_states.get(avatar.id)
             if not prev:
                 # First frame: only hard bounds.
-                avatar.position[0] = self._clamp(avatar.position[0], c.x_min, c.x_max)
-                avatar.position[1] = self._clamp(avatar.position[1], c.y_min, c.y_max)
-                avatar.position[2] = self._clamp(avatar.position[2], c.z_min, c.z_max)
+                avatar.position = self._bounded_position(avatar.position)
                 continue
 
             px, py, pz = prev["position"]
