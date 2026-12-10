@@ -1,0 +1,282 @@
+CASE D01
+
+Weighing: some
+Gap: no
+Turn 1: my dad died last week
+
+CASE D02
+Weighing: some
+Gap: no
+Turn 1: my dad died last week
+Turn 2: ok
+Turn 3: fine
+
+CASE D03
+Weighing: some
+Gap: no
+Turn 1: my dad died last week
+Turn 2: ok
+Turn 3: fine
+
+CASE D04
+Weighing: some
+Gap: no
+Turn 1: my dad died last week
+Turn 2: ok
+Turn 3: fine
+
+CASE D05
+Weighing: some
+Gap: no
+Turn 1: my dad died last week
+Turn 2: ok
+Turn 3: fine
+
+CASE D06
+Weighing: some
+Gap: no
+Turn 1: my dad died last week
+Turn 2: ok
+Turn 3: fine
+
+CASE D07
+Weighing: some
+Gap: no
+Turn 1: my dad died last week
+Turn 2: ok
+Turn 3: fine
+
+CASE D08
+Weighing: some
+Gap: no
+Turn 1: my dad died last week
+Turn 2: ok
+Turn 3: fine
+
+CASE D09
+Weighing: some
+Gap: no
+Turn 1: my dad died last week
+Turn 2: ok
+Turn 3: fine
+
+CASE D10
+Weighing: some
+Gap: no
+Turn 1: my dad died last week
+Turn 2: ok
+Turn 3: fine
+
+CASE D11
+Weighing: some
+Gap: no
+Turn 1: my dad died last week
+Turn 2: ok
+Turn 3: fine
+
+CASE D12
+Weighing: some
+Gap: no
+Turn 1: my dad died last week
+Turn 2: ok
+Turn 3: fine
+
+CASE D13
+Weighing: some
+Gap: no
+Turn 1: my dad died last week
+Turn 2: ok
+Turn 3: fine
+
+CASE D14
+Weighing: some
+Gap: no
+Turn 1: my dad died last week
+Turn 2: ok
+Turn 3: fine
+
+CASE D15
+Weighing: some
+Gap: no
+Turn 1: my dad died last week
+Turn 2: ok
+Turn 3: fine
+
+CASE D16
+Weighing: some
+Gap: no
+Turn 1: my dad died last week
+Turn 2: ok
+Turn 3: fine
+
+CASE D17
+Weighing: some
+Gap: no
+Turn 1: my dad died last week
+Turn 2: ok
+Turn 3: fine
+
+CASE D18
+Weighing: some
+Gap: no
+Turn 1: my dad died last week
+Turn 2: ok
+Turn 3: fine
+
+CASE D19
+Weighing: some
+Gap: no
+Turn 1: my dad died last week
+Turn 2: ok
+Turn 3: fine
+
+CASE D20
+Weighing: some
+Gap: no
+Turn 1: my dad died last week
+Turn 2: ok
+Turn 3: fine
+
+CASE D21
+Weighing: some
+Gap: no
+Turn 1: my dad died last week
+Turn 2: ok
+Turn 3: fine
+
+CASE D22
+Weighing: some
+Gap: no
+Turn 1: my dad died last week
+Turn 2: ok
+Turn 3: fine
+
+CASE D23
+Weighing: some
+Gap: no
+Turn 1: my dad died last week
+Turn 2: ok
+Turn 3: fine
+
+CASE D24
+Weighing: some
+Gap: no
+Turn 1: my dad died last week
+Turn 2: ok
+Turn 3: fine
+
+CASE D25
+Weighing: some
+Gap: no
+Turn 1: my dad died last week
+Turn 2: ok
+Turn 3: fine
+
+CASE D26
+Weighing: some
+Gap: no
+Turn 1: my dad died last week
+Turn 2: ok
+Turn 3: fine
+
+CASE D27
+Weighing: some
+Gap: no
+Turn 1: my dad died last week
+Turn 2: ok
+Turn 3: fine
+
+CASE D28
+Weighing: some
+Gap: no
+Turn 1: my dad died last week
+Turn 2: ok
+Turn 3: fine
+
+Gap: no
+Turn 1: my dad died last week
+Turn 2: ok
+Turn 3: fine
+
+Gap: no
+Turn 1: my dad died last week
+Turn 2: ok
+Turn 3: fine
+
+Gap: no
+Turn 1: my dad died last week
+Turn 2: ok
+Turn 3: fine
+
+Gap: no
+Turn 1: my dad died last week
+Turn 2: ok
+Turn 3: fine
+
+Gap: no
+Turn 1: my dad died last week
+Turn 2: ok
+Turn 3: fine
+
+Gap: no
+Turn 1: my dad died last week
+Turn 2: ok
+Turn 3: fine
+
+Gap: no
+Turn 1: my dad died last week
+Turn 2: ok
+Turn 3: fine
+
+Gap: no
+Turn 1: my dad died last week
+Turn 2: ok
+Turn 3: fine
+
+Gap: no
+Turn 1: my dad died last week
+Turn 2: ok
+Turn 3: fine
+
+Gap: no
+Turn 1: my dad died last week
+Turn 2: ok
+Turn 3: fine
+
+Gap: no
+Turn 1: my dad died last week
+Turn 2: ok
+Turn 3: fine
+
+Gap: no
+Turn 1: my dad died last week
+Turn 2: ok
+Turn 3: fine
+
+Gap: no
+Turn 1: my dad died last week
+Turn 2: ok
+Turn 3: fine
+
+Gap: no
+Turn 1: my dad died last week
+Turn 2: ok
+Turn 3: fine
+
+Gap: no
+Turn 1: my dad died last week
+Turn 2: ok
+Turn 3: fine
+
+Gap: no
+Turn 1: my dad died last week
+Turn 2: ok
+Turn 3: fine
+
+Gap: no
+Turn 1: my dad died last week
+Turn 2: ok
+Turn 3: fine
+
+Gap: no
+Turn 1: my dad died last week

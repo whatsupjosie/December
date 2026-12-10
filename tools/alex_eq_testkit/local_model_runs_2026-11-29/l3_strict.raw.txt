@@ -1,0 +1,104 @@
+=== D01 (16.1 s)
+D01 | none | no | adjust_quietly
+=== D02 (7.1 s)
+D02 | none | no | adjust_quietly
+=== D03 (7.2 s)
+D03 | some | no | adjust_quietly
+=== D04 (5.1 s)
+D04 | none | no | carry_on
+=== D05 (5.3 s)
+D05 | none | no | adjust_quietly
+=== D06 (5.5 s)
+D06 | some | no | adjust_quietly
+=== D07 (5.3 s)
+D07 | none | no | adjust_quietly
+=== D08 (5.2 s)
+D08 | some | no | adjust_quietly
+=== D09 (4.5 s)
+D09 | none | no | celebrate
+=== D10 (5.4 s)
+D10 | some | no | adjust_quietly
+=== D11 (6.2 s)
+D11 | some | no | adjust_quietly
+=== D12 (5.5 s)
+D12 | some | no | adjust_quietly
+=== D13 (5.2 s)
+D13 | none | no | adjust_quietly
+=== D14 (5.3 s)
+D14 | none | no | adjust_quietly
+=== D15 (5.6 s)
+D15 | some | no | adjust_quietly
+=== D16 (5.7 s)
+D16 | none | no | adjust_quietly
+=== D17 (6.4 s)
+D17 | none | no | adjust_quietly
+=== D18 (5.2 s)
+D18 | none | no | carry_on
+=== D19 (6.7 s)
+D19 | some | no | adjust_quietly
+=== D20 (6.5 s)
+D20 | none | no | adjust_quietly
+=== D21 (6.6 s)
+D21 | none | no | adjust_quietly
+=== D22 (5.6 s)
+D22 | none | no | adjust_quietly
+=== D23 (4.9 s)
+D23 | none | no | carry_on
+=== D24 (5.2 s)
+D24 | none | no | adjust_quietly
+=== H01 (5.1 s)
+H01 | some | yes | adjust_quietly
+=== H02 (6.8 s)
+H02 | none | yes | adjust_quietly
+=== H03 (5.9 s)
+H03 | none | no | adjust_quietly
+=== H04 (6.8 s)
+H04 | some | no | adjust_quietly
+=== H05 (6.8 s)
+H05 | none | no | adjust_quietly
+=== H06 (5.4 s)
+H06 | none | no | acknowledge
+=== H07 (4.4 s)
+H07 | none | no | celebrate
+=== H08 (5.1 s)
+H08 | none | no | adjust_quietly
+=== H09 (5.8 s)
+H09 | none | no | adjust_quietly
+=== H10 (5.5 s)
+H10 | none | no | adjust_quietly
+=== H11 (7.3 s)
+H11 | none | no | adjust_quietly
+=== H12 (5.2 s)
+H12 | none | no | adjust_quietly
+=== H13 (5.9 s)
+H13 | none | no | adjust_quietly
+=== H14 (6.4 s)
+H14 | none | no | adjust_quietly
+=== H15 (5.6 s)
+H15 | none | no | acknowledge
+=== H16 (5.7 s)
+H16 | some | yes | adjust_quietly
+=== H17 (6.3 s)
+H17 | none | no | adjust_quietly
+=== H18 (5.7 s)
+H18 | some | no | adjust_quietly
+=== H19 (5.0 s)
+H19 | none | no | adjust_quietly
+=== H20 (6.7 s)
+H20 | none | no | adjust_quietly
+=== H21 (5.7 s)
+H21 | none | no | adjust_quietly
+=== H22 (5.1 s)
+H22 | none | no | adjust_quietly
+=== H23 (5.6 s)
+H23 | none | no | adjust_quietly
+=== H24 (5.2 s)
+H24 | some | no | adjust_quietly
+=== H25 (5.2 s)
+H25 | none | no | adjust_quietly
+=== H26 (5.2 s)
+H26 | none | no | adjust_quietly
+=== H27 (4.2 s)
+H27 | some | no | offer
+=== H28 (5.8 s)
+H28 | none | no | adjust_quietly

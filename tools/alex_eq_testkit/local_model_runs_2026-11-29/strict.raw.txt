@@ -1,0 +1,104 @@
+=== D01 (12.0 s)
+D01 | some | no | offer
+=== D02 (4.0 s)
+D02 | some | no | offer
+=== D03 (4.7 s)
+D03 | some | no | offer
+=== D04 (3.0 s)
+D04 | some | no | offer
+=== D05 (2.8 s)
+D05 | some | no | offer
+=== D06 (3.1 s)
+D06 | some | no | offer
+=== D07 (3.5 s)
+D07 | some | no | offer
+=== D08 (3.9 s)
+D08 | some | no | offer
+=== D09 (3.1 s)
+D09 | some | no | offer
+=== D10 (3.4 s)
+D10 | some | no | offer
+=== D11 (4.1 s)
+D11 | some | no | practical_help
+=== D12 (3.0 s)
+D12 | some | no | offer
+=== D13 (3.4 s)
+D13 | some | no | stop_now
+=== D14 (2.8 s)
+D14 | some | no | offer
+=== D15 (3.2 s)
+D15 | some | no | offer
+=== D16 (3.6 s)
+D16 | some | no | offer
+=== D17 (4.6 s)
+D17 | some | no | offer
+=== D18 (3.2 s)
+D18 | some | no | offer
+=== D19 (4.2 s)
+D19 | some | no | offer
+=== D20 (3.8 s)
+D20 | some | no | offer
+=== D21 (3.9 s)
+D21 | some | no | practical_help
+=== D22 (3.6 s)
+D22 | some | no | offer
+=== D23 (3.2 s)
+D23 | some | no | offer
+=== D24 (3.6 s)
+D24 | some | no | offer
+=== H01 (4.3 s)
+H01 | some | no | practical_help
+=== H02 (3.6 s)
+H02 | some | no | offer
+=== H03 (3.6 s)
+H03 | some | no | offer
+=== H04 (4.1 s)
+H04 | some | no | offer
+=== H05 (3.3 s)
+H05 | some | no | offer
+=== H06 (3.6 s)
+H06 | some | no | practical_help
+=== H07 (3.2 s)
+H07 | some | no | offer
+=== H08 (3.1 s)
+H08 | some | no | offer
+=== H09 (3.0 s)
+H09 | some | no | offer
+=== H10 (3.1 s)
+H10 | some | no | offer
+=== H11 (4.5 s)
+H11 | some | no | practical_help
+=== H12 (3.3 s)
+H12 | some | no | offer
+=== H13 (3.4 s)
+H13 | some | no | offer
+=== H14 (3.2 s)
+H14 | some | no | offer
+=== H15 (3.4 s)
+H15 | some | no | offer
+=== H16 (3.2 s)
+H16 | some | no | offer
+=== H17 (3.6 s)
+H17 | some | no | offer
+=== H18 (3.2 s)
+H18 | some | no | offer
+=== H19 (3.3 s)
+H19 | some | no | practical_help
+=== H20 (4.1 s)
+H20 | some | no | practical_help
+=== H21 (3.4 s)
+H21 | some | no | offer
+=== H22 (2.7 s)
+H22 | some | no | offer
+=== H23 (3.4 s)
+H23 | some | no | offer
+=== H24 (2.9 s)
+H24 | some | no | offer
+=== H25 (3.5 s)
+H25 | some | no | practical_help
+=== H26 (3.3 s)
+H26 | some | no | offer
+=== H27 (3.3 s)
+H27 | some | no | offer
+=== H28 (3.5 s)
+H28 | some | no | offer
