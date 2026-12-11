@@ -10,3 +10,10 @@ httpx[socks]>=0.27.0,<1.0
 # The two below let 2i open spreadsheets and PDFs; without them, opening one says what to install.
 openpyxl>=3.1.5,<4
 pypdf>=5.0,<7
+# The writing partner (modules/pubpartner_engine.py): Alex and Jeremy's memory scoring, the EQ engine,
+# the partner profiles, and the encrypted key store. Without them the editor and Chat still work, and
+# the partner chat says what to install.
+numpy>=1.26.0,<3.0
+scikit-learn>=1.4,<2.0
+pyyaml>=6.0,<7.0
+cryptography>=48.0.1,<49.0

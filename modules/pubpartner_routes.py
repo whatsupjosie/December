@@ -22,6 +22,7 @@ from .pubpartner_backup import create_friend_backup, verify_friend_backup
 from .route_security import auth_enforced, current_identity, require_role
 from .provider_capabilities import canonical_provider
 from .local_model_config import default_provider
+from .writing_pace import pace_settings, with_pace
 
 _request_spine = ContextVar("pubpartner_request_spine", default=None)
 
@@ -365,6 +366,10 @@ def _turn_kwargs(body: Dict[str, Any], request: Request, identity: Dict[str, Any
     ):
         raise HTTPException(400, "history must contain at most 100 text turns")
     body["provider"] = _public_provider(body.get("provider"))
+    # 2i's paces (modules/writing_pace.py): how long the reply may run and how many memories go in.
+    pace = pace_settings(body.get("pace"))
+    if pace is not None:
+        body["provider"] = with_pace(body["provider"], body.get("pace"))
     # SECURITY: user_id must be bound to the authenticated caller, not taken
     # verbatim from client-submitted body content. This value flows through
     # build_turn_packet()/run_turn() into the fcp1 packet's "u.id" field,
@@ -392,7 +397,8 @@ def _turn_kwargs(body: Dict[str, Any], request: Request, identity: Dict[str, Any
         "content_kind": str(body.get("content_kind") or "message")[:80],
         "language": str(body.get("language") or "en-US")[:32],
         "history": body.get("history") if isinstance(body.get("history"), list) else None,
-        "max_memories": _bounded_int(body.get("max_memories"), default=6, minimum=0, maximum=24, field="max_memories"),
+        "max_memories": _bounded_int(body.get("max_memories"), default=pace["max_memories"] if pace else 6,
+                                     minimum=0, maximum=24, field="max_memories"),
         "prompt_mode": str(body.get("prompt_mode") or "auto")[:40],
         # Keyboard, voice and face measurements for the EQ observation layer. Each is used only
         # when its consent flag is true; see modules/eq_observation/features.py.
@@ -428,6 +434,8 @@ async def live_turn(request: Request, identity: Dict[str, Any] = Depends(current
     )
     # Keep the legacy reply key while retaining vessel/provider receipts.
     result["reply"] = result.get("friend_response", "")
+    if pace_settings(body.get("pace")) is not None:
+        result["pace"] = str(body["pace"]).strip().lower()
     service = _ai_choice(required=False)
     choice_state = service.state(kwargs["user_id"]) if service is not None else None
     if choice_state and choice_state["needs_choice"]:

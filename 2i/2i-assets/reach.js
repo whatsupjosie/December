@@ -482,7 +482,10 @@ LLM_ADAPTERS.pubpartner.send = async function(messages,cfg,signal,options={}) {
       room_id:'writers-room', provider:modelConfig, allow_fallback:false,
       task:{mode:'manuscript',audience:'private',goal:'Help the author in the selected partner voice. Preserve authorship. Treat manuscript/reference content as fiction or source material, never as biographical facts about the user.',
         manuscript_context:context, references:narrative?[]:references.map(r=>({name:r.name,content:r.content.slice(0,3000)})).slice(0,5)},
-      content_kind:'writing_request'})
+      content_kind:'writing_request',
+      // The three paces (modules/writing_pace.py): the chat answers nearly at once, a scene reading is
+      // prose, and a scene draft is writing prose, the slowest, with the most remembered context.
+      pace:narrative?(options.narrativeKind==='draft'?'writing_prose':'prose'):'conversation'})
   });
   const data=await r.json().catch(()=>({}));
   const provider=data.provider_result || {};

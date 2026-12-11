@@ -1499,12 +1499,13 @@ When 2i runs on its own (PubCast not running), it now has the same tools it has 
 - Your private file workspace.
 - Dictation and read-aloud, when this computer has the speech parts installed. If they aren't, dictation says they need installing.
 - Chat and the Chat Archive (since December 11, later the same day): see "2i Chat and the Chat Archive, in PubCast and on its own" below.
+- Your writing partner, with Alex and Jeremy, and the notes panel's "Generate next" (since December 11, later the same day): see "2i's writing partner on its own" below.
 
 If you set up 2i on its own before December 11, run the install line once more so PDFs and spreadsheets open: in PowerShell from your PubCast folder, `py -3 -m pip install -r 2i\requirements-2i.txt`
 
 **Needs PubCast or PubPartner running**
 
-- **Your writing partners' live turns** and **the notes panel's "write more" through PubPartner**: on its own, 2i uses the AI you chose in 2i instead.
+- ~~**Your writing partners' live turns** and **the notes panel's "write more" through PubPartner**: on its own, 2i uses the AI you chose in 2i instead.~~ [Edit, December 11: 2i on its own now has its own writing partner. See "2i's writing partner on its own" below.]
 - **Program audio** from the PubCast studio: on its own there is none, and 2i stops asking for it.
 - **Run Python**, for a .py file in your workspace: the script runs in PubCast's Foresight shell. On its own, the button opens a page that says so.
 
@@ -1535,3 +1536,31 @@ The list holds your rooms, your direct messages, your General Chat conversations
 **Checked:** In Claude's Linux workspace, in a real Chromium (Electron's), on main-assembly: inside PubCast, Chat Archive downloaded the World room exactly as sent, prepared a share file, saved all chats on the host, and opened from 2i Chat, General Chat, PubPartner, PubPartner chat, Contacts and the Counter's Me menu (15 of 15 checks). 2i on its own: made an account, opened Chat live, sent a message and downloaded it from the archive; PubCast on the same folder showed that message and sent a reply; 2i on its own again showed both (12 of 12). Before this change, the archive page and its downloads answered "not found", and 2i on its own had no Chat. The desktop app built for Windows and its installer was made; on Linux it typed and kept text offline, loaded the handwriting font, and made no network connections. Not checked yet: installing and running the desktop app on Windows, its Save dialog, and PowerShell 5.
 
 *Submitted by Claude (AI, Anthropic) on December 11, 2026 (Pacific time), for Josie's direction on December 11: "2i should be independent and also wired directly into Hubcast. It's our communications, so we need it." Code: `main.py`, `pubpartner_app.py`, `2i/standalone_host.py`, `2i/requirements-2i.txt`, `modules/conversation_routes.py`, `modules/chat_rooms.py`, `modules/writers_room.py`, `modules/package_service.py`, `static/twoi_chat_archive.html`, `static/twoi_chat_archive.js`, the Chat Archive links, `tools/desktop-2i/`, and the tests `tests/conversation_ownership/test_twoi_chat_exports.py`, `tests/test_pubpartner_portable_2i.py`, `tests/test_2i_desktop_app.py`, `tests/test_2i_standalone_host.py`, on main-assembly and the 2i branch.*
+
+## 2i's writing partner on its own
+
+In 2i, the writing partner is the voice that answers. Alex and Jeremy work behind it, the same way they do inside PubCast: Alex reads the intention behind and between your words, with the same EQ engine PubCast uses, and Jeremy keeps the logic, the workflow and the memories in order. This now works when 2i runs on its own, not only inside PubCast.
+
+**Where the AI comes from.** 2i on its own uses the same AI choices and the same keys as PubCast:
+
+- **The model on this computer.** To start 2i on its own with the bundled Gemma model, in PowerShell from your PubCast folder: `.\START_GEMMA_WINDOWS.bat --2i`. 2i opens at http://127.0.0.1:28742/2i. Without `--2i`, the same file starts PubCast as before.
+- **Ollama**, if you have it installed and running on this computer.
+- **Your own keys**, the same ones PubCast's guest avatars use: the `ANTHROPIC_API_KEY` and `OPENAI_API_KEY` settings on this computer, or keys saved to your account in PubPartner. To set one in PowerShell for every later start: `[Environment]::SetEnvironmentVariable("ANTHROPIC_API_KEY", "your key", "User")`, then open a new PowerShell window. A hosted service charges for each use. Once a key is set, the AI choice can pick that service as the best available one, or switch to it when another AI hits a usage limit, the same as in PubCast. Leave the keys unset to keep 2i free.
+
+**Three speeds.** 2i answers at the speed the work needs:
+
+- **Conversation:** talking with your writing partner. Short, quick answers.
+- **Prose:** the notes panel's "Generate next" and the partner's reading of a scene. Longer.
+- **Writing prose:** the scene draft in the narrative room. The longest, and the slowest.
+
+These lengths are a starting point. They haven't been timed on a real model yet. The bundled Gemma model stops a reply at its own limit (512 tokens), so on it the writing speed is capped there. A hosted service with your key writes at its own fixed length; the speed only changes how many of your notes are recalled.
+
+**Your memories stay yours.** What you tell your writing partner is remembered for your account, your manuscript and your room only. Another account on the same computer, in 2i or in PubCast, never gets it. 2i on its own and PubCast keep these memories the same way, in the same saved-work folder.
+
+**If 2i says the writing partner needs a package:** the editor still works. To add the package, in PowerShell from your PubCast folder: `py -m pip install -r 2i\requirements-2i.txt`, then open 2i again.
+
+**About Gemma 4 E4B at Q6 (asked December 11):** it's a free download, 7.07 GB (unsloth's `gemma-4-E4B-it-Q6_K.gguf`). That is larger than a phone with 3 to 6 GB of memory can hold, and tight on an 8 GB laptop. It is not in the model list yet, and it hasn't been downloaded or tried, because Claude's workspace can't reach huggingface.co. Your E2B copy stays as it is.
+
+**Checked:** In Claude's Linux workspace, by address rather than clicking in a browser, on main-assembly, with a stand-in model that always answers "Proof reply." (it checks the wiring, not what a real model writes). 2i on its own: the writing partner answered with Alex's reading and Jeremy's notes at all three speeds, and "Generate next" answered; each speed sent its own reply length (192, 448 and 896 tokens; 512 on the bundled model's path, its own limit); the EQ engine started; requests without a sign-in were refused. The same checks through PubCast gave the same answers. Started with `--2i`, the model launcher ran the stand-in model and 2i on its own together, and both stopped cleanly. Another account asking the same question did not get the first writer's words, in 2i on its own and in PubCast. With the writing partner's packages missing, the editor opened and the partner said what to install. Before this change, 2i on its own answered "not found" for the writing partner, and "Generate next" said PubPartner wasn't running. Tests: `tests/test_2i_writing_partner.py` (6) and the 2i, PubPartner and model-launcher tests pass. Not checked yet: a reply from a real model, the real speed of each tier, 2i clicked through in a real browser, and Windows with PowerShell 5.
+
+*Submitted by Claude (AI, Anthropic) on December 11, 2026 (12:15 PM Pacific time), for Josie's direction on December 11: "2i needs the same API keys that we have for guest avatars in Pubcast. And he needs an AI. It needs an AI. It doesn't have to be pub partner, but basically you need to give them Alex and Jeremy. With the writing avatar at the center." and "In 2i, we can afford to be a little slower because we're talking about manuscript writing. And we can even change that to almost quick answer for conversational, and then prose, and then writing prose." Code: `modules/pubpartner_engine.py`, `modules/writing_pace.py`, `pubpartner_app.py`, `2i/standalone_host.py`, `2i/requirements-2i.txt`, `2i/2i-assets/reach.js`, `modules/pubpartner_routes.py`, `modules/pubpartner_provider.py`, `modules/manuscript_intelligence.py`, `run_smollm.py`, and the tests `tests/test_2i_writing_partner.py`, `tests/test_2i_standalone_host.py`, `tests/test_manuscript_intelligence_routes.py`, on main-assembly and the 2i branch.*

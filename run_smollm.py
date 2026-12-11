@@ -97,6 +97,19 @@ def _alex_adapter(choice: str, model_path: Path, alias: str):
     return path
 
 
+def host_command(args, data):
+    """The app started next to the model: PubCast (run_reach.py), or with --2i, 2i on its own (2i/open_2i.py).
+    Both read the model from the same PUBCAST_LOCAL_MODEL_* settings this launcher sets."""
+    if args.twoi:
+        command = [sys.executable, str(ROOT / "2i" / "open_2i.py"), "--port", str(args.port), "--data-dir", str(data)]
+    else:
+        command = [sys.executable, str(ROOT / "run_reach.py"), "--port", str(args.port),
+                   "--data-dir", str(data), "--no-legacy-2i"]
+    if args.no_browser:
+        command.append("--no-browser")
+    return command
+
+
 def main():
     if sys.version_info < (3, 11):
         raise RuntimeError("Python 3.11 or newer is required")
@@ -104,7 +117,10 @@ def main():
     if hasattr(signal, "SIGBREAK"):
         signal.signal(signal.SIGBREAK, interrupt)
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--port", type=int, default=8000)
+    parser.add_argument("--port", type=int, default=None,
+                        help="port for the app (default 8000 for PubCast, 28742 for 2i on its own)")
+    parser.add_argument("--2i", dest="twoi", action="store_true",
+                        help="start 2i on its own with this model as its writing partner, instead of PubCast")
     parser.add_argument("--model-port", type=int, default=8081)
     parser.add_argument("--threads", type=int, default=min(4, os.cpu_count() or 1))
     parser.add_argument("--data-dir", default=str(default_data_dir()))
@@ -115,6 +131,10 @@ def main():
     parser.add_argument("--model", default=default_alias(),
                         help="model alias from the model registry (default: the one chosen in modules/default_model.py)")
     args = parser.parse_args()
+    # A copy without PubCast (the 2i program on its own) starts 2i: the same startup switch as 2i/open_2i.py.
+    args.twoi = args.twoi or not (ROOT / "run_reach.py").is_file()
+    if args.port is None:
+        args.port = 28742 if args.twoi else 8000
     if not (1 <= args.port <= 65535 and 1 <= args.model_port <= 65535) or args.threads < 1:
         parser.error("Ports must be 1–65535 and threads must be positive")
     if args.port == args.model_port:
@@ -191,12 +211,11 @@ def main():
             else:
                 raise RuntimeError("Model endpoint accepted an unauthenticated API request")
             print(f"{spec.display_name} ready. Ctrl+C stops the session.", flush=True)
-            command = [sys.executable, str(ROOT / "run_reach.py"), "--port", str(args.port),
-                       "--data-dir", str(data), "--no-legacy-2i"]
-            if args.no_browser:
-                command.append("--no-browser")
-            host = subprocess.Popen(command, cwd=ROOT, env=env, **child_options)
-            print(f"Open http://127.0.0.1:{args.port}/pubpartner for Alex with {spec.display_name}.", flush=True)
+            host = subprocess.Popen(host_command(args, data), cwd=ROOT, env=env, **child_options)
+            if args.twoi:
+                print(f"Open http://127.0.0.1:{args.port}/2i for 2i's writing partner with {spec.display_name}.", flush=True)
+            else:
+                print(f"Open http://127.0.0.1:{args.port}/pubpartner for Alex with {spec.display_name}.", flush=True)
             while host.poll() is None:
                 if model.poll() is not None:
                     raise RuntimeError("Model stopped unexpectedly; shutting Reach down")

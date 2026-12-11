@@ -19,9 +19,15 @@ between the two; only the host around it is smaller.
 mute and chat-ban list in modules/speech_limits.py), on the same data folder. So the world
 room, direct messages and their archive are the same rooms and the same files whether 2i
 runs alone or inside PubCast; only one of the two holds the folder at a time
-(modules/data_folder_lock.py). What stays PubCast's or PubPartner's alone: the writing
-partners and their live turns (/api/pubpartner/turns/live, profiles), and the studio's
-program audio feed.
+(modules/data_folder_lock.py).
+
+The writing partner is here too: the voice that answers in 2i's partner chat, with Alex and
+Jeremy each handing it their pitch, started from modules/pubpartner_engine.py, the same code
+PubPartner's own host starts, on the same data folder. So Alex, Jeremy, the user's AI choice,
+the account's saved keys (<data>/byok) and the host keys PubCast's guest avatars use
+(ANTHROPIC_API_KEY, OPENAI_API_KEY and the rest in modules/provider_capabilities.py) are the
+same here and in PubCast, and the paces in modules/writing_pace.py apply in both.
+What stays PubCast's alone: the studio's program audio feed.
 """
 from __future__ import annotations
 
@@ -227,6 +233,34 @@ def mount_chat(app, data_dir: Path) -> str:
     return ""
 
 
+def writing_partner_missing() -> str:
+    """The package 2i's writing partner needs and does not have, or '' when all are installed.
+
+    Checked without starting anything; the engine itself starts in the host's lifespan.
+    """
+    try:
+        import cryptography  # noqa: F401  (the key store, modules/byok_manager.py)
+        from modules import pubpartner_engine, pubpartner_routes  # noqa: F401
+    except ImportError as error:
+        return error.name or str(error)
+    return ""
+
+
+def mount_writing_partner_unavailable(app, missing: str) -> None:
+    """What the partner chat and Generate next answer when a package is missing: the install line."""
+    from fastapi.responses import JSONResponse
+
+    detail = (f"2i's writing partner needs a Python package that is not installed on this computer "
+              f"({missing}). To add it, run this in PowerShell from the PubCast folder, then open 2i "
+              f"again: py -m pip install -r 2i\\requirements-2i.txt")
+
+    @app.api_route("/api/pubpartner/turns/live", methods=["POST"], include_in_schema=False)
+    @app.api_route("/api/pubpartner/providers/status", methods=["GET"], include_in_schema=False)
+    @app.api_route("/api/pubpartner/profiles/friend", methods=["GET"], include_in_schema=False)
+    async def partner_unavailable():
+        return JSONResponse({"ok": False, "detail": detail}, status_code=503)
+
+
 def create_app(data_dir: Path, port: int, static_files: Iterable[str], content_types: Mapping[str, str]):
     """The standalone 2i host. configure_environment(data_dir) must have run first."""
     if os.environ.get("PUBCAST_DATA_DIR") != str(data_dir):
@@ -246,13 +280,30 @@ def create_app(data_dir: Path, port: int, static_files: Iterable[str], content_t
     allowed_static = frozenset(static_files) | CHAT_STATIC_FILES
     allowed_hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
 
+    partner_missing = writing_partner_missing()
+
     @asynccontextmanager
     async def lifespan(_app):
         # The same three steps main.py runs at startup (its step 3a).
         await userdb.init_db()
         await userdb.create_owner_if_not_exists()
         auth_routes.set_auth_instance(auth_module)
-        yield
+        if partner_missing:
+            yield
+            return
+        # The writing partner: Alex, Jeremy, the spine and the keys, as PubPartner's host starts them.
+        from modules.pubpartner_engine import writing_partner_engine
+        # Jeremy keeps each writer's memories apart (per account, manuscript and room), the same as
+        # PubCast's own host (main.py), which shares this data folder.
+        async with writing_partner_engine(_app, data_dir, host="2i_only", scoped_memory=True) as engine:
+            _app.state.pubpartner_spine = engine.spine
+            _app.state.alex_bridge = engine.alex_bridge
+            _app.state.pubpartner_vessel = engine.vessel
+            _app.state.cricket_keeper = engine.cricket
+            _app.state.memory_status = engine.memory["status"]
+            if engine.byok is not None:
+                _app.state.byok_manager = engine.byok
+            yield
 
     app = FastAPI(title="2i", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     # The http guard below does not see WebSockets, so chat's live connection gets the same
@@ -298,14 +349,22 @@ def create_app(data_dir: Path, port: int, static_files: Iterable[str], content_t
     # The rest of what the editor calls, from the same modules main.py mounts, on the same
     # data folder: the notes panel (characters, places, continuity questions, voice), files
     # opened, converted and exported, the private file workspace, and dictation/read-aloud.
-    # Generation from the notes panel goes through PubPartner, which is not here, so it
-    # answers 503 and the editor falls back to the writer's own chosen AI, as it already does.
+    # Generation from the notes panel goes through the writing partner started in lifespan
+    # above; without it (a package missing) it answers 503 and the editor falls back to the
+    # writer's own chosen AI, as it already does.
     app.include_router(create_manuscript_intelligence_router(data_dir))
     app.include_router(create_file_format_router())
     app.include_router(create_workspace_router(data_dir))
     stt_engine, tts_engine = speech_engines(data_dir)
     app.include_router(create_speech_router(lambda: stt_engine, lambda: tts_engine, data_dir))
     chat_missing = mount_chat(app, data_dir)
+    if partner_missing:
+        mount_writing_partner_unavailable(app, partner_missing)
+    else:
+        # /api/pubpartner/*: the partner chat's live turns, the partners' names, the model check and
+        # the account's saved keys. Each request reaches this host's own engine (app.state above).
+        from modules import pubpartner_routes
+        app.include_router(pubpartner_routes.router)
 
     editor = APP / "writers-room-v22.html"
     page_types = {".html": "text/html; charset=utf-8"}

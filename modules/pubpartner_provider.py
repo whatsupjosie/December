@@ -93,6 +93,17 @@ def _starter_prompt(turn, full_prompt):
     return "Speak as the friend described below. Use relevant context and answer the user briefly.\n" + details + "\nUser: " + message
 
 
+def _reply_tokens(config: Dict[str, Any], ceiling: int) -> int:
+    """The reply length for an OpenAI-compatible call: the config's max_tokens (2i's pace,
+    modules/writing_pace.py) when it asks for less, never more than the ceiling (a launcher
+    model's registry reply_tokens, otherwise 1024 as before)."""
+    try:
+        asked = int(config.get("max_tokens"))
+    except (TypeError, ValueError):
+        return ceiling
+    return max(16, min(ceiling, asked))
+
+
 class PubPartnerProviderDispatcher:
     """Dispatch FCP1 prompts through built-in and PubCast universal adapters."""
 
@@ -578,7 +589,7 @@ class PubPartnerProviderDispatcher:
                 require_api_key=require_key,
                 extra_headers=config.get("extra_headers") if isinstance(config.get("extra_headers"), dict) else None,
                 timeout=180.0 if is_local else float(config.get("timeout", 60.0)),
-                max_tokens=local_spec.reply_tokens if local_spec else 1024,
+                max_tokens=_reply_tokens(config, local_spec.reply_tokens if local_spec else 1024),
                 local_context_tokens=local_spec.context_tokens if local_spec else None,
             )
         except ValueError as exc:
