@@ -34,6 +34,7 @@ from modules.pub_manager_authority import (
 from modules.pubpartner_backup import create_friend_backup
 from modules.hub import Hub
 from modules.chat_rooms import create_chat_router, install_chat_websocket
+from modules.conversation_routes import create_conversation_router
 from modules.route_security import current_identity
 from modules.writers_room import create_writers_room_router
 from modules.manuscript_intelligence import make_router as create_manuscript_intelligence_router
@@ -184,6 +185,8 @@ async def _run_friend_layer(app: FastAPI):
         app.include_router(create_manuscript_intelligence_router(DATA_DIR))
         app.include_router(create_chat_router(chat_hub, current_identity))
         install_chat_websocket(app, chat_hub, current_identity)
+        # The Chat Archive (/2i/chat/archive) reads these, as in main.py.
+        app.include_router(create_conversation_router(DATA_DIR, lambda: chat_hub, lambda: spine_holder.get("spine")))
         app.include_router(alex_routes.router)
         app.include_router(create_pub_manager_authority_router(pub_manager, alex_bridge))
         app.include_router(create_pub_manager_control_router(pub_manager, alex_bridge))
@@ -288,8 +291,12 @@ async def portable_writers_room() -> FileResponse:
 
 @app.get("/2i/chat", include_in_schema=False)
 async def portable_twoi_chat() -> FileResponse:
-    """2i Chat mode uses the existing local World Chat Hub."""
-    return FileResponse(STATIC_DIR / "world_chat.html")
+    """2i Chat mode uses the existing local World Chat Hub.
+
+    Same page as the PubCast host's /2i/chat (main.py), so 2i Chat looks and
+    works the same alone and inside PubCast.
+    """
+    return FileResponse(STATIC_DIR / "twoi_chat.html")
 
 
 @app.get("/2i/chat/archive", include_in_schema=False)

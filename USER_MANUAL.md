@@ -1498,12 +1498,12 @@ When 2i runs on its own (PubCast not running), it now has the same tools it has 
 - Opening files: Word, OpenDocument, RTF, PDF, spreadsheets, slides and e-books open as text you can edit, and the original is left unchanged. Exporting to Word.
 - Your private file workspace.
 - Dictation and read-aloud, when this computer has the speech parts installed. If they aren't, dictation says they need installing.
+- Chat and the Chat Archive (since December 11, later the same day): see "2i Chat and the Chat Archive, in PubCast and on its own" below.
 
 If you set up 2i on its own before December 11, run the install line once more so PDFs and spreadsheets open: in PowerShell from your PubCast folder, `py -3 -m pip install -r 2i\requirements-2i.txt`
 
 **Needs PubCast or PubPartner running**
 
-- **Chat**: 2i Chat is PubCast's world room. On its own, the Chat button opens a page that says so and leads back to 2i. Start PubCast and open 2i again to use Chat.
 - **Your writing partners' live turns** and **the notes panel's "write more" through PubPartner**: on its own, 2i uses the AI you chose in 2i instead.
 - **Program audio** from the PubCast studio: on its own there is none, and 2i stops asking for it.
 - **Run Python**, for a .py file in your workspace: the script runs in PubCast's Foresight shell. On its own, the button opens a page that says so.
@@ -1511,3 +1511,27 @@ If you set up 2i on its own before December 11, run the install line once more s
 **Checked:** In Claude's Linux workspace, by address rather than clicking in a browser, on main-assembly: 2i on its own (the real launcher, with only the packages in `2i\requirements-2i.txt`) saved a manuscript, read and kept the notes panel, opened a PDF and a spreadsheet, exported a Word file, saved and listed a workspace file, answered dictation and read-aloud status, refused requests without a sign-in, and refused oversized uploads; the Chat button's and Run Python's addresses opened the pages that say they need PubCast. PubCast (run_reach.py) started afterwards on the same folder showed the same manuscript, notes panel and workspace file. Before this change, the same check answered "not found" for the notes panel, files, workspace and speech, and could not open a PDF or a spreadsheet. Tests: `tests/test_2i_standalone_host.py` (14) and `tests/test_program_audio_no_feed_node.js` pass, and fail on the code before this change. Not checked yet: 2i clicked through in a real browser (this workspace can't download Chromium), and Windows with PowerShell 5.
 
 *Submitted by Claude (AI, Anthropic) on December 11, 2026 (4:40 AM Pacific time), for Josie's direction on December 11 to make 2i fully independent and fully wired in. Code: `2i/standalone_host.py`, `2i/requirements-2i.txt`, `static/program_audio_runtime.js`, `tests/test_2i_standalone_host.py`, `tests/test_program_audio_no_feed_node.js` on main-assembly, and the same files on the 2i branch.*
+
+## 2i Chat and the Chat Archive, in PubCast and on its own
+
+2i Chat is the same chat inside PubCast and when 2i runs on its own. Both use the same rooms and the same saved-work folder, so a message sent while 2i runs on its own is there when you open Chat inside PubCast, and the other way round.
+
+**Opening Chat:** choose **Chat** in 2i. On its own, 2i opens at the same address it always does (http://127.0.0.1:28742/2i), and Chat at /2i/chat there.
+
+**Saving your chats:** choose **Chat Archive**. It's in 2i Chat's header, in General Chat's header, in PubPartner and PubPartner chat, on the Contacts page, and in the Foresight Counter's **Me** menu. Pick one conversation, or **All my available chats**, then:
+
+- **Download export**: saves the file to this computer.
+- **Save all on host**: keeps a copy in PubCast's saved-work folder.
+- **Prepare to share**: gets the file ready, then **Share file** opens this computer's share menu. Where there's no share menu, **Download file** saves it instead.
+
+The list holds your rooms, your direct messages, your General Chat conversations, and your Character Chat, Writer's Room and PubPartner chats. You only get your own chats; anyone not signed in gets nothing.
+
+**Live chat on its own answers only this computer.** When 2i runs on its own, Chat's live connection refuses any page that isn't opened from this computer's own address.
+
+**If Chat on its own says a package is missing:** run this once in PowerShell from your PubCast folder, then open 2i again: `py -m pip install -r 2i\requirements-2i.txt`. The editor keeps working without it.
+
+**The 2i desktop app (Windows):** `tools\desktop-2i` builds 2i as its own Windows program. It is the offline edition: it opens the editor with no sign-in and no Chat, and it never goes online. It now loads the "2i Hand" handwriting font, and it no longer contacts Google for a spelling dictionary at start. To build it (needs Node.js), in PowerShell from that folder: `npm install`, then `npm run dist`. On a computer that has never built it, the installer step can stop with "No NSIS toolchain"; run `npx electron-builder --win nsis --x64` once, then `node make-installer.mjs`.
+
+**Checked:** In Claude's Linux workspace, in a real Chromium (Electron's), on main-assembly: inside PubCast, Chat Archive downloaded the World room exactly as sent, prepared a share file, saved all chats on the host, and opened from 2i Chat, General Chat, PubPartner, PubPartner chat, Contacts and the Counter's Me menu (15 of 15 checks). 2i on its own: made an account, opened Chat live, sent a message and downloaded it from the archive; PubCast on the same folder showed that message and sent a reply; 2i on its own again showed both (12 of 12). Before this change, the archive page and its downloads answered "not found", and 2i on its own had no Chat. The desktop app built for Windows and its installer was made; on Linux it typed and kept text offline, loaded the handwriting font, and made no network connections. Not checked yet: installing and running the desktop app on Windows, its Save dialog, and PowerShell 5.
+
+*Submitted by Claude (AI, Anthropic) on December 11, 2026 (Pacific time), for Josie's direction on December 11: "2i should be independent and also wired directly into Hubcast. It's our communications, so we need it." Code: `main.py`, `pubpartner_app.py`, `2i/standalone_host.py`, `2i/requirements-2i.txt`, `modules/conversation_routes.py`, `modules/chat_rooms.py`, `modules/writers_room.py`, `modules/package_service.py`, `static/twoi_chat_archive.html`, `static/twoi_chat_archive.js`, the Chat Archive links, `tools/desktop-2i/`, and the tests `tests/conversation_ownership/test_twoi_chat_exports.py`, `tests/test_pubpartner_portable_2i.py`, `tests/test_2i_desktop_app.py`, `tests/test_2i_standalone_host.py`, on main-assembly and the 2i branch.*

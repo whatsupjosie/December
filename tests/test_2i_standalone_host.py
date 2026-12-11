@@ -395,21 +395,97 @@ def test_on_its_own_large_bodies_are_refused_with_or_without_a_length(data_dir):
         host.stop()
 
 
-def test_on_its_own_chat_and_run_python_say_they_need_pubcast_instead_of_not_found(data_dir):
+def test_on_its_own_chat_and_its_archive_are_pubcasts_pages_on_the_same_rooms(data_dir):
     editor = (ROOT / "2i" / "writers-room-v22.html").read_text(encoding="utf-8")
     assert 'href="/2i/chat"' in editor            # the editor's Chat button, unchanged
     host = _start(data_dir)
     try:
-        status, body, headers = _request(host.port, "GET", "/2i/chat")
-        assert status == 200
-        assert headers.get("content-type", "").startswith("text/html")
-        assert "PubCast" in body and "world room" in body
-        assert 'href="/2i"' in body                # leads back to the editor
-        # "Run Python" for a .py workspace file opens PubCast's shell page the same way.
+        token = _make_account(host.port)
+        # The same pages main.py serves at these addresses, byte for byte.
+        for path, page in (("/2i/chat", "twoi_chat.html"), ("/2i/chat/archive", "twoi_chat_archive.html")):
+            status, body, headers = _request(host.port, "GET", path)
+            assert status == 200 and headers.get("content-type", "").startswith("text/html")
+            assert body == (ROOT / "static" / page).read_text(encoding="utf-8"), path
+        assert 'href="/2i/chat/archive"' in _request(host.port, "GET", "/2i/chat")[1]
+        for name in ("world_chat.css", "world_chat_widget.js", "twoi_chat_archive.js", "reach_auth.js", "speech_client.js"):
+            assert _request(host.port, "GET", "/static/" + name)[0] == 200, name
+        # Someone not signed in is sent to /login by the chat pages; on its own that is the editor's account box.
+        status, _, headers = _request(host.port, "GET", "/login?next=/2i/chat")
+        assert status == 307 and headers.get("location") == "/2i"
+
+        exact = "  Said in 2i on its own.\nSecond line.  "
+        status, sent, _ = _request(host.port, "POST", "/api/chat/rooms/world/send", {"text": exact}, token)
+        assert status == 200, sent
+        status, room, _ = _request(host.port, "GET", "/api/chat/rooms/world?limit=10", token=token)
+        assert status == 200 and room["room_id"] == "world"
+        assert [m["text"] for m in room["recent_messages"]][-1] == exact
+        # Written where PubCast's own Hub keeps the world room (modules/hub.py _log_path), so PubCast reads it too.
+        log = data_dir / "logs" / "world.jsonl"
+        assert json.loads(log.read_text(encoding="utf-8").splitlines()[-1])["text"] == exact
+
+        # The Chat Archive: everything this account may read, in one verified package.
+        assert _request(host.port, "POST", "/api/conversations/exports/all/zip")[0] == 401
+        conn = http.client.HTTPConnection("127.0.0.1", host.port, timeout=10)
+        conn.request("POST", "/api/conversations/exports/all/zip", None,
+                     {"Host": f"127.0.0.1:{host.port}", "Authorization": "Bearer " + token})
+        response = conn.getresponse()
+        package = response.read()
+        conn.close()
+        assert response.status == 200 and response.getheader("cache-control") == "no-store"
+        import io
+        import zipfile
+        with zipfile.ZipFile(io.BytesIO(package)) as bundle:
+            assert json.loads(bundle.read("Rooms/world.jsonl").decode("utf-8").splitlines()[-1])["text"] == exact
+            assert json.loads(bundle.read("PubPartner/transcripts.json")) == []
+        status, raw, _ = _request(host.port, "POST", "/api/conversations/exports/all/raw", {}, token)
+        assert status == 200 and raw["verified"]
+        assert (data_dir / "exports" / "conversation_ownership" / "Library" / raw["export_name"] / "Rooms" / "world.jsonl").is_file()
+        # A direct-message log only for its two people.
+        assert _request(host.port, "GET", "/api/chat/dm/dmv2_x/export")[0] == 401
+        assert _request(host.port, "GET", "/api/chat/dm/dmv2_x/export", token=token)[0] == 404
+        # The personal mute list the chat's Mute button uses.
+        status, mutes, _ = _request(host.port, "GET", "/api/speech/mutes", token=token)
+        assert status == 200 and mutes["mutes"] == []
+
+        # "Run Python" for a .py workspace file still opens a page saying the shell is PubCast's.
         files = (ROOT / "static" / "foresight_files.js").read_text(encoding="utf-8")
         assert "/static/foresight_shell.html?script=" in files
         status, body, _ = _request(host.port, "GET", "/static/foresight_shell.html?script=x")
         assert status == 200 and "Foresight shell" in body and 'href="/2i"' in body
+    finally:
+        host.stop()
+
+
+def _websocket_handshake(port, host_header, token):
+    with socket.create_connection(("127.0.0.1", port), timeout=10) as conn:
+        conn.sendall((f"GET /ws/chat/world HTTP/1.1\r\nHost: {host_header}\r\nUpgrade: websocket\r\n"
+                      "Connection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n"
+                      f"Sec-WebSocket-Version: 13\r\nAuthorization: Bearer {token}\r\n\r\n").encode())
+        return conn.recv(200).split(b"\r\n", 1)[0].decode()
+
+
+def test_on_its_own_chats_live_connection_answers_this_computer_only(data_dir):
+    host = _start(data_dir)
+    try:
+        token = _make_account(host.port)
+        assert " 101 " in _websocket_handshake(host.port, f"127.0.0.1:{host.port}", token)
+        assert " 101 " not in _websocket_handshake(host.port, f"evil.example:{host.port}", token)
+    finally:
+        host.stop()
+
+
+def test_on_its_own_without_chats_packages_the_editor_works_and_chat_says_what_to_install(data_dir):
+    blocker = ("import sys, runpy; sys.modules['httpx'] = None; sys.argv = sys.argv[1:]; "
+               "runpy.run_path(sys.argv[0], run_name='__main__')")
+    host = Launcher("--data-dir", str(data_dir), "--pubcast-port", str(_free_port()),
+                    python_prefix=("-c", blocker)).wait_ready()
+    try:
+        token = _make_account(host.port)
+        assert _request(host.port, "GET", "/2i")[0] == 200
+        assert _request(host.port, "GET", "/api/writers-room/config", token=token)[0] == 200
+        for path in ("/2i/chat", "/2i/chat/archive"):
+            status, body, _ = _request(host.port, "GET", path)
+            assert status == 200 and "httpx" in body and "py -m pip install -r 2i\\requirements-2i.txt" in body and 'href="/2i"' in body, body[-400:]
     finally:
         host.stop()
 

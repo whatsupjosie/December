@@ -12,9 +12,16 @@ mounts for what that page calls: sign-in, manuscript saving, the notes panel
 (modules/manuscript_intelligence.py), file open/convert/export
 (modules/foresight_file_formats.py), the file workspace (modules/foresight_workspace.py)
 and dictation/read-aloud (modules/speech_routes.py). Nothing in the editor is different
-between the two; only the host around it is smaller. What stays PubCast's or PubPartner's
-alone: the writing partners and their live turns (/api/pubpartner/turns/live, profiles),
-and the studio's program audio feed.
+between the two; only the host around it is smaller.
+
+2i Chat and its Chat Archive work here too, from the same modules main.py mounts
+(modules/hub.py, modules/chat_rooms.py, modules/conversation_routes.py, and the personal
+mute and chat-ban list in modules/speech_limits.py), on the same data folder. So the world
+room, direct messages and their archive are the same rooms and the same files whether 2i
+runs alone or inside PubCast; only one of the two holds the folder at a time
+(modules/data_folder_lock.py). What stays PubCast's or PubPartner's alone: the writing
+partners and their live turns (/api/pubpartner/turns/live, profiles), and the studio's
+program audio feed.
 """
 from __future__ import annotations
 
@@ -51,9 +58,28 @@ def needs_pubcast_page(title: str, what: str, use: str) -> str:
 """
 
 
-# What the editor's Chat button opens when 2i runs on its own (see create_app).
-CHAT_NEEDS_PUBCAST = needs_pubcast_page(
-    "2i · Chat", "2i Chat is PubCast's world room, where you talk with the other people in PubCast.", "Chat")
+# The pages 2i Chat and its archive load, beyond what the editor already loads.
+CHAT_STATIC_FILES = frozenset({
+    "twoi_chat.html", "twoi_chat_archive.html", "twoi_chat_archive.js",
+    "world_chat.css", "world_chat_widget.js", "reach_auth.js", "speech_client.js",
+})
+
+
+def chat_unavailable_page(missing: str) -> str:
+    """What 2i Chat shows on its own if a package it needs is not installed (the editor still works)."""
+    return f"""<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>2i · Chat</title></head>
+<body style="font-family:system-ui,sans-serif;max-width:36em;margin:3em auto;padding:0 1em;line-height:1.5">
+<h1>2i · Chat</h1>
+<p>2i Chat needs a Python package that is not installed on this computer ({missing}).</p>
+<p>To add it, run this in PowerShell from the PubCast folder, then open 2i again:</p>
+<pre>py -m pip install -r 2i\\requirements-2i.txt</pre>
+<p><a href="/2i">Back to 2i</a></p>
+</body></html>
+"""
+
 # What "Run Python" opens for a .py file in the workspace (static/foresight_files.js).
 SHELL_NEEDS_PUBCAST = needs_pubcast_page(
     "Run Python", "Run Python runs your script in PubCast's Foresight shell.", "Run Python")
@@ -155,6 +181,52 @@ def _serve(root: Path, name: str, content_types: Mapping[str, str]):
                         headers={"X-Content-Type-Options": "nosniff"})
 
 
+class LoopbackWebSocketGuard:
+    """Refuse a WebSocket whose Host is not this computer's loopback address and port."""
+
+    def __init__(self, app, allowed_hosts):
+        self.app, self.allowed_hosts = app, frozenset(allowed_hosts)
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "websocket":
+            host = dict(scope.get("headers") or ()).get(b"host", b"").decode("latin-1")
+            if host not in self.allowed_hosts:
+                await send({"type": "websocket.close", "code": 1008})
+                return
+        await self.app(scope, receive, send)
+
+
+def mount_chat(app, data_dir: Path) -> str:
+    """Mount 2i Chat, its archive and the personal mute list, as main.py does. '' when mounted.
+
+    Returns the missing package's name instead when one is not installed, so the editor keeps
+    working and the Chat page can say what to install.
+    """
+    try:
+        from modules.chat_rooms import create_chat_router, install_chat_websocket
+        from modules.conversation_routes import create_conversation_router
+        from modules.governance import GovernanceEngine
+        from modules.hub import Hub
+        from modules.mute_routes import create_mute_router
+        from modules.route_security import current_identity
+        from modules.speech_limits import SpeechLimits
+    except ImportError as error:
+        return error.name or str(error)
+    hub = Hub(data_dir)
+    # The same chat bans and personal mutes main.py checks (its step 7), from the same files.
+    governance = GovernanceEngine(data_dir)
+    speech = SpeechLimits(data_dir / "speech_limits.db", audit=governance._audit)  # noqa: SLF001
+    hub.muted_check = governance.is_muted
+    hub.chat_ban_check = speech.chat_banned
+    hub.hides_chat = speech.hides
+    app.state.hub = hub
+    app.include_router(create_chat_router(hub, current_identity))
+    install_chat_websocket(app, hub, current_identity)
+    app.include_router(create_conversation_router(data_dir, lambda: hub, lambda: None))
+    app.include_router(create_mute_router(speech))
+    return ""
+
+
 def create_app(data_dir: Path, port: int, static_files: Iterable[str], content_types: Mapping[str, str]):
     """The standalone 2i host. configure_environment(data_dir) must have run first."""
     if os.environ.get("PUBCAST_DATA_DIR") != str(data_dir):
@@ -171,7 +243,7 @@ def create_app(data_dir: Path, port: int, static_files: Iterable[str], content_t
     from modules.speech_routes import create_speech_router
     from modules.writers_room import create_writers_room_router
 
-    allowed_static = frozenset(static_files)
+    allowed_static = frozenset(static_files) | CHAT_STATIC_FILES
     allowed_hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
 
     @asynccontextmanager
@@ -183,6 +255,9 @@ def create_app(data_dir: Path, port: int, static_files: Iterable[str], content_t
         yield
 
     app = FastAPI(title="2i", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
+    # The http guard below does not see WebSockets, so chat's live connection gets the same
+    # loopback-only rule here (pure ASGI, so it runs before the socket is accepted).
+    app.add_middleware(LoopbackWebSocketGuard, allowed_hosts=allowed_hosts)
 
     @app.middleware("http")
     async def guard(request: Request, call_next):
@@ -230,6 +305,7 @@ def create_app(data_dir: Path, port: int, static_files: Iterable[str], content_t
     app.include_router(create_workspace_router(data_dir))
     stt_engine, tts_engine = speech_engines(data_dir)
     app.include_router(create_speech_router(lambda: stt_engine, lambda: tts_engine, data_dir))
+    chat_missing = mount_chat(app, data_dir)
 
     editor = APP / "writers-room-v22.html"
     page_types = {".html": "text/html; charset=utf-8"}
@@ -250,13 +326,27 @@ def create_app(data_dir: Path, port: int, static_files: Iterable[str], content_t
     async def offline_page():
         return _serve(APP, editor.name, page_types)
 
-    # The editor's Chat button opens /2i/chat, PubCast's shared world room. There is no
-    # world room without PubCast, so on its own the button lands on a page that says so and
-    # leads back, rather than on a blank "not found".
+    # The editor's Chat button opens /2i/chat: the same page main.py serves there, on the same
+    # world room. Its Chat Archive is /2i/chat/archive, as in main.py.
     @app.get("/2i/chat", include_in_schema=False)
-    async def chat_needs_pubcast():
-        return Response(CHAT_NEEDS_PUBCAST, media_type="text/html; charset=utf-8",
-                        headers={"Cache-Control": "no-store"})
+    async def chat_page():
+        if chat_missing:
+            return Response(chat_unavailable_page(chat_missing), media_type="text/html; charset=utf-8",
+                            headers={"Cache-Control": "no-store"})
+        return _serve(STATIC, "twoi_chat.html", page_types)
+
+    @app.get("/2i/chat/archive", include_in_schema=False)
+    async def chat_archive_page():
+        if chat_missing:
+            return Response(chat_unavailable_page(chat_missing), media_type="text/html; charset=utf-8",
+                            headers={"Cache-Control": "no-store"})
+        return _serve(STATIC, "twoi_chat_archive.html", page_types)
+
+    # Chat and the archive send someone who is not signed in to /login (static/reach_auth.js).
+    # On its own, signing in happens in the editor's own account box, so /login leads there.
+    @app.get("/login", include_in_schema=False)
+    async def login():
+        return RedirectResponse("/2i")
 
     @app.get("/typewriter-console", include_in_schema=False)
     async def typewriter_console():
