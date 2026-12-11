@@ -570,15 +570,32 @@ class VaultEngine:
         self._watcher_thread.start()
 
     def _watch_loop(self):
+        # A pass that cannot run is recorded (carried from integrity_checker's "check_failed"), once per distinct
+        # error until a pass succeeds again, so a stuck watcher shows in the event log without flooding it.
+        last_error = None
         while self._watching:
             try:
                 self._verify_and_restore()
-            except Exception:
-                pass
+                last_error = None
+            except Exception as exc:
+                error = f"{type(exc).__name__}: {exc}"
+                if error != last_error:
+                    last_error = error
+                    try:
+                        self._log_event("INTEGRITY_CHECK_FAILED", None,
+                                        f"Integrity check could not run: {error}")
+                    except Exception:
+                        pass
             time.sleep(WATCH_INTERVAL)
 
     def _verify_and_restore(self):
-        """Check all protected files. Restore from shadow if deleted/modified."""
+        """Check all protected files. Restore from shadow if deleted/modified.
+
+        A repair is reported only after the checksum proves it (carried from integrity_checker, piece 9,
+        2026-12-11): a shadow is used only if it still matches the vault checksum, a shadow is rebuilt only
+        from a vault copy that matches it, and a file that cannot be repaired is reported once and left
+        re-locked rather than "reverted" again on every pass.
+        """
         conn = sqlite3.connect(self.db_path)
         conn.row_factory = sqlite3.Row
         c = conn.cursor()
@@ -588,50 +605,70 @@ class VaultEngine:
         )
         files = c.fetchall()
         conn.close()
+        unrepaired = self.__dict__.setdefault("_unrepaired", set())
 
         for f in files:
+            file_id = f["file_id"]
+            expected = f["checksum"]
             vault_path = Path(f["vault_path"])
             shadow_path = Path(f["shadow_path"]) if f["shadow_path"] else None
+            shadow_good = bool(shadow_path and shadow_path.exists()
+                               and self._checksum(shadow_path) == expected)
 
             if not vault_path.exists():
                 # FILE WAS DELETED — restore from shadow
-                self._log_event("INTEGRITY_VIOLATION", f["file_id"],
+                if file_id in unrepaired and not shadow_good:
+                    continue
+                self._log_event("INTEGRITY_VIOLATION", file_id,
                                 f"ALERT: Vault file DELETED: {vault_path.name}. "
                                 f"Restoring from shadow.")
-                if shadow_path and shadow_path.exists():
+                if shadow_good:
                     vault_path.parent.mkdir(parents=True, exist_ok=True)
                     OSProtection.unlock_file(shadow_path)
                     shutil.copy2(shadow_path, vault_path)
                     OSProtection.lock_file(shadow_path)
                     OSProtection.lock_file(vault_path)
-                    self._log_event("FILE_RESTORED", f["file_id"],
+                if vault_path.exists() and self._checksum(vault_path) == expected:
+                    unrepaired.discard(file_id)
+                    self._log_event("FILE_RESTORED", file_id,
                                     f"Restored {vault_path.name} from shadow backup.")
                 else:
-                    self._log_event("RESTORE_FAILED", f["file_id"],
-                                    f"CRITICAL: No shadow backup for {vault_path.name}.")
+                    unrepaired.add(file_id)
+                    self._log_event("RESTORE_FAILED", file_id,
+                                    f"CRITICAL: No intact shadow backup for {vault_path.name}.")
                 continue
 
             current_cs = self._checksum(vault_path)
-            if current_cs != f["checksum"]:
+            if current_cs != expected:
                 # FILE WAS MODIFIED — revert from shadow
-                self._log_event("INTEGRITY_VIOLATION", f["file_id"],
+                if file_id in unrepaired and not shadow_good:
+                    OSProtection.lock_file(vault_path)
+                    continue
+                self._log_event("INTEGRITY_VIOLATION", file_id,
                                 f"ALERT: Unauthorized modification: {vault_path.name}. "
                                 f"Reverting.")
-                if shadow_path and shadow_path.exists():
+                if shadow_good:
                     OSProtection.unlock_file(vault_path)
                     OSProtection.unlock_file(shadow_path)
                     shutil.copy2(shadow_path, vault_path)
                     OSProtection.lock_file(shadow_path)
-                    OSProtection.lock_file(vault_path)
-                    self._log_event("FILE_REVERTED", f["file_id"],
+                OSProtection.lock_file(vault_path)
+                if self._checksum(vault_path) == expected:
+                    unrepaired.discard(file_id)
+                    self._log_event("FILE_REVERTED", file_id,
                                     f"Reverted {vault_path.name} to vault checksum.")
                 else:
-                    OSProtection.lock_file(vault_path)
+                    unrepaired.add(file_id)
+                    self._log_event("REVERT_FAILED", file_id,
+                                    f"CRITICAL: No intact shadow backup for {vault_path.name}; "
+                                    f"it stays modified and was re-locked.")
+                # Never rebuild a shadow from a vault copy that was just found modified.
+                continue
 
-            # Verify shadow is also intact
+            unrepaired.discard(file_id)
+            # Vault copy matches its checksum: verify the shadow too
             if shadow_path and shadow_path.exists():
-                shadow_cs = self._checksum(shadow_path)
-                if shadow_cs != f["checksum"]:
+                if not shadow_good:
                     # Shadow was tampered — restore from vault
                     OSProtection.unlock_file(shadow_path)
                     shutil.copy2(vault_path, shadow_path)
