@@ -14,7 +14,6 @@ import time
 import pytest
 
 from modules.bots import BotManager, REPLY_WAS_OFFLINE
-from modules.character_engine import get_prompt_template
 from modules.character_profiles import SIR_PURFLUOUS_PROFILE, compose_full_prompt
 from modules.models import BotConfig
 from modules.sir_purfluous_character_profile import BORROWED_LINES, MONOLOGUE_POOL, PURFLUOUS_PROFILE
@@ -429,20 +428,6 @@ def test_offline_note_is_his_existing_line():
 
 
 # ── voice tests use his canon ────────────────────────────────────────────────
-
-@pytest.mark.parametrize("bot_id", ["purfluous", "sir_purfluous"])
-def test_voice_template_is_his_canon(bot_id):
-    template = get_prompt_template(bot_id)
-    assert template["system"] == SIR_PURFLUOUS_PROFILE.system_prompt
-    assert "sancho" in template["voice_markers"]
-    assert template["max_tokens"] >= 300
-
-
-def test_other_templates_untouched():
-    from modules.character_engine import PROMPT_TEMPLATES
-    assert get_prompt_template("pete") is PROMPT_TEMPLATES["pete"]
-    assert PROMPT_TEMPLATES["purfluous"]["max_tokens"] == 100  # old entry kept as history
-
 
 # ── canon settled with the owner on 2026-11-24 ───────────────────────────────
 

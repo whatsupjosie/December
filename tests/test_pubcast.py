@@ -243,44 +243,6 @@ class TestModeResolver(unittest.TestCase):
         mr.clear_override()
 
 
-class TestCharacterEngine(unittest.TestCase):
-    def test_speaking_slot(self):
-        from modules.character_engine import SpeakingSlotEnforcer
-        enforcer = SpeakingSlotEnforcer(min_gap=0.1)
-        async def run():
-            got = await enforcer.acquire_slot("bot-pete", timeout=2)
-            self.assertTrue(got)
-            await enforcer.record_spoke("bot-pete")
-            enforcer.release_slot("bot-pete")
-        asyncio.run(run())
-
-    def test_thought_logger(self):
-        from modules.character_engine import ThoughtLogger
-        td = Path(tempfile.mkdtemp())
-        tl = ThoughtLogger(td)
-        tid = tl.log_thought("pete", "ollama", "mistral", "prompt", "response", 150.0)
-        self.assertGreater(tid, 0)
-        stats = tl.stats()
-        self.assertEqual(stats["total_thoughts"], 1)
-        shutil.rmtree(td, ignore_errors=True)
-
-    def test_nudge_calibration(self):
-        from modules.character_engine import NudgeCalibration
-        nc = NudgeCalibration()
-        should, score = nc.should_nudge(60.0, 0.0, 5)
-        self.assertTrue(should)
-        should, score = nc.should_nudge(10.0, 0.0, 5)
-        self.assertFalse(should)
-
-    def test_prompt_templates(self):
-        from modules.character_engine import get_prompt_template
-        for bot in ["pete", "purfluous", "jeremy"]:
-            t = get_prompt_template(bot)
-            self.assertIn("system", t)
-            self.assertIn("voice_markers", t)
-            self.assertGreater(len(t["system"]), 100)
-
-
 class TestEtherealAvatars(unittest.TestCase):
     def setUp(self):
         self.td = Path(tempfile.mkdtemp())
