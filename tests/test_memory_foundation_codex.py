@@ -136,3 +136,32 @@ def test_personal_memory_api_scopes_queries_to_current_identity(tmp_path: Path):
     assert bob.status_code == 200
     assert bob.json()["count"] == 1
     assert bob.json()["memories"][0]["content"] == "Bob prefers long reflective openings"
+
+
+def test_personal_memory_context_route_builds_prompt_block(tmp_path: Path):
+    """Added 2026-12-11: prompt_context_builder is served at /api/personal-memory/context."""
+    import asyncio
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    system = UniversalMemorySystem(data_dir=tmp_path)
+    ingestor = MemoryIngestor(tmp_path, memory_system=system, project_id="pubcast")
+    configure_personal_memory_api(data_dir=tmp_path, memory_system=system, ingestor=ingestor)
+    app = FastAPI()
+    app.include_router(personal_memory_router)
+    client = TestClient(app)
+    headers = {"X-Client-Id": "josie"}
+    wrote = client.post("/api/personal-memory/write", headers=headers,
+                        json={"content": "Josie wants the cold open to stay under ninety seconds", "memory_type": "preference", "importance": 0.9})
+    assert wrote.status_code == 200 and wrote.json()["accepted"] is True
+    got = client.get("/api/personal-memory/context", headers=headers, params={"query": "cold open length", "character": "pete"})
+    assert got.status_code == 200, got.text
+    body = got.json()
+    assert body["context"].startswith("You are Pete.")
+    assert "cold open to stay under ninety seconds" in body["context"]
+    assert body["memories_included"] >= 1
+    plain = client.get("/api/personal-memory/context", headers=headers, params={"query": "cold open"}).json()
+    assert plain["context"].startswith("You are this user's assistant.")
+    assert client.get("/api/personal-memory/context", headers=headers, params={"query": "x", "character": "nobody"}).status_code == 404
+    other = client.get("/api/personal-memory/context", headers={"X-Client-Id": "someone-else"}, params={"query": "cold open"}).json()
+    assert "ninety seconds" not in other["context"]

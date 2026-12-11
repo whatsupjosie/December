@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 from . import memory_engine
 from .context_block import ContextBlock, ContextKind, ContextSource
 from .context_retriever import ContextRetriever
+from .prompt_context_builder import PromptContextBuilder
 from .memory_ingestor import MemoryIngestor
 from .route_security import current_identity
 
@@ -120,6 +121,51 @@ async def query_memory(
         "scoped_user_id": scoped_user,
         "memories": [asdict(memory) for memory in memories],
         "count": len(memories),
+    }
+
+
+@router.get("/context")
+async def memory_context(
+    query: str = Query(..., min_length=1, max_length=500),
+    character: str = Query("", max_length=128),
+    limit: int = Query(10, ge=1, le=50),
+    max_tokens: int = Query(800, ge=50, le=4000),
+    project_id: str = Query("pubcast", max_length=128),
+    identity: Dict[str, Any] = Depends(current_identity),
+):
+    """The caller's memories for this query as one prompt-ready block (modules/prompt_context_builder.py).
+
+    For a personal AI that wants to carry what it knows of the user into its next prompt: the
+    highest-scored memories that fit max_tokens, lowest scores dropped first. ``character``
+    names a PubCast character profile to speak as; without one the block speaks as the
+    user's own assistant.
+    """
+    if _retriever is None:
+        raise HTTPException(503, "Personal memory API not initialized")
+    scoped_user = _scoped_user(identity)
+    memories = _retriever.retrieve(
+        query=query,
+        user_id=scoped_user,
+        project_id=project_id,
+        character_id=scoped_user,
+        limit=limit,
+    )
+    profile: Dict[str, Any] = {"name": "this user's assistant"}
+    wanted = character.strip()
+    if wanted:
+        from .character_profiles import get_character_profile
+        found = get_character_profile(wanted)
+        if found is None:
+            raise HTTPException(404, f"No character profile named {wanted!r}")
+        profile = asdict(found)
+    text = PromptContextBuilder().build(profile, list(memories), max_tokens=max_tokens)
+    included = sum(1 for memory in memories if memory.content in text)
+    return {
+        "scoped_user_id": scoped_user,
+        "context": text,
+        "memories_found": len(memories),
+        "memories_included": included,
+        "estimated_tokens": max(1, len(text) // 4),
     }
 
 
