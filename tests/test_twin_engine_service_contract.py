@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 import unittest
 
-from pubcast_twin_engine_service import CameraTransition, TwinEngineMode, TwinEngineService
+from modules.twin_engine_service import CameraTransition, TwinEngineMode, TwinEngineService
 
 
 class DummyBridge:

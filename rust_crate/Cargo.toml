@@ -29,6 +29,12 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 name = "ws_renderer"
 path = "src/ws_renderer.rs"
 
+[features]
+# Declared 2026-12-11 (carried from run3_bridge/Cargo.toml): src/lib.rs gates the
+# animation system, clip library, fitting system and controller on this feature.
+# It is off by default; turned on, those four modules do not compile yet (49 errors).
+full-animation = []
+
 [profile.release]
 opt-level     = 3
 lto           = "thin"
