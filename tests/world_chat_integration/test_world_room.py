@@ -128,7 +128,12 @@ def test_real_blackbox_witness_decodes_chat_as_chat_not_runtime_error(tmp_path):
     assert record['payload']['room']=='world'
 
 def test_full_shared_room_export_retains_all_text_and_uses_room_access_gate(built):
-    c,_,_=built
+    c,hub,_=built
+    # 2026-12-11: room chat now holds a guest after 30 lines a minute (modules/hub.py
+    # CHAT_FLOOD_LIMIT; tests/test_chat_flood_limit.py proves it). This test is about the
+    # export of a long room, so its one writer gets a wider window for the 105 lines.
+    from modules.auth_rate_limit import SlidingWindowLimiter
+    hub.chat_flood_limiter=SlidingWindowLimiter(limit=1000,window_seconds=60,max_keys=16)
     assert c.get('/api/chat/rooms/world/export').status_code==401
     assert c.get('/api/chat/rooms/world/export',headers=auth('writer')).status_code==404
     for i in range(105):
