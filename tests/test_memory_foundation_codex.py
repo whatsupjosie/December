@@ -154,14 +154,15 @@ def test_personal_memory_context_route_builds_prompt_block(tmp_path: Path):
     wrote = client.post("/api/personal-memory/write", headers=headers,
                         json={"content": "Josie wants the cold open to stay under ninety seconds", "memory_type": "preference", "importance": 0.9})
     assert wrote.status_code == 200 and wrote.json()["accepted"] is True
-    got = client.get("/api/personal-memory/context", headers=headers, params={"query": "cold open length", "character": "pete"})
+    got = client.get("/api/personal-memory/context", headers=headers, params={"query": "cold open length"})
     assert got.status_code == 200, got.text
     body = got.json()
-    assert body["context"].startswith("You are Pete.")
+    assert body["context"].startswith("You are this user's assistant.")
     assert "cold open to stay under ninety seconds" in body["context"]
     assert body["memories_included"] >= 1
-    plain = client.get("/api/personal-memory/context", headers=headers, params={"query": "cold open"}).json()
-    assert plain["context"].startswith("You are this user's assistant.")
-    assert client.get("/api/personal-memory/context", headers=headers, params={"query": "x", "character": "nobody"}).status_code == 404
+    # A public co-host profile is never offered: personal memories stay with the user's own companion.
+    asked_as_pete = client.get("/api/personal-memory/context", headers=headers, params={"query": "cold open", "character": "pete"}).json()
+    assert not asked_as_pete["context"].startswith("You are Pete.")
+    assert asked_as_pete["context"].startswith("You are this user's assistant.")
     other = client.get("/api/personal-memory/context", headers={"X-Client-Id": "someone-else"}, params={"query": "cold open"}).json()
     assert "ninety seconds" not in other["context"]

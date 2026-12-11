@@ -127,7 +127,6 @@ async def query_memory(
 @router.get("/context")
 async def memory_context(
     query: str = Query(..., min_length=1, max_length=500),
-    character: str = Query("", max_length=128),
     limit: int = Query(10, ge=1, le=50),
     max_tokens: int = Query(800, ge=50, le=4000),
     project_id: str = Query("pubcast", max_length=128),
@@ -136,9 +135,12 @@ async def memory_context(
     """The caller's memories for this query as one prompt-ready block (modules/prompt_context_builder.py).
 
     For a personal AI that wants to carry what it knows of the user into its next prompt: the
-    highest-scored memories that fit max_tokens, lowest scores dropped first. ``character``
-    names a PubCast character profile to speak as; without one the block speaks as the
-    user's own assistant.
+    highest-scored memories that fit max_tokens, lowest scores dropped first. The block always
+    speaks as the caller's own assistant. It never takes a public PubCast character profile:
+    a user's personal memories stay with that user's own companion and are not put in a
+    shared co-host's mouth (her rule: persistent memory belongs to PubPartner, and personal
+    memories never reach Alex Core, shared prompts or anything public). Nothing here logs the
+    memories or stores the block; it goes back to the signed-in caller only.
     """
     if _retriever is None:
         raise HTTPException(503, "Personal memory API not initialized")
@@ -151,13 +153,6 @@ async def memory_context(
         limit=limit,
     )
     profile: Dict[str, Any] = {"name": "this user's assistant"}
-    wanted = character.strip()
-    if wanted:
-        from .character_profiles import get_character_profile
-        found = get_character_profile(wanted)
-        if found is None:
-            raise HTTPException(404, f"No character profile named {wanted!r}")
-        profile = asdict(found)
     text = PromptContextBuilder().build(profile, list(memories), max_tokens=max_tokens)
     included = sum(1 for memory in memories if memory.content in text)
     return {
