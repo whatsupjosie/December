@@ -276,3 +276,31 @@ def test_ws_rooms_are_isolated(client, main_module):
                 log_path.unlink(missing_ok=True)
             except OSError:
                 pass
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Canonical endpoints. Carried from test_04_websockets_FIXED.py (2026-12-11,
+# piece 21): the alias tests above cover /ws/unity and /ws/studio; these cover
+# the handlers the aliases delegate to.
+# ─────────────────────────────────────────────────────────────────────────────
+
+def test_ws_unity_canonical_endpoint_stays_out_of_hub(client, main_module):
+    before = set(main_module.hub.rooms.keys())
+    with client.websocket_connect("/unity/ws/test_client"):
+        pass
+    added = set(main_module.hub.rooms.keys()) - before
+    assert not added, (
+        "/unity/ws/{client_id} leaked into the Hub — it is being routed to the "
+        f"Hub catch-all instead of the UnityBridge handler. Rooms added: {added}"
+    )
+
+
+def test_ws_studio_canonical_endpoint_sends_initial_state(client, main_module):
+    before = set(main_module.hub.rooms.keys())
+    with client.websocket_connect("/studio/ws") as ws:
+        first = ws.receive_json()
+        assert first.get("type") == "initial_state", (
+            f"/studio/ws did not send initial_state, got: {first}"
+        )
+    added = set(main_module.hub.rooms.keys()) - before
+    assert not added, f"/studio/ws leaked into the Hub catch-all. Rooms added: {added}"
