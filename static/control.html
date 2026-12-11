@@ -171,6 +171,15 @@
               <option value="post_show">post-show</option>
             </select>
           </label>
+          <label>Content Rating
+            <select id="prod-rating">
+              <option value="children">children</option>
+              <option value="family">family</option>
+              <option value="teen">teen (TV-14)</option>
+              <option value="adult">adult (default)</option>
+              <option value="mature">mature</option>
+            </select>
+          </label>
           <label>Replay Asset (assets/vod/...)
             <input type="text" id="prod-replay" placeholder="vod_filename.mp4" />
           </label>
@@ -199,6 +208,7 @@
           <div class="muted small">Tip: this broadcasts to all rooms via WebSocket.</div>
         </div>
       </form>
+      <div id="crew-desk" class="muted small" role="status" aria-live="polite"></div>
       </div>
 
       <!-- Audio Mixer Station -->

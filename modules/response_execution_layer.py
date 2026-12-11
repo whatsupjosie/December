@@ -79,6 +79,7 @@ PUBLIC API:
 from __future__ import annotations
 
 import json
+import re
 import logging
 import sqlite3
 import time
@@ -181,6 +182,42 @@ PLATFORM_HARD_FLOOR = [
     "child sexual", "snuff", "explicit penetration sustained",
     "pornographic sustained",
 ]
+
+
+# 2026-12-11: nothing read these lists before. rating_violation() is the reader the
+# live chat uses (modules/bots.py, the crew desk). The lists add up from the loosest
+# rating down: a stricter rating forbids its own list and every looser rating's list
+# ("children" forbids "fuck" too, though only TEEN names it). Whole words and phrases
+# only, so "hell" does not match "hello" and "ass" does not match "class".
+_RATING_ORDER: List[str] = [
+    ContentRating.CHILDREN, ContentRating.FAMILY, ContentRating.TEEN,
+    ContentRating.ADULT, ContentRating.MATURE,
+]
+
+
+def _phrase_pattern(phrase: str) -> "re.Pattern[str]":
+    words = [re.escape(w) for w in phrase.split()]
+    return re.compile(r"(?<![a-z0-9])" + r"\s+".join(words) + r"(?![a-z0-9])", re.IGNORECASE)
+
+
+def rating_violation(text: str, rating: str) -> Optional[str]:
+    """Return the first forbidden word or phrase in text for this content rating, or None.
+
+    An unknown rating is read as the module's platform default, ADULT.
+    The platform hard floor applies at every rating.
+    """
+    if not text or not isinstance(text, str):
+        return None
+    rating_value = getattr(rating, "value", rating)
+    values = [getattr(r, "value", r) for r in _RATING_ORDER]
+    start = values.index(rating_value) if rating_value in values else values.index(ContentRating.ADULT.value)
+    phrases: List[str] = list(PLATFORM_HARD_FLOOR)
+    for r in _RATING_ORDER[start:]:
+        phrases.extend(RATING_FLOOR_VIOLATIONS.get(r, []))
+    for phrase in phrases:
+        if _phrase_pattern(phrase).search(text):
+            return phrase
+    return None
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -1220,3 +1257,122 @@ def create_production_session(
         participants    = participants or [],
     )
     return ProductionSession(config, db_path)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# CREW DESK — the live host's use of this module (2026-12-11)
+# ─────────────────────────────────────────────────────────────────────────────
+
+# Character show modes (modules/mode_resolver.py) that run the production protocol.
+# Idle, pre-show and post-show hold: no session, no strikes. The hub has no
+# "recording without air" flag yet, so RECORDED is not picked from show mode.
+SHOW_MODE_TO_BROADCAST: Dict[str, str] = {
+    "live":      BroadcastMode.LIVE.value,
+    "rehearsal": BroadcastMode.REHEARSAL.value,
+}
+
+
+@dataclass
+class CrewCall:
+    """What one chat line asked of the crew: the directive, and a disclaimer to serve if this
+    line is the first one the room has seen in this session."""
+    directive:   Optional[CrewDirective]
+    disclaimer:  Optional[str]
+    session_id:  Optional[str]
+    violation:   Optional[str]
+
+
+class CrewDesk:
+    """One production session per stretch of live or rehearsal show mode.
+
+    modules/bots.py calls on_message() once for each human chat line. The desk opens a
+    session when show mode turns live or rehearsal (or the content rating changes), ends it
+    when show mode leaves those, checks each line against the content rating, and feeds a
+    violation to the session as a language strike. Only conduct violations are fed in: no
+    emotional or violence signal reaches the live chat yet.
+    """
+
+    def __init__(self, db_path: Path = DB_PATH):
+        self.db_path = db_path
+        self.session: Optional[ProductionSession] = None
+        self.disclaimer: Optional[DisclaimerRecord] = None
+        self._key: Optional[Tuple[str, str]] = None
+        self._served_rooms: set = set()
+        self._open_directives: Dict[str, CrewDirective] = {}
+        self.last_report: Optional[SessionReport] = None
+
+    def sync(self, show_mode: str, content_rating: str) -> Optional[ProductionSession]:
+        mode = SHOW_MODE_TO_BROADCAST.get(str(show_mode or ""))
+        rating_values = [getattr(r, "value", r) for r in _RATING_ORDER]
+        rating = content_rating if content_rating in rating_values else ContentRating.ADULT.value
+        key = (mode, rating) if mode else None
+        if key == self._key:
+            return self.session
+        if self.session is not None:
+            try:
+                self.last_report = self.session.end_session()
+            except Exception as exc:
+                logger.warning("[Production] Session end failed: %s", exc)
+        self.session, self.disclaimer, self._served_rooms = None, None, set()
+        self._open_directives = {}
+        self._key = key
+        if key is not None:
+            session_id = f"show-{time.strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:6]}"
+            self.session = create_production_session(
+                session_id, broadcast_mode=mode, content_rating=rating, db_path=self.db_path)
+            self.disclaimer = self.session.initialize()
+        return self.session
+
+    def on_message(self, room: str, participant_id: str, text: str,
+                   show_mode: str, content_rating: str) -> CrewCall:
+        session = self.sync(show_mode, content_rating)
+        if session is None:
+            return CrewCall(None, None, None, None)
+        disclaimer = None
+        if room not in self._served_rooms:
+            self._served_rooms.add(room)
+            disclaimer = self.disclaimer.disclaimer_text if self.disclaimer else None
+        if participant_id and participant_id not in session.config.participants:
+            session.config.participants.append(participant_id)
+        found = rating_violation(text, session.config.content_rating)
+        if not found:
+            return CrewCall(None, disclaimer, session.config.session_id, None)
+        directive = session.process_signal(
+            signal_type="conduct_violation",
+            signal_intensity=1.0,
+            participant_id=participant_id or "unknown",
+            evidence_summary=f"language: {found}",
+            violation_type=ConductViolationType.LANGUAGE,
+        )
+        self._open_directives[directive.directive_id] = directive
+        return CrewCall(directive, disclaimer, session.config.session_id, found)
+
+    def record_execution(self, directive_id: str, character: str, text: str) -> bool:
+        """Log what the character actually said for a directive (CrewResponseEngine.execute),
+        so the session report counts it. False if the directive is not from this session."""
+        directive = self._open_directives.pop(directive_id, None)
+        if directive is None or self.session is None:
+            return False
+        self.session.response_engine.execute(directive, character, text)
+        return True
+
+    def status(self) -> Dict[str, Any]:
+        session = self.session
+        out: Dict[str, Any] = {"active": session is not None}
+        if session is not None:
+            cfg = session.config
+            out.update({
+                "session_id": cfg.session_id,
+                "broadcast_mode": cfg.broadcast_mode,
+                "content_rating": cfg.content_rating,
+                "disclaimer": self.disclaimer.disclaimer_text if self.disclaimer else "",
+                "strikes": {pid: session.conduct_tracker.get_strike_count(pid) for pid in cfg.participants},
+                "director": [
+                    {"command": getattr(s.command, "value", s.command), "reason": s.reason,
+                     "participant_id": s.participant_id, "t": s.timestamp}
+                    for s in session.director_channel._outbound
+                ],
+            })
+        if self.last_report is not None:
+            out["last_report"] = self.last_report.to_briefing()
+        return out

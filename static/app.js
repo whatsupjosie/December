@@ -116,6 +116,7 @@
     set('prod-mode',    s.mode    || 'LIVE');
     set('prod-onair',   String(!!s.on_air));
     set('prod-showmode', s.show_mode || 'auto');
+    set('prod-rating',  s.content_rating || 'adult');
     set('prod-replay',  s.replay_asset || '');
     set('prod-lower',   s.lower_third  || '');
     set('chy-lower',    s.lower_third  || '');
@@ -126,6 +127,30 @@
     const pre = document.getElementById('prod-json');
     if (pre) pre.textContent = JSON.stringify(s, null, 2);
   }
+
+  // Crew desk (GET /api/production/crew): the live or rehearsal session, strikes and the
+  // signals sent to the director. Read every 5 seconds while the Control page has the box.
+  const crewDesk = document.getElementById('crew-desk');
+  async function refreshCrewDesk() {
+    if (!crewDesk) return;
+    try {
+      const res = await fetch('/api/production/crew');
+      if (!res.ok) { crewDesk.textContent = ''; return; }
+      const d = await res.json();
+      if (!d.active) {
+        crewDesk.textContent = 'Crew desk: holding (show mode is not live or rehearsal).' +
+          (d.last_report ? ' Last session: ' + d.last_report.split('\n').slice(0, 3).join(' | ') : '');
+        return;
+      }
+      const strikes = Object.entries(d.strikes || {}).filter(([, n]) => n > 0)
+        .map(([who, n]) => who + ' ' + n).join(', ') || 'none';
+      const calls = (d.director || []).slice(-3)
+        .map(x => x.command + (x.participant_id ? ' (' + x.participant_id + ')' : '')).join(', ') || 'none';
+      crewDesk.textContent = 'Crew desk: ' + d.broadcast_mode + ', rated ' + d.content_rating +
+        '. Strikes: ' + strikes + '. To the director: ' + calls + '.';
+    } catch (_) { crewDesk.textContent = ''; }
+  }
+  if (crewDesk) { refreshCrewDesk(); setInterval(refreshCrewDesk, 5000); }
 
   // Station controls can update this preview immediately after a confirmed host write;
   // WebSocket updates remain authoritative for other clients and rooms.
@@ -140,6 +165,7 @@
         mode:          document.getElementById('prod-mode')?.value,
         on_air:        document.getElementById('prod-onair')?.value === 'true',
         show_mode:     document.getElementById('prod-showmode')?.value || 'auto',
+        content_rating: document.getElementById('prod-rating')?.value || 'adult',
         replay_asset:  document.getElementById('prod-replay')?.value || '',
         lower_third:   document.getElementById('prod-lower')?.value  || '',
         camera:        document.getElementById('prod-camera')?.value  || 'wide',

@@ -83,6 +83,11 @@ class BotManager:
         # operator's show_mode, sets how the characters speak (live, rehearsal, debrief...).
         from .mode_resolver import ModeResolver
         self.mode_resolver = ModeResolver()
+        # Crew desk (modules/response_execution_layer.py): while show mode is live or rehearsal,
+        # each human chat line is checked against the production's content rating; strikes and
+        # director signals are kept per session, and one character speaks the conduct request.
+        from .response_execution_layer import CrewDesk
+        self.crew_desk = CrewDesk(db_path=self.data_dir / "pubcast_memory.db")
         self.reload()
 
     def show_params(self):
@@ -93,6 +98,35 @@ class BotManager:
         except Exception as exc:
             logger.warning("Show mode could not be read: %s", exc)
             return None
+
+    async def crew_check(self, room: str, user_id: str, text: str) -> Optional[tuple]:
+        """Run one human chat line past the crew desk; return (stage note, directive id) for the
+        character who speaks the conduct request, or None. Serves the session's disclaimer in
+        the room the first time the room speaks in that session."""
+        try:
+            state = self.hub.get_production_state() if hasattr(self.hub, "get_production_state") else {}
+            state = state if isinstance(state, dict) else {}
+            show = self.show_params()
+            show_mode = show.mode.value if show is not None else "idle"
+            call = await asyncio.to_thread(self.crew_desk.on_message, room, user_id, text,
+                                           show_mode, str(state.get("content_rating") or "adult"))
+        except Exception as exc:
+            logger.warning("Crew desk failed: %s", exc)
+            return None
+        if call.disclaimer and hasattr(self.hub, "post_system_message"):
+            try:
+                await self.hub.post_system_message(room, call.disclaimer, author="Production", author_id="production")
+            except Exception as exc:
+                logger.warning("Production disclaimer could not be posted in %s: %s", room, exc)
+        directive = call.directive
+        if directive is None or not directive.suggested_text:
+            return None
+        posture = getattr(directive.posture, "value", directive.posture)
+        if posture not in ("escalate", "bridge_to_break"):
+            return None
+        return (f"Crew directive ({posture}): {directive.action}. "
+                f"Say it in your own voice, something like: \"{directive.suggested_text}\"",
+                directive.directive_id)
 
     def set_byok_manager(self, byok_mgr: Any) -> None:
         """Wire in the BYOK manager after lifespan startup completes."""
@@ -212,6 +246,9 @@ class BotManager:
             self._background_bursts[room] = 0
         user_id = payload.get("user_id")
         text = payload.get("text", "")
+        crew = None
+        if user_id and isinstance(user_id, str) and not self._is_machine(user_id) and not payload.get("system"):
+            crew = await self.crew_check(room, user_id, str(text or ""))
         async with self._lock:
             sessions = list(self._sessions.values())
         for session in sessions:
@@ -223,6 +260,11 @@ class BotManager:
                 continue  # ignore our own echo
             if cfg.owner_id and not await self.hub.is_user_in_room(room, cfg.owner_id):
                 continue  # owner not present
+            if crew and not session.busy:
+                # The first character free in the room speaks the conduct request, asked or not.
+                await self._schedule_reply(session, dict(payload, crew_note=crew[0], crew_directive_id=crew[1]))
+                crew = None
+                continue
             if user_id and isinstance(user_id, str) and self._is_machine(user_id) and not self._is_mention(cfg, text):
                 continue  # avoid bot-to-bot chatter unless directly mentioned
             if user_id and isinstance(user_id, str) and self._is_machine(user_id):
@@ -531,6 +573,8 @@ class BotManager:
                     )
                 except Exception as cue_exc:  # cues are advisory; never block a reply
                     logger.warning("Sir Purfluous cue cards failed: %s", cue_exc)
+            if payload.get("crew_note"):
+                hint = f"{hint.strip()} {payload['crew_note']}" if hint else payload["crew_note"]
             show = self.show_params()
             if show is not None and show.system_prompt_suffix:
                 # One line, so the offline responders' line parser never reads it as a speaker.
@@ -556,6 +600,12 @@ class BotManager:
                 audit('skipped', reason='Provider returned only whitespace')
                 return
             receipt = await self.hub.post_chat_message(payload["room"], self.bot_user_id(cfg.bot_id), reply)
+            if payload.get("crew_directive_id"):
+                try:
+                    await asyncio.to_thread(self.crew_desk.record_execution,
+                                            payload["crew_directive_id"], cfg.bot_id, reply)
+                except Exception as exc:
+                    logger.warning("Crew desk could not log %s's line: %s", cfg.bot_id, exc)
             audit('completed', message_id=receipt.get('message_id') if isinstance(receipt, dict) else None,
                   offline=REPLY_WAS_OFFLINE.get())
             await self._announce_offline_change(cfg, payload["room"], REPLY_WAS_OFFLINE.get())

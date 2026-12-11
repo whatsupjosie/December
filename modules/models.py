@@ -30,6 +30,10 @@ class ProductionState(BaseModel):
     # How the co-host characters behave (modules/mode_resolver.py): "auto" follows
     # on_air; idle, rehearsal, pre_show, live or post_show pins that mode.
     show_mode: str = Field(default="auto", pattern="^(auto|idle|rehearsal|pre_show|live|post_show)$")
+    # The production's content standard (modules/response_execution_layer.py ContentRating).
+    # The crew desk in modules/bots.py checks chat against it while the show is live or in
+    # rehearsal. "adult" is that module's own platform default.
+    content_rating: str = Field(default="adult", pattern="^(children|family|teen|adult|mature)$")
     # These cues cross the persisted Hub boundary. Without explicit fields,
     # Pydantic drops them and an acknowledged PANIC never reaches stage pages.
     panic_seq: float = Field(default=0, ge=0, allow_inf_nan=False)

@@ -2411,6 +2411,16 @@ async def update_production_state(request: Request, identity: Dict[str, Any] = D
     return updated
 
 
+@app.get("/api/production/crew")
+async def get_production_crew(identity: Dict[str, Any] = Depends(require_role("mod"))):
+    """The crew desk (modules/response_execution_layer.py via modules/bots.py): the live or
+    rehearsal session, its disclaimer, strikes per participant and signals sent to the director."""
+    desk = getattr(bot_manager, "crew_desk", None) if bot_manager else None
+    if desk is None:
+        return {"active": False, "available": False}
+    return {"available": True, **desk.status()}
+
+
 @app.get("/api/state/user")
 async def get_user_state(request: Request, identity: Dict[str, Any] = Depends(current_identity)):
     """Return persisted display name / avatar colour for the requesting client."""
