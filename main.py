@@ -1041,6 +1041,9 @@ async def lifespan(application: FastAPI):
             requested_tick_hz = float(os.getenv("PUBCAST_CHOREO_TICK_HZ", "30"))
             tick_hz = max(10.0, min(60.0, requested_tick_hz))
             choreo_controller = ChoreographyController(hub=hub, tick_hz=tick_hz)
+            # The status route (modules/runtime_control_routes.py) looks on app.state, as for
+            # performance_manager above; without this it reported "unavailable" while this ran.
+            application.state.choreo_controller = choreo_controller
 
             # Wire AnimationAuthority as the layer arbitration system
             if _HAS_ANIM_AUTHORITY and AnimationAuthority is not None:
