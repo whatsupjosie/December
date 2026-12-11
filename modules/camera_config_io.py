@@ -4,6 +4,9 @@
 
 Added 2026-11-21 so ``modules.cameras_advanced`` and
 ``modules.evo.camera_manager`` read their saved configuration the same way.
+(2026-12-11: ``modules.evo.camera_manager`` moved to the archive branch; it
+simulated frames and reported NDI and voxel as connected without connecting.
+``modules.cameras_advanced`` is the copy that remains.)
 
 Why this exists: ``save_configuration`` writes each camera as its metadata plus
 an ``id`` key, but ``CameraMetadata.from_dict`` was ``cls(**data)``. The ``id``

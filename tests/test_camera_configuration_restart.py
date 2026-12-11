@@ -3,7 +3,7 @@ import importlib
 import pytest
 
 
-@pytest.mark.parametrize("module", ["modules.cameras_advanced", "modules.evo.camera_manager"])
+@pytest.mark.parametrize("module", ["modules.cameras_advanced"])
 def test_camera_assignments_survive_restart(tmp_path, module):
     camera = importlib.import_module(module)
     path = tmp_path / "settings" / "cameras.json"
@@ -23,7 +23,7 @@ def test_camera_assignments_survive_restart(tmp_path, module):
     assert reopened.sources["cam2"].get_stats()["transport"] == first.sources["cam2"].get_stats()["transport"]
 
 
-@pytest.mark.parametrize("module", ["modules.cameras_advanced", "modules.evo.camera_manager"])
+@pytest.mark.parametrize("module", ["modules.cameras_advanced"])
 def test_camera_config_save_failure_is_not_reported_as_success(tmp_path, monkeypatch, module):
     camera = importlib.import_module(module)
     manager = camera.AdvancedCameraManager(tmp_path / "cameras.json")

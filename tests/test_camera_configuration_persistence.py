@@ -11,7 +11,7 @@ import pytest
 
 @pytest.mark.parametrize(
     "module_name",
-    ["modules.cameras_advanced", "modules.evo.camera_manager"],
+    ["modules.cameras_advanced"],
 )
 def test_camera_configuration_saves_and_updates_on_disk(tmp_path, module_name):
     manager_cls = importlib.import_module(module_name).AdvancedCameraManager

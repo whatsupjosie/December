@@ -15,7 +15,7 @@ from modules import camera_config_io
 from modules.cameras import CameraManager, CameraSource as SimpleSource, CameraTransport as SimpleTransport
 from modules.rust_camera_runtime import PROTOCOL, SNAPSHOT_PROTOCOL, RustCameraRuntime
 
-MODULES = ["modules.cameras_advanced", "modules.evo.camera_manager"]
+MODULES = ["modules.cameras_advanced"]
 
 
 @pytest.fixture(params=MODULES)
