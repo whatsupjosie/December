@@ -87,7 +87,7 @@ So December is:
 4. Suggested order: evidence/, recovery/, old run folders, top-level reports, handoffs/ (last; it is the most referenced).
 
 **Phase D: the other branches (one session).**
-- **Program branches:** `2i`, `alex`, `blackbox`, `code-collector`, `iteration-wallet`, `pubpartner`, plus `claude/eq-prep-2026-11-27` (built on alex). Main-assembly's WORKFLOW.md quotes her earlier design: "Their own folders are for them, so they are separate individuals ready to go and do what we need without everyone else's baggage." That conflicts with "3 branches", so ask her which stands. Don't move them until she answers.
+- **Program branches:** `2i`, `alex`, `blackbox`, `code-collector`, `iteration-wallet`, `pubpartner`, plus `claude/eq-prep-2026-11-27` (built on alex). Main-assembly's WORKFLOW.md quotes her earlier design: "Their own folders are for them, so they are separate individuals ready to go and do what we need without everyone else's baggage." That conflicts with "3 branches", so ask her which stands. Don't move them until she answers. **ANSWERED 2026-12-10: the six program branches stay, beside the three. Her words are in "Her answer on the program branches" below. Don't move them into `archive` or fold them into the three.**
 - **Branches built on parts-assembly:** `claude/parts-*`, `claude/pubpartner-*`, `camera-operator-hardening-2026-12-03`. Check that each one's content is in parts-assembly. If it's missing, add it there per rule 9, then add the name to the list.
 - **The 45 branches already fully inside main-assembly:** nothing to move. Write one record on `archive` (`branches/MERGED_INTO_MAIN_ASSEMBLY.md`: name, tip commit, date), then add them to the list.
 - **Then show her the "names to remove" list.** Branch names come off GitHub only if she says yes (rule 3).
@@ -142,12 +142,33 @@ Many branches are stacked inside each other, so integrate the **tip** of each li
 
 ## Owner decisions (collect here; don't block on them)
 
-- The program branches versus "3 branches" (Phase D).
+- ~~The program branches versus "3 branches" (Phase D).~~ Answered 2026-12-10, see below.
 - The working definition of "build" (Phase C, item 1).
 - Bubble Stack (row 15), and the walking girl experiments (row 8): build, or archive?
 - Workflow files: archived, not installed (rule 5). Tell her.
 - From the peekaboo work: the "my dog / my mom" heavy-grief false flag (main-assembly `companion_support/conversation_pacing.py`, `GriefWeightDetector.HEAVY_SIGNALS`).
 - (Added 2026-12-10, a question, not a blocker.) The 2.5D Studio stops a recording when 8 chunks wait to be saved ("Local saving cannot keep up"). In this sandbox that happens about 14 s into a take with two guests, because saving inside the busy studio page is very slow here. Has she seen that message on her laptop? If yes, it is a real problem, not only the test machine.
+
+## Her answer on the program branches (2026-12-10, Pacific time; her words, unchanged)
+
+Asked in the main chat whether the six program branches (`2i`, `alex`, `pubpartner`, `blackbox`, `iteration-wallet`, `code-collector`) fold into the three or keep their own. Her messages, in order, copied exactly:
+
+- 8:34 PM: "Thank you for reminding me. Yes, because those are not just program features, they are featured programs designed to operate and possibly even sell separately as well as all together in a bundle. Those do get their own folder."
+- 8:34 PM: "Although the build in main assembly, the main build, is the whole group of them integrated together. And then each one in the individual folders is standalone. Although, of course, instantly compatible."
+- 8:35 PM: "Right, but not an identical fit, because while working inside of Pubcast, they have to be slaves. They need to be able to work independently. Without ever meeting Pubcast, but drop in seamlessly if they do."
+- 8:36 PM: "Actually, I take that back. Tell me if I'm wrong. They do need to be identical. They just need to be able to stand alone. They don't have to be different. I mean, is there a reason that it would be better if they are different? That if we have an unseparatable, completely dependent version built into Pubcast, and then of course standalone versions that are slightly different. I mean, no more or less features, but perhaps designed differently for better function."
+- 8:37 PM (after Claude suggested identical code that checks at startup whether PubCast is there): "Right, and of course the sign-in have to match."
+
+What that means for every AI (Claude's reading of the words above; if the code forces a choice her words don't settle, ask her):
+
+1. December keeps `main-assembly`, `parts-assembly` and `archive`, plus the six program branches. The six are not leftovers; they are not archived and not folded in.
+2. `main-assembly` is the whole bundle, all programs integrated together.
+3. Each program branch holds that program standalone: it runs without PubCast, from its own branch.
+4. The code is identical in both places. One program, not two versions. At startup it checks whether PubCast is there: if not, it runs everything itself; if yes, it defers to PubCast and drops in.
+5. The sign-in matches: the same account works standalone and inside PubCast.
+6. A program branch keeps the same file at the same path as `main-assembly` (copied by path, never `git merge`d; each branch's BRANCH.md says so). A change to a program is made in `main-assembly` and copied to its branch, or the other way round, so the two never drift.
+
+Recorded 2026-12-10 by Claude (Opus 5.5), thread "Make 2i run on its own and drop into PubCast". 2i is the first program done this way; its record goes in the Progress log.
 
 ## Names to remove (only after her yes)
 
