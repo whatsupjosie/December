@@ -10,6 +10,7 @@ Contains all animation keyframe data for:
 */
 
 use super::avatar_animation_system::*;
+use super::JointTransform;
 use nalgebra::{Point3, UnitQuaternion, Vector3};
 use std::collections::HashMap;
 

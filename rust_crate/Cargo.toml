@@ -32,7 +32,8 @@ path = "src/ws_renderer.rs"
 [features]
 # Declared 2026-12-11 (carried from run3_bridge/Cargo.toml): src/lib.rs gates the
 # animation system, clip library, fitting system and controller on this feature.
-# It is off by default; turned on, those four modules do not compile yet (49 errors).
+# It is off by default; turned on, those four modules do not compile yet (33 errors;
+# 49 before the JointTransform import was carried from run2_rust on 2026-12-11).
 full-animation = []
 
 [profile.release]
