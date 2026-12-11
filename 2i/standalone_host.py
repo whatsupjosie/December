@@ -7,8 +7,14 @@ modules/writers_room.py) and points them at the same data folder PubCast uses
 PubCast, an account made in PubCast signs in here, and a manuscript saved here is in
 PubCast's 2i under the same account, and the other way round.
 
-It serves the same editor page main.py serves at /2i. Nothing in the editor is
-different between the two; only the host around it is smaller.
+It serves the same editor page main.py serves at /2i, and the same routes main.py
+mounts for what that page calls: sign-in, manuscript saving, the notes panel
+(modules/manuscript_intelligence.py), file open/convert/export
+(modules/foresight_file_formats.py), the file workspace (modules/foresight_workspace.py)
+and dictation/read-aloud (modules/speech_routes.py). Nothing in the editor is different
+between the two; only the host around it is smaller. What stays PubCast's or PubPartner's
+alone: the writing partners and their live turns (/api/pubpartner/turns/live, profiles),
+and the studio's program audio feed.
 """
 from __future__ import annotations
 
@@ -27,9 +33,74 @@ DEFAULT_DATA_DIR = ROOT / "reach_userdata"
 # standalone 2i for PubCast.
 HOST_HEADER = "X-2i-Host"
 HOST_NAME = "2i-standalone"
-# main.py's BodySizeLimitMiddleware: 3 MB for a 2i document save, 1 MB for anything else.
+
+
+def needs_pubcast_page(title: str, what: str, use: str) -> str:
+    """A short page for an editor button whose part lives in PubCast, shown when 2i runs on its own."""
+    return f"""<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{title}</title></head>
+<body style="font-family:system-ui,sans-serif;max-width:36em;margin:3em auto;padding:0 1em;line-height:1.5">
+<h1>{title}</h1>
+<p>{what}
+2i is running on its own right now, so it isn't here.</p>
+<p>To use {use}, start PubCast, then open 2i again. It will open inside PubCast, with {use}.</p>
+<p><a href="/2i">Back to 2i</a></p>
+</body></html>
+"""
+
+
+# What the editor's Chat button opens when 2i runs on its own (see create_app).
+CHAT_NEEDS_PUBCAST = needs_pubcast_page(
+    "2i · Chat", "2i Chat is PubCast's world room, where you talk with the other people in PubCast.", "Chat")
+# What "Run Python" opens for a .py file in the workspace (static/foresight_files.js).
+SHELL_NEEDS_PUBCAST = needs_pubcast_page(
+    "Run Python", "Run Python runs your script in PubCast's Foresight shell.", "Run Python")
+
+# main.py's BodySizeLimitMiddleware, for the routes 2i uses: 3 MB for a 2i document save,
+# 44 MB for a file 2i opens, converts or keeps in its workspace, a bounded recording for
+# dictation, and 1 MB for anything else.
 DOCUMENT_BODY_LIMIT = 3 * 1024 * 1024
 DEFAULT_BODY_LIMIT = 1_048_576
+LARGE_BODY_LIMITS = (
+    ("/api/foresight/workspace/file", 44 * 1024 * 1024),
+    ("/api/foresight/files/", 44 * 1024 * 1024),
+    ("/api/writers-room/documents/", DOCUMENT_BODY_LIMIT),
+    ("/api/stt/transcribe", 8 * 1024 * 1024 + 64 * 1024),
+)
+
+
+def body_limit(path: str) -> int:
+    """The same rule as main.py's BodySizeLimitMiddleware.limit_for, for 2i's routes."""
+    for prefix, limit in LARGE_BODY_LIMITS:
+        if path == prefix or (prefix.endswith("/") and path.startswith(prefix)):
+            return limit
+    return DEFAULT_BODY_LIMIT
+
+
+def speech_engines(data_dir: Path):
+    """Dictation and read-aloud engines, set up the way main.py's lifespan sets them up.
+
+    Configured, never loaded or downloaded here: the Whisper model and voices load only
+    when someone uses them, and a missing optional package leaves that engine at None,
+    which /api/stt/status and /api/tts/status report with the install line, as in PubCast.
+    """
+    stt = tts = None
+    try:
+        from modules.stt_engine import STTEngine
+        stt = STTEngine(model_size=os.getenv("PUBCAST_STT_MODEL", "tiny.en"),
+                        device=os.getenv("PUBCAST_STT_DEVICE", "auto"),
+                        compute_type=os.getenv("PUBCAST_STT_COMPUTE", "auto"),
+                        data_dir=data_dir)
+    except Exception:  # noqa: BLE001  (main.py logs and carries on the same way)
+        stt = None
+    try:
+        from modules.tts_engine import TTSEngine
+        tts = TTSEngine(data_dir=data_dir)
+    except Exception:  # noqa: BLE001
+        tts = None
+    return stt, tts
 
 
 def persistent_secret(path: Path) -> str:
@@ -94,6 +165,10 @@ def create_app(data_dir: Path, port: int, static_files: Iterable[str], content_t
 
     import modules.auth as auth_module
     from modules import auth_routes, userdb
+    from modules.foresight_file_formats import create_file_format_router
+    from modules.foresight_workspace import create_workspace_router
+    from modules.manuscript_intelligence import make_router as create_manuscript_intelligence_router
+    from modules.speech_routes import create_speech_router
     from modules.writers_room import create_writers_room_router
 
     allowed_static = frozenset(static_files)
@@ -114,22 +189,47 @@ def create_app(data_dir: Path, port: int, static_files: Iterable[str], content_t
         # Loopback only, like open_2i.py: another site's name pointed at this computer is refused.
         if request.headers.get("host", "") not in allowed_hosts:
             return Response(status_code=403, headers={HOST_HEADER: HOST_NAME})
-        path = request.url.path
-        limit = DOCUMENT_BODY_LIMIT if path.startswith("/api/writers-room/documents/") else DEFAULT_BODY_LIMIT
+        limit = body_limit(request.url.path)
+        refusal = {"detail": f"Request body too large (max {limit // (1024 * 1024)}MB)"}
         try:
             too_large = int(request.headers.get("content-length") or 0) > limit
         except ValueError:
             too_large = True
         if too_large:
-            return JSONResponse({"detail": f"Request body too large (max {limit // (1024 * 1024)}MB)"},
-                                status_code=413, headers={HOST_HEADER: HOST_NAME})
+            return JSONResponse(refusal, status_code=413, headers={HOST_HEADER: HOST_NAME})
+        # A body sent without a length is counted as it arrives, as main.py does.
+        received = 0
+        original_receive = request._receive  # noqa: SLF001
+
+        async def counted_receive():
+            nonlocal received
+            message = await original_receive()
+            if message.get("type") == "http.request":
+                received += len(message.get("body", b""))
+                if received > limit:
+                    return {"type": "http.request", "body": b"", "more_body": False}
+            return message
+
+        request._receive = counted_receive  # noqa: SLF001
         response = await call_next(request)
+        if received > limit:
+            return JSONResponse(refusal, status_code=413, headers={HOST_HEADER: HOST_NAME})
         response.headers[HOST_HEADER] = HOST_NAME
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         return response
 
     app.include_router(auth_routes.router)
     app.include_router(create_writers_room_router(data_dir))
+    # The rest of what the editor calls, from the same modules main.py mounts, on the same
+    # data folder: the notes panel (characters, places, continuity questions, voice), files
+    # opened, converted and exported, the private file workspace, and dictation/read-aloud.
+    # Generation from the notes panel goes through PubPartner, which is not here, so it
+    # answers 503 and the editor falls back to the writer's own chosen AI, as it already does.
+    app.include_router(create_manuscript_intelligence_router(data_dir))
+    app.include_router(create_file_format_router())
+    app.include_router(create_workspace_router(data_dir))
+    stt_engine, tts_engine = speech_engines(data_dir)
+    app.include_router(create_speech_router(lambda: stt_engine, lambda: tts_engine, data_dir))
 
     editor = APP / "writers-room-v22.html"
     page_types = {".html": "text/html; charset=utf-8"}
@@ -150,6 +250,14 @@ def create_app(data_dir: Path, port: int, static_files: Iterable[str], content_t
     async def offline_page():
         return _serve(APP, editor.name, page_types)
 
+    # The editor's Chat button opens /2i/chat, PubCast's shared world room. There is no
+    # world room without PubCast, so on its own the button lands on a page that says so and
+    # leads back, rather than on a blank "not found".
+    @app.get("/2i/chat", include_in_schema=False)
+    async def chat_needs_pubcast():
+        return Response(CHAT_NEEDS_PUBCAST, media_type="text/html; charset=utf-8",
+                        headers={"Cache-Control": "no-store"})
+
     @app.get("/typewriter-console", include_in_schema=False)
     async def typewriter_console():
         return _serve(STATIC, "typewriter_console.html", page_types)
@@ -160,6 +268,10 @@ def create_app(data_dir: Path, port: int, static_files: Iterable[str], content_t
 
     @app.get("/static/{name:path}", include_in_schema=False)
     async def static(name: str):
+        if name == "foresight_shell.html":
+            # "Run Python" for a .py workspace file opens this; the shell is PubCast's.
+            return Response(SHELL_NEEDS_PUBCAST, media_type="text/html; charset=utf-8",
+                            headers={"Cache-Control": "no-store"})
         if name not in allowed_static:
             return Response(status_code=404)
         return _serve(STATIC, name, content_types)

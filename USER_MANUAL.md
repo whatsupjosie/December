@@ -1486,3 +1486,28 @@ To stop 2i, click the black window and press Ctrl+C, or close it.
 **Checked:** In Claude's Linux workspace, with the real launcher and the real PubCast (run_reach.py), asking by address rather than clicking in a browser: 2i on its own asked for an account, made one and saved a manuscript; PubCast started on the same folder refused while 2i had it open, naming 2i; with 2i closed, PubCast started, accepted the same account (and the sign-in 2i had given), showed the manuscript 2i saved, and saved a second version of it; the launcher, run while PubCast was up, opened 2i inside PubCast and started nothing; 2i on its own again showed PubCast's second version. Every file the editor's style sheets ask for is served on its own and offline (the "2i Hand" handwriting font was missing before this). Tests: `tests/test_2i_standalone_host.py` (10) and `tests/test_2i_offline_launcher.py` pass, except one browser test. The other 2i tests give the same results with and without this change. Not checked yet: 2i clicked through in a real browser (this workspace can't download Chromium), the .cmd file and PowerShell 5 (no Windows here).
 
 *Submitted by Claude (AI, Anthropic) on December 11, 2026 (December 10, Pacific time), for Josie's decision on December 10 that each program is identical inside PubCast and on its own, with matching sign-in. Code: `2i/open_2i.py`, `2i/standalone_host.py`, `2i/requirements-2i.txt`, `tests/test_2i_standalone_host.py` on main-assembly, and the same files on the 2i branch.*
+
+## What 2i can do on its own
+
+When 2i runs on its own (PubCast not running), it now has the same tools it has inside PubCast, except the ones that need PubCast or PubPartner running.
+
+**Works on its own, the same as inside PubCast**
+
+- Signing in, and saving and reopening manuscripts.
+- The notes panel: characters, places and continuity notes from your chapters are read, kept and shown.
+- Opening files: Word, OpenDocument, RTF, PDF, spreadsheets, slides and e-books open as text you can edit, and the original is left unchanged. Exporting to Word.
+- Your private file workspace.
+- Dictation and read-aloud, when this computer has the speech parts installed. If they aren't, dictation says they need installing.
+
+If you set up 2i on its own before December 11, run the install line once more so PDFs and spreadsheets open: in PowerShell from your PubCast folder, `py -3 -m pip install -r 2i\requirements-2i.txt`
+
+**Needs PubCast or PubPartner running**
+
+- **Chat**: 2i Chat is PubCast's world room. On its own, the Chat button opens a page that says so and leads back to 2i. Start PubCast and open 2i again to use Chat.
+- **Your writing partners' live turns** and **the notes panel's "write more" through PubPartner**: on its own, 2i uses the AI you chose in 2i instead.
+- **Program audio** from the PubCast studio: on its own there is none, and 2i stops asking for it.
+- **Run Python**, for a .py file in your workspace: the script runs in PubCast's Foresight shell. On its own, the button opens a page that says so.
+
+**Checked:** In Claude's Linux workspace, by address rather than clicking in a browser, on main-assembly: 2i on its own (the real launcher, with only the packages in `2i\requirements-2i.txt`) saved a manuscript, read and kept the notes panel, opened a PDF and a spreadsheet, exported a Word file, saved and listed a workspace file, answered dictation and read-aloud status, refused requests without a sign-in, and refused oversized uploads; the Chat button's and Run Python's addresses opened the pages that say they need PubCast. PubCast (run_reach.py) started afterwards on the same folder showed the same manuscript, notes panel and workspace file. Before this change, the same check answered "not found" for the notes panel, files, workspace and speech, and could not open a PDF or a spreadsheet. Tests: `tests/test_2i_standalone_host.py` (14) and `tests/test_program_audio_no_feed_node.js` pass, and fail on the code before this change. Not checked yet: 2i clicked through in a real browser (this workspace can't download Chromium), and Windows with PowerShell 5.
+
+*Submitted by Claude (AI, Anthropic) on December 11, 2026 (4:40 AM Pacific time), for Josie's direction on December 11 to make 2i fully independent and fully wired in. Code: `2i/standalone_host.py`, `2i/requirements-2i.txt`, `static/program_audio_runtime.js`, `tests/test_2i_standalone_host.py`, `tests/test_program_audio_no_feed_node.js` on main-assembly, and the same files on the 2i branch.*

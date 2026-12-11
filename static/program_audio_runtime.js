@@ -372,6 +372,8 @@
       polling = true;
       try {
         const response = await global.fetch('/api/program-audio/events?after=' + cursor);
+        // 404: this host has no Program command feed (2i on its own). Stop asking every second.
+        if (response.status === 404) {closed = true; runtime.lastError = 'No program audio feed on this host'; return;}
         if (!response.ok) throw new Error('Audio commands HTTP ' + response.status);
         const result = await response.json();
         cursor = result.sequence;
