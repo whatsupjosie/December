@@ -23,7 +23,7 @@ So the 2i files on this branch are byte-for-byte the same files main-assembly us
 
 The data folder is `reach_userdata` next to the repository folder, the same default as PubCast's `run_reach.py`. `--data-dir` picks another one.
 
-What 2i answers on its own (since 2026-12-11): sign-in, saving, the notes panel, opening and exporting files (PDFs and spreadsheets too, with `2i/requirements-2i.txt` installed), the private file workspace, and dictation and read-aloud where the speech parts are installed. Four parts belong to PubCast or PubPartner and answer only inside PubCast: Chat (PubCast's world room) and Run Python (PubCast's Foresight shell), which on their own open a page that says so; the writing partners' live turns and the notes panel's generation through PubPartner, where 2i uses the AI chosen in 2i instead; and the studio's program audio, which 2i stops asking for.
+What 2i answers on its own (since 2026-12-11): sign-in, saving, the notes panel, opening and exporting files (PDFs and spreadsheets too, with `2i/requirements-2i.txt` installed), the private file workspace, dictation and read-aloud where the speech parts are installed, and 2i Chat with its Chat Archive and the personal mute list (later on 2026-12-11). Chat on its own is PubCast's own chat code (`modules/chat_rooms.py`, `modules/conversation_routes.py` and the modules they use) on the same data folder, so the rooms and messages are the same ones PubCast shows; its live connection answers only pages opened from this computer. Three parts belong to PubCast or PubPartner and answer only inside PubCast: Run Python (PubCast's Foresight shell), which on its own opens a page that says so; the writing partners' live turns and the notes panel's generation through PubPartner, where 2i uses the AI chosen in 2i instead; and the studio's program audio, which 2i stops asking for.
 
 ## Bringing newer 2i files over from main-assembly
 
@@ -36,13 +36,13 @@ git checkout origin/main-assembly -- (Get-Content BRANCH_FILES.txt)
 
 If main-assembly gains a new 2i file, add its path to `BRANCH_FILES.txt` first.
 
-## What only this branch has
+## The Windows desktop app
 
-These were never in main-assembly and stay here: `tools/desktop-2i/` (the Windows desktop app, which opens the offline editor with no sign-in), `static/twoi_chat_archive.html` and `.js`, `handoffs/2I_BETA_POLISH_2026-11-17.md`, `handoffs/2I_WORDPAD_PARITY_2026-11-21.md`, `tests/conversation_ownership/test_twoi_chat_exports.py` and `tests/test_pubpartner_portable_2i.py`.
+`tools/desktop-2i/` builds 2i as its own Windows program: the offline edition, which opens the editor with no sign-in and no Chat and makes no network connections. Since 2026-12-11 it is in main-assembly too, and listed in `BRANCH_FILES.txt` like every other 2i file, along with the Chat Archive page (`static/twoi_chat_archive.html` and `.js`) and the tests `tests/conversation_ownership/test_twoi_chat_exports.py`, `tests/test_pubpartner_portable_2i.py` and `tests/test_2i_desktop_app.py`. Nothing is on this branch alone any more. The two older 2i reports that were only here (`handoffs/2I_BETA_POLISH_2026-11-17.md`, `handoffs/2I_WORDPAD_PARITY_2026-11-21.md`) are records and moved to the archive branch, at the same paths.
 
 ## Tests that need PubCast or another branch
 
-On this branch alone, run `py -3 -m pytest tests/test_2i_standalone_host.py tests/test_2i_offline_launcher.py tests/test_writers_room_real_http.py tests/test_foresight_file_formats.py tests/test_foresight_workspace.py tests/test_manuscript_engine.py tests/test_manuscript_intelligence_routes.py`, and `node tests/test_program_audio_no_feed_node.js`. These tests need files that only main-assembly or the pubpartner branch has, so they run only there:
+On this branch alone, run `py -3 -m pytest tests/test_2i_standalone_host.py tests/test_2i_desktop_app.py tests/test_2i_offline_launcher.py tests/test_writers_room_real_http.py tests/test_foresight_file_formats.py tests/test_foresight_workspace.py tests/test_manuscript_engine.py tests/test_manuscript_intelligence_routes.py`, and `node tests/test_program_audio_no_feed_node.js`. These tests need files that only main-assembly or the pubpartner branch has, so they run only there:
 
 - Need `main.py` or PubCast's other modules (run them on main-assembly): `tests/test_2i_adversarial_rich_saves.py`, `tests/test_2i_adversarial_saves.py`, `tests/test_2i_save_freshness_browser.py`, `tests/test_2i_format_matrix.py`, `tests/test_twoi_rich_document.py`, `tests/test_2i_hosted_layout.py`, `tests/world_chat_integration/test_2i_chat_host_browser.py`, `tests/conversation_ownership/test_twoi_chat_exports.py`, `tests/test_2i_wiring_contract_node.js`.
 - Need the pubpartner branch: `tests/test_reach_writers_room.py`, `tests/test_pubpartner_portable_2i.py`.

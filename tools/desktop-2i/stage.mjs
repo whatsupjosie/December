@@ -20,6 +20,8 @@ const STATIC = [
   'console_hotspot_renderer.css',
   'console_hotspot_renderer.js',
   'studio_console_hotspots.js',
+  // The "2i Hand" handwriting font the notebook desk writes in (2i-assets/studio-desk.css).
+  'fonts/caveat-latin-700-normal.woff2',
 ];
 
 fs.rmSync(out, { recursive: true, force: true });
@@ -33,6 +35,7 @@ const missing = [];
 for (const name of STATIC) {
   const from = path.join(repo, 'static', name);
   if (!fs.existsSync(from)) { missing.push(name); continue; }
+  fs.mkdirSync(path.dirname(path.join(out, 'static', name)), { recursive: true });
   fs.copyFileSync(from, path.join(out, 'static', name));
 }
 if (missing.length) {

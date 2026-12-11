@@ -23,7 +23,8 @@ def test_portable_2i_editor_chat_and_manuscript_routes(tmp_path, monkeypatch):
 
         editor = client.get("/2i")
         assert editor.status_code == 200
-        assert "Writer's Room" in editor.text
+        # The editor's own title now reads "Pubcast 2i" (writers-room-v22.html).
+        assert "Pubcast 2i" in editor.text
         assert "/2i-assets" in editor.text or "2i-assets/" in editor.text
 
         chat = client.get("/2i/chat")

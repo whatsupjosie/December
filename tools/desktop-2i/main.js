@@ -20,6 +20,9 @@ function lockDownSession(ses) {
     (details, callback) => callback({ cancel: true }));
   // The browser's own spell check downloads its dictionaries; 2i has its own.
   ses.setSpellCheckerEnabled(false);
+  // Turning it off still lets Electron fetch a dictionary at start (seen as a connection to
+  // redirector.gvt1.com); with no spell-check languages it fetches none.
+  ses.setSpellCheckerLanguages([]);
   ses.setPermissionRequestHandler((_contents, permission, callback) =>
     callback(['clipboard-sanitized-write', 'fullscreen'].includes(permission)));
   ses.setPermissionCheckHandler((_contents, permission) =>
