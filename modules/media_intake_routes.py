@@ -11,7 +11,9 @@ import time
 from pathlib import Path
 from typing import Any, Dict, Optional
 
-from fastapi import APIRouter, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
+
+from modules.route_security import require_role
 
 from modules.media_intake import (
     accepted_formats_manifest,
@@ -21,11 +23,16 @@ from modules.media_intake import (
 )
 
 
-def _resolve_base_dir(recording: Optional[Any], base_dir: Optional[Path]) -> Path:
+def _resolve_base_dir(recording: Optional[Any], base_dir: Optional[Path], app_state: Optional[Any] = None) -> Path:
     if base_dir is not None:
         return Path(base_dir)
     if recording is not None and hasattr(recording, "base_dir"):
         return Path(recording.base_dir)
+    # The host's own data folder (main.py sets app.state.data_dir from --data-dir), not ./data of
+    # whatever folder the host was started from.
+    state_dir = getattr(app_state, "data_dir", None) if app_state is not None else None
+    if state_dir:
+        return Path(state_dir)
     return Path("data")
 
 
@@ -42,7 +49,11 @@ def create_media_intake_router(
         return accepted_formats_manifest()
 
     @router.post("/intake")
-    async def media_intake_upload(file: UploadFile = File(...)) -> Dict[str, Any]:
+    async def media_intake_upload(
+        request: Request,
+        file: UploadFile = File(...),
+        identity: Dict[str, Any] = Depends(require_role("crew")),
+    ) -> Dict[str, Any]:
         """Accept one practical media/code asset and store it by classified kind."""
         original_name = file.filename or "upload"
         fmt = classify_filename(original_name)
@@ -56,7 +67,7 @@ def create_media_intake_router(
                 },
             )
 
-        root = _resolve_base_dir(recording, base_dir)
+        root = _resolve_base_dir(recording, base_dir, request.app.state)
         destination = destination_for_upload(root, original_name, fmt)
         size_bytes = await save_upload_file(file, destination)
 
