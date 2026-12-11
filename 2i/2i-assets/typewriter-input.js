@@ -11,9 +11,10 @@
     if (key.char === 'BACKSPACE') return {inputType:'deleteContentBackward', text:''};
     if (key.char === 'RETURN') return {inputType:'insertLineBreak', text:'\n'};
     if (key.char === 'SPACE') return {inputType:'insertText', text:' '};
-    // Text comes from the existing touch/keyboard engine, not from the key label.
+    // Text comes from the existing touch/keyboard engine, not from the key label. Up to 16 code
+    // units, so one key can carry a whole joined emoji (carried from typewriter-key-bridge.js).
     const text = key.text;
-    if (typeof text !== 'string' || text.length === 0 || text.length > 8 || /[\r\n\x00-\x1f]/.test(text)) return null;
+    if (typeof text !== 'string' || text.length === 0 || text.length > 16 || /[\r\n\x00-\x1f]/.test(text)) return null;
     return {inputType:'insertText', text};
   }
   function previousGrapheme(text, at) {
