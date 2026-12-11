@@ -18,8 +18,19 @@ from .persistence import read_json, write_json
 from .models import ProductionState
 from .route_security import auth_enforced
 from .chat_commit_store import ChatCommitStore
+from .auth_rate_limit import SlidingWindowLimiter
 
 logger = logging.getLogger(__name__)
+
+# Chat flood limit for people sending room chat (added 2026-12-11; the per-user tier of
+# modules/wired/rate_limiter.py, rebuilt on the live SlidingWindowLimiter). Each message a
+# person sends can wake the AI cast, so a script or a stuck key must not fill a live room.
+# No per-room cap: a busy live room must never drop its audience's messages. Bots, the
+# intercom and other system posts don't come through these doors and are not counted.
+CHAT_FLOOD_LIMIT = 30
+CHAT_FLOOD_WINDOW_S = 60
+CHAT_FLOOD_EXEMPT_ROLES = frozenset({"owner", "mod", "security"})
+
 
 class Hub:
     def __init__(self, data_dir: Path):
@@ -27,6 +38,8 @@ class Hub:
         self.rooms: Dict[str, Set[WebSocket]] = {}
         self.user_display_name: Dict[str, str] = {}  # uid -> display name (optional; for presence)
         self._ws_meta: Dict[int, Dict[str, Any]] = {}  # id(ws) -> {uid, username, role, room}
+        self.chat_flood_limiter = SlidingWindowLimiter(
+            limit=CHAT_FLOOD_LIMIT, window_seconds=CHAT_FLOOD_WINDOW_S, max_keys=4096)
         # production state on disk
         self.prod_file = self.data_dir / "global" / "production.json"
         if not self.prod_file.parent.exists():
@@ -236,7 +249,8 @@ class Hub:
                          data.get("user_id") or data.get("user") or
                          (meta["uid"] if meta else "anon"))
             sender = (meta["username"] if verified else data.get("user", "anon"))
-            refusal = self._chat_refusal(str(sender_id))
+            refusal = (self._chat_refusal(str(sender_id))
+                       or self.chat_flood_refusal(str(sender_id), (meta or {}).get("role", "")))
             if refusal:
                 await ws.send_text(json.dumps({"type": "error", "payload": {"msg": refusal}}))
                 return
@@ -457,6 +471,20 @@ class Hub:
             # committed. The canonical archive remains available for replay.
             logger.exception("BlackBox witness failed after chat message %s was persisted", payload.get("message_id"))
             return False
+
+    def chat_flood_refusal(self, user_id: str, role: str = "") -> str:
+        """Why this person's chat is held for sending too fast ('' when it is taken).
+
+        Called at the doors people type through (this hub's /ws/{room}, and the chat router's
+        REST send and /ws/chat/{room}), never inside post_chat_message, so bot replies and
+        system posts are not counted. Owner, mod and security run the show and are not held.
+        """
+        if str(role or "").lower() in CHAT_FLOOD_EXEMPT_ROLES:
+            return ""
+        result = self.chat_flood_limiter.allow(f"chat:{user_id}")
+        if result.allowed:
+            return ""
+        return f"You're sending messages too fast. Try again in {result.retry_after} seconds."
 
     def _chat_refusal(self, user_id: str) -> str:
         """Why this person's chat is not taken ('' when it is). One place, so every way in agrees."""

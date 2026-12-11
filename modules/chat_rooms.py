@@ -432,6 +432,9 @@ def create_chat_router(hub: Any, get_identity_fn: Any) -> APIRouter:
                 client_message_id = ChatCommitStore.validate_client_id(client_message_id)
             except ValueError as exc:
                 raise HTTPException(400, str(exc)) from exc
+        flood = hub.chat_flood_refusal(str(user_id), role) if hasattr(hub, "chat_flood_refusal") else ""
+        if flood:
+            raise HTTPException(429, flood)
         try:
             committed = await hub.post_chat_message(
                 room_id, user_id, text, client_message_id=client_message_id)
@@ -723,6 +726,10 @@ def install_chat_websocket(app: Any, hub: Any, get_identity_fn: Any) -> None:
                     except ValueError as exc:
                         await ws.send_json({"type": "error", "message": str(exc)})
                         continue
+                flood = hub.chat_flood_refusal(str(user_id), role) if hasattr(hub, "chat_flood_refusal") else ""
+                if flood:
+                    await ws.send_json({"type": "error", "message": flood})
+                    continue
                 # Never use caller-supplied sender/role/control fields.
                 try:
                     receipt = await hub.post_chat_message(
