@@ -36,3 +36,9 @@ data/.data_folder.lock.json
 
 # PubCast and 2i local accounts and manuscripts (run_reach.py and 2i/open_2i.py default data folder)
 reach_userdata/
+
+# Personal memory store (modules/memory_engine.py): per-user runtime data, never in the repo
+data/memory/*.db
+data/memory/*.db-wal
+data/memory/*.db-shm
+data/memory/*.db-journal

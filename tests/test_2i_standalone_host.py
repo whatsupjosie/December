@@ -320,3 +320,108 @@ def test_every_file_the_style_sheets_need_is_served_on_its_own_and_offline(data_
     finally:
         host.stop()
         offline.stop()
+
+
+def _raw_post(port, path, payload: bytes, token, chunked=False):
+    """POST raw bytes; with chunked=True no Content-Length is sent, as a streaming client would."""
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
+    headers = {"Host": f"127.0.0.1:{port}", "Content-Type": "application/json", "Authorization": "Bearer " + token}
+    if chunked:
+        conn.putrequest("POST", path, skip_host=True, skip_accept_encoding=True)
+        for name, value in {**headers, "Transfer-Encoding": "chunked"}.items():
+            conn.putheader(name, value)
+        conn.endheaders()
+        for start in range(0, len(payload), 65536):
+            piece = payload[start:start + 65536]
+            conn.send(b"%x\r\n%s\r\n" % (len(piece), piece))
+        conn.send(b"0\r\n\r\n")
+    else:
+        conn.request("POST", path, payload, headers)
+    response = conn.getresponse()
+    response.read()
+    conn.close()
+    return response.status
+
+
+def test_on_its_own_the_notes_panel_files_workspace_and_speech_answer(data_dir):
+    """Added 2026-12-11: everything the editor calls that is 2i's own works with PubCast closed."""
+    host = _start(data_dir)
+    try:
+        token = _make_account(host.port)
+        chapter = {"index": 0, "title": "One", "lines": [
+            "Ana Reyes pushed open the door of the Blackwood Hotel and shook the rain from her coat.",
+            "\"You are late,\" said Marcus. He did not look up from the ledger."]}
+        status, body, _ = _request(host.port, "POST", "/api/pubpartner/manuscript/commit",
+                                   {"protocol_version": 1, "project_id": "solo1", "chapters": [chapter]}, token)
+        assert status == 200 and body["chapters_indexed"] == [0], body
+        status, body, _ = _request(host.port, "GET", "/api/pubpartner/manuscript/solo1/intelligence", token=token)
+        assert status == 200 and "Marcus" in [e["name"] for e in body["entities"].get("character", [])], body
+        # Generation goes through PubPartner, which is not here; the editor falls back to the writer's own AI.
+        status, body, _ = _request(host.port, "POST", "/api/pubpartner/manuscript/generate",
+                                   {"project_id": "solo1", "context_lines": ["x"], "current_chapter": 0,
+                                    "instruction": "go on"}, token)
+        assert status == 503
+        assert _request(host.port, "GET", "/api/pubpartner/manuscript/solo1/intelligence")[0] == 401
+        status, body, headers = _request(host.port, "POST", "/api/foresight/files/export",
+                                         {"text": "Hello from 2i", "format": "docx"}, token)
+        assert status == 200 and isinstance(body, str) and body.startswith("PK")
+        status, body, _ = _request(host.port, "POST", "/api/foresight/workspace/file",
+                                   {"path": "notes/a.txt", "data": "aGVsbG8="}, token)
+        assert status == 200 and body["size"] == 5, body
+        status, body, _ = _request(host.port, "GET", "/api/foresight/workspace/files", token=token)
+        assert status == 200 and body["files"] == [{"path": "notes/a.txt", "size": 5}]
+        for path in ("/api/stt/status", "/api/tts/status"):
+            status, body, _ = _request(host.port, "GET", path, token=token)
+            assert status == 200 and "available" in body, (path, body)
+        # The studio's program audio feed is PubCast's, not 2i's.
+        assert _request(host.port, "GET", "/api/program-audio/events?after=-1", token=token)[0] == 404
+    finally:
+        host.stop()
+    assert (data_dir / "workspace" / "files").is_dir()
+    assert any((data_dir / "writers_room" / "intelligence").glob("*.sqlite3"))
+
+
+def test_on_its_own_large_bodies_are_refused_with_or_without_a_length(data_dir):
+    host = _start(data_dir)
+    try:
+        token = _make_account(host.port)
+        big = b'{"text":"' + b"a" * (1_048_576 + 10) + b'","format":"txt"}'
+        # Over the 1 MB default on an ordinary route, sent with and without a Content-Length.
+        assert _raw_post(host.port, "/api/pubpartner/manuscript/voice-signal", big, token) == 413
+        assert _raw_post(host.port, "/api/pubpartner/manuscript/voice-signal", big, token, chunked=True) == 413
+        # The same size is allowed where 2i opens and exports files (44 MB there).
+        assert _raw_post(host.port, "/api/foresight/files/export", big, token) != 413
+    finally:
+        host.stop()
+
+
+def test_on_its_own_chat_and_run_python_say_they_need_pubcast_instead_of_not_found(data_dir):
+    editor = (ROOT / "2i" / "writers-room-v22.html").read_text(encoding="utf-8")
+    assert 'href="/2i/chat"' in editor            # the editor's Chat button, unchanged
+    host = _start(data_dir)
+    try:
+        status, body, headers = _request(host.port, "GET", "/2i/chat")
+        assert status == 200
+        assert headers.get("content-type", "").startswith("text/html")
+        assert "PubCast" in body and "world room" in body
+        assert 'href="/2i"' in body                # leads back to the editor
+        # "Run Python" for a .py workspace file opens PubCast's shell page the same way.
+        files = (ROOT / "static" / "foresight_files.js").read_text(encoding="utf-8")
+        assert "/static/foresight_shell.html?script=" in files
+        status, body, _ = _request(host.port, "GET", "/static/foresight_shell.html?script=x")
+        assert status == 200 and "Foresight shell" in body and 'href="/2i"' in body
+    finally:
+        host.stop()
+
+
+def test_the_2i_package_list_copies_pubcasts_lines_and_covers_opening_files():
+    pubcast = {line.strip() for line in (ROOT / "requirements.txt").read_text(encoding="utf-8").splitlines()}
+    lines = [line.strip() for line in (ROOT / "2i" / "requirements-2i.txt").read_text(encoding="utf-8").splitlines()
+             if line.strip() and not line.lstrip().startswith("#")]
+    assert lines and all(line in pubcast for line in lines), [line for line in lines if line not in pubcast]
+    names = {line.split(">")[0].split("<")[0].split("=")[0].split("[")[0].lower() for line in lines}
+    formats = (ROOT / "modules" / "foresight_file_formats.py").read_text(encoding="utf-8")
+    # The packages 2i's file opening imports when a PDF or a spreadsheet is opened.
+    for package in ("pypdf", "openpyxl"):
+        assert f"from {package} import" in formats
+        assert package in names, package

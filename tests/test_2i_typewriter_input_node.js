@@ -77,3 +77,23 @@ test('cancelled beforeinput stops native insertion before execCommand runs',()=>
   assert.equal(writes,0);
   assert.equal(f.editor.value,'protected');
 });
+// Carried from the earlier key bridge (typewriter-key-bridge.js, archived 2026-12-11): one key may
+// carry a whole emoji made of joined characters (up to 16 code units), but never a bulk payload.
+test('one key with a whole joined emoji inserts it; a bulk payload is refused',()=>{
+  const family='\u{1F468}‍\u{1F469}‍\u{1F467}‍\u{1F466}';
+  assert.equal(family.length,11);
+  const f=fixture('Hi ',3);
+  assert.equal(engine.apply(f.editor,{char:'E',text:family}).applied,true);
+  assert.equal(f.editor.value,'Hi '+family);
+  assert.equal(engine.apply(f.editor,{char:'BACKSPACE'}).applied,true);
+  assert.equal(f.editor.value,'Hi ');
+  const bulk=fixture('keep',4);
+  assert.equal(engine.apply(bulk.editor,{char:'A',text:'x'.repeat(17)}).applied,false);
+  assert.equal(bulk.editor.value,'keep');
+});
+test('a disabled editor cannot be written',()=>{
+  const f=fixture('keep',4);
+  f.editor.disabled=true;
+  assert.equal(engine.apply(f.editor,{char:'A',text:'A'}).applied,false);
+  assert.equal(f.editor.value,'keep');
+});

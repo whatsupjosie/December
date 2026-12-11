@@ -4,7 +4,7 @@ Her words about these branches: "Main is for them all to be buddies and work tog
 
 ## What is here
 
-2i, the writing program (Writer's Room): the 2i/ folder, its offline launcher and Windows desktop app, its spell and language data builders, its backend (2i-backend/), the server pieces modules/writers_room.py, modules/manuscript_intelligence.py and modules/twoi_rich_document.py, the typewriter console pages, and the 2i tests, docs, handoffs and evidence. The two GitHub workflow files under .github/workflows/ came with it. Their push triggers name only two old Codex branches that do not exist in December, so they do not run on any December branch; they can only be started by hand.
+2i, the writing program (Writer's Room): the 2i/ folder, its offline launcher and Windows desktop app, its spell and language data builders, its backend (2i-backend/), the server pieces modules/writers_room.py, modules/manuscript_intelligence.py with its notes panel engine modules/manuscript/, modules/twoi_rich_document.py, modules/foresight_file_formats.py (opening and exporting files), modules/foresight_workspace.py (the private file workspace) and the speech pieces (modules/speech_routes.py, speech_worker.py, speech_preferences.py, stt_engine.py, tts_engine.py), the typewriter console pages, and the 2i tests, docs, handoffs and evidence. The two old GitHub workflow files and the older 2i reports and evidence that main-assembly moved to the archive branch on 2026-12-11 were taken off this branch the same day; the same files are on the archive branch.
 
 ## Where it came from
 
@@ -23,6 +23,8 @@ So the 2i files on this branch are byte-for-byte the same files main-assembly us
 
 The data folder is `reach_userdata` next to the repository folder, the same default as PubCast's `run_reach.py`. `--data-dir` picks another one.
 
+What 2i answers on its own (since 2026-12-11): sign-in, saving, the notes panel, opening and exporting files (PDFs and spreadsheets too, with `2i/requirements-2i.txt` installed), the private file workspace, and dictation and read-aloud where the speech parts are installed. Four parts belong to PubCast or PubPartner and answer only inside PubCast: Chat (PubCast's world room) and Run Python (PubCast's Foresight shell), which on their own open a page that says so; the writing partners' live turns and the notes panel's generation through PubPartner, where 2i uses the AI chosen in 2i instead; and the studio's program audio, which 2i stops asking for.
+
 ## Bringing newer 2i files over from main-assembly
 
 Copy by path, never merge. In PowerShell 5, from the repository folder with this branch checked out:
@@ -40,11 +42,10 @@ These were never in main-assembly and stay here: `tools/desktop-2i/` (the Window
 
 ## Tests that need PubCast or another branch
 
-On this branch alone, run `py -3 -m pytest tests/test_2i_standalone_host.py tests/test_2i_offline_launcher.py tests/test_writers_room_real_http.py`. These tests need files that only main-assembly or the pubpartner branch has, so they run only there:
+On this branch alone, run `py -3 -m pytest tests/test_2i_standalone_host.py tests/test_2i_offline_launcher.py tests/test_writers_room_real_http.py tests/test_foresight_file_formats.py tests/test_foresight_workspace.py tests/test_manuscript_engine.py tests/test_manuscript_intelligence_routes.py`, and `node tests/test_program_audio_no_feed_node.js`. These tests need files that only main-assembly or the pubpartner branch has, so they run only there:
 
 - Need `main.py` or PubCast's other modules (run them on main-assembly): `tests/test_2i_adversarial_rich_saves.py`, `tests/test_2i_adversarial_saves.py`, `tests/test_2i_save_freshness_browser.py`, `tests/test_2i_format_matrix.py`, `tests/test_twoi_rich_document.py`, `tests/test_2i_hosted_layout.py`, `tests/world_chat_integration/test_2i_chat_host_browser.py`, `tests/conversation_ownership/test_twoi_chat_exports.py`, `tests/test_2i_wiring_contract_node.js`.
 - Need the pubpartner branch: `tests/test_reach_writers_room.py`, `tests/test_pubpartner_portable_2i.py`.
-- On its own, 2i's host answers sign-in and manuscript saving. The editor's PubPartner chat (`/api/pubpartner/...`), speech (`/api/stt`, `/api/tts`) and Foresight file workspace (`/api/foresight/...`) calls are answered only inside PubCast.
 - Browser tests need Playwright's Chromium installed; `tests/test_reach_editor.cjs` needs the Node package jsdom.
 
 ## Working rule

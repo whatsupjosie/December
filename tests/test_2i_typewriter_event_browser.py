@@ -43,7 +43,6 @@ soloTextarea.addEventListener('input',()=>receivedInputs++);
 draftArea.addEventListener('input',()=>receivedInputs++);
 </script>
 <script src="/static/2i_studio_bridge.js"></script>
-<script src="/2i/2i-assets/typewriter-key-bridge.js"></script>
 <script src="/2i/2i-assets/typewriter-input.js"></script>
 <script src="/2i/2i-assets/studio-desk.js"></script>
 </body></html>"""
@@ -61,7 +60,6 @@ document.dispatchEvent(new CustomEvent('pubcast:console-ready', {
 SOURCES = {
     "/static/2i_studio_bridge.js": "static/2i_studio_bridge.js",
     "/static/typewriter_console_demo.js": "static/typewriter_console_demo.js",
-    "/2i/2i-assets/typewriter-key-bridge.js": "2i/2i-assets/typewriter-key-bridge.js",
     "/2i/2i-assets/typewriter-input.js": "2i/2i-assets/typewriter-input.js",
     "/2i/2i-assets/studio-desk.js": "2i/2i-assets/studio-desk.js",
 }
