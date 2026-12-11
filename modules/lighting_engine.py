@@ -757,14 +757,13 @@ class LightingEngine:
             self._states[l] = mixed
             self._presets[l] = f'mix:{preset_a}:{preset_b}:{blend:.2f}'
 
-    def update(
-        self,
-        audio_data: Dict = None,
-        emotion_state: Dict = None,
-    ):
-        t = self._t()
+    def _advance_transitions(self) -> None:
+        """Move every running transition to where it is now (ease-out cubic).
 
-        # Advance transitions
+        Nothing in the host ticks update(), so get_state() and serialize() call this too;
+        before, a preset set with a transition never arrived.
+        """
+        t = self._t()
         for layer, trans in list(self._transitions.items()):
             elapsed  = t - trans['start']
             progress = min(1.0, elapsed / trans['dur'])
@@ -773,6 +772,13 @@ class LightingEngine:
             if progress >= 1.0:
                 self._presets[layer] = trans['target_name']
                 del self._transitions[layer]
+
+    def update(
+        self,
+        audio_data: Dict = None,
+        emotion_state: Dict = None,
+    ):
+        self._advance_transitions()
 
         # Re-resolve reactive layers
         for layer, preset in self._presets.items():
@@ -787,9 +793,11 @@ class LightingEngine:
                 )
 
     def get_state(self, layer: str = 'avatar') -> LightState:
+        self._advance_transitions()
         return self._states.get(layer, LightState())
 
     def serialize(self) -> Dict:
+        self._advance_transitions()
         return {
             'timestamp': time.time(),
             'layers': {l: asdict(s) for l, s in self._states.items()},

@@ -2842,17 +2842,28 @@ async def apply_lighting_preset(request: Request, identity: Dict[str, Any] = Dep
     if not lighting_engine:
         raise HTTPException(503, "Lighting engine not initialized")
     body = await _json_dict(request)
-    preset = body.get("preset", "normal")
+    preset = str(body.get("preset") or "").strip()
+    # LightingEngine has set_preset(); the old call to apply_preset() failed on every request.
+    # The resolver falls back to STUDIO_NEUTRAL for a name it doesn't know, so check the name first
+    # rather than report a preset that was never applied.
+    known = list_lighting_presets() if list_lighting_presets else []
+    if preset not in known:
+        raise HTTPException(400, f"Unknown lighting preset: {preset or '(none)'}")
+    layer = body.get("layer")
+    if layer is not None and layer not in lighting_engine.LAYERS:
+        raise HTTPException(400, f"Unknown lighting layer: {layer}")
     try:
-        lighting_engine.apply_preset(preset)
-        # A preset can be validly applied in partial/test initialization before
-        # the Hub exists. Broadcasting is supplemental; do not turn a successful
-        # lighting state change into a false API failure when hub is unavailable.
-        if hub is not None:
-            await hub.broadcast_system_event({"type": "lighting_preset", "payload": {"preset": preset}})
-        return {"ok": True, "preset": preset}
-    except Exception as exc:
-        raise HTTPException(400, str(exc))
+        transition = max(0.0, float(body.get("transition", 0.0) or 0.0))
+    except (TypeError, ValueError):
+        raise HTTPException(400, "transition must be a number of seconds")
+    lighting_engine.set_preset(preset, layer=layer, transition_seconds=transition)
+    # A preset can be validly applied in partial/test initialization before
+    # the Hub exists. Broadcasting is supplemental; do not turn a successful
+    # lighting state change into a false API failure when hub is unavailable.
+    if hub is not None:
+        await hub.broadcast_system_event({"type": "lighting_preset",
+                                          "payload": {"preset": preset, "layer": layer, "transition": transition}})
+    return {"ok": True, "preset": preset, "layer": layer, "transition": transition}
 
 
 @app.get("/api/evo/status")
