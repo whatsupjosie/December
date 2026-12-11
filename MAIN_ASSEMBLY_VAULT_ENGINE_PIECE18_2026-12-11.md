@@ -15,17 +15,17 @@ The old watch loop wrote a failing pass to the host log (logger.error with the t
 hardened one only wrote it to the vault's own event log, which is the thing that can't be written
 when the vault database is what broke. It now does both, once per distinct error.
 
-## Test file now runs
-tests/horizon_ref_character_audit_regressions.py renamed to
-tests/test_horizon_ref_character_audit_regressions.py so the suite collects its 10 tests (byok
-prompt lookup, recording path escapes, storage keys, user-state route, room conductor config,
-vault watch loop, bubble stack exports). Its vault test now points at the hardened engine.
+## Test file kept as a legacy reference
+tests/horizon_ref_character_audit_regressions.py imported the old module. Like the other 32
+horizon_ref_* files it is not collected by the suite (pytest.ini collects test_*.py only; the
+2026-10-25 review runs them by name), so it keeps its name. Its vault test now points at the
+hardened engine.
 
 ## Tests, before and after
-- Before (main-assembly 04f8ddd): the suite collected 0 of those 10 tests. Run by hand: 10 passed.
-  With test_vault_watcher_truthfulness and test_pubcast: 40 passed.
+- Before (main-assembly 04f8ddd): that file run by name, 10 passed. With
+  test_vault_watcher_truthfulness and test_pubcast: 40 passed.
 - The retargeted vault test against the hardened engine before the carry: 1 failed; after: passed.
-- After: 40 passed; the suite collects all 10.
+- After: the same 40 passed (main-assembly commit 1c65fe5).
 - Real launcher, vault database overwritten with junk while the watcher runs: before, 0 host log
   lines say anything; after, one "[ERROR] modules.vault_engine_hardened: Vault integrity check
   failed: file is not a database" with its traceback, and no repeats.
