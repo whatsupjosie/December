@@ -70,6 +70,8 @@ Launcher command: `python tools/foresight_checks/audit_launcher.py`
 
 ## Apply exactly one patch
 
+Note added 2026-12-11 by Claude: this build already contains these updates. The two `changes-from-*.patch` files below were moved to the `archive` branch at the same file names (`MAIN_ASSEMBLY_RECORDS_PIECE1_2026-12-11.md` there says why). `changes.patch` was not in `main-assembly`.
+
 Back up or preserve the current git state first. Use the patch matching the installed source:
 
 1. `changes.patch`: original upstream baseline 82ebf26755d3706f8d4d7d75d823bb73f4d1b07e.
