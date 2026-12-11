@@ -23,7 +23,7 @@ from .auth_rate_limit import SlidingWindowLimiter
 logger = logging.getLogger(__name__)
 
 # Chat flood limit for people sending room chat (added 2026-12-11; the per-user tier of
-# modules/wired/rate_limiter.py, rebuilt on the live SlidingWindowLimiter). Each message a
+# modules/wired/rate_limiter.py, now in the archive branch; rebuilt on the live SlidingWindowLimiter). Each message a
 # person sends can wake the AI cast, so a script or a stuck key must not fill a live room.
 # No per-room cap: a busy live room must never drop its audience's messages. Bots, the
 # intercom and other system posts don't come through these doors and are not counted.

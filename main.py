@@ -434,29 +434,11 @@ try:
 except ImportError:
     ConversationOrchestrator = None
 
-# — modules.wired — EQ + wired orchestration (guarded) —
-_HAS_WIRED = False
-_HAS_EQ    = False
-
-try:
-    from modules.wired.wired_orchestrator import WiredOrchestrator
-    _HAS_WIRED = True
-except ImportError:
-    WiredOrchestrator = None
-
-try:
-    from modules.wired.eq_integration_layer import EQOrchestrator, EQOrchestratorBridge
-    _HAS_EQ = True
-except ImportError:
-    EQOrchestrator = None
-    EQOrchestratorBridge = None
-
-try:
-    from modules.wired.pubcast_adapter import PubCastAdapter
-    _HAS_ADAPTER = True
-except ImportError:
-    PubCastAdapter = None
-    _HAS_ADAPTER = False
+# — modules.wired —
+# The old wired orchestrator, EQ integration layer and PubCast adapter were
+# imported here but never used. They moved to the archive branch on 2026-12-11
+# (MAIN_ASSEMBLY_WIRED_RUNTIME_PIECE5_2026-12-11.md); the boot below uses
+# PubCastContextAdapter, the PubPartner spine and PEQ.
 
 # — Logging —
 logging.basicConfig(

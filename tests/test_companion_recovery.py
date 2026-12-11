@@ -1,5 +1,4 @@
 """Recovered Friday contracts and current-spine integration, offline only."""
-import importlib
 import json
 from unittest.mock import AsyncMock
 
@@ -17,13 +16,6 @@ def _prepare(advisor, message, **overrides):
                 room_id="pubpartner", audience="private")
     args.update(overrides)
     return advisor.prepare(message, **args)
-
-
-@pytest.mark.parametrize("name", ["companion_core", "pubcast_runtime", "conversation_state",
-                                  "eq_integration_layer", "companion_runner", "response_composer"])
-def test_recovered_stack_imports_as_a_package_without_sys_path_aliases(name):
-    module = importlib.import_module("modules.wired." + name)
-    assert module.__package__ == "modules.wired"
 
 
 @pytest.mark.parametrize("message", ['My friend is sad.', 'She said "I am sad."',
@@ -62,22 +54,6 @@ def test_statement_differences_are_provisional_bounded_and_session_scoped():
     tracker.resolve(item.id, "The preference changed.")
     assert tracker.open_contradictions() == []
     assert tracker.summary()["claims"] <= 2
-
-
-def test_legacy_guided_runtime_and_companion_execute_with_real_recovered_helpers():
-    from modules.wired.companion_core import CompanionCore
-    from modules.wired.pubcast_runtime import PubCastRuntime
-    companion = CompanionCore("u", "s")
-    companion.process_incoming("I want to finish the project.")
-    turn = companion.process_outgoing("I want to finish the project.", "Compare the three implementation choices.")
-    assert turn.response_text
-    assert companion.full_portrait()["contradiction_summary"]["claims"] == 1
-    runtime = PubCastRuntime("u", "s")
-    prompt = runtime.process_to_prompt("I want to finish the project. Can you help me plan?")
-    output = runtime.record_response(prompt, "We can compare the three implementation choices.")
-    assert output.turn_index == 1
-    summary = runtime.end_session()
-    assert summary  # actual end-of-session meaning path, not a placeholder object
 
 
 def test_explicit_help_request_overrides_old_indefinite_hold_without_canned_resources():
