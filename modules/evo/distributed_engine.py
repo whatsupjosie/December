@@ -624,10 +624,21 @@ class DistributedEngineNode:
                 logger.error(f"Work complete callback error: {e}")
     
     async def _do_voxel_render(self, work: WorkUnit) -> bytes:
-        """Render voxels (placeholder for actual implementation)"""
-        # This would call into the voxel world mesh generation
-        await asyncio.sleep(0.001)  # Simulate work
-        return b"rendered"
+        """Mesh one voxel work unit.
+
+        Wired 2026-12-11 to modules/wired/voxel_renderer.render_voxel_work, which
+        replaced a placeholder that returned b"rendered". It takes the raw grid
+        (16-byte chunk header plus size^3 palette ids) or metadata["vox_path"] for a
+        MagicaVoxel file, culls faces hidden by a neighbour, picks a level of detail
+        from metadata["lod"] or metadata["camera_dist_m"], lights each face and
+        returns zlib-compressed mesh bytes (decode with decode_mesh_bytes). It never
+        raises: bad input returns an empty mesh. It runs in the default thread pool
+        so meshing does not stall the event loop.
+        """
+        from modules.wired.voxel_renderer import render_voxel_work
+        loop = asyncio.get_running_loop()
+        return await loop.run_in_executor(
+            None, render_voxel_work, work.data, dict(work.metadata or {}))
     
     async def _do_mesh_generate(self, work: WorkUnit) -> bytes:
         """Generate mesh (placeholder)"""

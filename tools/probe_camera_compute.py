@@ -90,7 +90,9 @@ async def node_probe():
             for value in (b"first source", b"different source"):
                 work = WorkUnit("local-" + kind, kind, data=value)
                 await camera._process_work(work)
-                results.append({"completed": work.completed, "result": work.result.decode(), "error": work.error})
+                # voxel_render returns compressed mesh bytes since 2026-12-11, not text.
+                result = work.result.decode() if kind != "voxel_render" else f"{len(work.result or b'')} mesh bytes"
+                results.append({"completed": work.completed, "result": result, "error": work.error})
             output["processor_outputs"][kind] = results
     finally:
         await camera.stop()

@@ -552,6 +552,8 @@ def _build_mesh(
                         break
                 if tri_count >= budget:
                     break
+            if tri_count >= budget:
+                break  # 2026-12-11: stop the outer loop too, or each later x row added one more face
 
         if not vert_list:
             # All-air result
@@ -563,7 +565,9 @@ def _build_mesh(
         indices = np.array(index_list, dtype=np.uint32)
 
     # Serialise
-    n_verts   = len(verts)  // 3
+    # 2026-12-11: count by element, not by row. The billboard returns a (4, 3)
+    # array, and len() // 3 reported 1 vertex for it.
+    n_verts   = int(np.asarray(verts).size // 3)
     n_indices = len(indices) if isinstance(indices, list) else indices.size
 
     buf = io.BytesIO()
