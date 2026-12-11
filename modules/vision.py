@@ -142,12 +142,15 @@ class VisionCameraBot:
         dx = world_pos.x - self.position.x
         dy = world_pos.y - self.position.y
         dz = world_pos.z - self.position.z
-        horiz = max(math.radians(self.frustum.fov_horizontal / 2), 0.001)
-        vert = max(math.radians(self.frustum.fov_vertical / 2), 0.001)
-        return (
-            math.atan2(dx, dz) / horiz,
-            math.atan2(dy, math.sqrt(dx * dx + dz * dz)) / vert,
+        horiz = max(self.frustum.fov_horizontal / 2, 0.001)
+        vert = max(self.frustum.fov_vertical / 2, 0.001)
+        # Measured from where the camera points, the same angles the frustum
+        # test uses, so anything in frame lands between -1 and 1.
+        yaw = CameraFrustum._angle_diff(math.degrees(math.atan2(dx, dz)), self.rotation.y)
+        pitch = CameraFrustum._angle_diff(
+            math.degrees(math.atan2(dy, math.sqrt(dx * dx + dz * dz))), self.rotation.x
         )
+        return (yaw / horiz, pitch / vert)
 
     def capture_visible_objects(self, scene_objects: List[Dict[str, Any]]) -> List[VisibleObject]:
         visible: List[VisibleObject] = []
@@ -415,49 +418,62 @@ class PubcastVisionManager:
         except asyncio.CancelledError:
             pass
 
+    def _schedule(self, coro: Awaitable[None]) -> None:
+        """Run a coroutine on the running loop; close it when there is none (plain sync call)."""
+        try:
+            asyncio.get_running_loop().create_task(coro)
+        except RuntimeError:
+            coro.close()
+
     def start_broadcast(self, quality: StreamQuality = StreamQuality.HIGH) -> None:
         for bot in self.vision_cameras.values():
             bot.start_stream(quality)
         self.is_broadcasting = True
         self.broadcasts_started += 1
-        if self._loop_task is None or self._loop_task.done():
-            self._loop_task = asyncio.create_task(self._run_loop())
-        if self.broadcast_event:
-            asyncio.create_task(
-                self._emit(
-                    "vision_broadcast_start",
-                    {
-                        "quality": quality.value,
-                        "camera_count": len(self.vision_cameras),
-                    },
-                )
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            loop = None
+        if loop is not None and (self._loop_task is None or self._loop_task.done()):
+            self._loop_task = loop.create_task(self._run_loop())
+        self._schedule(
+            self._emit(
+                "vision_broadcast_start",
+                {
+                    "quality": quality.value,
+                    "camera_count": len(self.vision_cameras),
+                },
             )
+        )
 
-    async def stop_broadcast(self) -> None:
+    def stop_broadcast(self) -> None:
+        # Sync, as the vision routes call it; the loop task sees is_broadcasting
+        # go false and is also cancelled.
         for bot in self.vision_cameras.values():
             bot.stop_stream()
         self.is_broadcasting = False
         if self._loop_task and not self._loop_task.done():
             self._loop_task.cancel()
-            try:
-                await self._loop_task
-            except asyncio.CancelledError:
-                pass
         self._loop_task = None
-        await self._emit(
-            "vision_broadcast_stop",
-            {
-                "frames_captured": self.frames_captured,
-                "camera_count": len(self.vision_cameras),
-            },
+        self._schedule(
+            self._emit(
+                "vision_broadcast_stop",
+                {
+                    "frames_captured": self.frames_captured,
+                    "camera_count": len(self.vision_cameras),
+                },
+            )
         )
 
-    async def set_primary_camera(self, camera_id: str) -> bool:
+    def set_primary_camera(self, camera_id: str) -> bool:
+        # Sync, as the vision routes call it. Moves the room's own Program
+        # source, so the switcher and the vision system agree.
         if camera_id not in self.vision_cameras:
             return False
         self.primary_camera = camera_id
-        self.camera_manager.set_program_source(camera_id)
-        await self._emit("vision_primary_camera", {"camera_id": camera_id})
+        if self.camera_manager.get(camera_id) is not None:
+            self.camera_manager.set_program_source(camera_id)
+        self._schedule(self._emit("vision_primary_camera", {"camera_id": camera_id}))
         return True
 
     def get_best_camera(self) -> Optional[str]:
@@ -523,6 +539,9 @@ class PubcastVisionManager:
             "primary_camera": self.primary_camera,
             "camera_count": len(self.vision_cameras),
             "cameras": [self.get_camera_stats(camera_id) for camera_id in self.vision_cameras],
+            # Carried from pubcast_vision_integration.py (piece 19).
+            "frames_captured": self.frames_captured,
+            "broadcasts_started": self.broadcasts_started,
         }
 
     async def add_stream_client(self, client: Any) -> None:
@@ -530,6 +549,13 @@ class PubcastVisionManager:
 
     async def remove_stream_client(self, client: Any) -> None:
         self.stream_clients.discard(client)
+
+    async def shutdown(self) -> None:
+        """Stop broadcasting and drop stream clients. Carried from
+        pubcast_vision_integration.py (piece 19); the room's cameras stay
+        registered with the camera manager."""
+        self.stop_broadcast()
+        self.stream_clients.clear()
 
 
 def create_vision_manager(

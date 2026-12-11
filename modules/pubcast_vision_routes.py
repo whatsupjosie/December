@@ -17,7 +17,7 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect, HTTPException, Qu
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from .pubcast_vision_integration import (
+from .vision import (
     PubcastVisionManager,
     StreamQuality,
     VisionCameraBot
@@ -249,7 +249,11 @@ def create_vision_router(vision_manager: PubcastVisionManager) -> APIRouter:
         This will update both the vision system and integrate with
         the camera manager's program/preview switching system if available.
         """
-        vision_manager.set_primary_camera(request.camera_id)
+        if vision_manager.set_primary_camera(request.camera_id) is False:
+            raise HTTPException(
+                status_code=404,
+                detail=f"Camera {request.camera_id} not found"
+            )
         
         return {
             "success": True,
@@ -376,7 +380,9 @@ def create_vision_router(vision_manager: PubcastVisionManager) -> APIRouter:
                             continue
                         camera_id = data.get("camera_id")
                         if camera_id:
-                            vision_manager.set_primary_camera(camera_id)
+                            if vision_manager.set_primary_camera(camera_id) is False:
+                                await websocket.send_json({"type": "error", "message": f"Camera {camera_id} not found"})
+                                continue
                             await websocket.send_json({
                                 "type": "camera_switched",
                                 "camera_id": camera_id
@@ -439,11 +445,12 @@ def integrate_vision_with_fastapi(app, vision_manager: PubcastVisionManager):
     
     Usage:
         from fastapi import FastAPI
-        from pubcast_vision_integration import create_integrated_vision_manager
-        from pubcast_vision_routes import integrate_vision_with_fastapi
+        from modules.cameras import CameraManager
+        from modules.vision import create_vision_manager
+        from modules.pubcast_vision_routes import integrate_vision_with_fastapi
         
         app = FastAPI()
-        vision_manager = create_integrated_vision_manager()
+        vision_manager = create_vision_manager(CameraManager(), data_dir)
         integrate_vision_with_fastapi(app, vision_manager)
     
     Args:

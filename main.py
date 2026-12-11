@@ -1326,7 +1326,7 @@ async def lifespan(application: FastAPI):
         intercom,
         display_name=lambda user_id: hub.user_display_name.get(user_id, user_id),
     ))
-    from modules.pubcast_vision_integration import PubcastVisionManager
+    from modules.vision import PubcastVisionManager
     from modules.pubcast_vision_routes import create_vision_router
     vision_manager = PubcastVisionManager(camera_manager=cameras, data_dir=DATA_DIR)
     application.state.vision_manager = vision_manager
