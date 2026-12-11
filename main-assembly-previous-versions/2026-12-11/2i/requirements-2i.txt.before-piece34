@@ -1,0 +1,12 @@
+# What 2i needs to run on its own with its sign-in (2i/open_2i.py and 2i/standalone_host.py).
+# Each line is copied from the requirements.txt beside main.py, so 2i on its own and 2i inside
+# PubCast use the same versions. Without these, open_2i.py still opens the offline editor.
+fastapi>=0.115.0,<0.116.0
+uvicorn[standard]>=0.27.0,<1.0
+starlette>=0.41.0,<0.42.0
+pydantic>=2.0,<3.0
+# 2i Chat's archive (modules/conversation_routes.py) reaches httpx through modules/ai_providers.py.
+httpx[socks]>=0.27.0,<1.0
+# The two below let 2i open spreadsheets and PDFs; without them, opening one says what to install.
+openpyxl>=3.1.5,<4
+pypdf>=5.0,<7
