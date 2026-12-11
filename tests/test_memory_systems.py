@@ -1,7 +1,9 @@
 """
 test_memory_systems.py — Full integration tests
 ==============================================================================
-Tests all three memory systems + bridge protocol
+Tests the Alex and Jeremy memory systems + bridge protocol.
+(2026-12-11: the Code Collector memory test moved to the archive branch with
+modules/cc_memory_store.py; Code Collector is its own program, not main-assembly.)
 
 Run: python test_memory_systems.py
 """
@@ -17,7 +19,6 @@ import pytest
 try:
     from modules.alex_memory import Alex, AlexMemoryType
     from modules.alex_jeremy_bridge import AlexJeremyBridge
-    from modules.cc_memory_store import CCMemoryStore, TelemetryWeight
     from modules.jeremy_cricket import CricketKeeper, MemoryType
 except ImportError as e:
     # Collection-time import failure must not crash the whole pytest
@@ -136,72 +137,6 @@ async def test_jeremy():
 
 
 @pytest.mark.asyncio
-async def test_cc_memory():
-    print("\n=== Testing Code Collector Memory Store ===")
-    with tempfile.TemporaryDirectory() as tmpdir:
-        cc = CCMemoryStore(data_dir=Path(tmpdir))
-        await cc.init()
-        
-        # Capture sessions
-        hash1 = await cc.capture(
-            source_url="https://claude.ai/chat/test1",
-            source_title="React navbar refactor",
-            content_body="Full conversation about navbar component...",
-            session_id="sess_1",
-            version_group="navbar",
-        )
-        
-        hash2 = await cc.capture(
-            source_url="https://claude.ai/chat/test2",
-            source_title="React navbar v2",
-            content_body="Updated navbar with accessibility fixes...",
-            session_id="sess_1",
-            version_group="navbar",
-            parent_hash=hash1,
-        )
-        
-        assert hash1 is not None, "First capture should succeed"
-        assert hash2 is not None, "Second capture should succeed"
-        print(f"✓ Captured 2 sessions: {hash1[:8]}... {hash2[:8]}...")
-        
-        # Test deduplication
-        hash3 = await cc.capture(
-            source_url="https://claude.ai/chat/test1",
-            source_title="Duplicate",
-            content_body="Full conversation about navbar component...",
-            session_id="sess_1",
-        )
-        assert hash3 is None, "Duplicate should be rejected"
-        print("✓ Deduplication working")
-        
-        # Apply telemetry
-        await cc.apply_telemetry_weight(hash1, TelemetryWeight.TERMINAL_ERROR)
-        print("✓ Applied telemetry weight")
-        
-        # Resolve context
-        memories = await cc.resolve_context(
-            current_focus="navbar",
-            active_session="sess_1",
-        )
-        assert len(memories) == 2, "Should find both navbar memories"
-        print(f"✓ Resolved {len(memories)} memories")
-        
-        # Test version chain
-        chain = await cc.get_version_chain("navbar")
-        assert len(chain) == 2, "Should have 2 versions in chain"
-        print(f"✓ Version chain: {len(chain)} captures")
-        
-        # Test stats
-        stats = await cc.stats()
-        assert stats["total_captures"] == 2
-        print(f"✓ Stats: {stats['total_captures']} captures, avg importance={stats['avg_importance']}")
-        
-        await cc.close()
-    
-    print("✓ CC Memory tests passed")
-
-
-@pytest.mark.asyncio
 async def test_bridge():
     print("\n=== Testing Alex-Jeremy Bridge ===")
     with tempfile.TemporaryDirectory() as tmpdir:
@@ -265,7 +200,6 @@ async def main():
     try:
         await test_alex()
         await test_jeremy()
-        await test_cc_memory()
         await test_bridge()
         
         print("\n" + "=" * 70)
