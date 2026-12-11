@@ -1,8 +1,24 @@
-"""Launch the same 2i editor used by Foresight through an offline loopback server."""
+"""Open 2i: inside PubCast when PubCast is running, on its own when it is not.
+
+The same editor files serve both. At startup this checks for PubCast on this computer:
+- PubCast is running: 2i opens inside it, at PubCast's own /2i, with PubCast's sign-in,
+  manuscripts and settings. Nothing else starts.
+- PubCast is not running: 2i runs its own small host (2i/standalone_host.py) with the
+  same sign-in and the same manuscript store PubCast uses, so one account works in both.
+- The host's Python packages are missing, or --offline was given: the offline editor,
+  served from this file with the standard library only, with no sign-in.
+"""
 from __future__ import annotations
 
 import argparse
+import json
 import mimetypes
+import os
+import socket
+import sys
+import threading
+import time
+import urllib.request
 import webbrowser
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -29,6 +45,8 @@ STATIC_FILES = frozenset({
     "typewriter_console_hotspot_manifest.json",
     "typewriter_keys.webp",
     "typewriter_sound.js",
+    # The "2i Hand" handwriting font (2i-assets/studio-desk.css) and production notes.
+    "fonts/caveat-latin-700-normal.woff2",
 })
 
 
@@ -37,7 +55,7 @@ class TwoiHandler(SimpleHTTPRequestHandler):
     extensions_map = {
         **SimpleHTTPRequestHandler.extensions_map,
         ".js": "text/javascript", ".wasm": "application/wasm",
-        ".css": "text/css", ".json": "application/json", ".webp": "image/webp",
+        ".css": "text/css", ".json": "application/json", ".webp": "image/webp", ".woff2": "font/woff2",
     }
 
     def send_head(self):
@@ -78,11 +96,133 @@ class TwoiHandler(SimpleHTTPRequestHandler):
         return data
 
 
+PUBCAST_PORT = 8000  # run_reach.py's default port
+
+
+def pubcast_running(port: int = PUBCAST_PORT, timeout: float = 1.5) -> bool:
+    """True when PubCast's own host answers on this computer at the given port.
+
+    PubCast answers /api/auth/status with its account state. A standalone 2i host
+    answers it too, but marks every answer with X-2i-Host, so it is never taken for PubCast.
+    """
+    url = f"http://127.0.0.1:{port}/api/auth/status"
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # loopback, never a proxy
+    try:
+        with opener.open(urllib.request.Request(url, headers={"Accept": "application/json"}),
+                         timeout=timeout) as response:
+            if response.status != 200 or response.headers.get("X-2i-Host"):
+                return False
+            status = json.loads(response.read(65536).decode("utf-8"))
+    except (OSError, ValueError):
+        return False
+    return (isinstance(status, dict) and status.get("ok") is True
+            and "auth_enforced" in status and "setup_required" in status)
+
+
+def _open_when_ready(url: str, probe: str, deadline: float = 30.0) -> None:
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    stop = time.monotonic() + deadline
+    while time.monotonic() < stop:
+        try:
+            with opener.open(probe, timeout=1):
+                break
+        except OSError:
+            time.sleep(0.2)
+    webbrowser.open(url)
+
+
+def _bind(port: int) -> socket.socket:
+    listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    if os.name == "nt":
+        listener.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+    else:
+        listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    try:
+        listener.bind(("127.0.0.1", port))
+    except OSError:
+        listener.close()
+        raise
+    return listener
+
+
+def _account_host(listener: socket.socket, data_dir: Path):
+    """Build the standalone host, or return the reason it can't run here."""
+    for folder in (str(APP), str(APP.parent)):  # 2i/ for standalone_host, the root for modules/
+        if folder not in sys.path:
+            sys.path.insert(0, folder)
+    try:
+        import uvicorn
+        import standalone_host
+        standalone_host.configure_environment(data_dir)
+        app = standalone_host.create_app(data_dir, listener.getsockname()[1], STATIC_FILES,
+                                         TwoiHandler.extensions_map)
+    except ImportError as error:
+        return None, f"the account host needs Python packages that are not installed ({error.name or error})"
+    return (uvicorn, app), None
+
+
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--port", type=int, default=28742)
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--port", type=int, default=28742, help="port for 2i on its own (default 28742)")
+    parser.add_argument("--pubcast-port", type=int, default=PUBCAST_PORT,
+                        help="where to look for a running PubCast (default 8000, run_reach.py's port)")
+    parser.add_argument("--data-dir", type=Path, default=None,
+                        help="the PubCast data folder whose accounts and manuscripts 2i uses on its own "
+                             "(default: reach_userdata beside the 2i folder, the folder run_reach.py uses)")
+    parser.add_argument("--offline", action="store_true",
+                        help="open the offline editor with no sign-in, even if accounts are available")
     parser.add_argument("--no-browser", action="store_true")
     options = parser.parse_args()
+
+    if not options.offline and pubcast_running(options.pubcast_port):
+        url = f"http://127.0.0.1:{options.pubcast_port}/2i"
+        print(f"PubCast is running, so 2i is opening inside it: {url}", flush=True)
+        print("Your PubCast sign-in and manuscripts are used. This window can be closed.", flush=True)
+        if not options.no_browser:
+            webbrowser.open(url)
+        return 0
+
+    try:
+        listener = _bind(options.port)
+    except OSError as error:
+        parser.exit(1, f"Could not start 2i on port {options.port}: {error}\n"
+                       f"If 2i is already open, use that window. Otherwise start with --port 28743.\n")
+
+    if not options.offline:
+        data_dir = (options.data_dir or Path(os.environ.get("PUBCAST_DATA_DIR") or APP.parent / "reach_userdata"))
+        data_dir = data_dir.expanduser().resolve()
+        host, reason = _account_host(listener, data_dir)
+        if host:
+            uvicorn, app = host
+            # One running program per data folder, as PubCast and PubPartner already do
+            # (modules/data_folder_lock.py). PubCast started later on this folder stops with a
+            # message naming 2i instead of writing the same accounts and manuscripts at once.
+            from modules import data_folder_lock
+            try:
+                hold = data_folder_lock.acquire(data_dir, program="2i on its own (2i/open_2i.py)")
+            except data_folder_lock.DataFolderBusyError as error:
+                listener.close()
+                parser.exit(1, f"{error}\nIf PubCast is open on another port, open 2i inside it at /2i, "
+                               f"or start 2i with --pubcast-port and that port.\n")
+            url = f"http://127.0.0.1:{options.port}/2i"
+            print(f"2i is open at {url} (on its own; PubCast is not running).", flush=True)
+            print(f"Accounts and manuscripts: {data_dir}", flush=True)
+            print("Keep this window open while writing.", flush=True)
+            if not options.no_browser:
+                threading.Thread(target=_open_when_ready,
+                                 args=(url, f"http://127.0.0.1:{options.port}/api/auth/status"),
+                                 daemon=True).start()
+            server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=options.port,
+                                                   log_level="warning", reload=False))
+            try:
+                server.run(sockets=[listener])
+            finally:
+                hold.release()
+            return 0 if server.started else 1
+        print(f"2i is opening offline, with no sign-in: {reason}.", flush=True)
+        print("To sign in on its own, install them with:  py -3 -m pip install -r 2i\\requirements-2i.txt", flush=True)
+
+    listener.close()
     try:
         server = ThreadingHTTPServer(("127.0.0.1", options.port), TwoiHandler)
     except OSError as error:
@@ -97,7 +237,8 @@ def main():
             server.serve_forever()
         except KeyboardInterrupt:
             pass
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

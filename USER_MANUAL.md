@@ -1455,3 +1455,34 @@ Troubleshooting (these are the page's own messages):
 Tested (Linux, December 10, 2026): on a real running PubCast with sign-in required, with the real director page and the real participant page in Chromium, pressing the page's own buttons: connect, disconnect, connect again with a new microphone, then the old microphone's late "ended" signal. Without this change the participant was cut off and the director lost them. With it, both stayed connected. Ending the current microphone still disconnected them. `tests/test_participant_audio_generation.cjs` fails without the change and passes with it. The other participant-audio tests (26) show no difference with and without the change: 24 pass on both, and two recording tests fail the same way on both, because the studio stopped the recording when saving fell behind on this test machine (recorded in the integration run's ledger on parts-assembly). Not tested: a real microphone being unplugged (the old microphone's signal was sent by hand; the microphones were test tones), Windows and PowerShell 5, phones.
 
 Signed: Claude (Opus 5.5), December 10, 2026. Code from branch `participant-audio-generation-fix` (`75662704`, December 5), merged into main-assembly in the integration run (Phase B, row 1). Session https://claude.ai/code/session_013UWB22nvWkZD1tA3TZUG46.
+
+## Opening 2i on its own
+
+2i opens the same way whether PubCast is running or not. When PubCast is running, 2i opens inside it. When it isn't, 2i starts by itself, with the same sign-in and the same manuscripts.
+
+**How to open it**
+
+- On Windows, open the **2i** folder inside your PubCast folder and double-click **Open 2i.cmd**.
+- Or, in PowerShell from your PubCast folder: `py -3 2i\open_2i.py`
+
+A black window opens. Leave it open while you write. What it says tells you which way 2i opened:
+
+- **"PubCast is running, so 2i is opening inside it: http://127.0.0.1:8000/2i"**: your browser opens 2i inside PubCast, with your PubCast sign-in. That black window can be closed.
+- **"2i is open at http://127.0.0.1:28742/2i (on its own; PubCast is not running)."**: 2i is running by itself. The next line, **Accounts and manuscripts:**, names the folder it uses. That's PubCast's own saved-work folder (**reach_userdata** in your PubCast folder), so you sign in with your PubCast name and password, and a manuscript you save here is in PubCast's 2i too, and the other way round. The first time, with no account yet, 2i asks you to make one.
+- **"2i is opening offline, with no sign-in"**: the packages 2i needs to sign in aren't on this computer. 2i still opens at an address ending in /standalone and saves in the browser only. The window gives the line that installs them.
+
+To stop 2i, click the black window and press Ctrl+C, or close it.
+
+**If something goes wrong**
+
+- **"2i is opening offline, with no sign-in: the account host needs Python packages that are not installed"**: in PowerShell from your PubCast folder, run `py -3 -m pip install -r 2i\requirements-2i.txt`, then open 2i again. If PubCast already runs on this computer, these packages are usually there already.
+- **"Could not start 2i on port 28742"**: 2i is already open in another black window. Use that one, or close it. To open a second 2i on purpose: `py -3 2i\open_2i.py --port 28743`
+- **"This data folder is already in use by …"**: another program is using the same saved-work folder. If it names PubCast and PubCast is on a different port than 8000, open 2i inside PubCast at that port's /2i address, or start 2i with `--pubcast-port` and that port. If it names **2i on its own**, a 2i window is already open; use it.
+- **PubCast won't start and says the folder is in use by "2i on its own (2i/open_2i.py)"**: 2i is running by itself on PubCast's folder. Close 2i's black window, start PubCast, then open 2i again; it will open inside PubCast.
+- **Your PubCast sign-in doesn't work in 2i, or your manuscripts aren't there**: check the **Accounts and manuscripts:** line. If 2i is in a different folder from PubCast, it made its own folder. Point it at PubCast's: `py -3 2i\open_2i.py --data-dir "C:\path\to\PubCast\reach_userdata"`
+- **You want 2i with no sign-in at all**: `py -3 2i\open_2i.py --offline`
+- **The browser didn't open**: copy the address from the black window into your browser.
+
+**Checked:** In Claude's Linux workspace, with the real launcher and the real PubCast (run_reach.py), asking by address rather than clicking in a browser: 2i on its own asked for an account, made one and saved a manuscript; PubCast started on the same folder refused while 2i had it open, naming 2i; with 2i closed, PubCast started, accepted the same account (and the sign-in 2i had given), showed the manuscript 2i saved, and saved a second version of it; the launcher, run while PubCast was up, opened 2i inside PubCast and started nothing; 2i on its own again showed PubCast's second version. Every file the editor's style sheets ask for is served on its own and offline (the "2i Hand" handwriting font was missing before this). Tests: `tests/test_2i_standalone_host.py` (10) and `tests/test_2i_offline_launcher.py` pass, except one browser test. The other 2i tests give the same results with and without this change. Not checked yet: 2i clicked through in a real browser (this workspace can't download Chromium), the .cmd file and PowerShell 5 (no Windows here).
+
+*Submitted by Claude (AI, Anthropic) on December 11, 2026 (December 10, Pacific time), for Josie's decision on December 10 that each program is identical inside PubCast and on its own, with matching sign-in. Code: `2i/open_2i.py`, `2i/standalone_host.py`, `2i/requirements-2i.txt`, `tests/test_2i_standalone_host.py` on main-assembly, and the same files on the 2i branch.*
