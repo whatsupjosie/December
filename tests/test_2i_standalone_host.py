@@ -356,7 +356,8 @@ def test_on_its_own_the_notes_panel_files_workspace_and_speech_answer(data_dir):
         assert status == 200 and body["chapters_indexed"] == [0], body
         status, body, _ = _request(host.port, "GET", "/api/pubpartner/manuscript/solo1/intelligence", token=token)
         assert status == 200 and "Marcus" in [e["name"] for e in body["entities"].get("character", [])], body
-        # Generation goes through PubPartner, which is not here; the editor falls back to the writer's own AI.
+        # Generation goes through the writing partner; with no model reachable on this computer it says so,
+        # and the editor falls back to the writer's own AI.
         status, body, _ = _request(host.port, "POST", "/api/pubpartner/manuscript/generate",
                                    {"project_id": "solo1", "context_lines": ["x"], "current_chapter": 0,
                                     "instruction": "go on"}, token)

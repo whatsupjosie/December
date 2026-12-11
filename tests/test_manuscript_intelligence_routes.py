@@ -166,7 +166,9 @@ def test_generate_sends_intelligence_through_the_spine(env):
     assert r.json()["lines"] == ["First new line.", "Second new line."]
     call = spine.calls[-1]
     assert call["user_id"] == "josie" and call["room_id"] == "2i"
-    assert call["provider"] == {"provider": "test", "user": "josie"}
+    # The writer's chosen AI, with the prose pace's reply length (modules/writing_pace.py, 2026-12-11).
+    assert call["provider"] == {"provider": "test", "user": "josie", "max_tokens": 448}
+    assert r.json()["pace"] == "prose"
     assert "Ana Reyes" in call["message"] and "Marcus admits he lied." in call["message"]
     assert "There were seven keys." in call["message"]
 

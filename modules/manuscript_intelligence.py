@@ -37,6 +37,7 @@ from modules.manuscript import ManuscriptPipeline, ManuscriptStore
 from modules.manuscript.models import VoiceSignal, VoiceSignalType
 from modules.manuscript.voice import build_profile
 from modules.route_security import current_identity
+from modules.writing_pace import pace_settings, with_pace
 
 logger = logging.getLogger(__name__)
 
@@ -289,6 +290,9 @@ def make_router(data_dir: Path) -> APIRouter:
         spine = getattr(request.app.state, "pubpartner_spine", None)
         if spine is None:
             raise HTTPException(503, "PubPartner inference not running")
+        # "Generate next" is 2i's prose pace (modules/writing_pace.py) unless the page asks for another.
+        pace_name = b.get("pace") if pace_settings(b.get("pace")) is not None else "prose"
+        pace = pace_settings(pace_name)
         owner = _owner(identity)
         pipeline = pipeline_for(owner)
         system, user = pipeline.build_generation_prompt(
@@ -298,11 +302,11 @@ def make_router(data_dir: Path) -> APIRouter:
         result = await spine.run_turn(
             user_id=owner, session_id="manuscript-" + p, project_id=p, room_id="2i",
             message=message, friend=None, user_primer=None,
-            provider=chosen_or_default(data_dir, owner),
+            provider=with_pace(chosen_or_default(data_dir, owner), pace_name),
             task={"mode": "manuscript_continuation", "goal": "write_only_requested_new_prose"},
             output={"fmt": "plain", "len": "as_requested"}, safety=None,
             content_kind="manuscript", language="en-US", history=None,
-            max_memories=6, prompt_mode="full", allow_fallback=False,
+            max_memories=pace["max_memories"], prompt_mode="full", allow_fallback=False,
         )
         provider = result.get("provider_result") or {}
         if not provider.get("ok"):
@@ -315,6 +319,7 @@ def make_router(data_dir: Path) -> APIRouter:
         return {
             "ok": True,
             "lines": lines,
+            "pace": pace_name,
             "intelligence_used": True,
             "context": {
                 "entities_known": stats["entities"],
