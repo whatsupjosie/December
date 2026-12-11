@@ -5,7 +5,7 @@ NO code caller". Each was checked against what main-assembly runs; none is wired
 for the reasons below. Blobs here are the b386c3a ones.
 
 ## modules/cc_memory_store.py (Code Collector memory)
-- Owner rule (2024-11-24): "Code collector does not go in main assembly at this point."
+- Owner rule (2026-11-24): "Code collector does not go in main assembly at this point."
 - The same blob (4dcca2c046551a75880ca1b0c2c875ab821e09c5) is already on the
   code-collector program branch at modules/cc_memory_store.py.
 - tests/test_memory_systems.py imported it at module level, so the Alex and Jeremy memory
