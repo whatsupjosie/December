@@ -67,7 +67,6 @@ LAZY_MODULES = [
     "irm",              # /api/engine/status
     "projects",         # /api/projects/*
     "surfaces",         # /api/surfaces/*
-    "avatar_motion",    # /api/motion/avatars
     "avatar_assets",    # /api/avatars/assets
     "lighting",         # /api/lighting/*
 ]
