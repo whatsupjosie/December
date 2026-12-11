@@ -65,6 +65,42 @@ def test_editor_page_is_served(launcher):
     assert status == 200 and kind.startswith("text/html")
 
 
+def test_editor_initializes_without_reach_and_can_export(launcher):
+    sync_api = pytest.importorskip("playwright.sync_api")
+    origin = f"http://127.0.0.1:{launcher}"
+    with sync_api.sync_playwright() as playwright:
+        try:
+            browser = playwright.chromium.launch()
+        except sync_api.Error as exc:
+            pytest.skip(f"Chromium unavailable: {exc}")
+        with browser:
+            context = browser.new_context(accept_downloads=True)
+            requested_apis = []
+
+            def allow_local_page(route):
+                url = route.request.url
+                if "/api/" in url:
+                    requested_apis.append(url)
+                    route.abort()
+                elif url.startswith(origin + "/"):
+                    route.continue_()
+                else:
+                    route.abort()
+
+            context.route("**/*", allow_local_page)
+            page = context.new_page()
+            page.goto(origin + "/standalone")
+            page.wait_for_function("typeof initializing !== 'undefined' && !initializing",
+                                   timeout=5000)
+            page.locator("#soloTextarea").fill("Offline manuscript.")
+            file_menu = page.get_by_label("File", exact=True)
+            file_menu.focus()
+            with page.expect_download() as exported:
+                file_menu.select_option(label="Export formatted HTML")
+            assert "Offline manuscript." in exported.value.path().read_text(encoding="utf-8")
+            assert requested_apis == []
+
+
 @pytest.mark.parametrize("path,kind", TYPEWRITER_FILES)
 def test_desk_typewriter_and_its_files_are_served(launcher, path, kind):
     status, served = _get(launcher, path)

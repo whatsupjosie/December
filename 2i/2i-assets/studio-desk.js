@@ -120,7 +120,6 @@
   // the ordinary typewriter view, where they are whole.
   const machineStrip=el("div",null,$("notebookFrame"));
   machineStrip.id="twoiPageMachine";
-  machineStrip.setAttribute("aria-hidden","true");
   const pageZoom=el("button","Page zoom",null);
   pageZoom.id="twoiTypewriterPage";pageZoom.type="button";
   pageZoom.className="twoi-rich-toggle";

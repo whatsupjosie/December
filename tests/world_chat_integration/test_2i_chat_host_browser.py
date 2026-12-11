@@ -1,6 +1,7 @@
 """Exercise 2i Chat recovery against the packaged Reach host."""
 from __future__ import annotations
 
+import json
 import secrets
 
 import httpx
@@ -38,6 +39,7 @@ def test_2i_chat_recovers_delivery_and_restarts_live_updates(tmp_path):
                 send = page.get_by_role("button", name="Send", exact=True)
                 log = page.get_by_role("log", name="World Chat messages")
                 playwright.expect(status).to_contain_text(" · live")
+                playwright.expect(page.get_by_role("button", name="Dictate")).to_be_enabled()
 
                 text = "Keep the message through a lost receipt"
                 sent_ids = []
@@ -126,5 +128,24 @@ def test_2i_chat_recovers_delivery_and_restarts_live_updates(tmp_path):
                 assert recovered.value.json()["duplicate"] is True
                 playwright.expect(log.get_by_text(stalled, exact=True)).to_have_count(1)
                 playwright.expect(composer).to_have_value("")
+
+                with page.expect_download() as exported:
+                    page.get_by_role("button", name="Save full room log").click()
+                entries = [json.loads(line) for line in exported.value.path().read_text(encoding="utf-8").splitlines()]
+                assert [entry["text"] for entry in entries].count(stalled) == 1
+
+                page.set_viewport_size({"width": 1280, "height": 900})
+                # Exercise the real Counter with its supported graphics fallback in headless Chromium.
+                page.add_init_script("""const context = HTMLCanvasElement.prototype.getContext;
+                    HTMLCanvasElement.prototype.getContext = function (kind, ...args) {
+                        return kind === 'webgl2' ? null : context.call(this, kind, ...args);
+                    };""")
+                page.goto(host.base + "/foresight-counter")
+                page.get_by_role("button", name="File", exact=True).press("Enter")
+                page.get_by_role("menuitem", name="Open…").press("Enter")
+                page.get_by_role("button", name="World Chat", exact=True).press("Enter")
+                tray = page.frame_locator('iframe[src*="/2i/chat"]')
+                playwright.expect(tray.get_by_role("heading", name="2i · Chat")).to_be_visible()
+                playwright.expect(tray.get_by_role("log").get_by_text(stalled, exact=True)).to_be_visible()
     finally:
         host.stop()

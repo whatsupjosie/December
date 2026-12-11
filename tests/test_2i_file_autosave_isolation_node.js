@@ -12,7 +12,7 @@ function section(start,end){
   assert.ok(i>=0&&j>i,'Missing source: '+start);
   return source.slice(i,j);
 }
-const startup=section('const networked = location.protocol', '// Autosave history belongs');
+const startup=section('const networked =', '// Autosave history belongs');
 const dirty=section('function markDirty() {', 'async function writeAutosave()');
 const visibility=section("document.addEventListener('visibilitychange',()=>{", '// Associate the donor');
 const saveStart=source.indexOf('async function saveDocument() {');

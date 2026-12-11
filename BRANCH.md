@@ -10,35 +10,42 @@ Her words about these branches: "Main is for them all to be buddies and work tog
 
 Every file here is copied exactly from pre-dec branch `claude/integrate-strongest-parts-2026-11-24` at commit d727f09 (its newest state at 04:26 UTC, Nov 25), with `claude/liars-dice-bar-2026-11-24` (736273e) merged on top in a local working copy. This branch starts fresh (it shares no history with main), so the history of each file is in main-assembly's history and in pre-dec. Nothing was deleted from pre-dec or Beyond-October.
 
-## What it still needs from other branches to run on its own
+## How 2i runs on its own (added 2026-12-11)
 
-Found by parsing the import lines of every Python file here (read by script, not run). It cannot run alone until these are beside it or replaced:
+Her words, Dec 10, 2026 (Pacific time): "They do need to be identical. They just need to be able to stand alone." And: "Right, and of course the sign-in have to match."
 
-From the main-assembly branch (15 files):
+So the 2i files on this branch are byte-for-byte the same files main-assembly uses inside PubCast. `BRANCH_FILES.txt` lists every one of them. What changes is only how 2i starts, decided by `2i/open_2i.py` each time it opens:
 
-- `main.py`
-- `modules/__init__.py`
-- `modules/auth.py`
-- `modules/auth_routes.py`
-- `modules/character_service.py`
-- `modules/chat_rooms.py`
-- `modules/conversation_routes.py`
-- `modules/foresight_file_formats.py`
-- `modules/foresight_workspace.py`
-- `modules/hub.py`
-- `modules/local_model_config.py`
-- `modules/route_security.py`
-- `modules/userdb.py`
-- `tests/test_data_checkpoint_host_recovery.py`
-- `tests/test_foresight_file_workspace.py`
+- **PubCast is running** (port 8000 answers as PubCast): the launcher opens 2i inside PubCast at `http://127.0.0.1:8000/2i` and starts nothing of its own. PubCast handles sign-in, settings and saving.
+- **PubCast is not running:** the launcher starts 2i's own small host from `2i/standalone_host.py` at `http://127.0.0.1:28742/2i`. It uses PubCast's own sign-in code (`modules/auth.py`, `modules/auth_routes.py`, `modules/userdb.py`) and PubCast's own manuscript store (`modules/writers_room.py`), with the same data folder layout (`users.db`, `secure/jwt_secret.txt`, `writers_room/documents.sqlite3`). Point both at the same data folder and the same account and manuscripts show up in both.
+  While 2i runs on its own it holds that data folder with PubCast's own lock (`modules/data_folder_lock.py`), so PubCast started on the same folder stops with a message naming 2i instead of writing it at the same time. Close 2i's window first, then start PubCast.
+- **The sign-in packages are missing**, or `--offline` is given: the launcher opens the older offline editor at `/standalone`, with no sign-in. It prints the install line: `py -3 -m pip install -r 2i\requirements-2i.txt`.
 
-From the pubpartner branch (5 files):
+The data folder is `reach_userdata` next to the repository folder, the same default as PubCast's `run_reach.py`. `--data-dir` picks another one.
 
-- `modules/pubpartner_core.py`
-- `modules/pubpartner_provider.py`
-- `modules/pubpartner_routes.py`
-- `modules/pubpartner_vessel/__init__.py`
-- `pubpartner_app.py`
+## Bringing newer 2i files over from main-assembly
+
+Copy by path, never merge. In PowerShell 5, from the repository folder with this branch checked out:
+
+```
+git fetch origin main-assembly
+git checkout origin/main-assembly -- (Get-Content BRANCH_FILES.txt)
+```
+
+If main-assembly gains a new 2i file, add its path to `BRANCH_FILES.txt` first.
+
+## What only this branch has
+
+These were never in main-assembly and stay here: `tools/desktop-2i/` (the Windows desktop app, which opens the offline editor with no sign-in), `static/twoi_chat_archive.html` and `.js`, `handoffs/2I_BETA_POLISH_2026-11-17.md`, `handoffs/2I_WORDPAD_PARITY_2026-11-21.md`, `tests/conversation_ownership/test_twoi_chat_exports.py` and `tests/test_pubpartner_portable_2i.py`.
+
+## Tests that need PubCast or another branch
+
+On this branch alone, run `py -3 -m pytest tests/test_2i_standalone_host.py tests/test_2i_offline_launcher.py tests/test_writers_room_real_http.py`. These tests need files that only main-assembly or the pubpartner branch has, so they run only there:
+
+- Need `main.py` or PubCast's other modules (run them on main-assembly): `tests/test_2i_adversarial_rich_saves.py`, `tests/test_2i_adversarial_saves.py`, `tests/test_2i_save_freshness_browser.py`, `tests/test_2i_format_matrix.py`, `tests/test_twoi_rich_document.py`, `tests/test_2i_hosted_layout.py`, `tests/world_chat_integration/test_2i_chat_host_browser.py`, `tests/conversation_ownership/test_twoi_chat_exports.py`, `tests/test_2i_wiring_contract_node.js`.
+- Need the pubpartner branch: `tests/test_reach_writers_room.py`, `tests/test_pubpartner_portable_2i.py`.
+- On its own, 2i's host answers sign-in and manuscript saving. The editor's PubPartner chat (`/api/pubpartner/...`), speech (`/api/stt`, `/api/tts`) and Foresight file workspace (`/api/foresight/...`) calls are answered only inside PubCast.
+- Browser tests need Playwright's Chromium installed; `tests/test_reach_editor.cjs` needs the Node package jsdom.
 
 ## Working rule
 

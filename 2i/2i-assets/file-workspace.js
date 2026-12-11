@@ -86,9 +86,10 @@ if(!id){
 }
 // Retain the host session when file selection navigates within this iframe.
 // Losing it would cause valid close/save confirmations to be rejected.
-function filePage(fileId){
+function filePage(fileId, editFormatted){
   const url=new URL('/writers-room',location.origin);
   url.searchParams.set('file',fileId);
+  if(editFormatted)url.searchParams.set('editFormatted','1');
   if(sessionNonce)url.searchParams.set('foresightSession',sessionNonce);
   return url.pathname+url.search;
 }
@@ -110,6 +111,8 @@ markDirty=function(){originalMarkDirty();if(session){soloTextarea.dispatchEvent(
 try{
   session=await ForesightFiles.mount(c,host,null,{
     editor:soloTextarea,
+    editFormatted:qs.get('editFormatted')==='1',
+    openFormattedCopy:file=>openFile(file, true),
     getState:()=>getDocState(),
     onSaveError:message=>{$('saveIndicator').textContent='Save failed: '+message},
     getTitle:()=>documentTitle,
@@ -136,7 +139,7 @@ try{
   saveDocument=()=>session.save();saveDocumentAs=()=>session.saveAs();
   function activeWork(){return !!chatSending||!!generating||!!PP?.inflight||!!window.twoiWordDocument?.isOpen()||(typeof editingIdx!=='undefined'&&editingIdx!==null);}
   let switching=false;
-  async function openFile(file){
+  async function openFile(file, editFormatted=false){
     if(switching||activeWork())throw Error('Finish the active work before opening another file.');
     switching=true;
     try{
@@ -145,11 +148,14 @@ try{
       await ForesightFiles.record(next,{id:next,name:file.name,mime:file.type,original:file,updated:Date.now()});
       if(session.pending()||activeWork())throw Error('Current file changed during selection. The new source is retained; current file stays open.');
       parent.postMessage({type:'foresight:file-selected',previousFileId:id,fileId:next,name:file.name},location.origin);
-      location.assign(filePage(next));
+      location.assign(filePage(next, editFormatted));
     }finally{switching=false;}
   }
   openDocument=async()=>{const input=document.createElement('input');input.type='file';input.onchange=()=>{if(input.files[0])openFile(input.files[0]).catch(e=>alert(e.message))};input.click()};
-  newDocument=async()=>openFile(new File([''],'Untitled.txt',{type:'text/plain'}));
+  newDocument=async()=>{
+    try{await openFile(new File([''],'Untitled.txt',{type:'text/plain'}));}
+    catch(error){alert(error.message);return false;}
+  };
   document.addEventListener('drop',event=>{event.preventDefault();event.stopImmediatePropagation();const file=event.dataTransfer?.files?.[0];if(file)openFile(file).catch(e=>alert(e.message))},true);
 
   $('saveBtn').onclick=()=>saveDocument().catch(e=>{$('saveIndicator').textContent=e.message});

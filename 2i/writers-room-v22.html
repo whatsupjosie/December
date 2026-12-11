@@ -466,6 +466,8 @@ html, body {
   border-right:1px solid var(--margin-red);
   counter-reset:paragraph;
 }
+.line-numbers-strip > .ln-locked { color:var(--gold-deep); font-weight:600; }
+.line-numbers-strip > .ln-locked::before { content:"• " counter(paragraph); }
 .line-numbers-strip > div { counter-increment:paragraph; overflow:hidden; }
 /* The number is set smaller than the writing, so it is lowered to stand on the same baseline as its row. */
 .line-numbers-strip > div::before { content:counter(paragraph); position:relative; top:calc(var(--solo-row, 24px) * .21 - 4px); }
@@ -981,6 +983,12 @@ body[data-twoi-desk="standard"] .solo-textarea { border-radius:0 0 3px 0; }
    are put away. The left tab brings the tools beside the page and puts them away again. The right tab opens the
    AI side, which starts Collab; in Collab the panels are where they always were. */
 @media (min-width:851px) {
+  .main-area:has(> #chatSection) {
+    grid-template-columns:minmax(180px,18%) minmax(0,1fr) minmax(200px,22%);
+  }
+  .main-area.sidebar-hidden:has(> #chatSection) {
+    grid-template-columns:minmax(0,1fr) minmax(200px,22%);
+  }
   body[data-twoi-desk="standard"]:has(#pageSheets.solo-mode) #mainArea { position:relative; grid-template-columns:minmax(0,1fr); }
   body[data-twoi-desk="standard"]:has(#pageSheets.solo-mode) #mainArea > #chatSection,
   body[data-twoi-desk="standard"]:not([data-twoi-panel="tools"]):has(#pageSheets.solo-mode) #mainArea > #sidebar { display:none; }
@@ -1117,7 +1125,8 @@ body[data-twoi-desk="standard"] .solo-textarea { border-radius:0 0 3px 0; }
   #sidebar .section-header, #chatSection .section-header { min-height:44px; }
   #sidebar .mc-btn, #chatSection .mc-btn { min-height:40px; }
   #sidebar .ref-tab { min-height:36px; padding:8px 10px; }
-  #chatInput, #refSearchInput, #partnerSelect { font-size:16px; }
+  #chatInput { font-size:calc(16px * var(--zoom-chat, 1)); }
+  #refSearchInput, #partnerSelect { font-size:16px; }
   #sidebar .ref-tabs { flex-wrap:wrap; }
 
   .top-right .save-btn { min-height:40px; }
@@ -1130,6 +1139,7 @@ body[data-twoi-desk="standard"] .solo-textarea { border-radius:0 0 3px 0; }
 </style>
 <script src="/static/program_audio_runtime.js"></script>
 <script src="/static/speech_client.js"></script>
+<script src="/static/ai_choice_help.js"></script>
 </head>
 <body>
 <!-- ═══════════════════════════════════════════════════════════════
@@ -1778,6 +1788,8 @@ function docPayload() {
   return { format: '2i-document', version: 4, title: documentTitle, state: getDocState() };
 }
 function loadDocState(state) {
+  if (!state || typeof state !== 'object' || Array.isArray(state)) throw new Error('This file has no valid document state.');
+  if (typeof documentId === 'undefined') resetStandaloneDocumentWork();
   committed = state.committed || [];
   if(nativeFormatting){manuscriptFormat=TwoiFormatCore.restore(state.formatting,committed);formatPrevious=committed.slice();}
   else if(!formatCoreLoaded)carriedFormatting=state.formatting;
@@ -1891,6 +1903,21 @@ async function saveStandaloneManuscript(handle) {
 }
 function saveDocument() { return saveStandaloneManuscript(documentHandle); }
 function saveDocumentAs() { return saveStandaloneManuscript(null); }
+// The single-file editor has no Reach document or request lifecycle.
+function resetStandaloneDocumentWork() {
+  standaloneDocumentId++;
+  stopPlaying();
+  reading = null;
+  if (autosaveTimer) clearTimeout(autosaveTimer);
+  autosaveTimer = null;
+  generating = false;
+  $('genBtn').disabled = false;
+  chatSending = false;
+  $('chatSendBtn').disabled = false;
+  chatHistory = [];
+  chatInput.value = '';
+  chatLog.replaceChildren();
+}
 async function openDocument() {
   if ('showOpenFilePicker' in window) {
     try {
@@ -1901,7 +1928,6 @@ async function openDocument() {
       const text = await file.text();
       const doc = JSON.parse(text);
       if (doc.format !== '2i-document') throw new Error('Not a 2i document');
-      standaloneDocumentId++;
       documentTitle = doc.title || 'Untitled';
       documentHandle = h;
       loadDocState(doc.state);
@@ -1917,7 +1943,6 @@ async function openDocument() {
     try {
       const text = await file.text();
       const doc = JSON.parse(text);
-      standaloneDocumentId++;
       documentTitle = doc.title || 'Untitled';
       documentHandle = null;
       loadDocState(doc.state);
@@ -1942,14 +1967,14 @@ function exportManuscript() {
 }
 function newDocument() {
   if (documentDirty && !confirm('Discard unsaved changes?')) return;
-  standaloneDocumentId++;
+  resetStandaloneDocumentWork();
   committed = []; buffer = []; pool = []; pointer = 0;
   lockedLines = new Set(); chapters = [{ title:'Chapter One', subtitle:'', startLine:0 }];
   selectedIdx = null; editingIdx = null; reading = null;
   documentTitle = 'Untitled Pubcast 2i Document'; documentHandle = null;
   documentDirty = false; $('saveIndicator').textContent = 'unsaved';
-  undoStack = []; redoStack = []; chatHistory = [];
-  chatLog.innerHTML = ''; references = []; carriedFormatting = undefined;
+  undoStack = []; redoStack = [];
+  references = []; carriedFormatting = undefined;
   render();
 }
 
@@ -2050,12 +2075,14 @@ $('exportBtn').onclick = () => { exportManuscript(); closeMenu(); };
 // ── AI GENERATION ──────────────────────────────────────────────────
 async function generateMore() {
   if (generating || !llmOk()) return false;
+  const requestDocument = standaloneDocumentId;
   generating = true; $('genBtn').disabled = true;
   $('statusText').textContent = 'generating…'; $('statusLive').hidden = false;
   try {
     if (PP.online) {
       try {
         const lines = await ppGenerate();
+        if (requestDocument !== standaloneDocumentId) return false;
         if (lines.length) {
           lines.forEach(l => ppMarkGenerated(l));
           pool = pool.concat(lines);
@@ -2063,15 +2090,19 @@ async function generateMore() {
         }
       } catch (e) { console.debug('[2i] falling back to direct LLM:', e.message); }
     }
+    if (requestDocument !== standaloneDocumentId) return false;
     const context = committed.slice(-8).join('\n') + (buffer.length ? '\n' + buffer.join('\n') : '');
     const prompt = 'Continue this manuscript with the next 2-4 sentences of prose. Return ONLY the new prose, each sentence on its own line.\n\nContext:\n' + context;
     const reply = await callLLM([{ role: 'user', content: prompt }]);
+    if (requestDocument !== standaloneDocumentId) return false;
     const lines = reply.split(/\n+/).map(l => l.trim()).filter(Boolean);
     if (lines.length) { lines.forEach(l => ppMarkGenerated(l)); pool = pool.concat(lines); return true; }
   } catch (e) {
-    if (e.name !== 'AbortError') addChat('notice', '⚠ Generation failed: ' + e.message);
+    if (requestDocument === standaloneDocumentId && e.name !== 'AbortError') addChat('notice', '⚠ Generation failed: ' + e.message);
   } finally {
-    generating = false; $('genBtn').disabled = false; render();
+    if (requestDocument === standaloneDocumentId) {
+      generating = false; $('genBtn').disabled = false; render();
+    }
   }
   return false;
 }
@@ -2079,9 +2110,11 @@ $('genBtn').onclick = () => { if (!playing && !generating) { closeMenu(); tick()
 
 // ── PLAYBACK / TICK ────────────────────────────────────────────────
 async function tick() {
+  const tickDocument = standaloneDocumentId;
   if (reading) { buffer.push(reading.text); markDirty(); reading = null; }
   if (pointer >= pool.length && llmOk() && !generating) {
     const got = await generateMore();
+    if (tickDocument !== standaloneDocumentId) return;
     if (!got) { stopPlaying(); render(); return; }
   }
   if (pointer < pool.length) {
@@ -2171,6 +2204,7 @@ let chatSending = false;
 async function sendChat() {
   if (chatSending) return;
   const v = chatInput.value.trim(); if (!v) return;
+  const requestDocument = standaloneDocumentId;
   chatSending = true; addChat('you', v); chatInput.value = '';
   chatHistory.push({ role: 'user', content: v });
   if (chatHistory.length > MAX_CHAT * 2) chatHistory = chatHistory.slice(-MAX_CHAT * 2);
@@ -2179,12 +2213,17 @@ async function sendChat() {
   try {
     const sys = 'You are PubPartner, a creative writing collaborator. Be concise and helpful.\nManuscript context:\n' + committed.slice(-6).join('\n');
     const reply = await callLLM([{ role: 'user', content: sys }, ...chatHistory.slice(-MAX_CHAT)]);
+    if (requestDocument !== standaloneDocumentId) return;
     thinkEl.remove(); addChat('pp', reply || '(empty)');
     chatHistory.push({ role: 'assistant', content: reply || '' });
   } catch (e) {
     thinkEl.remove();
-    if (e.name !== 'AbortError') addChat('notice', '⚠ ' + e.message);
-  } finally { $('chatSendBtn').disabled = false; chatSending = false; }
+    if (requestDocument === standaloneDocumentId && e.name !== 'AbortError') addChat('notice', '⚠ ' + e.message);
+  } finally {
+    if (requestDocument === standaloneDocumentId) {
+      $('chatSendBtn').disabled = false; chatSending = false;
+    }
+  }
 }
 $('chatSendBtn').onclick = sendChat;
 chatInput.addEventListener('keydown', e => { if (e.key === 'Enter') sendChat(); });
@@ -2434,6 +2473,8 @@ function render() {
     draftArea.value = buffer.join('\n');
   } else {
     updateLineNumbers();
+    for (const mark of lineStrip.querySelectorAll('.ln-locked')) mark.classList.remove('ln-locked');
+    for (const index of lockedLines) lineStrip.children[index]?.classList.add('ln-locked');
   }
 
   renderRefs();
@@ -2599,6 +2640,7 @@ function updateLineNumbers(measureAll = false) {
   const marks = document.createDocumentFragment();
   for (const row of lineMeasure.children) {
     const mark = document.createElement('div');
+    if (lockedLines.has(head + marks.childElementCount)) mark.className = 'ln-locked';
     mark.style.height = row.getBoundingClientRect().height + 'px';
     marks.append(mark);
   }
@@ -2932,7 +2974,9 @@ document.addEventListener('keydown',e=>{
     mx = e.clientX - r.left; my = e.clientY - r.top;
     if (!raf) raf = requestAnimationFrame(() => { draw(); raf = 0; });
   });
-  window.addEventListener('resize', resize); resize();
+  window.addEventListener('resize', resize);
+  if (typeof ResizeObserver === 'function') new ResizeObserver(resize).observe(frame);
+  resize();
 })();
 
 // ── CANVAS: SPIRAL SPINE ───────────────────────────────────────────
@@ -3034,7 +3078,6 @@ document.addEventListener('drop', async e => {
       const doc = JSON.parse(text);
       if (doc.format !== '2i-document') { addChat('notice', '⚠ Not a 2i document.'); return; }
       if (documentDirty && !confirm('Discard unsaved changes?')) return;
-      standaloneDocumentId++;
       documentTitle = doc.title || 'Untitled';
       documentHandle = null;
       loadDocState(doc.state);
@@ -3451,6 +3494,7 @@ function ppForgetGenerated(t) { PP_GEN.delete(ppKey(t)); }
 <script src="2i-assets/typewriter-input.js"></script>
 <script src="2i-assets/studio-desk.js"></script>
 <script src="2i-assets/docx-workspace.js"></script>
+<script>if (window.AIChoiceHelp) AIChoiceHelp.attachAll(["llmProvider", "reachProvider"], { program: "2i" });</script>
 <script src="2i-assets/format-menu.js"></script>
 <script src="2i-assets/rich-surface.js"></script>
 <script src="2i-assets/language.js"></script>

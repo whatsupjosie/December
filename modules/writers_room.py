@@ -13,7 +13,7 @@ import re
 import sqlite3
 import time
 import uuid
-from contextlib import closing, contextmanager
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Literal
 
@@ -52,32 +52,6 @@ class VersionAction(BaseModel):
 class VersionFork(BaseModel):
     source_revision: int = Field(ge=1)
     title: str = Field(min_length=1, max_length=200)
-
-
-def export_writer_chats(data_dir: Path, owner: str) -> list[dict]:
-    database = Path(data_dir) / "writers_room" / "documents.sqlite3"
-    if not database.is_file():
-        return []
-    with closing(sqlite3.connect(database.resolve().as_uri() + "?mode=ro", uri=True)) as db:
-        rows = db.execute("SELECT id, title, revision, payload FROM documents WHERE owner=? ORDER BY id", (owner,))
-        result = []
-        for doc_id, title, revision, payload in rows:
-            conversations = json.loads(payload).get("state", {}).get("conversations")
-            if not isinstance(conversations, dict):
-                continue
-            for partner, history in conversations.items():
-                if not isinstance(history, list):
-                    continue
-                messages = [
-                    {key: message[key] for key in ("role", "content", "delivery") if key in message}
-                    for message in history
-                    if isinstance(message, dict) and message.get("role") in ("user", "assistant")
-                    and isinstance(message.get("content"), str)
-                ]
-                if messages:
-                    result.append({"document_id": doc_id, "title": title, "revision": revision,
-                                   "partner": partner, "messages": messages})
-    return result
 
 
 def create_writers_room_router(data_dir: Path) -> APIRouter:
@@ -165,9 +139,15 @@ def create_writers_room_router(data_dir: Path) -> APIRouter:
 
     @router.get("/config")
     async def config(identity=Depends(current_identity)):
+        # 2i uses the same AI the person chose for PubPartner (modules/ai_choice.py); with no choice
+        # it keeps the local launcher default and carries the notice so 2i can ask.
+        from .ai_choice import NOTICE, AIChoiceStore, chosen_or_default
+        has_choice = bool(AIChoiceStore(data_dir).get(identity["user_id"]).get("choice"))
         return {
             "ok": True, "user_id": identity["user_id"], "build": "reach-writers-room-1",
-            "provider": default_provider(),
+            "provider": chosen_or_default(data_dir, identity["user_id"]),
+            "ai_choice": {"needs_choice": not has_choice, "notice": None if has_choice else NOTICE,
+                          "choose_url": "/api/pubpartner/ai-choice"},
             "documents": "server", "partner_status_url": "/api/pubpartner/status",
         }
 
