@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 import platform
 import shutil
@@ -47,6 +48,8 @@ from typing import Dict, List, Optional, Tuple
 
 
 # ─── Constants ─────────────────────────────────────────────────────────────────
+
+logger = logging.getLogger(__name__)
 
 VAULT_DB_NAME = "vault.db"
 VAULT_CONTAINER = ".vault_container"
@@ -581,6 +584,9 @@ class VaultEngine:
                 error = f"{type(exc).__name__}: {exc}"
                 if error != last_error:
                     last_error = error
+                    # Also in the host log (carried from vault_engine.py, piece 18), so it shows even when the
+                    # event log itself is what cannot be written.
+                    logger.error("Vault integrity check failed: %s", exc, exc_info=True)
                     try:
                         self._log_event("INTEGRITY_CHECK_FAILED", None,
                                         f"Integrity check could not run: {error}")

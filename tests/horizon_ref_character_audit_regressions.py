@@ -168,11 +168,13 @@ def test_room_conductor_helpers_accept_declared_configuration():
 
 
 def test_vault_watch_loop_logs_integrity_exceptions(monkeypatch):
-    import modules.vault_engine as vault_module
+    # The live vault is vault_engine_hardened (vault_engine.py went to archive in piece 18, 2026-12-11).
+    import modules.vault_engine_hardened as vault_module
 
     engine = object.__new__(vault_module.VaultEngine)
     engine._watching = True
-    engine._verify_vault_integrity = Mock(side_effect=RuntimeError("audit failure"))
+    engine._verify_and_restore = Mock(side_effect=RuntimeError("audit failure"))
+    engine._log_event = Mock()
 
     def stop_after_first_iteration(_seconds):
         engine._watching = False
@@ -186,7 +188,7 @@ def test_vault_watch_loop_logs_integrity_exceptions(monkeypatch):
     logged.assert_called_once()
     assert logged.call_args.args[:2] == (
         "Vault integrity check failed: %s",
-        engine._verify_vault_integrity.side_effect,
+        engine._verify_and_restore.side_effect,
     )
 
 
