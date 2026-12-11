@@ -33,6 +33,16 @@ OFFLINE_RESPONDERS = {'pete': ('pete_character_runtime', 'Pete'),
                       'repeat': ('repete_runtime', 'RePete')}
 # True when the most recent offline-capable reply in this task came from canned offline dialogue, not a model.
 REPLY_WAS_OFFLINE: contextvars.ContextVar[bool] = contextvars.ContextVar('REPLY_WAS_OFFLINE', default=False)
+# Show-mode parameters for the reply being generated in this task (modules/mode_resolver.py).
+SHOW_PARAMS: contextvars.ContextVar = contextvars.ContextVar('SHOW_PARAMS', default=None)
+
+
+def _show_capped_tokens(requested: int) -> int:
+    """The bot's own token limit, lowered to the show mode's limit when that is smaller."""
+    show = SHOW_PARAMS.get()
+    if show is None:
+        return requested
+    return max(16, min(int(requested), int(show.bot_max_length)))
 
 logger = logging.getLogger(__name__)
 
@@ -69,7 +79,20 @@ class BotManager:
         self._last_interjection: Dict[tuple, float] = {}
         # (bot_id, room) -> True while that bot is speaking from offline lines in that room.
         self._offline_rooms: Dict[tuple, bool] = {}
+        # Show mode (modules/mode_resolver.py): the production state's on_air flag, or the
+        # operator's show_mode, sets how the characters speak (live, rehearsal, debrief...).
+        from .mode_resolver import ModeResolver
+        self.mode_resolver = ModeResolver()
         self.reload()
+
+    def show_params(self):
+        """Current show-mode parameters from the hub's production state; None if unreadable."""
+        try:
+            state = self.hub.get_production_state() if hasattr(self.hub, "get_production_state") else {}
+            return self.mode_resolver.resolve(state if isinstance(state, dict) else {})
+        except Exception as exc:
+            logger.warning("Show mode could not be read: %s", exc)
+            return None
 
     def set_byok_manager(self, byok_mgr: Any) -> None:
         """Wire in the BYOK manager after lifespan startup completes."""
@@ -202,6 +225,10 @@ class BotManager:
                 continue  # owner not present
             if user_id and isinstance(user_id, str) and self._is_machine(user_id) and not self._is_mention(cfg, text):
                 continue  # avoid bot-to-bot chatter unless directly mentioned
+            if user_id and isinstance(user_id, str) and self._is_machine(user_id):
+                show = self.show_params()
+                if show is not None and not show.allow_bot_to_bot:
+                    continue  # live and pre-show: characters do not answer each other
             if not cfg.auto_reply and cfg.owner_id != user_id:
                 # bot listens silently unless explicitly pinged
                 if not self._is_mention(cfg, text):
@@ -504,12 +531,23 @@ class BotManager:
                     )
                 except Exception as cue_exc:  # cues are advisory; never block a reply
                     logger.warning("Sir Purfluous cue cards failed: %s", cue_exc)
+            show = self.show_params()
+            if show is not None and show.system_prompt_suffix:
+                # One line, so the offline responders' line parser never reads it as a speaker.
+                note = f"Show mode {show.mode.value}: {show.system_prompt_suffix}"
+                hint = f"{hint.strip()} {note}" if hint else note
+            SHOW_PARAMS.set(show)
+            started_at = time.time()
             prompt = self._build_prompt(cfg, history, stage_hint=hint)
             if not prompt:
                 audit('skipped', reason='No prompt')
                 return
             REPLY_WAS_OFFLINE.set(False)
             reply = await self._call_provider(cfg, prompt)
+            if show is not None and reply:
+                wait = show.bot_reply_delay - (time.time() - started_at)
+                if wait > 0:
+                    await asyncio.sleep(wait)
             if not reply:
                 audit('failed', error='Provider returned no reply')
                 return {"ok": False, "error": "Provider returned no reply"}
@@ -719,7 +757,7 @@ class BotManager:
                 role=requested_role,
                 context=ctx,
                 temperature=config.temperature,
-                max_tokens=int(config.settings.get("ollama_num_predict", 160)),
+                max_tokens=_show_capped_tokens(int(config.settings.get("ollama_num_predict", 160))),
                 studio_model=(config.model or "").strip() or None,
                 num_ctx=int(config.settings.get("ollama_num_ctx", 2048)),
             )
@@ -753,7 +791,7 @@ class BotManager:
                             # A long character prompt (Sir Purfluous's canon is about 5,000
                             # tokens) does not fit the old 2,048 window; bots may set their own.
                             "num_ctx": int(config.settings.get("ollama_num_ctx", 2048)),
-                            "num_predict": int(config.settings.get("ollama_num_predict", 160)),
+                            "num_predict": _show_capped_tokens(int(config.settings.get("ollama_num_predict", 160))),
                         },
                     },
                 )

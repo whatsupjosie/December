@@ -115,6 +115,7 @@
     const set = (id, val) => { const el = document.getElementById(id); if (el) el.value = val; };
     set('prod-mode',    s.mode    || 'LIVE');
     set('prod-onair',   String(!!s.on_air));
+    set('prod-showmode', s.show_mode || 'auto');
     set('prod-replay',  s.replay_asset || '');
     set('prod-lower',   s.lower_third  || '');
     set('chy-lower',    s.lower_third  || '');
@@ -138,6 +139,7 @@
       const payload = {
         mode:          document.getElementById('prod-mode')?.value,
         on_air:        document.getElementById('prod-onair')?.value === 'true',
+        show_mode:     document.getElementById('prod-showmode')?.value || 'auto',
         replay_asset:  document.getElementById('prod-replay')?.value || '',
         lower_third:   document.getElementById('prod-lower')?.value  || '',
         camera:        document.getElementById('prod-camera')?.value  || 'wide',

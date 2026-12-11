@@ -27,6 +27,9 @@ class ProductionState(BaseModel):
     bug: str = Field(default="", max_length=80)  # independent top-right program graphic
     camera: str = "wide"         # 'wide' | 'closeup' | 'overhead'
     lighting: str = "normal"     # 'normal' | 'warm' | 'cool'
+    # How the co-host characters behave (modules/mode_resolver.py): "auto" follows
+    # on_air; idle, rehearsal, pre_show, live or post_show pins that mode.
+    show_mode: str = Field(default="auto", pattern="^(auto|idle|rehearsal|pre_show|live|post_show)$")
     # These cues cross the persisted Hub boundary. Without explicit fields,
     # Pydantic drops them and an acknowledged PANIC never reaches stage pages.
     panic_seq: float = Field(default=0, ge=0, allow_inf_nan=False)

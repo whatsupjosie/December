@@ -132,28 +132,39 @@ class ModeResolver:
     def current_params(self) -> ModeParameters:
         return MODE_PARAMS[self.current_mode]
 
+    # How long the debrief mood lasts after leaving the air. The original code
+    # dropped back to IDLE on the very next call, so POST_SHOW never reached a reply.
+    POST_SHOW_WINDOW_S = 600.0
+
     def resolve(self, production_state: Dict[str, Any]) -> ModeParameters:
         """
         Resolve production state dict into mode parameters.
 
         Logic:
+          - show_mode set to a ShowMode value (operator's choice) → that mode
           - on_air=True → LIVE
-          - on_air=False + mode=LIVE → POST_SHOW (just ended)
           - mode=REPLAY → POST_SHOW
-          - recording active but not on_air → REHEARSAL
+          - just left LIVE (on_air False, or camera cut to black) → POST_SHOW,
+            held for POST_SHOW_WINDOW_S seconds
           - otherwise → IDLE
+        REHEARSAL and PRE_SHOW come only from the operator's show_mode or set_override().
         """
-        on_air = production_state.get("on_air", False)
-        mode_str = production_state.get("mode", "LIVE").upper()
-        camera = production_state.get("camera", "")
+        production_state = production_state or {}
+        on_air = bool(production_state.get("on_air", False))
+        mode_str = str(production_state.get("mode", "LIVE")).upper()
+        chosen = str(production_state.get("show_mode") or "auto").strip().lower()
+        now = time.time()
 
-        if on_air:
+        if chosen in ShowMode._value2member_map_:
+            new_mode = ShowMode(chosen)
+        elif on_air:
             new_mode = ShowMode.LIVE
         elif mode_str == "REPLAY":
             new_mode = ShowMode.POST_SHOW
-        elif camera == "black" and self._current_mode == ShowMode.LIVE:
+        elif self._current_mode == ShowMode.LIVE:
             new_mode = ShowMode.POST_SHOW
-        elif self._current_mode == ShowMode.LIVE and not on_air:
+        elif (self._current_mode == ShowMode.POST_SHOW
+              and now - self._mode_entered_at < self.POST_SHOW_WINDOW_S):
             new_mode = ShowMode.POST_SHOW
         else:
             new_mode = ShowMode.IDLE
@@ -161,7 +172,7 @@ class ModeResolver:
         if new_mode != self._current_mode:
             logger.info("Mode changed: %s → %s", self._current_mode.value, new_mode.value)
             self._current_mode = new_mode
-            self._mode_entered_at = time.time()
+            self._mode_entered_at = now
 
         return MODE_PARAMS[self._override or self._current_mode]
 
