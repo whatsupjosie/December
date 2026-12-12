@@ -12,6 +12,9 @@ import time
 from pathlib import Path
 from typing import Any, Dict, List
 
+from .pubpartner_durable import append_row, chain_rows, last_chain_hash, torn_warning
+from .pubpartner_names import id_stem
+
 
 def _hash_payload(payload: Dict[str, Any]) -> str:
     core = dict(payload)
@@ -25,22 +28,13 @@ class PubPartnerReceiptStore:
         self.root.mkdir(parents=True, exist_ok=True)
 
     def _path(self, user_id: str, session_id: str) -> Path:
-        safe = lambda s: "".join(ch if ch.isalnum() or ch in "._-" else "_" for ch in str(s or "anon"))[:120]
-        return self.root / f"{safe(user_id)}_{safe(session_id)}.jsonl"
+        # One folder per user, one file per session; names from pubpartner_names.id_stem never collide
+        # (the old "<user>_<session>.jsonl" name let two people share one chain).
+        return self.root / id_stem(user_id or "anon") / f"{id_stem(session_id or 'default', 'default')}.jsonl"
 
     def last_hash(self, user_id: str, session_id: str) -> str:
-        path = self._path(user_id, session_id)
-        last = "GENESIS"
-        if not path.exists():
-            return last
-        for line in path.read_text(encoding="utf-8").splitlines():
-            if not line.strip():
-                continue
-            try:
-                last = json.loads(line).get("receipt_chain_hash") or last
-            except Exception:
-                return "UNREADABLE_RECEIPT_CHAIN"
-        return last
+        # A row torn by a crash is passed over, so the next receipt links to the last one written whole.
+        return last_chain_hash(self._path(user_id, session_id), "receipt_chain_hash")
 
     def append(self, *, user_id: str, session_id: str, receipt: Dict[str, Any]) -> Dict[str, Any]:
         payload = dict(receipt or {})
@@ -50,15 +44,16 @@ class PubPartnerReceiptStore:
         payload["session_id"] = session_id or "default"
         payload["prev_receipt_hash"] = self.last_hash(user_id, session_id)
         payload["receipt_chain_hash"] = _hash_payload(payload)
-        with self._path(user_id, session_id).open("a", encoding="utf-8") as fh:
-            fh.write(json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + "\n")
+        path = self._path(user_id, session_id)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        append_row(path, json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + "\n")
         return payload
 
     def list(self, *, user_id: str, session_id: str, limit: int = 50) -> Dict[str, Any]:
         path = self._path(user_id, session_id)
         rows: List[Dict[str, Any]] = []
         if path.exists():
-            for line in path.read_text(encoding="utf-8").splitlines():
+            for line in path.read_text(encoding="utf-8").split("\n"):
                 if line.strip():
                     try:
                         rows.append(json.loads(line))
@@ -67,18 +62,24 @@ class PubPartnerReceiptStore:
         return {"ok": True, "receipts": rows[-max(1, min(500, int(limit))):], "verify": self.verify(user_id=user_id, session_id=session_id)}
 
     def verify(self, *, user_id: str, session_id: str) -> Dict[str, Any]:
+        """Check every receipt links to the one before it. Fails closed on any break.
+
+        One narrow allowance (Josie's decision, 2026-11-30, debugging item B): a row that cannot be read at all is
+        what a write cut short by a crash or power cut leaves behind. It is skipped and reported in
+        ``torn_rows`` when the rows on both sides of it still link to each other, so a power cut no longer blocks
+        every later turn of the session. A readable row whose hash or link is wrong still fails, and so does an
+        unreadable row that hides a gap (the next row would not link).
+        """
         path = self._path(user_id, session_id)
         if not path.exists():
             return {"ok": True, "entries": 0, "last_hash": "GENESIS"}
         prev = "GENESIS"
         entries = 0
-        for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
-            if not line.strip():
+        torn: List[int] = []
+        for lineno, payload in chain_rows(path):
+            if payload is None:
+                torn.append(lineno)
                 continue
-            try:
-                payload = json.loads(line)
-            except Exception as exc:
-                return {"ok": False, "line": lineno, "error": f"invalid json: {exc}"}
             if payload.get("prev_receipt_hash") != prev:
                 return {"ok": False, "line": lineno, "error": "receipt chain break", "expected_prev": prev}
             expected = _hash_payload(payload)
@@ -86,4 +87,8 @@ class PubPartnerReceiptStore:
                 return {"ok": False, "line": lineno, "error": "receipt hash mismatch"}
             prev = str(payload.get("receipt_chain_hash"))
             entries += 1
-        return {"ok": True, "entries": entries, "last_hash": prev}
+        result: Dict[str, Any] = {"ok": True, "entries": entries, "last_hash": prev}
+        if torn:
+            result["torn_rows"] = torn
+            result["warning"] = torn_warning(torn)
+        return result

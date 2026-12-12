@@ -7,16 +7,13 @@ provider complaints, and friend-specific instructions.
 from __future__ import annotations
 
 import json
-import re
 import time
 import uuid
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-
-def _safe_slug(value: str, fallback: str = "anon") -> str:
-    cleaned = re.sub(r"[^A-Za-z0-9_.-]+", "_", str(value or fallback)).strip("._-")
-    return (cleaned or fallback)[:120]
+from .pubpartner_durable import append_row
+from .pubpartner_names import id_stem
 
 
 def _now() -> float:
@@ -31,7 +28,8 @@ class PubPartnerGuidanceStore:
         self.root.mkdir(parents=True, exist_ok=True)
 
     def _path(self, user_id: str) -> Path:
-        return self.root / f"{_safe_slug(user_id)}.jsonl"
+        # Collision-proof file names (pubpartner_names.id_stem): one file per person, never shared.
+        return self.root / f"{id_stem(user_id)}.jsonl"
 
     def add(
         self,
@@ -60,8 +58,8 @@ class PubPartnerGuidanceStore:
             "created_at": _now(),
             "active": True,
         }
-        with self._path(row["user_id"]).open("a", encoding="utf-8") as fh:
-            fh.write(json.dumps(row, ensure_ascii=False, separators=(",", ":")) + "\n")
+        # Flushed to disk, and started on a fresh line if the last row was cut short (pubpartner_durable).
+        append_row(self._path(row["user_id"]), json.dumps(row, ensure_ascii=False, separators=(",", ":")) + "\n")
         return {"ok": True, "guidance": row}
 
     def list(self, *, user_id: str, friend_id: str = "*", project_id: str = "*", limit: int = 100) -> Dict[str, Any]:
@@ -100,7 +98,7 @@ class PubPartnerGuidanceStore:
         if not path.exists():
             return []
         rows: List[Dict[str, Any]] = []
-        for line in path.read_text(encoding="utf-8").splitlines():
+        for line in path.read_text(encoding="utf-8").split("\n"):
             if not line.strip():
                 continue
             try:

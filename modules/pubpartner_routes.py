@@ -16,11 +16,13 @@ from fastapi.responses import FileResponse, PlainTextResponse
 from .pubpartner_core import PubPartnerSpine
 from .pubpartner_work_notes import WorkNoteNotFound, WorkNotesError
 from .pubpartner_vessel import VesselConflictError
+from .pubpartner_memory_map import build_memory_map
 from .pubpartner_preflight import run_preflight
 from .pubpartner_backup import create_friend_backup, verify_friend_backup
 from .route_security import auth_enforced, current_identity, require_role
 from .provider_capabilities import canonical_provider
 from .local_model_config import default_provider
+from .writing_pace import pace_settings, with_pace
 
 _request_spine = ContextVar("pubpartner_request_spine", default=None)
 
@@ -55,7 +57,10 @@ def configure_pubpartner_spine(
     cricket_keeper: Any = None,
     vessel_runtime: Any = None,
     scoped_memory: bool = False,
+    ai_choice: bool = False,
 ) -> PubPartnerSpine:
+    """Build the spine. ai_choice=True turns on the user's AI choice and switching after a usage
+    limit (modules/ai_choice.py); both real hosts (main.py, pubpartner_app.py) turn it on."""
     global _spine
     _spine = PubPartnerSpine(
         data_dir,
@@ -64,6 +69,9 @@ def configure_pubpartner_spine(
         vessel_runtime=vessel_runtime,
         scoped_memory=scoped_memory,
     )
+    if ai_choice:
+        from .ai_choice import AIChoiceService
+        _spine.ai_choice = AIChoiceService(_spine.data_dir, _spine.provider_dispatcher)
     return _spine
 
 
@@ -183,6 +191,30 @@ async def vessel_status() -> Dict[str, Any]:
     return {"ok": True, "vessel": vessel.status(), "friend": vessel.friend_profile()}
 
 
+@router.get("/memory")
+async def memory_map(
+    request: Request,
+    verify: str = "",
+    identity: Dict[str, Any] = Depends(require_role("owner")),
+) -> Dict[str, Any]:
+    """Where every memory lives and whether it is healthy. Read-only; owner only because it shows server paths and counts for all users.
+
+    ``verify`` is optional and comma separated: vessel, receipts, verbatim, or all.
+    """
+    from starlette.concurrency import run_in_threadpool
+
+    targets = [item.strip() for item in verify.split(",") if item.strip()]
+    try:
+        return await run_in_threadpool(
+            build_memory_map,
+            get_spine().data_dir,
+            runtime=getattr(request.app.state, "memory_runtime", None),
+            verify=targets,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
+
 @router.get("/vessel/memory/claims")
 async def vessel_claims(
     request: Request,
@@ -272,11 +304,32 @@ def _public_provider(value):
     return value if isinstance(value, str) else None
 
 
+def _ai_choice(*, required: bool = True):
+    """The shared AI choice service (modules/ai_choice.py), started on first use if the host has not.
+
+    Switching on a usage limit runs only where the host turned it on (spine.ai_choice). Elsewhere the
+    choice can still be read and saved. A stand-in spine without a data folder has nowhere to keep a
+    choice: then None, or 503 when the caller needs it."""
+    spine = get_spine()
+    service = getattr(spine, "ai_choice", None) or getattr(spine, "_ai_choice_settings", None)
+    if service is None and getattr(spine, "data_dir", None) is not None:
+        from .ai_choice import AIChoiceService
+        service = AIChoiceService(spine.data_dir, getattr(spine, "provider_dispatcher", None))
+        spine._ai_choice_settings = service
+    if service is None and required:
+        raise HTTPException(503, "AI choice is unavailable on this host.")
+    return service
+
+
 def _turn_kwargs(body: Dict[str, Any], request: Request, identity: Dict[str, Any]) -> Dict[str, Any]:
     body = dict(body)
     if not body.get("provider") and getattr(request.app.state, "pubpartner_spine", None) is not None:
+        # The user's own AI choice comes first; without one, the local launcher default as before.
+        scoped = _scoped_user_id(request=request, identity=identity, explicit_value=body.get("user_id"))
+        service = _ai_choice(required=False)
+        chosen = service.chosen_config(scoped) if service is not None else None
         try:
-            body["provider"] = default_provider()
+            body["provider"] = chosen or default_provider()
         except ValueError:
             raise HTTPException(409, "Repair the local launcher or select a provider in Connections.") from None
     if "allow_fallback" in body and not isinstance(body["allow_fallback"], bool):
@@ -313,6 +366,10 @@ def _turn_kwargs(body: Dict[str, Any], request: Request, identity: Dict[str, Any
     ):
         raise HTTPException(400, "history must contain at most 100 text turns")
     body["provider"] = _public_provider(body.get("provider"))
+    # 2i's paces (modules/writing_pace.py): how long the reply may run and how many memories go in.
+    pace = pace_settings(body.get("pace"))
+    if pace is not None:
+        body["provider"] = with_pace(body["provider"], body.get("pace"))
     # SECURITY: user_id must be bound to the authenticated caller, not taken
     # verbatim from client-submitted body content. This value flows through
     # build_turn_packet()/run_turn() into the fcp1 packet's "u.id" field,
@@ -340,7 +397,8 @@ def _turn_kwargs(body: Dict[str, Any], request: Request, identity: Dict[str, Any
         "content_kind": str(body.get("content_kind") or "message")[:80],
         "language": str(body.get("language") or "en-US")[:32],
         "history": body.get("history") if isinstance(body.get("history"), list) else None,
-        "max_memories": _bounded_int(body.get("max_memories"), default=6, minimum=0, maximum=24, field="max_memories"),
+        "max_memories": _bounded_int(body.get("max_memories"), default=pace["max_memories"] if pace else 6,
+                                     minimum=0, maximum=24, field="max_memories"),
         "prompt_mode": str(body.get("prompt_mode") or "auto")[:40],
         # Keyboard, voice and face measurements for the EQ observation layer. Each is used only
         # when its consent flag is true; see modules/eq_observation/features.py.
@@ -376,6 +434,12 @@ async def live_turn(request: Request, identity: Dict[str, Any] = Depends(current
     )
     # Keep the legacy reply key while retaining vessel/provider receipts.
     result["reply"] = result.get("friend_response", "")
+    if pace_settings(body.get("pace")) is not None:
+        result["pace"] = str(body["pace"]).strip().lower()
+    service = _ai_choice(required=False)
+    choice_state = service.state(kwargs["user_id"]) if service is not None else None
+    if choice_state and choice_state["needs_choice"]:
+        result["ai_choice"] = {"needs_choice": True, "notice": choice_state["notice"]}
     friend_id = (result.get("fcp1", {}).get("f") or {}).get("id", "friend")
     result["role"] = "pub_partner_" + friend_id
     result["ok"] = bool((result.get("provider_result") or {}).get("ok"))
@@ -654,9 +718,12 @@ async def provider_status(
 
 
 @router.get("/preflight")
-async def preflight(host: str = "127.0.0.1", port: int = 8000) -> Dict[str, Any]:
+async def preflight(request: Request) -> Dict[str, Any]:
     spine = get_spine()
-    return run_preflight(data_dir=spine.data_dir, app_root=Path.cwd(), host=host, port=port)
+    host, port = request.scope.get("server") or ("", 0)
+    return run_preflight(
+        data_dir=spine.data_dir, app_root=Path.cwd(), host=host, port=port, listener_running=True,
+    )
 
 
 @router.get("/launch-check")
@@ -1063,6 +1130,53 @@ async def local_model_defaults():
         return {"enabled": False, "provider": None, "error": "Local launcher settings are incomplete."}
 
 
+# ── Which AI answers ─────────────────────────────────────────────────────────
+# The user's choice, the notice when there is none, OK picks the best available
+# and says which, and switching when the chosen AI hits a usage limit. Shared by
+# PubPartner, 2i and the manuscript tools; see modules/ai_choice.py.
+
+@router.get("/ai-choice")
+async def get_ai_choice(request: Request, user_id: Optional[str] = None,
+                        identity: Dict[str, Any] = Depends(current_identity)) -> Dict[str, Any]:
+    scoped = _scoped_user_id(request=request, identity=identity, explicit_value=user_id)
+    return {"ok": True, **_ai_choice().state(scoped)}
+
+
+@router.get("/ai-choice/options")
+async def get_ai_options(request: Request, user_id: Optional[str] = None,
+                         identity: Dict[str, Any] = Depends(current_identity)) -> Dict[str, Any]:
+    scoped = _scoped_user_id(request=request, identity=identity, explicit_value=user_id)
+    return {"ok": True, **(await _ai_choice().options(scoped))}
+
+
+@router.post("/ai-choice")
+async def save_ai_choice(request: Request, identity: Dict[str, Any] = Depends(current_identity)) -> Dict[str, Any]:
+    body = await _json_dict(request)
+    scoped = _scoped_user_id(request=request, identity=identity, explicit_value=body.get("user_id"))
+    service = _ai_choice()
+    if "auto_switch" in body:
+        if not isinstance(body["auto_switch"], bool):
+            raise HTTPException(400, "auto_switch must be true or false")
+        service.set_auto_switch(scoped, body["auto_switch"])
+    if "provider" in body:
+        provider = _public_provider(body.get("provider"))
+        if not provider or not isinstance(provider, (dict, str)):
+            raise HTTPException(400, "provider must name the AI to use")
+        try:
+            service.set_choice(scoped, provider, chosen_by="user")
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from None
+    return {"ok": True, **service.state(scoped)}
+
+
+@router.post("/ai-choice/best")
+async def pick_best_ai(request: Request, identity: Dict[str, Any] = Depends(current_identity)) -> Dict[str, Any]:
+    body = await _json_dict(request)
+    scoped = _scoped_user_id(request=request, identity=identity, explicit_value=body.get("user_id"))
+    _limit_or_429(f"ai-choice:{scoped}")
+    return {"ok": True, **(await _ai_choice().pick_best(scoped))}
+
+
 # ── Project work notes ──────────────────────────────────────────────────────
 # User-owned notes per project: what was decided, worked on, left open, and
 # discussed. Detected notes wait as drafts in one autosave per session until
@@ -1453,13 +1567,27 @@ async def calibration_download_audio(interview_id: str, audio_ref: str, request:
 
 
 # ---- EQ observation layer (shadow): owner-scoped views and the calibration loop ----------------
-from .eq_observation import ObservationError, ObservationLayer
-from .eq_observation.reliability import VERDICTS as _EQ_VERDICTS
+# Optional for the same reason as in pubpartner_core: the layer is Alex's EQ work and may not be
+# installed on a host that runs PubPartner. Only a missing package is tolerated.
+try:
+    from .eq_observation import ObservationError
+    from .eq_observation.reliability import VERDICTS as _EQ_VERDICTS
+except ModuleNotFoundError as _eq_import_error:
+    if _eq_import_error.name != f"{__package__}.eq_observation":
+        raise
+
+    class ObservationError(Exception):  # type: ignore[no-redef]
+        """Stands in only so the handlers below can name the error; never raised without the layer."""
+
+    _EQ_VERDICTS = ()
 
 
-def _eq_layer() -> ObservationLayer:
-    layer = getattr(get_spine(), "eq_observation", None)
+def _eq_layer() -> Any:
+    spine = get_spine()
+    layer = getattr(spine, "eq_observation", None)
     if layer is None:
+        if getattr(spine, "eq_observation_status", "") == "not_installed":
+            raise HTTPException(status_code=404, detail="the EQ observation layer is not installed on this host")
         raise HTTPException(status_code=404, detail="the EQ observation layer is switched off on this host")
     return layer
 

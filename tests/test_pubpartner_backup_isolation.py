@@ -5,6 +5,8 @@ import json
 import sqlite3
 import zipfile
 
+import pytest
+
 from modules.pubpartner_backup import create_friend_backup, verify_friend_backup
 from modules.pubpartner_calibration import CalibrationStore
 from modules.pubpartner_cartridges import CartridgeStudio
@@ -13,9 +15,10 @@ from pubpartner.cartridge import load_cartridge
 
 
 def _session(root, owner, session_id, friend, turns=None):
-    folder = root / "sessions"
+    # sessions/<user>/<session>.json since 2026-11-30 (modules/pubpartner_names.py)
+    folder = root / "sessions" / owner
     folder.mkdir(parents=True, exist_ok=True)
-    stem = f"{owner}_{session_id}"
+    stem = session_id
     (folder / f"{stem}.json").write_text(json.dumps({
         "user_id": owner, "session_id": session_id, "friend": {"id": friend}
     }), encoding="utf-8")
@@ -67,16 +70,32 @@ def test_partner_backup_excludes_other_guidance_sessions_audio_and_sources(tmp_p
     assert "ALEX_ONLY" in guide and "ALICE_GLOBAL" in guide
     for forbidden in ("CRAIG_ONLY", "BOB_ONLY", "CRAIG_SOURCE", "MIXED_SOURCE", "ALICE_CRAIG_AUDIO"):
         assert forbidden.encode() not in content
-    assert any("alice_ours" in name for name in names)
-    assert not any("alice_mixed" in name or "alice_other" in name or "bob_his" in name for name in names)
+    assert any("sessions/alice/ours" in name for name in names)
+    assert not any("sessions/alice/mixed" in name or "sessions/alice/other" in name or "sessions/bob/" in name
+                   for name in names)
 
 
-def test_live_cartridge_memory_is_consistently_snapshotted(tmp_path):
+def test_live_cartridge_memory_is_consistently_snapshotted(tmp_path, monkeypatch):
     studio = CartridgeStudio(tmp_path)
     friend = studio.create({"name": "Calypso", "summary": "Careful writer"}, owner="alice")
     with load_cartridge(studio.path_for(friend["id"])) as cartridge:
         cartridge.memory.add("The actual owner-only rehearsal notes", "episodic", importance=0.9)
-    backup = create_friend_backup(tmp_path, user_id="alice", friend_id=friend["id"])
+    connect = sqlite3.connect
+    snapshot_connections = []
+
+    def track_connection(*args, **kwargs):
+        connection = connect(*args, **kwargs)
+        snapshot_connections.append(connection)
+        return connection
+
+    with monkeypatch.context() as patch:
+        patch.setattr(sqlite3, "connect", track_connection)
+        backup = create_friend_backup(tmp_path, user_id="alice", friend_id=friend["id"])
+
+    assert len(snapshot_connections) == 2
+    for connection in snapshot_connections:
+        with pytest.raises(sqlite3.ProgrammingError, match="closed database"):
+            connection.execute("SELECT 1")
     with zipfile.ZipFile(backup["path"]) as archive:
         name = f"pubpartner/cartridges/{friend['id']}/memories.db"
         assert name in archive.namelist()
@@ -101,7 +120,8 @@ def test_backups_remain_user_scoped_even_for_same_friend(tmp_path):
         _session(root, owner, "s1", "alex", turns=["alex"])
     archive = create_friend_backup(tmp_path, user_id="alice", friend_id="alex")
     with zipfile.ZipFile(archive["path"]) as zf:
-        assert not any("bob_s1" in name for name in zf.namelist())
+        assert not any("sessions/bob/" in name for name in zf.namelist())
+        assert any("sessions/alice/s1" in name for name in zf.namelist())
         assert zf.read("PUBPARTNER_BACKUP_MANIFEST.json").find(b'"user_id": "alice"') >= 0
 
 

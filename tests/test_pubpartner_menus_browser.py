@@ -8,6 +8,7 @@ Skips without Playwright/Chromium.
 """
 from __future__ import annotations
 
+import json
 import os
 import secrets
 import socket
@@ -89,3 +90,118 @@ def test_every_pubpartner_menu_item_is_visible_and_clickable(reach, width, heigh
             assert errors == []
         finally:
             browser.close()
+
+
+def test_in_app_preflight_reports_the_running_listener(reach):
+    base, token = reach
+    with sync_api.sync_playwright() as p, p.chromium.launch(args=["--no-sandbox"]) as browser:
+        page = browser.new_page(viewport={"width": 1280, "height": 800})
+        page.add_init_script("sessionStorage.setItem('pubcast_token', %r);" % token)
+        page.goto(base + "/pubpartner")
+        page.wait_for_function("document.getElementById('authGate').hidden")
+        page.click("[data-menu=tools]")
+        with page.expect_response(lambda response: response.url.endswith("/api/pubpartner/preflight")) as report:
+            page.click("[data-command=preflight]")
+        assert report.value.ok
+        payload = report.value.json()
+        assert payload["port"] == int(base.rsplit(":", 1)[1])
+        checks = {row["name"]: row for row in payload["checks"]}
+        assert checks["http_listener"]["ok"] is True
+        assert "port_available" not in checks
+        page.get_by_text("Preflight OK.", exact=True).wait_for()
+
+
+def test_calibration_answer_and_explicit_approval(reach):
+    base, token = reach
+    with sync_api.sync_playwright() as p:
+        browser = p.chromium.launch(args=["--no-sandbox"])
+        page = browser.new_page(viewport={"width": 360, "height": 800})
+        page.add_init_script("sessionStorage.setItem('pubcast_token', %r); sessionStorage.setItem('pubcast_user', JSON.stringify({username:'josie-check',user_id:'josie-check',role:'owner'}));" % token)
+        page.goto(base + "/pubpartner")
+        page.click("[data-menu=memory]")
+        page.click("#openCalibrationMenu")
+        page.click("#calibrationStart")
+        # start() shows the interview, then loads the archived moments, and only then draws the first question, which
+        # clears the answer box. Typing before that point is wiped and the click on Save answer sends nothing. This
+        # test passed only when an earlier test in the file had already warmed the host. (Found 2026-11-29.)
+        page.wait_for_function("document.getElementById('calibrationProgress').textContent.startsWith('Main question 1')")
+        page.fill("#calibrationAnswer", "Please ask about the particular moment.")
+        page.click("#calibrationSubmit")
+        page.get_by_text("What would doing that well look like in the moment?", exact=True).wait_for()
+        page.fill("#calibrationAnswer", "That’s all.")
+        page.click("#calibrationSubmit")
+        page.wait_for_selector("#calibrationContinuation")
+        page.fill("#calibrationLesson", "Ask about the particular moment.")
+        with page.expect_response(lambda r: r.url.endswith("/approve")) as approved:
+            page.click("#calibrationApplyLesson")
+        result = approved.value.json()
+        assert result["approved"] and ":question:" in result["evidence_ref"]
+        browser.close()
+
+
+def test_calibration_keeps_what_was_typed_while_the_moments_load(reach):
+    """Found 2026-11-29: the first question was drawn only after the archived moments had loaded, and drawing it
+    clears the answer box, so anything typed while that request was in flight was lost. The request is held back
+    here for two seconds and the person types straight away."""
+    base, token = reach
+    with sync_api.sync_playwright() as p:
+        browser = p.chromium.launch(args=["--no-sandbox"])
+        page = browser.new_page(viewport={"width": 360, "height": 800})
+        page.add_init_script("sessionStorage.setItem('pubcast_token', %r); sessionStorage.setItem('pubcast_user', JSON.stringify({username:'josie-check',user_id:'josie-check',role:'owner'}));" % token)
+        # Hold the moments request back inside the page (a Playwright route handler would block the test itself).
+        page.add_init_script("""(() => { const real = window.fetch; window.fetch = function (input, init) {
+            const url = String(input && input.url || input);
+            if (url.includes('/calibration/moments')) return new Promise(r => setTimeout(r, 2000)).then(() => real.call(this, input, init));
+            return real.call(this, input, init); }; })();""")
+        page.goto(base + "/pubpartner")
+        page.click("[data-menu=memory]")
+        page.click("#openCalibrationMenu")
+        page.click("#calibrationStart")
+        page.wait_for_selector("#calibrationAnswer:visible")
+        page.fill("#calibrationAnswer", "Typed before the moments came back.")
+        page.wait_for_function("document.getElementById('calibrationMoment').options.length >= 1 && !document.getElementById('calibrationAnswer').disabled")
+        page.wait_for_timeout(2500)
+        assert page.input_value("#calibrationAnswer") == "Typed before the moments came back."
+        browser.close()
+
+
+def test_workspace_import_restores_appearance_and_rejects_partial_layout(reach):
+    base, token = reach
+    with sync_api.sync_playwright() as playwright, playwright.chromium.launch(
+        executable_path=os.environ.get("PLAYWRIGHT_CHROMIUM_EXECUTABLE"),
+        chromium_sandbox=True,
+    ) as browser:
+        page = browser.new_page(viewport={"width": 1440, "height": 1000})
+        page.add_init_script("sessionStorage.setItem('pubcast_token', %r);" % token)
+        page.goto(base + "/pubpartner")
+        page.wait_for_function("document.getElementById('authGate').hidden")
+
+        command = page.locator('[data-command="export-layout"]')
+        command.locator("xpath=ancestor::*[contains(@class, 'menu-root')]").locator("[data-menu]").click()
+        with page.expect_download() as download:
+            command.click()
+        layout = json.loads(download.value.path().read_text(encoding="utf-8"))
+        layout.update(theme="violet", motion="reduced")
+
+        def import_layout(payload):
+            page.locator("#layoutImport").set_input_files({
+                "name": "workspace.json",
+                "mimeType": "application/json",
+                "buffer": json.dumps(payload).encode("utf-8"),
+            })
+
+        import_layout(layout)
+        page.get_by_text("Workspace imported.", exact=True).wait_for()
+        page.reload()
+        page.wait_for_function("document.getElementById('authGate').hidden")
+        assert page.locator("html").get_attribute("data-theme") == "violet"
+        assert page.locator("html").get_attribute("data-motion") == "reduced"
+
+        panel = layout["panels"][0]
+        tray = page.locator(f'.panel[data-panel="{panel["id"]}"]')
+        previous_left = tray.evaluate("(element) => element.style.left")
+        saved_layout = page.evaluate("localStorage.getItem('pubpartner.workspace.v1')")
+        import_layout({**layout, "panels": [{**panel, "x": 0.62}, None]})
+        page.get_by_text("Layout import failed: Invalid tray entry.", exact=True).wait_for()
+        assert tray.evaluate("(element) => element.style.left") == previous_left
+        assert page.evaluate("localStorage.getItem('pubpartner.workspace.v1')") == saved_layout

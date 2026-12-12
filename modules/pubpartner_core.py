@@ -49,18 +49,33 @@ from .pubpartner_profiles import PubPartnerProfileStore
 from .pubpartner_guidance import PubPartnerGuidanceStore
 from .pubpartner_blackbox_light import PubPartnerBlackboxLight
 from .pubpartner_tokens import PubPartnerTokenCounter
+from .pubpartner_durable import (append_row, chain_rows, last_chain_hash, tail_lines, torn_warning,
+                                 write_bytes_durable, write_text_durable)
+from .pubpartner_names import id_stem, migrate_legacy_names
 from .pubpartner_receipts import PubPartnerReceiptStore
 from .pubpartner_identity_checkpoint import checkpoint as identity_checkpoint
 from .pubpartner_relationship import RelationshipEngine
 from .pubpartner_knowledge import PubPartnerKnowledgeBroker
 from .pubpartner_work_notes import WorkNotesStore
+from .pubpartner_cartridge_context import CartridgeContextBridge
+from .pubpartner_stones import FusionItem, StoneLibrary, explain as explain_stone, fuse as fuse_memories, sync_from_vault
 from .companion_advisory import CompanionAdvisor
-from .eq_observation import ObservationLayer
+# The EQ observation layer belongs to Alex's EQ work (the alex branch), not to PubPartner.
+# PubPartner must also run as a program on its own, so the layer is optional here: when its
+# package is not installed on this host, PubPartner runs without it and says so in
+# ``eq_observation_status``. A fault inside an installed package is never hidden.
+try:
+    from .eq_observation import ObservationLayer
+except ModuleNotFoundError as _eq_import_error:
+    if _eq_import_error.name != f"{__package__}.eq_observation":
+        raise
+    ObservationLayer = None  # type: ignore[assignment,misc]
 
 FCP_VERSION = "FCP1"
 DEFAULT_LANGUAGE = "en-US"
 MAX_COMPACT_MESSAGE_CHARS = 900
 MAX_MEMORY_SUMMARY_CHARS = 220
+MAX_MEMORY_WHY_CHARS = 260
 MAX_RULES = 24
 MAX_FULL_PROMPT_TEXT_CHARS = 2400
 
@@ -104,6 +119,17 @@ def _safe_slug(value: str, fallback: str = "anon") -> str:
 
 def _sha256_text(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def _record_save_error(errors: List[Dict[str, str]], stage: str, exc: BaseException) -> None:
+    """Note a failed save without losing the reply that was already paid for.
+
+    The reply, the exact source (VerbatimVault) and the Jeremy event are stored
+    before and apart from these writes. A failure in one of the later writes is
+    logged with its traceback and returned in ``save_errors`` so it is never silent.
+    """
+    logging.getLogger(__name__).exception("PubPartner could not save %s; the reply is still returned", stage)
+    errors.append({"stage": stage, "error": f"{type(exc).__name__}: {exc}"[:300]})
 
 
 def _clip(text: str, limit: int) -> str:
@@ -229,8 +255,14 @@ class VerbatimVault:
         self.root = Path(data_dir) / "pubpartner" / "verbatim"
         self.root.mkdir(parents=True, exist_ok=True)
 
+    @staticmethod
+    def folder_name(user_id: str, session_id: str) -> Path:
+        """``<user>/<session>`` under the vault, without creating it. Collision-proof (pubpartner_names.id_stem)."""
+        return Path(id_stem(user_id)) / id_stem(session_id)
+
     def _session_dir(self, user_id: str, session_id: str) -> Path:
-        path = self.root / _safe_slug(user_id) / _safe_slug(session_id)
+        # Collision-proof folder names (pubpartner_names.id_stem): two people can never share a folder.
+        path = self.root / self.folder_name(user_id, session_id)
         path.mkdir(parents=True, exist_ok=True)
         return path
 
@@ -244,18 +276,9 @@ class VerbatimVault:
         return self._session_dir(user_id, session_id) / "audit_hash_chain.jsonl"
 
     def _last_audit_hash(self, user_id: str, session_id: str) -> str:
-        audit = self._audit_path(user_id, session_id)
-        if not audit.exists():
-            return "GENESIS"
-        last = "GENESIS"
-        try:
-            for line in audit.read_text(encoding="utf-8").splitlines():
-                if not line.strip():
-                    continue
-                last = json.loads(line).get("audit_hash") or last
-        except Exception:
-            return "UNREADABLE_AUDIT"
-        return last
+        # A row torn by a crash is passed over, so the next row links to the last one written whole. (Before
+        # 2026-11-30 a torn row put "UNREADABLE_AUDIT" into the next row and broke the chain for good.)
+        return last_chain_hash(self._audit_path(user_id, session_id), "audit_hash")
 
     @staticmethod
     def _audit_hash(payload: Dict[str, Any]) -> str:
@@ -280,8 +303,7 @@ class VerbatimVault:
         rec.prev_audit_hash = str(audit_payload.get("prev_audit_hash") or "GENESIS")
         rec.audit_hash = str(audit_payload.get("audit_hash") or "")
         audit = self._audit_path(rec.user_id, rec.session_id)
-        with audit.open("a", encoding="utf-8") as fh:
-            fh.write(json.dumps(audit_payload, ensure_ascii=False, separators=(",", ":")) + "\n")
+        append_row(audit, json.dumps(audit_payload, ensure_ascii=False, separators=(",", ":")) + "\n")
         return rec
 
     def _append_audit(self, rec: SourceRecord, event: str = "store") -> SourceRecord:
@@ -342,8 +364,8 @@ class VerbatimVault:
         tmp_raw = raw_path.with_suffix(".utf8.tmp")
         tmp_json = path.with_suffix(".json.tmp")
         try:
-            tmp_raw.write_bytes(raw)
-            tmp_json.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+            write_bytes_durable(tmp_raw, raw)
+            write_text_durable(tmp_json, json.dumps(payload, ensure_ascii=False, indent=2))
             tmp_raw.replace(raw_path)
             tmp_json.replace(path)
             self._write_audit(rec, audit_payload)
@@ -358,15 +380,30 @@ class VerbatimVault:
         return rec
 
     def load(self, *, user_id: str, session_id: str, source_id: str) -> SourceRecord:
-        path = self._record_path(user_id or "anon", session_id or "default", source_id)
+        user_id, session_id = user_id or "anon", session_id or "default"
+        path = self._record_path(user_id, session_id, source_id)
         if not path.exists():
             raise FileNotFoundError(source_id)
+        rec = self.load_file(path)
+        if rec.user_id != user_id or rec.session_id != session_id:
+            # Folder names no longer collide, so this means a record was copied into the wrong folder by hand.
+            raise ValueError(f"verbatim source belongs to another user or session: {source_id}")
+        return rec
+
+    def load_file(self, path: Path) -> SourceRecord:
+        """Load and check one saved message from its record file, wherever its folder is.
+
+        Checks the text against its hash and against the raw-byte file beside it. Callers that walk the vault's
+        folders (stones, the memory map) use this, because a folder name is a name, not the ids themselves.
+        """
+        path = Path(path)
         payload = json.loads(path.read_text(encoding="utf-8"))
         rec = SourceRecord(**payload)
+        source_id = rec.source_id
         raw = rec.text.encode("utf-8")
         if _sha256_text(rec.text) != rec.sha256:
             raise ValueError(f"verbatim source JSON text hash mismatch: {source_id}")
-        raw_path = self._raw_path(rec.user_id, rec.session_id, source_id)
+        raw_path = path.with_suffix(".utf8")
         if rec.sealed and not raw_path.exists():
             raise ValueError(f"verbatim source raw-byte sidecar missing for sealed source: {source_id}")
         if raw_path.exists():
@@ -398,13 +435,13 @@ class VerbatimVault:
         prev = "GENESIS"
         entries = 0
         source_ids: List[str] = []
-        for lineno, line in enumerate(audit.read_text(encoding="utf-8").splitlines(), start=1):
-            if not line.strip():
+        torn: List[int] = []
+        # An unreadable row is a write cut short by a crash; it is skipped only when the rows around it still link
+        # (Josie's decision 2026-11-30, item B). Any readable row that does not link or hash still fails.
+        for lineno, payload in chain_rows(audit):
+            if payload is None:
+                torn.append(lineno)
                 continue
-            try:
-                payload = json.loads(line)
-            except Exception as exc:
-                return {"ok": False, "line": lineno, "error": f"invalid audit json: {exc}"}
             expected = self._audit_hash(payload)
             if payload.get("audit_hash") != expected:
                 return {"ok": False, "line": lineno, "error": "audit hash mismatch"}
@@ -420,7 +457,11 @@ class VerbatimVault:
             prev = str(payload["audit_hash"])
             entries += 1
             source_ids.append(src_id)
-        return {"ok": True, "entries": entries, "last_hash": prev, "source_ids": source_ids}
+        result: Dict[str, Any] = {"ok": True, "entries": entries, "last_hash": prev, "source_ids": source_ids}
+        if torn:
+            result["torn_rows"] = torn
+            result["warning"] = torn_warning(torn)
+        return result
 
 
 @dataclass
@@ -515,15 +556,21 @@ class MemoryRef:
     text: str
     importance: int = 5
     source: str = "memory"
+    # Why this memory came back, in plain words. Emitted only when present, so packets that carry no
+    # explanation (everything before stepping stones) are byte-for-byte what they were.
+    why: str = ""
 
     def compact(self) -> Dict[str, Any]:
-        return {
+        packed = {
             "id": self.id,
             "k": self.kind,
             "imp": self.importance,
             "src": self.source,
             "txt": _clip(self.text, MAX_MEMORY_SUMMARY_CHARS),
         }
+        if self.why:
+            packed["why"] = _clip(self.why, MAX_MEMORY_WHY_CHARS)
+        return packed
 
 
 @dataclass
@@ -544,6 +591,7 @@ class FCP1Packet:
     vessel_context: Dict[str, Any] = field(default_factory=dict)
     conversation: List[Dict[str, str]] = field(default_factory=list)
     work_notes: Dict[str, Any] = field(default_factory=dict)
+    cartridge: Dict[str, Any] = field(default_factory=dict)
     created_at: float = field(default_factory=_now)
 
     def canonical(self, *, include_source_text: bool = False) -> Dict[str, Any]:
@@ -590,6 +638,9 @@ class FCP1Packet:
         # users without notes are byte-for-byte what they were before.
         if self.work_notes:
             packet["notes"] = self.work_notes
+        # Present only when the friend is an authored cartridge, for the same reason.
+        if self.cartridge:
+            packet["cartridge"] = self.cartridge
         return packet
 
     def as_compact_text(self, *, include_source_text: bool = True) -> str:
@@ -601,6 +652,8 @@ class FCP1Packet:
         lines.append(f"lang={data['lang']}")
         lines.append(f"u={j(data['u'])}")
         lines.append(f"f={j(data['f'])}")
+        if data.get("cartridge"):
+            lines.append(f"cartridge={j(data['cartridge'])}")
         if data["m"]:
             lines.append(f"m={j(data['m'])}")
         lines.append(f"proj={j(data['proj'])}")
@@ -641,7 +694,7 @@ class FCP1Packet:
             "intervention_style", "care_priority", "fragility_level", "do_not_touch",
             "response_guidelines", "anchor_message", "analysis_source",
             "private_memory_context_withheld", "emotional_coordination",
-            "system_alex_guidance", "care_routine", "alex_signals_suppressed",
+            "system_alex_guidance", "care_routine", "alex_signals_suppressed", "peq_reading",
         ]
         return {k: self.alex_packet.get(k) for k in keys if k in self.alex_packet}
 
@@ -665,8 +718,12 @@ class PubPartnerSpine:
         companion_advisory_enabled: bool = True,
         docking_node: Any = None,
         eq_observation_enabled: bool = True,
+        stones_enabled: bool = True,
     ) -> None:
         self.data_dir = Path(data_dir)
+        # Move any memory file still under an old, collision-prone name to its new name before anything reads or
+        # writes (pubpartner_names). Only files whose contents prove whose they are are moved; nothing is deleted.
+        self.name_migration = migrate_legacy_names(self.data_dir)
         self.vault = VerbatimVault(self.data_dir)
         self.alex_bridge = alex_bridge
         self.cricket_keeper = cricket_keeper
@@ -679,6 +736,9 @@ class PubPartnerSpine:
         self.session_dir = self.data_dir / "pubpartner" / "sessions"
         self.session_dir.mkdir(parents=True, exist_ok=True)
         self.provider_dispatcher = PubPartnerProviderDispatcher()
+        # The user's AI choice and switching after a usage limit (modules/ai_choice.py). The host
+        # turns it on; left as None, every turn dispatches exactly as before.
+        self.ai_choice = None
         self.blackbox_witness = None
         self.voice_restorer = AlexPersonalizationEngine()
         self.profiles = PubPartnerProfileStore(self.data_dir)
@@ -691,9 +751,24 @@ class PubPartnerSpine:
         # User-owned project notes: shared by every friend and model the user
         # talks to, never stored inside a character cartridge or vessel.
         self.work_notes = WorkNotesStore(self.data_dir)
+        # Authored cartridge characters: identity, voice and appearance read fresh each turn.
+        self.cartridges = CartridgeContextBridge(self.data_dir)
+        # Stepping stones: sentence-sized memories recalled by overlap (modules/pubpartner_stones.py). Derived from
+        # the verbatim vault and rebuildable from it; private-audience messages only. Off switch: stones_enabled=False.
+        # PUBPARTNER_STONES=off (or 0, false, no) turns them off for the whole app without editing code.
+        self.stones_enabled = bool(stones_enabled) and os.environ.get("PUBPARTNER_STONES", "").strip().lower() not in {"0", "off", "false", "no"}
+        self.stones = StoneLibrary(self.data_dir)
         # Shared EQ observation layer, SHADOW mode: observes and records numbers per person,
         # never changes a reply. See modules/eq_observation/layer.py.
-        self.eq_observation = ObservationLayer(self.data_dir) if eq_observation_enabled else None
+        if ObservationLayer is None:
+            self.eq_observation = None
+            self.eq_observation_status = "not_installed"
+        elif eq_observation_enabled:
+            self.eq_observation = ObservationLayer(self.data_dir)
+            self.eq_observation_status = "shadow"
+        else:
+            self.eq_observation = None
+            self.eq_observation_status = "switched_off"
 
     def _default_vessel_friend(self) -> Dict[str, Any]:
         """Combine the single authored Alex voice with her persistent vessel.
@@ -715,6 +790,33 @@ class PubPartnerSpine:
         }
         return merged
 
+    # ═══ DECISION POINT: DECISION-2026-12-01-NOV22-MEMORY ═════════════════════
+    # Search for that ID to find every place this choice touches.
+    # Full record: handoffs/decisions/DECISION_2026-12-01_VDI_CHAT_AND_NOV22_MEMORY.md
+    #
+    # Her words (2026-12-01): "Just make sure within the program to make special
+    # note of this particular moment and this decision, so we can explore other
+    # avenues if there are other problems, because it'll come back to this choice."
+    #
+    # Choice: this method is the ONE path for a cartridge's memories. The
+    # separate "PubPartner Nov 22 commits" memory path (PARTS item 23: Beyond-
+    # October 6cba39b and 7fd1fea, rebuilt on pre-dec as 04c8774) was NOT
+    # installed. It stays archived in Parts-Live-Archive under
+    # pubpartner/from-parts-assembly/patches/pubpartner-nov22-onto-eq/.
+    #
+    # Why: the parts list records both Nov 22 commits as already inside
+    # December's `pubpartner` branch (da0f2a9), which main-assembly used as its
+    # base (be3f305). A second path would be a second place able to hand a
+    # cartridge's memories to the wrong person, and the memory work since
+    # (data-folder lock, torn-row repair, per-user folders, stepping stones)
+    # sits on this path. NOT verified line by line: the two Nov 22 commits are
+    # not in this clone.
+    #
+    # If cartridge memories go missing, show up in two places, or reach anyone
+    # but the creator: start here, then read the record for the other option
+    # (install the Nov 22 path beside or instead of this one) and its cost.
+    # This block is comments only. It changes no behavior.
+    # ══════════════════════════════════════════════════════════════════════════
     def _owned_cartridge_memories(
         self, *, user_id: str, friend_id: str, message: str,
         limit: int, private: bool,
@@ -739,7 +841,17 @@ class PubPartnerSpine:
         if folder.is_symlink() or not (folder / "character.yaml").is_file():
             return [], {"status": "skipped", "reason": "cartridge_unavailable"}
         try:
+            import yaml
             from pubpartner.cartridge import load_cartridge
+
+            # The friend profile can be edited independently of the cartridge.
+            # Confirm the creator recorded at creation before opening memory.
+            appearance_path = folder / "appearance.yaml"
+            if appearance_path.is_symlink() or not appearance_path.is_file():
+                return [], {"status": "skipped", "reason": "owner_unverified"}
+            appearance = yaml.safe_load(appearance_path.read_text(encoding="utf-8"))
+            if not user_id or not isinstance(appearance, dict) or appearance.get("created_by") != user_id:
+                return [], {"status": "skipped", "reason": "owner_unverified"}
             with load_cartridge(folder) as loaded:
                 scored = loaded.memory.query(message, top_k=limit)
             rows = [
@@ -768,7 +880,12 @@ class PubPartnerSpine:
         self.provider_dispatcher.set_byok_manager(manager)
 
     def _session_path(self, user_id: str, session_id: str) -> Path:
-        return self.session_dir / f"{_safe_slug(user_id or 'anon')}_{_safe_slug(session_id or 'default')}.json"
+        """``sessions/<user>/<session>.json``. One folder per user, names that never collide (pubpartner_names)."""
+        return self.session_dir / id_stem(user_id or "anon") / f"{id_stem(session_id or 'default', 'default')}.json"
+
+    def _turns_path(self, user_id: str, session_id: str) -> Path:
+        """``sessions/<user>/<session>_turns.jsonl``, beside the session's state file."""
+        return self.session_dir / id_stem(user_id or "anon") / f"{id_stem(session_id or 'default', 'default')}_turns.jsonl"
 
     def _read_session_state(self, user_id: str, session_id: str) -> Dict[str, Any]:
         """Load saved PubPartner session defaults, if present.
@@ -781,7 +898,11 @@ class PubPartnerSpine:
             return {}
         try:
             payload = json.loads(path.read_text(encoding="utf-8"))
-            return payload if isinstance(payload, dict) else {}
+            if not isinstance(payload, dict):
+                return {}
+            if payload.get("user_id") != user_id or payload.get("session_id") != session_id:
+                return {}
+            return payload
         except Exception:
             return {}
 
@@ -891,6 +1012,23 @@ class PubPartnerSpine:
         if friend is None and self.vessel_runtime is not None:
             friend = self._default_vessel_friend()
         friend = self.profiles.resolve_friend(friend)
+        # An authored cartridge character: its YAML is the authority for who it is and how it
+        # talks, read fresh so edits reach the next turn. Its memories are not read here;
+        # _owned_cartridge_memories gives those to the creator only, further down.
+        cartridge_context: Dict[str, Any] = {}
+        cartridge_status: Dict[str, Any] = {"status": "not_cartridge", "in_context": False}
+        try:
+            found = self.cartridges.resolve(str(friend.get("friend_id") or friend.get("id") or ""))
+            if found is not None:
+                friend = self.cartridges.enrich_friend(friend, found)
+                cartridge_context = found
+                cartridge_status = {"status": "ok", "in_context": True, "id": found["id"]}
+        except Exception as exc:
+            # Keep the turn and its verbatim record, but say the character did not load
+            # rather than talk as if it had.
+            cartridge_status = {"status": "error", "in_context": False,
+                                "error": f"{type(exc).__name__}: {exc}"[:240]}
+            logging.getLogger(__name__).error("PubPartner cartridge context failed: %s", cartridge_status["error"])
         if self.vessel_runtime is not None and str(friend.get("friend_id") or friend.get("id")) == "alex" and not (friend.get("self_concept") or friend.get("identity")):
             friend = {**friend, "self_concept": self.vessel_runtime.friend_profile().get("self_concept", "")}
         user_primer = self.profiles.resolve_user(user_id, user_primer)
@@ -909,7 +1047,8 @@ class PubPartnerSpine:
             text=message,
             kind=content_kind,
             language=language or primer.language,
-            metadata={"project_id": project_id, "room_id": room_id, "friend_id": profile.friend_id},
+            metadata={"project_id": project_id, "room_id": room_id, "friend_id": profile.friend_id,
+                      "audience": turn_audience},
         )
         companion = None
         if self.companion_advisory_enabled:
@@ -940,6 +1079,7 @@ class PubPartnerSpine:
                 # detected below; an ordinary turn is not automatically a memory.
 
         # Jeremy receives a memory pointer, not a lossy rewrite of the user text.
+        jeremy_problems: List[str] = []
         await self._jeremy_remember(
             self.memory_scope(user_id, profile.friend_id, project_id, room_id),
             f"Exact user turn preserved as {source.source_id} sha256={source.sha256} kind={source.kind}: {_clip(message, 500)}",
@@ -947,11 +1087,18 @@ class PubPartnerSpine:
             importance=7 if source.kind in _EXACT_TEXT_KINDS else 5,
             tags=["pubpartner", "verbatim", source.kind, user_id, project_id],
             source="conversation",
+            problems=jeremy_problems,
         )
 
         memories = await self._jeremy_memories(
             self.memory_scope(user_id, profile.friend_id, project_id, room_id),
-            message, history or [], max_memories=max_memories,
+            message, history or [], max_memories=max_memories, problems=jeremy_problems,
+            exclude_source_ids=(source.source_id,),
+        )
+        memories, stones_status = self._stone_turn(
+            user_id=user_id, friend_id=profile.friend_id, source=source, message=message,
+            project_id=project_id, room_id=room_id, audience=turn_audience, history=history or [],
+            max_memories=max_memories, jeremy_refs=memories,
         )
         alex_packet = None
         whisper = ""
@@ -988,6 +1135,20 @@ class PubPartnerSpine:
                             importance=6, source="alex_memory"))
                 except Exception:
                     pass  # recall is an enrichment; it must never break the turn
+
+        # PEQ's reading of this very line reaches Alex as quiet context (owner, 2026-12-02: "that's how
+        # Alex was supposed to work the entire friggin' time"). Private turns only, like the EQ shadow
+        # below; never in care mode, where the line Alex sees is masked. modules/peq_live_reading.py.
+        if (turn_audience == "private" and len(message) <= 4000
+                and (alex_packet or {}).get("alex_signals_suppressed") != "care_mode_masked_input"):
+            try:
+                from .peq_live_reading import read_line as _peq_read_line
+                peq_reading = _peq_read_line(data_dir=self.data_dir, subject_id=user_id, text=message,
+                                             history=history or [])
+                if peq_reading:
+                    alex_packet = {**(alex_packet or {}), "peq_reading": peq_reading}
+            except Exception:
+                logging.getLogger(__name__).exception("PEQ live reading failed; Alex answers without it")
 
 
         # User-owned guidance is private relationship material. Reuse the same
@@ -1079,6 +1240,7 @@ class PubPartnerSpine:
             vessel_context=vessel_context,
             conversation=[{"role": row["role"], "content": row["content"]} for row in (history or [])],
             work_notes=work_notes_block,
+            cartridge=cartridge_context,
         )
         prompt_policy = self.prompt_policy(source, prompt_mode=prompt_mode)
         llm_prompt_text = packet.as_compact_text(include_source_text=prompt_policy["include_source_text"])
@@ -1116,11 +1278,14 @@ class PubPartnerSpine:
             "jeremy_whisper": whisper,
             "memory_count": len(memories),
             "cartridge_recall": cartridge_recall,
+            "cartridge_context": cartridge_status,
             "vessel_context_hash": vessel_context.get("context_hash"),
             "vessel_claim_count": len(vessel_context.get("claims") or []),
             "vessel_event_count": len(vessel_context.get("events") or []),
             "vessel_recorded_event_id": vessel_event_id,
             "work_notes_context": work_notes_status,
+            "jeremy_status": {"configured": self.cricket_keeper is not None, "problems": list(jeremy_problems)},
+            "stones_status": stones_status,
         }
         if eq_observation is not None:
             result["eq_observation"] = eq_observation
@@ -1227,7 +1392,13 @@ class PubPartnerSpine:
             response_number = int(receipt_state["entries"]) + 1
             turn["identity_checkpoint"] = await identity_checkpoint(turn, response_number)
             failure_stage = 'provider_dispatch'
-            provider_result = await self.provider_dispatcher.dispatch(turn, dispatch_config)
+            provider_switch: Optional[Dict[str, Any]] = None
+            # A provider diagnostic tests exactly the AI asked for, so it never switches.
+            if self.ai_choice is not None and (task or {}).get("mode") != "provider_diagnostic":
+                provider_result, provider_switch = await self.ai_choice.dispatch(
+                    user_id or "anon", turn, dispatch_config, self.provider_dispatcher)
+            else:
+                provider_result = await self.provider_dispatcher.dispatch(turn, dispatch_config)
             provider_fallback: Optional[Dict[str, Any]] = None
             if allow_fallback and not provider_result.ok and provider_result.provider not in {"offline", "mock"}:
                 provider_fallback = provider_result.as_dict()
@@ -1281,17 +1452,30 @@ class PubPartnerSpine:
                 live_result["eq_perception"] = {"status": "unavailable", "influence": "none",
                                                 "error": f"{type(exc).__name__}: {exc}"[:240]}
         receipt["identity_checkpoint"] = turn["identity_checkpoint"]
-        receipt_chain_row = self.receipts.append(user_id=user_id or "anon", session_id=session_id or "default", receipt=receipt)
+        # From here the provider reply exists and has been paid for. A failed write below
+        # is reported in save_errors; it must never throw the reply away.
+        save_errors: List[Dict[str, str]] = []
+        for problem in (turn.get("jeremy_status") or {}).get("problems") or []:
+            save_errors.append({"stage": "jeremy", "error": str(problem)[:300]})
+        try:
+            receipt_chain_row = self.receipts.append(user_id=user_id or "anon", session_id=session_id or "default", receipt=receipt)
+            receipt_chain = {"ok": True, "receipt_chain_hash": receipt_chain_row.get("receipt_chain_hash"), "prev_receipt_hash": receipt_chain_row.get("prev_receipt_hash")}
+        except Exception as exc:
+            _record_save_error(save_errors, "receipt", exc)
+            receipt_chain = {"ok": False, "error": f"{type(exc).__name__}: {exc}"[:300]}
         live_result.update({
             "live_loop": True,
             "provider_result": provider_result.as_dict(),
             "provider_fallback": provider_fallback,
+            # Set when the chosen AI hit a limit (or had no key, no internet, no answer) and another
+            # AI answered, or none could. Its message is written for the person to read.
+            "provider_switch": provider_switch,
             "knowledge_result": knowledge_result.as_dict(),
             "raw_response": provider_result.raw_response,
             "friend_response": voice.friend_response,
             "voice_restoration": voice.as_dict(),
             "receipt": receipt,
-            "receipt_chain": {"ok": True, "receipt_chain_hash": receipt_chain_row.get("receipt_chain_hash"), "prev_receipt_hash": receipt_chain_row.get("prev_receipt_hash")},
+            "receipt_chain": receipt_chain,
             "provenance": {
                 "source_ref": turn["source"],
                 "memory_count": turn.get("memory_count", 0),
@@ -1310,33 +1494,37 @@ class PubPartnerSpine:
             },
         })
         friend_id = str(friend_block.get("id") or friend_block.get("friend_id") or "friend")
-        encounter = self.relationship.record_encounter(
-            user_id=user_id or "anon",
-            friend_id=friend_id,
-            session_id=session_id or "default",
-            project_id=project_id or "default",
-            source_id=str((turn.get("source") or {}).get("id") or ""),
-            source_sha256=str((turn.get("source") or {}).get("sha256") or ""),
-            user_excerpt=message,
-            raw_response=provider_result.raw_response,
-            friend_response=voice.friend_response,
-            provider=provider_result.provider,
-            model=provider_result.model,
-            receipt_id=str(receipt.get("receipt_id") or ""),
-            guidance_count=int(turn.get("guidance_count") or 0),
-            relationship_lesson_ids=[
-                str(row.get("id"))
-                for row in ((turn.get("fcp1") or {}).get("guide") or [])
-                if isinstance(row, dict) and row.get("source") == "relationship" and row.get("id")
-            ],
-            metadata={
-                "fallback_used": provider_fallback is not None,
-                "content_kind": content_kind,
-                "knowledge_provider": knowledge_result.provider if knowledge_result.requested else None,
-                "knowledge_mode": knowledge_result.mode,
-                "knowledge_used": knowledge_result.used_in_prompt,
-            },
-        )
+        try:
+            encounter = self.relationship.record_encounter(
+                user_id=user_id or "anon",
+                friend_id=friend_id,
+                session_id=session_id or "default",
+                project_id=project_id or "default",
+                source_id=str((turn.get("source") or {}).get("id") or ""),
+                source_sha256=str((turn.get("source") or {}).get("sha256") or ""),
+                user_excerpt=message,
+                raw_response=provider_result.raw_response,
+                friend_response=voice.friend_response,
+                provider=provider_result.provider,
+                model=provider_result.model,
+                receipt_id=str(receipt.get("receipt_id") or ""),
+                guidance_count=int(turn.get("guidance_count") or 0),
+                relationship_lesson_ids=[
+                    str(row.get("id"))
+                    for row in ((turn.get("fcp1") or {}).get("guide") or [])
+                    if isinstance(row, dict) and row.get("source") == "relationship" and row.get("id")
+                ],
+                metadata={
+                    "fallback_used": provider_fallback is not None,
+                    "content_kind": content_kind,
+                    "knowledge_provider": knowledge_result.provider if knowledge_result.requested else None,
+                    "knowledge_mode": knowledge_result.mode,
+                    "knowledge_used": knowledge_result.used_in_prompt,
+                },
+            )
+        except Exception as exc:
+            _record_save_error(save_errors, "relationship_encounter", exc)
+            encounter = {}
         lesson_extraction_errors: List[Dict[str, str]] = []
         try:
             learned = self.relationship.extract_explicit_lessons(
@@ -1416,7 +1604,9 @@ class PubPartnerSpine:
         # Reuse ConversationArchive as the searchable exact-dialogue projection.
         # Original user text still belongs to VerbatimVault; shared rooms stay out.
         archive_result: Dict[str, Any] = {"status": "skipped", "reason": "not_successful_private_turn"}
-        if provider_result.ok and _turn_audience(task, room_id) == "private":
+        effective_project = (turn.get("fcp1") or {}).get("proj") or {}
+        effective_room = str(effective_project.get("room") or room_id)
+        if provider_result.ok and _turn_audience(task, effective_room) == "private":
             try:
                 archive_result = self.blackbox_light.capture_exchange(
                     user_id=user_id or "anon", friend_id=friend_id,
@@ -1429,7 +1619,12 @@ class PubPartnerSpine:
             except Exception as exc:
                 archive_result = {"status": "failed", "error": f"{type(exc).__name__}: {exc}"[:240]}
         live_result["blackbox_light"] = archive_result
-        self._append_turn(user_id or "anon", session_id or "default", live_result)
+        # Same list object: a failure of the turn-log write below shows up in the returned result too.
+        live_result["save_errors"] = save_errors
+        try:
+            self._append_turn(user_id or "anon", session_id or "default", live_result)
+        except Exception as exc:
+            _record_save_error(save_errors, "turn_log", exc)
         live_result["work_notes"] = self._record_work_notes(
             user_id=user_id or "anon", session_id=session_id or "default",
             # The packet's project is authoritative: a saved session may have
@@ -1762,7 +1957,7 @@ class PubPartnerSpine:
 
     def export_chats(self, *, user_id: str) -> list[dict]:
         """Resolve transcript text from the owner's sealed sources and matched live replies."""
-        owner_root = self.vault.root / _safe_slug(user_id)
+        owner_root = self.vault.root / id_stem(user_id)
         sessions = {}
         for candidate in sorted(owner_root.glob("*/*.json")):
             metadata = json.loads(candidate.read_text(encoding="utf-8"))
@@ -1770,7 +1965,7 @@ class PubPartnerSpine:
                 sessions.setdefault(metadata["session_id"], set()).add(metadata["source_id"])
         result = []
         for session_id, source_ids in sorted(sessions.items()):
-            path = self.session_dir / f"{_safe_slug(user_id)}_{_safe_slug(session_id)}_turns.jsonl"
+            path = self._turns_path(user_id, session_id)
             if not path.is_file():
                 continue
             turns = []
@@ -1799,17 +1994,18 @@ class PubPartnerSpine:
         return result
 
     def list_turns(self, *, user_id: str, session_id: str, limit: int = 50) -> Dict[str, Any]:
-        path = self.session_dir / f"{_safe_slug(user_id)}_{_safe_slug(session_id)}_turns.jsonl"
+        path = self._turns_path(user_id, session_id)
         rows: List[Dict[str, Any]] = []
+        wanted = max(1, min(500, int(limit)))
         if path.exists():
-            for line in path.read_text(encoding="utf-8").splitlines():
-                if not line.strip():
-                    continue
+            # Only the last rows are wanted, and each row is large (about 35 KB), so read from the end of the
+            # file. Parsing the whole log on every turn made each turn slower than the one before it.
+            for line in tail_lines(path, wanted):
                 try:
                     rows.append(json.loads(line))
                 except Exception:
                     rows.append({"error": "invalid turn log row"})
-        return {"ok": True, "turns": rows[-max(1, min(500, int(limit))):]}
+        return {"ok": True, "turns": rows[-wanted:]}
 
     def list_profiles(self, kind: str) -> Dict[str, Any]:
         return self.profiles.list_profiles(kind)
@@ -1885,6 +2081,129 @@ class PubPartnerSpine:
         rough = max(1, int(len(text) / 4))
         return {"provider": "rough_local", "estimated_tokens": rough, "chars": len(text), "bytes": len(utf8)}
 
+    def _stone_turn(
+        self,
+        *,
+        user_id: str,
+        friend_id: str,
+        source: SourceRecord,
+        message: str,
+        project_id: str,
+        room_id: str,
+        audience: str,
+        history: Sequence[Dict[str, Any]],
+        max_memories: int,
+        jeremy_refs: List[MemoryRef],
+    ) -> Any:
+        """Recall stones for this message, merge them with Jeremy's list, then read this message into stones.
+
+        Returns ``(memories, status)``. Stones are private: they are recalled and written only for a private
+        audience and only for ordinary messages (not code, lyrics or pasted documents). Hosts that isolate
+        memory by project and room (``scoped_memory``) get the same isolation here. A failure never blocks the
+        turn; it is named in ``status["problems"]``.
+        """
+        status: Dict[str, Any] = {"status": "disabled", "recalled": 0, "ring2": 0, "ingested": 0, "problems": []}
+        if not self.stones_enabled:
+            return jeremy_refs, status
+        if audience != "private" or source.kind != "message":
+            status["status"] = "not_private" if audience != "private" else "not_message"
+            return jeremy_refs, status
+        status["status"] = "ok"
+        try:
+            store = self.stones.store(user_id, friend_id)
+        except Exception as exc:
+            logging.getLogger(__name__).exception("PubPartner stones could not open (%s)", friend_id)
+            status["status"] = "unavailable"
+            status["problems"].append(f"open: {type(exc).__name__}: {exc}"[:300])
+            return jeremy_refs, status
+        memories = jeremy_refs
+        try:
+            scope = {"project_id": project_id, "room_id": room_id} if self.scoped_memory else {}
+            history_text = [str(row.get("content") or "") for row in history if isinstance(row, dict)]
+            recalled = store.recall(message, limit=max(0, max_memories), skip_if_in=history_text, **scope)
+            if recalled:
+                stone_items = [
+                    FusionItem(key=item.excerpt, source_id=item.source_id, payload=MemoryRef(
+                        id=f"stone:{item.stone_id}", kind="said", text=item.excerpt, importance=item.importance,
+                        source="pubpartner_stones", why=explain_stone(item)))
+                    for item in recalled
+                ]
+                jeremy_items = [FusionItem(key=ref.text, source_id="", payload=ref) for ref in jeremy_refs]
+                memories = fuse_memories(stone_items, jeremy_items, limit=max_memories,
+                                         exclude_source_ids=(source.source_id,))
+                used = {int(ref.id.split(":", 1)[1]) for ref in memories if ref.id.startswith("stone:")}
+                status["recalled"] = len(used)
+                status["ring2"] = sum(1 for item in recalled if item.ring == 2 and item.stone_id in used)
+                if used:
+                    store.mark_surfaced(used)
+        except Exception as exc:
+            logging.getLogger(__name__).exception("PubPartner stones could not recall (%s)", friend_id)
+            status["problems"].append(f"recall: {type(exc).__name__}: {exc}"[:300])
+            memories = jeremy_refs
+        try:
+            result = store.ingest(
+                source_id=source.source_id, session_id=source.session_id, text=source.text,
+                created_at=source.created_at, language=source.language, project_id=project_id, room_id=room_id,
+                sha256=source.sha256, kind=source.kind,
+            )
+            status["ingested"] = int(result.get("stones") or 0)
+            if result.get("dropped_ungrounded"):
+                status["problems"].append("ungrounded answers dropped: " + "; ".join(result["dropped_ungrounded"][:3]))
+        except Exception as exc:
+            logging.getLogger(__name__).exception("PubPartner stones could not save (%s)", friend_id)
+            status["problems"].append(f"ingest: {type(exc).__name__}: {exc}"[:300])
+        return memories, status
+
+    def _turn_log_audiences(self, user_id: str, session_id: str) -> Dict[str, str]:
+        """What audience each logged turn of one session had, by source id. Unreadable lines are skipped."""
+        path = self._turns_path(user_id, session_id)
+        found: Dict[str, str] = {}
+        if not path.exists():
+            return found
+        try:
+            with path.open("r", encoding="utf-8") as handle:
+                for line in handle:
+                    try:
+                        row = json.loads(line)
+                        fcp1 = row.get("fcp1") or {}
+                        source_id = str((row.get("source") or {}).get("id") or "")
+                        if source_id and isinstance(fcp1, dict):
+                            room = str((fcp1.get("proj") or {}).get("room") or "")
+                            found[source_id] = _turn_audience(fcp1.get("task"), room)
+                    except (ValueError, AttributeError):
+                        continue
+        except OSError:
+            return found
+        return found
+
+    def sync_stones(self, *, time_budget_s: float = 5.0, retry_unverified: bool = False) -> Dict[str, Any]:
+        """Read past vault messages into stones (first run, or after stones were turned on late).
+
+        A message is admitted only when its audience can be shown to be private: the vault record says so, or
+        the session's turn log does. Anything else is counted as ``unverified`` and left out. Safe to call
+        often; each call stops at the time budget and the next one carries on.
+        """
+        if not self.stones_enabled:
+            return {"status": "disabled"}
+        cache: Dict[Any, Dict[str, str]] = {}
+
+        def audience_of(record: Any) -> Optional[str]:
+            stated = (record.metadata or {}).get("audience")
+            if isinstance(stated, str) and stated:
+                return stated
+            key = (record.user_id, record.session_id)
+            if key not in cache:
+                cache[key] = self._turn_log_audiences(*key)
+            return cache[key].get(record.source_id)
+
+        try:
+            return {"status": "ok", **sync_from_vault(
+                self.stones, self.vault, audience_of=audience_of, time_budget_s=time_budget_s,
+                retry_unverified=retry_unverified)}
+        except Exception as exc:
+            logging.getLogger(__name__).exception("PubPartner stones could not sync from the vault")
+            return {"status": "failed", "error": f"{type(exc).__name__}: {exc}"[:300]}
+
     def memory_scope(self, user_id: str, friend_id: str, project_id: str, room_id: str) -> str:
         if not self.scoped_memory:
             return friend_id
@@ -1902,6 +2221,7 @@ class PubPartnerSpine:
         importance: int = 5,
         tags: Optional[List[str]] = None,
         source: str = "system",
+        problems: Optional[List[str]] = None,
     ) -> int:
         if self.cricket_keeper is None:
             return -1
@@ -1909,7 +2229,11 @@ class PubPartnerSpine:
             cricket = await self.cricket_keeper.get(friend_id or "friend")
             mtype = JeremyMemoryType(memory_type) if JeremyMemoryType is not None else memory_type
             return await cricket.remember(content, memory_type=mtype, importance=importance, tags=tags or [], source=source)
-        except Exception:
+        except Exception as exc:
+            # A memory that cannot be written is the failure the owner most needs to hear about; it was silent before.
+            logging.getLogger(__name__).exception("Jeremy could not save a memory (%s)", friend_id)
+            if problems is not None:
+                problems.append(f"remember: {type(exc).__name__}: {exc}"[:300])
             return -1
 
     async def _jeremy_memories(
@@ -1919,14 +2243,24 @@ class PubPartnerSpine:
         history: Sequence[Dict[str, Any]],
         *,
         max_memories: int,
+        problems: Optional[List[str]] = None,
+        exclude_source_ids: Sequence[str] = (),
     ) -> List[MemoryRef]:
         if self.cricket_keeper is None:
             return []
         try:
             cricket = await self.cricket_keeper.get(friend_id or "friend")
-            recalled = await cricket.recall(prompt, max_results=max_memories, min_importance=3)
+            # The message being answered was stored as a pointer a moment ago (so its exact text is safe before
+            # anything else runs), which makes it the best match for itself. Ask for one extra and leave it out,
+            # so a slot is not spent echoing the message back at the model.
+            spare = 1 if exclude_source_ids else 0
+            recalled = await cricket.recall(prompt, max_results=max_memories + spare, min_importance=3)
             refs: List[MemoryRef] = []
             for mem in recalled:
+                if len(refs) >= max_memories:
+                    break
+                if any(sid and sid in str(mem.content) for sid in exclude_source_ids):
+                    continue
                 refs.append(MemoryRef(
                     id=f"jeremy:{mem.id}",
                     kind=getattr(mem.memory_type, "value", str(mem.memory_type)),
@@ -1935,7 +2269,10 @@ class PubPartnerSpine:
                     source=mem.source,
                 ))
             return refs
-        except Exception:
+        except Exception as exc:
+            logging.getLogger(__name__).exception("Jeremy could not recall memories (%s)", friend_id)
+            if problems is not None:
+                problems.append(f"recall: {type(exc).__name__}: {exc}"[:300])
             return []
 
     def _task_block(self, task: Optional[Dict[str, Any]], source: SourceRecord) -> Dict[str, Any]:
@@ -1970,12 +2307,13 @@ class PubPartnerSpine:
 
     def _write_session_state(self, user_id: str, session_id: str, state: Dict[str, Any]) -> None:
         path = self._session_path(user_id, session_id)
+        path.parent.mkdir(parents=True, exist_ok=True)
         tmp = path.with_suffix(".tmp")
         tmp.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
         tmp.replace(path)
 
     def _append_turn(self, user_id: str, session_id: str, turn: Dict[str, Any]) -> None:
-        path = self.session_dir / f"{_safe_slug(user_id)}_{_safe_slug(session_id)}_turns.jsonl"
+        path = self._turns_path(user_id, session_id)
         path.parent.mkdir(parents=True, exist_ok=True)
         light = dict(turn)
         # Turn logs are pointers/provenance, not another verbatim text store.
@@ -1995,15 +2333,10 @@ class PubPartnerSpine:
                 notes["items"] = [{"id": item.get("id"), "kind": item.get("kind")}
                                   for item in notes["items"] if isinstance(item, dict)]
                 notes["text_status"] = "omitted_turn_log_ref_only"
-        if "fcp1_text" in light:
-            light["fcp1_text"] = _clip(light["fcp1_text"], 4000)
-        if "fcp1_json" in light:
-            light["fcp1_json"] = _clip(light["fcp1_json"], 4000)
-        if "llm_prompt_text" in light:
-            light["llm_prompt_text"] = _clip(light["llm_prompt_text"], 4000)
-        if "llm_prompt_json" in light:
-            light["llm_prompt_json"] = _clip(light["llm_prompt_json"], 4000)
-        with path.open("a", encoding="utf-8") as handle:
-            handle.write(json.dumps(light, ensure_ascii=False) + "\n")
-            handle.flush()
-            os.fsync(handle.fileno())
+        # These live/debug renderings can contain the exact source and attached
+        # private context even after the structured packet has been trimmed.
+        for field in ("fcp1_text", "fcp1_json", "llm_prompt_text", "llm_prompt_json"):
+            light.pop(field, None)
+        # default=str: one value that JSON cannot encode (a Path, a dataclass) must not cost the whole turn row.
+        row = json.dumps(light, ensure_ascii=False, default=str) + "\n"
+        append_row(path, row)

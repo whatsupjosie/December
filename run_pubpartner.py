@@ -1,6 +1,14 @@
 #!/usr/bin/env python3
 """Canonical PubPartner local launcher.
 
+Inside PubCast or on its own (the owner's design of December 10, 2026: identical code, a startup switch
+that defers to PubCast, the same sign-in):
+* PubCast is running on this computer: PubPartner opens inside it, at PubCast's own /pubpartner, and
+  nothing else starts.
+* PubCast is not running: PubPartner starts its own host (pubpartner_app.py) on the same data folder
+  PubCast uses (reach_userdata beside this folder, run_reach.py's default) with the same signing secret
+  (secure/jwt_secret.txt), so one account and one sign-in work in both.
+
 Secure defaults:
 * binds to loopback unless --allow-network is explicit;
 * enables authentication unless --unsafe-no-auth is explicit;
@@ -22,6 +30,8 @@ import webbrowser
 from pathlib import Path
 
 _LOOPBACK = {"127.0.0.1", "localhost", "::1"}
+# PubPartner on its own has its own port, so it never sits on PubCast's (8000). 2i on its own uses 28742.
+OWN_PORT = 28744
 
 
 def _persistent_secret(path: Path) -> str:
@@ -60,8 +70,12 @@ def _open_when_ready(url: str, *, timeout: float = 45.0) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Run the PubPartner local friend layer")
     parser.add_argument("--host", default=os.environ.get("PUBPARTNER_HOST", "127.0.0.1"))
-    parser.add_argument("--port", type=int, default=int(os.environ.get("PUBPARTNER_PORT", "8000")))
-    parser.add_argument("--data-dir", default=os.environ.get("PUBPARTNER_DATA_DIR", "data"))
+    parser.add_argument("--port", type=int, default=int(os.environ.get("PUBPARTNER_PORT", str(OWN_PORT))),
+                        help=f"port for PubPartner on its own (default {OWN_PORT}; PubCast keeps 8000)")
+    parser.add_argument("--pubcast-port", type=int, default=None,
+                        help="where to look for a running PubCast (default 8000, run_reach.py's port)")
+    parser.add_argument("--data-dir", default=os.environ.get("PUBPARTNER_DATA_DIR") or os.environ.get("PUBCAST_DATA_DIR"),
+                        help="the data folder (default: reach_userdata beside this folder, the folder PubCast uses)")
     parser.add_argument("--preflight", action="store_true", help="run diagnostics and exit")
     parser.add_argument("--no-browser", action="store_true", help="do not open the browser")
     parser.add_argument("--unsafe-no-auth", action="store_true", help="development only: disable route authentication")
@@ -75,16 +89,43 @@ def main() -> int:
 
     root = Path(__file__).resolve().parent
     os.chdir(root)
-    data_dir = Path(args.data_dir).expanduser().resolve()
-    os.environ.setdefault("PUBPARTNER_DATA_DIR", str(data_dir))
-    os.environ.setdefault("PUBCAST_DATA_DIR", str(data_dir))
+
+    if not args.preflight:
+        # The startup switch: PubCast running means PubPartner opens inside it, with PubCast's sign-in.
+        if str(root) not in sys.path:
+            sys.path.insert(0, str(root))
+        from modules.pubcast_presence import PUBCAST_PORT, pubcast_running
+
+        pubcast_port = args.pubcast_port or PUBCAST_PORT
+        if pubcast_port != args.port and pubcast_running(pubcast_port):
+            inside = f"http://127.0.0.1:{pubcast_port}/pubpartner"
+            print(f"PubCast is running, so PubPartner is opening inside it: {inside}", flush=True)
+            print("Your PubCast sign-in and PubPartner's memories there are used. This window can be closed.", flush=True)
+            if not args.no_browser:
+                webbrowser.open(inside)
+            return 0
+
+    default_folder = root / "reach_userdata"
+    data_dir = Path(args.data_dir or default_folder).expanduser().resolve()
+    earlier = root / "data" / "users.db"
+    if not args.data_dir and earlier.is_file():
+        # Before December 12, 2026 PubPartner on its own kept its accounts in the data folder inside this one.
+        # Nothing there is moved or changed; this only says where it is.
+        print(f"Accounts PubPartner kept on its own before December 12, 2026 are still in {earlier.parent}. "
+              f"To open them, start with --data-dir {earlier.parent}", flush=True)
+    # Publish the selected folder before modules resolve their storage paths.
+    # Preflight, the standalone app and shared PubCast modules must agree.
+    os.environ["PUBPARTNER_DATA_DIR"] = str(data_dir)
+    os.environ["PUBCAST_DATA_DIR"] = str(data_dir)
     os.environ.setdefault("PUBCAST_ENFORCE_AUTH", "0" if args.unsafe_no_auth else "1")
     os.environ.setdefault("PUBPARTNER_ONLY", "1")
 
     browser_host = "127.0.0.1" if args.host in {"0.0.0.0", "::"} else args.host
     local_origin = f"http://{browser_host}:{args.port}"
     os.environ.setdefault("PUBCAST_ALLOWED_ORIGINS", local_origin)
-    os.environ.setdefault("PUBCAST_JWT_SECRET", _persistent_secret(data_dir / "pubpartner" / "secure" / "jwt_secret.txt"))
+    # The same signing secret, in the same place, as PubCast (run_reach.py) and 2i on its own, so a sign-in
+    # made in one is good in the others on this data folder.
+    os.environ.setdefault("PUBCAST_JWT_SECRET", _persistent_secret(data_dir / "secure" / "jwt_secret.txt"))
 
     from modules.pubpartner_preflight import run_preflight, write_report
 
@@ -102,6 +143,8 @@ def main() -> int:
         return 2
 
     url = f"{local_origin}/pubpartner"
+    print(f"\nPubPartner is open at {url} (on its own; PubCast is not running).", flush=True)
+    print(f"Accounts and memories: {data_dir}", flush=True)
     if not args.no_browser:
         threading.Thread(target=_open_when_ready, args=(url,), daemon=True).start()
 

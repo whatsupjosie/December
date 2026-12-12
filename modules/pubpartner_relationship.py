@@ -26,6 +26,9 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Sequence
 
+from .pubpartner_durable import append_row, chain_rows, last_chain_hash, torn_warning
+from .pubpartner_names import id_stem
+
 SCHEMA_VERSION = "PubPartnerRelationship.v1"
 MAX_LESSON_TEXT = 600
 MAX_EXCERPT = 700
@@ -36,11 +39,6 @@ VALID_KIND = {"preference", "boundary", "workflow", "relationship", "identity", 
 
 def _now() -> float:
     return time.time()
-
-
-def _safe(value: str, fallback: str = "anon") -> str:
-    cleaned = re.sub(r"[^A-Za-z0-9_.-]+", "_", str(value or fallback)).strip("._-")
-    return (cleaned or fallback)[:120]
 
 
 def _hash_payload(payload: Dict[str, Any]) -> str:
@@ -112,7 +110,8 @@ class RelationshipEngine:
 
     # ── paths ──────────────────────────────────────────────────────────────
     def _pair_dir(self, user_id: str, friend_id: str) -> Path:
-        path = self.root / _safe(user_id) / _safe(friend_id, "friend")
+        # Collision-proof folder names (pubpartner_names.id_stem): two people can never share a ledger.
+        path = self.root / id_stem(user_id) / id_stem(friend_id, "friend")
         path.mkdir(parents=True, exist_ok=True)
         return path
 
@@ -336,17 +335,9 @@ class RelationshipEngine:
 
     # ── encounter ledger ───────────────────────────────────────────────────
     def _last_encounter_hash(self, user_id: str, friend_id: str) -> str:
-        path = self._encounters_path(user_id, friend_id)
-        if not path.exists():
-            return "GENESIS"
-        last = "GENESIS"
-        try:
-            for line in path.read_text(encoding="utf-8").splitlines():
-                if line.strip():
-                    last = str(json.loads(line).get("encounter_hash") or last)
-        except Exception:
-            return "UNREADABLE"
-        return last
+        # A row torn by a crash is passed over, so the next row links to the last one written whole. (Before
+        # 2026-11-30 a torn row put "UNREADABLE" into the next row and broke the chain for good.)
+        return last_chain_hash(self._encounters_path(user_id, friend_id), "encounter_hash")
 
     def record_encounter(
         self,
@@ -391,16 +382,16 @@ class RelationshipEngine:
                 "prev_encounter_hash": self._last_encounter_hash(user_id, friend_id),
             }
             row["encounter_hash"] = _hash_payload(row)
-            path = self._encounters_path(user_id, friend_id)
-            with path.open("a", encoding="utf-8") as fh:
-                fh.write(json.dumps(row, ensure_ascii=False, separators=(",", ":")) + "\n")
+            # Flushed to disk, and started on a fresh line if the last row was cut short (pubpartner_durable).
+            append_row(self._encounters_path(user_id, friend_id),
+                       json.dumps(row, ensure_ascii=False, separators=(",", ":")) + "\n")
         return row
 
     def list_encounters(self, *, user_id: str, friend_id: str, limit: int = 100) -> Dict[str, Any]:
         path = self._encounters_path(user_id, friend_id)
         rows: List[Dict[str, Any]] = []
         if path.exists():
-            for line in path.read_text(encoding="utf-8").splitlines():
+            for line in path.read_text(encoding="utf-8").split("\n"):
                 if not line.strip():
                     continue
                 try:
@@ -417,13 +408,13 @@ class RelationshipEngine:
             return {"ok": True, "entries": 0, "last_hash": "GENESIS"}
         prev = "GENESIS"
         count = 0
-        for line_no, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
-            if not line.strip():
+        torn: List[int] = []
+        # An unreadable row is a write cut short by a crash; it is skipped only when the rows around it still link
+        # (Josie's decision 2026-11-30, item B). Any readable row that does not link or hash still fails.
+        for line_no, row in chain_rows(path):
+            if row is None:
+                torn.append(line_no)
                 continue
-            try:
-                row = json.loads(line)
-            except Exception as exc:
-                return {"ok": False, "line": line_no, "error": f"invalid json: {exc}"}
             if row.get("prev_encounter_hash") != prev:
                 return {"ok": False, "line": line_no, "error": "encounter chain break"}
             expected = _hash_payload(row)
@@ -431,7 +422,11 @@ class RelationshipEngine:
                 return {"ok": False, "line": line_no, "error": "encounter hash mismatch"}
             prev = str(row.get("encounter_hash"))
             count += 1
-        return {"ok": True, "entries": count, "last_hash": prev}
+        result: Dict[str, Any] = {"ok": True, "entries": count, "last_hash": prev}
+        if torn:
+            result["torn_rows"] = torn
+            result["warning"] = torn_warning(torn)
+        return result
 
     # ── signal extraction ──────────────────────────────────────────────────
     @staticmethod

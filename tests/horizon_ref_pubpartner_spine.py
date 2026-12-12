@@ -193,11 +193,16 @@ async def test_restore_source_span_is_exact_and_turn_log_does_not_duplicate_full
     assert span["span"]["text"] == exact[start:end]
     assert span["span"]["sha256"]
 
-    log_path = tmp_path / "pubpartner" / "sessions" / "josie_spanlog_turns.jsonl"
-    logged = json.loads(log_path.read_text(encoding="utf-8").splitlines()[-1])
+    log_path = tmp_path / "pubpartner" / "sessions" / "josie" / "spanlog_turns.jsonl"
+    log_text = log_path.read_text(encoding="utf-8")
+    logged = json.loads(log_text.splitlines()[-1])
     assert logged["fcp1"]["msg"]["text_status"] == "omitted_turn_log_ref_only"
+    assert logged["fcp1"]["msg"]["ref"]["id"] == turn["source"]["id"]
     assert "text" not in logged["fcp1"]["msg"]
-    assert exact not in log_path.read_text(encoding="utf-8")
+    for field in ("fcp1_text", "fcp1_json", "llm_prompt_text", "llm_prompt_json"):
+        assert field in turn
+        assert field not in logged
+    assert "βeta line" not in log_text
 
 
 def test_compact_text_contains_source_policy_when_ref_only(tmp_path):

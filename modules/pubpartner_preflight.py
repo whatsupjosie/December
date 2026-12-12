@@ -65,7 +65,14 @@ def human_summary(report: Dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
-def run_preflight(*, data_dir: Path | str, app_root: Optional[Path | str] = None, host: str = "127.0.0.1", port: int = 8000) -> Dict[str, Any]:
+def run_preflight(
+    *,
+    data_dir: Path | str,
+    app_root: Optional[Path | str] = None,
+    host: str = "127.0.0.1",
+    port: int = 28744,
+    listener_running: bool = False,
+) -> Dict[str, Any]:
     root = Path(data_dir).expanduser()
     app = Path(app_root or Path.cwd()).expanduser()
     checks: List[Dict[str, Any]] = []
@@ -116,10 +123,20 @@ def run_preflight(*, data_dir: Path | str, app_root: Optional[Path | str] = None
         "modules/auth.py": app / "modules" / "auth.py",
         "modules/auth_routes.py": app / "modules" / "auth_routes.py",
     }
+    # main.py is the full PubCast host. A PubPartner-only run (the launcher sets PUBPARTNER_ONLY=1)
+    # starts from pubpartner_app.py and does not ship it, so it is not required there.
+    pubpartner_only = str(os.environ.get("PUBPARTNER_ONLY", "")).strip().lower() in {"1", "true", "yes", "on"}
     for name, path in files.items():
+        if name == "main.py" and pubpartner_only:
+            _check(checks, f"file:{name}", True, "not needed: PubPartner-only run starts from pubpartner_app.py", severity="warning")
+            continue
         _check(checks, f"file:{name}", path.exists(), str(path), fix="Re-extract the latest PubPartner build zip.")
 
-    _check(checks, "port_available", _port_free(host, port), f"{host}:{port}", severity="warning", fix=f"Use another port: python run_pubpartner.py --port {port + 1}")
+    if listener_running:
+        detail = f"{host} · port {port} served this request" if host and port else "HTTP request served"
+        _check(checks, "http_listener", True, detail)
+    else:
+        _check(checks, "port_available", _port_free(host, port), f"{host}:{port}", severity="warning", fix=f"Use another port: python run_pubpartner.py --port {port + 1}")
     _check(checks, "openai_key_optional", bool(os.environ.get("OPENAI_API_KEY")), "OPENAI_API_KEY", severity="warning", fix="Only needed for provider=openai. Local mock/offline/Ollama can run without it.")
     _check(checks, "ollama_host_configured", bool(os.environ.get("OLLAMA_HOST", "http://localhost:11434")), os.environ.get("OLLAMA_HOST", "http://localhost:11434"), severity="warning")
     jwt_secret = os.environ.get("PUBCAST_JWT_SECRET", "")
