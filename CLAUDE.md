@@ -1,8 +1,10 @@
+> **START HERE (2026-12-12).** Before any build, rebuild or repair, read the folder [START_HERE/](START_HERE/README.md) in the order its README gives: the owner's design rule, the quality standards, the workflow, the session rules and the heart-and-mind blueprint. Josie, 2026-12-12: "I think we should probably put it and our quality standards and the rules and workflow all in the same folder, such that every AI reads those first before they dive in on a build or rebuild or repair."
+
 > **December has three branches (the owner, 2026-12-09, her words):** "Main assembly, parts assembly, archive. In main assembly, we're supposed to have the build. That's it. Parts assembly, things that we're working on. When we're done working on them, we're supposed to integrate them. Once they're integrated, they're supposed to go to archive." Don't create or push any other branch: "Why are you making this another separate branch? That's the exact opposite fucking point I'm trying to make!" Push only `main-assembly`, `parts-assembly` and `archive`, by fast-forward, never forced. Never `main`. The run that brings December into this shape is in progress. Its ledger is `handoffs/INTEGRATION_RUN_2026-12-09.md` on the `parts-assembly` branch; read it before any work.
 
-> **Owner's design is the spec (2026-12-02):** read [docs/OWNER_DESIGN_IS_THE_SPEC.md](docs/OWNER_DESIGN_IS_THE_SPEC.md) before anything else. Her own words, not summaries, decide what gets built; "done" means verified through the real page, the real model and the prompt it actually receives.
+> **Owner's design is the spec (2026-12-02):** read [START_HERE/OWNER_DESIGN_IS_THE_SPEC.md](START_HERE/OWNER_DESIGN_IS_THE_SPEC.md) before anything else. Her own words, not summaries, decide what gets built; "done" means verified through the real page, the real model and the prompt it actually receives.
 
-> **Read first:** [ABOUT.md](ABOUT.md), [QUALITY_STANDARDS.md](QUALITY_STANDARDS.md) and [ENGINEERING_HANDOFF_BEYOND_OCTOBER.md](ENGINEERING_HANDOFF_BEYOND_OCTOBER.md). Then the protocol below. Work on the three branches above only; `main` changes only with the owner's authorization.
+> **Read first:** [ABOUT.md](ABOUT.md), [START_HERE/QUALITY_STANDARDS.md](START_HERE/QUALITY_STANDARDS.md) and [ENGINEERING_HANDOFF_BEYOND_OCTOBER.md](ENGINEERING_HANDOFF_BEYOND_OCTOBER.md). Then the protocol below. Work on the three branches above only; `main` changes only with the owner's authorization.
 
 ---
 

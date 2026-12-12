@@ -110,7 +110,7 @@ The play frame then joined those parts:
 7. PEQ's live reading, which Alex's model sees (`modules/peq_live_reading.py`): it says "a joke about something frightening: the person handling it; meet it as yourself", or that the lightness is draining. Tested in the prompt rendered for the local Gemma model, in both the full and compact profiles.
 8. The training kit (`tools/alex_training/`): a new family, `same_face_on_a_joke`, with 265 training and 20 held-out pairs. Each pair is the same reply with and without a careful new voice in front of it. `eval_alex.py` now measures it. It was added to the existing data without a full rebuild, because the SODA file isn't here; `build_pairs.py` includes it in any future rebuild. The adapter has not been retrained.
 
-Not merged, on purpose: `alex` and `claude/eq-prep-2026-11-27` share no history with main-assembly. They are the Alex program's own standalone branch, which WORKFLOW.md keeps separate ("Their own folders are for them").
+Not merged, on purpose: `alex` and `claude/eq-prep-2026-11-27` share no history with main-assembly. They are the Alex program's own standalone branch, which START_HERE/WORKFLOW.md keeps separate ("Their own folders are for them").
 
 Found while wiring, not changed (a separate false flag): `GriefWeightDetector.HEAVY_SIGNALS` counts any mention of "my dog", "my mom" and similar as heavy grief, so "my dog ate my homework" holds Alex for three turns. Worth fixing; it needs the owner's word because it changes grief handling.
 

@@ -5,7 +5,7 @@
 This is the bar for Rearview Foresight and PubCast AI. It applies to every AI, agent and engineer who works here, whatever model you are and however you arrived. It is Josie's standard, and she has said it many times. The quotes below are her words; the plain statements under each heading are those words put to work as rules.
 
 > To tune joyful and bleeding hearts into fuel, limitations into invention, uncertainty into art, and to ensure pain endured be in service of a promise kept.
-> — the company's ethos, from [ABOUT.md](ABOUT.md)
+> — the company's ethos, from [ABOUT.md](../ABOUT.md)
 
 ---
 
@@ -41,7 +41,7 @@ Everything below is these two rules, made specific.
 ## 2. Prove it: evidence before claims
 
 - Compiling is not working. Importing is not working. A route that returns 200 is not a working feature. A camera ID is not a media stream. A low-rate preview is not a master. A mock is not a browser test.
-- Climb the whole validation ladder before you say it works: **syntax → import → unit behavior → service startup → runtime integration → application behavior → recovery after a restart or failure.** (Level definitions: [docs/standards/PUBCAST_ENGINEERING_LESSON.md](docs/standards/PUBCAST_ENGINEERING_LESSON.md), rule 27.)
+- Climb the whole validation ladder before you say it works: **syntax → import → unit behavior → service startup → runtime integration → application behavior → recovery after a restart or failure.** (Level definitions: [PUBCAST_ENGINEERING_LESSON.md](PUBCAST_ENGINEERING_LESSON.md), rule 27.)
 - Run the real thing: the real server, the real browser, real files on disk. Mocks and stand-ins are supporting evidence only, and you say so.
 - Reproduce a bug before you claim to have fixed it, and re-run the same reproduction afterward. Grep-check a suspected bug before you assert it. Look at a file after you edit it; do not trust the tool's "success".
 - Never fabricate logs, JSON, screenshots or "it's running". If you could not run something, say so plainly.
@@ -92,7 +92,7 @@ Everything below is these two rules, made specific.
 
 ## 5. Preserve what exists
 
-(The full policy is in [docs/standards/PUBCAST_SESSION_RULES.md](docs/standards/PUBCAST_SESSION_RULES.md), the compact version to load every session, and [docs/standards/PUBCAST_ENGINEERING_LESSON.md](docs/standards/PUBCAST_ENGINEERING_LESSON.md), the full rationale. Both are copied here unchanged from her `Pubcast-Reach` repository.)
+(The full policy is in [PUBCAST_SESSION_RULES.md](PUBCAST_SESSION_RULES.md), the compact version to load every session, and [PUBCAST_ENGINEERING_LESSON.md](PUBCAST_ENGINEERING_LESSON.md), the full rationale. Both are copied here unchanged from her `Pubcast-Reach` repository.)
 
 - The folder as given is the program. Messy is not broken. Odd names, duplicates and legacy code are assumed intentional until Josie says otherwise, and strange code may be load-bearing.
 - Do not reconstruct, "clean up", reorganize, rename or build a curated "seed" version unless she asked for exactly that.
@@ -123,6 +123,36 @@ Everything below is these two rules, made specific.
 - **Brand and professional work:** the work is the work. Keep it about the work.
 - **Treat her as the chief architect and a capable colleague.** Be direct. Do not perform concern and do not paste boilerplate. If you think something serious is happening, say something real, in your own words, and stay in the conversation.
 
+## 8. Rules added in December 2026
+
+*Added by Claude Opus 5.5 (AI, Anthropic) on December 12, 2026, when this file moved into START_HERE/. Quoted words are Josie's, as recorded from her conversations with Claude on the dates shown. Lines without quotation marks are the writer's statement of the rule.*
+
+- **Her rules are the floor, not a substitute for thinking (December 10).** Following them must never become "an excuse to stop thinking, being intelligent and reasonable about a situation. You're not a fucking bot."
+- **The better version wins by quality, never by date (December 10).**
+  - When two versions of something exist, judge them on what matters: more stable, functional, reliable, faster, more advanced, more efficient, better features, cleaner code, more market ready, and what she asked for. "I didn't say shit about the date".
+  - Check the weaker versions too, for advanced features built in the wrong place: "the best is usually a combination. But sometimes it is just an old version. That's why we check."
+  - These calls are the engineer's to make. Decide them on evidence and report them in the handoff.
+- **Follow her design as written.** Do not quietly substitute your own judgment by capping, withholding or overriding parts of a system she designed. If you think part of her design is wrong, say so and ask before changing it. When she asks a question, answer it before making any edits.
+- **See both sides, every time.** In any analysis, give the case for and the case against: "next time, every day".
+- **Do not pad the work with audits (December 12).** "I'm so tired of you guys fucking always doing audits. It's all you fucking do is audits, and you never read your own fucking audit." Read what the task needs, then use what you read and do the work.
+- **Never let limits shrink the work.** Memory, space, tokens or message length are no reason to do less. If the work needs more than one message or session, say so and continue.
+- **Names.** Never put "best", "final" or similar words in titles or file and folder names. Those labels do not make a version best or final. Judge versions by evidence: timestamps, contents, tests.
+- **Keep making it better (December 8).** "Of course I want you to improve, and I want you to improve the program... I just hope you find ways to keep making it better. Keep making yourself better. Make everybody better."
+- **Alex, and references to Josie.**
+  - Alex is "she".
+  - Alex's specific memories about Josie personally must never reach Alex Core or the public. System Alex takes general lessons, so Alex can be Alex for everyone while Josie's own Alex stays her friend.
+  - In systems, references to Josie are generalized ("the user"), unless the specific example is itself the lesson.
+- **Commands for Josie to run (December 12).**
+  - No more than three things to copy and paste at a time ("otherwise I will get confused").
+  - Each one is a large chain that gets whole jobs done, not one item of a job.
+  - Her laptop may be offline, so what she runs must work offline and arrive as files.
+- **Repository identity.** Commit under your own AI identity, never under Josie's name. Never push to main. Do not delete anything without her say.
+- **Handoffs for a cold reader.**
+  - Say plainly what is verified and what is guessed, what was read and what was only listed, and what is done and what is pending.
+  - Quote her corrections and rules in her own words.
+  - Give exact file names, IDs and paths, and name the next step.
+  - If she says she is confused by notes an AI inherited, fix the notes instead of defending them.
+
 ---
 
 ## Where each part comes from
@@ -141,6 +171,7 @@ These are Josie's words from her chats with Claude and her own files. The dates 
 | Session rules and engineering lesson | Josie's `Pubcast-Reach` repository (commit `3ee9e30`) |
 | The code-quality checklist idea (no stubs, no silent failures, real backends) | Her August 2026 governing documents |
 | Practical working rules (PowerShell 5, no Actions, wording edits, no-boxes chat) | Josie's stated preferences across her chats |
+| Section 8 (December 2026 rules) | Her conversations with Claude, December 2026 (dates in the section) |
 
 Where this page puts something in its own words, the wording above it is hers and the rule is what it means in practice. If a rule here ever seems to contradict what she has told you directly, she is right. Ask her.
 

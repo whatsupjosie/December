@@ -1,8 +1,12 @@
+> **START HERE (2026-12-12).** Before any build, rebuild or repair, read the folder [START_HERE/](START_HERE/README.md) in the order its README gives: the owner's design rule, the quality standards, the workflow, the session rules and the heart-and-mind blueprint. Josie, 2026-12-12: "I think we should probably put it and our quality standards and the rules and workflow all in the same folder, such that every AI reads those first before they dive in on a build or rebuild or repair."
+
 > **December has three branches (the owner, 2026-12-09, her words):** "Main assembly, parts assembly, archive. In main assembly, we're supposed to have the build. That's it. Parts assembly, things that we're working on. When we're done working on them, we're supposed to integrate them. Once they're integrated, they're supposed to go to archive." Don't create or push any other branch: "Why are you making this another separate branch? That's the exact opposite fucking point I'm trying to make!" Push only `main-assembly`, `parts-assembly` and `archive`, by fast-forward, never forced. Never `main`. The run that brings December into this shape is in progress. Its ledger is `handoffs/INTEGRATION_RUN_2026-12-09.md` on the `parts-assembly` branch; read it before any work.
 
-> **Owner's design is the spec (2026-12-02):** read [docs/OWNER_DESIGN_IS_THE_SPEC.md](docs/OWNER_DESIGN_IS_THE_SPEC.md) first. Her own words, not summaries, decide what gets built; "done" means verified through the real page, the real model and the prompt it actually receives.
+> **Owner's design is the spec (2026-12-02):** read [START_HERE/OWNER_DESIGN_IS_THE_SPEC.md](START_HERE/OWNER_DESIGN_IS_THE_SPEC.md) first. Her own words, not summaries, decide what gets built; "done" means verified through the real page, the real model and the prompt it actually receives.
 
-> **Before anything else,** read [ABOUT.md](ABOUT.md), [QUALITY_STANDARDS.md](QUALITY_STANDARDS.md) and [ENGINEERING_HANDOFF_BEYOND_OCTOBER.md](ENGINEERING_HANDOFF_BEYOND_OCTOBER.md), in that order. They apply to every task here.
+> **Before anything else,** read [ABOUT.md](ABOUT.md), [START_HERE/QUALITY_STANDARDS.md](START_HERE/QUALITY_STANDARDS.md) and [ENGINEERING_HANDOFF_BEYOND_OCTOBER.md](ENGINEERING_HANDOFF_BEYOND_OCTOBER.md), in that order. They apply to every task here.
+>
+> **Historical note (2026-12-12):** this repository is `whatsupjosie/December`. The paragraph below and the mission further down were written for Beyond-October and October-24; they are kept as history. Where they disagree with START_HERE/, START_HERE/ and Josie's words win.
 >
 > **Which repository you are in.** This is `whatsupjosie/Beyond-October`, a snapshot (2026-11-01) of October-24's branch `lead-engineering-control-room-tv-studio-2026-10-31` at commit `c40e92e`. The mission text below was written for October-24 and describes that history; its repository and branch names are not instructions to go elsewhere. (Superseded for December by the three-branch rule at the top of this file. Do not make a branch of your own.)
 
@@ -10,7 +14,7 @@
 
 ---
 
-> **Before building a program or avatar (2026-11-30, additive).** Re-read [QUALITY_STANDARDS.md](QUALITY_STANDARDS.md) immediately before implementation. Consult the [reusable component library](components/library/README.md) before building duplicate capabilities. For avatar work, complete the [Character Art Skill](skills/character-art/SKILL.md) before generating or modifying geometry. Walking Girl establishes the minimum construction quality, not a required art style. Verify real outcomes and preserve originals.
+> **Before building a program or avatar (2026-11-30, additive).** Re-read [START_HERE/QUALITY_STANDARDS.md](START_HERE/QUALITY_STANDARDS.md) immediately before implementation. Consult the [reusable component library](components/library/README.md) before building duplicate capabilities. For avatar work, complete the [Character Art Skill](skills/character-art/SKILL.md) before generating or modifying geometry. Walking Girl establishes the minimum construction quality, not a required art style. Verify real outcomes and preserve originals.
 
 # PubCast: engineering agent entry point
 

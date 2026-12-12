@@ -2,7 +2,7 @@
 
 One command builds a throwaway test environment, runs a defined set of real tests, writes a short report, and tells you what it could **not** test. The same script runs on the cloud sandbox and on a Windows laptop, so two reports can be compared and a difference between them points at a bug that exists in only one place.
 
-It does not use GitHub Actions (see [QUALITY_STANDARDS.md](../../QUALITY_STANDARDS.md) section 7). Everything runs where you run it.
+It does not use GitHub Actions (see [START_HERE/QUALITY_STANDARDS.md](../../START_HERE/QUALITY_STANDARDS.md) section 7). Everything runs where you run it.
 
 ## Quick start
 

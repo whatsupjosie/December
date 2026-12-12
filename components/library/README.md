@@ -1,6 +1,6 @@
 # Rearview Foresight reusable component library
 
-Read [QUALITY_STANDARDS.md](../../QUALITY_STANDARDS.md) before each build and again before reporting completion. This is a maintained integration catalog, not a claim that all components are ready. Reuse proven implementations before writing duplicates. Keep code, configuration, version, test evidence, licenses, integration instructions, rollback and status together. Extend through configuration rather than fork-and-forget copies. Keep offline operation and one source of truth.
+Read [START_HERE/QUALITY_STANDARDS.md](../../START_HERE/QUALITY_STANDARDS.md) before each build and again before reporting completion. This is a maintained integration catalog, not a claim that all components are ready. Reuse proven implementations before writing duplicates. Keep code, configuration, version, test evidence, licenses, integration instructions, rollback and status together. Extend through configuration rather than fork-and-forget copies. Keep offline operation and one source of truth.
 
 | Component | Status | Reference |
 |---|---|---|

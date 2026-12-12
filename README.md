@@ -1,4 +1,8 @@
-> **Start here, human or AI.** This repository is **Beyond-October** (created 2026-11-01). Read these first, in order: [ABOUT.md](ABOUT.md), then [QUALITY_STANDARDS.md](QUALITY_STANDARDS.md), then [ENGINEERING_HANDOFF_BEYOND_OCTOBER.md](ENGINEERING_HANDOFF_BEYOND_OCTOBER.md). The report below is an older, specific implementation report about the Foresight file workspace. It is kept unchanged.
+> **START HERE (2026-12-12).** Before any build, rebuild or repair, read the folder [START_HERE/](START_HERE/README.md) in the order its README gives: the owner's design rule, the quality standards, the workflow, the session rules and the heart-and-mind blueprint. Josie, 2026-12-12: "I think we should probably put it and our quality standards and the rules and workflow all in the same folder, such that every AI reads those first before they dive in on a build or rebuild or repair."
+
+> **Historical note (2026-12-12):** this repository is `whatsupjosie/December`. The reading list in the next paragraph was written for Beyond-October; START_HERE/ replaces it.
+>
+> **Start here, human or AI.** This repository is **Beyond-October** (created 2026-11-01). Read these first, in order: [ABOUT.md](ABOUT.md), then [START_HERE/QUALITY_STANDARDS.md](START_HERE/QUALITY_STANDARDS.md), then [ENGINEERING_HANDOFF_BEYOND_OCTOBER.md](ENGINEERING_HANDOFF_BEYOND_OCTOBER.md). The report below is an older, specific implementation report about the Foresight file workspace. It is kept unchanged.
 
 ---
 

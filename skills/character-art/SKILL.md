@@ -6,7 +6,7 @@ description: Learn character construction, shading, articulation and visual revi
 # Character Art Skill
 
 ## Before building anything
-Read [QUALITY_STANDARDS.md](../../QUALITY_STANDARDS.md) in full immediately before implementation. Consult the [shared component library](../../components/library/README.md). Compare existing implementations and proven methods; do not replace working code or misrepresent tests. Preserve source assets, credits and user work. Do not add Blender or online services as runtime requirements for techniques that can be reproduced natively.
+Read [START_HERE/QUALITY_STANDARDS.md](../../START_HERE/QUALITY_STANDARDS.md) in full immediately before implementation. Consult the [shared component library](../../components/library/README.md). Compare existing implementations and proven methods; do not replace working code or misrepresent tests. Preserve source assets, credits and user work. Do not add Blender or online services as runtime requirements for techniques that can be reproduced natively.
 
 ## Required lessons
 Open the [illustrated lesson](../../static/character_art/lesson.html), available from the Foundry and picture builder. Study actual [facial topology](../../static/character_art/walking_girl_face_topology.svg) and [original/modified face comparison](../../static/character_art/face_study_comparison.png). The user preferred the edited face in the static image; motion and runtime approval are pending. Walking Girl is the quality floor, not a compulsory style, body shape or polygon count.

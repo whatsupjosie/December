@@ -12,7 +12,7 @@
 **Read order, every time you arrive:**
 
 1. [ABOUT.md](ABOUT.md): who the owner and the company are, in their own words.
-2. [QUALITY_STANDARDS.md](QUALITY_STANDARDS.md): the bar. It is not optional and it is not a suggestion.
+2. [START_HERE/QUALITY_STANDARDS.md](START_HERE/QUALITY_STANDARDS.md): the bar. It is not optional and it is not a suggestion.
 3. This document: what the system is, where everything lives, what is true right now, what is not done.
 4. [STATUS.md](STATUS.md), [CLAUDE.md](CLAUDE.md) and [AGENTS.md](AGENTS.md): the repository's own working protocol.
 5. Only then, the mission and handoff files in section 13, for the subsystem you are working on.
@@ -48,7 +48,7 @@ Josie Curtsey Cobbley is the founder and sole developer of Rearview Foresight an
 - She works from a Windows laptop with PowerShell 5, across several devices, with limited bandwidth and data. Files accumulate on whichever device is at hand. Give her small outputs, single files, and commands that work first time.
 - She communicates in short, often dictated fragments with speech-to-text errors. Read for meaning. Never reword her words back at her.
 - She is precious about her words, and rightly. Never change them without her explicit permission.
-- She has caught AI collaborators overstating what was verified many times. The standard in [QUALITY_STANDARDS.md](QUALITY_STANDARDS.md) exists because of that.
+- She has caught AI collaborators overstating what was verified many times. The standard in [START_HERE/QUALITY_STANDARDS.md](START_HERE/QUALITY_STANDARDS.md) exists because of that.
 - She expects you to take ownership of the engineering, not to hand her homework, and to go back and fix the corners you cut without being reminded.
 
 ---
@@ -61,7 +61,7 @@ Josie Curtsey Cobbley is the founder and sole developer of Rearview Foresight an
 | Created | 2026-11-01. Josie made the empty repository; Claude filled it. |
 | Content | A snapshot of `whatsupjosie/October-24`, branch `lead-engineering-control-room-tv-studio-2026-10-31`, at commit `c40e92e67b23ee7c6f4a9685c6899e9d2ce3a5aa`. Every file is byte-identical to that commit (checked path by path, same mode and blob hash), except the changes listed below. |
 | History | No history was carried over. For history, see October-24. |
-| Changes from the source | (1) The five GitHub workflow files were moved out of `.github/workflows/` into `saved-workflows-inactive/`, byte-identical, so pushes here cannot start GitHub Actions runs. (2) One file, `modules/wired/version_comparison.html`, was left out because it holds personal text that does not belong in a public repository. It remains in October-24. (3) This handoff, `ABOUT.md`, `QUALITY_STANDARDS.md`, `docs/standards/` and short "start here" pointers at the top of `README.md`, `AGENTS.md` and `CLAUDE.md` were added on 2026-11-01. (4) An editor's note was added at the top of two older AI-written documents, `handoffs/SESSION_HANDOFF_2026-08-21_COMPLETE.md` and `handoffs/LETTER_TO_THE_NEXT_AI.md`. The original text beneath each note is unchanged. |
+| Changes from the source | (1) The five GitHub workflow files were moved out of `.github/workflows/` into `saved-workflows-inactive/`, byte-identical, so pushes here cannot start GitHub Actions runs. (2) One file, `modules/wired/version_comparison.html`, was left out because it holds personal text that does not belong in a public repository. It remains in October-24. (3) This handoff, `ABOUT.md`, `START_HERE/QUALITY_STANDARDS.md`, `docs/standards/` and short "start here" pointers at the top of `README.md`, `AGENTS.md` and `CLAUDE.md` were added on 2026-11-01. (4) An editor's note was added at the top of two older AI-written documents, `handoffs/SESSION_HANDOFF_2026-08-21_COMPLETE.md` and `handoffs/LETTER_TO_THE_NEXT_AI.md`. The original text beneath each note is unchanged. |
 | Branching | Only `main` exists. **Do your work on a branch.** `main` changes only with Josie's authorization. (The older rule "never merge to main without authorization" in [AGENTS.md](AGENTS.md) applies here too, and this repository has one branch, so a branch is how you honor it.) |
 
 **Relationship to October-24.** Josie has said October-24 is "just another stepping stone now" and has asked that it be left as it is. Other agents may still be committing there. Their changes do **not** appear here, and nothing syncs automatically. Documents in this repository that mention October-24 branches, such as the lead-engineer mission files, describe the history this snapshot came from. They are historical context, not instructions to go and check out another repository.
@@ -250,7 +250,7 @@ Notes that will save you time:
 - The full suite collects 2,167 tests and takes about 15 minutes. Browser tests use real Chromium with software WebGL.
 - Playwright's Python version must match the installed Chromium build. `requirements-dev.txt` pins 1.56.0; if your browser build is newer, install the matching Playwright, or those tests will skip with "Chromium unavailable".
 - Browser tests use disposable data directories, a generated signing secret, enforced authentication and real first-run setup. Keep the browser and the server in the same network namespace.
-- **Do not use GitHub Actions to test.** See [QUALITY_STANDARDS.md](QUALITY_STANDARDS.md) section 7. The workflows are saved, inactive, in `saved-workflows-inactive/`.
+- **Do not use GitHub Actions to test.** See [START_HERE/QUALITY_STANDARDS.md](START_HERE/QUALITY_STANDARDS.md) section 7. The workflows are saved, inactive, in `saved-workflows-inactive/`.
 - Treat `data/secure`, `data/users.db`, vaults, private accounts and Blackbox recordings as runtime data. Never place them in a public artifact.
 
 ---
@@ -353,7 +353,7 @@ Final photographs of the physical switcher and director console; final set plate
 | Models and providers | [MODEL_SWAP.md](MODEL_SWAP.md), [HOSTED_ADAPTERS.md](HOSTED_ADAPTERS.md), [START_HERE_SMOLLM.md](START_HERE_SMOLLM.md) |
 | The writer's room and phone edition | [START_HERE_WRITERS_ROOM.md](START_HERE_WRITERS_ROOM.md), [PHONE_EDITION.md](PHONE_EDITION.md) |
 | The characters | [PETE_CHARACTER_README.md](PETE_CHARACTER_README.md) |
-| Policy | [docs/standards/PUBCAST_SESSION_RULES.md](docs/standards/PUBCAST_SESSION_RULES.md), [docs/standards/PUBCAST_ENGINEERING_LESSON.md](docs/standards/PUBCAST_ENGINEERING_LESSON.md) |
+| Policy | [START_HERE/PUBCAST_SESSION_RULES.md](START_HERE/PUBCAST_SESSION_RULES.md), [START_HERE/PUBCAST_ENGINEERING_LESSON.md](START_HERE/PUBCAST_ENGINEERING_LESSON.md) |
 | Iteration Wallet | [docs/iteration_wallet/](docs/iteration_wallet/) |
 
 **A note on older documents.** Many files in the repository root and `handoffs/` were written by earlier AI sessions. Read them as history. Some state things that are no longer true. Some were written with private details about the owner; the two oldest, named in section 3, now open with an editor's note saying what has changed. **Never copy personal details into new documents, commit messages or code comments**, and never edit the copyright headers in source files: they are identity metadata that only Josie changes. For a new file's header, ask her. Do not copy one from an old file.

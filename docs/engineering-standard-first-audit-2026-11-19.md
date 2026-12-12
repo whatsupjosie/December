@@ -3,7 +3,7 @@
 **Status:** source/documentation review and external standards research; **NO runtime changes or executed application acceptance in this audit**.
 **Scope:** principal known technical challenges in 2i, Foresight, PubPartner/Alex, 2.5D studio, audio, local inference, test infrastructure and Windows distribution. Not an exhaustive audit of every file or every separate Rearview Foresight repository.
 **Checked baseline:** branch `claude/2i-coalesce-saves-2026-11-18` (including 2i's improvements after draft PR #13). `main` is not the assembled product.
-**Governing rule:** `QUALITY_STANDARDS.md` remains authoritative. Preserve originals, use existing tested code first, no silent deployment/merge to main, and never change author text/assets or persistent personal data without authorization.
+**Governing rule:** `START_HERE/QUALITY_STANDARDS.md` remains authoritative. Preserve originals, use existing tested code first, no silent deployment/merge to main, and never change author text/assets or persistent personal data without authorization.
 
 ## Permanent decision rule: STANDARD FIRST
 
@@ -68,7 +68,7 @@ Sources: https://github.com/r0x0r/pywebview ; https://github.com/tauri-apps/taur
 - Claude's actual Chromium save tests on `claude/2i-coalesce-saves-2026-11-18`: 40 keystrokes yielded 41 IndexedDB writes before coalescing, 1 after; crash-reload journal and stale writer preservation tested. Real phone kill and Windows still untested. [Findings](https://github.com/whatsupjosie/Beyond-October/blob/claude/2i-coalesce-saves-2026-11-18/docs/2i-adversarial-save-findings-2026-11-18.md).
 - The bundled DOCX core pin, font license, reproducible SHA256 artifacts and no external runtime requests are declared in [provenance](https://github.com/whatsupjosie/Beyond-October/blob/claude/2i-coalesce-saves-2026-11-18/2i/2i-assets/vendor/docx/PROVENANCE.json). Note Pro product licensing is separate.
 - Actual served `2i/writers-room-v22.html` and painted `2i/index.html` remain distinct; the design was not wholly integrated, per [readiness audit](https://github.com/whatsupjosie/Beyond-October/blob/claude/2i-coalesce-saves-2026-11-18/docs/2i-integration-readiness-audit-2026-11-18.md).
-- Follow repository [QUALITY_STANDARDS.md](https://github.com/whatsupjosie/Beyond-October/blob/claude/2i-coalesce-saves-2026-11-18/QUALITY_STANDARDS.md) including no unapproved merge, no overwrites, and executed tests rather than inferred success.
+- Follow repository [START_HERE/QUALITY_STANDARDS.md](https://github.com/whatsupjosie/Beyond-October/blob/claude/2i-coalesce-saves-2026-11-18/QUALITY_STANDARDS.md) including no unapproved merge, no overwrites, and executed tests rather than inferred success.
 
 ## Upstream references reviewed
 

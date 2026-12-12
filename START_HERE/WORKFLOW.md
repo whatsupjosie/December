@@ -33,3 +33,30 @@ The storage repos are "the file pile". Parts-Live-Archive holds "the stars that 
 "Those are the 3 branches that are supposed to be in main assembly. There's in December, there's supposed to be 3 branches. Main assembly, parts assembly, archive. In main assembly, we're supposed to have the build. That's it. Parts assembly, things that we're working on. When we're done working on them, we're supposed to integrate them. Once they're integrated, they're supposed to go to archive. It's really fucking simple, and I laid this out already."
 
 "Why are you making this another separate branch? That's the exact opposite fucking point I'm trying to make!"
+
+## Added 2026-12-12
+
+*Added by Claude Opus 5.5 (AI, Anthropic) when this file moved into START_HERE/. Quoted words are Josie's, as recorded from her conversations with Claude on the dates shown.*
+
+### One program, not a pile (2026-12-09 and 2026-12-11)
+
+"You're supposed to be integrating it all into one fucking program, not just making another pile"
+
+- What is supposed to be in the program gets wired into the running program, in every system it applies to.
+- That means not "the kitchen sink and the cat": records and redundant copies are not wired in. "Don't be dumb about it. Don't be redundant."
+
+### Test it twice, and write it down (2026-12-10)
+
+"Test it before you put it in! And after. It has to work both times!"
+
+"The goal is not a neat repo. The goal is a fucking program. I want that shit integrated. I want it written down that it's integrated."
+
+Where it is written down:
+- the installed handoff in handoffs/installed/;
+- a signed, dated entry in USER_MANUAL.md for anything a person uses (the rule is in CLAUDE.md, "User manual").
+
+### How a session ends
+
+- **Code is committed once, at the end of the session,** under your own AI identity. See OWNER_DESIGN_IS_THE_SPEC.md, rule 6: "Well, as far as the code goes, let's just do the final version."
+- **The session record goes in docs/sessions/.**
+- **A handoff a cold reader can follow.** See QUALITY_STANDARDS.md, section 8.

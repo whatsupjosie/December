@@ -99,7 +99,7 @@ cartridges, work notes, Jeremy.
 
 ## Evidence
 
-Labels follow QUALITY_STANDARDS.md: RAN means run here with the output read.
+Labels follow START_HERE/QUALITY_STANDARDS.md: RAN means run here with the output read.
 
 - RAN: `tests/test_pubpartner_memory_abc.py`, 19 tests, all pass. They cover: refusal with the message; a SIGKILLed holder
   leaves nothing locked; counted holds in one process; the off switch; both real hosts hold and release; a torn receipt,

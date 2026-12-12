@@ -15,7 +15,7 @@ Why this exists
     sandbox, or a clean-room run against a warm one. A difference between the
     two is a bug that only exists in one of the environments.
 
-Honesty rules (see QUALITY_STANDARDS.md)
+Honesty rules (see START_HERE/QUALITY_STANDARDS.md)
   * A step is PASS only when its command exited 0. Nothing is rounded up.
   * Browser tests that are skipped because no usable Chromium was found are
     reported as UNVERIFIED, never as a pass.
