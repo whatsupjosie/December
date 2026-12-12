@@ -1587,3 +1587,33 @@ These lengths are a starting point. They haven't been timed on a real model yet.
 **Checked:** In Claude's Linux workspace, by address rather than clicking in a browser, with two real accounts and a stand-in model (it checks the wiring, not what a real model writes). One account told Alex about a dog by name, then asked about it, and its own memories came back. The second account asked the same question about the same project, and none of the first account's words reached it, in PubPartner on its own and in PubCast. Before this change, PubPartner on its own handed the first account's words to the second account; PubCast already kept them apart. Alex's shared memory folder stayed empty; each account's words stayed in that account's own folders. Tests: `tests/test_pubpartner_memory_per_account.py` (2), new, fails on the code before; the PubPartner tests pass as before, apart from 8 browser tests that need Chromium, which Claude's workspace can't download. Not checked yet: a real model, a real browser, Windows and PowerShell 5, and the pubpartner program branch, which still holds an older copy of PubPartner (see the handoff).
 
 *Submitted by Claude (AI, Anthropic) on December 11, 2026 (7:41 PM Pacific time), for Josie's direction on December 11: "Cool and fix the memory leak". Code: `pubpartner_app.py`, `modules/pubpartner_engine.py` (its note only), and the new test `tests/test_pubpartner_memory_per_account.py`, on main-assembly.*
+
+## Opening PubPartner on its own
+
+PubPartner opens the same way whether PubCast is running or not, like 2i. When PubCast is running, PubPartner opens inside it. When it isn't, PubPartner starts by itself, with the same sign-in and the same accounts.
+
+**How to open it**
+
+- On Windows, double-click **RUN_PUBPARTNER_WINDOWS.bat** in your PubCast folder.
+- Or, in PowerShell from your PubCast folder: `py -3 run_pubpartner.py`
+
+A black window opens. What it says tells you which way PubPartner opened:
+
+- **"PubCast is running, so PubPartner is opening inside it: http://127.0.0.1:8000/pubpartner"**: your browser opens PubPartner inside PubCast, with your PubCast sign-in and the memories PubPartner keeps there. That black window can be closed.
+- **"PubPartner is open at http://127.0.0.1:28744/pubpartner (on its own; PubCast is not running)."**: PubPartner is running by itself. The next line, **Accounts and memories:**, names the folder it uses. That's PubCast's own saved-work folder (**reach_userdata** in your PubCast folder), so you sign in with your PubCast name and password, and PubCast accepts PubPartner's sign-in and the other way round. Each account keeps its own memories. The first time, with no account yet, PubPartner asks you to make one.
+
+To stop PubPartner, click the black window and press Ctrl+C, or close it.
+
+**PubPartner's own copy (the pubpartner branch).** The pubpartner branch is now a full copy of PubPartner, the same files PubCast uses, so it can be handed out and run without the rest of PubCast. In that copy, `.\START_GEMMA_WINDOWS.bat` starts the bundled model and PubPartner on its own beside it, with the same model PubCast uses (Gemma 4 E2B). Alex's own memory file and friend profile are not in that copy; they stay on the alex branch. PubPartner makes its default friends, Alex included, the first time it starts.
+
+**If something goes wrong**
+
+- **"Accounts PubPartner kept on its own before December 12, 2026 are still in …"**: before this date, PubPartner on its own kept its accounts in the **data** folder inside your PubCast folder, not in **reach_userdata**. Nothing there was moved or changed. To open those accounts: `py -3 run_pubpartner.py --data-dir data`
+- **PubCast won't start and says the folder is in use by "PubPartner (pubpartner_app.py)"**: PubPartner is running by itself on PubCast's folder. Close PubPartner's black window, start PubCast, then open PubPartner again; it will open inside PubCast.
+- **PubCast runs on a port other than 8000**: start PubPartner with `--pubcast-port` and that port, so it finds PubCast.
+- **Your PubCast sign-in doesn't work in PubPartner**: check the **Accounts and memories:** line. Point it at PubCast's folder: `py -3 run_pubpartner.py --data-dir "C:\path\to\PubCast\reach_userdata"`
+- **The browser didn't open**: copy the address from the black window into your browser.
+
+**Checked:** In Claude's Linux workspace, with the real launchers and the real PubCast (run_reach.py), asking by address rather than clicking in a browser, with a stand-in model (it checks the wiring, not what a real model writes), on main-assembly and on the pubpartner branch's own copy: PubPartner on its own made an account and Alex answered; after a restart the old sign-in still worked and Alex answered again; PubCast started on the same folder refused while PubPartner had it, naming PubPartner; with PubPartner closed, PubCast accepted PubPartner's sign-in, signed in the same account, and Alex answered inside PubCast; the launcher, run while PubCast was up, opened PubPartner inside PubCast and started nothing; PubPartner on its own again accepted PubCast's sign-in. Two accounts on the branch's copy: neither got the other's words. Before this change, PubCast refused PubPartner's sign-in and PubPartner refused PubCast's, and the launcher, run while PubCast was up, started a second PubPartner that wrote into Alex's own memory file inside the PubCast folder. Tests: `tests/test_pubpartner_on_its_own.py` (6, new; 4 fail on the code before), the PubPartner, 2i and model launcher tests pass as before; on the branch's copy alone, 577 tests pass, and the rest need PubCast, 2i, Alex's file or Chromium, as its BRANCH.md lists. Not checked yet: a real model, a real browser (Claude's workspace can't download Chromium), Windows, the .bat file and PowerShell 5.
+
+*Submitted by Claude (AI, Anthropic) on December 12, 2026 (11:35 PM December 11, Pacific time), for Josie's direction on December 12: "Make the full copy", and her decision on December 10 that each program is identical inside PubCast and on its own: "They do need to be identical. They just need to be able to stand alone." and "Right, and of course the sign-in have to match." Code: `run_pubpartner.py`, `modules/pubcast_presence.py` (new, shared with `2i/open_2i.py`), `pubpartner_app.py`, `modules/pubpartner_preflight.py`, `run_smollm.py`, `RUN_PUBPARTNER_WINDOWS.bat`, `run_pubpartner_windows.ps1`, `run_pubpartner_mac_linux.sh`, and the tests `tests/test_pubpartner_on_its_own.py`, `tests/test_2i_writing_partner.py`, on main-assembly; the same files on the pubpartner branch, and the shared ones on the 2i branch.*
