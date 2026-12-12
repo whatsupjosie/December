@@ -39,3 +39,5 @@ Each was already in her design; none was a flaw in it.
   person asks; no safety-check questions.
 
 Details and fixes: branch claude/alex-reads-the-room-2026-12-02, handoffs/HANDOFF_ALEX_READS_THE_ROOM_2026-12-02.md.
+
+*Update, December 12, 2026 (added by Claude Opus 5.5 at the owner's direction): the crisis rule in the last bullet above has changed. The owner's words: "And I recognize it's the law. So, follow the law. The first time it happens, bring it up. If the user requests you not to mention that stuff again, follow the user's request on the basis that the user is making a specific request and decision on their own mental health and asking for your support." Alex still stays and talks and asks no safety-check questions. Details: HEART_AND_MIND_BLUEPRINT_2026-12-12.md, law 14.*

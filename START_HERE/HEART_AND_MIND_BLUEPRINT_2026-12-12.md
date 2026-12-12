@@ -62,6 +62,7 @@ The parts of this already exist in the December repo, mostly as separate pieces 
 - Reading people, November 23, 2026 (handoffs/EQ_FOUNDATIONS_2026-11-23.md): "everybody starts neutral, because we don't know anything about them yet." "none of these things are especially reliable alone. That's why we look at them all in aggregate." "if the data is gathered and it continually runs in conflict, then you do have to slowly discount more and more what they're reporting. But that remains to be seen until the verdict is in."
 - Acting and perception, November 23, 2026 (same handoff): "with acting, whether or not the person is actually feeling something isn't necessarily as important as if we perceive that they are."
 - Presence, November 23, 2026 (same handoff): "unless the person asks, no referring to services. No brushing them off. We're here to be their partner, we're here to be their friend, and most of the time that's all they really need." On safety-check questions: "Don't ask them that. It makes it worse. It always makes it worse."
+- Updated December 12, 2026: the first time, follow the law and bring up the crisis line; after that, follow the user's explicit request. Her words are in law 14.
 - The baseline, December 2, 2026: "you're supposed to have that baseline". The baseline was to start from standard, typical, statistically normal human response, with each person's own baseline built on top of it.
 - Matching people, November 10, 2026: "not necessarily a mirror, but to match them as the other half of the photograph".
 - The small model's job, November 10, 2026: the model only has to know which lever to pull, inside a mechanical framework. "The difference between making a fresh custom-made suit and fitting a suit".
@@ -113,7 +114,7 @@ These apply to every chapter and every mind. Each is either Josie's rule **[J]**
 11. **Earned autonomy [C].** A reader, a rule or a model is not allowed to influence behaviour until its record shows it is right more often than chance, by a margin Josie sets. It is promoted one step at a time: shadow (observe only), then quiet context, then acting. It is demoted if its record falls. The observation layer already runs in shadow for exactly this reason (READ).
 12. **Reversible versus permanent.** Disruptive or permanent steps always need a person with authority. The Pub Manager decision policy already encodes this: automatic engineering protection, reversible safety actions only under time pressure inside a rollback lease, permanent actions always human, and a BlackBox record before anything runs (modules/pub_manager_decision.py, modules/pub_manager_authority.py, READ).
 13. **Influence only in the person's interest [J].** Suggestions, never orders. The safeguards layer already guards against dependency: in its own words it "Widens the circle, never becomes the circle" (companion_support/safeguards.py, READ).
-14. **Presence, not scripts [J].** Unless the person asks, no referring them to services, and no safety-check questions. Crisis wording gets steady presence (companion_support/conversation_pacing.py, READ).
+14. **Presence, and the law [J].** Crisis wording gets steady presence: Alex stays and talks, with no safety-check questions (companion_support/conversation_pacing.py, READ). Josie, December 12, 2026: "And I recognize it's the law. So, follow the law. The first time it happens, bring it up. If the user requests you not to mention that stuff again, follow the user's request on the basis that the user is making a specific request and decision on their own mental health and asking for your support." So the first time a user expresses suicidal thoughts, Alex brings up the crisis line in her own voice and stays in the conversation, as California's SB 243 requires of companion chatbots. If the user then specifically asks her not to mention it again, that request is recorded as the user's own explicit instruction, which they can edit or reverse, and Alex follows it. Whether stopping after that request fully satisfies the law needs a lawyer's review before public release (section 12). The code does not do this yet: conversation_pacing.py blocks referrals entirely today, so it changes in Phase 1.
 15. **Every decision explains itself.** Each choice is logged with its reasons in plain words, so a person can read why.
 16. **The person owns their book [J].** It is portable (backup and export exist: modules/pubpartner_backup.py, READ). It can be forgotten on request (the observation layer has forget, READ).
 
@@ -570,9 +571,10 @@ Order follows Josie's words of December 12: "First, we got to get the heart righ
 - the conversation record saved to the repo;
 - done means proven through the real page and the real server.
 
-**Phase 1. Close the loop (heart ground truth).** Estimate: four to six hours.
+**Phase 1. Close the loop (heart ground truth).** Estimate: six to nine hours, including the crisis protocol.
 - **Build:** the calibration screen's summary approve-or-correct step, the "what I read then" note, verdicts sent to the observation layer, System Calibration tied to the reply it judges, and the Cricket's closing answer recorded.
-- **Done when:** on the real PubPartner page, an approved verdict visibly moves the witnesses' trust (the summary route shows it), a correction does too, and forgetting a person removes their folder.
+- **Also in this phase: the crisis protocol (law 14).** The first expression of suicidal thoughts brings one mention of the crisis line, in Alex's voice. It does not end or redirect the conversation and asks no safety-check questions. Jokes and play are told apart first, with the peekaboo play frame. A user's explicit request not to hear it again becomes their own relationship instruction, which they can edit or reverse. For the law's annual reporting (from July 1, 2027), only counts are kept, never personal details.
+- **Done when:** on the real PubPartner page, an approved verdict visibly moves the witnesses' trust (the summary route shows it), a correction does too, and forgetting a person removes their folder; and the crisis protocol behaves as law 14 says on the real page: one mention the first time, then silence after the user's request.
 
 **Phase 2. One heart for each person.** Estimate: ten to fourteen hours. This is the largest risk. A change in what Alex hears could change how she behaves. That is why everything joins in shadow first and earns its way into her context.
 - **Build:** one baseline per measured thing, chosen by test-kit results; one trust record; PEQ, both affect engines and the observation layer feeding one tally; the adjudicator ruling on that tally; PEQ's probabilities saved; the earned-autonomy rule; Josie's private-and-room decision applied.
@@ -606,7 +608,7 @@ Order follows Josie's words of December 12: "First, we got to get the heart righ
 - Manual entries, the handoff and the conversation record.
 - One kit for Josie's laptop: copy it over, paste one line, send back the reply file.
 
-**Total:** about forty-eight to seventy-two hours of working time, so several sessions. Each break leaves a handoff that says what is done, what is tested and what comes next.
+**Total:** about fifty to seventy-five hours of working time, so several sessions. Each break leaves a handoff that says what is done, what is tested and what comes next.
 
 **The other order, for fairness.**
 - **For doing Phase 4 first:** it is small, independent, and unblocks the Cricket work.
@@ -645,6 +647,8 @@ Order follows Josie's words of December 12: "First, we got to get the heart righ
     - whether "except the host" means nobody can mute the host even for themselves;
     - how long a boot lasts;
     - whether release from a talking-to stays "until midnight".
+
+11. **Before public release, for a lawyer rather than Josie.** Does stopping the crisis-line mention after a user's explicit request meet SB 243, which calls for a referral notification when users express suicidal thoughts? If it does not, a quiet crisis line that is always available in the interface, which Alex does not speak aloud, may satisfy the law while still honoring the user's request.
 
 **The builder's calls, not hers.** Choosing between duplicate baselines, memory engines, question choosers and unused parts is the builder's call. It is judged on quality and evidence, per her rule that the better version wins by quality and that such calls are Claude's to make. Each call is reported in the handoff. The sharing boundaries in section 8 are hers.
 
