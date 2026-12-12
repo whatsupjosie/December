@@ -302,7 +302,7 @@ Everything below was READ in main-assembly at 7068cb52 on December 12, 2026: mod
 
 **Jeremy's memory.**
 - **CricketKeeper** (jeremy_cricket.py): one SQLite database per character, with importance-scored, keyword- and recency-weighted retrieval. It is used by PubPartner and the room conductor.
-- **The room conductor's working memory** (universal_memory_system.py) is held in memory only.
+- **The room conductor's working memory** (universal_memory_system.py) writes every memory through to the studio event store (data/memory/pubcast_memory.db), and main.py reloads it at startup with load_from_db. RAN on the real host on December 12: a memory for Pete came back after a restart. The reload only covers the five characters named in main.py (pete, repeat, sir_purfluous, jeremy, default). RAN: a memory for any other character stayed on disk but did not come back. Also RAN: its read routes (GET /api/memory/<character>/recent and /search) answer without a token even with sign-in enforced.
 - **SystemMemory** (system_memory.py) is Jeremy's operational store: protocols, coaching and system insights, in SQLite.
 
 **Studio memory.**
@@ -418,7 +418,7 @@ Everything below was READ in main-assembly at 7068cb52 on December 12, 2026: mod
    - The catalog does not yet cover the heart's stores (the observation layer's and PEQ's folders, calibration interviews), Jeremy's operational store, the studio event store or the characters' private transcripts.
 5. **Forgetting.**
    - PEQ's probabilities are lost at restart.
-   - The conductor's working memory is lost at restart.
+   - The conductor's working memory comes back after a restart only for the five characters named in main.py. Any other character's memory stays on disk but is not reloaded (RAN, December 12).
 6. **Speed.** The meaning reader takes about fourteen seconds per message on a laptop like Josie's.
 7. **Valuable parts nobody uses.**
    - the meaning maker;
@@ -596,7 +596,7 @@ The four question choosers become one service.
 - **Jeremy routes each question to the store that answers it.**
 - **Duplicate stores are settled by quality.**
   - The two Alex memory engines become one. The useful features of the weaker one are carried over first.
-  - The conductor's working memory is rebuilt from CricketKeeper at startup instead of being lost.
+  - The conductor's working memory already reloads at startup for the five built-in characters. The open gap is every other character, whose memories are on disk but are not reloaded (RAN, December 12). The fix is to reload every character the event store holds, not to read from CricketKeeper, which also holds private PubPartner memories.
 
 ### 9.6 Night school
 
@@ -733,6 +733,7 @@ Order follows Josie's words of December 12: "First, we got to get the heart righ
 
 ## 13. Corrections to the earlier drafts
 
+- This blueprint first said the room conductor's working memory is held in memory only and lost at every restart. That was wrong. The writer's reading tool looked for direct file writes and missed the write-through to the studio event store. A real restart on December 12 showed the memory comes back for the five built-in characters, and is lost only for other characters. Sections 6.2, 7 and 9.5 were corrected the same day.
 - They said per-person baselines and track records were not built. Wrong: the observation layer has both, in shadow.
 - In conversation the writer said PEQ keeps nothing on disk. Partly wrong: PEQ's watcher saves each person's usual and its notes. Only the state engine's probabilities are lost at restart.
 - The writer said "the model is the voice; the memory is the self". That was backwards against her neutralizer design. The model supplies knowledge in a neutral voice; the cartridge supplies the self and the voice.
