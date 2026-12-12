@@ -159,6 +159,19 @@ app.add_middleware(
     allow_headers=["Authorization", "Content-Type", "X-Client-Id"],
 )
 
+# Every answer from PubPartner on its own carries this header, so the launchers that look for a running PubCast
+# (modules/pubcast_presence.py, used by run_pubpartner.py and 2i/open_2i.py) never take it for PubCast.
+HOST_HEADER = "X-PubPartner-Host"
+HOST_NAME = "pubpartner-standalone"
+
+
+@app.middleware("http")
+async def mark_pubpartner_host(request, call_next):
+    response = await call_next(request)
+    response.headers[HOST_HEADER] = HOST_NAME
+    return response
+
+
 # Stateless/global routers can be mounted immediately. Object-bound control
 # routers are mounted in lifespan after their stores and bridges exist.
 app.include_router(auth_routes.router)

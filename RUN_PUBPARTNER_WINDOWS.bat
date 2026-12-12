@@ -55,14 +55,14 @@ if NOT %ERRORLEVEL% EQU 0 (
 if NOT %ERRORLEVEL% EQU 0 (
   echo.
   echo Preflight found a blocking issue.
-  echo Report: data\pubpartner\preflight_latest.json
+  echo Report: reach_userdata\pubpartner\preflight_latest.json
   pause
   exit /b 5
 )
 
 echo.
-echo PubPartner is starting at http://127.0.0.1:8000/pubpartner
-echo Only the friend layer will start. PubCast studio systems remain off.
+echo PubPartner is starting. If PubCast is running, PubPartner opens inside it.
+echo Otherwise only the friend layer starts, at the address shown below, and PubCast studio systems remain off.
 echo Keep this window open. Press Ctrl+C here to stop PubPartner.
 echo.
 "%PYTHON%" run_pubpartner.py

@@ -199,7 +199,7 @@ def test_the_local_model_launcher_can_start_2i_on_its_own_instead_of_pubcast(tmp
     source = (run_smollm.ROOT / "run_smollm.py").read_text(encoding="utf-8")
     assert '"--2i", dest="twoi"' in source and "28742 if args.twoi else 8000" in source
     # In a copy without PubCast (the 2i branch), the same launcher starts 2i.
-    assert 'args.twoi = args.twoi or not (ROOT / "run_reach.py").is_file()' in source
+    assert 'args.twoi = args.twoi or (not args.pubpartner and not (ROOT / "run_reach.py").is_file())' in source
 
 
 def test_2i_on_its_own_defaults_to_e4b_and_pubcast_keeps_e2b(monkeypatch, tmp_path):

@@ -31,8 +31,8 @@ if ($LASTEXITCODE -ne 0) { throw "Dependency setup failed. See $Log" }
 
 Log "Running preflight"
 & $venvPython run_pubpartner.py --preflight 2>&1 | Tee-Object -FilePath $Log -Append
-if ($LASTEXITCODE -ne 0) { throw "Preflight failed. See data/pubpartner/preflight_latest.json" }
+if ($LASTEXITCODE -ne 0) { throw "Preflight failed. See reach_userdata/pubpartner/preflight_latest.json" }
 
-Log "Starting PubPartner-only runtime at http://127.0.0.1:8000/pubpartner"
+Log "Starting PubPartner (inside PubCast if PubCast is running; otherwise on its own at the address shown below)"
 Log "Keep this window open. Press Ctrl+C to stop PubPartner."
 & $venvPython run_pubpartner.py 2>&1 | Tee-Object -FilePath $Log -Append
