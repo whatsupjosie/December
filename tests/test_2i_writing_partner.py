@@ -200,3 +200,45 @@ def test_the_local_model_launcher_can_start_2i_on_its_own_instead_of_pubcast(tmp
     assert '"--2i", dest="twoi"' in source and "28742 if args.twoi else 8000" in source
     # In a copy without PubCast (the 2i branch), the same launcher starts 2i.
     assert 'args.twoi = args.twoi or not (ROOT / "run_reach.py").is_file()' in source
+
+
+def test_2i_on_its_own_defaults_to_e4b_and_pubcast_keeps_e2b(monkeypatch, tmp_path):
+    """Owner's choice, 2026-12-11: "Lets test both 4b in 2i and 2b in pub"; and "We said 2b q6 or 4" (PubCast stays
+    E2B Q4). A missing E4B file stops 2i's start with both ways on; it is never swapped for E2B without saying so."""
+    from types import SimpleNamespace
+
+    import run_smollm
+    from modules import default_model
+    for name in ("PUBCAST_DEFAULT_MODEL", "PUBCAST_2I_DEFAULT_MODEL"):
+        monkeypatch.delenv(name, raising=False)
+    assert default_model.default_alias() == "gemma4-e2b"
+    assert default_model.default_alias("2i") == "gemma4-e4b"
+    monkeypatch.setenv("PUBCAST_2I_DEFAULT_MODEL", "gemma4-e2b-q6")
+    assert default_model.default_alias("2i") == "gemma4-e2b-q6"
+    monkeypatch.setenv("PUBCAST_2I_DEFAULT_MODEL", "Bad Alias!")
+    assert default_model.default_alias("2i") == "gemma4-e4b"
+    monkeypatch.delenv("PUBCAST_2I_DEFAULT_MODEL")
+
+    models = tmp_path / "models"
+    models.mkdir()
+    monkeypatch.setattr(run_smollm, "ROOT", tmp_path)
+
+    def args(twoi, model=None, twoi_model=None):
+        return SimpleNamespace(twoi=twoi, model=model, twoi_model=twoi_model)
+
+    # PubCast: the start file's model, or the default.
+    assert run_smollm.model_alias(args(False, "gemma4-e2b", "gemma4-e4b")) == "gemma4-e2b"
+    assert run_smollm.model_alias(args(False)) == "gemma4-e2b"
+    # 2i on its own without the E4B file: the start stops and names both ways on.
+    with pytest.raises(RuntimeError) as stopped:
+        run_smollm.model_alias(args(True, "gemma4-e2b", "gemma4-e4b"))
+    assert "install_local_model.ps1 (-Alias gemma4-e4b)" in str(stopped.value)
+    assert "--2i-model gemma4-e2b" in str(stopped.value)
+    with pytest.raises(RuntimeError):
+        run_smollm.model_alias(args(True))
+    # With the file there, 2i runs E4B; an explicit --model or --2i-model still wins (SmolLM's start file, a choice).
+    (models / "gemma-4-E4B-it-Q4_0.gguf").write_bytes(b"x")
+    assert run_smollm.model_alias(args(True, "gemma4-e2b", "gemma4-e4b")) == "gemma4-e4b"
+    assert run_smollm.model_alias(args(True)) == "gemma4-e4b"
+    assert run_smollm.model_alias(args(True, "smollm2")) == "smollm2"
+    assert run_smollm.model_alias(args(True, "gemma4-e2b", "gemma4-e2b")) == "gemma4-e2b"
