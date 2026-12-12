@@ -52,9 +52,8 @@ def test_malformed_override_is_ignored_not_trusted(monkeypatch):
 def test_launcher_script_defaults_to_the_same_alias_and_names_the_installer():
     import run_smollm
     assert run_smollm.default_alias() == default_model.default_alias()
-    parser_default = [line for line in (ROOT / "run_smollm.py").read_text(encoding="utf-8").splitlines()
-                      if '"--model"' in line][0]
-    assert "default_alias()" in parser_default
+    launcher = (ROOT / "run_smollm.py").read_text(encoding="utf-8")
+    assert "args.model or default_alias()" in launcher  # PubCast's model when --model is left out
     with pytest.raises(RuntimeError, match="install_local_model.ps1"):
         run_smollm.resolve_model("gemma4-e2b")  # the model file is never in the test checkout
 

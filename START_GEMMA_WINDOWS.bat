@@ -2,9 +2,9 @@
 cd /d "%~dp0"
 where py >nul 2>&1
 if errorlevel 1 (
-  python setup_smollm.py --model gemma4-e2b %*
+  python setup_smollm.py --model gemma4-e2b --2i-model gemma4-e4b %*
 ) else (
-  py -3 setup_smollm.py --model gemma4-e2b %*
+  py -3 setup_smollm.py --model gemma4-e2b --2i-model gemma4-e4b %*
 )
 if errorlevel 1 goto error
 exit /b 0

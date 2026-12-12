@@ -216,7 +216,10 @@ def test_the_start_files_name_their_model_and_gemma_is_the_default():
     assert "--model smollm2" in (root / "START_SMOLLM_WINDOWS.bat").read_text()
     assert "--model smollm2" in (root / "start_smollm.sh").read_text()
     launcher = (root / "run_smollm.py").read_text()
-    assert "default=default_alias()" in launcher and '"--reasoning", "off"' in launcher
+    # 2026-12-11: --model may be left out so 2i on its own can take its own default; model_alias() fills it in.
+    assert "args.model or default_alias()" in launcher and '"--reasoning", "off"' in launcher
+    assert "--2i-model gemma4-e4b" in (root / "START_GEMMA_WINDOWS.bat").read_text()
+    assert "--2i-model gemma4-e4b" in (root / "start_gemma.sh").read_text()
     for alias in ("gemma4-e2b", "gemma4-e2b-q6", "gemma4-e4b", "gemma4-e4b-q2", "gemma4-e2b-uncensored",
                   "gemma4-e4b-uncensored"):
         assert mr.get_model(alias).temperature == 1.0, alias      # Google's setting for chat

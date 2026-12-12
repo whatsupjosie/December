@@ -97,6 +97,26 @@ def _alex_adapter(choice: str, model_path: Path, alias: str):
     return path
 
 
+def model_alias(args):
+    """The model this start runs. PubCast: --model, else default_alias(). 2i on its own: --2i-model, else --model,
+    else default_alias("2i") (owner's choice, 2026-12-11: "Lets test both 4b in 2i and 2b in pub"). A missing 2i
+    model stops the start and names both ways on; it is never swapped for PubCast's model without saying so."""
+    pubcast = args.model or default_alias()
+    if not args.twoi:
+        return pubcast
+    chosen = args.twoi_model or args.model or default_alias("2i")
+    try:
+        path = ROOT / "models" / get_model(chosen).file
+    except ModelRegistryError:
+        return chosen  # resolve_model reports the unknown alias
+    if not path.is_file() and chosen != pubcast:
+        raise RuntimeError(
+            f"2i on its own runs {chosen}, and its file is missing: {path}. Download and check it with "
+            f"tools\\install_local_model.ps1 (-Alias {chosen}), or start 2i with PubCast's model "
+            f"instead by adding --2i-model {pubcast}.")
+    return chosen
+
+
 def host_command(args, data):
     """The app started next to the model: PubCast (run_reach.py), or with --2i, 2i on its own (2i/open_2i.py).
     Both read the model from the same PUBCAST_LOCAL_MODEL_* settings this launcher sets."""
@@ -128,8 +148,12 @@ def main():
     parser.add_argument("--lora", default="auto",
                         help="Alex's trained adapter (tools/alex_training). 'auto' uses alex-lora-<model>.gguf next to "
                              "the model file when it is there; 'off' never does; or give a path.")
-    parser.add_argument("--model", default=default_alias(),
-                        help="model alias from the model registry (default: the one chosen in modules/default_model.py)")
+    parser.add_argument("--model", default=None,
+                        help="model alias from the model registry (default: default_alias(), the one chosen in "
+                             "modules/default_model.py)")
+    parser.add_argument("--2i-model", dest="twoi_model", default=None,
+                        help="the model for 2i started on its own; without it, 2i uses --model when given, else "
+                             "2i's choice in modules/default_model.py")
     args = parser.parse_args()
     # A copy without PubCast (the 2i program on its own) starts 2i: the same startup switch as 2i/open_2i.py.
     args.twoi = args.twoi or not (ROOT / "run_reach.py").is_file()
@@ -152,7 +176,7 @@ def main():
     for port in (args.model_port, args.port):
         with socket.socket() as probe:
             probe.bind(("127.0.0.1", port))
-    spec, model_path = resolve_model(args.model)
+    spec, model_path = resolve_model(model_alias(args))
     print(f"Checking {spec.display_name}…", flush=True)
     verify_model(model_path, spec.sha256)
     adapter = _alex_adapter(args.lora, model_path, spec.alias)
