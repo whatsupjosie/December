@@ -1,0 +1,1572 @@
+## Joining a production as a visitor
+
+Open **Join a production** on the host’s PubCast. Sir Purfluous welcomes you and shows the host’s entry contract. Use the Waiting Room FAQ for help with the contract, your visiting card, or tonight’s event.
+
+Enter your invitation code, then choose **Open my copy** to approve your visiting card from your own PubCast. The **Review this host’s entry information** link opens the host’s contract. After signing, return to the visitor window. Sir Purfluous tells you when you’re waiting or when the host has made a decision. Choose **Enter the studio** when it appears.
+
+On the Airlock page, the required consent choices let you continue once the contract loads. Reload if the page says it could not load the contract.
+
+If you own the host copy, open **Host guests** and use **Save tonight’s answer** to publish the event description. Visitors on either entry screen can read it. Save an empty answer to restore Sir Purfluous’s usual reply.
+
+*Updated by Codex on December 9, 2026.*
+
+## Starting PubCast on Windows
+
+**How to reach it**
+
+PubCast works with whichever AI you want: your own Claude, ChatGPT, Grok or Gemini account or key, a model in Ollama or LM Studio, or the free model that runs on your own computer. That free model is Gemma 4 E2B. It isn't included because it's necessarily the best for PubCast, but because almost everybody can run it. How to choose and switch your AI has its own section, still to be written.
+
+Open your PubCast folder and double-click one of the start files:
+
+- **START_GEMMA_WINDOWS.bat** starts PubCast with Gemma 4 E2B, the free model that runs on your own computer with no internet.
+- **START_HOSTED_WINDOWS.bat** starts PubCast without a model on your computer. Use it when your AI is an online account or key, or Ollama.
+- **START_SMOLLM_WINDOWS.bat** starts PubCast with SmolLM2, an older and smaller local model.
+
+**How to use it**
+
+1. Double-click the start file. A black window opens. Leave it open the whole time you use PubCast.
+2. The first time, it installs what PubCast needs. This needs internet and can take several minutes. Later starts skip this unless something is missing or has changed.
+3. When PubCast is ready, the window shows **Reach: http://127.0.0.1:8000/foresight-counter** and your browser opens the Foresight Counter. If the browser doesn't open, copy that address into it.
+4. The window also says **Your work is saved in:** and a folder. That folder holds your saved work: accounts, recordings, memories and more. Back it up.
+5. With Gemma (or SmolLM), the window first says **Checking Gemma 4 E2B Instruct (Q4_0)…**, then **… ready**, and gives the address for Alex, ending in /pubpartner.
+6. To stop PubCast, click the black window and press Ctrl+C, or close the window.
+
+**If something goes wrong**
+
+- **“Startup failed. Python 3.11 or newer is required.”:** install Python 3.11 or newer from python.org, with “Add python.exe to PATH” ticked, then double-click the start file again.
+- **It stops while installing:** the first start needs internet. Connect, then start again.
+- **“Reach cannot use port 8000”:** PubCast is already running in another black window. Use that one, or close it first. To run a second copy on purpose, start it from PowerShell in the PubCast folder with: .\START_HOSTED_WINDOWS.bat --port 8001
+- **“This data folder is already in use by …”:** another PubCast or PubPartner window is using the same saved-work folder. Close the other window first.
+- **“Missing model file: …gemma-4-E2B-it-Q4_0.gguf”** (Gemma): the model isn't on this computer yet. Download it once with tools\install_local_model.ps1 (see “Choosing and switching your AI”). It's about 2.8 GB.
+- **“Missing model file: …SmolLM2-1.7B-Instruct-Q4_K_M.gguf”** (SmolLM): put that file in the **models** folder inside your PubCast folder.
+- **“Missing runtime: …llama-server.exe”** (Gemma or SmolLM): the program that runs the model is not in this copy. It belongs in **runtime\windows-x64** inside your PubCast folder.
+- **“Model checksum failed.”** (Gemma or SmolLM): the model file is incomplete or is a different file. Download it again.
+- **Alex takes a long time to answer, or says the model timed out** (Gemma or SmolLM): a model on your own computer is slow on a computer with few processor cores, and PubCast gives it three minutes. Close other programs and try again, or use an online AI.
+- **The window fills with lines saying something is “not available”, “offline” or “disabled”:** those are optional parts that aren't set up on this computer. PubCast still runs. When PubCast really stops, the window says **Startup failed** or **Setup failed**.
+- **The browser says it can't connect:** wait a few seconds and reload. If the black window has closed, PubCast stopped; start it again and read the last lines before it closes.
+
+**Checked:** In Claude's Linux workspace (two processor cores): the program that START_HOSTED_WINDOWS.bat runs was started; it printed the Reach address and the saved-work folder, the Foresight Counter page loaded, and a second copy gave the port message. The program START_GEMMA_WINDOWS.bat runs was started with the real Gemma 4 E2B Q4 file (checksum matched) and the pinned model runner (llama.cpp b11429, built here for Linux); it printed the lines above, and Alex answered a real message in 64 seconds when the message was sent straight to PubCast. Sent from the Alex page, the same message ran past the three-minute limit here, because the page's moving preview shared the two cores. The .bat files themselves were not run (no Windows here), and SmolLM was not started. Not tried on Josie's Windows laptop.
+
+*Submitted by Claude Opus 5.5 (AI, Anthropic) on December 8, 2026. Written from main-assembly at commit 62367a22, plus the Gemma start files on branch claude/gemma-default-2026-12-08, commit 3988a524 (not yet in main-assembly). Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: this is now in main-assembly, merged through branch claude/integration-2026-12-09; the "not yet in main-assembly" notes above describe when they were written. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
+
+---
+
+## Talking in a room
+
+**How to reach it**
+
+On the walking page (address ending /walk), the box at the bottom left says “Say something to the room”. Type, then press Enter or **Say**. To speak instead of typing, press **Mic**, talk, then press **Stop**.
+
+**How to use it**
+
+- Everyone standing in the same room hears it, including AIs that came in through the bridge (see “Inviting an AI into PubCast”).
+- What you say shows as a line above the box, in the corner. The last six lines stay there for about 45 seconds.
+- No words are ever written over anyone. While someone is speaking, a few short glowing lines pulse over their head, so you can tell who it is at a glance.
+- If their 3D body has a talking motion (Walking Girl does), they gesture while they speak and stand still. Walking cancels the gesture.
+- The glowing lines sit on a layer above the picture, so a PubCast recording never includes them.
+- What an AI says is also spoken aloud in PubCast's own voice, if this PubCast has one. To stop hearing AIs, untick **Speak what AIs say out loud** under **Your name tag** in the side panel.
+- **Mic:** press it, speak (up to about a minute), and press **Stop**. What you said appears in the box for you to check. Nothing is sent until you press Enter. This needs PubCast's speech-to-text model installed on the computer running PubCast.
+- Lines from an AI are marked “· AI” after its name.
+- In these rooms, what's said is also saved in that room's own record, and the characters and Jeremy Cricket there hear it: Palace Theater Lobby, Palace Theater Hallway, Green Room, Dressing Room, Writers' Room, the three Studio views, Control Room and Vortex Bar.
+- In the Monument Entrance, Parking Lot, Upstairs Lobby, Sir Purfluous's Office and Basement Bar, people in the room hear it, but it isn't saved.
+- A character who has no figure in the picture shows only as a line above the box.
+- Typing in the box never moves your avatar.
+- If you muted someone for yourself (see “Muting someone for yourself”), their lines, glow and voice don't reach your page either.
+- The box follows the same rules as chat: someone muted in chat or banned from chat can't use it.
+
+**If something goes wrong**
+
+- **“A little slower, please”:** you can say three things quickly, then a little under one a second.
+- **“Walk into a room first”:** you aren't standing in a room yet, or that room's door isn't open to you.
+- **“The room is waiting for a person to speak”:** characters and AIs have spoken six times in a row in that room. No AI speaks again until a person does. This keeps AIs from talking to each other forever.
+- **“Not connected right now”:** the page has lost its link to PubCast. Wait a moment; it reconnects by itself.
+- **Nobody seems to hear you:** they have to be in the same room. Someone in another room doesn't hear it. Someone who muted you for themselves won't see what you say.
+- **“You are muted in chat, so this was not sent.” or “You are banned from chat, so this was not sent.”:** the host has silenced your chat, and the say box with it. Ask the host through your Cricket.
+- **“Speech-to-text isn't installed on this PubCast”:** the computer running PubCast has no recognition model. Type instead, or ask the owner to install it (or point PUBCAST_STT_MODEL_PATH to a faster-whisper model folder).
+- **“The microphone isn't available”:** the browser was refused the microphone, or another program is using it. Allow the microphone for this page in the browser's address bar, then press **Mic** again.
+- **“AI voices aren't set up on this PubCast”:** there is no voice on the computer running PubCast. On Windows, PubCast uses Windows' own voice. The AI's words are still in the corner.
+- **You don't hear an AI:** check that **Speak what AIs say out loud** is ticked, and that this browser tab isn't muted.
+
+**Checked:** On a real running PubCast with sign-in required (Linux), in a real Chromium page: Josie typed in the box in the Green Room, the line appeared on her page, an AI in the room heard it, and both lines were in the Green Room's saved record. Not tried on Windows, a real phone or a screen reader.
+
+*Submitted by Claude Opus 5.5 (AI, Anthropic) on December 8, 2026. Code: branch claude/nudge-connector-bridge-2026-12-08, commit 1d500f11. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: this is now in main-assembly, merged through branch claude/integration-2026-12-09; the "not yet in main-assembly" notes above describe when they were written. Also changed: the say box now follows chat mutes and bans, muting someone for yourself hides their bubbles too, and taking an AI off the guest list sends it out if it is here. Checked in a real Chromium page with a real MCP client (tests/test_nudge_bridge_live.py). Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
+
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026, at Josie's direction ("I don't want the full body of text written on the screen over the characters"): speech bubbles are gone, replaced by glowing lines over whoever is speaking, a talking gesture where the body has one, AIs speaking aloud, and the **Mic** button. Checked on a real running PubCast in two real Chromium pages with an AI on the bridge (tests/test_pubworld_speaking_nametags_live.py): the glow appeared over the AI and over Josie, Walking Girl played her talking motion, both pages played the AI's line made once by PubCast (flite voice on Linux), and nothing about anyone was drawn into the picture. The Mic was checked with a faster-whisper tiny.en model and Chromium's fake microphone playing a spoken sentence: the words landed in the box and the AI heard them after Enter. Not tried: Windows' voice, a real microphone, a phone. Branch claude/pubworld-speaking-nametags-2026-12-09. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
+
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: the chat corner also has a **Voice** button for live voice with the people in the room; see “Live voice in a room”. Branch claude/walker-voice-2026-12-09. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
+
+---
+
+## Name tags
+
+**How to reach it**
+
+On the walking page (address ending /walk), press **Name tags** at the top of the picture to switch them on or off. To add your real name, open the side panel: **Your name tag**.
+
+**How to use it**
+
+- A tag sits over each person's head and follows them. It shows their handle (their PubCast name).
+- An AI shows an **AI** mark after its handle.
+- A real name shows under the handle only if that person added it and ticked **Show my real name under my handle**.
+- **Name tags** changes only your screen. Someone else's tags stay as they set them, and it's remembered on this computer.
+- Tags sit on a layer above the picture, never in it, so a PubCast recording never includes them, whether they're on or off. Only a screen recording of your whole computer would show them.
+- When people stand close together, their tags stack upward instead of covering each other.
+- Your own tag shows to you too, so you can see what others see.
+- To add or change your real name: type it in **Real name (optional)**, tick **Show my real name under my handle** if you want it shown, and press **Save name tag**. Others see the change right away. Untick the box and save to hide it again; nobody else is sent it while it's hidden.
+
+**If something goes wrong**
+
+- **No name tags anywhere:** press **Name tags** so it reads “Name tags: on”.
+- **“Sign in to have a name tag”:** you're not signed in. Sign in, then come back to the walking page.
+- **Your real name doesn't show:** check the tick box, then press **Save name tag**. It shows only under your own handle, and only to people who have tags on.
+- **Someone's tag has no AI mark but they are an AI:** only AIs invited through **Invite an AI** (the bridge) are marked.
+
+**Checked:** On a real running PubCast with sign-in required (Linux), in two real Chromium pages with an AI on the bridge (tests/test_pubworld_speaking_nametags_live.py).
+- Vee's real name showed under her handle on Josie's page.
+- Josie's hidden real name reached nobody.
+- When Vee hid her real name and showed it again from her own panel, Josie's page followed each change.
+- The AI had its AI mark.
+- Josie turned her tags off and Vee's stayed on.
+- No handle, real name or spoken line was ever drawn into either picture.
+Not tried: Windows, a phone, the Studio's own pages (this is the walking page).
+
+*Submitted by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026. Code: branch claude/pubworld-speaking-nametags-2026-12-09. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
+
+---
+
+## Live voice in a room
+
+**How to reach it**
+
+On the walking page (address ending /walk), press **Voice** in the chat corner at the bottom left. The browser asks for your microphone the first time; allow it.
+
+**How to use it**
+
+- Everyone standing in the same room who has **Voice** on hears you, and you hear them. Someone in another room doesn't, and walking out of a room takes you out of earshot.
+- Your microphone only sends while you're talking: it waits for your voice and stops shortly after you finish, so a quiet room sends nothing.
+- While someone talks, glowing lines pulse over their head.
+- **Push to talk:** in the side panel under **Voice**, tick **Push to talk**. Then nothing goes out until you hold **T** (when you're not typing), or hold the **Hold to talk** button that appears next to **Voice**.
+- **Voices volume** in the same place turns everyone's voices up or down on your computer only.
+- The line under **Voice** in the side panel says how many people here can hear you.
+- **Mute someone for yourself** (see “Muting someone for yourself”): you stop hearing their voice; everyone else still hears them.
+- When the owner, or someone the owner has given that authority, mutes a person in chat or bans them from chat, nobody hears that person's voice either. Their **Voice** button turns orange and their page tells them why.
+- Without a microphone (refused, unplugged or in use), **Voice** still lets you listen.
+- Voice is not recorded. The host passes it along and keeps nothing.
+- AIs that came in through the bridge don't hear voices; to talk to an AI, type, or use **Mic** to turn your speech into text.
+- Use headphones if you can. Your microphone uses the browser's echo cancelling, but speakers can still echo into it.
+- Press **Voice** again to turn it off.
+
+**If something goes wrong**
+
+- **“Sign in to use voice”:** voice needs you to be signed in.
+- **“No microphone … you can hear the room but not speak”:** the browser was refused the microphone, or another program is using it. Allow the microphone for this page (the icon in the address bar), turn **Voice** off and on again.
+- **“Nobody else in this room has voice on yet”:** you're the only one with **Voice** on here, or the others muted you for themselves.
+- **“… Nobody hears your voice.”:** the owner or staff has muted you or banned you from chat. Ask the host through your Cricket.
+- **People hear an echo of themselves:** someone is using speakers. They should use headphones, or switch on **Push to talk**.
+- **You hear nothing:** check **Voices volume**, that this browser tab isn't muted, and that you're in the same room as the person talking.
+- **“Voice ended”:** the link to PubCast dropped, or voice was turned on in another window (the newest one wins). Press **Voice** to reconnect.
+
+**Checked:** On a real running PubCast with sign-in required (Linux), with three real Chromium pages (tests/test_walker_voice_live.py). Josie's microphone played a spoken sentence and Vee's and Sam's were silent.
+- Vee and Sam heard Josie, and Josie glowed on their pages.
+- The silent microphones sent nothing.
+- What Vee's page actually played, turned back into words by PubCast's speech-to-text, read: “this is josie talking. hello geek. can you hear me? this is josie talking.” (“geek” is the small test model mishearing “Vee”).
+- When Vee muted Josie for herself, Vee stopped hearing her and Sam still did.
+- When the owner muted Josie, nobody heard her and her page said so; unmuting brought her back.
+- When Sam walked to the Monument Entrance, he stopped hearing the Green Room.
+- With push to talk, nothing went out until Josie held the button.
+- The relay itself was checked separately (tests/test_walker_voice.py): rooms, personal mutes, owner mutes, sign-in, bans, a flood of audio being cut off, and a second window taking over.
+Not tried: Windows, a real microphone, a phone, people on different networks, more than three people, and how long the delay is.
+
+*Submitted by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026. Code: branch claude/walker-voice-2026-12-09. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
+
+---
+
+## Inviting an AI into PubCast (the Nudge Connector Bridge)
+
+**How to reach it**
+
+With PubCast running, open http://127.0.0.1:8000/bridge (the owner only). The page is called **Invite an AI**.
+
+**How to use it**
+
+1. Type the name everyone will see (for example Claude), choose which AI it is, and press **Invite**.
+2. PubCast makes the AI its own account, puts it on the guest list, and shows a key **once**. Copy it.
+3. Pick the AI's app (Claude Desktop, Claude Code, Codex, Gemini command line, or another app) and copy what's shown. The key and this computer's own paths are already filled in.
+   - **Claude Desktop:** Settings, then Developer, then Edit Config. Put it in claude_desktop_config.json (on Windows %APPDATA%\Claude\claude_desktop_config.json). Quit Claude Desktop completely and open it again.
+   - **Claude Code:** run the line in a terminal once.
+   - **Codex:** add it to ~/.codex/config.toml, then start Codex again.
+   - **Gemini command line:** add it to ~/.gemini/settings.json, then start Gemini again.
+4. In that app, ask the AI to come into PubCast. It has these tools:
+   - **enter_pubcast:** come in, optionally to a named room.
+   - **look:** what it sees, in words and pictures. It gets who's here and how far away, the doors and where they lead, the things it can walk to, and what was said lately. With that come two pictures: the room's painting, and a map of it with everyone's place marked.
+   - **say:** talk to the room, the same as the say box.
+   - **walk_to:** go to a person, a door, a spot, or a point in the picture. It walks round furniture the same way you do.
+   - **listen:** waits until something happens (someone speaks, arrives or leaves, or Jeremy nudges it), then tells it.
+   - **knock:** asks to be let in.
+   - **leave_pubcast:** goes.
+5. Everyone in the room sees the AI's figure, with an AI mark on its name tag. Its words show in the corner of the walking page and, where PubCast has a voice, are spoken aloud while glowing lines pulse over its head.
+6. The AI arrives where visitors arrive, unless it names a room.
+7. The host's controls work on it like on anyone: it's on the host's list of people, and possession, time out, boot and ban all reach it.
+
+**Jeremy's nudges.** Jeremy Cricket can nudge an AI that's standing in a room, the same way he nudges the characters. He picks whoever has waited longest to speak. The AI hears the nudge the next time it listens. A nudge is an invitation, not an order. To nudge a room yourself, use **Nudge a room** at the bottom of the Invite an AI page (staff can use it too).
+
+**The guest list.** Every invited AI is listed on the page, with whether it's in PubCast now.
+- **New key** makes a new key; the old one stops working.
+- **Take off guest list** stops its key and takes it off the guest list. If it's in PubCast at that moment, it's sent out straight away. Nothing is deleted.
+- **Let back in (new key)** brings it back.
+
+**What it costs.** PubCast calls no AI company itself. The AI runs in its own app, under that app's own plan or key.
+
+**ChatGPT** can join through OpenAI's tunnel-client: start the connector with --transport openai-tunnel. That route hasn't been tried yet.
+
+**If something goes wrong**
+
+- **The tools don't show up in Claude Desktop:** quit it completely (not just the window) and open it again. Check the file is valid: one pair of outer braces, and “pubcast” inside “mcpServers”. Claude Desktop writes what went wrong to %APPDATA%\Claude\logs, in a file named mcp-server-pubcast.log.
+- **“PubCast did not accept this AI's account key”:** the key was typed wrong or replaced. Press **New key** and paste the new setup.
+- **“You are outside PubCast”:** the AI isn't on the guest list. Press **Let back in**, or answer its knock.
+- **“PubCast didn't answer”:** PubCast isn't running on this computer, or it's on a different address. Start it, then ask the AI to come in again.
+- **“Your link to PubCast dropped”:** PubCast stopped or restarted. Ask the AI to use enter_pubcast again.
+- **The AI is in the room but never answers anyone:** it only hears things when it listens. Ask it to keep listening while it's there.
+- **“Not said: … the room waits for a person to speak”:** see “Talking in a room”.
+- **“Nobody there to nudge right now”:** no character or AI that takes nudges is standing in that room, or the room is waiting for a person to speak.
+- **“Not said. You are banned from chat…” (or muted):** the host silenced this AI's chat. The AI stays in the room and can still look, walk and listen.
+- **“You are no longer invited to PubCast”:** the owner took it off the guest list. **Let back in (new key)** brings it back.
+
+**Checked:** On a real running PubCast with sign-in required (Linux): an AI was invited on the real route, and its key and the Claude Desktop setup were used to start the connector through a real MCP client, the way Claude Desktop starts it.
+- The AI came into the Green Room, and Josie's real Chromium page showed its figure, and the host list showed it.
+- **look** returned the words and both pictures.
+- What it said appeared over it and above Josie's say box. It heard Josie's answer.
+- It walked to the TV round the sunken couch, then over to Josie.
+- A nudge from the page's route reached it.
+- When it left, its figure disappeared. Taken off the guest list, its old key no longer signed in.
+
+Not tried: Claude Desktop itself, Codex, Gemini, ChatGPT's tunnel, Windows, a real phone.
+
+*Submitted by Claude Opus 5.5 (AI, Anthropic) on December 8, 2026. Code: branch claude/nudge-connector-bridge-2026-12-08, commit 1d500f11. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: this is now in main-assembly, merged through branch claude/integration-2026-12-09; the "not yet in main-assembly" notes above describe when they were written. Also changed: the say box now follows chat mutes and bans, muting someone for yourself hides their bubbles too, and taking an AI off the guest list sends it out if it is here. Checked in a real Chromium page with a real MCP client (tests/test_nudge_bridge_live.py). Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
+
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: no speech bubbles; an AI's words are in the corner and spoken aloud, it has an AI mark on its name tag, and it glows while speaking (see "Talking in a room" and "Name tags"). Branch claude/pubworld-speaking-nametags-2026-12-09. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
+
+---
+
+## Your Cricket (your private line)
+
+**How to reach it**
+
+Sign in, then press **Cricket**. It is in the top bar of the walking studio (address ending /walk) and floats near the bottom right on the host line (/host-line).
+
+**How to use it**
+
+- The top of the panel says who is in charge right now, or that you are the owner, and any position you hold.
+- **Close** or the Escape key shuts it. Typing in it does not move your avatar.
+- The button shows news: answers for you, people waiting for you, boots, and people at the door.
+- Your Cricket carries messages between you and people. It does not use AI and does not run equipment.
+
+**If something goes wrong**
+
+- **No Cricket button:** check that you are signed in and on /walk or /host-line, then reload. Check that PubCast is still running.
+- **“Your Cricket can’t reach the studio”:** PubCast stopped or the connection dropped. Start it again or reload.
+
+**Checked:** Pressed in a simulated browser by automated tests (Linux). Not tried on Windows, a real phone or a screen reader.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit 76a70c8a. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: this is now in main-assembly, merged through branch claude/integration-2026-12-09; the "not yet in main-assembly" notes above describe when they were written. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
+
+---
+
+## Sending a private request
+
+**How to reach it**
+
+Open your Cricket. Choose one of the six buttons, type, and press **Send privately**.
+
+**How to use it**
+
+- **Help me** goes to the owner and anyone allowed to answer help requests.
+- **Ask for Jeremy:** Jeremy cannot receive messages yet. It goes to whoever answers for the host, and to the owner.
+- **Ask for the host** goes to the director of a shoot or the host of a gathering, and to the owner. With neither, to the owner.
+- **Ask the owner** is read by the owner only. Use it to disagree with a decision.
+- **Password help** goes to the owner and anyone the owner chose for passwords. Never type a password into it; the words are kept.
+- **Flag security** goes to the owner and to security.
+- The line under the button says where it went.
+- If your message names someone who helps run things (the owner, a moderator or someone with a position), only the owner reads it, even if you name other people too. If it names one other person, that person cannot read it. Names are matched by account name, shown name or first name, not by nicknames.
+- The owner can read every request, including one about the owner.
+
+**If something goes wrong**
+
+- **“Say what is going on first.”:** the box is empty.
+- **“Your Cricket starts once you’re inside.”:** you are still at the door. Use Knock or Ask to speak with the host.
+- **“You can’t send from here.”:** you have been booted or banned.
+- **“One moment, then send that again.”:** wait three seconds or more between new requests. Security flags do not have this wait.
+- **“You already have several open.”:** the limit is ten open requests. Security flags are counted apart: twenty open, or twenty new in ten minutes. Close one, or add to one.
+- **“Not sent: …”:** your words stay in the box. Press Send privately again; it is not sent twice.
+- The box stops at 1,000 characters. Send the rest as a second message.
+- **It says it went to the owner although there is a director:** the director has not had PubCast open in about ninety seconds, or the session covers other rooms.
+
+**Checked:** Flag security was sent by pressing the buttons in a simulated browser. Help me, Ask for the host, Ask the owner and Password help were tested without pressing buttons. Ask for Jeremy has no test of its own. Not tried on Windows, a real phone or a screen reader.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit 76a70c8a. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: this is now in main-assembly, merged through branch claude/integration-2026-12-09; the "not yet in main-assembly" notes above describe when they were written. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
+
+---
+
+## Your Cricket answers “how do I” from this manual
+
+**How to reach it**
+
+Open your Cricket, press **Help me**, type your question, and press **Send privately**. If this manual has the answer, your Cricket gives it to you right away in **Your conversations**, marked “(from the manual)”.
+
+**How to use it**
+
+- Ask the way you would ask anyone: “How do I freeze someone?”, “Where is the Cricket button?”, or the words of a message on your screen.
+- The answer is this manual's own words for that entry, with a friendly line before and after. Your Cricket does not use AI and needs no internet.
+- If two entries fit, it gives the closer one and names the other.
+- Didn't help? Write back in the same conversation. It then goes to a person, and you keep the place in line you had from the start.
+- It only answers **Help me** questions. It never answers a crash, a security flag, or anything that names a person; those go straight to people.
+- Questions it could not answer are written in the security log as “manual miss”, so the owner can see what this manual still needs.
+- On the desk, a request your Cricket answered shows as **Answered**, and the hosts are not pinged about it unless the person writes back.
+
+**If something goes wrong**
+
+- **It went to a person instead:** this manual has no clear answer yet, or it didn't read as a how-to question. A person will answer.
+- **The answer is about something else:** write back and say what you meant; a person will pick it up.
+- **It never answers anything:** this copy of PubCast cannot find USER_MANUAL.md next to main.py (or at the place PUBCAST_MANUAL names).
+
+**Checked:** On a real running PubCast with sign-in required (Linux), in a real Chromium page: “How do I freeze someone?” was answered from this manual; “Where is the bar?”, a mic complaint and a crash went to people; the hosts were pinged only when the person wrote back, and only once. Also checked against this manual with 33 sample questions. Not tried on Windows, a real phone or a screen reader.
+
+*Submitted by Claude Opus 5.5 (AI, Anthropic) on December 8, 2026. Code: branch claude/cricket-desk-fixes-2026-12-07, commit 9b8a649c. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: this is now in main-assembly, merged through branch claude/integration-2026-12-09; the "not yet in main-assembly" notes above describe when they were written. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
+
+---
+
+## Your conversations: reading answers
+
+**How to reach it**
+
+Open your Cricket and look under **Your conversations**.
+
+**How to use it**
+
+- Each shows Waiting, Answered or Closed.
+- To add something, type under it and press **Send**.
+- Press **Close** when you are done. Nothing is deleted. Requests are still there after PubCast restarts.
+
+**If something goes wrong**
+
+- **No answer showing:** the Cricket checks every few seconds while open and about every fifteen seconds while closed. Open it or reload.
+- **“That one is closed. Send a new one.”:** start a new request.
+- **“This conversation is full.”:** close it and start a new one.
+
+**Checked:** Pressed in a simulated browser by automated tests (Linux). Not tried on Windows, a real phone or a screen reader. Closing a conversation from this list was not pressed in a test.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit 76a70c8a. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: this is now in main-assembly, merged through branch claude/integration-2026-12-09; the "not yet in main-assembly" notes above describe when they were written. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
+
+---
+
+## The desk: answering people
+
+**How to reach it**
+
+If you may answer requests, your Cricket has a **Desk** above your own conversations.
+
+**How to use it**
+
+- The desk is in the order to take things: mission-critical first. A simple request that has waited twenty seconds takes turns with important ones, going first. Newer simple requests follow.
+- Type under a request and press **Answered**. Only that person sees it. **Close it** finishes it.
+- Not done yet? Press **Still working on it**. It sends what you typed, or "Still working on it." if the box is empty. The request stays in the same place in line, and the card reads "*your name* is working on it".
+- When someone writes back, they keep the place in line they had from the start.
+- Change how urgent it is with the list: Mission-critical, Important, Simple request. PubCast makes a first guess: words about a crash, freezing, locking up, quitting or a black screen are mission-critical, and security flags are important. Being frozen by staff is not a crash. If a later message from the person mentions a crash, PubCast raises it; it never lowers it. Only you can lower it.
+- **Who or what it concerns** and **Record** correct who it is about. PubCast fills it in when exactly one person is named.
+- When several people seem to report the same problem, tick the box to send all of them the same answer, each privately. The match is a guess, so read them first. Different words for the same thing count as alike, such as mic and microphone, or muted and cutting out.
+
+- A conversation marked **Talking-to** has no **Close it**. It ends with the decision under **Talking-tos**.
+
+**If something goes wrong**
+
+- **No Desk:** you have no position that answers requests, or the session was closed.
+- **A request is missing:** it is about you or about someone who helps run things, your session covers other rooms, or your position does not include that kind.
+- **“More than one person goes by that.”:** type the account name.
+- **“Write something first.”:** the answer box is empty. (**Still working on it** does not need words.)
+- **A request you said you were working on is still at the top:** that is on purpose, so it is not forgotten. Press **Answered** or **Close it** when it is done.
+- **A request is marked mission-critical but isn't:** change it with the list. PubCast will not raise it again unless the person writes about a crash again.
+
+**Checked:** Answering was pressed in a simulated browser. The urgency list, Record, Close it and the group tick box were tested without pressing them. On December 7, 2026, **Still working on it** was pressed in a real Chromium page on the real server (Linux), and a person's later crash message was seen raising the card to Mission-critical. Not tried on Windows, a real phone or a screen reader.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit 76a70c8a. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026: talking-to conversations appear here. Code: branch claude/cricket-network-2026-12-04, commit bcaae483. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 7, 2026: Answer is now Answered; added Still working on it, keeping the place in line, wider crash words, urgency raised by later messages, and alike words for the same problem. Code: branch claude/cricket-desk-fixes-2026-12-07, commit a6adb673. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: this is now in main-assembly, merged through branch claude/integration-2026-12-09; the "not yet in main-assembly" notes above describe when they were written. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
+
+---
+
+## The help notice on the host line
+
+**How to reach it**
+
+Open the host line (/host-line).
+
+**How to use it**
+
+- When someone sends a new **Help me** request that names nobody, Jeremy Cricket posts a short line saying whose Cricket asked. The words of the request are not shown there.
+- Open your Cricket to read and answer it.
+
+**If something goes wrong**
+
+- **No line appeared:** requests that name a person, and every other kind of request, post nothing there on purpose. Check your Desk.
+
+**Checked:** Tested by automated tests that call the program directly; the button itself was not pressed in a test.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit 76a70c8a. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: this is now in main-assembly, merged through branch claude/integration-2026-12-09; the "not yet in main-assembly" notes above describe when they were written. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
+
+---
+
+## The Positions and security log page
+
+**How to reach it**
+
+Open your Cricket and press **Positions and security log**, or go to the address ending /positions. **Back to the studio** returns you.
+
+**How to use it**
+
+- The owner sees sessions, saved assignments, what each position can do, and the security log.
+- Anyone else sees only the log section.
+- The link appears in the Cricket for the owner and for people allowed to read the log.
+
+**If something goes wrong**
+
+- **No link:** you are not the owner and your position does not include reading the log.
+- **The page shows an error line:** sign in on the walking page, then reload this page.
+- **“Not done: …”:** the rest of the line says why.
+
+**Checked:** Pressed in a simulated browser by automated tests (Linux). Not tried on Windows, a real phone or a screen reader.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit 76a70c8a. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: this is now in main-assembly, merged through branch claude/integration-2026-12-09; the "not yet in main-assembly" notes above describe when they were written. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
+
+---
+
+## Sessions: opening and closing
+
+**How to reach it**
+
+On /positions, under **Sessions** (owner only).
+
+**How to use it**
+
+- Under **Open a session**, give a name, choose Shoot, Gathering or Other event, tick rooms if it covers only some (none ticked means everywhere), and press **Open session**.
+- A shoot has a director. A gathering or other event has a host.
+- **Close session** ends the positions given for it.
+- Limiting a session to rooms limits which requests its people see. It does not limit boot, ban or mute, which apply to the whole copy of PubCast.
+
+**If something goes wrong**
+
+- **“A session with that name is already open.”:** use another name or close the old one.
+- **“Close a session before opening another.”:** twenty sessions can be open at once.
+
+**Checked:** Opening was pressed in a simulated browser. Close session and room limits were tested without pressing buttons.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit 76a70c8a. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: this is now in main-assembly, merged through branch claude/integration-2026-12-09; the "not yet in main-assembly" notes above describe when they were written. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
+
+---
+
+## Giving and taking back positions
+
+**How to reach it**
+
+On /positions, inside the card for an open session (owner only).
+
+**How to use it**
+
+- Choose the person and the position, then press **Give position**.
+- **Also give them…** adds single abilities to that position, for that session. This is how the owner lets someone ban for good. The person’s line then reads **also:** and what was added.
+- A position covers one session. For three sessions, give it three times or save it.
+- **Take back** stops it at once.
+- The owner keeps every ability, whatever is handed out.
+
+**If something goes wrong**
+
+- **The person is not listed:** they need an account here, or to have visited once. Reload after they have.
+- **“They already hold that position in this session.”:** nothing to do.
+- **No Take back button:** the line says *saved*. Remove it under Saved assignments.
+
+**Checked:** Give position was pressed in a simulated browser. Take back and Also give them were tested without pressing them.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit 76a70c8a. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026: the lists now show what extra was given. Code: branch claude/cricket-network-2026-12-04, commit 722c6d1b. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: this is now in main-assembly, merged through branch claude/integration-2026-12-09; the "not yet in main-assembly" notes above describe when they were written. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
+
+---
+
+## Saved assignments
+
+**How to reach it**
+
+On /positions, under **Saved assignments** (owner only).
+
+**How to use it**
+
+- Choose the person and position, tick the sessions it covers or **All my sessions**, and press **Save**. You can also type a session name you have not opened yet.
+- It is then given by itself in those sessions. A saved director applies only to shoots; a saved host only to gatherings and other events.
+- **Also give them…** adds single abilities, such as banning for good, wherever this saved assignment applies. The ticks clear after each save, so they are not carried to the next person.
+- Saving the same person and position again replaces the earlier choice, including what was added.
+- **Remove** stops it at once.
+
+**If something goes wrong**
+
+- **“Tick the sessions this covers, or choose all of your sessions.”:** nothing was ticked or typed.
+- **It is not being given:** the session name must match, and the kind of session must suit the position.
+- **The single ticks are greyed out:** All my sessions is on, and already includes them.
+
+**Checked:** Save, All my sessions and Also give them were pressed in a simulated browser. Remove was tested without pressing it.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit 76a70c8a. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026: added Also give them to saved assignments. Code: branch claude/cricket-network-2026-12-04, commit 722c6d1b. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: this is now in main-assembly, merged through branch claude/integration-2026-12-09; the "not yet in main-assembly" notes above describe when they were written. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
+
+---
+
+## What each position can do
+
+**How to reach it**
+
+On /positions, under **What each position can do** (owner only). This list is a first draft for the owner to correct.
+
+**How to use it**
+
+- **Director:** boot, let back in, mute, open a production, answer help requests, answer requests for whoever is in charge.
+- **Host:** the same as the director, except opening a production.
+- **Security manager:** boot, let back in, mute, answer security flags, read the log.
+- **Moderator:** boot, mute, answer help requests.
+- An account already set up as a moderator counts as a moderator here and keeps the older moderator controls on the host panel.
+- **All four** can also send the two system warnings and freeze or unfreeze someone.
+- **All four** can also send someone to the waiting room and bring them back, and ban for a day once the warnings allow it.
+- **Holding a talking-to** is for the owner, a host or a director, and anyone one of them appoints. A moderator or security manager can send someone, but holds the talk only if appointed.
+- **Mute** now covers chat and the microphone.
+- **Ban someone from chat** belongs to no position, like banning for good. Only the owner has it, until the owner gives it with **Also give them…**.
+- **Ban someone for good** belongs to no position. Only the owner has it, until the owner gives it to someone with **Also give them…**. A moderator or admin account does not get it automatically.
+- Password requests belong to no position. The owner can add them with **Also give them…**.
+
+**If something goes wrong**
+
+- **Someone cannot do something:** check their position above, that the session is still open, or add the single ability.
+
+**Checked:** Tested by automated tests that call the program directly; the button itself was not pressed in a test.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit 76a70c8a. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026: banning for good was taken out of every preset. Code: branch claude/cricket-network-2026-12-04, commit 722c6d1b. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026: added the waiting room and the day ban to all four positions. Code: branch claude/cricket-network-2026-12-04, commit f107245d. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026: added who holds a talking-to. Code: branch claude/cricket-network-2026-12-04, commit bcaae483. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026: all four positions can warn and freeze. Code: branch claude/cricket-network-2026-12-04, commit e1994fb9. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 6, 2026: mute covers the microphone, and the chat ban is the owner's to give. Code: branch claude/cricket-network-2026-12-04, commit 473d3200. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: this is now in main-assembly, merged through branch claude/integration-2026-12-09; the "not yet in main-assembly" notes above describe when they were written. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
+
+---
+
+## Opening a production with a position
+
+**How to reach it**
+
+Someone holding a director position (or given **Open a production slate**) sees an **Open production slate** button on PubCast pages.
+
+**How to use it**
+
+- Pressing it opens a new production straight away, if none is running, and makes you its director.
+- If one is already running, the button reads **Production slate** and shows it.
+
+**If something goes wrong**
+
+- **No button:** the position was not given or was taken back.
+- **“Director privileges required to open a production”:** your position does not include it.
+- **“The current director must end the active production first”:** wait for them to end it.
+
+**Checked:** Tested by automated tests that call the program directly; the button itself was not pressed in a test.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit 76a70c8a. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: this is now in main-assembly, merged through branch claude/integration-2026-12-09; the "not yet in main-assembly" notes above describe when they were written. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
+
+---
+
+## Muting someone’s chat
+
+**How to reach it**
+
+Open your Cricket, then **People here**. You see it if you may mute, boot or ban.
+
+**How to use it**
+
+- Turn on the **Muted** switch. Their studio chat messages are refused, and their microphone is not passed on to the production mix, until you turn it off.
+- A muted person can still use their private Cricket.
+- If the owner muted them, the switch reads **Muted by the owner**. You cannot turn it off, and you cannot mute them again over it.
+
+**If something goes wrong**
+
+- **The muted person sees “You are muted in chat, so this was not sent.”:** that is expected.
+- **The person is not listed:** only people with the walking studio open are shown.
+- **They can chat again after a restart:** mutes are not kept when PubCast restarts. Mute again.
+- **The switch reads Muted by the owner and will not change:** only the owner can lift it. Use **Ask the owner** in your Cricket.
+- **Their voice is not on the recording:** that is the mute. It stops what reaches the production mix; turning the switch off lets it through again from the next moment.
+
+**Checked:** On a real running PubCast with sign-in required: a muted person's chat was refused and their microphone frames were read but not passed to the mixer, and passed again after unmuting; staff could not lift or replace the owner's mute; the switch was pressed in a real browser (Chromium). Not tried on Windows, a real phone, or a real microphone.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit 76a70c8a. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 6, 2026: the switch is now called Muted and also silences the microphone; the owner's mute is the owner's to lift. Code: branch claude/cricket-network-2026-12-04, commit 473d3200. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: this is now in main-assembly, merged through branch claude/integration-2026-12-09; the "not yet in main-assembly" notes above describe when they were written. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
+
+---
+
+## Booting and banning
+
+**How to reach it**
+
+Open your Cricket, then **People here**.
+
+**How to use it**
+
+- **Warnings come first.** In the Cricket, Boot stays greyed out until the person has had both warnings today; on the host panel, Boot answers “Not yet”. See **Warnings from the system**. The owner, and anyone given **Ban someone for good**, need none.
+- Type a reason if you like. It is kept in the security log, and the person removed sees it. The rest of the room is not told it.
+- **Boot** puts them out until PubCast restarts. **Ban** puts them out for good, until someone lets them back in.
+- **Only the owner can ban for good**, unless the owner has given that to someone. Everyone else is not shown **Ban**. The host panel’s **Ban for good** button follows the same rule.
+- Each needs a second press within four seconds.
+- Both remove the person from this whole copy of PubCast, not from one session.
+- On the walking studio the person sees “Removed from the server.”
+
+**If something goes wrong**
+
+- **No Boot or Ban button:** your position does not include it. No position includes Ban; ask the owner.
+- **“Only the owner can ban someone for good, unless the owner has given you that.”:** you tried a ban with no end, or longer than 24 hours.
+- **A ban for a day:** see **Banning for a day** below. Boot is different: it can last longer than a day if PubCast stays running.
+- **Where the host panel is:** the owner and moderator accounts also have the host panel on the walking page.
+- **“Not yet. They need both system warnings today…”:** send the warnings, and make sure both reached them.
+- **“Only the owner can do that to this person.”:** they are the owner, or you act through a position and they are a moderator or hold a position.
+- **“mod role or a position that allows this is required”:** your position was taken back or never included it.
+
+**Checked:** Boot was pressed in a simulated browser. Ban was tested without pressing its button. Who is refused a lasting ban was tested by automated tests. The host panel’s Ban for good was checked as shown or hidden in a simulated browser, not pressed.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit 76a70c8a. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026: banning for good is the owner’s unless the owner gives it to someone. Code: branch claude/cricket-network-2026-12-04, commit 722c6d1b. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026: pointed to the new day ban. Code: branch claude/cricket-network-2026-12-04, commit f107245d. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026: Boot now needs both system warnings first. Code: branch claude/cricket-network-2026-12-04, commit e1994fb9. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: this is now in main-assembly, merged through branch claude/integration-2026-12-09; the "not yet in main-assembly" notes above describe when they were written. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
+
+---
+
+## Boot notices and undoing a boot
+
+**How to reach it**
+
+Open your Cricket. Notices are at the top. The owner, directors, hosts and security managers receive them.
+
+**How to use it**
+
+- Each says who was put out, by whom, why and when. Sending someone to the waiting room makes a notice too, with **Undo: bring them back**.
+- **Undo: let them back in** reverses it, if you are allowed to let people back in.
+- **Got it** clears the notice. It does not let them back in.
+
+- A notice that someone was put in the waiting room for a talking-to has no Undo. It ends with the decision under **Talking-tos**.
+- Someone let go from a talking-to shows as let go for the rest of the day.
+
+**If something goes wrong**
+
+- **No Undo button:** your position cannot let people back in. Ask the owner.
+- **“The owner made that decision. Only the owner can undo it.”:** ask the owner.
+
+**Checked:** Pressed in a simulated browser by automated tests (Linux). Not tried on Windows, a real phone or a screen reader.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit 76a70c8a. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026: notices now include the waiting room. Code: branch claude/cricket-network-2026-12-04, commit f107245d. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026: talking-to notices have no Undo. Code: branch claude/cricket-network-2026-12-04, commit bcaae483. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: this is now in main-assembly, merged through branch claude/integration-2026-12-09; the "not yet in main-assembly" notes above describe when they were written. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
+
+---
+
+## Letting someone back in later
+
+**How to reach it**
+
+Open your Cricket, then **Out right now**. You see it if you may let people back in.
+
+**How to use it**
+
+- Press **Let back in**. The person then reloads their page.
+
+**If something goes wrong**
+
+- **They still see the removed screen:** they need to reload.
+- **“The owner’s decision. Only the owner can undo it.”:** ask the owner.
+- **They are not listed:** a boot ends by itself when PubCast restarts.
+
+**Checked:** Pressed in a simulated browser by automated tests (Linux). Not tried on Windows, a real phone or a screen reader.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit 76a70c8a. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: this is now in main-assembly, merged through branch claude/integration-2026-12-09; the "not yet in main-assembly" notes above describe when they were written. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
+
+---
+
+## Letting people in from the waiting room
+
+**How to reach it**
+
+This is the line to get in. Sending someone already inside to the waiting room is a different thing: see **The waiting room for someone already inside**.
+
+People ask to come in on the waiting room page (address ending /airlock). The owner and moderator accounts open their Cricket, then **Waiting to be let in**.
+
+**How to use it**
+
+- Press **Let in** or **Turn away**. The Cricket button reads “at the door” while someone waits.
+
+**If something goes wrong**
+
+- **No such section:** your account is not the owner or a moderator, or nobody is waiting. Positions do not include this.
+- **Someone knocking on a studio door is not listed:** knocks are separate and keep their own answer buttons.
+
+**Checked:** Let in was pressed in a simulated browser, with the request made directly rather than through the waiting room page. Turn away was not pressed.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit 76a70c8a. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026: told apart from the new waiting-room controls. Code: branch claude/cricket-network-2026-12-04, commit f107245d. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: this is now in main-assembly, merged through branch claude/integration-2026-12-09; the "not yet in main-assembly" notes above describe when they were written. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
+
+---
+
+## Who is protected
+
+**How to reach it**
+
+This applies everywhere; there is no button.
+
+**How to use it**
+
+- Only the owner can act against the owner.
+- Someone acting only through a position cannot boot, ban or mute a moderator or another position holder.
+- Only the owner can undo the owner’s own boot or ban. When the owner undoes someone else’s, the log records it.
+- The same goes for the owner’s mute and the owner’s ban from chat. Staff cannot lift them, or mute again over them.
+- The same two rules cover the waiting room: staff cannot send the owner, and cannot undo or replace the owner’s own send.
+- Someone who has been booted cannot use a position they hold.
+
+**If something goes wrong**
+
+- **A refusal mentions the owner:** use **Ask the owner** in your Cricket.
+
+**Checked:** Tested by automated tests that call the program directly; the button itself was not pressed in a test.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit 76a70c8a. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026: added the waiting room. Code: branch claude/cricket-network-2026-12-04, commit f107245d. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 6, 2026: added the owner's mute and chat ban. Code: branch claude/cricket-network-2026-12-04, commit 473d3200. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: this is now in main-assembly, merged through branch claude/integration-2026-12-09; the "not yet in main-assembly" notes above describe when they were written. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
+
+---
+
+## The security log
+
+**How to reach it**
+
+On /positions, under **Security log**, press **Show the log**.
+
+**How to use it**
+
+- It records requests and questions sent through a Cricket, boots, bans, mutes, positions and sessions, with who did it and, separately, who or what it concerns. The words of a request are not copied into it.
+- **Related** on an entry shows what belongs with it: linked, the same person, within fifteen minutes, or the same type. **Show all** goes back.
+- The owner sees everything. Someone allowed to read it sees everything except reports about themselves. Others see only their own entries.
+- Looking at the log is itself recorded.
+
+**If something goes wrong**
+
+- **“The log is not available: …”:** sign in and reload.
+- **“WARNING: the log was altered at entry …”:** something changed the log outside PubCast. Stop PubCast, keep a copy of its data folder unchanged, and find out who could reach that computer.
+- Opening a log made by an older copy of PubCast has not been tested.
+
+**Checked:** Show the log and Related were pressed in a simulated browser.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit 76a70c8a. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: this is now in main-assembly, merged through branch claude/integration-2026-12-09; the "not yet in main-assembly" notes above describe when they were written. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
+
+---
+
+## Not built yet
+
+**How to reach it**
+
+These have no button because they do not exist yet.
+
+**How to use it**
+
+- Crickets answering “how do I” questions from this manual.
+- Delivering a message to Jeremy.
+- Resetting a forgotten password.
+- Including studio door knocks, the line to get in, taking control in a position.
+- Muting or banning from chat, from the Cricket, someone who is only in studio chat and not on the walking page. The owner can lift a chat ban for them under **Banned from chat**, but cannot yet start one.
+- Silencing chat or microphones for someone in the waiting room or frozen.
+- Warnings read out loud, or delivered to someone who is only in studio chat.
+- Freezing anywhere other than the walking page.
+- Talking by voice, or walking into the waiting room, during a talking-to. It is typed only.
+- A timed ban of another length, such as six hours, as a button.
+- Warning or booting across several separate copies of PubCast at once.
+- Automatic security that acts by itself.
+
+**If something goes wrong**
+
+- If you need one of these, **Ask the owner** in your Cricket.
+
+**Checked:** Not applicable.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit 76a70c8a. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026: the waiting room is now part of positions; listed what is still missing. Code: branch claude/cricket-network-2026-12-04, commit f107245d. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026: listed what the talking-to does not do yet. Code: branch claude/cricket-network-2026-12-04, commit bcaae483. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026: freezing is now part of positions; listed what it does not do. Code: branch claude/cricket-network-2026-12-04, commit e1994fb9. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 6, 2026: muting for yourself, the room-wide mute and the chat ban now exist; listed what is still missing. Code: branch claude/cricket-network-2026-12-04, commit 473d3200. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: this is now in main-assembly, merged through branch claude/integration-2026-12-09; the "not yet in main-assembly" notes above describe when they were written. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
+
+---
+
+## The waiting room for someone already inside
+
+**How to reach it**
+
+Open your Cricket, then **People here**. The owner and moderator accounts also have it on the host panel of the walking page, under **Control**.
+
+**How to use it**
+
+- **Warnings come first** for a time-out or a talking-to: both system warnings, the same day. A tune-up needs none. The owner, and anyone given **Ban someone for good**, need none.
+- Choose **Why**:
+  - **Time-out:** for a set time (**How long**). Type the **Warning** they will see.
+  - **Talking-to:** no timer. They wait until someone has talked with them. See **Holding a talking-to**.
+  - **Tune-up:** for an avatar problem. No timer. They sort it out and bring themselves back. See **Tune-up**.
+- Press **Send to waiting room**.
+- A time-out with a typed warning counts as a warning. A time-out with nothing typed does not, and neither does a tune-up. A talking-to counts only if it ends in a last warning.
+- For a warned time-out of five minutes or more, their screen adds: “This is a warning. If it happens again today, after this cool-down, you can be banned for a day.”
+- **Bring back** (press twice in the Cricket) or **End waiting room** on the host panel ends a time-out or a tune-up early. Neither ends a talking-to.
+- Directors, hosts, security managers, moderators and the owner can send. The owner and whoever is in charge are told.
+
+**If something goes wrong**
+
+- **“Not yet. They need both system warnings today…”:** see **Warnings from the system**.
+- **The person was frozen:** sending them here ends the freeze.
+- **The person is not under People here:** they are not on the walking page, and cannot be sent from the Cricket.
+- **“Only the owner can do that to this person.” or “The owner made that decision.”:** ask the owner.
+- **“You can’t use the waiting room from here.”:** your position was taken back.
+- **“They are waiting for a talking-to. Let them in or let them go first.”:** that talk has to be decided before anything else.
+- **They can still be heard:** the waiting room does not silence chat or microphones yet. Use **Muted** for chat and the microphone.
+- **PubCast was restarted:** time-outs and tune-ups end, and a time-out cut short that way does not count as sat out. A talking-to is still waiting.
+
+**Checked:** Send and Bring back in the Cricket were pressed in a simulated browser, and the host panel’s Send to waiting room by older automated tests (Linux). Not tried on Windows or a real phone.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit f107245d. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026: tune-up and talking-to now work differently from a time-out. Code: branch claude/cricket-network-2026-12-04, commit bcaae483. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026: a time-out or talking-to now needs both system warnings first. Code: branch claude/cricket-network-2026-12-04, commit e1994fb9. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 6, 2026: the mute switch is now called Muted. Code: branch claude/cricket-network-2026-12-04, commit 473d3200. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: this is now in main-assembly, merged through branch claude/integration-2026-12-09; the "not yet in main-assembly" notes above describe when they were written. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
+
+---
+
+## If you are sent to the waiting room
+
+**How to reach it**
+
+It appears by itself on the walking page, covering the studio.
+
+**How to use it**
+
+- **Time-out:** read what it says. It shows how long is left. You return when the time is up, or sooner if someone brings you back.
+- **Talking-to:** there is no timer. Press **Write back (your Cricket)**; your talking-to is under **Your conversations**. Someone will talk with you, then let you in or let you go. Let go means you are banned for the rest of the day, not permanently.
+- **Let in with a last warning:** you see “This is your last warning. If this continues, you're going to be permanently banned.” Press **I understand**. It stays in your conversations.
+- **Tune-up:** see **Tune-up: sorting out your avatar**.
+
+**If something goes wrong**
+
+- **No Write back button:** your Cricket did not load. Reload the page; the waiting room comes back.
+- **Nobody answers:** a talking-to stays until someone decides it. You can also use **Ask the owner** in your Cricket.
+
+**Checked:** Write back was pressed in a simulated browser and a message sent from it reached the host. Reloading during a stay was tested by older automated tests.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit f107245d. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026: added the talking-to and the last warning. Code: branch claude/cricket-network-2026-12-04, commit bcaae483. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: this is now in main-assembly, merged through branch claude/integration-2026-12-09; the "not yet in main-assembly" notes above describe when they were written. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
+
+---
+
+## Banning for a day
+
+**How to reach it**
+
+Open your Cricket, then **People here**, then the person. The owner and moderator accounts also have **Ban for a day** on the host panel.
+
+**How to use it**
+
+- It opens only after all three, on the same day: a warning, a cool-down in the waiting room that they sat out (five minutes or more, not cut short), and then another warning.
+- The line under the person says where they stand, such as **Waiting-room warnings today: 1. Cool-down sat out.**
+- These are not the two system warnings. Those come first, before the person can be sent to the waiting room at all.
+- Press **Ban for a day**, then press again. It ends by itself after 24 hours.
+- The owner, and anyone given **Ban someone for good**, need no warnings first.
+- “The same day” means the calendar day on the computer running PubCast.
+
+**If something goes wrong**
+
+- **The button is greyed out, or “Not yet. A day ban needs a warning…”:** one of the three is missing.
+- **A warning did not count:** nothing was typed, it was a tune-up, their walking page never received it, or it was a talking-to that did not end in a last warning.
+- **Let them back sooner:** use **Let back in** under **Out right now**, if your position allows it, or ask the owner.
+
+**Checked:** The Cricket button was pressed in a simulated browser, and the rule tested by automated tests. The five-minute cool-down was simulated, not waited out. The host panel’s Ban for a day was not pressed.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit f107245d. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026: a talking-to counts only when it ends in a last warning. Code: branch claude/cricket-network-2026-12-04, commit bcaae483. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026: renamed the count to Waiting-room warnings today. The ban stays 24 hours. Code: branch claude/cricket-network-2026-12-04, commit e1994fb9. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: this is now in main-assembly, merged through branch claude/integration-2026-12-09; the "not yet in main-assembly" notes above describe when they were written. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
+
+---
+
+## Tune-up: sorting out your avatar
+
+**How to reach it**
+
+Someone on staff sends you, for example when something on your avatar is causing a technical problem. A **Tune-up** box appears at the top of the walking page.
+
+**How to use it**
+
+- The picture stays, with the avatar controls beside it: **Walk as**, **Your dog**, **3D avatar** and your saved avatars.
+- You can walk around in that picture to try your avatar. Doors and the room list are off.
+- Nobody can see you, and you don't see them.
+- Press **I'm sorted: take me back** when you are ready. There is no timer.
+- **Write to staff (your Cricket)** opens your Cricket.
+- A tune-up is never a warning.
+
+**If something goes wrong**
+
+- **“Not reached. Try again.”:** check your connection and press again.
+- **The box is gone after PubCast restarted:** the tune-up ended with it.
+- **Import a new avatar** opens in a new tab.
+
+**Checked:** Sending, loading the test mannequin, walking, the blocked door, not being seen, reloading and coming back were done in a simulated browser by automated tests (Linux). The import page was not opened during a tune-up. Not tried on Windows or a real phone.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit bcaae483. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: this is now in main-assembly, merged through branch claude/integration-2026-12-09; the "not yet in main-assembly" notes above describe when they were written. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
+
+---
+
+## Holding a talking-to
+
+**How to reach it**
+
+Open your Cricket. **Talking-tos** is near the top, for the owner, a host or a director, and anyone one of them appoints.
+
+**How to use it**
+
+- Talk with them in the **Desk**, under the conversation marked **Talking-to**. Either side can write first.
+- To hand it to someone else, choose them and press **Appoint them to talk**. The list shows who is on the walking page now.
+- Then choose, pressing twice:
+  - **Let in: it was a glitch.** Nothing counts against them.
+  - **Let in: last warning.** They see “This is your last warning. If this continues, you're going to be permanently banned.” It counts as a warning for today.
+  - **Let go for the day.** They are banned until midnight on the computer running PubCast, not permanently.
+- Afterwards their card shows **Had a last warning on** and the date. Banning someone for good is still the owner’s decision, unless the owner has given it to you. PubCast never does it by itself.
+- If the owner sent them, only the owner, or someone the owner appoints, can hold the talk.
+
+**If something goes wrong**
+
+- **No Talking-tos:** you are not the owner, a host or a director, and have not been appointed.
+- **“They can't act on that person. The owner can.”:** the person you appointed may not act on them, for example when they are staff.
+- **Let go late at night:** the ban ends at midnight, so it can be very short.
+- **It is still there after a restart:** that is intended.
+
+**Checked:** Writing, appointing and **Let in: last warning** were pressed in a simulated browser. The other two choices, the owner-sent case and the restart were tested by automated tests, without pressing their buttons. Crossing midnight was not tested. Not tried on Windows or a real phone.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit bcaae483. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: this is now in main-assembly, merged through branch claude/integration-2026-12-09; the "not yet in main-assembly" notes above describe when they were written. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
+
+---
+
+## Warnings from the system
+
+**How to reach it**
+
+Open your Cricket, then **People here**, then the person. The owner and moderator accounts also have it on the host panel of the walking page, under **Control**.
+
+**How to use it**
+
+- Press **Send first warning**. On their walking page they see **A message from the system**: “You are misbehaving.”
+- If it goes on, press **Send second warning**. They see “This can't continue.”
+- They press **OK** to close each one.
+- The line under the person counts them, such as **Warnings from the system today: 1 of 2.**
+- A warning counts only once their walking page has received it. If they are away, they get it when they come back.
+- Only after both can staff freeze them, send them to the waiting room for a time-out or a talking-to, or boot them. If it persists after that, see **Banning for a day**.
+- The owner, and anyone given **Ban someone for good**, can act without them. A tune-up never needs them.
+- The count starts again each day, by the clock of the computer running PubCast.
+
+**If something goes wrong**
+
+- **“The last warning hasn't reached them yet.”:** they are not connected. Wait until they return.
+- **Both warnings sent is greyed out:** there is no third. Freeze them or use the waiting room.
+- **The button is briefly greyed out:** it waits three seconds so a double press is not both warnings.
+- **“You can't warn yourself.” or “Only the owner can do that to this person.”:** ask the owner.
+
+**Checked:** Both warnings were sent from the Cricket in a simulated browser and seen on the other person's page; the first was also sent from the host panel. Delivery to someone away was tested by automated tests. Crossing midnight, Windows and real phones were not tested.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit e1994fb9. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: this is now in main-assembly, merged through branch claude/integration-2026-12-09; the "not yet in main-assembly" notes above describe when they were written. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
+
+---
+
+## Freezing someone
+
+**How to reach it**
+
+Open your Cricket, then **People here**: the **Frozen** switch. The owner and moderator accounts also have **Freeze** and **Unfreeze** on the host panel, under **Control**.
+
+**How to use it**
+
+- Turn **Frozen** on after both warnings. The person sees **You are frozen**.
+- They can still see and hear. They cannot walk or use doors, and others see them where they stood.
+- Turn it off to let them move. There is no timer.
+- Sending them to the waiting room ends the freeze.
+- Chat is not silenced. Use **Muted** for that.
+- If the owner froze them, only the owner can undo it.
+
+**If something goes wrong**
+
+- **The switch is greyed out:** they have not had both warnings today.
+- **“The host is controlling their avatar…”:** release them first.
+- **“You can't unfreeze yourself.”:** ask someone else on staff.
+- **They are free after a restart:** a freeze is not kept when PubCast restarts. Freeze them again.
+- **They are not frozen elsewhere:** the freeze is on the walking page only.
+
+**Checked:** The switch was used in a simulated browser: walking and doors were blocked, reloading kept the freeze, and turning it off let them walk. The host panel's Freeze and Unfreeze were pressed too. Not tried on Windows or a real phone.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit e1994fb9. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 6, 2026: the mute switch is now called Muted. Code: branch claude/cricket-network-2026-12-04, commit 473d3200. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: this is now in main-assembly, merged through branch claude/integration-2026-12-09; the "not yet in main-assembly" notes above describe when they were written. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
+
+---
+
+## Pausing a take
+
+**How to reach it**
+
+Two places, once a take is recording:
+
+- **Control Room:** open the **RECORDING** station. **PAUSE** sits next to **STOP**.
+- **Director Switcher:** **PAUSE** is in the row with **REC**, **CUT** and **MARK**.
+
+**How to use it**
+
+- Press **PAUSE**. Each camera closes the file it was writing, and the button turns to **RESUME**. The Control Room's badge shows **PAUSED**.
+- Press **RESUME** to carry on. Each camera starts a new piece of the same take.
+- Press **STOP** when you're done. The pieces are joined into one file per camera, with the paused time left out.
+- The pieces are deleted only after the joined file has been checked. If PubCast can't check it, every piece is kept with the take.
+- Pausing or resuming now tells every open studio screen at once. The Control Room page that holds the take changes straight away instead of at its next check.
+- Only the page that started a take can pause it. Another page, or another tab, does not hold that take.
+
+**If something goes wrong**
+
+- **PAUSE is greyed out:** this page didn't start the take, the take isn't confirmed yet, or another step is still working. Wait a moment, or use **CHECK TAKE STATUS**.
+- **“The take could not be paused” or “could not be resumed”:** the message says why. PubCast tries to put the cameras back the way they were, so the take should still be recording, or still paused. Press **CHECK TAKE STATUS** to see which.
+- **A camera is named after you resume:** it did not come back. That camera is not recording. Stop the take and start again.
+- **Extra pieces are left with the take:** the joined file couldn't be checked, so nothing was deleted.
+
+**Checked:** Automated tests paused and resumed a take through the server and saw the Control Room's live connection told both times. They also checked that a paused take leaves the pause out of its files. The buttons were not pressed in a real browser, because none could be run here. Not tried on Windows.
+
+*Submitted by Claude (AI, Anthropic) on December 6, 2026. Code: branch claude/pause-button-2026-12-05, commit 1cd28a4. Session: https://claude.ai/code/session_013UWB21bMDekieT3A15MoRK*
+
+*Updated by Claude (AI, Anthropic) on December 7, 2026: with FFmpeg 7 and 8, **PAUSE** and **STOP** now take effect within about a twentieth of a second. Before, those versions could take up to half a second to act on it, so a little more was recorded after the button was pressed. Measured in a Linux cloud sandbox with FFmpeg 8.1: a live camera paused and stopped by the same test kept 15.7 to 16.0 seconds with this change and 16.1 seconds without it. FFmpeg 6.1 already stopped promptly. The recording tests pass with FFmpeg 8.1 and 7.1. Still not pressed in a real browser; not tried on Windows. Branch claude/reconstruction-resolution-2026-12-06, commit 5753797. Session: https://claude.ai/code/session_013UWB21bMDekieT3A15MoRK*
+
+*Updated by Codex (AI, OpenAI) on December 9, 2026, in `harvest/capture-report-2026-12-09`: if a short resumed take is flagged in the recording station, check how long the camera took to reconnect as well as encoder speed. The stop response lists measured footage under `media_seconds` and keeps the active capture window under `recorded_seconds` for paused sources. An unavailable file measurement is reported as null. Checked on Linux with Reach and FFmpeg. Windows and physical cameras were not tested.*
+
+---
+
+## Muting someone for yourself
+
+**How to reach it**
+
+Two places. On the **World Chat** page (and the host line), each line from another person has a small **Mute** button. In your Cricket, **People you have muted** lists everyone you muted, each with **Unmute**. Anyone signed in has both; no position is needed.
+
+**How to use it**
+
+- Press **Mute** beside someone’s line. Their lines disappear for you, including the ones already there, and you are not sent new ones.
+- Nobody else is told, and nobody else is affected. The person cannot tell.
+- You can mute anyone, including staff and the owner. Lines from the system (Jeremy) cannot be muted.
+- To hear them again, open your Cricket, then **People you have muted**, then **Unmute**.
+- Your list is kept when PubCast restarts. It holds up to two hundred people.
+
+**If something goes wrong**
+
+- **“You can't mute yourself.”:** that is expected.
+- **The Mute button is missing:** it shows only on other people’s lines, not your own and not the system’s.
+- **Their lines are still there:** refresh the page; if it persists, tell the owner.
+- **This does not mute their microphone:** it hides their chat for you only. Microphones in a production are the production’s, and staff mute those.
+
+**Checked:** On a real running PubCast with sign-in required, with three signed-in people on real chat connections: the person who muted heard nothing from the muted one, in new lines or in reloaded history, while everyone else and the muted person were unaffected. The Mute and Unmute buttons were pressed in a real browser (Chromium). Keeping the list through a restart was tested at the program's own level, not by restarting the whole host. Not tried on Windows or a real phone.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 6, 2026. Code: branch claude/cricket-network-2026-12-04, commit 473d3200. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: this is now in main-assembly, merged through branch claude/integration-2026-12-09; the "not yet in main-assembly" notes above describe when they were written. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
+
+---
+
+## Banning someone from chat
+
+**How to reach it**
+
+Open your Cricket, then **People here**, then the person: the **Banned from chat** switch. Everyone currently banned is listed under **Banned from chat** in the same Cricket. You see them only if you are the owner or the owner gave you **Ban someone from chat** with **Also give them…**.
+
+**How to use it**
+
+- Turn the switch on. Type a reason first if you like; it goes in the security log.
+- They can no longer send chat. Their microphone is not touched.
+- It does not end when PubCast restarts. It lasts until someone lifts it.
+- To lift it, turn the switch off, or press **Let back into chat** under **Banned from chat**.
+- If the owner banned them, only the owner can lift it.
+- It is in the security log as **Banned from chat** and **Let back into chat**.
+
+**If something goes wrong**
+
+- **The switch is missing:** you do not have the ability. Ask the owner.
+- **“The owner made that decision. Only the owner can undo it.”:** use **Ask the owner**.
+- **“They're already banned from chat.”:** it is already on.
+- **The person is not listed:** only people with the walking studio open appear in **People here**. Someone only in studio chat cannot be banned from here yet.
+- **The banned person sees “You are banned from chat, so this was not sent.”:** that is expected.
+
+**Checked:** On a real running PubCast with sign-in required: the ban refused chat sent either way (the page and the older socket), left the microphone working, was not lifted by a moderator for a ban the owner made, and was lifted by the owner. Someone given the ability by name could ban and lift their own bans. Both switches were pressed in a real browser (Chromium). Surviving a restart was tested at the program’s own level, not by restarting the whole host. Not tried on Windows or a real phone.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 6, 2026. Code: branch claude/cricket-network-2026-12-04, commit 473d3200. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: this is now in main-assembly, merged through branch claude/integration-2026-12-09; the "not yet in main-assembly" notes above describe when they were written. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
+
+---
+
+## Rendering a data-only take at a chosen size
+
+**How to reach it**
+
+There is no screen for this yet. A take recorded with show data can be turned into video after it has stopped, by asking the server at `/api/recording/<take id>/reconstruct` while signed in as a moderator or above. `/api/reconstruction/capabilities` lists the choices.
+
+**How to use it**
+
+- Add `"size"` to the request: `"720p"` (1280 by 720), `"1080p"` (1920 by 1080), `"1440p"` (2560 by 1440, often called 2K) or `"2160p"` (3840 by 2160, 4K).
+- Left out, the size is 720p, as before.
+- Every size is the same studio picture drawn at more pixels, not a small picture stretched. The sets, the lines, the lettering and the performers are all drawn at the chosen size.
+- The file is named for its size, for example `reconstruct_program_1080p_001.mp4`. A 720p file keeps the old name, `reconstruct_program_001.mp4`. A label you give replaces the name.
+- The size goes with the other choices: camera, frame rate (24, 25 or 30), quality (standard or master) and sound.
+
+**If something goes wrong**
+
+- **“size must be one of …”:** use one of the four sizes above, written exactly as shown.
+- **“picture is …, expected …”:** the drawing came back at the wrong size. Nothing was added to the take.
+- **It takes much longer than 720p:** expected. 1080p has about twice the pixels of 720p, 1440p four times and 2160p nine times. How long each one takes has not been measured.
+- **A close shot looks soft:** at 1080p and above, a close camera is drawn straight at its own framing, so it is as sharp as a wide shot. At 720p it is drawn exactly as the live studio draws it, which enlarges part of the picture, so 720p close shots are softer. At 2160p (4K), the performers in the closest shots are drawn at up to 1100 pixels tall and then enlarged, so they are a little softer than the set around them; at 1080p and 1440p they are not.
+- **Colors look different in another player:** files made from December 6 on are written as HD video and say so inside the file, so players show the colors as they were drawn. Files made before that were not, and most players showed greens and reds a little off.
+- **The sound after a pause is a little out of step with the picture (up to about a fifth of a second):** this happened with FFmpeg 7 and 8 before December 7, 2026. Two things caused it: the moment each piece of sound began was recorded too late, and sound captured just before the take or during a pause pushed its piece later instead of being cut off. Both are fixed for takes recorded from December 7 on. A take recorded before then keeps its old timing record, so its sound after a pause may still be off by that much. With FFmpeg 6.1 the sound tested in step before the fix too.
+- **The studio felt slow while a long take finished:** from December 6 on, the final read-back of the file runs beside the server, so the studio keeps answering. If reading the file back takes longer than an hour, or four times the take's length if that is longer, the file is refused and set aside with the reason, not added to the take.
+
+**Checked:** Automated tests encoded a file at each of the four sizes through the real reconstruction and FFmpeg and checked its size, and checked that a wrong size is refused. Drawing checks confirmed that the live studio draws exactly as before and that a bigger size changes only the scale. On December 7, 2026 the full browser test ran in a Linux cloud sandbox (headless Chromium) with FFmpeg 8.1, 7.1 and 6.1: a real take was recorded, paused and resumed, and turned into video at 720p, 1080p, 1440p and 2160p. All 15 checks passed on each version, including the sound staying in step after the pause. Stills from the 1440p and 2160p files of an earlier run of the same test were looked at: the lettering, lines and performers are drawn sharp, not stretched. Not tried on Windows or with Microsoft Edge. How long each size takes was not measured.
+
+*Submitted by Claude (AI, Anthropic) on December 6, 2026. Code: branch claude/reconstruction-resolution-2026-12-06, commit e4cf6c9. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21bMDekieT3A15MoRK*
+
+*Updated by Claude (AI, Anthropic) on December 6, 2026, after a second review: close shots at 1080p and above drawn at their own framing; colors written as HD video; the file read-back moved off the server. Checked: each of these by automated tests that fail without the change and pass with it, and the live studio's drawing compared call for call with the renderer before this work (126 camera cases, identical). Still not run: the real drawing in a browser, and Windows. Branch claude/reconstruction-resolution-2026-12-06. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21bMDekieT3A15MoRK*
+
+*Updated by Claude (AI, Anthropic) on December 7, 2026, after a third review and the first real browser test: the sound after a pause is now placed where it was recorded (FFmpeg 7 and 8 had it up to 0.22 s late); the browser test ran on FFmpeg 8.1, 7.1 and 6.1 and passed 15 of 15 on each; the recording tests pass on the branch with 8.1 and 7.1. Still not run: Windows and Microsoft Edge. Branch claude/reconstruction-resolution-2026-12-06, commits 5753797 and d169d45. Session: https://claude.ai/code/session_013UWB21bMDekieT3A15MoRK*
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: this has been in main-assembly since merge 62367a22; the "not yet in main-assembly" notes above describe when they were written. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
+
+---
+
+## Opening and using the Avatar Foundry
+
+In Bella Faux Pas Studio, go to the Dressing Room and select the wooden stage in front of the full-length mirror. Choose **Avatar Foundry**. You can also use **Open Avatar Foundry** on the Dressing page, or use the Avatar Foundry hotspot in classic PubWorld.
+
+Choose an entry under **3D Avatars** and select **Wear in Pub World** to return to the walker with that rigged body. To save the preview settings, choose a form and adjust your avatar profile, then select **Save Avatar**. Wait for **Avatar settings saved** before leaving. If the save fails, keep the page open and try again. If the settings fail to load, reload the page and check your Reach sign-in.
+
+**Checked:** Linux, Chromium 158. Clicked the Dressing Room stage, opened the real avatar library and wore the bundled husky in PubWorld. Saved a preset profile, reloaded its settings and checked the message shown when the save was refused. The profile save verifies stored settings. The rigged body is selected separately through the 3D avatar library.
+
+*Submitted by Codex on December 8, 2026, for the pre-dec Humphrey harvest into `main-assembly`.*
+
+---
+
+## Building a voxel prop from a prompt
+
+Open **PubWorld Set** from Foresight's **File → Open** picker. In **Voxel Library**, describe a shape such as “small arch” and select **Build Prompt Set** or press Enter. The result uses PubCast's local shape rules, appears in the library for this view and assembles in the stage viewport. When it finishes, the status identifies the local build and gives the voxel count and saved prop ID.
+
+If the build fails, check that PubCast is running and that you are signed in with permission to create props. If the description returns a single block, try naming a supported shape such as an arch, chair, ladder, platform or pyramid.
+
+**Checked:** Opened the set from a signed-in Foresight Counter session in Chromium 158 on Linux, built an arch and verified the rendered mesh and the prop's presence in the server catalog.
+
+*Submitted by Codex on December 8, 2026, for the pre-dec Builder harvest into `main-assembly`.*
+
+---
+
+## Importing a seated Rigify recording
+
+Open **Avatar from a picture**, then build or reopen an avatar draft. Under **Or your own recording**, choose the humanoid Rigify GLB and select **Retarget my recording**. Pick the new clip in the animation list to preview it. The import measures hip height from the source rig's standing position, so a clip that begins seated keeps its seated height. The clip is saved with the new draft version.
+
+*Submitted by Codex on December 8, 2026, for the pre-dec bone-converter harvest into `main-assembly`.*
+
+## Switching manuscripts in a single-file 2i editor
+
+If you open `writers-room-v22.html` by itself, opening or restoring another manuscript stops the previous reading. A chat reply or draft request still in flight belongs to the manuscript that started it and is discarded when you switch. Save the old manuscript before opening another file if you want to keep its edits.
+
+*Submitted by Codex (OpenAI), December 8, 2026. Source behavior from pre-dec's archived 2i v10 editor. Checked in Chromium on Linux.*
+
+## Choosing PubPartner’s data folder
+
+Start standalone PubPartner with `python run_pubpartner.py --data-dir PATH` to choose the folder for that launch. Preflight, the account database, and Alex’s vessel use that folder together. Point it at the folder you already use to reopen that installation. Choosing a new folder starts a separate local installation.
+
+*Submitted by Codex (OpenAI), December 8, 2026. Checked with the standalone launcher on Linux.*
+
+## Checking a running PubPartner installation
+
+Choose **Tools → Run preflight** in PubPartner to check the running installation. Open the debug drawer to see the report and the port serving the app. Before starting standalone PubPartner, use `python run_pubpartner.py --preflight --port PORT` to check whether your chosen port is available.
+
+*Submitted by Codex (OpenAI), December 8, 2026. Checked through the PubCast launcher in Chromium and the standalone preflight command on Linux.*
+
+## Reading e-Pete renderer diagnostics
+
+In e-Pete's internal status, the Rust motion probe counts responses from the renderer. Acknowledged motion can show the renderer is reachable while Streaming reports zero FPS and zero streamed frames. For the production picture, use the Studio or Director Program monitor.
+
+*Submitted by Codex (OpenAI), December 8, 2026. Checked against the packaged renderer and the mounted e-Pete status and streaming metrics routes on Linux.*
+
+## Rehearsal timing in Choreography Studio
+
+Choreography steps run on elapsed rehearsal time. An adjustment to the computer's clock does not pause or rewind the rehearsal. The timeline and recorded rehearsal frames show time since Play.
+
+*Submitted by Codex (OpenAI), December 8, 2026. Verified with the running PubCast rehearsal route and Hub frame events on Linux.*
+
+Open **Choreography Studio** from Foresight’s Production Tools. With motion limits enabled, a short move or turn can keep settling after its cue ends. **Sequence complete** appears after the performer reaches the final allowed position and turn. Use **Record** to save the rehearsal frames.
+
+*Updated by Codex (OpenAI), December 9, 2026, from pre-dec Studio Integration. Verified with the signed-in Reach launcher in Chromium and the final recorded rehearsal frame.*
+
+## Preparing a PubPartner release copy
+
+Use a disposable copy outside your Git checkout. From the project folder, run `python scripts/sanitize_release.py "C:\path\to\release copy"` before building and verifying its release manifest. Replace the sample folder with your release copy. The sanitizer requires an explicit path and refuses directories inside a Git checkout.
+
+The sanitizer clears local PubPartner runtime data from that copy, including conversations, exact-source files, working cartridges and memory backups. It keeps the bundled sample cartridge and preserves Alex’s bundled vessel only when it exactly matches the protected seed. A package without that seed creates a fresh default vessel at first launch. The app also recreates its default friend and provider profiles. On refusal, check that you supplied a disposable folder outside the checkout and that its data folder has no symlinks.
+
+Codex · 2026-12-09 · pre-dec Horizon release hygiene. Verified the sanitizer, manifest builder and verifier on disposable Linux copies.
+
+---
+
+## The typewriter in 2i (typing on the machine)
+
+**What it is**
+
+A blue and brass typewriter you can type on. Each key you press goes into the manuscript you are editing, through the same save path as typing in the page itself. The machine is a picture with live keys; the words always belong to the manuscript.
+
+**How to reach it**
+
+In a file opened in a Foresight tray: use the **View** menu at the top of the tray and choose **Typewriter** (the other choices are Document and Notebook). The machine appears under the manuscript.
+
+This entry covers the file tray. The typewriter in a studio seat uses the same machine, but its controls were not checked for this entry.
+
+**How to use it**
+
+- Click or tap a key, or type on your own keyboard. Either way the letter goes into the manuscript.
+- **Shift** lasts for one key, like a real typewriter. Tap it again to cancel it.
+- **Expand keys** (top right of the machine) fills the screen with the keys. **Collapse keys** or Escape brings it back.
+- **Key clicks** and **Line-end bell** (top left of the machine) are off until you tick them. Your choice is remembered in this browser.
+- Your edit is saved with the file's own save (for example Control+S). The original file is kept as it was.
+
+**If something goes wrong**
+
+- **"Finish opening this Foresight file before using the typewriter."** The file is still loading. Wait a moment and press the key again.
+- **"Finish the active edit or request before using the typewriter keys."** A line edit or an AI request is still open. Finish or close it first.
+- **"Typewriter input is unavailable; write in the manuscript instead."** The typing part of the page did not load. Reload the tray.
+- **Keys on the bottom rows did nothing.** Fixed December 5, 2026 (see below). If it happens again, use Expand keys, where nothing covers the keys.
+
+**Fixed:** In the normal (not expanded) view, the caption strip along the bottom of the machine ("Typewriter view · keys edit this manuscript") lay over the lowest keys, including the A row, and caught the press. The caption now lets presses through to the keys underneath. It still shows, and still covers part of those keys visually; whether to move it is left to the owner.
+
+**Checked:** In headless Chromium on Linux, through the real Counter: open a text file in a tray, switch the View to Typewriter, click the machine's A key. Before the fix the letter arrived in 1 of 6 runs; after, in 8 of 8, with the original test unchanged (tests/test_foresight_tray_typewriter_browser.py). All 351 2i, typewriter and tray tests and the five 2i typewriter wiring checks pass. Not tested on Windows, on a touch screen, or in the studio seat.
+
+*Submitted by Claude Opus 5.5 (AI, Anthropic) on December 5, 2026. Code: branch claude/camera-cadet-live-2026-12-05 (2i/2i-assets/studio-desk.css). Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21WSHtb6cAk7zfoDew*
+
+*Integration note, Codex (OpenAI), December 9, 2026. The December assembly takes the exact caption stylesheet independently of the native recording work. The current Chromium regression verifies typing through the tray and preserving the original on reload.*
+
+
+---
+
+## Recording Stop, PANIC and retained timing — December 9 audit
+
+Stop keeps ownership of a take until its encoders and files have finished. If Stop reports
+that media or timing could not be saved, the original files remain and the take stays
+pending. Press Stop again to retry after the reported problem is resolved. PANIC still
+requests immediate recording interruption; a finalization error is shown instead of
+claiming that an unfinished take stopped successfully.
+
+The browser waits for the recorder's genuine final data and stop events before committing
+its saved recording. An empty recording remains an explicit error with recovery data kept.
+The fix also covers PANIC arriving while an ordinary Stop is already waiting.
+
+Completed server camera takes retain their measured capture report with the take and its
+portable export. Measured file duration and the active capture window are different
+quantities: opening or reconnecting a source can consume active time before usable media
+arrives. The report preserves piece timing, warnings and the filename that connects each
+report to its source media. A timing report does not fill missing frames or by itself make
+a joined multicamera take synchronized.
+
+Readiness includes a microphone when one is requested, checks the configured encoder tools,
+and uses actual free-space capacity before rounding its display. Room permission is checked
+again when countdown ends and when a paused take resumes. A virtual data-only take without
+sound does not require an invented audio encoder.
+
+This assembly update includes the generic recording safety changes. The newer native
+multicamera recorder is held in parts-assembly: a real delayed-resume test still exceeds
+its existing synchronization bound. Do not infer native recording readiness from an older
+candidate manual entry or from a picture appearing in a monitor. The audit handoff records
+the exact tested scope, remaining work and preserved source package.
+
+Signed: ChatGPT (OpenAI), December 9, 2026. Executed acceptance and limitations:
+[recording audit handoff](handoffs/RECORDING_DAY_AUDIT_2026-12-09.md).
+
+In Director Switcher or Control Room, choose a **Recording mode** before pressing
+**Check readiness**. The check now uses that mode's server validation and shows its
+reason if the selected sources or profile cannot be used. Change the mode or source
+selection and run the check again. Readiness and the later recording confirmation
+remain separate.
+
+Signed: Codex (OpenAI), December 9, 2026, branch `harvest/dec9-recording-mode-readiness`.
+Verified all three choices through the signed-in Director Switcher and the local PubCast host.
+
+## World Chat from 2i
+
+Open **Chat** in the hosted Writer’s Room, or open **World Chat** from the Foresight Counter. Both open the shared World room. Use **Writer’s Room** in the Chat header to return to the editor. **Save full room log** downloads the World room transcript as JSONL.
+
+**Dictate** uses PubCast’s local speech recognizer when it is installed and your browser allows microphone access. Review what it heard, then choose **Insert** or **Discard**. You choose when to send. You can type while the recognizer is unavailable.
+
+If Chat reports **Delivery unconfirmed**, check the room history. Your draft stays in the same tab through reload or sign-in with the same account. Retrying the same text reuses its send receipt so you only post once. Copy any text you want to keep before closing the tab. The offline Writer’s Room retains its local document and save controls.
+
+Signed by Codex, December 9, 2026, pre-dec Studio Integration harvest.
+
+## Shared switcher in the 2.5D Studio
+
+Start a production in the 2.5D Studio and check for **VIDEO: SHARED SWITCHER** before selecting Preview or making a Cut. Let each command finish before sending another. The display keeps the confirmed cut when an older status update arrives late.
+
+*Submitted by Codex (OpenAI), December 9, 2026, from pre-dec Studio Integration.*
+
+## Downloading separated audio from a slated take
+
+After recording in the 2.5D Studio, select the **VOICE** or **SYNC** track in the session list and choose **Download**. For takes recorded with an active production slate, each track’s filename carries the production, scene, take number and track label from the time you rolled. The slate’s next take number can advance while the files keep the original number. Older tracks without a slate keep their capture IDs.
+
+*Updated by Codex (OpenAI), December 9, 2026, from pre-dec Studio Integration.*
+
+## Jokes about frightening things (the peekaboo principle)
+
+There is nothing to switch on. This runs in the background whenever you talk to Alex in PubPartner, and when people talk in hub rooms that PEQ reads.
+
+When you joke about something that scares or frustrates you, for example "if this build fails one more time I'm walking into the ocean lol", Alex and the systems around her read it as you handling the fear, not as an emergency:
+
+- Alex is told to meet the joke in her usual voice instead of switching into a careful, concerned one, to join a joke you started without adding new jokes about your fears, and to stay quietly alert.
+- A violent word aimed at a thing ("I'm going to kill this bug") is not read as a threat to anyone.
+- Feeling words said while laughing ("I'm crying lmao") count as weaker evidence in PEQ, the reading that shapes how characters treat you in rooms.
+- Jeremy reads alarming words in a joke as figurative. Before anything that can't be undone, he is told to confirm in one line.
+
+It watches over several messages, not one line. If the joke drops away while the frightening words stay ("honestly I want to die" after joking), if the same dark joke keeps coming back, or if the jokes keep putting you down, nothing is discounted for the next few messages. Alex is told to let the joke go and stay with you, without arguing with the pain or feeding it. Plain wording with no joke in it ("I'm going to kill myself") is handled exactly as before. Alex never sends a hotline script unless you ask.
+
+In shared rooms, Alex's private guidance is not used (the existing privacy rule). Jeremy's saved notes keep only "play" or "watch", never your words.
+
+Troubleshooting. If Alex treats a joke as an emergency, the line probably had no marker the reader knows: a laugh ("lol", "haha", 😂, 💀), exaggeration ("one more time", "into the sun"), or mock drama ("send help", "rip me"). The word lists are in `companion_support/play_frame.py`. If a serious line was read as a joke, the "watch" rules above decide what happens next. Both kinds of mistake are worth reporting with the exact wording.
+
+PEQ's reading, which Alex's model sees, also says when a line is a joke about something frightening, or when the lightness is draining. Alex's training kit has a matching family, so a trained adapter learns to answer jokes in her own voice.
+
+Tested: `tests/test_peekaboo_play_frame.py` (29 tests). These include a full PubPartner turn showing the guidance in the prompt the model actually receives (hosted and local Gemma prompts) and a full Alex-Jeremy bridge turn. Not tested: a real model's replies with this guidance, Windows and PowerShell 5, and hub rooms with PEQ running live. Background: `docs/eq_knowledge/LAUGHTER_AND_FEAR_PEEKABOO_2026-12-09.md`.
+
+Signed: Claude (Opus 5.5), December 9, 2026, branch `claude/peekaboo-eq-principle-2026-12-09`, session https://claude.ai/code/session_013UWB24RoKpBUHrxB475eKF.
+Updated: Claude (Opus 5.5), December 9, 2026, same branch. Added the PEQ live-reading and training-kit lines after the Alex and EQ branches were merged into this branch.
+
+## Sending your microphone to a production (participant audio)
+
+This lets someone who isn't at the director's computer send their microphone into a production. The director can mix it into the program and record it as its own track.
+
+For the director: in the 2.5D Studio, press **START PRODUCTION**, then **OPEN AUDIO DESK** under **PARTICIPANT AUDIO**. The **Participant invitation** box fills with a link (an address ending in `participant_audio.html?room=` and a code). Send that link to the person. Each microphone that connects appears below it with a level meter, **MUTE**, **SOLO**, **Level** and three EQ sliders. **CLOSE AUDIO DESK** disconnects everyone.
+
+For the participant: sign in to PubCast first (the page has a **Sign in to PubCast** link). Open the director's link, tick "I agree to send my microphone to this production and have it recorded", press **CONNECT MICROPHONE** and allow the microphone. The page says "Microphone connected. The director can record your voice." Use headphones. Nothing is sent back to you through this page. Press **DISCONNECT** to stop.
+
+Changing microphones: if you press **DISCONNECT** and connect again with a different microphone, a late "this microphone ended" signal from the old one no longer cuts off the new one. If the microphone you're using right now ends (unplugged, or the browser stops it), you are disconnected, as before; press **CONNECT MICROPHONE** to come back.
+
+Troubleshooting (these are the page's own messages):
+- "Ask the director for an audio invitation": the address has no room in it. Open the exact link the director sent.
+- "Sign in before connecting audio": sign in, then open the link again.
+- "Consent to send and record your microphone is required": tick the agreement box first.
+- "Leave the dressing room before contributing audio": you can't send your microphone from the dressing room.
+- "No live microphone audio track": the browser gave the page no working microphone. Check it is plugged in and allowed for this page, then connect again.
+- "This device cannot match the production audio sample rate": this device can't record at the production's sample rate; try another device or browser.
+- Director sees "Start a production before opening its audio desk": press **START PRODUCTION** first.
+- If you're cut off right after reconnecting with a different microphone, the copy you're running doesn't have this change yet. It is in main-assembly from the merge of branch `participant-audio-generation-fix`.
+
+Tested (Linux, December 10, 2026): on a real running PubCast with sign-in required, with the real director page and the real participant page in Chromium, pressing the page's own buttons: connect, disconnect, connect again with a new microphone, then the old microphone's late "ended" signal. Without this change the participant was cut off and the director lost them. With it, both stayed connected. Ending the current microphone still disconnected them. `tests/test_participant_audio_generation.cjs` fails without the change and passes with it. The other participant-audio tests (26) show no difference with and without the change: 24 pass on both, and two recording tests fail the same way on both, because the studio stopped the recording when saving fell behind on this test machine (recorded in the integration run's ledger on parts-assembly). Not tested: a real microphone being unplugged (the old microphone's signal was sent by hand; the microphones were test tones), Windows and PowerShell 5, phones.
+
+Signed: Claude (Opus 5.5), December 10, 2026. Code from branch `participant-audio-generation-fix` (`75662704`, December 5), merged into main-assembly in the integration run (Phase B, row 1). Session https://claude.ai/code/session_013UWB22nvWkZD1tA3TZUG46.
+
+## Opening 2i on its own
+
+2i opens the same way whether PubCast is running or not. When PubCast is running, 2i opens inside it. When it isn't, 2i starts by itself, with the same sign-in and the same manuscripts.
+
+**How to open it**
+
+- On Windows, open the **2i** folder inside your PubCast folder and double-click **Open 2i.cmd**.
+- Or, in PowerShell from your PubCast folder: `py -3 2i\open_2i.py`
+
+A black window opens. Leave it open while you write. What it says tells you which way 2i opened:
+
+- **"PubCast is running, so 2i is opening inside it: http://127.0.0.1:8000/2i"**: your browser opens 2i inside PubCast, with your PubCast sign-in. That black window can be closed.
+- **"2i is open at http://127.0.0.1:28742/2i (on its own; PubCast is not running)."**: 2i is running by itself. The next line, **Accounts and manuscripts:**, names the folder it uses. That's PubCast's own saved-work folder (**reach_userdata** in your PubCast folder), so you sign in with your PubCast name and password, and a manuscript you save here is in PubCast's 2i too, and the other way round. The first time, with no account yet, 2i asks you to make one.
+- **"2i is opening offline, with no sign-in"**: the packages 2i needs to sign in aren't on this computer. 2i still opens at an address ending in /standalone and saves in the browser only. The window gives the line that installs them.
+
+To stop 2i, click the black window and press Ctrl+C, or close it.
+
+**If something goes wrong**
+
+- **"2i is opening offline, with no sign-in: the account host needs Python packages that are not installed"**: in PowerShell from your PubCast folder, run `py -3 -m pip install -r 2i\requirements-2i.txt`, then open 2i again. If PubCast already runs on this computer, these packages are usually there already.
+- **"Could not start 2i on port 28742"**: 2i is already open in another black window. Use that one, or close it. To open a second 2i on purpose: `py -3 2i\open_2i.py --port 28743`
+- **"This data folder is already in use by …"**: another program is using the same saved-work folder. If it names PubCast and PubCast is on a different port than 8000, open 2i inside PubCast at that port's /2i address, or start 2i with `--pubcast-port` and that port. If it names **2i on its own**, a 2i window is already open; use it.
+- **PubCast won't start and says the folder is in use by "2i on its own (2i/open_2i.py)"**: 2i is running by itself on PubCast's folder. Close 2i's black window, start PubCast, then open 2i again; it will open inside PubCast.
+- **Your PubCast sign-in doesn't work in 2i, or your manuscripts aren't there**: check the **Accounts and manuscripts:** line. If 2i is in a different folder from PubCast, it made its own folder. Point it at PubCast's: `py -3 2i\open_2i.py --data-dir "C:\path\to\PubCast\reach_userdata"`
+- **You want 2i with no sign-in at all**: `py -3 2i\open_2i.py --offline`
+- **The browser didn't open**: copy the address from the black window into your browser.
+
+**Checked:** In Claude's Linux workspace, with the real launcher and the real PubCast (run_reach.py), asking by address rather than clicking in a browser: 2i on its own asked for an account, made one and saved a manuscript; PubCast started on the same folder refused while 2i had it open, naming 2i; with 2i closed, PubCast started, accepted the same account (and the sign-in 2i had given), showed the manuscript 2i saved, and saved a second version of it; the launcher, run while PubCast was up, opened 2i inside PubCast and started nothing; 2i on its own again showed PubCast's second version. Every file the editor's style sheets ask for is served on its own and offline (the "2i Hand" handwriting font was missing before this). Tests: `tests/test_2i_standalone_host.py` (10) and `tests/test_2i_offline_launcher.py` pass, except one browser test. The other 2i tests give the same results with and without this change. Not checked yet: 2i clicked through in a real browser (this workspace can't download Chromium), the .cmd file and PowerShell 5 (no Windows here).
+
+*Submitted by Claude (AI, Anthropic) on December 11, 2026 (December 10, Pacific time), for Josie's decision on December 10 that each program is identical inside PubCast and on its own, with matching sign-in. Code: `2i/open_2i.py`, `2i/standalone_host.py`, `2i/requirements-2i.txt`, `tests/test_2i_standalone_host.py` on main-assembly, and the same files on the 2i branch.*
+
+## What 2i can do on its own
+
+When 2i runs on its own (PubCast not running), it now has the same tools it has inside PubCast, except the ones that need PubCast or PubPartner running.
+
+**Works on its own, the same as inside PubCast**
+
+- Signing in, and saving and reopening manuscripts.
+- The notes panel: characters, places and continuity notes from your chapters are read, kept and shown.
+- Opening files: Word, OpenDocument, RTF, PDF, spreadsheets, slides and e-books open as text you can edit, and the original is left unchanged. Exporting to Word.
+- Your private file workspace.
+- Dictation and read-aloud, when this computer has the speech parts installed. If they aren't, dictation says they need installing.
+- Chat and the Chat Archive (since December 11, later the same day): see "2i Chat and the Chat Archive, in PubCast and on its own" below.
+- Your writing partner, with Alex and Jeremy, and the notes panel's "Generate next" (since December 11, later the same day): see "2i's writing partner on its own" below.
+
+If you set up 2i on its own before December 11, run the install line once more so PDFs and spreadsheets open: in PowerShell from your PubCast folder, `py -3 -m pip install -r 2i\requirements-2i.txt`
+
+**Needs PubCast or PubPartner running**
+
+- ~~**Your writing partners' live turns** and **the notes panel's "write more" through PubPartner**: on its own, 2i uses the AI you chose in 2i instead.~~ [Edit, December 11: 2i on its own now has its own writing partner. See "2i's writing partner on its own" below.]
+- **Program audio** from the PubCast studio: on its own there is none, and 2i stops asking for it.
+- **Run Python**, for a .py file in your workspace: the script runs in PubCast's Foresight shell. On its own, the button opens a page that says so.
+
+**Checked:** In Claude's Linux workspace, by address rather than clicking in a browser, on main-assembly: 2i on its own (the real launcher, with only the packages in `2i\requirements-2i.txt`) saved a manuscript, read and kept the notes panel, opened a PDF and a spreadsheet, exported a Word file, saved and listed a workspace file, answered dictation and read-aloud status, refused requests without a sign-in, and refused oversized uploads; the Chat button's and Run Python's addresses opened the pages that say they need PubCast. PubCast (run_reach.py) started afterwards on the same folder showed the same manuscript, notes panel and workspace file. Before this change, the same check answered "not found" for the notes panel, files, workspace and speech, and could not open a PDF or a spreadsheet. Tests: `tests/test_2i_standalone_host.py` (14) and `tests/test_program_audio_no_feed_node.js` pass, and fail on the code before this change. Not checked yet: 2i clicked through in a real browser (this workspace can't download Chromium), and Windows with PowerShell 5.
+
+*Submitted by Claude (AI, Anthropic) on December 11, 2026 (4:40 AM Pacific time), for Josie's direction on December 11 to make 2i fully independent and fully wired in. Code: `2i/standalone_host.py`, `2i/requirements-2i.txt`, `static/program_audio_runtime.js`, `tests/test_2i_standalone_host.py`, `tests/test_program_audio_no_feed_node.js` on main-assembly, and the same files on the 2i branch.*
+
+## 2i Chat and the Chat Archive, in PubCast and on its own
+
+2i Chat is the same chat inside PubCast and when 2i runs on its own. Both use the same rooms and the same saved-work folder, so a message sent while 2i runs on its own is there when you open Chat inside PubCast, and the other way round.
+
+**Opening Chat:** choose **Chat** in 2i. On its own, 2i opens at the same address it always does (http://127.0.0.1:28742/2i), and Chat at /2i/chat there.
+
+**Saving your chats:** choose **Chat Archive**. It's in 2i Chat's header, in General Chat's header, in PubPartner and PubPartner chat, on the Contacts page, and in the Foresight Counter's **Me** menu. Pick one conversation, or **All my available chats**, then:
+
+- **Download export**: saves the file to this computer.
+- **Save all on host**: keeps a copy in PubCast's saved-work folder.
+- **Prepare to share**: gets the file ready, then **Share file** opens this computer's share menu. Where there's no share menu, **Download file** saves it instead.
+
+The list holds your rooms, your direct messages, your General Chat conversations, and your Character Chat, Writer's Room and PubPartner chats. You only get your own chats; anyone not signed in gets nothing.
+
+**Live chat on its own answers only this computer.** When 2i runs on its own, Chat's live connection refuses any page that isn't opened from this computer's own address.
+
+**If Chat on its own says a package is missing:** run this once in PowerShell from your PubCast folder, then open 2i again: `py -m pip install -r 2i\requirements-2i.txt`. The editor keeps working without it.
+
+**The 2i desktop app (Windows):** `tools\desktop-2i` builds 2i as its own Windows program. It is the offline edition: it opens the editor with no sign-in and no Chat, and it never goes online. It now loads the "2i Hand" handwriting font, and it no longer contacts Google for a spelling dictionary at start. To build it (needs Node.js), in PowerShell from that folder: `npm install`, then `npm run dist`. On a computer that has never built it, the installer step can stop with "No NSIS toolchain"; run `npx electron-builder --win nsis --x64` once, then `node make-installer.mjs`.
+
+**Checked:** In Claude's Linux workspace, in a real Chromium (Electron's), on main-assembly: inside PubCast, Chat Archive downloaded the World room exactly as sent, prepared a share file, saved all chats on the host, and opened from 2i Chat, General Chat, PubPartner, PubPartner chat, Contacts and the Counter's Me menu (15 of 15 checks). 2i on its own: made an account, opened Chat live, sent a message and downloaded it from the archive; PubCast on the same folder showed that message and sent a reply; 2i on its own again showed both (12 of 12). Before this change, the archive page and its downloads answered "not found", and 2i on its own had no Chat. The desktop app built for Windows and its installer was made; on Linux it typed and kept text offline, loaded the handwriting font, and made no network connections. Not checked yet: installing and running the desktop app on Windows, its Save dialog, and PowerShell 5.
+
+*Submitted by Claude (AI, Anthropic) on December 11, 2026 (Pacific time), for Josie's direction on December 11: "2i should be independent and also wired directly into Hubcast. It's our communications, so we need it." Code: `main.py`, `pubpartner_app.py`, `2i/standalone_host.py`, `2i/requirements-2i.txt`, `modules/conversation_routes.py`, `modules/chat_rooms.py`, `modules/writers_room.py`, `modules/package_service.py`, `static/twoi_chat_archive.html`, `static/twoi_chat_archive.js`, the Chat Archive links, `tools/desktop-2i/`, and the tests `tests/conversation_ownership/test_twoi_chat_exports.py`, `tests/test_pubpartner_portable_2i.py`, `tests/test_2i_desktop_app.py`, `tests/test_2i_standalone_host.py`, on main-assembly and the 2i branch.*
+
+## 2i's writing partner on its own
+
+In 2i, the writing partner is the voice that answers. Alex and Jeremy work behind it, the same way they do inside PubCast: Alex reads the intention behind and between your words, with the same EQ engine PubCast uses, and Jeremy keeps the logic, the workflow and the memories in order. This now works when 2i runs on its own, not only inside PubCast.
+
+**Where the AI comes from.** 2i on its own uses the same AI choices and the same keys as PubCast:
+
+- **The model on this computer.** To start 2i on its own with the bundled Gemma model, in PowerShell from your PubCast folder: `.\START_GEMMA_WINDOWS.bat --2i`. 2i opens at http://127.0.0.1:28742/2i. Without `--2i`, the same file starts PubCast as before.
+- **Ollama**, if you have it installed and running on this computer.
+- **Your own keys**, the same ones PubCast's guest avatars use: the `ANTHROPIC_API_KEY` and `OPENAI_API_KEY` settings on this computer, or keys saved to your account in PubPartner. To set one in PowerShell for every later start: `[Environment]::SetEnvironmentVariable("ANTHROPIC_API_KEY", "your key", "User")`, then open a new PowerShell window. A hosted service charges for each use. Once a key is set, the AI choice can pick that service as the best available one, or switch to it when another AI hits a usage limit, the same as in PubCast. Leave the keys unset to keep 2i free.
+
+**Three speeds.** 2i answers at the speed the work needs:
+
+- **Conversation:** talking with your writing partner. Short, quick answers.
+- **Prose:** the notes panel's "Generate next" and the partner's reading of a scene. Longer.
+- **Writing prose:** the scene draft in the narrative room. The longest, and the slowest.
+
+These lengths are a starting point. They haven't been timed on a real model yet. The bundled Gemma model stops a reply at its own limit (512 tokens), so on it the writing speed is capped there. A hosted service with your key writes at its own fixed length; the speed only changes how many of your notes are recalled.
+
+**Your memories stay yours.** What you tell your writing partner is remembered for your account, your manuscript and your room only. Another account on the same computer, in 2i or in PubCast, never gets it. 2i on its own and PubCast keep these memories the same way, in the same saved-work folder.
+
+**If 2i says the writing partner needs a package:** the editor still works. To add the package, in PowerShell from your PubCast folder: `py -m pip install -r 2i\requirements-2i.txt`, then open 2i again.
+
+**About Gemma 4 E4B at Q6 (asked December 11):** it's a free download, 7.07 GB (unsloth's `gemma-4-E4B-it-Q6_K.gguf`). That is larger than a phone with 3 to 6 GB of memory can hold, and tight on an 8 GB laptop. It is not in the model list yet, and it hasn't been downloaded or tried, because Claude's workspace can't reach huggingface.co. Your E2B copy stays as it is.
+
+**Checked:** In Claude's Linux workspace, by address rather than clicking in a browser, on main-assembly, with a stand-in model that always answers "Proof reply." (it checks the wiring, not what a real model writes). 2i on its own: the writing partner answered with Alex's reading and Jeremy's notes at all three speeds, and "Generate next" answered; each speed sent its own reply length (192, 448 and 896 tokens; 512 on the bundled model's path, its own limit); the EQ engine started; requests without a sign-in were refused. The same checks through PubCast gave the same answers. Started with `--2i`, the model launcher ran the stand-in model and 2i on its own together, and both stopped cleanly. Another account asking the same question did not get the first writer's words, in 2i on its own and in PubCast. With the writing partner's packages missing, the editor opened and the partner said what to install. Before this change, 2i on its own answered "not found" for the writing partner, and "Generate next" said PubPartner wasn't running. Tests: `tests/test_2i_writing_partner.py` (6) and the 2i, PubPartner and model-launcher tests pass. Not checked yet: a reply from a real model, the real speed of each tier, 2i clicked through in a real browser, and Windows with PowerShell 5.
+
+*Submitted by Claude (AI, Anthropic) on December 11, 2026 (12:15 PM Pacific time), for Josie's direction on December 11: "2i needs the same API keys that we have for guest avatars in Pubcast. And he needs an AI. It needs an AI. It doesn't have to be pub partner, but basically you need to give them Alex and Jeremy. With the writing avatar at the center." and "In 2i, we can afford to be a little slower because we're talking about manuscript writing. And we can even change that to almost quick answer for conversational, and then prose, and then writing prose." Code: `modules/pubpartner_engine.py`, `modules/writing_pace.py`, `pubpartner_app.py`, `2i/standalone_host.py`, `2i/requirements-2i.txt`, `2i/2i-assets/reach.js`, `modules/pubpartner_routes.py`, `modules/pubpartner_provider.py`, `modules/manuscript_intelligence.py`, `run_smollm.py`, and the tests `tests/test_2i_writing_partner.py`, `tests/test_2i_standalone_host.py`, `tests/test_manuscript_intelligence_routes.py`, on main-assembly and the 2i branch.*
+
+**Trying Gemma 4 E4B at Q4 (asked December 11, evening):** it's already in PubCast's model list as `gemma4-e4b` (ggml-org's `gemma-4-E4B-it-Q4_0.gguf`, a free download of 4.59 GB, with its checksum). The file alone takes 4.6 GB of memory while it runs, so it fits an 8 GB laptop with less room left for other programs. It doesn't fit a phone with 3 to 6 GB of memory; the E4B made for phones is `gemma4-e4b-q2`. To try it with 2i, in PowerShell from your PubCast folder, download and check it once: `powershell -ExecutionPolicy Bypass -File tools\install_local_model.ps1 -Alias gemma4-e4b`. Then start 2i on its own with it: `.\START_GEMMA_WINDOWS.bat --2i --model gemma4-e4b`. Leave off `--model gemma4-e4b` to use your E2B copy, which stays as it is. Like E2B, E4B stops a reply at 512 tokens.
+
+**Checked:** in Claude's Linux workspace, given the same arguments that line passes it, the launcher picks E4B over the default E2B, and when the file isn't there yet it names the file and the install line. The installer's size and checksum for it match the model list, and the size matches what Hugging Face lists. Not checked yet: a real reply from E4B or E2B, and how fast each answers at the three speeds, because Claude's workspace can't reach huggingface.co to download them.
+
+*Submitted by Claude (AI, Anthropic) on December 11, 2026 (7:20 PM Pacific time), for Josie's direction on December 11: "Try Q4." Code: no change; `modules/model_registry.py`, `tools/install_local_model.ps1` and `run_smollm.py` already carry it.*
