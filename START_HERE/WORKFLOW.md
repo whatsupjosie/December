@@ -55,6 +55,14 @@ Where it is written down:
 - the installed handoff in handoffs/installed/;
 - a signed, dated entry in USER_MANUAL.md for anything a person uses (the rule is in CLAUDE.md, "User manual").
 
+### Which branches may be pushed (2026-12-12)
+
+Asked whether the program branches may be pushed, she answered: "They should be allowed for pushes, assuming that the push specifically involves them."
+
+- **main-assembly, parts-assembly and archive:** pushed as described above.
+- **A program's own branch** (2i, pubpartner, alex, blackbox, iteration-wallet, code-collector): pushed only when the work is specifically for that program.
+- **Never main,** and never a new branch of your own. Always by fast-forward, never forced.
+
 ### How a session ends
 
 - **Code is committed once, at the end of the session,** under your own AI identity. See OWNER_DESIGN_IS_THE_SPEC.md, rule 6: "Well, as far as the code goes, let's just do the final version."
