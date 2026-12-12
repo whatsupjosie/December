@@ -1,0 +1,53 @@
+flowchart TB
+  classDef built fill:#e8f5e9,stroke:#2e7d32,color:#1b1b1b
+  classDef shadow fill:#eeeeee,stroke:#616161,color:#1b1b1b
+  classDef planned fill:#fff8e1,stroke:#ef6c00,stroke-dasharray:6 4,color:#1b1b1b
+  classDef sys fill:#e3f2fd,stroke:#1565c0,color:#1b1b1b
+
+  P(["The person's words"]):::built
+  V["Verbatim Vault<br/>exact words"]:::built
+  OBS["EQ observation layer<br/>shadow: watches only"]:::shadow
+  PEQ["PEQ<br/>watcher and live reading"]:::built
+  AFF["Alex's readers<br/>affect v1 and v2"]:::built
+  CAL["Calibration interviews<br/>the person's later account"]:::built
+  ST["Stepping stones"]:::built
+  REL["Lessons, guidance,<br/>work notes"]:::built
+  JH["ONE heart record per person<br/>planned"]:::planned
+  ADJ["System Alex adjudicator"]:::built
+  PKT["Turn packet to Alex"]:::built
+  ROOM["Characters in rooms"]:::built
+  KD["Online reference desk"]:::built
+  MOD["Chosen model<br/>local or cloud"]:::built
+  REPLY["Alex's reply, her own voice"]:::built
+  NOTICE["System notice off to the side<br/>and help numbers, planned"]:::sys
+  SYSA["System Alex reference section<br/>general lessons, planned"]:::planned
+  CASE["Case memory, planned"]:::planned
+  JC["Jeremy Cricket coordinator<br/>planned"]:::planned
+
+  P --> V
+  P --> OBS
+  P --> AFF
+  V --> PEQ
+  V --> ST
+  CAL -->|approved corrections| REL
+  CAL -.->|verdicts: MISSING TODAY| OBS
+  OBS -.-> JH
+  PEQ -.-> JH
+  AFF -.-> JH
+  AFF --> ADJ
+  JH -.->|one tally| ADJ
+  PEQ -->|quiet context| PKT
+  ADJ --> PKT
+  ST -->|recalled, says why| PKT
+  REL --> PKT
+  PEQ -->|care posture only<br/>from private chat too? JOSIE DECIDES| ROOM
+  PKT -->|sanitized question only| KD
+  PKT -->|within the model's privacy setting| MOD
+  MOD -->|neutral facts, then Alex's voice| REPLY
+  JH -.->|crisis: first mention| NOTICE
+  REL -.->|past the threshold| SYSA
+  CASE -.-> JC
+
+  linkStyle 0,1,2,3,4,5,10,12,13,14,15,17,18,19 stroke:#2e7d32,stroke-width:2px
+  linkStyle 6,7,8,9,11,20,21,22 stroke:#ef6c00,stroke-width:2px
+  linkStyle 16 stroke:#6a1b9a,stroke-width:3px

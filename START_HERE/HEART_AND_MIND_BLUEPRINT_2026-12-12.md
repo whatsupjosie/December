@@ -117,6 +117,7 @@ These apply to every chapter and every mind. Each is either Josie's rule **[J]**
 14. **Presence, and the law [J].** Crisis wording gets steady presence: Alex stays and talks, with no safety-check questions (companion_support/conversation_pacing.py, READ). Josie, December 12, 2026: "And I recognize it's the law. So, follow the law. The first time it happens, bring it up. If the user requests you not to mention that stuff again, follow the user's request on the basis that the user is making a specific request and decision on their own mental health and asking for your support." So the first time a user expresses suicidal thoughts, Alex brings up the crisis line in her own voice and stays in the conversation, as California's SB 243 requires of companion chatbots. If the user then specifically asks her not to mention it again, that request is recorded as the user's own explicit instruction, which they can edit or reverse, and Alex follows it. Whether stopping after that request fully satisfies the law needs a lawyer's review before public release (section 12). The code does not do this yet: conversation_pacing.py blocks referrals entirely today, so it changes in Phase 1. Josie added on December 12, 2026: "Within the help section, in the program, let's just include those phone numbers ourselves." And: "we can even have a little pop-up that pops up and after 3 seconds it goes away on its own. I think that'll solve a lot of the problems if it just didn't linger." So the program's help section always lists the numbers. These cover suicide and crisis lines, poison control, domestic violence services and counseling, food banks, animal welfare, 211 (Los Angeles at least) and basic government goods and services. The crisis notice is a small pop-up that closes on its own after three seconds. After a user's explicit request, Alex no longer brings the subject up herself, and the brief pop-up and the help section are what remain. The notice comes from the system, outside the chat, never as a message from Alex. Josie, December 12, 2026: "It really helps that the warning come from outside the chat, because then it's not like you're throwing it at me." Alex stays on the person's side and may acknowledge it briefly in her own words, without repeating the numbers. The tone Josie described for that moment: "look, I'm sorry, the system reminder pops up. It has to do that. Like, if you feel like you're okay, just ignore it. It goes away after a couple seconds. I'm sorry, but just talk to me." In one line, her words: "let the user get mad at the banner, or the little pop-up rather, not at the AI." How the pop-up looks and behaves, in her words, December 12, 2026: "Well, and not just the name, but the fact that it's a pop-up outside of the chat. Not covering the chat. Not something I even have to engage with. Something off to the side that appears and is noticeable, and a little ding as subtle an alert as we can get away with. Just a little pop-up with the standard noise pop that you see and are aware of, and you know what it is because you've seen it before, because it's the same every time, you know, and you don't have to close it. You can just ignore it."
 15. **Every decision explains itself.** Each choice is logged with its reasons in plain words, so a person can read why.
 16. **The person owns their book [J].** It is portable (backup and export exist: modules/pubpartner_backup.py, READ). It can be forgotten on request (the observation layer has forget, READ).
+17. **Rules come from the building, never from the characters [J].** Josie, December 12, 2026, on where this came from: "So when ChatGPT would block something, or wouldn't let us generate an image or tell a story of a certain kind, it was always, the system won't let me. It's not that Alex wouldn't." And: "let the user get mad at the banner, or the little pop-up rather, not at the AI." Anything the system must enforce speaks in the system's own voice, outside the conversation, never through a character. That covers the crisis notice (law 14), the chat flood limit, mutes and bans, the waiting room and session limits, so the characters stay on the person's side. **[C] The honest edge:** the system's voice carries only rules that really are the system's (the law, safety, platform limits), and it always says why. A character never blames the system for something the character's own design chose; that would turn a trust-keeping rule into a quiet lie.
 
 ---
 
@@ -439,6 +440,46 @@ Josie's instruction: "Sometimes that's inappropriate, sometimes it's very necess
 | One character's private memory of a person | That character's own book | Other characters. Jeremy whispers only what a character personally knows (READ, conductor design) | A friend's confidences are not the cast's business |
 | The owner's private care modes | Nowhere | Everyone | Josie's rule: only neutral lessons cross |
 | Books across devices and copies | Wherever the person takes them: export, backup, the vessel file (READ) | Anywhere they did not choose | The person owns their book. Sharing across linked copies is not built |
+
+
+### 8.1 The crossings map
+
+Josie asked to lay the whole thing out "so we can see what things cross paths that shouldn't" (December 12, 2026). Below are two pictures and a table for each system. Every statement about how things are today comes from the reading in section 6 (READ). Where something was not checked, it says so.
+
+**What flows where.** Green means built and running. Orange dashed means designed but missing or planned. Purple means Josie decides.
+
+![What flows where](diagrams/crossings_flows_2026-12-12.png)
+
+**What must never cross.**
+
+![What must never cross](diagrams/crossings_never_2026-12-12.png)
+
+The pictures' sources are in [diagrams/](diagrams/) as Mermaid files, so any AI can update them.
+
+**Each system: what it reads, what it writes, what it must never touch, and how it stands today.** ✓ means as designed. ✗ means missing. ⚠ means a crossing that needs a decision or a fix.
+
+| System | Reads | Writes | Must never | Today |
+|---|---|---|---|---|
+| EQ observation layer | the person's private-turn text; typing, voice and face only with consent | readings, baselines and trust, per person, with no message text | room chat in a private baseline | ✓ shadow. ✗ receives no calibration verdicts |
+| PEQ (watcher, live reading, broker) | saved chat from rooms, the Alex and Jeremy chat and the PubPartner page; the live line for Alex | each person's usual and notes; a thin care signal | let clinical hypotheses out of the broker | ✓ clinical stays inside. ⚠ one record per person across private and room chat (Josie decides). ✗ probabilities lost at restart |
+| Alex's readers (affect v1, v2) | the line Alex answers; Alex's state | Alex's reading; its own baseline | — | ✓ live. ⚠ a third separate baseline |
+| System Alex adjudicator | signals from Alex's readers and the population baseline | one judgment for the turn packet | — | ⚠ fixed source priority, with the in-the-moment report always first, against Josie's rule |
+| Calibration interviews | archived moments in exact words; the person's answers | approved corrections, as relationship lessons | anything from another person's book | ✓ lessons. ✗ verdicts not sent to the readers |
+| Companion advisory | the message and permitted history | guidance lines; a review of the reply | its own memory store | ✓ as designed. The review is not used to learn |
+| Verbatim Vault | the person's exact words | the exact-words record | change a word | ✓ |
+| Stepping stones | the Vault | sentence memories with six questions | invent an answer the words do not give | ✓. Trails, confidence bands and verify-or-ask are not built |
+| Lessons, guidance, work notes | explicit corrections and preferences | lessons, rules and notes, each editable by the person | other people's books; System Alex as they are | ✓ |
+| Jeremy's memory (CricketKeeper) | each character's own events | per-character memories | another character's private memories | ✓ |
+| Cartridge | identity, voice, appearance | — (read fresh each turn) | its memories, except to its creator on a private turn | ✓ |
+| Security log | staff actions; Cricket requests | the log, with its tamper check | heart readings; be read by the heart | ✓. Connection addresses are not recorded yet. That the heart never reads it was not seen in code; not tested |
+| Turn packet to Alex | everything above that the rules allow | the packet to the chosen model | clinical hypotheses; another person's book | ✓ |
+| Chosen model (local or cloud) | the packet | the reply, neutralized, then restored to Alex's voice | anything outside the packet | ⚠ depends on each model's privacy setting in the AI menu (Josie's design of November 30). Whether that setting is built was not checked |
+| Online reference desk | the sanitized question only | world-knowledge notes | memories, lessons, the Vault, Alex's state | ✓ |
+| Characters in rooms | the care posture; their own memories | their lines | a person's readings, clinical detail, another character's private memories | ✓. ⚠ whether private chat may shape the posture (Josie decides) |
+| System Alex reference section | general lessons past Josie's threshold | general lessons | anyone's personal details; Josie's own Alex's memories | ✗ the promotion rule is not built |
+| Jeremy Cricket and the case memory | incident reports, logs, equipment state | cases and outcomes | heart readings on tickets | planned |
+| System notice and help numbers | the crisis protocol's trigger | a three-second notice off to the side; the help list | cover the chat; come from Alex | planned |
+| Owner's private care modes | the owner's own private turns | their own records | anything shared | ✓ kept apart (names and status only were read) |
 
 ---
 
