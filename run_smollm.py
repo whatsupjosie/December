@@ -118,9 +118,12 @@ def model_alias(args):
 
 
 def host_command(args, data):
-    """The app started next to the model: PubCast (run_reach.py), or with --2i, 2i on its own (2i/open_2i.py).
-    Both read the model from the same PUBCAST_LOCAL_MODEL_* settings this launcher sets."""
-    if args.twoi:
+    """The app started next to the model: PubCast (run_reach.py), or with --2i, 2i on its own (2i/open_2i.py), or
+    with --pubpartner, PubPartner on its own (run_pubpartner.py). All read the model from the same
+    PUBCAST_LOCAL_MODEL_* settings this launcher sets."""
+    if getattr(args, "pubpartner", False):
+        command = [sys.executable, str(ROOT / "run_pubpartner.py"), "--port", str(args.port), "--data-dir", str(data)]
+    elif args.twoi:
         command = [sys.executable, str(ROOT / "2i" / "open_2i.py"), "--port", str(args.port), "--data-dir", str(data)]
     else:
         command = [sys.executable, str(ROOT / "run_reach.py"), "--port", str(args.port),
@@ -128,6 +131,19 @@ def host_command(args, data):
     if args.no_browser:
         command.append("--no-browser")
     return command
+
+
+def choose_app(args):
+    """Which app starts beside the model, and its port, from the flags and from what this copy holds."""
+    # A copy without PubCast or 2i (the pubpartner program on its own) starts PubPartner, with PubCast's model.
+    args.pubpartner = args.pubpartner or (not args.twoi and not (ROOT / "run_reach.py").is_file()
+                                          and not (ROOT / "2i" / "open_2i.py").is_file()
+                                          and (ROOT / "run_pubpartner.py").is_file())
+    # A copy without PubCast (the 2i program on its own) starts 2i: the same startup switch as 2i/open_2i.py.
+    args.twoi = args.twoi or (not args.pubpartner and not (ROOT / "run_reach.py").is_file())
+    if args.port is None:
+        args.port = 28744 if args.pubpartner else (28742 if args.twoi else 8000)
+    return args
 
 
 def main():
@@ -138,9 +154,12 @@ def main():
         signal.signal(signal.SIGBREAK, interrupt)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=None,
-                        help="port for the app (default 8000 for PubCast, 28742 for 2i on its own)")
+                        help="port for the app (default 8000 for PubCast, 28742 for 2i on its own, "
+                             "28744 for PubPartner on its own)")
     parser.add_argument("--2i", dest="twoi", action="store_true",
                         help="start 2i on its own with this model as its writing partner, instead of PubCast")
+    parser.add_argument("--pubpartner", action="store_true",
+                        help="start PubPartner on its own with this model, instead of PubCast")
     parser.add_argument("--model-port", type=int, default=8081)
     parser.add_argument("--threads", type=int, default=min(4, os.cpu_count() or 1))
     parser.add_argument("--data-dir", default=str(default_data_dir()))
@@ -155,10 +174,9 @@ def main():
                         help="the model for 2i started on its own; without it, 2i uses --model when given, else "
                              "2i's choice in modules/default_model.py")
     args = parser.parse_args()
-    # A copy without PubCast (the 2i program on its own) starts 2i: the same startup switch as 2i/open_2i.py.
-    args.twoi = args.twoi or not (ROOT / "run_reach.py").is_file()
-    if args.port is None:
-        args.port = 28742 if args.twoi else 8000
+    if args.twoi and args.pubpartner:
+        parser.error("Choose --2i or --pubpartner, not both")
+    choose_app(args)
     if not (1 <= args.port <= 65535 and 1 <= args.model_port <= 65535) or args.threads < 1:
         parser.error("Ports must be 1–65535 and threads must be positive")
     if args.port == args.model_port:

@@ -11,7 +11,6 @@ The same editor files serve both. At startup this checks for PubCast on this com
 from __future__ import annotations
 
 import argparse
-import json
 import mimetypes
 import os
 import socket
@@ -96,27 +95,11 @@ class TwoiHandler(SimpleHTTPRequestHandler):
         return data
 
 
-PUBCAST_PORT = 8000  # run_reach.py's default port
-
-
-def pubcast_running(port: int = PUBCAST_PORT, timeout: float = 1.5) -> bool:
-    """True when PubCast's own host answers on this computer at the given port.
-
-    PubCast answers /api/auth/status with its account state. A standalone 2i host
-    answers it too, but marks every answer with X-2i-Host, so it is never taken for PubCast.
-    """
-    url = f"http://127.0.0.1:{port}/api/auth/status"
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # loopback, never a proxy
-    try:
-        with opener.open(urllib.request.Request(url, headers={"Accept": "application/json"}),
-                         timeout=timeout) as response:
-            if response.status != 200 or response.headers.get("X-2i-Host"):
-                return False
-            status = json.loads(response.read(65536).decode("utf-8"))
-    except (OSError, ValueError):
-        return False
-    return (isinstance(status, dict) and status.get("ok") is True
-            and "auth_enforced" in status and "setup_required" in status)
+# The check for a running PubCast is shared with PubPartner's launcher (modules/pubcast_presence.py), so the
+# two agree on what counts as PubCast and never take each other's own host for it.
+if str(APP.parent) not in sys.path:
+    sys.path.insert(0, str(APP.parent))
+from modules.pubcast_presence import PUBCAST_PORT, pubcast_running  # noqa: E402
 
 
 def _open_when_ready(url: str, probe: str, deadline: float = 30.0) -> None:

@@ -96,9 +96,10 @@ async def writing_partner_engine(app: Any, data_dir: Path, *, host: str,
     already initialised the user database and holds the data folder.
 
     ``scoped_memory=True`` keeps Jeremy's memories apart per account, manuscript and room, as PubCast's
-    host (main.py) does; 2i on its own passes it because it shares PubCast's data folder and its
-    accounts. pubpartner_app.py still passes False, as it did before this module (one shared store per
-    friend), which is a finding for the PubPartner-on-its-own work, not changed here.
+    host (main.py) does. Every host passes it: 2i on its own, and since December 12, 2026 PubPartner on
+    its own (pubpartner_app.py), which kept one shared store per friend before and so let one account's
+    words reach another account's replies. False (one store per friend for every account) is kept only
+    for older callers and tests that build a single-account engine.
     """
     # Alex's EQ engine (PEQ and its population baseline, modules/peq and modules/cre_eq), started the
     # way main.py starts it for PubCast, so Alex reads people with the same EQ knowledge in every

@@ -70,7 +70,7 @@ def run_preflight(
     data_dir: Path | str,
     app_root: Optional[Path | str] = None,
     host: str = "127.0.0.1",
-    port: int = 8000,
+    port: int = 28744,
     listener_running: bool = False,
 ) -> Dict[str, Any]:
     root = Path(data_dir).expanduser()
