@@ -145,3 +145,19 @@ What changed, all on main-assembly, documentation only:
 - START_HERE/OWNER_DESIGN_IS_THE_SPEC.md: the December 12 crisis note now quotes her 14:14 decision.
 - The diagrams were not changed: they already show that Alex never delivers the notice.
 - For the lawyer: the question is now whether letting a user turn the notice off on their account satisfies SB 243 (blueprint, section 12, item 11).
+
+## Update, December 12, 2026, 14:36 to 14:55: the conductor-memory fix plan changed (READ, not built)
+
+- 14:38, Josie, to "Do you want me to make both fixes now?": "Okay." Her choice on who may read characters' memories was left open, so Claude took the default of owner and staff only.
+- A before-fix run of the full test folder started at e9809b47. It won't finish this session, so the next session reruns it.
+- Reading the code at e9809b47 changed the plan:
+  1. **People get character memory banks.** `memory_ingestor.ingest` (route C) puts every block that has an author into a Universal Memory bank with `get_or_create_bank(author_id)`. The personal AI memory route, POST `/write` in `modules/personal_ai_memory_api.py` (mounted in main.py), ingests a person's personal-AI memories under that person's user id. The room conductor treats every bank as a character: it stores that id's room lines (room_conductor.py 536-545) and registers the id at startup (871-873).
+  2. **Live leak.** GET `/api/memory/{id}/recent` and `/search` need no sign-in. While the host is running, anyone can read a person's personal-AI memories held in such a bank. No page calls `/write` yet. These reads also create an empty bank for any id they are asked about.
+  3. `load_from_db` loads every `memory_events` row whose user_id is the character's id, not only the rows the bank itself wrote. Other writers can file rows under a character's id, and those rows then load into its bank at restart. The writers are POST `/api/memory/events`, Pub World hotspots (client_id taken from the request body) and the ingestor's event log.
+  4. So the earlier plan, "reload everything the store holds", would bring people back as characters at every restart. It must not be built.
+- The new plan. Josie, 14:48: "Do what you think is best with your remaining time." Claude took this as a go.
+  - **A.** At startup, reload only characters, and only their own bank rows (session_id `persistent`, project_id `pubcast`, room_id `character_` plus the id). Skip rows that came from personal AI (feature_id `personal_ai`).
+  - **B.** The ingestor writes to a Universal Memory bank only for an author that already has one. People's personal memories stay in their own memory log. Route D already puts them there, except memories of kind `code`, which must be kept too.
+  - **C.** The read routes require sign-in and never create banks. Characters' memories can be read by owner and staff only, and a person's own memories by that person only.
+  - Then the usual steps: the full test folder before and after, the real-restart proof, a manual entry, a handoff, and one commit.
+- **Status:** no code has changed. Claude's working notes (/home/claude/bp/NOTES.md, in its workspace) hold the same findings with line numbers.

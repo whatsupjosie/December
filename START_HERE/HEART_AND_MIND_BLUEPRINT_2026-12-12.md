@@ -745,6 +745,8 @@ Order follows Josie's words of December 12: "First, we got to get the heart righ
 
 ---
 
+- **2026-12-12, 14:50 (READ, not built):** don't close the gap "only the five characters reload" by reloading every id the memory store holds. The personal AI memory route files a person's memories in the same kind of bank as a character's, and the room conductor treats every bank as a character, so that would bring people back as characters after every restart. The open read routes also expose those personal memories today. The corrected plan is in docs/sessions/2026-12-12_heart_mind_blueprint_session.md, section "Update, December 12, 2026, 14:36 to 14:55".
+
 ## 14. Sources read for this blueprint
 
 Read on December 12, 2026 in main-assembly at 7068cb52 (module descriptions, who uses each module, what each writes to disk, and the turn path through the PubPartner spine):
