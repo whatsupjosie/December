@@ -85,7 +85,10 @@ async def _run_friend_layer(app: FastAPI):
     auth_routes.set_auth_instance(auth_module)
 
     spine_holder: dict[str, Any] = {}
-    async with writing_partner_engine(app, DATA_DIR, host="pubpartner_only") as engine:
+    # Jeremy keeps each account's memories apart (per account, project and room), as PubCast's host and
+    # 2i on its own do. Before December 12, 2026 this host kept one shared Jeremy store per friend, so one
+    # account's words could reach another account's replies. That old shared store stays on disk, unread.
+    async with writing_partner_engine(app, DATA_DIR, host="pubpartner_only", scoped_memory=True) as engine:
         governance = engine.governance
         pub_manager = engine.pub_manager
         alex_bridge = engine.alex_bridge
