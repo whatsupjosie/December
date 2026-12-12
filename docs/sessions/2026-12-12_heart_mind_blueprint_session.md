@@ -68,6 +68,7 @@ Sentences about her personal circumstances are left out of this public record an
 - 14:00 "Well, and not just the name, but the fact that it's a pop-up outside of the chat. Not covering the chat. Not something I even have to engage with. Something off to the side that appears and is noticeable, and a little ding as subtle an alert as we can get away with. Just a little pop-up with the standard noise pop that you see and are aware of, and you know what it is because you've seen it before, because it's the same every time, you know, and you don't have to close it. You can just ignore it."
 - 14:02 "Okay, so that's a brilliant idea. Our context has got to be filling up. Is there anything you want to add to the document? I don't know. I'm not even sure what to ask right now. [left out] I've been telling you guys to integrate and integrate and integrate, but I've never given you a blueprint. Only in just the vaguest sense. And only in this works with this and works with this and works with this without ever laying the whole thing out so we can see what things cross paths that shouldn't."
 - 14:05 "Yes." (to adding the crossings map, rule 17 and this record)
+- 14:14 "the crisis part, we go with the version that says that the notice does not ever come from the chat. It's a separate pop-up. And if the user requests it to go away, it goes away and doesn't come back unless it's asked for again, or a different user is using it. But on that account, it'll stay away." (in the project chat, answering a review of the blueprint)
 
 ## What Claude answered and did, in short
 
@@ -115,7 +116,7 @@ Sentences about her personal circumstances are left out of this public record an
   - whether "except the host" means nobody can mute the host;
   - how long a boot lasts;
   - whether release from a talking-to stays "until midnight".
-- **For a lawyer before public release:** whether stopping the crisis-line mention after a user's explicit request, with the three-second system notice still appearing, satisfies SB 243.
+- **For a lawyer before public release:** whether stopping the crisis-line mention after a user's explicit request, with the three-second system notice still appearing, satisfies SB 243. (Changed later the same day; see the last section.)
 
 ## Corrections Claude made to its own work today
 
@@ -134,3 +135,13 @@ Phase 1 of the blueprint's build plan:
 - build the crisis protocol with the help section and the three-second system notice.
 
 Build it in parts-assembly, test it, integrate it into main-assembly, and test it again.
+
+## Update, December 12, 2026, after 14:14: the crisis notice
+
+Added by Claude Opus 5.5 (AI, Anthropic). A review of the blueprint found that it described the crisis notice two ways: law 14's opening and Phase 1 said Alex brings up the crisis line in her own voice, while the rest of law 14, law 17 and the never-cross diagram said it comes from the system, outside the chat. Josie decided at 14:14: "the crisis part, we go with the version that says that the notice does not ever come from the chat. It's a separate pop-up. And if the user requests it to go away, it goes away and doesn't come back unless it's asked for again, or a different user is using it. But on that account, it'll stay away."
+
+What changed, all on main-assembly, documentation only:
+- START_HERE/HEART_AND_MIND_BLUEPRINT_2026-12-12.md: law 14 now says the system gives the notice and that it stays away on an account once its user asks. Her quotes moved from law 14 into a new section 4.1, unchanged. Phase 1, the section 8.1 table row and section 12 item 11 now agree. Section 12 item 12 asks whether the notice shows again before any request. Law 15 is marked [C]. A line near the labels says what READ covers.
+- START_HERE/OWNER_DESIGN_IS_THE_SPEC.md: the December 12 crisis note now quotes her 14:14 decision.
+- The diagrams were not changed: they already show that Alex never delivers the notice.
+- For the lawyer: the question is now whether letting a user turn the notice off on their account satisfies SB 243 (blueprint, section 12, item 11).
