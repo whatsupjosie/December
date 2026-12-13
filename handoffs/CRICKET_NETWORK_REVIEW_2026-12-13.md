@@ -77,6 +77,8 @@ inserted as HTML, and Take me there only goes to an address on this same PubCast
 - **What releases someone from a talking-to.** When the host lets someone go, they are banned until midnight (her
   answer is still open). Let go at 11:59 PM, that ban lasts one minute. Her rule for a day ban is 24 hours. Asked
   again in the report.
+- *Answered later the same day:* the user chose "24 hours". Done in
+  `handoffs/CRICKET_NETWORK_TALKING_TO_24H_2026-12-13.md`.
 
 ## Checks (RAN unless marked)
 

@@ -701,7 +701,7 @@ Open your Cricket. Notices are at the top. The owner, directors, hosts and secur
 - **Got it** clears the notice. It does not let them back in.
 
 - A notice that someone was put in the waiting room for a talking-to has no Undo. It ends with the decision under **Talking-tos**.
-- Someone let go from a talking-to shows as let go for the rest of the day.
+- Someone let go from a talking-to shows as let go for 24 hours (one let go before December 13, 2026 shows as let go for the rest of the day).
 
 **If something goes wrong**
 
@@ -719,6 +719,8 @@ Open your Cricket. Notices are at the top. The owner, directors, hosts and secur
 *Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: this is now in main-assembly, merged through branch claude/integration-2026-12-09; the "not yet in main-assembly" notes above describe when they were written. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
 
 ---
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 13, 2026, on main-assembly, in the commit that adds `handoffs/CRICKET_NETWORK_TALKING_TO_24H_2026-12-13.md`: a let-go from a talking-to now lasts 24 hours, so the list calls it "let go for 24 hours". The user chose this: "24 hours". Checked in an automated test on a real server; the label was not looked at in a browser.*
 
 ## Letting someone back in later
 
@@ -929,7 +931,7 @@ It appears by itself on the walking page, covering the studio.
 **How to use it**
 
 - **Time-out:** read what it says. It shows how long is left. You return when the time is up, or sooner if someone brings you back.
-- **Talking-to:** there is no timer. Press **Write back (your Cricket)**; your talking-to is under **Your conversations**. Someone will talk with you, then let you in or let you go. Let go means you are banned for the rest of the day, not permanently.
+- **Talking-to:** there is no timer. Press **Write back (your Cricket)**; your talking-to is under **Your conversations**. Someone will talk with you, then let you in or let you go. Let go means you are banned for 24 hours, not permanently.
 - **Let in with a last warning:** you see “This is your last warning. If this continues, you're going to be permanently banned.” Press **I understand**. It stays in your conversations.
 - **Tune-up:** see **Tune-up: sorting out your avatar**.
 
@@ -947,6 +949,8 @@ It appears by itself on the walking page, covering the studio.
 *Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: this is now in main-assembly, merged through branch claude/integration-2026-12-09; the "not yet in main-assembly" notes above describe when they were written. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
 
 ---
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 13, 2026, on main-assembly, in the commit that adds `handoffs/CRICKET_NETWORK_TALKING_TO_24H_2026-12-13.md`: let go now means banned for 24 hours instead of until midnight. The user chose this: "24 hours".*
 
 ## Banning for a day
 
@@ -1023,7 +1027,7 @@ Open your Cricket. **Talking-tos** is near the top, for the owner, a host or a d
 - Then choose, pressing twice:
   - **Let in: it was a glitch.** Nothing counts against them.
   - **Let in: last warning.** They see “This is your last warning. If this continues, you're going to be permanently banned.” It counts as a warning for today.
-  - **Let go for the day.** They are banned until midnight on the computer running PubCast, not permanently.
+  - **Let go for 24 hours.** They are banned for 24 hours from the press, not permanently. A ban already standing on them is never shortened.
 - Afterwards their card shows **Had a last warning on** and the date. Banning someone for good is still the owner’s decision, unless the owner has given it to you. PubCast never does it by itself.
 - If the owner sent them, only the owner, or someone the owner appoints, can hold the talk.
 
@@ -1031,7 +1035,6 @@ Open your Cricket. **Talking-tos** is near the top, for the owner, a host or a d
 
 - **No Talking-tos:** you are not the owner, a host or a director, and have not been appointed.
 - **“They can't act on that person. The owner can.”:** the person you appointed may not act on them, for example when they are staff.
-- **Let go late at night:** the ban ends at midnight, so it can be very short.
 - **It is still there after a restart:** that is intended.
 
 **Checked:** Writing, appointing and **Let in: last warning** were pressed in a simulated browser. The other two choices, the owner-sent case and the restart were tested by automated tests, without pressing their buttons. Crossing midnight was not tested. Not tried on Windows or a real phone.
@@ -1041,6 +1044,8 @@ Open your Cricket. **Talking-tos** is near the top, for the owner, a host or a d
 *Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: this is now in main-assembly, merged through branch claude/integration-2026-12-09; the "not yet in main-assembly" notes above describe when they were written. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
 
 ---
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 13, 2026, on main-assembly, in the commit that adds `handoffs/CRICKET_NETWORK_TALKING_TO_24H_2026-12-13.md`: the button is now **Let go for 24 hours** and the ban lasts 24 hours from the press, not until midnight; before, someone let go at 11:59 PM was banned for one minute. The user chose this: "24 hours". The live test (`tests/test_positions_live.py::test_a_talking_to_waits_for_the_talk_and_ends_in_let_in_or_let_go`) failed on the code before the change and passes after it, on a real server, signed in. The button was not pressed in a browser (no Chromium in this workspace).*
 
 ## Warnings from the system
 

@@ -5658,7 +5658,9 @@ def _on_hold(what: str, target: str, by: str = "", kind: str = "", warning: str 
 
 # ---- the talking-to: someone waits until the host, or someone the host appoints, has talked with them ------------
 LAST_WARNING_LINE = "This is your last warning. If this continues, you're going to be permanently banned."  # Josie's words
-LET_GO_REASON = "Banned for the rest of the day, not permanently."
+LET_GO_REASON = "Banned for 24 hours, not permanently."
+# The user, 2026-12-13, asked whether a let-go should end at midnight or last a full day: "24 hours".
+LET_GO_HOURS = 24.0
 
 
 def _in_waiting_room(user: str) -> bool:
@@ -5717,7 +5719,7 @@ async def _appoint_talk(identity: Dict[str, Any], target: str, appointee: str) -
 
 
 async def _decide_talk(host: Any, identity: Dict[str, Any], target: str, outcome: str) -> None:
-    """Let them in (it was a glitch, or with a last warning), or let them go: banned for the rest of the day."""
+    """Let them in (it was a glitch, or with a last warning), or let them go: banned for 24 hours."""
     user, role = str(identity["user_id"]), identity.get("role")
     first = positions.open_talk(target)
     if first is None:
@@ -5745,9 +5747,7 @@ async def _decide_talk(host: Any, identity: Dict[str, Any], target: str, outcome
         cricket_line.end_talk(report, user)
     positions.settle_talk(person, user, outcome)
     if outcome == "let_go" and not governance.is_banned(person)[0]:      # never shorten a ban already standing
-        now = time.localtime()
-        midnight = time.mktime((now.tm_year, now.tm_mon, now.tm_mday + 1, 0, 0, 0, 0, 0, -1))
-        governance.ban_user(person, LET_GO_REASON, user, BanType.TEMPORARY, max(1.0, midnight - time.time()) / 3600.0)
+        governance.ban_user(person, LET_GO_REASON, user, BanType.TEMPORARY, LET_GO_HOURS)
         if hub is not None:
             asyncio.create_task(hub.broadcast_system_event({"type": "user_banned", "payload": {"user_id": person}}))
     if (host.timeouts.get(person.casefold()) or {}).get("kind") == "talk":

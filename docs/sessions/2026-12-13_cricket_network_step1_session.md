@@ -372,3 +372,11 @@ Each step has a signed, dated `USER_MANUAL.md` entry.
 - Every change of the day was read again. Twelve fixes were made, each tested before (failing, or measured) and after (passing). The list, with the reason for each and the exact paths, is in `handoffs/CRICKET_NETWORK_REVIEW_2026-12-13.md`. The main ones: asking to see a memory no longer tells the asker whether it exists; a trace no longer blames "system error" when the log is busy; automatic security no longer repeats itself during a flood; a connection the owner once used is trusted for 14 days, not for ever; a long Cadet order can no longer freeze the program; the mixer manual entry sent people to the wrong page.
 - `/api/cricket/manual` and `/api/cricket/systems` were removed: nothing called them.
 - **RAN, after the review:** the full test folder: 48 failed, 4047 passed, 481 skipped, 99 errors (45 minutes). 147 names fail or error. 145 are the same names that failed before any change in this task. The 2 others are `tests/test_security_page_browser.py::test_automatic_security_is_worked_from_the_positions_page[desktop]` and `[phone]`, a browser test that came with another session's commit aba85ae; it fails the same way on a clean copy of aba85ae without these fixes, because Chromium isn't installed in this workspace (untested here). No test was loosened or skipped. Alex vessel blob: 96fa66a728d07d5ff43b0d3d7fc17a466765cec1.
+
+## Talking-to release (after 0c35f73)
+
+- The user, asked whether let go lasts until midnight or 24 hours: "24 hours".
+- Changed `main.py`, `static/cricket_line.js`, `tests/test_positions_live.py`, `USER_MANUAL.md`. Details:
+  `handoffs/CRICKET_NETWORK_TALKING_TO_24H_2026-12-13.md`.
+- **RAN:** the live test failed before the change and passes after; positions and Cricket line tests, unit and live:
+  77 passed, 7 skipped (browser tests, no Chromium).

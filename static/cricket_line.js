@@ -310,8 +310,11 @@
 
   const DONE_TO = { session: 'booted', temporary: 'banned for a day', permanent: 'banned', waiting: 'sent to the waiting room',
                     talking: 'put in the waiting room for a talking-to' };
-  // Let go from a talking-to ends at midnight, so it is not called a ban "for a day" (the words are main.py's).
-  const doneTo = x => x.reason === 'Banned for the rest of the day, not permanently.' ? 'let go for the rest of the day' : (DONE_TO[x.kind] || 'banned');
+  // Let go from a talking-to lasts 24 hours (the words are main.py's LET_GO_REASON; the older wording is from bans
+  // made before 2026-12-13, which ended at midnight).
+  const LET_GO = {'Banned for 24 hours, not permanently.': 'let go for 24 hours',
+                  'Banned for the rest of the day, not permanently.': 'let go for the rest of the day'};
+  const doneTo = x => LET_GO[x.reason] || DONE_TO[x.kind] || 'banned';
   const day = at => new Date(at * 1000).toLocaleDateString([], { month: 'short', day: 'numeric' });
 
   // The waiting room and the day ban for one person: what is true now, and what can be done about it.
@@ -447,7 +450,7 @@
         card.append(el('div', { className: 'cr-row' },
           decide('glitch', 'Let in: it was a glitch', `${t.name} is back in.`),
           decide('last_warning', 'Let in: last warning', `${t.name} is back in, with a last warning.`),
-          decide('let_go', 'Let go for the day', `${t.name} was let go, banned for the rest of the day.`)));
+          decide('let_go', 'Let go for 24 hours', `${t.name} was let go, banned for 24 hours.`)));
       }
       if (t.may_appoint && t.around.length) {
         const who = el('select', {}, ...t.around.map(p => el('option', { value: p.user, textContent: p.name })));

@@ -772,11 +772,6 @@ def test_on_the_real_pages_waiting_room_warning_then_ban_for_a_day(host):
 LAST_WARNING = "This is your last warning. If this continues, you're going to be permanently banned."
 
 
-def seconds_to_midnight():
-    now = time.localtime()
-    return time.mktime((now.tm_year, now.tm_mon, now.tm_mday + 1, 0, 0, 0, 0, 0, -1)) - time.time()
-
-
 def waiting_room(base):
     def send(who, role, target, kind, warning="", **body):
         return api(base, "POST", "/api/host/timeout", who, role,
@@ -922,14 +917,14 @@ def test_a_talking_to_waits_for_the_talk_and_ends_in_let_in_or_let_go(host):
         record = [p for p in me("thost")["inside"] if p["user"] == "ned"][0]["record"]
         assert record == {"warnings": 0, "cooled": False, "ready": False, "last_warning": None}
 
-        # let go: banned until midnight, never for good, and needing no earlier warnings
+        # let go: banned for 24 hours (the user, 2026-12-13: "24 hours"), never for good, needing no earlier warnings
         ok(send("thost", "guest", "sol", "talk", "We need to talk."))
         ok(decide("thost", "guest", "sol", "let_go"))
         await walkers["sol"].send(type="ping")
         gone = await walkers["sol"].wait(lambda m: m["type"] == "banned")
-        assert gone["reason"] == "Banned for the rest of the day, not permanently."
+        assert gone["reason"] == "Banned for 24 hours, not permanently."
         ban = [b for b in ok(owner(base, "GET", "/api/host/bans"))["bans"] if b["user_id"] == "sol"][0]
-        assert ban["kind"] == "temporary" and abs(ban["until"] - time.time() - seconds_to_midnight()) < 30
+        assert ban["kind"] == "temporary" and abs(ban["until"] - time.time() - 24 * 3600) < 30
         note = [n for n in me("josie", "owner")["notices"] if n["target"] == "sol" and n["kind"] == "talking"][0]
         assert note["undone"] is False                                       # they did not come back
         assert api(base, "POST", f"/api/positions/notices/{note['id']}/undo", "josie", "owner").status_code == 409
