@@ -42,7 +42,7 @@ from contextlib import contextmanager
 from datetime import datetime
 from enum import Enum
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
 logger = logging.getLogger("pubcast.governance")
 
@@ -184,6 +184,10 @@ By clicking "I Accept," you agree to these terms.
 
 # ─── Governance Engine ─────────────────────────────────────────────────────────
 
+class BanRefused(Exception):
+    """Someone who can't be banned (GovernanceEngine.ban_refusal says who and why)."""
+
+
 class GovernanceEngine:
     """
     Central governance authority for a PubCast production.
@@ -303,6 +307,10 @@ class GovernanceEngine:
 
     # ═══ BANNING ═══════════════════════════════════════════════════════════════
 
+    # The host sets this to (user_id) -> why they may not be banned ('' when they may). Every ban goes through
+    # ban_user, so this covers Ban, Boot, linked copies and being let go from a talking-to alike.
+    ban_refusal: Optional[Callable[[str], str]] = None
+
     def ban_user(
         self,
         user_id: str,
@@ -311,7 +319,10 @@ class GovernanceEngine:
         ban_type: BanType = BanType.SESSION,
         duration_hours: Optional[float] = None,
     ) -> BanRecord:
-        """Ban a user. Session bans expire when the server restarts."""
+        """Ban a user. Session bans expire when the server restarts. Raises BanRefused for someone who can't be."""
+        refusal = self.ban_refusal(user_id) if self.ban_refusal is not None else ""
+        if refusal:
+            raise BanRefused(refusal)
         ban_id = str(uuid.uuid4())[:12]
         expires_at = None
         if ban_type == BanType.TEMPORARY and duration_hours:

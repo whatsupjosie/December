@@ -365,6 +365,24 @@ class Positions:
             return True
         return target_role not in STANDING_ACCOUNT_ROLES and not self.held(target)
 
+    def _hosting(self, user: str) -> Optional[Dict[str, Any]]:
+        """The position that makes `user` a host right now: host of a gathering or event, or director of a shoot."""
+        return next((h for h in self.held(user) if h["position"] in (HOST, DIRECTOR)), None)
+
+    def is_host(self, user: str) -> bool:
+        return self._hosting(user) is not None
+
+    def ban_refusal(self, target: str) -> str:
+        """Why `target` may not be banned or booted right now, or ''. Josie, 2026-12-13: "the host can't be banned."
+        That is the host of a gathering or event and the director of a shoot (the director is its host). It binds
+        everyone, the owner too: the owner takes the position back first."""
+        holding = self._hosting(target)
+        if holding is None:
+            return ""
+        title = POSITION_NAMES[holding["position"]].lower()
+        return (f"The {title} can't be banned or booted. They are {title} of {holding['session']}. "
+                "The owner can take the position back first, on the Positions page.")
+
     def session_for(self, room: str) -> Optional[Dict[str, Any]]:
         """The open session a person in `room` is in: the newest one that names the room, else the newest one that
         names no rooms (it covers them all). None when no open session covers the room."""

@@ -88,6 +88,13 @@ SIGN_IN_HELD: Optional[Callable[[str], str]] = None
 ON_SIGNED_IN: Optional[Callable[[str, str, str], Any]] = None
 
 
+def release_address(address: str) -> None:
+    """A person undid a hold on this connection: forget the attempts it was held for, or the ordinary limit would
+    go on refusing it for minutes after the press."""
+    _LOGIN_LIMITER.clear_prefix(f"login:{address}:")
+    _GLOBAL_LOGIN_LIMITER.clear(f"global:{address}")
+
+
 def _note_failed_sign_in(username: str) -> None:
     if ON_FAILED_SIGN_IN is None:
         return

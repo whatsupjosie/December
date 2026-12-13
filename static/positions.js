@@ -200,8 +200,9 @@
         el('div', { className: 'meta', textContent: s.status === 'open' ? `Drafted ${when(s.at)}`
           : `${s.status === 'sent' ? 'Sent' : 'Set aside'} by ${s.decided_by}` }));
       if (s.related && s.related.length) {
-        card.append(el('div', { className: 'meta', textContent: 'Related: ' + s.related.map(e =>
-          `${ACTIONS[e.action] || e.action}${e.why ? ' (' + e.why + ')' : ''}`).join('; ') }));
+        card.append(el('details', {}, el('summary', { textContent: `Related events (${s.related.length})` }),
+          ...s.related.map(e => el('div', { className: 'meta',
+            textContent: `${ACTIONS[e.action] || e.action}${e.why ? ' (' + e.why + ')' : ''}` }))));
       }
       if (s.status === 'open' && drafts.may_send) {
         if (s.level) {

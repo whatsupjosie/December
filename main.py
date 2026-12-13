@@ -64,7 +64,7 @@ from modules.production_routes import create_production_router
 from modules.studio_slate import SlateOverlayMiddleware, create_slate_router
 from modules.program_audio import ProgramAudioState, apply_audio_event
 from modules.studio25d_media_routes import create_studio25d_media_router
-from modules.governance import BanType, GovernanceEngine
+from modules.governance import BanRefused, BanType, GovernanceEngine
 from modules.governance_routes import create_governance_router
 from modules.host_control import create_host_control_router
 from modules.production_notes import create_production_notes_router
@@ -1432,15 +1432,14 @@ async def lifespan(application: FastAPI):
     # Who may decide what: the owner, and the positions the owner hands out (modules/positions.py).
     global positions, presence
     positions = Positions(DATA_DIR / "positions.db", audit=governance._audit)
+    governance.ban_refusal = positions.ban_refusal      # "the host can't be banned" (the user, 2026-12-13)
     from modules.speech_limits import SpeechLimits
     from modules.mute_routes import create_mute_router
     from modules import participant_audio as participant_audio_module
     speech = SpeechLimits(DATA_DIR / "speech_limits.db", audit=governance._audit)
     # Who the host is right now, for "You can't mute the host." (the user, 2026-12-13): whoever holds the host
     # position in an open session, and the owner, who hosts the place itself.
-    from modules.positions import HOST as _HOST_POSITION
-    speech.is_host = lambda user: str(pubworld_private.role(user)) == "owner" or any(
-        h["position"] == _HOST_POSITION for h in positions.held(user))
+    speech.is_host = lambda user: str(pubworld_private.role(user)) == "owner" or positions.is_host(user)
     application.include_router(create_mute_router(speech, name_of=pubworld_private.name_of))
     participant_audio_module.SILENCED = governance.is_muted      # a muted person's microphone is not passed on
     participant_audio_module.LOG = governance._audit             # mixer mutes and solos go into the security log
@@ -2369,6 +2368,11 @@ app = FastAPI(
     description="Collaborative AI-Infused Virtual Production — Rear View Foresight LLC",
     lifespan=lifespan,
 )
+
+
+@app.exception_handler(BanRefused)
+async def _ban_refused(_request: Request, exc: BanRefused):
+    return JSONResponse({"detail": str(exc)}, status_code=403)
 
 _cors_origins, _cors_credentials = _resolve_cors_origins()
 app.add_middleware(CORSMiddleware,
@@ -5313,7 +5317,10 @@ async def _send_drafted_warning(drafted: Dict[str, Any], identity: Dict[str, Any
 
 async def _security_hold_lifted(hold: Dict[str, Any], identity: Dict[str, Any]) -> None:
     """After the one press: a quarantined file goes back where it was going, and the host line hears who undid it."""
-    from modules.security_holds import QUARANTINE
+    from modules.security_holds import QUARANTINE, SIGN_IN
+    if hold["kind"] == SIGN_IN:
+        from modules import auth_routes
+        auth_routes.release_address(hold["key"])
     if hold["kind"] == QUARANTINE:
         name = dict(p.split("=", 1) for p in hold["detail"].split() if "=" in p).get("file", "")
         source = DATA_DIR / "quarantine" / Path(name).name
@@ -5718,6 +5725,9 @@ async def _decide_talk(host: Any, identity: Dict[str, Any], target: str, outcome
         raise HTTPException(403, "Only the host, or someone the host or owner appoints, can end this talking-to.")
     if not positions.may_act_on(user, role, first["user"], await _role_of(first["user"])):
         raise HTTPException(403, "Only the owner can do that to this person.")
+    refusal = positions.ban_refusal(first["user"]) if outcome == "let_go" else ""
+    if refusal:                          # before anything is settled, so the talking-to stays open
+        raise HTTPException(403, refusal)
     name = await _cricket_name_of(user)
     talk = positions.open_talk(target)                       # looked at again: nothing below waits on anything
     if talk is None or talk["id"] != first["id"]:

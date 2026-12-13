@@ -2028,3 +2028,28 @@ What it drafts for a person (trouble with people):
 *Submitted by Claude Opus 5.5 (AI, Anthropic) on December 13, 2026, on main-assembly, in the commit that adds `handoffs/CRICKET_NETWORK_STEP7C_2026-12-13.md`.*
 
 *Changed by Claude Opus 5.5 (AI, Anthropic) on December 13, 2026, on main-assembly, in the commit after 1c02649: the user said the host is always there, so the "when nobody is on duty" setting is gone and automatic security never sends a warning by itself. See the step 7d part of `handoffs/CRICKET_NETWORK_STEP7C_2026-12-13.md`.*
+
+*Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 13, 2026, on main-assembly, in the commit that adds `handoffs/HOST_RULE_AND_PAGE_TESTS_2026-12-13.md`: **Undo** on a sign-in hold now also clears the ordinary attempt limit for that connection (before this, the person was still refused with “Too many attempts” for up to five minutes after the press). The related events under a draft are folded behind **Related events**; press it to open them. The page section has now been pressed in Chromium at desktop size and in its Pixel 7 phone emulation (not a physical phone): Undo, Send this warning and Set aside. Not checked on Windows or with a screen reader.*
+
+---
+
+## The host can't be banned or booted
+
+The user's rule, December 13, 2026: “the host can't be banned. The host can't be banned.”
+
+**Who counts as the host:** whoever holds the **Host** position in an open gathering or event, or the **Director** position in an open shoot.
+
+**What it does:** while they hold that position, nobody can ban them, boot them, ban them from chat, or let them go from a talking-to. This includes you as the owner. A director also can't be muted by guests now, the same as a host.
+
+**To remove someone who is hosting:** open **/positions**, press **Take back** beside their position (or **Close session**), then ban or boot as usual.
+
+**Still possible:** the warnings, freezing and the waiting room work as before. A ban made before they were given the position stays in place.
+
+**If something goes wrong**
+
+- **“The host can't be banned or booted. They are host of …”:** take the position back first, as above.
+- **A saved assignment keeps making them host:** press **Remove** under Saved assignments, then take the position back.
+
+**Checked:** on a real running PubCast with sign-in required (Linux), on a temporary data folder: for a host and for a director, the owner's permanent ban, session ban, boot and chat ban were each refused with that message and worked once the position was taken back; a staff account's attempts were refused too. The same check succeeded in banning them before this change. The director mute refusal was checked the same way. Across two copies on separate machines, the other copy refused to boot its host (through its older rule that protects position holders). Letting a host go from a talking-to was not run. Not checked on Windows or a phone.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 13, 2026, on main-assembly, in the commit that adds `handoffs/HOST_RULE_AND_PAGE_TESTS_2026-12-13.md`.*
