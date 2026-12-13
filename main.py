@@ -516,6 +516,8 @@ universal_memory_system: Any = None
 memory_access: Any = None                  # modules/memory_access.py, made in the governance step
 investigations: Any = None                 # modules/investigation.py, made in the governance step
 cadet_corps: Any = None                     # modules/cricket_cadets.CadetCorps, set at startup
+auto_security: Any = None                   # modules/auto_security.AutoSecurity, set at startup
+linked_copies: Any = None                   # modules/linked_copies.LinkedCopies, set at startup
 memory_ingestor:         Any = None
 alex_core_instance:     Any = None
 alex_bridge:            Any = None
@@ -1526,6 +1528,23 @@ async def lifespan(application: FastAPI):
         tell_director=_cadet_tells_director, to_jeremy=_cadet_to_jeremy)
     cadet_corps.start()
     application.include_router(create_cadet_router(cadet_corps, _cricket_viewer, cameras))
+    # Automatic system security (modules/auto_security.py): reads the security log, notices a burst of disciplinary
+    # commands or someone guessing at sign-in, writes it down and tells security or Jeremy Cricket. It acts on no one.
+    from modules.auto_security import AutoSecurity, SIGN_IN_FAILED
+    global auto_security
+    auto_security = AutoSecurity(governance.get_audit_log, governance._audit, _auto_security_tells)
+    auth_routes.ON_FAILED_SIGN_IN = lambda name: governance._audit(SIGN_IN_FAILED, "someone", str(name)[:64],
+                                                                     "sign-in refused")
+    auto_security.start()
+    # Linked copies (modules/linked_copies.py): several owners' copies, one security person, one press to boot.
+    from modules.linked_copies import LinkedCopies
+    from modules.linked_copies_routes import create_linked_copies_router
+    from modules.route_security import current_identity as _linked_identity   # (lifespan binds current_identity later)
+    global linked_copies
+    linked_copies = LinkedCopies(DATA_DIR / "linked_copies.db", _linked_send, governance._audit)
+    application.include_router(create_linked_copies_router(
+        linked_copies, _linked_identity, may_boot=_may_boot_here, boot_here=_boot_here,
+        boot_from_link=_boot_from_link, tell=_tell_host_line))
     application.include_router(create_cricket_router(cricket_line, LineHost(
         viewer=_cricket_viewer, may_send=_cricket_may_send, barred=_cricket_barred, name_of=_cricket_name_of,
         people=_people_names, senior=_is_senior, in_charge=_in_charge, on_change=_cricket_changed,
@@ -2234,6 +2253,8 @@ async def lifespan(application: FastAPI):
 
     # — Shutdown —
     logger.info("— PubCast AI shutting down —")
+    if auto_security is not None:
+        await auto_security.stop()
     if cadet_corps is not None:
         await cadet_corps.stop_all()
     camera_cadet = getattr(application.state, "camera_cadet", None)
@@ -5141,6 +5162,89 @@ async def _investigation_opened(found: Dict[str, Any]) -> None:
     """Said on the host line, with no one's name and no one's words."""
     await _jeremy(f"{len(found['people'])} different people reported what may be the same problem. Security is "
                   "looking into it: the checklist is under Looking into it in the Cricket panel.", ref=found["id"])
+
+
+async def _auto_security_tells(finding: Dict[str, Any], words: str) -> None:
+    """What automatic security noticed is said on the host line. With nobody on security duty it also goes to
+    Jeremy Cricket's intake for Jeremy (the user: "if security, and if not security, Jeremy Cricket")."""
+    on_duty = _security_on_duty()
+    tail = (" Security can read it in the security log." if on_duty
+            else " Nobody is on security duty, so it is with Jeremy.")
+    if hub is not None:
+        try:
+            await hub.post_system_message(HOST_LINE, "Automatic security: " + words + tail,
+                                          author="Automatic security", author_id="system_security")
+        except Exception:
+            logger.exception("automatic security could not post to the host line")
+    if not on_duty and jeremy_intake is not None:
+        item = jeremy_intake.raise_item("jeremy_cricket", f"automatic security: {finding['rule']} {finding['key']}"[:120],
+                                        "important", words)
+        if item.get("new"):
+            await _jeremy_first_look(item)
+
+
+async def _tell_host_line(text: str) -> None:
+    """Said on this copy's host line by the system."""
+    if hub is None:
+        return
+    try:
+        await hub.post_system_message(HOST_LINE, text, author="Security", author_id="system_security")
+    except Exception:
+        logger.exception("could not post to the host line")
+
+
+async def _linked_send(method: str, url: str, headers: Dict[str, str], body: bytes):
+    """A signed call to a linked copy. Never follows a redirect, so the call goes only where the owner linked."""
+    import httpx
+    async with httpx.AsyncClient(timeout=10, follow_redirects=False) as client:
+        r = await client.request(method, url, headers=headers, content=body)
+    try:
+        answer = r.json()
+    except ValueError:
+        answer = None
+    return r.status_code, answer
+
+
+async def _may_boot_here(identity: Dict[str, Any]) -> bool:
+    """The owner, a moderator account, or someone holding a position with "boot" here right now, who isn't banned."""
+    user, role = str(identity.get("user_id") or ""), identity.get("role")
+    if role == "owner":
+        return True
+    if not user or governance.is_banned(user)[0]:
+        return False
+    return role in ("mod", "admin") or bool(positions is not None and positions.can(user, role, "boot"))
+
+
+async def _boot_here(identity: Dict[str, Any], target: str, reason: str) -> None:
+    """A boot on this copy, held to the same rules as the Boot button: the owner and staff protected, the warnings
+    first for anyone acting through a position, and the host lets them back in."""
+    actor, role = str(identity.get("user_id") or ""), identity.get("role")
+    if target.casefold() == actor.casefold():
+        raise HTTPException(400, "You can't boot yourself.")
+    if positions is not None:
+        if not positions.may_act_on(actor, role, target, await _role_of(target)):
+            raise HTTPException(403, "Only the owner can do that to this person.")
+        refusal = positions.ladder_refusal(actor, role, target)
+        if refusal and role not in ("mod", "admin"):
+            raise HTTPException(409, refusal)
+    governance.ban_user(target, reason or "Booted", actor, BanType.SESSION)
+    if hub is not None:
+        asyncio.create_task(hub.broadcast_system_event({"type": "user_kicked", "payload": {"user_id": target}}))
+
+
+async def _boot_from_link(link: Any, by: str, target: str, reason: str) -> None:
+    """A boot pressed on a linked copy. This copy carries it out only if `by` may boot here too, under the same
+    account name, given by this copy's own owner; and not against this copy's owner or staff. The warnings were
+    given where the press was made."""
+    # Only a position this copy's owner gave counts. An account name alone never carries an owner's or a moderator
+    # account's power across a link, because two copies can have different people under the same name.
+    if positions is None or governance.is_banned(by)[0] or not positions.can(by, None, "boot"):
+        raise HTTPException(403, f"{by} hasn't been given the power to boot on this copy.")
+    if not positions.may_act_on(by, None, target, await _role_of(target)):
+        raise HTTPException(403, "Only this copy's owner can do that to this person.")
+    governance.ban_user(target, (reason or "Booted") + f" (from linked copy {link['name']})", by, BanType.SESSION)
+    if hub is not None:
+        asyncio.create_task(hub.broadcast_system_event({"type": "user_kicked", "payload": {"user_id": target}}))
 
 
 def _cadet_frame(source_id: str, assignment: Dict[str, Any]) -> Any:

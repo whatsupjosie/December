@@ -113,7 +113,10 @@
                     CADET_SWITCH: 'Cadet switched', CADET_CUE: 'Cadet cued', CADET_FRAME: 'Cadet framed a camera',
                     CADET_LET_GO_CAMERA: 'Cadet let go of a camera', CADET_LET_GO: 'Cadet let go: switched by hand',
                     CADET_ORDER_DONE: 'Cadet finished an order', CADET_ORDER_STOPPED: 'Cadet order stopped',
-                    CADET_STEP_FAILED: 'Cadet stopped at a step' };
+                    CADET_STEP_FAILED: 'Cadet stopped at a step',
+                    AUTO_SECURITY_FLAG: 'Automatic security noticed something', SIGN_IN_FAILED: 'Sign-in refused',
+                    LINK_OFFERED: 'Link code made', LINK_MADE: 'Linked to another copy', LINK_ENDED: 'Link ended', LINK_CALL_REFUSED: 'A call from another copy was refused',
+                    LINKED_BOOT: 'Booted on every linked copy', LINKED_BOOT_REFUSED: 'A boot from a linked copy was refused' };
 
   async function showLog(related) {
     try {
@@ -145,6 +148,7 @@
   async function load() {
     const me = await call('GET', '/api/positions/me');
     for (const id of ['sessions', 'savedSection', 'presets']) $(id).hidden = !me.owner;
+    await renderLinks();
     if (!me.owner) return;
     data = await call('GET', '/api/positions');
     renderSessions();
@@ -162,6 +166,60 @@
       el('div', { className: 'row' }, el('span', { textContent: `${nameOf(c.person)} · ${c.name} · ${c.session_name}` })))
       : [el('div', { className: 'meta', textContent: 'Nobody has opened their Cricket yet.' })]));
   }
+
+  // Linked copies (GET /api/linked-copies): the owner links and unlinks; whoever may boot here can boot everywhere.
+  async function renderLinks() {
+    let got;
+    try { got = await call('GET', '/api/linked-copies'); }
+    catch (_) { $('linkSection').hidden = true; return; }
+    $('linkSection').hidden = false;
+    $('linkOffer').hidden = $('linkJoin').hidden = !got.may_link;
+    $('linkBoot').hidden = !got.may_boot;
+    for (const form of [$('linkOffer'), $('linkJoin')]) {
+      const address = form.elements.namedItem('address');
+      if (!address.value) address.value = location.origin;
+    }
+    const words = { offered: 'waiting for the other owner to use the code', linked: 'linked' };
+    $('linkList').replaceChildren(...(got.links.length ? got.links.map(link => {
+      const row = el('div', { className: 'row' },
+        el('span', { textContent: `${link.name} · ${words[link.state] || link.state}${link.address ? ' · ' + link.address : ''}` }));
+      if (got.may_link) {
+        const end = el('button', { type: 'button', textContent: link.state === 'offered' ? 'Cancel the code' : 'End the link' });
+        end.addEventListener('click', () => act('DELETE', `/api/linked-copies/${encodeURIComponent(link.id)}`, null, 'Link ended.'));
+        row.append(end);
+      }
+      return row;
+    }) : [el('div', { className: 'meta', textContent: 'This copy is not linked to any other.' })]));
+  }
+  $('linkOffer').addEventListener('submit', async e => {
+    e.preventDefault();
+    const form = e.target;
+    try {
+      const made = await call('POST', '/api/linked-copies/offer', { name: form.elements.namedItem('name').value,
+                                                                     address: form.elements.namedItem('address').value });
+      await renderLinks();
+      $('linkCode').textContent = `Give this code to the other owner privately. It works once: ${made.code}`;
+      say('Link code made.');
+    } catch (error) { say(`Not done: ${error.message}`); }
+  });
+  $('linkJoin').addEventListener('submit', async e => {
+    e.preventDefault();
+    const form = e.target;
+    if (await act('POST', '/api/linked-copies/join', { code: form.elements.namedItem('code').value,
+                                                       name: form.elements.namedItem('name').value,
+                                                       address: form.elements.namedItem('address').value }, 'Linked.')) form.reset();
+  });
+  $('linkBoot').addEventListener('submit', async e => {
+    e.preventDefault();
+    const form = e.target;
+    try {
+      const done = await call('POST', '/api/linked-copies/boot', { user_id: form.elements.namedItem('user_id').value,
+                                                                   reason: form.elements.namedItem('reason').value });
+      $('linkBootResult').textContent = ['Here: booted.', ...done.copies.map(c => `${c.name}: ${c.result}.`)].join(' ');
+      say('Booted.');
+      form.reset();
+    } catch (error) { say(`Not done: ${error.message}`); }
+  });
 
   $('openForm').addEventListener('submit', async e => {
     e.preventDefault();

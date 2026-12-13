@@ -1903,3 +1903,82 @@ If anyone switches program or preview by hand while the Cadet is working, it let
 **Checked:** On a real running PubCast with sign-in required (Linux), stopped and started again: a guest was refused; the director put a Cadet on the switcher and gave it an order with dissolves and a cue; it took the cameras to preview and program, waited for the cue and finished; a framing order from the director was refused, and from the owner it stopped because rehearsal framing is switched off, and went to Jeremy; a camera that isn't there stopped the order and was said on the host line; switching by hand made the Cadet let go; the security log held each switch with the Cadet and who gave the order; after a restart, the order that was waiting for its cue was stopped and not run, and the Cadet could be stood down. The same check failed on the code before this change. The panel was not used in a browser, because none can be installed in this workspace. Framing a real rehearsal camera was not checked, because it needs the native renderer. Not checked on Windows, a phone or a screen reader.
 
 *Submitted by Claude Opus 5.5 (AI, Anthropic) on December 13, 2026, on main-assembly, in the commit that adds `handoffs/CRICKET_NETWORK_STEP6_2026-12-13.md`.*
+
+## Automatic security: what the system notices on its own
+
+There are two kinds of security in PubCast. In the user's words: "There's the automatic system security, and then there's security like a moderator or a real person who is heading security." This entry is the first kind.
+
+**How to reach it**
+
+Nothing to switch on. It runs inside the program whenever PubCast is running, and looks at the security log every five seconds. What it notices shows in three places:
+
+- On the host line (the hosts’ own chat), as a message from “Automatic security”.
+- In the **Security log** on the Positions page (the address ending /positions), as “Automatic security noticed something”, with the account or connection it is about.
+- **For Jeremy** in the Cricket panel (the owner only), when nobody holds a position that answers security in an open session. The message on the host line then ends “Nobody is on security duty, so it is with Jeremy.”
+
+**How to use it**
+
+What it notices today:
+
+- **A burst:** one account sends six or more mutes, boots, bans, freezes, timeouts, takeovers of an avatar or mixer mutes and solos within one minute. Muting yourself doesn't count, and ordinary work (giving positions, Cadet switches) doesn't count.
+- **Guessing at an account:** five refused sign-ins for the same account name within ten minutes.
+- **Guessing from one connection:** ten refused sign-ins from the same connection within ten minutes, whatever names were tried.
+
+Every refused sign-in is now written in the security log as “Sign-in refused”, with the account name that was tried and the connection it came from. The password tried is never written anywhere.
+
+Each thing is said once. If the same account keeps going inside the same window, it is not said again.
+
+**What it does not do.** It does nothing to anyone: no mute, no boot, no ban, no lock on the account. A person still decides. How much automatic security may do on its own is the user's decision and isn't made yet; until it is, it only notices, writes it down and tells.
+
+**If something goes wrong**
+
+- **Nothing appears on the host line:** only hosts, security and the owner read the host line. Check the security log on the Positions page for “Automatic security noticed something”.
+- **The same thing is said twice:** that means it happened again after the first window ended (a minute for a burst, ten minutes for sign-ins). Look at the times in the security log.
+- **Someone who forgot their password shows up as guessing:** five wrong tries in ten minutes is enough. It locks nobody out, so they can still sign in with the right password.
+
+**Checked:** On a real running PubCast with sign-in required (Linux): a moderator muted six people inside a minute, and the log, the host line and For Jeremy each showed it once; the moderator could still work afterwards and nothing was done to their account; five wrong passwords for one account were each written as “Sign-in refused” with a connection and no password, were noticed once, and the right password still worked. The same check failed on the code before this change. The Positions page was not opened in a browser, because none can be installed in this workspace. The connection-guessing rule was checked in the unit test only. Not checked on Windows, a phone or a screen reader.
+
+*Submitted by Claude Opus 5.5 (AI, Anthropic) on December 13, 2026, on main-assembly, in the commit that adds `handoffs/CRICKET_NETWORK_STEP7_2026-12-13.md`.*
+
+## Linked copies: one security person, one press to boot on every copy
+
+When several owners each run their own PubCast copy for the same cause, they can link their copies, so that one security person can boot a troublemaker from all of them with one press. In the user's words: "multiple owners are hosting multiple sessions, and one person is given authority in all of them and hopping between them, managing the situation because it's all collectively for the same cause."
+
+**How to reach it**
+
+Open the Positions page (the address ending /positions). The **Linked copies** section shows for the owner, and for anyone who may boot people on this copy right now.
+
+**How to use it**
+
+**Linking two copies (the owners)**
+
+1. On the first copy, under **Make a link code**, name the other copy (for example "Studio B") and check the address. The address is this copy's own, as the other copy reaches it over the network; it is filled in with the address you opened the page on. Press **Make the code**.
+2. Send the code to the other owner privately. Anyone holding it can link to your copy until it is used, and it works only once.
+3. On the other copy, its owner pastes it under **Use a link code from another owner**, names your copy, checks their own address and presses **Link**. Their copy calls yours back. Both copies show the link, and both host lines say so.
+4. To end a link, either owner presses **End the link** (or **Cancel the code** before it is used). The other copy is told and forgets the link too.
+
+**Giving the security person authority on each copy.** A link carries no one's authority. Each owner gives the security person a position that can boot (security manager, host, director or moderator) on their own copy, on the Positions page as usual, under the same account name. The user: "if one owner is hosting 3 different sessions, then they need to give that same person security authority in each session".
+
+**Booting on every linked copy (the security person)**
+
+1. On the copy where the trouble is, give the warnings first, exactly as for any boot.
+2. Under **Boot on every linked copy**, type their account name and a reason for the log, and press **Boot here and on every linked copy**.
+3. The page says what each copy did: booted, refused (with the reason) or did not answer.
+
+Every copy says on its own host line who was booted, by whom, and from which copy, so all the hosts are told. The boot lasts until that copy's host lets them back in; letting them back in on one copy doesn't let them back into the others.
+
+A linked copy carries out the boot only if the person who pressed holds a position that can boot on that copy, under the same account name. The owner of one copy is not an owner on another copy, and an owner's or moderator's account name never carries their power across a link. Nobody can boot a copy's owner from another copy, and a position holder can't boot a moderator or another position holder there.
+
+**If something goes wrong**
+
+- **"That isn't a link code."** or **"That link code is damaged."** Copy the whole code again; it starts with PUBCAST-LINK:
+- **"This copy already used that code, or made it."** A code works once. Make a new one.
+- **"The other copy said no: That link code was already used."** The code was used before. Make a new one.
+- **"The other copy said no: …"** with anything else, or the link is never made: the other copy can't reach this one at the address in the code. Make a new code with the address the other copy can reach (for example its address on your shared network).
+- **A copy shows "did not answer"** after a boot: it is switched off or can't be reached. Tell its owner; nothing was done there.
+- **"refused: NAME hasn't been given the power to boot on this copy."** That copy's owner hasn't given that person a position that can boot, or not in a session that is open now.
+- **"The call is too old, or the two copies' clocks are far apart."** The computers' clocks differ by more than five minutes. Set both clocks right.
+
+**Checked:** On two real PubCast copies running at the same time with sign-in required (Linux), each with its own data: a guest could not see the section and a security person could not make a code; the owners linked the copies with a code, which then refused to work a second time; a forged call without the link's secret was refused and logged; the security person was held to the warnings first, then one press booted the same person on both copies, each host line said so, and each copy's own owner let them back in on that copy alone; the link still worked after one copy was stopped and started again; a boot pressed by the first copy's owner, and by the security person after the second owner took their position away, was refused by the second copy; ending the link on one copy told the other, and after that a boot stayed on its own copy. The same check failed on the code before this change. The page was not used in a browser, because none can be installed in this workspace. Copies on two different computers, over the internet, on Windows, a phone or a screen reader were not checked.
+
+*Submitted by Claude Opus 5.5 (AI, Anthropic) on December 13, 2026, on main-assembly, in the commit that adds `handoffs/CRICKET_NETWORK_STEP7_2026-12-13.md`.*

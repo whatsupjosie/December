@@ -344,3 +344,10 @@ Each step has a signed, dated `USER_MANUAL.md` entry.
 - An investigation opens at three different people; her "3 other reports" could mean four.
 - The trace always says "came from account", never who did it.
 - The rest are in each step's handoff.
+
+## Step 7 (added after steps 1 to 6 were pushed as 90a6602)
+
+- **7a, automatic security** (`modules/auto_security.py`): it notices a burst of disciplinary commands from one account, and someone guessing at sign-in, writes it in the security log once, says it on the host line, and hands it to Jeremy when nobody is on security duty. It acts on no one; how much it may do on its own is still the user's decision. Refused sign-ins are now in the security log, without the password.
+- **7b, linked copies** (`modules/linked_copies.py`, `modules/linked_copies_routes.py`): owners link copies with a one-time code; every call between copies is signed; one press boots someone on every linked copy where the presser holds a position that can boot. Proved with two real servers side by side.
+- Handoff: `handoffs/CRICKET_NETWORK_STEP7_2026-12-13.md`. Manual entries: "Automatic security: what the system notices on its own" and "Linked copies: one security person, one press to boot on every copy".
+- **RAN, after step 7:** the full test folder: 46 failed, 4024 passed, 481 skipped, 99 errors (38 minutes). The same 145 tests fail or error by name as after steps 1 to 6, all of which failed before any change too. No test was loosened or skipped.

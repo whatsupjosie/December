@@ -71,6 +71,32 @@
     <div class="meta">Each person gets their own Cricket for the session they are in. Their conversations are private and are not shown here.</div>
     <div id="cricketList"></div>
   </section>
+  <section id="linkSection" hidden>
+    <h2>Linked copies</h2>
+    <div class="meta">Other owners' PubCast copies working for the same cause. A boot pressed here can reach them, but each copy carries it out only if its own owner has given the person who pressed the power to boot there, under the same account name.</div>
+    <div id="linkList"></div>
+    <form id="linkOffer" class="card" hidden>
+      <h3>Make a link code</h3>
+      <label>What you call the other copy <input name="name" maxlength="60" required></label>
+      <label>This copy's address, as the other copy reaches it <input name="address" maxlength="200"></label>
+      <button type="submit">Make the code</button>
+      <div class="meta" id="linkCode"></div>
+    </form>
+    <form id="linkJoin" class="card" hidden>
+      <h3>Use a link code from another owner</h3>
+      <label>Link code <input name="code" maxlength="400" required></label>
+      <label>What you call the other copy <input name="name" maxlength="60" required></label>
+      <label>This copy's address, as the other copy reaches it <input name="address" maxlength="200"></label>
+      <button type="submit">Link</button>
+    </form>
+    <form id="linkBoot" class="card" hidden>
+      <h3>Boot on every linked copy</h3>
+      <label>Account name <input name="user_id" maxlength="128" required></label>
+      <label>Reason, for the security log <input name="reason" maxlength="300"></label>
+      <button type="submit">Boot here and on every linked copy</button>
+      <div class="meta" id="linkBootResult"></div>
+    </form>
+  </section>
   <section id="logSection">
     <div class="row"><h2>Security log</h2><button type="button" id="logAll">Show the log</button></div>
     <div class="meta" id="logNote"></div>

@@ -53,7 +53,7 @@ OUTCOMES = {
 NEEDS_ACCOUNT = ("on_purpose", "virus")  # "now it's linked to an account number"
 # security-log lines that are paperwork, not commands that act on someone
 _PAPERWORK = ("REQUEST", "CASE_", "LOG_READ", "JEREMY_", "INVESTIGATION", "MEMORY_ACCESS", "ACTOR_DIFFERS",
-              "ENTRY_REQUEST", "CONSENT")
+              "ENTRY_REQUEST", "CONSENT", "SIGN_IN_FAILED", "AUTO_SECURITY", "LINK")
 _ACCOUNT = re.compile(r"[A-Za-z0-9._@-]{1,80}")
 
 Log = Callable[[str, str, Optional[str], str], Any]

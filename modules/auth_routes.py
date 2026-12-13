@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import re
 import secrets
-from typing import Any, Dict, Optional, Literal
+from typing import Any, Callable, Dict, Optional, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -76,6 +76,20 @@ def _validate_password(password: str, username: str) -> None:
     """Accept the user's exact nonempty password without composition rules."""
     if not isinstance(password, str) or not password:
         raise HTTPException(400, "Password must not be empty")
+
+
+# Set by main.py: writes a failed sign-in in the security log (the account name tried; never the password), for
+# automatic security (modules/auto_security.py) to notice someone guessing.
+ON_FAILED_SIGN_IN: Optional[Callable[[str], Any]] = None
+
+
+def _note_failed_sign_in(username: str) -> None:
+    if ON_FAILED_SIGN_IN is None:
+        return
+    try:
+        ON_FAILED_SIGN_IN(username)
+    except Exception:                       # the refusal stands whether or not the log took it
+        pass
 
 
 def _rate_limit_or_raise(limiter: SlidingWindowLimiter, key: str) -> None:
@@ -169,6 +183,7 @@ async def login(payload: LoginRequest, request: Request, response: Response) -> 
     password_ok = _auth_module.verify_password(payload.password, hashed)
     valid = bool(user) and password_ok
     if not valid:
+        _note_failed_sign_in(payload.username)
         raise HTTPException(401, "Authentication failed")
 
     # Transparently migrate legacy/weak hashes after a successful login.
