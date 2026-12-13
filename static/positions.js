@@ -116,7 +116,12 @@
                     CADET_STEP_FAILED: 'Cadet stopped at a step',
                     AUTO_SECURITY_FLAG: 'Automatic security noticed something', SIGN_IN_FAILED: 'Sign-in refused',
                     LINK_OFFERED: 'Link code made', LINK_MADE: 'Linked to another copy', LINK_ENDED: 'Link ended', LINK_CALL_REFUSED: 'A call from another copy was refused',
-                    LINKED_BOOT: 'Booted on every linked copy', LINKED_BOOT_REFUSED: 'A boot from a linked copy was refused' };
+                    LINKED_BOOT: 'Booted on every linked copy', LINKED_BOOT_REFUSED: 'A boot from a linked copy was refused',
+                    AUTO_SECURITY_ACTED: 'Automatic security acted (can be undone)', AUTO_SECURITY_UNDONE: 'Automatic security undone',
+                    AUTO_SECURITY_DRAFTED: 'Automatic security drafted a next step', AUTO_SECURITY_WARNING_SENT: 'Drafted warning sent',
+                    AUTO_SECURITY_SET_ASIDE: 'Drafted step set aside', AUTO_SECURITY_ROOM_RULE: 'Room choice for automatic security',
+                    CONTROL_REFUSED: 'A control command was refused', CONTROL_UNSIGNED: 'A control command came with no sign-in',
+                    CHAT_FLOOD_REFUSED: 'Chat refused for sending too fast', SYSTEM_WARNING: 'System warning sent' };
 
   async function showLog(related) {
     try {
@@ -149,6 +154,7 @@
     const me = await call('GET', '/api/positions/me');
     for (const id of ['sessions', 'savedSection', 'presets']) $(id).hidden = !me.owner;
     await renderLinks();
+    await renderAuto();
     if (!me.owner) return;
     data = await call('GET', '/api/positions');
     renderSessions();
@@ -165,6 +171,61 @@
     $('cricketList').replaceChildren(...(issued.length ? issued.map(c =>
       el('div', { className: 'row' }, el('span', { textContent: `${nameOf(c.person)} · ${c.name} · ${c.session_name}` })))
       : [el('div', { className: 'meta', textContent: 'Nobody has opened their Cricket yet.' })]));
+  }
+
+  // Automatic security (GET /api/security/...): holds undone with one press, drafts the host sends or sets aside,
+  // and the owner's per-room choice for when nobody is on duty.
+  async function renderAuto() {
+    let holds, drafts, rooms;
+    try {
+      [holds, drafts, rooms] = await Promise.all([call('GET', '/api/security/holds'), call('GET', '/api/security/suggestions'),
+                                                  call('GET', '/api/security/rooms')]);
+    } catch (_) { $('autoSection').hidden = true; return; }
+    $('autoSection').hidden = false;
+    const when = t => new Date(t * 1000).toLocaleString();
+    $('autoHolds').replaceChildren(...(holds.holds.length ? holds.holds.map(h => {
+      const row = el('div', { className: 'card' }, el('strong', { textContent: `${h.what}${h.active ? '' : ' (undone)'}` }),
+        el('div', { textContent: h.words }),
+        el('div', { className: 'meta', textContent: h.active ? `Since ${when(h.at)}` : `Undone by ${h.lifted_by}, ${when(h.lifted_at)}` }));
+      if (h.active && holds.may_lift) {
+        const undo = el('button', { type: 'button', textContent: 'Undo' });
+        undo.addEventListener('click', () => act('POST', `/api/security/holds/${encodeURIComponent(h.id)}/lift`, null, 'Undone.'));
+        row.append(undo);
+      }
+      return row;
+    }) : [el('div', { className: 'meta', textContent: 'Automatic security has not held anything.' })]));
+    $('autoDrafts').replaceChildren(...(drafts.suggestions.length ? drafts.suggestions.map(s => {
+      const card = el('div', { className: 'card' }, el('strong', { textContent: `About ${s.target}: ${s.step}` }),
+        el('div', { textContent: s.why }),
+        ...(s.text ? [el('div', { textContent: `The warning they would see: "${s.text}"` })] : []),
+        el('div', { className: 'meta', textContent: s.status === 'open' ? `Drafted ${when(s.at)}`
+          : `${s.status === 'sent' ? 'Sent' : 'Set aside'} by ${s.decided_by === 'system_security' ? 'automatic security (nobody was on duty)' : s.decided_by}` }));
+      if (s.related && s.related.length) {
+        card.append(el('div', { className: 'meta', textContent: 'Related: ' + s.related.map(e =>
+          `${ACTIONS[e.action] || e.action}${e.why ? ' (' + e.why + ')' : ''}`).join('; ') }));
+      }
+      if (s.status === 'open' && drafts.may_send) {
+        if (s.level) {
+          const send = el('button', { type: 'button', textContent: 'Send this warning' });
+          send.addEventListener('click', () => act('POST', `/api/security/suggestions/${encodeURIComponent(s.id)}/send`, null, 'Warning sent.'));
+          card.append(send);
+        }
+        const aside = el('button', { type: 'button', textContent: 'Set aside' });
+        aside.addEventListener('click', () => act('POST', `/api/security/suggestions/${encodeURIComponent(s.id)}/set-aside`, null, 'Set aside.'));
+        card.append(aside);
+      }
+      return card;
+    }) : [el('div', { className: 'meta', textContent: 'Nothing drafted.' })]));
+    $('autoRooms').replaceChildren(...rooms.rooms.map(r => {
+      const row = el('div', { className: 'row' }, el('span', { textContent: r.name }));
+      const pick = el('select', { disabled: !rooms.may_choose },
+        ...(r.room === '_place' ? [] : [option('', 'Same as the whole place')]),
+        ...rooms.choices.map(c => option(c.choice, c.words)));
+      pick.value = r.choice || (r.room === '_place' ? 'notice' : '');
+      pick.addEventListener('change', () => { if (pick.value) act('POST', '/api/security/rooms', { room: r.room, choice: pick.value }, 'Saved.'); });
+      row.append(pick);
+      return row;
+    }));
   }
 
   // Linked copies (GET /api/linked-copies): the owner links and unlinks; whoever may boot here can boot everywhere.

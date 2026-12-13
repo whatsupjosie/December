@@ -52,18 +52,71 @@ def is_control_route(method: str, path: str) -> bool:
     return any(m == method and rx.match(path) for m, rx in CONTROL_ROUTES)
 
 
+def control_of(path: str) -> str:
+    """Which control a route steers: the part after /api/ (switcher, stage, audio, mic, boxer, vision, ...)."""
+    parts = path.strip("/").split("/")
+    return parts[1] if len(parts) > 1 else ""
+
+
+# Automatic security (modules/security_holds.py). The host sets LOG to the security log's writer and HELD to
+# (address, control, role) -> refusal. A refused command, or one with no sign-in from another computer when sign-in is
+# not required, is written down (at most once a second for one connection and control, so a flood cannot bury the
+# log); a held connection or a locked control is refused with 423 before anything else happens.
+LOG = None
+HELD = None
+OWN_COMPUTER = frozenset({"127.0.0.1", "::1", "localhost", ""})
+_last_logged: dict = {}
+
+
+def _note(action: str, who: str, control: str, address: str) -> None:
+    if LOG is None:
+        return
+    import time
+    key, now = (action, address, control), time.monotonic()
+    if now - _last_logged.get(key, -10.0) < 1.0:
+        return
+    _last_logged[key] = now
+    if len(_last_logged) > 5000:
+        _last_logged.clear()
+    from .request_address import using
+    try:
+        with using(address):
+            LOG(action, who or "someone", control, "control command")
+    except Exception:
+        pass
+
+
+def _token_identity(request: Request, credentials) -> tuple[str, str]:
+    if credentials is None:
+        return "", ""
+    from .route_security import decode_access_token
+    payload = decode_access_token(credentials.credentials) or {}
+    return str(payload.get("sub") or ""), str(payload.get("role") or "")
+
+
 class ControlPlaneGuardMiddleware:
     def __init__(self, app: Callable[..., Awaitable[None]]) -> None:
         self.app = app
 
     async def __call__(self, scope: dict, receive: Callable, send: Callable) -> None:
-        if (scope["type"] == "http" and auth_enforced()
-                and is_control_route(scope["method"], scope["path"])):
+        if scope["type"] == "http" and is_control_route(scope["method"], scope["path"]):
             request = Request(scope, receive)
-            try:
-                await _mod(request, await _bearer(request))
-            except HTTPException as exc:
-                await JSONResponse({"detail": exc.detail}, status_code=exc.status_code,
-                                   headers=getattr(exc, "headers", None))(scope, receive, send)
+            credentials = await _bearer(request)
+            address = (scope.get("client") or ("",))[0] or ""
+            control = control_of(scope["path"])
+            who, role = _token_identity(request, credentials)
+            held = HELD(address, control, role) if HELD is not None else ""
+            if held:
+                await JSONResponse({"detail": held}, status_code=423)(scope, receive, send)
                 return
+            if auth_enforced():
+                try:
+                    await _mod(request, credentials)
+                except HTTPException as exc:
+                    _note("CONTROL_REFUSED", who, control, address)
+                    await JSONResponse({"detail": exc.detail}, status_code=exc.status_code,
+                                       headers=getattr(exc, "headers", None))(scope, receive, send)
+                    return
+            elif not who and address not in OWN_COMPUTER:
+                _note("CONTROL_UNSIGNED", "", control, address)
         await self.app(scope, receive, send)

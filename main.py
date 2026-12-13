@@ -518,6 +518,7 @@ investigations: Any = None                 # modules/investigation.py, made in t
 cadet_corps: Any = None                     # modules/cricket_cadets.CadetCorps, set at startup
 auto_security: Any = None                   # modules/auto_security.AutoSecurity, set at startup
 linked_copies: Any = None                   # modules/linked_copies.LinkedCopies, set at startup
+security_holds: Any = None                  # modules/security_holds.SecurityHolds, set at startup
 memory_ingestor:         Any = None
 alex_core_instance:     Any = None
 alex_bridge:            Any = None
@@ -1530,11 +1531,31 @@ async def lifespan(application: FastAPI):
     application.include_router(create_cadet_router(cadet_corps, _cricket_viewer, cameras))
     # Automatic system security (modules/auto_security.py): reads the security log, notices a burst of disciplinary
     # commands or someone guessing at sign-in, writes it down and tells security or Jeremy Cricket. It acts on no one.
-    from modules.auto_security import AutoSecurity, SIGN_IN_FAILED
-    global auto_security
-    auto_security = AutoSecurity(governance.get_audit_log, governance._audit, _auto_security_tells)
+    # The user, 2026-12-13: "let it act alone on trouble with the system, not on trouble with people, and never let it
+    # do anything that can't be undone." System trouble is held at once (modules/security_holds.py), each hold undone
+    # with one press; trouble with people gets a drafted next step and the host decides.
+    from modules.auto_security import AutoSecurity, SIGN_IN_FAILED, CHAT_FLOOD_REFUSED
+    from modules.route_security import current_identity as _security_identity   # (bound later in lifespan)
+    from modules.security_holds import SecurityHolds
+    from modules.security_holds_routes import create_security_holds_router
+    from modules import control_plane_guard as _guard
+    global auto_security, security_holds
+    security_holds = SecurityHolds(DATA_DIR / "security" / "holds.db", governance._audit)
+    auto_security = AutoSecurity(governance.get_audit_log, governance._audit, _auto_security_tells,
+                                 holds=security_holds, protected=_is_senior, consider=_auto_security_considers)
     auth_routes.ON_FAILED_SIGN_IN = lambda name: governance._audit(SIGN_IN_FAILED, "someone", str(name)[:64],
                                                                      "sign-in refused")
+    auth_routes.SIGN_IN_HELD = security_holds.sign_in_refusal
+    auth_routes.ON_SIGNED_IN = lambda name, role, address: (
+        security_holds.trust(address, f"{role} signed in") if role in ("owner", "admin", "mod") else None)
+    _guard.LOG, _guard.HELD = governance._audit, security_holds.command_refusal
+    if hub is not None:
+        hub.slow_check = security_holds.chat_refusal
+        hub.flood_log = lambda user: governance._audit(CHAT_FLOOD_REFUSED, str(user)[:128], None, "chat flood")
+    application.include_router(create_security_holds_router(
+        security_holds, _security_identity, may_lift=_security_may_lift, may_warn=_security_may_warn,
+        related=_suggestion_related, send=_send_drafted_warning, lifted=_security_hold_lifted,
+        rooms=_security_rooms, on_change=_positions_changed))
     auto_security.start()
     # Linked copies (modules/linked_copies.py): several owners' copies, one security person, one press to boot.
     from modules.linked_copies import LinkedCopies
@@ -2630,6 +2651,17 @@ async def upload_file(request: Request, identity: Dict[str, Any] = Depends(requi
 
         if not size:
             raise HTTPException(400, "Cannot upload an empty file")
+        # Automatic security quarantines a file that runs when opened (the user, 2026-12-13: "Quarantine a suspicious
+        # file"). It goes to DATA_DIR/quarantine, not imports, until a person lets it through with one press. The
+        # owner's own uploads are not held ("never ... acting against the owner").
+        quarantined = ""
+        if target == "" and security_holds is not None and identity.get("role") != "owner":
+            from modules.security_holds import suspicious_file
+            with temporary.open("rb") as head:
+                quarantined = suspicious_file(safe_name, head.read(8))
+            if quarantined:
+                dest_dir = DATA_DIR / "quarantine"
+                dest_dir.mkdir(parents=True, exist_ok=True)
         if target == "vod":
             import shutil
             import subprocess
@@ -2692,6 +2724,15 @@ async def upload_file(request: Request, identity: Dict[str, Any] = Depends(requi
 
         logger.info("Upload received: %s — %s (target=%s)", upload.filename, dest_path, target)
         result = {"ok": True, "filename": dest_path.name, "target": target, "size": size}
+        if quarantined:
+            from modules.security_holds import QUARANTINE
+            said = (f"Automatic security quarantined a file {identity.get('user_id') or 'someone'} uploaded, because "
+                    f"{quarantined}. It is not in the imports folder. A person can undo it with one press on the "
+                    "Positions page.")
+            held = security_holds.hold(QUARANTINE, dest_path.name, "suspicious_file", said, f"file={dest_path.name}")
+            await _auto_security_tells({"rule": "suspicious_file", "key": dest_path.name, "acted": True,
+                                        "hold": held["id"]}, said)
+            result.update(quarantined=True, why=quarantined)
         if target == "vod":
             result["asset"] = "vod/" + dest_path.name
         return result
@@ -5172,7 +5213,8 @@ async def _auto_security_tells(finding: Dict[str, Any], words: str) -> None:
             else " Nobody is on security duty, so it is with Jeremy.")
     if hub is not None:
         try:
-            await hub.post_system_message(HOST_LINE, "Automatic security: " + words + tail,
+            said = words if finding.get("acted") else "Automatic security: " + words
+            await hub.post_system_message(HOST_LINE, said + tail,
                                           author="Automatic security", author_id="system_security")
         except Exception:
             logger.exception("automatic security could not post to the host line")
@@ -5181,6 +5223,137 @@ async def _auto_security_tells(finding: Dict[str, Any], words: str) -> None:
                                         "important", words)
         if item.get("new"):
             await _jeremy_first_look(item)
+
+
+def _security_may_lift(identity: Dict[str, Any]) -> bool:
+    """Who may undo what automatic security did with one press: the owner, staff accounts, and positions that answer
+    security or may let people back in."""
+    if not identity.get("authenticated"):
+        return False
+    user, role = str(identity["user_id"]), str(identity.get("role") or "guest")
+    if role in ("owner", "admin", "mod"):
+        return True
+    return positions is not None and (positions.can(user, role, "answer_security") or positions.can(user, role, "unban"))
+
+
+def _security_may_warn(identity: Dict[str, Any]) -> bool:
+    """Who may send a drafted warning: whoever may send the system's warnings by hand (/api/governance/warn)."""
+    if not identity.get("authenticated"):
+        return False
+    user, role = str(identity["user_id"]), str(identity.get("role") or "guest")
+    if role in ("owner", "admin", "mod"):
+        return True
+    return positions is not None and (positions.can(user, role, "waiting_room") or positions.can(user, role, "boot"))
+
+
+def _security_rooms() -> Dict[str, str]:
+    """The rooms the owner can choose for: the whole place first, then each room with a door."""
+    return {"_place": "The whole place (every room without its own choice)", **dict(pubworld_doors.rooms)}
+
+
+def _person_room(user: str) -> str:
+    rec = pubworld_private.record(user) if pubworld_private is not None else None
+    room = str((rec or {}).get("room") or "")
+    return room if room in pubworld_doors.rooms else "_place"
+
+
+def _someone_on_duty(room: str) -> bool:
+    """Security on duty, or a host or director in charge of that room who is here."""
+    return _security_on_duty() or bool(_in_charge("" if room == "_place" else room)["users"])
+
+
+def _suggestion_related(suggestion: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """The related events beside a draft, as security_log.related labels them. Addresses stay out."""
+    from modules import security_log
+    rows = security_log.related(governance.get_audit_log(1000), int(suggestion["anchor"]))
+    return [{k: e.get(k) for k in ("log_id", "timestamp", "action", "actor_id", "target_id", "why")} for e in rows][:30]
+
+
+async def _auto_security_considers(found: Dict[str, Any]) -> None:
+    """Trouble with people: draft the next step on the discipline ladder and put it in front of the host. Never for
+    the owner, a host or staff. With nobody on duty, send it itself only where the owner allowed that for the room."""
+    from modules.positions import SYSTEM_WARNINGS
+    target, anchor = found["target"], found["anchor"]
+    if positions is None or security_holds is None or await _is_senior(target):
+        return
+    sent = positions.system_warnings_today(target)["sent"]
+    if sent < len(SYSTEM_WARNINGS):
+        level, text = sent + 1, SYSTEM_WARNINGS[sent]
+        step = "Send the first warning" if level == 1 else "Send the second warning"
+    else:
+        level, text = None, ""
+        step = ("They have had both warnings today. What comes next is the host's to choose: freeze them, send "
+                "them to the waiting room, or boot them.")
+    why = "Security's investigation traced a problem to this account and decided it was on purpose."
+    drafted = security_holds.suggest(int(anchor["log_id"]), target, why, level, text, step)
+    if drafted is None:
+        return
+    room = _person_room(target)
+    if level and not _someone_on_duty(room) and security_holds.room_choice(room) == "warnings":
+        try:
+            await _send_drafted_warning(drafted, None)
+            await _tell_host_line("Automatic security sent a warning itself: nobody was on duty and the owner allows "
+                                  "that in this room. It is in the security log.")
+            return
+        except HTTPException:
+            pass                                        # it stays open for a person
+    await _tell_host_line("Automatic security drafted a next step about someone. It is under Automatic security on "
+                          "the Positions page with the related events, for the host to decide.")
+    if not _someone_on_duty(room) and jeremy_intake is not None:
+        item = jeremy_intake.raise_item("jeremy_cricket", f"automatic security: draft {drafted['id']}", "important",
+                                        "Automatic security drafted a next step for the host. " + why)
+        if item.get("new"):
+            await _jeremy_first_look(item)
+
+
+async def _send_drafted_warning(drafted: Dict[str, Any], identity: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """Send a drafted warning: the host's one press (identity), or automatic security itself where the owner allowed it
+    (identity None). Either way the warning's author in the log is automatic security."""
+    from modules.security_holds import ACTOR, WARNING_SENT
+    from modules.positions import PositionError
+    target = drafted["target"]
+    by = str(identity["user_id"]) if identity else ""
+    if await _is_senior(target):
+        raise HTTPException(403, "Automatic security never acts against the owner, a host or staff.")
+    if identity is not None:
+        if by.casefold() == target.casefold():
+            raise HTTPException(400, "You can't warn yourself.")
+        if not positions.may_act_on(by, identity.get("role"), target, await _role_of(target)):
+            raise HTTPException(403, "That is the owner's call.")
+    if governance.is_banned(target)[0]:
+        raise HTTPException(409, "They are already out.")
+    if positions.system_warnings_today(target)["sent"] + 1 != drafted["level"]:
+        raise HTTPException(409, "Their warnings changed since this was drafted. Set it aside; a new draft will come "
+                                 "if it happens again.")
+    try:
+        warning = positions.warn(target, ACTOR)
+    except PositionError as exc:
+        raise HTTPException(exc.status, exc.message) from None
+    governance._audit(WARNING_SENT, ACTOR, target, f"suggestion={drafted['id']} level={warning['level']} "
+                      f"pressed_by={by or 'nobody_on_duty_room_rule'}")
+    security_holds.decide(drafted["id"], "sent", by or ACTOR)
+    delivered = await _deliver_discipline(target, warning)
+    return {"level": warning["level"], "delivered": delivered}
+
+
+async def _security_hold_lifted(hold: Dict[str, Any], identity: Dict[str, Any]) -> None:
+    """After the one press: a quarantined file goes back where it was going, and the host line hears who undid it."""
+    from modules.security_holds import QUARANTINE
+    if hold["kind"] == QUARANTINE:
+        name = dict(p.split("=", 1) for p in hold["detail"].split() if "=" in p).get("file", "")
+        source = DATA_DIR / "quarantine" / Path(name).name
+        if name and source.is_file():
+            dest_dir = DATA_DIR / "imports"
+            dest_dir.mkdir(parents=True, exist_ok=True)
+            for _ in range(1000):
+                dest = unique_child_path(dest_dir, source.name)
+                try:
+                    os.link(source, dest)
+                    source.unlink()
+                    break
+                except FileExistsError:
+                    continue
+    await _tell_host_line(f"{identity['user_id']} undid what automatic security did: {hold['what'].lower()}.")
 
 
 async def _tell_host_line(text: str) -> None:

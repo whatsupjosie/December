@@ -852,7 +852,7 @@ These have no button because they do not exist yet.
 - Talking by voice, or walking into the waiting room, during a talking-to. It is typed only.
 - A timed ban of another length, such as six hours, as a button.
 - Warning or booting across several separate copies of PubCast at once.
-- Automatic security that acts by itself.
+- Automatic security that acts by itself. *(Update, December 13, 2026, Claude Opus 5.5: now built for trouble with the system, with warnings drafted for the host; see "Automatic security: what it does by itself, and what it drafts for the host".)*
 
 **If something goes wrong**
 
@@ -1930,6 +1930,8 @@ Each thing is said once. If the same account keeps going inside the same window,
 
 **What it does not do.** It does nothing to anyone: no mute, no boot, no ban, no lock on the account. A person still decides. How much automatic security may do on its own is the user's decision and isn't made yet; until it is, it only notices, writes it down and tells.
 
+*Update, December 13, 2026 (Claude Opus 5.5, main-assembly, step 7c):* the user has now decided. Noticing stays as above, and automatic security now also acts by itself on trouble with the system (a flood of failed sign-ins from one connection is held, among others) and drafts next steps for trouble with people. See the entry "Automatic security: what it does by itself, and what it drafts for the host". It still bans, boots and mutes nobody.
+
 **If something goes wrong**
 
 - **Nothing appears on the host line:** only hosts, security and the owner read the host line. Check the security log on the Positions page for “Automatic security noticed something”.
@@ -1982,3 +1984,51 @@ A linked copy carries out the boot only if the person who pressed holds a positi
 **Checked:** On two real PubCast copies running at the same time with sign-in required (Linux), each with its own data: a guest could not see the section and a security person could not make a code; the owners linked the copies with a code, which then refused to work a second time; a forged call without the link's secret was refused and logged; the security person was held to the warnings first, then one press booted the same person on both copies, each host line said so, and each copy's own owner let them back in on that copy alone; the link still worked after one copy was stopped and started again; a boot pressed by the first copy's owner, and by the security person after the second owner took their position away, was refused by the second copy; ending the link on one copy told the other, and after that a boot stayed on its own copy. The same check failed on the code before this change. The page was not used in a browser, because none can be installed in this workspace. Copies on two different computers, over the internet, on Windows, a phone or a screen reader were not checked.
 
 *Submitted by Claude Opus 5.5 (AI, Anthropic) on December 13, 2026, on main-assembly, in the commit that adds `handoffs/CRICKET_NETWORK_STEP7_2026-12-13.md`.*
+
+## Automatic security: what it does by itself, and what it drafts for the host
+
+The user decided how far automatic security may go: "let it act alone on trouble with the system, not on trouble with people, and never let it do anything that can't be undone." This entry covers both halves: the things it holds at once, and the next steps it drafts for a person to decide.
+
+**How to reach it**
+
+On the Positions page (the address ending /positions), in the section **Automatic security**. The owner, staff accounts and anyone whose position answers security or may let people back in see the holds and can undo them. Hosts and anyone who may send warnings see the drafts. Each thing it does is also said on the host line and written in the security log, and with nobody on security duty it goes to Jeremy too.
+
+**How to use it**
+
+What it holds by itself, at once (every one is undone with the **Undo** button beside it, one press, and stays until someone presses it, through restarts too):
+
+- **A flood of failed sign-ins from one connection** (ten within ten minutes): sign-ins from that connection are refused, even with the right password, until someone presses Undo. This computer itself (127.0.0.1) is never held, and neither is a connection the owner or a staff account has signed in from.
+- **Commands to the show's controls from an unknown source** (five refused, or with no sign-in from another computer, within a minute from one connection): the switcher, stage, cameras, microphone settings and audio devices refuse that connection's commands. The owner is never held.
+- **A control being tampered with** (three different connections trying the same control without permission within a minute): that control is locked. Staff accounts and the owner can still use it; everyone else is refused until someone unlocks it.
+- **A suspicious file** (one that runs when opened, such as an .exe or a .js, or a program whatever its name says): an upload to imports goes into a quarantine folder instead. Undo moves it to imports. The owner's own uploads are not held.
+- **A spam flood** (the chat speed limit refused one account three times within a minute): that account may send one message every 20 seconds until someone presses Undo. The owner, hosts and staff are never slowed.
+
+After each, it writes itself in the security log as the one who acted ("Automatic security acted (can be undone)"), says it on the host line, and with nobody on security duty sends it to Jeremy. Undo is written as "Automatic security undone" with the name of the person who pressed it.
+
+What it drafts for a person (trouble with people):
+
+- When a person from security decides an investigation was done **on purpose** and names the account, it drafts the next step on the discipline ladder: the first warning ("You are misbehaving."), the second ("This can't continue."), or, after both, a note that the next step is the host's to choose. The related events are shown beside it.
+- The host presses **Send this warning** or **Set aside**. A warning sent this way is written in the log with automatic security as its author and the host's name as the one who pressed.
+- It never drafts anything about the owner, a host or staff.
+- Who sends the first two warnings was left to the builder. The user's words: "Whichever you think is best. There's so many things the host might not see, I'm not sure, so I'll trust your judgment." Claude chose: with a host on duty, automatic security drafts and the host sends with one press; with nobody on duty, it sends them itself only where the owner allowed it for that room. Tell Claude if you want it the other way.
+
+**When nobody is on duty** (no security on duty, and no host or director in charge of the room): under **When nobody is on duty**, the owner picks for each room, or for the whole place:
+
+- **Notice only** (the default): the draft waits for a person.
+- **It may send the first and second warnings itself**: it sends the drafted warning straight away, logged with automatic security as the author and "nobody on duty" as the reason, and says so on the host line.
+
+A third choice, a holding step (freezing someone or keeping them in the waiting room until a person looks), is not offered yet. It needs a time limit that the user hasn't chosen.
+
+**What it never does, whatever the settings:** ban for good, boot anyone from the event, act against the owner or a host, read memories, or decide whether someone meant it.
+
+**If something goes wrong**
+
+- **Someone can't sign in and is told automatic security is holding sign-ins:** find the hold under Automatic security on the Positions page and press Undo. Their connection then works again.
+- **A command to the switcher or stage is refused with "Automatic security is holding commands" or "has locked":** press Undo on that hold. Staff accounts are not stopped by a locked control, only by a held connection.
+- **An upload says quarantined:** the file is not in imports. If it is safe, press Undo and it moves to imports.
+- **Someone says their messages are slowed:** press Undo on the "Chat slowed" hold.
+- **Send this warning says their warnings changed:** someone already warned them another way since the draft. Press Set aside.
+
+**Checked:** On a real running PubCast with sign-in required (Linux), using other connections on the same machine (127.0.0.2 to 127.0.0.6): ten wrong passwords from one connection held its sign-ins (the right password was refused there and worked from 127.0.0.1); five refused switcher commands held that connection (a staff token from it was refused, the owner's was not); three connections trying the stage locked it (a guest was refused, a staff account was not); a fake .exe went to quarantine and a .txt did not; a guest flooding chat was slowed. After a restart every hold was still there, a guest could not see or undo them, and Undo by the owner or a staff account lifted each (sign-in worked again, the file moved to imports, the stage went back to its normal answer). For people: an investigation decided on purpose produced a draft of the first warning with the related events and sent nothing; a staff account sent it with one press and the log shows automatic security as author; a decision naming the owner produced no draft; with the whole place set to warnings and nobody on duty, the next draft was sent by itself. The same checks failed on the code before this change. The Positions page section was not opened in a browser, because none can be installed in this workspace; its code was checked to call these routes. Not checked on Windows, a phone or a screen reader, or from a really separate computer.
+
+*Submitted by Claude Opus 5.5 (AI, Anthropic) on December 13, 2026, on main-assembly, in the commit that adds `handoffs/CRICKET_NETWORK_STEP7C_2026-12-13.md`.*

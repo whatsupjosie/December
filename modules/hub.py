@@ -481,9 +481,25 @@ class Hub:
         """
         if str(role or "").lower() in CHAT_FLOOD_EXEMPT_ROLES:
             return ""
+        slowed = getattr(self, "slow_check", None)
+        if slowed is not None:                  # automatic security slowed this account after a spam flood
+            refusal = slowed(user_id)
+            if refusal:
+                return refusal
         result = self.chat_flood_limiter.allow(f"chat:{user_id}")
         if result.allowed:
             return ""
+        noted = getattr(self, "flood_log", None)
+        if noted is not None:                   # written down for automatic security, at most once every 5 seconds
+            import time as _time
+            seen = self.__dict__.setdefault("_flood_logged", {})
+            now = _time.monotonic()
+            if now - seen.get(user_id, -60.0) >= 5.0:
+                seen[user_id] = now
+                try:
+                    noted(user_id)
+                except Exception:
+                    logger.exception("chat flood could not be written down")
         return f"You're sending messages too fast. Try again in {result.retry_after} seconds."
 
     def _chat_refusal(self, user_id: str) -> str:
