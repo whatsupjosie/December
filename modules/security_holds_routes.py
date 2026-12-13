@@ -5,25 +5,18 @@
 - GET  /api/security/suggestions           what it drafted for the host, with the related events
 - POST /api/security/suggestions/{id}/send the host's one press: send the drafted warning
 - POST /api/security/suggestions/{id}/set-aside   the host decides not to
-- GET  /api/security/rooms                 per room, what it may do when nobody is on duty
-- POST /api/security/rooms                 the owner's choice for one room
 
 Who: holds and drafts are for the owner, staff accounts and anyone whose position answers security or may send
-warnings. The per-room choice is the owner's alone.
+warnings. A drafted warning is only ever sent by a person's press: the host is always there (the user, 2026-12-13:
+"There's never going to be nobody there because the hosts always there otherwise nobody turns the program on").
 """
 from __future__ import annotations
 
 from typing import Any, Awaitable, Callable, Dict, List
 
-from fastapi import APIRouter, Body, Depends, HTTPException
-from pydantic import BaseModel
+from fastapi import APIRouter, Depends, HTTPException
 
-from .security_holds import ROOM_CHOICE_WORDS, ROOM_CHOICES, SecurityHolds
-
-
-class RoomChoice(BaseModel):
-    room: str
-    choice: str
+from .security_holds import SecurityHolds
 
 
 def create_security_holds_router(holds: SecurityHolds, current_identity, *,
@@ -32,7 +25,6 @@ def create_security_holds_router(holds: SecurityHolds, current_identity, *,
                                  related: Callable[[Dict[str, Any]], List[Dict[str, Any]]],
                                  send: Callable[[Dict[str, Any], Dict[str, Any]], Awaitable[Dict[str, Any]]],
                                  lifted: Callable[[Dict[str, Any], Dict[str, Any]], Awaitable[None]],
-                                 rooms: Callable[[], Dict[str, str]],
                                  on_change: Callable[[], Awaitable[None]]) -> APIRouter:
     router = APIRouter(prefix="/api/security", tags=["Automatic security"])
 
@@ -104,30 +96,6 @@ def create_security_holds_router(holds: SecurityHolds, current_identity, *,
         if not done["changed"]:
             raise HTTPException(409, "That draft was already decided.")
         holds.log("AUTO_SECURITY_SET_ASIDE", by, done["target"], f"suggestion={sid}")
-        await on_change()
-        return {"ok": True}
-
-    @router.get("/rooms")
-    async def list_rooms(identity: Dict[str, Any] = Depends(current_identity)):
-        signed_in(identity)
-        if not may_see(identity):
-            raise HTTPException(403, "Only the owner, staff and security see this.")
-        chosen = holds.room_choices()
-        names = rooms()
-        return {"rooms": [{"room": r, "name": n, "choice": chosen.get(r, "")} for r, n in names.items()],
-                "choices": [{"choice": c, "words": ROOM_CHOICE_WORDS[c]} for c in ROOM_CHOICES],
-                "may_choose": identity.get("role") == "owner"}
-
-    @router.post("/rooms")
-    async def choose_room(body: RoomChoice = Body(...), identity: Dict[str, Any] = Depends(current_identity)):
-        by = signed_in(identity)
-        if identity.get("role") != "owner":
-            raise HTTPException(403, "Only the owner chooses what automatic security may do in a room.")
-        if body.room not in rooms():
-            raise HTTPException(404, "There is no such room.")
-        if body.choice not in ROOM_CHOICES:
-            raise HTTPException(400, "Choose notice or warnings.")
-        holds.set_room_choice(body.room, body.choice, by)
         await on_change()
         return {"ok": True}
 

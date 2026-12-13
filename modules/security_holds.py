@@ -19,9 +19,8 @@ suggests the next step on your discipline ladder. The host decides." Those draft
 reading memories, or deciding whether someone meant it." Nothing in this file can do any of those: there is no code
 here that bans, boots, reads a memory or sets an outcome.
 
-And for when nobody is on duty, "The owner chooses for each room what it may do when nobody is on duty ... Option one
-would be the default": the per-room choice is kept here as ``notice`` (the default) or ``warnings``. A third choice, a
-holding step with a time limit, waits on the user for the length of that limit and is not offered.
+There is no setting for "when nobody is on duty". The user, 2026-12-13: "There's never going to be nobody there
+because the hosts always there otherwise nobody turns the program on." So every draft waits for a person's press.
 """
 from __future__ import annotations
 
@@ -39,7 +38,6 @@ UNDONE = "AUTO_SECURITY_UNDONE"
 DRAFTED = "AUTO_SECURITY_DRAFTED"
 WARNING_SENT = "AUTO_SECURITY_WARNING_SENT"
 SUGGESTION_SET_ASIDE = "AUTO_SECURITY_SET_ASIDE"
-ROOM_RULE_SET = "AUTO_SECURITY_ROOM_RULE"
 
 SIGN_IN, COMMANDS, CONTROL, QUARANTINE, SLOW = "sign_in", "commands", "control", "quarantine", "slow"
 KINDS = (SIGN_IN, COMMANDS, CONTROL, QUARANTINE, SLOW)
@@ -53,12 +51,6 @@ KIND_WORDS = {
 
 # [C] Claude's numbers, for the user to change.
 SLOW_SECONDS = 20                     # a slowed account may send one message every 20 seconds
-NOTICE, WARNINGS = "notice", "warnings"
-ROOM_CHOICES = (NOTICE, WARNINGS)     # the holding step waits on the user's time limit
-ROOM_CHOICE_WORDS = {
-    NOTICE: "Notice only: it writes it down and tells Jeremy (the default)",
-    WARNINGS: "It may send the first and second warnings itself",
-}
 MAX_LIST = 200
 
 # Connections that are this computer itself. Holding them would hold the owner at their own desk.
@@ -110,8 +102,6 @@ class SecurityHolds:
                     lifted_at REAL, lifted_by TEXT);
                 CREATE INDEX IF NOT EXISTS holds_key ON holds (kind, key);
                 CREATE TABLE IF NOT EXISTS trusted (address TEXT PRIMARY KEY, at REAL NOT NULL, why TEXT NOT NULL);
-                CREATE TABLE IF NOT EXISTS room_rules (room TEXT PRIMARY KEY, choice TEXT NOT NULL, by TEXT NOT NULL,
-                    at REAL NOT NULL);
                 CREATE TABLE IF NOT EXISTS suggestions (id TEXT PRIMARY KEY, at REAL NOT NULL, anchor INTEGER UNIQUE,
                     target TEXT NOT NULL, why TEXT NOT NULL, level INTEGER, text TEXT NOT NULL DEFAULT '',
                     step TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open', decided_by TEXT, decided_at REAL);
@@ -225,25 +215,6 @@ class SecurityHolds:
         self._last_message[key] = now
         return ""
 
-    # ---- per room: what it may do when nobody is on duty --------------------------------------------------------
-    def room_choice(self, room: str, place: str = "_place") -> str:
-        with self._db() as db:
-            row = db.execute("SELECT choice FROM room_rules WHERE room = ?", (room,)).fetchone()
-            if row is None and room != place:
-                row = db.execute("SELECT choice FROM room_rules WHERE room = ?", (place,)).fetchone()
-        return row["choice"] if row else NOTICE
-
-    def set_room_choice(self, room: str, choice: str, by: str) -> None:
-        if choice not in ROOM_CHOICES:
-            raise ValueError(choice)
-        with self._db() as db:
-            db.execute("INSERT OR REPLACE INTO room_rules VALUES (?,?,?,?)", (room, choice, by, self.clock()))
-        self.log(ROOM_RULE_SET, by, room, f"room={room} choice={choice}")
-
-    def room_choices(self) -> Dict[str, str]:
-        with self._db() as db:
-            return {r["room"]: r["choice"] for r in db.execute("SELECT room, choice FROM room_rules")}
-
     # ---- suggestions: the host decides --------------------------------------------------------------------------
     def suggest(self, anchor: int, target: str, why: str, level: Optional[int], text: str, step: str) -> Optional[Dict[str, Any]]:
         """Write one draft for an event in the log. The same event never gets a second draft (None)."""
@@ -286,4 +257,4 @@ def control_words(control: str) -> str:
 
 __all__ = ["SecurityHolds", "suspicious_file", "control_words", "ACTOR", "ACTED", "UNDONE", "DRAFTED",
            "WARNING_SENT", "SUGGESTION_SET_ASIDE", "KINDS", "SIGN_IN", "COMMANDS", "CONTROL", "QUARANTINE", "SLOW",
-           "NOTICE", "WARNINGS", "ROOM_CHOICES", "ROOM_CHOICE_WORDS", "SLOW_SECONDS", "OWN_COMPUTER"]
+           "SLOW_SECONDS", "OWN_COMPUTER"]

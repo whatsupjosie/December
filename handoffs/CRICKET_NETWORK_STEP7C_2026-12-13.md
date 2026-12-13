@@ -1,6 +1,6 @@
 # Cricket network, step 7c: automatic security acts on system trouble and drafts for people trouble (2026-12-13)
 
-For a cold reader. Branch: `main-assembly`. Task: "Build the Cricket network into PubCast". Written by Claude Opus 5.5. Step 7a (noticing only) and 7b (linked copies) are in `handoffs/CRICKET_NETWORK_STEP7_2026-12-13.md`. This step builds the user's answer to the question 7a left open.
+For a cold reader. **Read the step 7d part at the end first: the per-room "nobody on duty" setting described below was taken out the same day, and automatic security now never sends a warning by itself.** Branch: `main-assembly`. Task: "Build the Cricket network into PubCast". Written by Claude Opus 5.5. Step 7a (noticing only) and 7b (linked copies) are in `handoffs/CRICKET_NETWORK_STEP7_2026-12-13.md`. This step builds the user's answer to the question 7a left open.
 
 ## What the user decided (her words, unchanged)
 
@@ -57,3 +57,30 @@ Security log lines: `AUTO_SECURITY_ACTED` (actor `system_security`, details `hol
 
 - Her time limit for the optional holding step when nobody is on duty.
 - A hack that isn't one of the patterns above (for example, odd requests to other routes) isn't detected yet; tell me which you see.
+
+---
+
+# Step 7d: the host is always there, so automatic security never sends a warning itself (2026-12-13)
+
+## What the user said (her words, unchanged)
+
+Asked how long a hold could last when nobody is on duty, she answered: "There's never going to be nobody there because the hosts always there otherwise nobody turns the program on"
+
+## What changed
+
+- `main.py`: `_auto_security_considers` only drafts; it never sends. `_send_drafted_warning` needs the person who pressed. `_security_rooms`, `_person_room` and `_someone_on_duty` are gone. Drafts still go to Jeremy when nobody holds security duty, as in 7a.
+- `modules/security_holds_routes.py`: `GET` and `POST /api/security/rooms` are gone.
+- `modules/security_holds.py`: the room choice (`room_choice`, `set_room_choice`, `room_choices`, `NOTICE`, `WARNINGS`, `ROOM_CHOICES`, the `room_rules` table for new databases) is gone. An older `holds.db` keeps an unused `room_rules` table; nothing reads it.
+- `static/positions.html`, `static/positions.js`: the "When nobody is on duty" part of the Automatic security section is gone. Old `AUTO_SECURITY_ROOM_RULE` log lines still read in words.
+- `USER_MANUAL.md`: the entry now says a person always presses Send.
+- The hold-time question is closed: no hold is built.
+
+## Why this is the right reading
+
+When no host position is given out, `positions.in_charge` falls back to the owner, who is the one running PubCast. Before this change that counted as "nobody on duty" and, if the owner had picked "warnings", automatic security would have sent warnings with the owner sitting right there. Her answer rules that out.
+
+## How it was proved
+
+- Before (code at 1c02649): `test_there_is_no_setting_that_lets_it_send_warnings_by_itself` and `test_the_positions_page_shows_holds_with_undo_and_drafts_with_send` failed (the setting and page part existed), and the live `test_people_trouble_is_drafted_for_the_host_and_never_sent_by_itself` failed (`GET /api/security/rooms` answered 200).
+- After: those, the rest of `tests/test_security_holds.py` and `tests/test_security_holds_live.py`, and both automatic-security test files pass (15). The live test has no host position given out: a second on-purpose investigation leaves its draft open with nothing sent until the owner presses Send, and the log shows automatic security as author with `pressed_by=josie`.
+- Full test folder after: see the session record.

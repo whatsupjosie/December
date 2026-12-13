@@ -1555,7 +1555,7 @@ async def lifespan(application: FastAPI):
     application.include_router(create_security_holds_router(
         security_holds, _security_identity, may_lift=_security_may_lift, may_warn=_security_may_warn,
         related=_suggestion_related, send=_send_drafted_warning, lifted=_security_hold_lifted,
-        rooms=_security_rooms, on_change=_positions_changed))
+        on_change=_positions_changed))
     auto_security.start()
     # Linked copies (modules/linked_copies.py): several owners' copies, one security person, one press to boot.
     from modules.linked_copies import LinkedCopies
@@ -5246,22 +5246,6 @@ def _security_may_warn(identity: Dict[str, Any]) -> bool:
     return positions is not None and (positions.can(user, role, "waiting_room") or positions.can(user, role, "boot"))
 
 
-def _security_rooms() -> Dict[str, str]:
-    """The rooms the owner can choose for: the whole place first, then each room with a door."""
-    return {"_place": "The whole place (every room without its own choice)", **dict(pubworld_doors.rooms)}
-
-
-def _person_room(user: str) -> str:
-    rec = pubworld_private.record(user) if pubworld_private is not None else None
-    room = str((rec or {}).get("room") or "")
-    return room if room in pubworld_doors.rooms else "_place"
-
-
-def _someone_on_duty(room: str) -> bool:
-    """Security on duty, or a host or director in charge of that room who is here."""
-    return _security_on_duty() or bool(_in_charge("" if room == "_place" else room)["users"])
-
-
 def _suggestion_related(suggestion: Dict[str, Any]) -> List[Dict[str, Any]]:
     """The related events beside a draft, as security_log.related labels them. Addresses stay out."""
     from modules import security_log
@@ -5271,7 +5255,8 @@ def _suggestion_related(suggestion: Dict[str, Any]) -> List[Dict[str, Any]]:
 
 async def _auto_security_considers(found: Dict[str, Any]) -> None:
     """Trouble with people: draft the next step on the discipline ladder and put it in front of the host. Never for
-    the owner, a host or staff. With nobody on duty, send it itself only where the owner allowed that for the room."""
+    the owner, a host or staff. It never sends anything itself: the user, 2026-12-13, "There's never going to be
+    nobody there because the hosts always there otherwise nobody turns the program on." """
     from modules.positions import SYSTEM_WARNINGS
     target, anchor = found["target"], found["anchor"]
     if positions is None or security_holds is None or await _is_senior(target):
@@ -5288,38 +5273,28 @@ async def _auto_security_considers(found: Dict[str, Any]) -> None:
     drafted = security_holds.suggest(int(anchor["log_id"]), target, why, level, text, step)
     if drafted is None:
         return
-    room = _person_room(target)
-    if level and not _someone_on_duty(room) and security_holds.room_choice(room) == "warnings":
-        try:
-            await _send_drafted_warning(drafted, None)
-            await _tell_host_line("Automatic security sent a warning itself: nobody was on duty and the owner allows "
-                                  "that in this room. It is in the security log.")
-            return
-        except HTTPException:
-            pass                                        # it stays open for a person
     await _tell_host_line("Automatic security drafted a next step about someone. It is under Automatic security on "
                           "the Positions page with the related events, for the host to decide.")
-    if not _someone_on_duty(room) and jeremy_intake is not None:
+    if not _security_on_duty() and jeremy_intake is not None:
         item = jeremy_intake.raise_item("jeremy_cricket", f"automatic security: draft {drafted['id']}", "important",
                                         "Automatic security drafted a next step for the host. " + why)
         if item.get("new"):
             await _jeremy_first_look(item)
 
 
-async def _send_drafted_warning(drafted: Dict[str, Any], identity: Optional[Dict[str, Any]]) -> Dict[str, Any]:
-    """Send a drafted warning: the host's one press (identity), or automatic security itself where the owner allowed it
-    (identity None). Either way the warning's author in the log is automatic security."""
+async def _send_drafted_warning(drafted: Dict[str, Any], identity: Dict[str, Any]) -> Dict[str, Any]:
+    """Send a drafted warning on a person's one press. The warning's author in the log is automatic security, with
+    the person who pressed beside it. Automatic security never sends one by itself."""
     from modules.security_holds import ACTOR, WARNING_SENT
     from modules.positions import PositionError
     target = drafted["target"]
-    by = str(identity["user_id"]) if identity else ""
+    by = str(identity["user_id"])
     if await _is_senior(target):
         raise HTTPException(403, "Automatic security never acts against the owner, a host or staff.")
-    if identity is not None:
-        if by.casefold() == target.casefold():
-            raise HTTPException(400, "You can't warn yourself.")
-        if not positions.may_act_on(by, identity.get("role"), target, await _role_of(target)):
-            raise HTTPException(403, "That is the owner's call.")
+    if by.casefold() == target.casefold():
+        raise HTTPException(400, "You can't warn yourself.")
+    if not positions.may_act_on(by, identity.get("role"), target, await _role_of(target)):
+        raise HTTPException(403, "That is the owner's call.")
     if governance.is_banned(target)[0]:
         raise HTTPException(409, "They are already out.")
     if positions.system_warnings_today(target)["sent"] + 1 != drafted["level"]:
@@ -5330,8 +5305,8 @@ async def _send_drafted_warning(drafted: Dict[str, Any], identity: Optional[Dict
     except PositionError as exc:
         raise HTTPException(exc.status, exc.message) from None
     governance._audit(WARNING_SENT, ACTOR, target, f"suggestion={drafted['id']} level={warning['level']} "
-                      f"pressed_by={by or 'nobody_on_duty_room_rule'}")
-    security_holds.decide(drafted["id"], "sent", by or ACTOR)
+                      f"pressed_by={by}")
+    security_holds.decide(drafted["id"], "sent", by)
     delivered = await _deliver_discipline(target, warning)
     return {"level": warning["level"], "delivered": delivered}
 

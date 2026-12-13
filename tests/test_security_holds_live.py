@@ -197,7 +197,7 @@ def test_system_trouble_is_held_at_once_and_undone_with_one_press(tmp_path):
         server.stop()
 
 
-def test_people_trouble_is_drafted_for_the_host_and_sent_alone_only_where_the_owner_allowed(tmp_path):
+def test_people_trouble_is_drafted_for_the_host_and_never_sent_by_itself(tmp_path):
     data = tmp_path / "data"
     data.mkdir()
     server = Server(data)
@@ -226,7 +226,7 @@ def test_people_trouble_is_drafted_for_the_host_and_sent_alone_only_where_the_ow
             assert r.status_code == 200, r.text
             return r.json()["suggestions"]
 
-        # Nobody on duty, default notice-only: a draft waits for the host; nothing is sent.
+        # A draft waits for the host; nothing is sent.
         investigation("someone keeps muting my mic", "dex")
         found = _wait_for(lambda: [s for s in drafts() if s["target"] == "dex"])
         d = found[0]
@@ -250,21 +250,23 @@ def test_people_trouble_is_drafted_for_the_host_and_sent_alone_only_where_the_ow
         time.sleep(7)
         assert not [s for s in drafts() if s["target"] == "josie"]
 
-        # The per-room choice is the owner's; with "warnings" and nobody on duty it sends the warning itself.
-        assert api(base, "POST", "/api/security/rooms", "hosty", "mod",
-                   json={"room": "_place", "choice": "warnings"}).status_code == 403
+        # The host is always there (the user: "There's never going to be nobody there because the hosts always
+        # there otherwise nobody turns the program on"), so there is no nobody-on-duty setting and automatic
+        # security never sends a warning by itself: with no host position held, the draft still waits for a person.
+        assert api(base, "GET", "/api/security/rooms", "josie", "owner").status_code == 404
         assert api(base, "POST", "/api/security/rooms", "josie", "owner",
-                   json={"room": "_place", "choice": "hold"}).status_code == 400
-        assert api(base, "POST", "/api/security/rooms", "josie", "owner",
-                   json={"room": "_place", "choice": "warnings"}).status_code == 200
-        rooms = api(base, "GET", "/api/security/rooms", "josie", "owner").json()
-        assert [r["choice"] for r in rooms["rooms"] if r["room"] == "_place"] == ["warnings"]
+                   json={"room": "_place", "choice": "warnings"}).status_code in (404, 405)
         investigation("the door sign keeps changing by itself", "eve")
-        eve = _wait_for(lambda: [s for s in drafts() if s["target"] == "eve" and s["status"] == "sent"])
-        assert eve and eve[0]["decided_by"] == "system_security"
+        eve = _wait_for(lambda: [s for s in drafts() if s["target"] == "eve"])
+        time.sleep(7)
+        assert [s["status"] for s in drafts() if s["target"] == "eve"] == ["open"]
+        assert not _log_rows(data, "action = 'AUTO_SECURITY_WARNING_SENT' AND target_id = 'eve'")
+        assert not _log_rows(data, "action = 'SYSTEM_WARNING' AND target_id = 'eve'")
+        assert not any("sent a warning itself" in m["text"] for m in host_line(base))
+        r = api(base, "POST", f"/api/security/suggestions/{eve[0]['id']}/send", "josie", "owner")
+        assert r.status_code == 200 and r.json()["level"] == 1, r.text
         sent = _log_rows(data, "action = 'AUTO_SECURITY_WARNING_SENT' AND target_id = 'eve'")
-        assert sent and "pressed_by=nobody_on_duty_room_rule" in sent[0][3]
-        assert any("sent a warning itself" in m["text"] for m in host_line(base))
+        assert sent and sent[0][1] == "system_security" and "pressed_by=josie" in sent[0][3]
         # nothing it did was a ban, a boot, a mute or a freeze
         assert not _log_rows(data, "actor_id = 'system_security' AND action IN ('BAN','MUTE','FREEZE','KICK')")
     finally:

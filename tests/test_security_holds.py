@@ -137,20 +137,20 @@ def test_what_each_hold_refuses_and_who_it_never_refuses(tmp_path):
     assert holds.chat_refusal("someone_else") == ""
 
 
-def test_per_room_choice_defaults_to_notice_and_a_room_follows_the_whole_place(tmp_path):
-    holds, lines = _store(tmp_path)
-    assert holds.room_choice("bar") == "notice"
-    holds.set_room_choice("_place", "warnings", "josie")
-    assert holds.room_choice("bar") == "warnings"
-    holds.set_room_choice("bar", "notice", "josie")
-    assert holds.room_choice("bar") == "notice" and holds.room_choice("stage") == "warnings"
-    try:
-        holds.set_room_choice("bar", "hold", "josie")          # the holding step waits on the user's time limit
-        raise AssertionError("hold is not offered yet")
-    except ValueError:
-        pass
-    assert ("AUTO_SECURITY_ROOM_RULE", "josie", "bar", "room=bar choice=notice") in lines
-
+def test_there_is_no_setting_that_lets_it_send_warnings_by_itself(tmp_path):
+    # The user: "There's never going to be nobody there because the hosts always there otherwise nobody turns the
+    # program on." So no per-room nobody-on-duty choice exists; a person always sends a drafted warning.
+    import modules.security_holds as sh
+    for gone in ("room_choice", "set_room_choice", "room_choices"):
+        assert not hasattr(sh.SecurityHolds, gone)
+    for gone in ("ROOM_CHOICES", "ROOM_CHOICE_WORDS", "NOTICE", "WARNINGS"):
+        assert not hasattr(sh, gone)
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1]
+    main = (root / "main.py").read_text(encoding="utf-8")
+    assert "nobody_on_duty_room_rule" not in main and "sent a warning itself" not in main
+    routes = (root / "modules" / "security_holds_routes.py").read_text(encoding="utf-8")
+    assert '"/rooms"' not in routes
 
 def test_people_trouble_gets_one_draft_per_event_and_nothing_is_done_to_anyone(tmp_path):
     now = 9000.0
@@ -176,14 +176,16 @@ def test_people_trouble_gets_one_draft_per_event_and_nothing_is_done_to_anyone(t
     assert not [l for l in lines if l[0] in ("BAN", "MUTE", "FREEZE", "SYSTEM_WARNING")]
 
 
-def test_the_positions_page_shows_holds_with_undo_drafts_with_send_and_the_room_choice():
+def test_the_positions_page_shows_holds_with_undo_and_drafts_with_send():
     from pathlib import Path
     root = Path(__file__).resolve().parents[1]
     page = (root / "static" / "positions.html").read_text(encoding="utf-8")
     script = (root / "static" / "positions.js").read_text(encoding="utf-8")
-    for wanted in ('id="autoSection"', 'id="autoHolds"', 'id="autoDrafts"', 'id="autoRooms"'):
+    for wanted in ('id="autoSection"', 'id="autoHolds"', 'id="autoDrafts"'):
         assert wanted in page
+    assert 'id="autoRooms"' not in page and "When nobody is on duty" not in page
+    assert "/api/security/rooms" not in script
     for wanted in ("'/api/security/holds'", "/api/security/holds/${encodeURIComponent(h.id)}/lift",
-                   "/api/security/suggestions/${encodeURIComponent(s.id)}/send", "'/api/security/rooms'",
+                   "/api/security/suggestions/${encodeURIComponent(s.id)}/send",
                    "textContent: 'Undo'", "textContent: 'Send this warning'", "await renderAuto();"):
         assert wanted in script

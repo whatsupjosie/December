@@ -119,7 +119,7 @@
                     LINKED_BOOT: 'Booted on every linked copy', LINKED_BOOT_REFUSED: 'A boot from a linked copy was refused',
                     AUTO_SECURITY_ACTED: 'Automatic security acted (can be undone)', AUTO_SECURITY_UNDONE: 'Automatic security undone',
                     AUTO_SECURITY_DRAFTED: 'Automatic security drafted a next step', AUTO_SECURITY_WARNING_SENT: 'Drafted warning sent',
-                    AUTO_SECURITY_SET_ASIDE: 'Drafted step set aside', AUTO_SECURITY_ROOM_RULE: 'Room choice for automatic security',
+                    AUTO_SECURITY_SET_ASIDE: 'Drafted step set aside', AUTO_SECURITY_ROOM_RULE: 'Room choice for automatic security (no longer used)',
                     CONTROL_REFUSED: 'A control command was refused', CONTROL_UNSIGNED: 'A control command came with no sign-in',
                     CHAT_FLOOD_REFUSED: 'Chat refused for sending too fast', SYSTEM_WARNING: 'System warning sent' };
 
@@ -173,13 +173,12 @@
       : [el('div', { className: 'meta', textContent: 'Nobody has opened their Cricket yet.' })]));
   }
 
-  // Automatic security (GET /api/security/...): holds undone with one press, drafts the host sends or sets aside,
-  // and the owner's per-room choice for when nobody is on duty.
+  // Automatic security (GET /api/security/...): holds undone with one press, drafts the host sends or sets aside.
+  // A drafted warning is only ever sent by a person's press.
   async function renderAuto() {
-    let holds, drafts, rooms;
+    let holds, drafts;
     try {
-      [holds, drafts, rooms] = await Promise.all([call('GET', '/api/security/holds'), call('GET', '/api/security/suggestions'),
-                                                  call('GET', '/api/security/rooms')]);
+      [holds, drafts] = await Promise.all([call('GET', '/api/security/holds'), call('GET', '/api/security/suggestions')]);
     } catch (_) { $('autoSection').hidden = true; return; }
     $('autoSection').hidden = false;
     const when = t => new Date(t * 1000).toLocaleString();
@@ -199,7 +198,7 @@
         el('div', { textContent: s.why }),
         ...(s.text ? [el('div', { textContent: `The warning they would see: "${s.text}"` })] : []),
         el('div', { className: 'meta', textContent: s.status === 'open' ? `Drafted ${when(s.at)}`
-          : `${s.status === 'sent' ? 'Sent' : 'Set aside'} by ${s.decided_by === 'system_security' ? 'automatic security (nobody was on duty)' : s.decided_by}` }));
+          : `${s.status === 'sent' ? 'Sent' : 'Set aside'} by ${s.decided_by}` }));
       if (s.related && s.related.length) {
         card.append(el('div', { className: 'meta', textContent: 'Related: ' + s.related.map(e =>
           `${ACTIONS[e.action] || e.action}${e.why ? ' (' + e.why + ')' : ''}`).join('; ') }));
@@ -216,16 +215,6 @@
       }
       return card;
     }) : [el('div', { className: 'meta', textContent: 'Nothing drafted.' })]));
-    $('autoRooms').replaceChildren(...rooms.rooms.map(r => {
-      const row = el('div', { className: 'row' }, el('span', { textContent: r.name }));
-      const pick = el('select', { disabled: !rooms.may_choose },
-        ...(r.room === '_place' ? [] : [option('', 'Same as the whole place')]),
-        ...rooms.choices.map(c => option(c.choice, c.words)));
-      pick.value = r.choice || (r.room === '_place' ? 'notice' : '');
-      pick.addEventListener('change', () => { if (pick.value) act('POST', '/api/security/rooms', { room: r.room, choice: pick.value }, 'Saved.'); });
-      row.append(pick);
-      return row;
-    }));
   }
 
   // Linked copies (GET /api/linked-copies): the owner links and unlinks; whoever may boot here can boot everywhere.

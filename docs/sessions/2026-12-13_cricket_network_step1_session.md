@@ -357,5 +357,11 @@ Each step has a signed, dated `USER_MANUAL.md` entry.
 - The user decided how far automatic security goes: "let it act alone on trouble with the system, not on trouble with people, and never let it do anything that can't be undone." On the first two warnings: "Whichever you think is best... I'll trust your judgment."
 - **Built:** holds it makes by itself, each undone with one press and kept through restarts: held sign-ins from a connection, held control commands from a connection, a locked control, a quarantined upload, slowed chat (`modules/security_holds.py`, `modules/security_holds_routes.py`, `modules/auto_security.py`, `modules/auth_routes.py`, `modules/control_plane_guard.py`, `modules/hub.py`, `main.py`). For people trouble it drafts the next warning after an investigation is decided on purpose; the host sends it with one press; with nobody on duty it sends only where the owner chose that for the room (default notice only). The Positions page has an Automatic security section.
 - Builder's call on warnings, the thresholds and the other choices: `handoffs/CRICKET_NETWORK_STEP7C_2026-12-13.md`. Manual entry: "Automatic security: what it does by itself, and what it drafts for the host".
-- **Open with the user:** the time limit for a holding step (freeze or waiting room) when nobody is on duty. Not built until she says.
+- ~~**Open with the user:** the time limit for a holding step (freeze or waiting room) when nobody is on duty.~~ Answered, see step 7d.
 - **RAN, after step 7c:** the full test folder: 46 failed, 4033 passed, 482 skipped, 99 errors (39 minutes). The same 145 tests fail or error by name as after steps 1 to 6 and 7a/7b, all of which failed before any change too. No test was loosened or skipped. The new tests pass; on the code before 7c they failed. Alex vessel blob checked: 96fa66a728d07d5ff43b0d3d7fc17a466765cec1.
+
+## Step 7d (after 1c02649)
+
+- The user: "There's never going to be nobody there because the hosts always there otherwise nobody turns the program on"
+- So the per-room "nobody on duty" setting is gone and automatic security never sends a warning by itself; a person always presses Send. No hold step is built. Details: the step 7d part of `handoffs/CRICKET_NETWORK_STEP7C_2026-12-13.md`.
+- **RAN, after step 7d:** the full test folder: 46 failed, 4034 passed, 481 skipped, 99 errors (39 minutes). The same 145 tests fail or error by name as before any change in this task. No test was loosened or skipped. Alex vessel blob: 96fa66a728d07d5ff43b0d3d7fc17a466765cec1.
