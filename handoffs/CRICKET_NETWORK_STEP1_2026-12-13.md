@@ -26,7 +26,7 @@ And her rule for every piece: "A route that exists but that nothing calls doesn'
 | Who has a Cricket, for the owner and staff, on the Positions page. Never a conversation. | `static/positions.html`, `static/positions.js`, route GET `/api/cricket/issued` |
 | The connection address, kept per request for the security log (step 3 uses it). Forwarded headers are not trusted. | `modules/request_address.py` (new), `main.py` (outermost middleware) |
 
-New routes, all signed-in: GET `/api/cricket/place?title=`, `/api/cricket/manual`, `/api/cricket/systems`, `/api/cricket/issued` (owner and staff only). GET `/api/cricket` now also returns `issued` (session, greeting, skills, new). POST `/api/cricket/reports` now also returns `place`.
+New routes, all signed-in: GET `/api/cricket/place?title=`, `/api/cricket/manual`, `/api/cricket/systems`, `/api/cricket/issued` (owner and staff only). (Later the same day: `/api/cricket/manual` and `/api/cricket/systems` were taken out, because nothing called them; see `handoffs/CRICKET_NETWORK_REVIEW_2026-12-13.md`.) GET `/api/cricket` now also returns `issued` (session, greeting, skills, new). POST `/api/cricket/reports` now also returns `place`.
 
 ## How it was proved
 

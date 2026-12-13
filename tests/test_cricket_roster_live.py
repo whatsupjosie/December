@@ -64,8 +64,9 @@ def test_each_person_gets_their_own_cricket_for_the_session_they_are_in(host):
         r = api(base, "GET", "/api/cricket/place", "sam", "guest", params={"title": "Name tags"})
         assert r.status_code == 200 and r.json()["page"] == "/walk"
         assert api(base, "GET", "/api/cricket/place", "sam", "guest", params={"title": "nothing"}).status_code == 404
-        assert len(api(base, "GET", "/api/cricket/manual", "vic", "guest").json()["entries"]) > 20
-        assert "/walk" in {p["path"] for p in api(base, "GET", "/api/cricket/systems", "vic", "guest").json()["pages"]}
+        # the two lookup routes nothing called were taken out (review, 2026-12-13); /place is what Show me uses
+        assert api(base, "GET", "/api/cricket/manual", "vic", "guest").status_code == 404
+        assert api(base, "GET", "/api/cricket/systems", "vic", "guest").status_code == 404
 
         # the owner opens a session: sam's Cricket is issued for it, and the everyday one retired
         r = api(base, "POST", "/api/positions/sessions", "josie", "owner",

@@ -91,3 +91,28 @@ def test_two_copies_link_once_and_only_signed_fresh_calls_get_through(tmp_path):
         assert await a.boot_everywhere("sam", "trol", "") == []
 
     asyncio.run(run())
+
+
+def test_one_press_asks_every_copy_at_once_so_a_slow_one_does_not_hold_up_the_rest(tmp_path):
+    """Each copy can take up to ten seconds to answer. Asked one after another, five slow copies would keep the person
+    pressing Boot everywhere waiting most of a minute. They are asked together, and the answers keep the copies'
+    order (review, 2026-12-13)."""
+    import sqlite3
+    import time
+
+    async def send(method, url, headers, body):
+        await asyncio.sleep(0.4)
+        if "slow-c" in url:
+            raise OSError("no answer")
+        return (200, {"ok": True}) if "copy-a" in url else (403, {"detail": "Not here."})
+
+    links = LinkedCopies(tmp_path / "x.db", send, lambda *a: None)
+    with sqlite3.connect(tmp_path / "x.db") as db:
+        for i, name in enumerate(("copy-a", "copy-b", "slow-c")):
+            db.execute("INSERT INTO links (id, name, address, secret, state, side, made_at) VALUES (?,?,?,?,?,?,?)",
+                       (f"L-{i}", name, f"http://{name}:8000", "s" * 43, LINKED, "offered", float(i)))
+    start = time.monotonic()
+    results = asyncio.run(links.boot_everywhere("sam", "trol", "spam"))
+    assert time.monotonic() - start < 0.9
+    assert [(r["name"], r["result"]) for r in results] == [
+        ("copy-a", "booted"), ("copy-b", "refused: Not here."), ("slow-c", "did not answer")]

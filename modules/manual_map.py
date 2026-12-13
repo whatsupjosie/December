@@ -10,7 +10,7 @@ changes, from three things that already exist:
 * ``static/world/world.json``: the rooms of the walking studio, by name.
 
 From those, :func:`machine_copy` gives one record per manual entry: its page, its controls (and whether each one was
-found in that page's own files), and any room it names. :func:`systems_map` gives every page with its file and the
+found in that page's own files), and any room it names. :meth:`ManualMap.systems` gives every page with its file and the
 rooms. The Cricket panel uses a record to offer **Show me** (light up the control on the page you are on) and
 **Take me there** (go to the page, or walk to the room, then light it up).
 

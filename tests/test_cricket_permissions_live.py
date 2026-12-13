@@ -32,6 +32,6 @@ def test_a_cricket_goes_only_where_its_user_can(host):
     assert api(base, "GET", "/api/cricket/jeremy", "pina", "guest").status_code == 403
     assert api(base, "GET", "/api/cricket", "pina", "guest").json()["jeremy"] is None
     # looking things up in the manual is open to everyone
-    assert api(base, "GET", "/api/cricket/manual", "pina", "guest").status_code == 200
+    assert api(base, "GET", "/api/cricket/place", "pina", "guest", params={"title": "Name tags"}).status_code == 200
     page = api(base, "GET", "/static/cricket_show_me.js", "pina", "guest").text
     assert "closed to you right now" in page and "knock when you get there" in page

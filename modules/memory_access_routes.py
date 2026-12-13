@@ -57,8 +57,8 @@ def create_memory_access_router(access: MemoryAccess, memory: Callable[[], Any],
         character, wanted = str(body.get("character") or "").strip(), str(body.get("memory") or "").strip()
         if may_read(identity, character):
             raise HTTPException(409, "You can read that character's memories already.")
-        if wanted and system().find(character, wanted) is None:
-            raise HTTPException(404, "There is no such memory.")
+        # No check here that the memory exists: ids are made from a memory's own words, so a refusal for a made-up id
+        # would let anyone test a guessed sentence. Jeremy finds out when he settles which memory it is (raise).
         try:
             made = access.ask(user, character, wanted, body.get("why") or "")
         except MemoryAccessError as exc:

@@ -53,7 +53,10 @@ COMMAND_COUNT, COMMAND_SECONDS, TAMPER_ADDRESSES = 5, 60, 3
 FLOOD_COUNT, FLOOD_SECONDS = 3, 60
 PEOPLE_SECONDS = 600                # a decision or a flag older than this is not drafted after a restart
 EVERY_SECONDS = 5
-LOG_DEPTH = 1000
+# Each look reads everything in its longest window, not a fixed number of lines: under a flood, a fixed number let its
+# own "already said" line scroll out of sight. A ceiling keeps one look cheap even then.
+WINDOW = max(BURST_SECONDS, GUESS_SECONDS, COMMAND_SECONDS, FLOOD_SECONDS, PEOPLE_SECONDS)
+LOG_CEILING = 50_000
 
 RULE_WORDS = {
     "burst": "One account sent {count} mutes, boots or other disciplinary commands in {minutes}",
@@ -202,7 +205,7 @@ class AutoSecurity:
     """Reads the log, writes what it noticed, and tells security or Jeremy Cricket. Holds trouble with the system (each
     hold undone with one press); drafts the next step for trouble with people and leaves it to the host."""
 
-    def __init__(self, read_log: Callable[[int], List[Dict[str, Any]]], write_log: Callable[[str, str, str, str], Any],
+    def __init__(self, read_log: Callable[..., List[Dict[str, Any]]], write_log: Callable[[str, str, str, str], Any],
                  tell: Callable[[Dict[str, Any], str], Awaitable[None]], clock: Callable[[], float] = time.time, *,
                  holds: Any = None, protected: Optional[Callable[[str], Awaitable[bool]]] = None,
                  consider: Optional[Callable[[Dict[str, Any]], Awaitable[None]]] = None):
@@ -210,6 +213,10 @@ class AutoSecurity:
         self.holds, self.protected, self.consider = holds, protected, consider
         self._task: Optional[asyncio.Task] = None
         self.last_error = ""
+
+    def _read(self, now: float) -> List[Dict[str, Any]]:
+        """``read_log(since, limit)``: every security-log line since then (modules/governance.get_audit_log_since)."""
+        return self.read_log(now - WINDOW, LOG_CEILING)
 
     def _already_said(self, entries: List[Dict[str, Any]], finding: Dict[str, Any], now: float) -> bool:
         since = now - finding["window"]
@@ -223,7 +230,7 @@ class AutoSecurity:
     async def look(self) -> List[Dict[str, Any]]:
         """One look at the log. Returns what was newly noticed."""
         now = self.clock()
-        entries = self.read_log(LOG_DEPTH)
+        entries = self._read(now)
         said: List[Dict[str, Any]] = []
         for finding in findings(entries, now):
             if self._already_said(entries, finding, now):
@@ -239,7 +246,7 @@ class AutoSecurity:
         if self.holds is not None:
             said.extend(await self._act(entries, now))
         if self.consider is not None:
-            for found in people_anchors(self.read_log(LOG_DEPTH) if said else entries, now):
+            for found in people_anchors(self._read(now) if said else entries, now):
                 try:
                     await self.consider(found)
                 except Exception:

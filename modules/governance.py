@@ -727,6 +727,40 @@ class GovernanceEngine:
         conn.close()
         return [dict(r) for r in rows]
 
+    def get_audit_log_since(self, since: float, limit: Optional[int] = None) -> List[Dict[str, Any]]:
+        """Every entry at or after ``since``, oldest first (with ``limit``, the newest that many of them). For reading
+        a span of time, where a fixed number of the newest lines could leave out the ones that matter on a busy
+        evening."""
+        conn = sqlite3.connect(self._db_path)
+        conn.row_factory = sqlite3.Row
+        try:
+            self._ensure_chain_column(conn)
+            if limit is None:
+                rows = conn.execute("SELECT * FROM audit_log WHERE timestamp >= ? ORDER BY log_id",
+                                    (float(since),)).fetchall()
+            else:
+                rows = conn.execute("SELECT * FROM audit_log WHERE timestamp >= ? ORDER BY log_id DESC LIMIT ?",
+                                    (float(since), int(limit))).fetchall()[::-1]
+        finally:
+            conn.close()
+        return [dict(r) for r in rows]
+
+    def accounts_at_address(self, address: str) -> List[str]:
+        """Every account the whole security log has seen at one connection address."""
+        if not address:
+            return []
+        conn = sqlite3.connect(self._db_path)
+        try:
+            self._ensure_chain_column(conn)
+            rows = conn.execute("SELECT DISTINCT actor_id FROM audit_log WHERE address = ? AND actor_id IS NOT NULL "
+                                "AND actor_id != ''", (str(address),)).fetchall()
+        finally:
+            conn.close()
+        seen: Dict[str, str] = {}
+        for (actor,) in rows:
+            seen.setdefault(str(actor).casefold(), str(actor))
+        return sorted(seen.values(), key=str.casefold)
+
     def get_user_history(self, user_id: str) -> List[Dict[str, Any]]:
         """Get all governance actions involving a specific user."""
         conn = sqlite3.connect(self._db_path)

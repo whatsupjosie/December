@@ -180,3 +180,43 @@ def test_stop_stand_down_and_a_restart_never_starts_an_order_by_itself(tmp_path)
         assert again.all() == []
 
     asyncio.run(run())
+
+
+def test_a_long_order_with_no_waits_still_lets_the_program_breathe_and_a_hand_take_it_back(tmp_path):
+    """Switches with nothing between them used to run all at once, in one go, holding up the whole program until the
+    last one, so nobody could take the switcher back in the middle. The Cadet now gives way after every step, and an
+    order repeated with nothing that takes time is refused, because every round would flash past at once
+    (review, 2026-12-13)."""
+    with pytest.raises(CadetError) as refused:
+        check_order(read_lines("take cam_a\ntake cam_b"), {}, 2, False)
+    assert refused.value.status == 400 and "hold" in refused.value.message
+    check_order(read_lines("take cam_a\ntake cam_b"), {"hold_after_take": 2}, 2, False)     # a hold after each take
+    check_order(read_lines("take cam_a\ncue next\ntake cam_b"), {}, 2, False)               # or a cue
+
+    async def run():
+        rig = Rig(tmp_path)
+        rig.corps.put_on("Pip", "switcher", "dee")
+        rig.corps.give("Pip", "dee", read_lines("\n".join(["take cam_a", "take cam_b"] * 40)), {}, 1, False)
+        await asyncio.sleep(0)
+        await asyncio.sleep(0)
+        assert rig.corps.cadet("Pip")["recent"][0]["state"] != DONE            # still going: it gave way
+        rig.cameras.set_program_source("cam_c")                                  # someone takes it by hand
+        stopped = await settle(rig.corps, "Pip", {LET_GO})
+        assert stopped["at_step"] < 80
+
+    asyncio.run(run())
+
+
+def test_letting_go_of_a_camera_is_refused_where_there_is_nothing_to_let_go(tmp_path):
+    """Without the rehearsal cameras the Cadet has no camera of its own to let go of. It used to write "let go" in the
+    log anyway; now the order is refused up front, as framing is (review, 2026-12-13)."""
+    async def run():
+        rig = Rig(tmp_path)
+        rig.corps.let_go_camera = None
+        rig.corps.put_on("Pip", "switcher", "dee")
+        with pytest.raises(CadetError) as refused:
+            rig.corps.give("Pip", "dee", read_lines("take cam_a\nlet go cam_a"), {}, 1, False)
+        assert refused.value.status == 409
+        assert not [row for row in rig.log if row[0] == "CADET_LET_GO_CAMERA"]
+
+    asyncio.run(run())

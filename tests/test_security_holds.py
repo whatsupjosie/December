@@ -74,7 +74,7 @@ def test_it_holds_tells_and_logs_itself_once_and_a_person_undoes_it_with_one_pre
     async def protected(user):
         return False
 
-    sec = A.AutoSecurity(lambda n: list(log), lambda *a: lines.append(a), tell, clock, holds=holds, protected=protected)
+    sec = A.AutoSecurity(lambda since, limit=None: list(log), lambda *a: lines.append(a), tell, clock, holds=holds, protected=protected)
     def held(found):
         return [d["kind"] for d in found if "hold" in d]
 
@@ -114,7 +114,7 @@ def test_this_computer_a_trusted_connection_and_protected_accounts_are_never_hel
     async def protected(user):
         return user == "hosty"
 
-    sec = A.AutoSecurity(lambda n: list(log), lambda *a: None, tell, clock, holds=holds, protected=protected)
+    sec = A.AutoSecurity(lambda since, limit=None: list(log), lambda *a: None, tell, clock, holds=holds, protected=protected)
     assert [d for d in asyncio.run(sec.look()) if "hold" in d] == []
     assert holds.all() == []
 
@@ -189,3 +189,19 @@ def test_the_positions_page_shows_holds_with_undo_and_drafts_with_send():
                    "/api/security/suggestions/${encodeURIComponent(s.id)}/send",
                    "textContent: 'Undo'", "textContent: 'Send this warning'", "await renderAuto();"):
         assert wanted in script
+
+
+def test_a_connection_the_owner_once_used_is_not_trusted_for_ever(tmp_path):
+    """A café or a hotel shares one connection address among many people. Trusted for ever after one sign-in by the
+    owner or a staff account, it would never be held again, whoever guessed passwords from it. Trust now lasts
+    TRUST_SECONDS from the last such sign-in (review, 2026-12-13)."""
+    from modules.security_holds import TRUST_SECONDS
+
+    clock = Clock()
+    holds, _ = _store(tmp_path, clock)
+    holds.trust("10.0.0.5", "owner signed in")
+    assert holds.trusted("10.0.0.5")
+    clock.t += TRUST_SECONDS + 1
+    assert not holds.trusted("10.0.0.5")
+    holds.trust("10.0.0.5", "owner signed in")                                  # signing in again renews it
+    assert holds.trusted("10.0.0.5") and holds.trusted("127.0.0.1")

@@ -17,6 +17,7 @@ copy says on its own host line who was booted and by whom, and its own host lets
 """
 from __future__ import annotations
 
+import asyncio
 import base64
 import hashlib
 import hmac
@@ -235,9 +236,9 @@ class LinkedCopies:
 
     # ---- one press to boot ---------------------------------------------------------------------------------------
     async def boot_everywhere(self, by: str, target: str, reason: str) -> List[Dict[str, str]]:
-        """Ask every linked copy to boot `target` for `by`. Each answers for itself."""
-        results = []
-        for row in self.linked():
+        """Ask every linked copy to boot `target` for `by`. Each answers for itself. They are asked together, so one
+        copy that is slow or gone does not hold up the others; the answers keep the copies' order."""
+        async def ask(row: sqlite3.Row) -> Dict[str, str]:
             try:
                 status, answer = await self._call(row["address"], row["id"], row["secret"],
                                                   "/api/linked-copies/remote/boot",
@@ -245,8 +246,9 @@ class LinkedCopies:
                 result = "booted" if status == 200 else "refused: " + _detail(answer, status)
             except Exception:
                 result = "did not answer"
-            results.append({"id": row["id"], "name": row["name"], "result": result})
-        return results
+            return {"id": row["id"], "name": row["name"], "result": result}
+
+        return list(await asyncio.gather(*(ask(row) for row in self.linked())))
 
 
 def _detail(answer: Any, status: int) -> str:

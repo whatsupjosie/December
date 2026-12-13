@@ -301,8 +301,10 @@ class UniversalMemorySystem:
         bank = self._banks.get(character_id)
         if bank is None:
             return None
-        return next((self._entry_to_dict(e) for e in bank.all()
-                     if self._entry_to_dict(e)["memory_id"] == str(wanted_id)), None)
+        from .memory_access import memory_id
+        wanted = str(wanted_id)
+        found = next((e for e in bank.all() if memory_id(e.content) == wanted), None)
+        return None if found is None else self._entry_to_dict(found)
 
     def search(self, character_id: str, query: str, limit: int = 10) -> List[Dict[str, Any]]:
         """Search a character bank and return serializable dictionaries (never creates a bank)."""

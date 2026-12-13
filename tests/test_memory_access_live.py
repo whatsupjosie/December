@@ -70,3 +70,25 @@ def test_one_memory_opens_only_through_jeremy_and_the_persons_yes(host):
     page = api(base, "GET", "/static/cricket_line.js", "mana", "guest").text
     for words in ("Memory requests", "Ask Jeremy", "Allow", "Decline", "Open it", "Ask them"):
         assert words in page, words
+
+
+def test_asking_does_not_tell_anyone_whether_a_memory_exists(host):
+    """Memory ids are made from the memory's own words, so anyone could make the id of a sentence they guess. If
+    asking for a made-up id were refused and a real one accepted, asking would tell them what a character remembers.
+    Both are taken the same way; only Jeremy, who settles which memory it is, finds out (review, 2026-12-13)."""
+    import hashlib
+
+    base, port, data = host
+    seed(data, "oana")
+    ok(api(base, "POST", "/api/memory/store", "josie", "owner", json={"character_id": "pip", "content": WORDS}))
+    real = hashlib.sha256(WORDS.encode("utf-8")).hexdigest()[:16]
+    guess = hashlib.sha256(b"Pip remembers something that never happened.").hexdigest()[:16]
+    answers = []
+    for mid in (real, guess):
+        r = api(base, "POST", "/api/memory/access", "oana", "guest", json={"character": "pip", "memory": mid})
+        answers.append((r.status_code, sorted(r.json()), r.json().get("told")))
+    assert answers[0] == answers[1] and answers[0][0] == 200, answers
+    # Jeremy still finds out when he settles it: a made-up memory can't be raised
+    rid = [m["id"] for m in ok(api(base, "GET", "/api/memory/access", "oana", "guest"))["mine"] if m["memory"] == guess]
+    assert api(base, "POST", f"/api/memory/access/{rid[0]}/raise", "josie", "owner",
+               json={"person": "oana"}).status_code == 404

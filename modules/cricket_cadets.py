@@ -204,6 +204,10 @@ def check_order(steps: Any, style: Any, repeat: Any, may_frame: bool) -> Dict[st
     hold_after = _seconds(style.get("hold_after_take", 0), "The hold after each take")
     if isinstance(repeat, bool) or not isinstance(repeat, int) or not 1 <= repeat <= MAX_REPEAT:
         raise CadetError(400, f"Run the order 1 to {MAX_REPEAT} times.")
+    if repeat > 1 and not hold_after and not any(s["do"] in ("hold", "cue") for s in clean):
+        # nothing in a round takes any time, so every round would flash past at once
+        raise CadetError(400, "To run an order more than once, give it a hold, a cue or a hold after each take; "
+                              "otherwise every round goes by in an instant.")
     return {"steps": clean, "repeat": repeat,
             "style": {"transition": transition, "dissolve_ms": dissolve_ms, "hold_after_take": hold_after}}
 
@@ -361,6 +365,8 @@ class CadetCorps:
         checked = check_order(steps, style, repeat, may_frame)
         if any(s["do"] == "frame" for s in checked["steps"]) and self.frame is None:
             raise CadetError(409, "Framing isn't available in this program.")
+        if any(s["do"] == "let_go" for s in checked["steps"]) and self.let_go_camera is None:
+            raise CadetError(409, "Letting go of a camera isn't available in this program.")
         with self._db() as db:
             if db.execute("SELECT 1 FROM orders WHERE cadet_key = ? AND state IN (?, ?)",
                           (row["key"], RUNNING, WAITING_FOR_CUE)).fetchone():
@@ -441,6 +447,9 @@ class CadetCorps:
         try:
             for round_no in range(1, order["repeat"] + 1):
                 for number, step in enumerate(order["steps"], 1):
+                    # give way after every step, so the program keeps answering and a hand on the switcher is seen
+                    # between two switches, however short the order's holds are
+                    await asyncio.sleep(0)
                     if not self._still_going(order_id):
                         return
                     self._set(order_id, at_step=number, round=round_no)

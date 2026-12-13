@@ -164,3 +164,43 @@ def test_the_real_manual_points_the_cricket_at_real_pages():
     pages = {p["path"] for p in places.systems()["pages"]}
     assert {"/walk", "/positions", "/host-line"} <= pages
     assert "control_room" in {r["id"] for r in places.systems()["rooms"]}
+
+
+def test_the_same_account_typed_in_other_capitals_keeps_one_cricket(tmp_path):
+    """Account names are one account whatever the capitals (modules/userdb.py, COLLATE NOCASE), and the sign-in keeps
+    them as typed. "Sam" and "sam" are one person, so one Cricket per session, not two (review, 2026-12-13)."""
+    roster = CricketRoster(tmp_path)
+    first = roster.issue("Sam", "Sam Cricket")
+    again = roster.issue("sam", "sam Cricket")
+    assert again["binding_id"] == first["binding_id"] and not again["new"]
+    shoot = roster.issue("SAM", "SAM Cricket", "S-1", "Shoot")
+    assert roster.binding("Sam", first["binding_id"]) is None                      # the everyday one was retired
+    assert roster.current("sam")["binding_id"] == shoot["binding_id"]
+    assert [c["session_id"] for c in roster.issued()] == ["S-1"]
+
+
+def test_an_open_panel_does_not_reread_the_cartridge_every_few_seconds(tmp_path, monkeypatch):
+    """The panel asks for its Cricket every 4 seconds while open. The cartridge is proven once and read again only when
+    its files change, so a broken edit is still refused (review, 2026-12-13)."""
+    import modules.cricket_roster as cr
+
+    roster = CricketRoster(tmp_path)
+    calls = []
+    real = cr.load_cartridge
+    monkeypatch.setattr(cr, "load_cartridge", lambda folder: calls.append(folder) or real(folder))
+    first = roster.issue("sam", "sam Cricket")
+    for _ in range(5):
+        assert roster.issue("sam", "sam Cricket")["binding_id"] == first["binding_id"]
+    assert len(calls) == 1
+    # an edit to the Cricket's own file is read again, and a broken one is still refused
+    import os, time as _t
+    cfile = tmp_path / "cartridges" / first["cricket_id"] / "cricket.yaml"
+    cfile.write_text(cfile.read_text(encoding="utf-8").replace("greeting:", "greeting: 'Hi {name}.'\nold_greeting:", 1),
+                     encoding="utf-8")
+    later = _t.time() + 5
+    os.utime(cfile, (later, later))
+    assert roster.issue("sam", "sam Cricket")["greeting"] == "Hi sam Cricket." and len(calls) == 2
+    cfile.write_text("[not a mapping", encoding="utf-8")
+    os.utime(cfile, (later + 5, later + 5))
+    with pytest.raises(Exception):
+        roster.issue("sam", "sam Cricket")

@@ -891,7 +891,7 @@ def create_cricket_router(line: CricketLine, host: LineHost, manual: Optional[Cr
         return {"ok": True, "report": made["report"], "went_to": told, "manual": manual_title, "place": place,
                 "routed": routed["to"] if routed else ""}
 
-    # ---- Show me and Take me there: the manual's machine copy and the systems map ------------------------------
+    # ---- Show me and Take me there: where a manual entry sends a person (static/cricket_show_me.js) ------------
     @router.get("/place")
     async def place_of(title: str = "", identity: Dict[str, Any] = Depends(current_identity)):
         person(identity)
@@ -901,20 +901,6 @@ def create_cricket_router(line: CricketLine, host: LineHost, manual: Optional[Cr
         if found is None:
             raise HTTPException(404, "That manual entry names no page or room.")
         return with_door(found, identity)
-
-    @router.get("/manual")
-    async def machine_copy(identity: Dict[str, Any] = Depends(current_identity)):
-        person(identity)
-        if places is None:
-            raise HTTPException(404, "The systems map is not running.")
-        return {"entries": places.copy()}
-
-    @router.get("/systems")
-    async def systems_map(identity: Dict[str, Any] = Depends(current_identity)):
-        person(identity)
-        if places is None:
-            raise HTTPException(404, "The systems map is not running.")
-        return places.systems()
 
     # ---- Jeremy's intake: what Jeremy Cricket, Alex, the Pub Manager and E-Pete put in front of Jeremy -------------
     # Read and closed by the owner for now ("Jeremy's time is valuable"; who else may is the owner's decision).

@@ -1696,6 +1696,8 @@ Open your Cricket as usual (the Cricket button on the walking page, address endi
 
 *Submitted by Claude Opus 5.5 (AI, Anthropic) on December 13, 2026, on main-assembly, in the commit that adds `handoffs/CRICKET_NETWORK_STEP1_2026-12-13.md`. Task: "Build the Cricket network into PubCast", step 1.*
 
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 13, 2026, on main-assembly, in the commit that adds `handoffs/CRICKET_NETWORK_REVIEW_2026-12-13.md`: one account typed with different capitals (Sam and sam are one account) used to get two Crickets at once; it now keeps one per session. The panel asks for its Cricket every 4 seconds; the Cricket's files are now checked again only when they change, and a broken edit is still refused. Two lookup addresses that nothing in PubCast used (/api/cricket/manual and /api/cricket/systems) were taken out; Show me and Take me there use /api/cricket/place as before. Checked in tests that failed on the code before the change*
+
 ---
 
 ## Show me and Take me there
@@ -1806,13 +1808,16 @@ Anyone signed in. Open the Cricket button on the walking page (address ending /w
 - **“You can read that character's memories already.”:** you are the owner or staff; read them directly.
 - **“Which memory? Name the character, and say which memory you mean.”:** fill in both boxes.
 - **“There is nobody with that account here yet.”:** check the person's account name when raising it.
-- **“There is no such memory.”:** the memory id doesn't match a memory of that character. Copy it again from the character's recent memories.
+- **“There is no such memory.”:** Jeremy sees this when he raises a request whose memory matches none of that character's memories. The person who asked is not told whether a memory exists, so asking can't be used to test what a character remembers.
 - **“There is no such request waiting on you.”:** it was raised to someone else, or it has already been answered.
 - **“That memory is no longer kept.”:** the character's memory was trimmed after the yes. Ask again.
 
 **Checked:** On a real running PubCast with sign-in required (Linux), on a temporary data folder: a guest who couldn't read a character's memories asked for one; the request reached Jeremy's intake with neither the memory's nor the guest's words; it couldn't be opened, raised by the guest, or answered by anyone before the owner raised it; only the named person could answer, and saw the memory while deciding; after the yes only the asker could open it, and the rest stayed closed; the security log held the four steps without the words. The same check failed on the code before this change. A memory's id stays the same after a restart (checked at the program's own level, not by restarting the whole host). The buttons were not pressed in a browser, because none can be installed in this workspace. Not checked on Windows, a phone or a screen reader.
 
 *Submitted by Claude Opus 5.5 (AI, Anthropic) on December 13, 2026, on main-assembly, in the commit that adds `handoffs/CRICKET_NETWORK_STEP3_2026-12-13.md`. The user's decision that day: “If they want access to a specific memory, they can request it from Jeremy. And Jeremy can raise it to the person. And if the person authorizes it, then they can see it.”*
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 13, 2026, on main-assembly, in the commit that adds `handoffs/CRICKET_NETWORK_REVIEW_2026-12-13.md`: asking for a memory id that doesn't exist used to answer “There is no such memory.” at once. Memory ids are made from the memory's own words, so that let anyone test a guessed sentence. Every request is now taken the same way, and only Jeremy finds out, when he raises it. Checked on a real running PubCast (Linux): a real and a made-up id got the same answer, and Jeremy could not raise the made-up one; the same check failed before the change*
+
 
 ## Looking into a problem three people reported
 
@@ -1825,7 +1830,7 @@ Security and the owner. Open the Cricket button on the walking page (address end
 - When three different people send help or security reports that Jeremy Cricket links as what may be the same problem, an investigation opens by itself. One person sending three reports does not open one. More people who report it later are added to it.
 - If no one from security is on duty, it also goes into Jeremy's intake (**For Jeremy**). Either way, Jeremy says on the host line that it opened, with no one's names or words.
 - **The checklist:** her three questions, “Is this a system error?”, “Is this a hack job?” and “Is this a virus?”. Press **Yes** or **No** beside each one.
-- **Trace the commands:** shows every command in the security log that reached those people, from half an hour before the first report until now, grouped by the account and the connection address it came from. The account that reached the most of them is first. It also lists every account the log has seen at that address. It says where a command came from, never who did it.
+- **Trace the commands:** shows every command in the security log that reached those people, from half an hour before the first report until now, however busy the log has been, grouped by the account and the connection address it came from. The account that reached the most of them is first. It also lists every account the whole log has seen at that address. It says where a command came from, never who did it.
 - **Decide:** choose what it was (a system error, a hack, done on purpose from an account, a virus an account caught and spread without knowing, or not found) and press **Decide**. The two that involve an account need the account's name.
 - Every step is in the security log: opened, people added, each checklist mark, each trace, and the decision. The reports' words are not in it.
 
@@ -1841,14 +1846,18 @@ Security and the owner. Open the Cricket button on the walking page (address end
 
 *Submitted by Claude Opus 5.5 (AI, Anthropic) on December 13, 2026, on main-assembly, in the commit that adds `handoffs/CRICKET_NETWORK_STEP4_2026-12-13.md`. The user, December 4, 2026: “if security or Jeremy Cricket has gotten 3 other reports, just like of, you know, someone also screwing with their mics, you know, then they start looking into it, just like, is this a system error? Is this a hack job? Is this a virus?”*
 
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 13, 2026, on main-assembly, in the commit that adds `handoffs/CRICKET_NETWORK_REVIEW_2026-12-13.md`: the trace read only the newest 2,000 lines of the security log. On a busy evening the commands it was looking for could fall outside them, and it then said “That points to a system error”. It now reads every line since half an hour before the first report, and the accounts at an address from the whole log. Checked on a real running PubCast (Linux) with 2,500 later log lines: the trace still found the account; before the change it found nothing*
+
+
 ## Mixer mutes and solos in the security log
 
 **How to reach it**
 
-Nothing to open. In the 2.5D Studio's **PARTICIPANT AUDIO** desk, each person's microphone has **MUTE** and **SOLO** buttons. Every press on a participant's microphone is written in the security log. Read it on the **Positions and security log** page (address ending /positions), if you may read the log.
+Read the log on the **Positions and security log** page (address ending /positions), under **Security log**, if you may read the log. The presses themselves happen in the 2.5D Studio, as described below.
 
 **How to use it**
 
+- In the 2.5D Studio's PARTICIPANT AUDIO desk, each person's microphone has MUTE and SOLO buttons. Every press on a participant's microphone is written in the security log.
 - Press **MUTE**, **UNMUTE**, **SOLO** or **CLEAR SOLO** as before. The sound changes at once; the log line follows.
 - The log line says who pressed it (the desk's operator), whose microphone it was, and the connection address it came from. The person is named from the server's own record of who is connected, not from the page. The desk's invitation code is never written in the log.
 - In the log they read “Muted on the production mixer”, “Unmuted on the production mixer”, “Soloed on the production mixer” and “Solo cleared on the production mixer”.
@@ -1863,6 +1872,8 @@ Nothing to open. In the 2.5D Studio's **PARTICIPANT AUDIO** desk, each person's 
 **Checked:** On a real running PubCast with sign-in required (Linux), with real audio sockets: the owner's desk pressed mute, solo, clear solo and unmute on a guest's microphone, and each went into the security log with the owner as the one who pressed it, the guest as the one it concerned, and the address; a wrong key, a guest, a microphone not on the desk, the desk itself, and two changes at once were refused; three guests muted on the mixer reported it, and the investigation's trace found the mixer mutes. The same check failed on the code before this change. The buttons were not pressed in a browser, because none can be installed in this workspace. Not checked on Windows, a phone or a screen reader.
 
 *Submitted by Claude Opus 5.5 (AI, Anthropic) on December 13, 2026, on main-assembly, in the commit that adds `handoffs/CRICKET_NETWORK_STEP5_2026-12-13.md`. The Cricket plan of December 4, 2026, had “Dead end today: the mixer mute is not recorded, so there is no command to trace.”*
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 13, 2026, on main-assembly, in the commit that adds `handoffs/CRICKET_NETWORK_REVIEW_2026-12-13.md`: “How to reach it” named the Positions page but the studio's buttons, so the Cricket's Show me would have taken a person to /positions and found nothing to light up. It now names only what is on that page; the studio's buttons moved under “How to use it”.*
 
 ## Cricket Cadets: a bot on the switcher that follows your orders
 
@@ -1888,6 +1899,8 @@ Open the **Cricket** button (on the walking page, address ending /walk, or the H
 
 The Cadet switches through the same studio actions as the director's console, so the stage pages show its cuts as they happen. Every switch is written in the security log with the Cadet as the one who switched and the person who gave the order. In the log they read “Cadet switched”, “Order given to a Cadet”, “Cadet cued” and so on.
 
+To run an order more than once, give it a hold, a cue or a hold after each take; otherwise every round would go by in an instant, and the Cadet refuses it. **let go** is refused where the rehearsal cameras are not running, as framing is.
+
 If anyone switches program or preview by hand while the Cadet is working, it lets go at once. The card says “Let go: someone switched by hand”, and it does nothing more until it gets a new order.
 
 **If something goes wrong**
@@ -1903,6 +1916,9 @@ If anyone switches program or preview by hand while the Cadet is working, it let
 **Checked:** On a real running PubCast with sign-in required (Linux), stopped and started again: a guest was refused; the director put a Cadet on the switcher and gave it an order with dissolves and a cue; it took the cameras to preview and program, waited for the cue and finished; a framing order from the director was refused, and from the owner it stopped because rehearsal framing is switched off, and went to Jeremy; a camera that isn't there stopped the order and was said on the host line; switching by hand made the Cadet let go; the security log held each switch with the Cadet and who gave the order; after a restart, the order that was waiting for its cue was stopped and not run, and the Cadet could be stood down. The same check failed on the code before this change. The panel was not used in a browser, because none can be installed in this workspace. Framing a real rehearsal camera was not checked, because it needs the native renderer. Not checked on Windows, a phone or a screen reader.
 
 *Submitted by Claude Opus 5.5 (AI, Anthropic) on December 13, 2026, on main-assembly, in the commit that adds `handoffs/CRICKET_NETWORK_STEP6_2026-12-13.md`.*
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 13, 2026, on main-assembly, in the commit that adds `handoffs/CRICKET_NETWORK_REVIEW_2026-12-13.md`: an order of switches with no holds between them ran in one go and held up the whole program until it ended, so a hand on the switcher could not take it back in the middle. The Cadet now gives way after every step. An order repeated with nothing that takes time is refused, and so is let go where there is nothing to let go of (it used to write “let go” in the log anyway). Checked with the real camera manager and studio actions (Linux): a hand switch stopped an 80-step order part way; before the change the order had already finished*
+
 
 ## Automatic security: what the system notices on its own
 
@@ -1942,6 +1958,8 @@ Each thing is said once. If the same account keeps going inside the same window,
 
 *Submitted by Claude Opus 5.5 (AI, Anthropic) on December 13, 2026, on main-assembly, in the commit that adds `handoffs/CRICKET_NETWORK_STEP7_2026-12-13.md`.*
 
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 13, 2026, on main-assembly, in the commit that adds `handoffs/CRICKET_NETWORK_REVIEW_2026-12-13.md`: it now reads every line of its ten-minute window rather than the newest 1,000, so a flood can't make it say the same thing over and over. See the next entry*
+
 ## Linked copies: one security person, one press to boot on every copy
 
 When several owners each run their own PubCast copy for the same cause, they can link their copies, so that one security person can boot a troublemaker from all of them with one press. In the user's words: "multiple owners are hosting multiple sessions, and one person is given authority in all of them and hopping between them, managing the situation because it's all collectively for the same cause."
@@ -1965,7 +1983,7 @@ Open the Positions page (the address ending /positions). The **Linked copies** s
 
 1. On the copy where the trouble is, give the warnings first, exactly as for any boot.
 2. Under **Boot on every linked copy**, type their account name and a reason for the log, and press **Boot here and on every linked copy**.
-3. The page says what each copy did: booted, refused (with the reason) or did not answer.
+3. The page says what each copy did: booted, refused (with the reason) or did not answer. Every copy is asked at once, so one that is slow or switched off (up to ten seconds) doesn't hold up the answers from the others.
 
 Every copy says on its own host line who was booted, by whom, and from which copy, so all the hosts are told. The boot lasts until that copy's host lets them back in; letting them back in on one copy doesn't let them back into the others.
 
@@ -1985,6 +2003,8 @@ A linked copy carries out the boot only if the person who pressed holds a positi
 
 *Submitted by Claude Opus 5.5 (AI, Anthropic) on December 13, 2026, on main-assembly, in the commit that adds `handoffs/CRICKET_NETWORK_STEP7_2026-12-13.md`.*
 
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 13, 2026, on main-assembly, in the commit that adds `handoffs/CRICKET_NETWORK_REVIEW_2026-12-13.md`: the copies used to be asked one after another, each allowed ten seconds, so one copy that was off kept the press waiting for every copy behind it. They are now asked together, and the answers keep the copies' order. Checked with three copies that each took 0.4 seconds to answer: all three answered in under 0.9 seconds, in order; before the change it took 1.2*
+
 ## Automatic security: what it does by itself, and what it drafts for the host
 
 The user decided how far automatic security may go: "let it act alone on trouble with the system, not on trouble with people, and never let it do anything that can't be undone." This entry covers both halves: the things it holds at once, and the next steps it drafts for a person to decide.
@@ -1997,7 +2017,7 @@ On the Positions page (the address ending /positions), in the section **Automati
 
 What it holds by itself, at once (every one is undone with the **Undo** button beside it, one press, and stays until someone presses it, through restarts too):
 
-- **A flood of failed sign-ins from one connection** (ten within ten minutes): sign-ins from that connection are refused, even with the right password, until someone presses Undo. This computer itself (127.0.0.1) is never held, and neither is a connection the owner or a staff account has signed in from.
+- **A flood of failed sign-ins from one connection** (ten within ten minutes): sign-ins from that connection are refused, even with the right password, until someone presses Undo. This computer itself (127.0.0.1) is never held, and neither is a connection the owner or a staff account has signed in from in the last 14 days (each such sign-in starts the 14 days again).
 - **Commands to the show's controls from an unknown source** (five refused, or with no sign-in from another computer, within a minute from one connection): the switcher, stage, cameras, microphone settings and audio devices refuse that connection's commands. The owner is never held.
 - **A control being tampered with** (three different connections trying the same control without permission within a minute): that control is locked. Staff accounts and the owner can still use it; everyone else is refused until someone unlocks it.
 - **A suspicious file** (one that runs when opened, such as an .exe or a .js, or a program whatever its name says): an upload to imports goes into a quarantine folder instead. Undo moves it to imports. The owner's own uploads are not held.
@@ -2030,6 +2050,8 @@ What it drafts for a person (trouble with people):
 *Changed by Claude Opus 5.5 (AI, Anthropic) on December 13, 2026, on main-assembly, in the commit after 1c02649: the user said the host is always there, so the "when nobody is on duty" setting is gone and automatic security never sends a warning by itself. See the step 7d part of `handoffs/CRICKET_NETWORK_STEP7C_2026-12-13.md`.*
 
 *Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 13, 2026, on main-assembly, in the commit that adds `handoffs/HOST_RULE_AND_PAGE_TESTS_2026-12-13.md`: **Undo** on a sign-in hold now also clears the ordinary attempt limit for that connection (before this, the person was still refused with “Too many attempts” for up to five minutes after the press). The related events under a draft are folded behind **Related events**; press it to open them. The page section has now been pressed in Chromium at desktop size and in its Pixel 7 phone emulation (not a physical phone): Undo, Send this warning and Set aside. Not checked on Windows or with a screen reader.*
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 13, 2026, on main-assembly, in the commit that adds `handoffs/CRICKET_NETWORK_REVIEW_2026-12-13.md`: a connection the owner or a staff account had signed in from was trusted for ever, so a shared one (a café, a hotel) could never be held again, whoever guessed passwords from it. Trust now lasts 14 days from the last such sign-in. Automatic security also used to read only the newest 1,000 lines of the log; under a flood, its own note that it had already said something scrolled out of sight and it said it again on every look. It now reads every line in its longest window (ten minutes). Both were checked in tests that failed on the code before the change*
 
 ---
 

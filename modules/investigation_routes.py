@@ -13,19 +13,21 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 
 from .route_security import current_identity
 from .investigation import (CHECKS, LOOK_BACK, NEEDS_ACCOUNT, OUTCOMES, InvestigationError, Investigations,
-                            accounts_at, reading, trace)
+                            reading, trace)
 
 logger = logging.getLogger(__name__)
-LOG_DEPTH = 2000
 
 
 def create_investigation_router(investigations: Investigations, line: Any, viewer: Callable[[Dict[str, Any]], Any],
-                                read_log: Callable[[int], List[Dict[str, Any]]],
+                                read_log: Callable[[float], List[Dict[str, Any]]],
+                                accounts_at: Callable[[str], List[str]],
                                 write_log: Callable[[str, str, Optional[str], str], Any],
                                 security_on_duty: Callable[[], bool] = lambda: False, intake: Any = None,
                                 on_open: Optional[Callable[[Dict[str, Any]], Awaitable[Any]]] = None,
                                 on_jeremy: Optional[Callable[[Dict[str, Any]], Awaitable[Any]]] = None):
-    """``viewer(identity)`` is the Cricket line's Viewer. ``on_open`` is told of a new investigation (the host line);
+    """``viewer(identity)`` is the Cricket line's Viewer. ``read_log(since)`` gives every security-log entry since a
+    time (all of them, however busy the log was); ``accounts_at(address)`` every account the whole log has seen at one
+    address. ``on_open`` is told of a new investigation (the host line);
     ``on_jeremy`` of a new item in Jeremy's intake (Jeremy's first look)."""
     router = APIRouter(prefix="/api/cricket/investigations", tags=["cricket"])
 
@@ -93,10 +95,10 @@ def create_investigation_router(investigations: Investigations, line: Any, viewe
     @router.get("/{investigation_id}/trace")
     async def trace_it(investigation_id: str, identity: Dict[str, Any] = Depends(current_identity)):
         found, seen = one(investigation_id, identity)
-        entries = read_log(LOG_DEPTH)
-        commands = trace(entries, found["people"], found["first_report"] - LOOK_BACK)
+        since = found["first_report"] - LOOK_BACK
+        commands = trace(read_log(since), found["people"], since)
         for group in commands:
-            group["accounts_at_address"] = accounts_at(entries, group["address"])
+            group["accounts_at_address"] = accounts_at(group["address"])
         write_log("INVESTIGATION_TRACED", seen.user, None,
                   f"investigation={found['id']} incident={found['incident']} accounts={len(commands)}")
         return {"ok": True, "commands": commands, "reading": reading(commands, found["people"])}

@@ -37,7 +37,7 @@ import sqlite3
 import threading
 import time
 from pathlib import Path
-from typing import Any, Callable, Dict, Iterator, List, Optional
+from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 
 import yaml
 
@@ -108,6 +108,9 @@ class CricketRoster:
         self.clock, self.monotonic = clock, monotonic
         self._lock = threading.Lock()
         self._bindings: Dict[str, Binding] = {}
+        # cricket id -> (the cartridge's .yaml files as (name, mtime, size), what was read from them). The panel asks
+        # every few seconds; the cartridge is proven again only when one of its files changes.
+        self._proven: Dict[str, Tuple[Tuple[Tuple[str, int, int], ...], Dict[str, Any]]] = {}
         # session id -> still open? The host sets it; a Cricket from a closed session is retired when next looked at.
         self.is_open: Callable[[str], bool] = lambda session_id: True   # made once per issue, so the network sees the same one each time
         self.root.mkdir(parents=True, exist_ok=True)
@@ -149,18 +152,37 @@ class CricketRoster:
                     "greeting": GREETING, "openers": list(OPENERS), "openers_for_a_message": list(OPENERS_FOR_A_MESSAGE),
                     "closer": CLOSER, "memory": "none kept: retention is the owner's decision"},
                     sort_keys=False, allow_unicode=True), encoding="utf-8")
+        stamp = self._stamp(folder)
+        kept = self._proven.get(cid)
+        if kept is not None and kept[0] == stamp:
+            return dict(kept[1], skills=list(kept[1]["skills"]), voice=dict(kept[1]["voice"]))
+        self._proven.pop(cid, None)
         loaded = load_cartridge(folder)            # proves it before it is used; raises on a broken cartridge
         try:
             extra = yaml.safe_load((folder / "cricket.yaml").read_text(encoding="utf-8")) or {}
             if not isinstance(extra, dict):
                 raise CartridgeValidationError("cricket.yaml must be a mapping")
-            return {"cricket_id": cid, "name": loaded.name, "skills": list(extra.get("skills") or SKILLS),
+            made = {"cricket_id": cid, "name": loaded.name, "skills": list(extra.get("skills") or SKILLS),
                     "greeting": str(extra.get("greeting") or GREETING).format(name=loaded.name),
                     "voice": {"openers": tuple(extra.get("openers") or OPENERS),
                               "openers_for_a_message": tuple(extra.get("openers_for_a_message") or OPENERS_FOR_A_MESSAGE),
                               "closer": str(extra.get("closer") or CLOSER)}}
         finally:
             loaded.close()
+        with self._lock:
+            self._proven[cid] = (stamp, made)
+        return dict(made, skills=list(made["skills"]), voice=dict(made["voice"]))
+
+    @staticmethod
+    def _stamp(folder: Path) -> Tuple[Tuple[str, int, int], ...]:
+        out = []
+        for path in sorted(folder.glob("*.yaml")):
+            try:
+                st = path.stat()
+            except OSError:
+                continue
+            out.append((path.name, st.st_mtime_ns, st.st_size))
+        return tuple(out)
 
     # ---- issuing --------------------------------------------------------------------------------------------
     def issue(self, person: str, name: str, session_id: str = STANDING, session_name: str = STANDING_NAME) -> Dict[str, Any]:
@@ -170,11 +192,11 @@ class CricketRoster:
         session_id, session_name = str(session_id or STANDING), str(session_name or STANDING_NAME)
         cart = self._cartridge(person, name)
         with self._lock, self._db() as db:
-            row = db.execute("SELECT * FROM issued WHERE person = ? AND session_id = ? AND retired IS NULL",
+            row = db.execute("SELECT * FROM issued WHERE person = ? COLLATE NOCASE AND session_id = ? AND retired IS NULL",
                              (person, session_id)).fetchone()
             if row is None:
                 now = self.clock()
-                db.execute("UPDATE issued SET retired = ? WHERE person = ? AND retired IS NULL", (now, person))
+                db.execute("UPDATE issued SET retired = ? WHERE person = ? COLLATE NOCASE AND retired IS NULL", (now, person))
                 binding_id = "K-" + secrets.token_hex(8)
                 db.execute("INSERT INTO issued VALUES (?,?,?,?,?,?,?,NULL)",
                            (binding_id, person, cart["cricket_id"], cart["name"], session_id, session_name, now))
@@ -211,7 +233,8 @@ class CricketRoster:
 
     def current(self, person: str) -> Optional[Dict[str, Any]]:
         with self._db() as db:
-            row = db.execute("SELECT * FROM issued WHERE person = ? AND retired IS NULL ORDER BY issued DESC LIMIT 1",
+            row = db.execute("SELECT * FROM issued WHERE person = ? COLLATE NOCASE AND retired IS NULL "
+                             "ORDER BY issued DESC LIMIT 1",
                              (str(person),)).fetchone()
         return dict(row) if row else None
 

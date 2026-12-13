@@ -1509,7 +1509,8 @@ async def lifespan(application: FastAPI):
     global investigations
     investigations = Investigations(DATA_DIR / "crickets" / "investigations.db", log=governance._audit)
     investigation_router = create_investigation_router(
-        investigations, cricket_line, _cricket_viewer, read_log=governance.get_audit_log, write_log=governance._audit,
+        investigations, cricket_line, _cricket_viewer, read_log=governance.get_audit_log_since,
+        accounts_at=governance.accounts_at_address, write_log=governance._audit,
         security_on_duty=_security_on_duty, intake=jeremy_intake, on_open=_investigation_opened,
         on_jeremy=_jeremy_first_look)
     application.include_router(investigation_router)
@@ -1540,7 +1541,7 @@ async def lifespan(application: FastAPI):
     from modules import control_plane_guard as _guard
     global auto_security, security_holds
     security_holds = SecurityHolds(DATA_DIR / "security" / "holds.db", governance._audit)
-    auto_security = AutoSecurity(governance.get_audit_log, governance._audit, _auto_security_tells,
+    auto_security = AutoSecurity(governance.get_audit_log_since, governance._audit, _auto_security_tells,
                                  holds=security_holds, protected=_is_senior, consider=_auto_security_considers)
     auth_routes.ON_FAILED_SIGN_IN = lambda name: governance._audit(SIGN_IN_FAILED, "someone", str(name)[:64],
                                                                      "sign-in refused")

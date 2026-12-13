@@ -14,8 +14,8 @@ What this file does:
   problem, modules/cricket_line.py) once ``INVESTIGATE_AT`` different people have sent one. More people joining later
   are added to it. It goes to security; with no one from security on duty it also goes into Jeremy's intake.
 * ``trace`` reads the security log for commands that reached those people around that time, and groups them by the
-  account and connection address they came from. ``accounts_at`` lists the accounts seen at one address: that is the
-  link from an address to an account. The words are always "came from this account", never "did it".
+  account and connection address they came from. ``GovernanceEngine.accounts_at_address`` (modules/governance.py)
+  lists the accounts the whole log has seen at one address: that is the link from an address to an account. The words are always "came from this account", never "did it".
 * The checklist (her three questions) and the decision are marked by security or the owner. Each mark is a line in the
   security log, with no one's words in it.
 
@@ -98,17 +98,6 @@ def trace(entries: Iterable[Dict[str, Any]], people: Iterable[str], since: float
            for g in groups.values()]
     out.sort(key=lambda g: (-len(g["people"]), -g["count"], g["first"]))
     return out
-
-
-def accounts_at(entries: Iterable[Dict[str, Any]], address: str) -> List[str]:
-    """Every account the security log has seen at one connection address."""
-    if not address:
-        return []
-    seen: Dict[str, str] = {}
-    for entry in entries:
-        if entry.get("address") == address and entry.get("actor_id"):
-            seen.setdefault(str(entry["actor_id"]).casefold(), str(entry["actor_id"]))
-    return sorted(seen.values(), key=str.casefold)
 
 
 def reading(found: List[Dict[str, Any]], people: List[str]) -> str:
@@ -239,5 +228,5 @@ class Investigations:
             return self._view(self._row(db, row["id"]))
 
 
-__all__ = ["Investigations", "InvestigationError", "trace", "accounts_at", "reading", "is_command", "INVESTIGATE_AT",
+__all__ = ["Investigations", "InvestigationError", "trace", "reading", "is_command", "INVESTIGATE_AT",
            "LOOK_BACK", "CHECKS", "OUTCOMES", "NEEDS_ACCOUNT", "OPEN", "DECIDED"]

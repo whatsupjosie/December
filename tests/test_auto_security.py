@@ -8,7 +8,8 @@ from __future__ import annotations
 
 import asyncio
 
-from modules.auto_security import (BURST_COUNT, FLAG, GUESS_ADDRESS_COUNT, GUESS_COUNT, AutoSecurity, findings, words)
+from modules.auto_security import (BURST_COUNT, FLAG, GUESS_ADDRESS_COUNT, GUESS_COUNT, SIGN_IN_FAILED, AutoSecurity,
+                                   findings, words)
 
 
 def row(action, actor, target, at, address="10.0.0.5", details=""):
@@ -53,7 +54,7 @@ def test_each_thing_is_said_once_written_in_the_log_and_nothing_is_done_to_anyon
 
     for i in range(BURST_COUNT):
         write("MUTE", "mal", f"guest{i}", "")
-    watch = AutoSecurity(lambda n: list(log), write, tell, clock=lambda: clock[0])
+    watch = AutoSecurity(lambda since, limit=None: list(log), write, tell, clock=lambda: clock[0])
 
     async def run():
         first = await watch.look()
@@ -71,3 +72,33 @@ def test_each_thing_is_said_once_written_in_the_log_and_nothing_is_done_to_anyon
 
     asyncio.run(run())
     assert told == ["One account sent 6 mutes, boots or other disciplinary commands in a minute."]
+
+
+def test_a_flood_of_lines_does_not_make_it_say_the_same_thing_again_and_again(tmp_path):
+    """On the real security log. It used to read only the newest 1000 lines, so under a flood of failed sign-ins its
+    own note that it had already said so scrolled out of sight within the ten minutes, and it told the host again on
+    every look (review, 2026-12-13). It now reads everything in its longest window."""
+    from modules import request_address
+    from modules.governance import GovernanceEngine
+
+    gov = GovernanceEngine(tmp_path)
+    told = []
+
+    async def tell(finding, text):
+        told.append(finding["rule"])
+
+    watch = AutoSecurity(gov.get_audit_log_since, gov._audit, tell)
+
+    def flood(n):
+        for i in range(n):
+            with request_address.using(f"10.1.{i % 200}.{i % 7}"):
+                gov._audit(SIGN_IN_FAILED, "someone", "josie", "")
+
+    async def run():
+        flood(GUESS_COUNT)
+        assert "guessing_account" in [f["rule"] for f in await watch.look()]
+        flood(1100)
+        again = await watch.look()
+        assert "guessing_account" not in [f["rule"] for f in again]
+    asyncio.run(run())
+    assert told.count("guessing_account") == 1

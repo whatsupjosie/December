@@ -150,6 +150,15 @@ def test_three_people_report_the_same_problem_and_security_traces_it_to_an_accou
         items = api(base, "GET", "/api/cricket/investigations", "josie", "owner").json()["items"]
         decided = [i for i in items if i["status"] == "decided"]
         assert len(decided) == 1 and decided[0]["account"] == "mal" and decided[0]["checks"]["hack"] == "no"
+        # a busy log: thousands of later lines must not push the mutes out of the trace (review, 2026-12-13; the
+        # trace read only the newest 2000 lines and would then have said "points to a system error")
+        from modules.governance import GovernanceEngine
+        busy = GovernanceEngine(data)
+        for n in range(2500):
+            busy._audit("SIGN_IN", f"visitor{n % 50}", None, "busy evening")
+        t = api(base, "GET", f"/api/cricket/investigations/{decided[0]['id']}/trace", "josie", "owner").json()
+        assert t["commands"] and t["commands"][0]["account"] == "mal", t
+        assert "mal" in t["commands"][0]["accounts_at_address"]
         log = sqlite3.connect(data / "governance" / "governance.db")
         rows = log.execute("SELECT action, actor_id, target_id, details, address FROM audit_log"
                            " WHERE action LIKE 'INVESTIGATION%'").fetchall()

@@ -51,6 +51,7 @@ KIND_WORDS = {
 
 # [C] Claude's numbers, for the user to change.
 SLOW_SECONDS = 20                     # a slowed account may send one message every 20 seconds
+TRUST_SECONDS = 14 * 24 * 3600        # a connection the owner or staff signed in from is trusted this long after
 MAX_LIST = 200
 
 # Connections that are this computer itself. Holding them would hold the owner at their own desk.
@@ -171,7 +172,7 @@ class SecurityHolds:
                               (limit,)).fetchall()
         return [_now_dict(r) for r in rows]
 
-    # ---- connections the owner or a host signed in from ---------------------------------------------------------
+    # ---- connections the owner or staff signed in from (trusted TRUST_SECONDS after the last such sign-in) --------
     def trust(self, address: str, why: str) -> None:
         if address and address not in OWN_COMPUTER:
             with self._db() as db:
@@ -181,7 +182,8 @@ class SecurityHolds:
         if str(address or "") in OWN_COMPUTER:
             return True
         with self._db() as db:
-            return db.execute("SELECT 1 FROM trusted WHERE address = ?", (address,)).fetchone() is not None
+            return db.execute("SELECT 1 FROM trusted WHERE address = ? AND at >= ?",
+                              (address, self.clock() - TRUST_SECONDS)).fetchone() is not None
 
     # ---- what the held things refuse ----------------------------------------------------------------------------
     def sign_in_refusal(self, address: str) -> str:
@@ -257,4 +259,4 @@ def control_words(control: str) -> str:
 
 __all__ = ["SecurityHolds", "suspicious_file", "control_words", "ACTOR", "ACTED", "UNDONE", "DRAFTED",
            "WARNING_SENT", "SUGGESTION_SET_ASIDE", "KINDS", "SIGN_IN", "COMMANDS", "CONTROL", "QUARANTINE", "SLOW",
-           "SLOW_SECONDS", "OWN_COMPUTER"]
+           "SLOW_SECONDS", "TRUST_SECONDS", "OWN_COMPUTER"]

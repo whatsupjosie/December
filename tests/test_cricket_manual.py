@@ -159,3 +159,14 @@ def test_a_section_written_as_plain_paragraphs_is_answered_too(tmp_path):
     found = CricketManual(path).answer("how do I open the paint shed?")
     assert found and "select the green door" in found["text"] and "Save Colour" in found["text"]
     assert "Checked" not in found["text"] and "Submitted" not in found["text"]
+
+
+def test_every_entry_that_sends_a_person_to_a_page_names_controls_that_page_has():
+    """Show me lights up a manual entry's bold controls on the page the entry names. An entry whose controls are not on
+    that page would take a person there and light up nothing, so the real manual is checked whole (review,
+    2026-12-13: the mixer entry named /positions with the studio's buttons)."""
+    from modules.manual_map import ManualMap
+
+    wrong = [(r["title"], r["page"], [c["label"] for c in r["controls"] if c["found"] is False])
+             for r in ManualMap().copy() if r["page"]]
+    assert [w for w in wrong if w[2]] == []

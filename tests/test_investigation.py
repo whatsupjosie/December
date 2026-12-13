@@ -10,8 +10,7 @@ from __future__ import annotations
 import pytest
 
 from modules.cricket_line import CricketLine
-from modules.investigation import (INVESTIGATE_AT, InvestigationError, Investigations, accounts_at, reading,
-                                   trace)
+from modules.investigation import INVESTIGATE_AT, InvestigationError, Investigations, reading, trace
 
 
 class Clock:
@@ -64,8 +63,6 @@ def test_the_trace_groups_commands_by_account_and_address_and_leaves_paperwork_o
     assert [(g["account"], g["address"], g["people"], g["count"]) for g in found] == [
         ("mal", "10.0.0.9", ["ana", "ben", "cy"], 3), ("host", "10.0.0.2", ["ben"], 1)]
     assert found[0]["actions"] == ["MIXER_MUTE", "MUTE"]
-    assert accounts_at(entries, "10.0.0.9") == ["eve", "mal"]          # the address links to accounts
-    assert accounts_at(entries, "") == []
     said = reading(found, ["ana", "ben", "cy"])
     assert said == "Commands that reached all 3 of them came from account mal from address 10.0.0.9."
     assert " did " not in said
@@ -122,3 +119,21 @@ def test_the_cricket_line_names_the_different_people_behind_one_problem(tmp_path
     found = line.incident_people(last["report"]["id"])
     assert found["people"] == ["ana", "ben", "cy"] and found["kind"] == "help"
     assert found["first"] == 1_000_000.0 and made["grouped"] >= 2
+
+
+def test_the_whole_log_links_an_address_to_its_accounts_and_reads_a_span_of_time(tmp_path):
+    """From the security log itself (modules/governance.py): every account seen at one address, however old, and every
+    entry since a time, however many there are (review, 2026-12-13)."""
+    from modules import request_address
+    from modules.governance import GovernanceEngine
+
+    gov = GovernanceEngine(tmp_path)
+    for actor, address in (("mal", "10.0.0.9"), ("Eve", "10.0.0.9"), ("eve", "10.0.0.9"), ("host", "10.0.0.2")):
+        with request_address.using(address):
+            gov._audit("LOGIN", actor, None, "")
+    for n in range(2100):
+        gov._audit("SIGN_IN", f"v{n % 7}", None, "")
+    assert gov.accounts_at_address("10.0.0.9") == ["Eve", "mal"]
+    assert gov.accounts_at_address("") == []
+    since = gov.get_audit_log(1)[0]["timestamp"] - 3600
+    assert len(gov.get_audit_log_since(since)) >= 2104 and gov.get_audit_log_since(since)[0]["actor_id"] == "mal"
