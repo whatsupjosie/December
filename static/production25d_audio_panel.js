@@ -14,7 +14,9 @@ function row(input){
  const node=document.createElement('fieldset'),legend=document.createElement('legend');legend.textContent=input.label;node.appendChild(legend);
  const meter=document.createElement('meter');meter.min=0;meter.max=1;meter.setAttribute('aria-label',input.label+' audio level');node.appendChild(meter);
  const mute=document.createElement('button'),solo=document.createElement('button');mute.type=solo.type='button';
- mute.onclick=()=>mixer.configureInput(input.id,{muted:!input.muted});solo.onclick=()=>mixer.configureInput(input.id,{solo:!input.solo});node.append(mute,solo);
+ // Each press also goes into the security log; the mixer never waits for it.
+ const press=change=>{mixer.configureInput(input.id,change);desk.logPress(input.id,change).catch(e=>{$('participantAudioStatus').textContent='Done on the mixer, but not written in the security log: '+e.message;});};
+ mute.onclick=()=>press({muted:!input.muted});solo.onclick=()=>press({solo:!input.solo});node.append(mute,solo);
  const sliders={};
  const slider=(label,min,max,value,change)=>{
   const wrap=document.createElement('label');wrap.style.display='block';wrap.textContent=label;

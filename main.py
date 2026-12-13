@@ -513,6 +513,9 @@ waiting_room_manager:   Any = None
 hotspot_manager:        Any = None
 pipeline_sessions:      Dict[str, Any] = {}
 universal_memory_system: Any = None
+memory_access: Any = None                  # modules/memory_access.py, made in the governance step
+investigations: Any = None                 # modules/investigation.py, made in the governance step
+cadet_corps: Any = None                     # modules/cricket_cadets.CadetCorps, set at startup
 memory_ingestor:         Any = None
 alex_core_instance:     Any = None
 alex_bridge:            Any = None
@@ -1430,8 +1433,14 @@ async def lifespan(application: FastAPI):
     from modules.mute_routes import create_mute_router
     from modules import participant_audio as participant_audio_module
     speech = SpeechLimits(DATA_DIR / "speech_limits.db", audit=governance._audit)
+    # Who the host is right now, for "You can't mute the host." (the user, 2026-12-13): whoever holds the host
+    # position in an open session, and the owner, who hosts the place itself.
+    from modules.positions import HOST as _HOST_POSITION
+    speech.is_host = lambda user: str(pubworld_private.role(user)) == "owner" or any(
+        h["position"] == _HOST_POSITION for h in positions.held(user))
     application.include_router(create_mute_router(speech, name_of=pubworld_private.name_of))
     participant_audio_module.SILENCED = governance.is_muted      # a muted person's microphone is not passed on
+    participant_audio_module.LOG = governance._audit             # mixer mutes and solos go into the security log
     presence = Presence(also=lambda user: user.casefold() in {p.casefold() for p in pubworld_private.people()})
     governance.ban_listeners.append(_on_boot)
     governance_router = create_governance_router(governance, hub, authority_bridge=alex_bridge, authority_store=pub_manager_authority,
@@ -1480,9 +1489,67 @@ async def lifespan(application: FastAPI):
     cricket_line = CricketLine(DATA_DIR / "cricket_line.db", log=governance._audit)
     cricket_line.may_talk = _may_talk_report
     cricket_line.flush_log()
+    # Everyone in a session is issued their own Cricket (modules/cricket_roster.py), and the manual's machine copy
+    # tells it where things are, for Show me and Take me there (modules/manual_map.py).
+    from modules.cricket_roster import CricketRoster, STANDING as _STANDING_SESSION
+    from modules.manual_map import ManualMap
+    global cricket_roster
+    cricket_roster = CricketRoster(DATA_DIR / "crickets")
+    cricket_roster.is_open = lambda sid: sid == _STANDING_SESSION or any(s["id"] == sid for s in positions.sessions())
+    # What a Cricket can't answer, Jeremy Cricket reads: the host, security, the owner or Jeremy (modules/jeremy_queue.py).
+    from modules.jeremy_queue import JeremyIntake
+    global jeremy_intake
+    jeremy_intake = JeremyIntake(DATA_DIR / "crickets" / "jeremy_intake.db", log=governance._audit)
+    # Three different people reporting the same problem start an investigation (modules/investigation.py): security's
+    # checklist (system error, hack, virus) and the trace from a command to an address to an account.
+    from modules.investigation import Investigations
+    from modules.investigation_routes import create_investigation_router
+    global investigations
+    investigations = Investigations(DATA_DIR / "crickets" / "investigations.db", log=governance._audit)
+    investigation_router = create_investigation_router(
+        investigations, cricket_line, _cricket_viewer, read_log=governance.get_audit_log, write_log=governance._audit,
+        security_on_duty=_security_on_duty, intake=jeremy_intake, on_open=_investigation_opened,
+        on_jeremy=_jeremy_first_look)
+    application.include_router(investigation_router)
+    # Cricket Cadets (modules/cricket_cadets.py): a bot put on the switcher follows the director's orders through the
+    # same studio actions the console uses, lets go when someone switches by hand, and reports to Jeremy Cricket.
+    from modules.cricket_cadets import CadetCorps, create_cadet_router
+    from modules.studio_console_actions import execute_studio_action
+    global cadet_corps
+    _rehearsal = getattr(application.state, "camera_cadet", None)
+    cadet_corps = CadetCorps(
+        DATA_DIR / "crickets" / "cadets.db", cameras,
+        perform=lambda action_id, body, actor: execute_studio_action(
+            action_id, body, cameras=cameras, recording=recording, audio_state=program_audio_state, actor=actor),
+        log=governance._audit, frame=(_cadet_frame if _rehearsal is not None else None),
+        let_go=(_rehearsal.release if _rehearsal is not None else None),
+        tell_director=_cadet_tells_director, to_jeremy=_cadet_to_jeremy)
+    cadet_corps.start()
+    application.include_router(create_cadet_router(cadet_corps, _cricket_viewer, cameras))
     application.include_router(create_cricket_router(cricket_line, LineHost(
         viewer=_cricket_viewer, may_send=_cricket_may_send, barred=_cricket_barred, name_of=_cricket_name_of,
-        people=_people_names, senior=_is_senior, in_charge=_in_charge, on_change=_cricket_changed)))
+        people=_people_names, senior=_is_senior, in_charge=_in_charge, on_change=_cricket_changed,
+        session_here=_cricket_session_here, on_jeremy=_jeremy_first_look, record_case=_jeremy_case),
+        roster=cricket_roster, places=ManualMap(Path(__file__).resolve().parent), intake=jeremy_intake,
+        door_for=lambda user, role, room: pubworld_doors.room_status(user, role, room),
+        investigate=investigation_router.investigate))
+    # Asking to see one memory (the user, 2026-12-13): Jeremy raises it to the person, and only their yes opens it.
+    global memory_access
+    from modules.memory_access import MemoryAccess
+    from modules.memory_access_routes import create_memory_access_router
+    memory_access = MemoryAccess(DATA_DIR / "crickets" / "memory_access.db", log=governance._audit)
+
+    async def _account_exists(name: str) -> bool:
+        try:
+            return bool(await userdb.get_profile_by_username(name))
+        except Exception:
+            logger.exception("could not look up the account of %s", name)
+            return False
+
+    application.include_router(create_memory_access_router(
+        memory_access, memory=lambda: universal_memory_system, may_read=memory_routes.may_read,
+        jeremy_reader=lambda identity: bool(identity.get("authenticated")) and identity.get("role") == "owner",
+        account_exists=_account_exists, intake=jeremy_intake))
     # Production notes (the sticky notes) and the PubCast profile they belong to. Spots come from the studio's own file.
     application.include_router(create_production_notes_router(DATA_DIR, STATIC_DIR / "world" / "note_spots.json"))
     logger.info("[7/12] Governance ready — bans, freeze, consent, waiting room")
@@ -1859,6 +1926,7 @@ async def lifespan(application: FastAPI):
                 data_dir=DATA_DIR,
                 owns_bridge=False,
             )
+            candidate_pete.to_jeremy = _e_pete_to_jeremy
             pete_ready = await candidate_pete.initialize_twin_engine_system()
             if pete_ready:
                 pete_enhanced = candidate_pete
@@ -2166,6 +2234,8 @@ async def lifespan(application: FastAPI):
 
     # — Shutdown —
     logger.info("— PubCast AI shutting down —")
+    if cadet_corps is not None:
+        await cadet_corps.stop_all()
     camera_cadet = getattr(application.state, "camera_cadet", None)
     if camera_cadet is not None:
         await camera_cadet.stop()
@@ -2271,6 +2341,8 @@ from modules.control_plane_guard import ControlPlaneGuardMiddleware  # noqa: E40
 app.add_middleware(ControlPlaneGuardMiddleware)
 from modules.guest_session_guard import GuestSessionGuardMiddleware  # noqa: E402
 app.add_middleware(GuestSessionGuardMiddleware)
+from modules.request_address import AddressMiddleware  # noqa: E402
+app.add_middleware(AddressMiddleware)   # outermost: every security-log entry knows the address it came from
 app.mount("/2i-assets", StaticFiles(directory=str(Path(__file__).resolve().parent / "2i" / "2i-assets")), name="writers-room-assets")
 
 if STATIC_DIR.exists() and any(STATIC_DIR.iterdir()):
@@ -5024,6 +5096,84 @@ async def _jeremy(text: str, actions: Optional[List[Dict[str, Any]]] = None, ref
 
 
 cricket_line: Optional[CricketLine] = None
+cricket_roster = None          # modules/cricket_roster.CricketRoster, set at startup
+jeremy_intake = None           # modules/jeremy_queue.JeremyIntake: Jeremy's inbox, set at startup
+
+
+def _system_check_line() -> str:
+    """Jeremy's first look at a failing system: which of the studio's parts are running (the Pub Manager's status)."""
+    try:
+        status = _pub_manager_raw_status()
+    except Exception as exc:
+        return f"System check could not run: {exc}"[:300]
+    parts = {name: part for name, part in status.items() if isinstance(part, dict)}
+    down = [name.replace("_", " ") for name, part in parts.items()
+            if part.get("warning") or part.get("severity") in ("warn", "error")]
+    return (f"System check: {len(parts) - len(down)} of {len(parts)} parts running."
+            + (f" Not running or not complete: {', '.join(down)}." if down else ""))
+
+
+async def _jeremy_first_look(item: Dict[str, Any]) -> None:
+    """Something went into Jeremy's intake. For a failing system Jeremy runs the system check and keeps it with the
+    item; either way he says on the host line that it is there (never anyone's words), for the owner to open."""
+    note = _system_check_line() if item.get("urgency") == "critical" else ""
+    if note and jeremy_intake is not None:
+        jeremy_intake.attach_check(item["id"], note)
+    await _jeremy(f"{item['from']} put something in front of me ({item['urgency']}): {item['subject']}."
+                  + (f" {note}" if note else "") + " The owner can open it under For Jeremy in the Cricket.",
+                  ref=item["id"])
+
+
+async def _jeremy_case(line: str, item: Dict[str, Any]) -> Optional[int]:
+    """A done intake item becomes a case in Jeremy's memory (SystemMemory), where whole-copy cases live."""
+    if system_memory is None:
+        return None
+    return await system_memory.store_insight("cricket_case", line, importance=8 if item.get("urgency") == "critical" else 6,
+                                             tags=["cricket_case", str(item.get("sender")), str(item.get("urgency"))])
+
+
+def _security_on_duty() -> bool:
+    """Someone holds a position that answers security in an open session right now."""
+    return bool(positions is not None and any("answer_security" in h["authorities"] for h in positions.holdings()))
+
+
+async def _investigation_opened(found: Dict[str, Any]) -> None:
+    """Said on the host line, with no one's name and no one's words."""
+    await _jeremy(f"{len(found['people'])} different people reported what may be the same problem. Security is "
+                  "looking into it: the checklist is under Looking into it in the Cricket panel.", ref=found["id"])
+
+
+def _cadet_frame(source_id: str, assignment: Dict[str, Any]) -> Any:
+    """A Cadet's framing step goes through the Camera Cadet runtime, the same as the owner's own framing route."""
+    from modules.camera_cadet_runtime import CadetAssignment
+    try:
+        request = CadetAssignment(**assignment)
+    except Exception as exc:                         # pydantic's own wording of a bad mark or framing
+        raise ValueError(str(exc)) from None
+    return app.state.camera_cadet.assign(source_id, request)
+
+
+async def _cadet_tells_director(order_id: str, words: str) -> None:
+    """A Cadet's order asked for something that isn't there: said on the host line, which the director reads."""
+    await _jeremy(words, ref=order_id)
+
+
+async def _cadet_to_jeremy(order_id: str, subject: str, words: str) -> None:
+    """A part of the system stopped a Cadet. Cadets report to Jeremy Cricket, and Jeremy Cricket raises it to Jeremy."""
+    if jeremy_intake is None:
+        return
+    item = jeremy_intake.raise_item("jeremy_cricket", subject, "important", words, report_id=order_id)
+    if item.get("new"):
+        await _jeremy_first_look(item)
+
+
+async def _e_pete_to_jeremy(subject: str, urgency: str, summary: str) -> None:
+    """E-Pete talks to Jeremy directly."""
+    if jeremy_intake is None:
+        return
+    item = jeremy_intake.raise_item("e_pete", subject, urgency, summary)
+    if item.get("new"):
+        await _jeremy_first_look(item)
 positions: Optional[Positions] = None
 _host_control: Any = None                      # who is in the waiting room right now (modules/host_control.py)
 presence: Optional[Presence] = None
@@ -5071,6 +5221,14 @@ def _in_charge(room: str) -> Dict[str, Any]:
     if positions is None or presence is None:
         return {"title": "owner", "users": [], "sessions": []}
     return positions.in_charge(room, presence.present)
+
+
+def _cricket_session_here(room: str) -> Optional[Tuple[str, str]]:
+    """The session someone in `room` is in, for issuing their Cricket; None for the standing everyday one."""
+    if positions is None:
+        return None
+    found = positions.session_for(room)
+    return (found["id"], found["name"]) if found else None
 
 
 def _cricket_viewer(identity: Dict[str, Any]) -> Viewer:

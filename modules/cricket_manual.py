@@ -18,7 +18,7 @@ import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -278,21 +278,27 @@ class CricketManual:
             return None
         return Found(best)
 
-    def answer(self, question: str, seed: str = "") -> Optional[Dict[str, str]]:
-        """What the Cricket says, or None. `seed` picks the opening line so it isn't the same every time."""
+    def answer(self, question: str, seed: str = "", voice: Optional[Dict[str, Any]] = None) -> Optional[Dict[str, str]]:
+        """What the Cricket says, or None. `seed` picks the opening line so it isn't the same every time. `voice` is
+        the person's own Cricket's lines (``openers``, ``openers_for_a_message``, ``closer``, from its cartridge);
+        without it, the lines above."""
         found = self.find(question)
         if found is None:
             return None
         piece = found.piece
+        voice = voice or {}
+        openers = tuple(voice.get("openers") or OPENERS)
+        for_message = tuple(voice.get("openers_for_a_message") or OPENERS_FOR_A_MESSAGE)
+        closer = str(voice.get("closer") or CLOSER)
         pick = sum(map(ord, seed or question))
         if piece.kind == "trouble":
-            words = (f"{OPENERS_FOR_A_MESSAGE[pick % len(OPENERS_FOR_A_MESSAGE)]} "
-                     f"It's in the manual under “{piece.title}”:\n\n{piece.text}\n\n{CLOSER}")
+            words = (f"{for_message[pick % len(for_message)]} "
+                     f"It's in the manual under “{piece.title}”:\n\n{piece.text}\n\n{closer}")
         else:
-            words = f"{OPENERS[pick % len(OPENERS)]} It's in the manual under “{piece.title}”:\n\n{piece.text}"
+            words = f"{openers[pick % len(openers)]} It's in the manual under “{piece.title}”:\n\n{piece.text}"
             if piece.more:
                 words += "\n\n" + MORE.format(title=piece.title)
             if found.also:
                 words += "\n" + ALSO.format(title=found.also)
-            words += "\n\n" + CLOSER
+            words += "\n\n" + closer
         return {"text": words, "title": piece.title, "kind": piece.kind, "also": found.also}

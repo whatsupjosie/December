@@ -101,12 +101,16 @@ def execute_studio_action(
         result = camera_visibility_report(camera, cameras.status(source_id))
     elif action_id in {"camera.switch.program", "camera.switch.preview"}:
         source_id = _require(body, "source_id")
-        ok = cameras.set_program_source(source_id) if action_id.endswith("program") else cameras.set_preview_source(source_id)
+        # A dissolve can be asked for on a take to program ({"type": "dissolve", "duration_ms": 600}); the camera
+        # manager checks it before anything moves. Preview has no transition.
+        transition = body.get("transition") if isinstance(body.get("transition"), dict) else None
+        ok = (cameras.set_program_source(source_id, transition=transition) if action_id.endswith("program")
+              else cameras.set_preview_source(source_id))
         if not ok:
             raise ValueError(f"Camera source '{source_id}' not found")
         result = {"ok": True, "target": "program" if action_id.endswith("program") else "preview", "source_id": source_id}
     elif action_id == "camera.cut":
-        if not cameras.take():
+        if not cameras.take(transition=body.get("transition") if isinstance(body.get("transition"), dict) else None):
             raise ValueError("Both program and preview must be set before cut")
         program = cameras.get_program_source()
         preview = cameras.get_preview_source()

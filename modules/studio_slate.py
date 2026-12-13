@@ -589,6 +589,12 @@ class SlateOverlayMiddleware:
                 if b'/static/studio_slate.js' not in body:
                     index = body.lower().find(b'</head>')
                     body = body[:index] + tag + body[index:] if index >= 0 else body + tag
+                # Every page can be where a Cricket's "Take me there" lands, so every page lights up the control the
+                # address names (?show=...). It only outlines a control; it never presses one. (2026-12-13)
+                show = b'<script defer src="/static/cricket_show_me.js"></script>'
+                if b'/static/cricket_show_me.js' not in body:
+                    index = body.lower().find(b'</head>')
+                    body = body[:index] + show + body[index:] if index >= 0 else body + show
                 start['headers'] = [(k, v) for k, v in start['headers'] if k.lower() not in {b'content-length', b'etag', b'last-modified'}] + [(b'content-length', str(len(body)).encode())]
                 await send(start)
                 await send({'type': 'http.response.body', 'body': body})

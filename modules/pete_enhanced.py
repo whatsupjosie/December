@@ -286,7 +286,11 @@ class PeteEnhanced(BasePete):
         self._runtime_activation = "not_started"
         self._runtime_notes: List[str] = []
         self._runtime_components = self._detect_runtime_components()
-        
+        # E-Pete talks to Jeremy directly (the user, 2026-12-04: only Alex, the Pub Manager and "EP as the orchestrator
+        # and engine control operator" do). main.py sets this to put an item in Jeremy's intake
+        # (modules/jeremy_queue.py): async to_jeremy(subject, urgency, summary).
+        self.to_jeremy: Optional[Any] = None
+
         logger.info("e-PETE internal twin-engine orchestrator initialized")
 
     def _detect_runtime_components(self) -> Dict[str, Any]:
@@ -695,9 +699,21 @@ class PeteEnhanced(BasePete):
         
         elif new_health == TwinEngineHealth.CRITICAL:
             await self._report_status("e-PETE: primary runtime incomplete; renderer/fallback diagnostics remain critical.")
-            
+            await self._tell_jeremy("important", "The twin engine's primary runtime is incomplete; renderer diagnostics are critical.")
+
         elif new_health == TwinEngineHealth.EMERGENCY:
             await self._report_status("e-PETE: runtime emergency/fallback condition detected; recovery limited to real available components.")
+            await self._tell_jeremy("critical", "The twin engine is in an emergency or fallback condition; recovery is limited to the parts really available.")
+
+    async def _tell_jeremy(self, urgency: str, summary: str) -> None:
+        """Put the engine's state in front of Jeremy. A repeat of the same open matter is counted, not added again."""
+        if self.to_jeremy is None:
+            return
+        try:
+            await self.to_jeremy("twin engine health", urgency, f"{summary} Engine restarts so far: "
+                                 f"{self._rust_engine_restart_count}.")
+        except Exception as exc:                          # telling Jeremy must never stop the engine's own recovery
+            logger.warning("e-PETE could not reach Jeremy: %s", exc)
 
     async def _optimize_twin_engine_performance(self):
         """Optimize twin engine performance based on current load"""

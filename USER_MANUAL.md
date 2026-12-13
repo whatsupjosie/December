@@ -658,7 +658,7 @@ Open your Cricket, then **People here**.
 
 - **Warnings come first.** In the Cricket, Boot stays greyed out until the person has had both warnings today; on the host panel, Boot answers “Not yet”. See **Warnings from the system**. The owner, and anyone given **Ban someone for good**, need none.
 - Type a reason if you like. It is kept in the security log, and the person removed sees it. The rest of the room is not told it.
-- **Boot** puts them out until PubCast restarts. **Ban** puts them out for good, until someone lets them back in.
+- **Boot** puts them out until the host lets them back in (press **Let back in**). Restarting PubCast does not end it. **Ban** puts them out for good, until someone lets them back in.
 - **Only the owner can ban for good**, unless the owner has given that to someone. Everyone else is not shown **Ban**. The host panel’s **Ban for good** button follows the same rule.
 - Each needs a second press within four seconds.
 - Both remove the person from this whole copy of PubCast, not from one session.
@@ -734,13 +734,15 @@ Open your Cricket, then **Out right now**. You see it if you may let people back
 
 - **They still see the removed screen:** they need to reload.
 - **“The owner’s decision. Only the owner can undo it.”:** ask the owner.
-- **They are not listed:** a boot ends by itself when PubCast restarts.
+- **They are not listed:** they were already let back in. A boot does not end by itself, not even when PubCast restarts. Boots made before December 13, 2026, under the old rule, were closed when PubCast first started with the new one.
 
 **Checked:** Pressed in a simulated browser by automated tests (Linux). Not tried on Windows, a real phone or a screen reader.
 
 *Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit 76a70c8a. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
 
 *Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: this is now in main-assembly, merged through branch claude/integration-2026-12-09; the "not yet in main-assembly" notes above describe when they were written. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 13, 2026, on main-assembly, in the commit that adds handoffs/CRICKET_NETWORK_STEP3_2026-12-13.md: a boot now lasts until the host lets the person back in, and a restart no longer ends it (the user's decision that day: "Boot will take as long as it takes. It'll last until the host lets them go or decides it."). Checked by tests on a real running PubCast that was stopped and started again. Not tried on Windows.*
 
 ---
 
@@ -811,8 +813,9 @@ On /positions, under **Security log**, press **Show the log**.
 **How to use it**
 
 - It records requests and questions sent through a Cricket, boots, bans, mutes, positions and sessions, with who did it and, separately, who or what it concerns. The words of a request are not copied into it.
-- **Related** on an entry shows what belongs with it: linked, the same person, within fifteen minutes, or the same type. **Show all** goes back.
+- **Related** on an entry shows what belongs with it: linked, the same person, sent from the same connection, within fifteen minutes, or the same type. **Show all** goes back.
 - The owner sees everything. Someone allowed to read it sees everything except reports about themselves. Others see only their own entries.
+- Each entry made from December 13, 2026 on says which connection it came from (**Sent from address …**). Only the owner and people allowed to read the log see the address; others see their own entries without it. An address shows where a message came from. On its own it doesn't prove who sent it.
 - Looking at the log is itself recorded.
 
 **If something goes wrong**
@@ -820,12 +823,15 @@ On /positions, under **Security log**, press **Show the log**.
 - **“The log is not available: …”:** sign in and reload.
 - **“WARNING: the log was altered at entry …”:** something changed the log outside PubCast. Stop PubCast, keep a copy of its data folder unchanged, and find out who could reach that computer.
 - Opening a log made by an older copy of PubCast has not been tested.
+- **No “Sent from address” line:** the entry is from before December 13, 2026, or was made by PubCast itself rather than by someone's request.
 
 **Checked:** Show the log and Related were pressed in a simulated browser.
 
 *Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit 76a70c8a. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
 
 *Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: this is now in main-assembly, merged through branch claude/integration-2026-12-09; the "not yet in main-assembly" notes above describe when they were written. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 13, 2026, on main-assembly, in the commit that adds `handoffs/CRICKET_NETWORK_STEP3_2026-12-13.md`: added the connection address, who sees it, and the “same connection” link. Checked on a real running PubCast with sign-in required (Linux), on a temporary data folder, and after stopping and starting it again: a guest's request was logged with its address; a security reader saw the address and the guest did not; Related showed the same connection; the log still checked out unaltered, including after the restart. Not pressed in a browser (none can be installed in this workspace). Not checked on Windows.*
 
 ---
 
@@ -837,8 +843,6 @@ These have no button because they do not exist yet.
 
 **How to use it**
 
-- Crickets answering “how do I” questions from this manual.
-- Delivering a message to Jeremy.
 - Resetting a forgotten password.
 - Including studio door knocks, the line to get in, taking control in a position.
 - Muting or banning from chat, from the Cricket, someone who is only in studio chat and not on the walking page. The owner can lift a chat ban for them under **Banned from chat**, but cannot yet start one.
@@ -865,6 +869,8 @@ These have no button because they do not exist yet.
 *Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026: freezing is now part of positions; listed what it does not do. Code: branch claude/cricket-network-2026-12-04, commit e1994fb9. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
 
 *Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 6, 2026: muting for yourself, the room-wide mute and the chat ban now exist; listed what is still missing. Code: branch claude/cricket-network-2026-12-04, commit 473d3200. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 13, 2026, on main-assembly, in the commit that adds `handoffs/CRICKET_NETWORK_STEP3_2026-12-13.md`: took off two items that are built now: Crickets answering “how do I” questions from this manual (see **Your own Cricket for each session**) and delivering a message to Jeremy (see **For Jeremy: Jeremy's intake**).*
 
 *Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: this is now in main-assembly, merged through branch claude/integration-2026-12-09; the "not yet in main-assembly" notes above describe when they were written. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
 
@@ -1146,13 +1152,15 @@ Two places. On the **World Chat** page (and the host line), each line from anoth
 
 - Press **Mute** beside someone’s line. Their lines disappear for you, including the ones already there, and you are not sent new ones.
 - Nobody else is told, and nobody else is affected. The person cannot tell.
-- You can mute anyone, including staff and the owner. Lines from the system (Jeremy) cannot be muted.
+- You can mute anyone except the host: whoever holds the host position in a session that is open, and the owner, who hosts the place itself. Staff can be muted. Lines from the system (Jeremy) cannot be muted.
+- If you muted someone before they became host, you hear them while they host. When they stop hosting, your mute holds again.
 - To hear them again, open your Cricket, then **People you have muted**, then **Unmute**.
 - Your list is kept when PubCast restarts. It holds up to two hundred people.
 
 **If something goes wrong**
 
 - **“You can't mute yourself.”:** that is expected.
+- **“You can't mute the host.”:** that is expected too. The owner hears from the host if there is a problem with them; use your Cricket.
 - **The Mute button is missing:** it shows only on other people’s lines, not your own and not the system’s.
 - **Their lines are still there:** refresh the page; if it persists, tell the owner.
 - **This does not mute their microphone:** it hides their chat for you only. Microphones in a production are the production’s, and staff mute those.
@@ -1162,6 +1170,9 @@ Two places. On the **World Chat** page (and the host line), each line from anoth
 *Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 6, 2026. Code: branch claude/cricket-network-2026-12-04, commit 473d3200. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
 
 *Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: this is now in main-assembly, merged through branch claude/integration-2026-12-09; the "not yet in main-assembly" notes above describe when they were written. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
+
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 13, 2026, on main-assembly, in the commit that adds `handoffs/CRICKET_NETWORK_STEP3_2026-12-13.md`: the host can't be muted (the user's decision that day: “You can't mute the host.”). Checked on a real running PubCast with sign-in required (Linux), on a temporary data folder: muting the person given the host position, and the owner, was refused with “You can't mute the host.”; muting anyone else still worked. The same check failed on the code before this change. The Mute button was not pressed in a browser this time. Not checked on Windows.*
 
 ---
 
@@ -1641,7 +1652,7 @@ Each character in PubCast keeps its own memory. That covers Pete, RePete, Sir Pu
 - **"Authentication required"**: sign in first. These addresses need a sign-in token.
 - **"Only the owner and staff can read a character's memories"**: your account isn't owner, admin or moderator. Ask the owner.
 - **A character's memories didn't come back after a restart**: look in PubCast's black window for the line **"Loaded … persisted character memories"**, and for one **"RoomConductor registered character: …"** line per character. If the character isn't listed, check that PubCast is using the same data folder as before.
-- **Still to decide (owner):** whether anyone besides the owner and staff should read characters' memories. The setting is one line in `modules/memory_routes.py`.
+- **Who else may read them (decided December 13, 2026):** nobody else, Crickets included, unless they ask to see one memory and the person it belongs to says yes. See **Asking to see one memory**.
 
 **Checked:** in Claude's Linux workspace, with the real host (`uvicorn main:app`) and sign-in required, on a temporary data folder, restarted once. The checks were made by address, not in a browser, with `python tools/probe_character_memory.py .`.
 
@@ -1654,3 +1665,241 @@ Each character in PubCast keeps its own memory. That covers Pete, RePete, Sir Pu
 - **Not checked:** a Windows laptop, a real model, or a browser page.
 
 *Submitted by Claude Opus 5.5 (AI, Anthropic) on December 12, 2026, Pacific time, on main-assembly, in the commit that adds `handoffs/CHARACTER_MEMORY_2026-12-12.md` (parent 2891149c). This answers Josie's request to take over the room conductor memory job ("I don't want you to stop") and her go-ahead: "Do what you think is best with your remaining time."*
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 13, 2026, on main-assembly, in the commit that adds `handoffs/CRICKET_NETWORK_STEP3_2026-12-13.md`: the open question is answered (the user's words: “nobody else can read the memories unless they have access to them, and that includes the crickets”). Each memory now shows its own id (`memory_id`) at `/api/memory/<character>/recent`, which Jeremy uses to say which memory a request means.*
+
+---
+
+## Your own Cricket for each session
+
+**How to reach it**
+
+Open your Cricket as usual (the Cricket button on the walking page, address ending /walk). Hover over its title to see which session your Cricket is for. Before you have written anything, your Cricket says hello under **Your conversations**.
+
+**How to use it**
+
+- Everyone signed in gets their own Cricket. Your conversations with it are private: other guests never see them.
+- When the owner opens a session (a shoot, a gathering or an event) that covers the room you are in, you get a Cricket for that session. When no session covers your room, your Cricket is the **Everyday** one.
+- When the session closes, its Crickets are retired and you are back to the Everyday one. Your earlier conversations stay where they were.
+- Say hello, thanks, or “who are you?” with **Help me**, and your Cricket answers in a few words of its own. Ask how to do something and it answers from this manual. Anything else goes to a person.
+- Your Cricket never changes a setting, never runs equipment and never contacts E-Pete.
+- Your Cricket keeps no memories of you yet. How long anything is kept is the owner's decision.
+- **For the owner and staff:** the Positions page (address ending /positions) has a **Who has a Cricket** list. It shows each person, their Cricket's name and its session. It never shows a conversation.
+
+**If something goes wrong**
+
+- **The title still says Everyday during a shoot:** the session may name other rooms. Ask the owner which rooms it covers.
+- **Your Cricket hands everything to a person:** it only answers greetings and questions this manual covers. That is on purpose.
+- **“Only staff can see who has a Cricket.”:** the list is for the owner and staff.
+
+**Checked:** On a real running PubCast with sign-in required (Linux), on a temporary data folder: two guests each got their own Cricket; a hello was answered by the guest's own Cricket and the other guest could not see it; a how-to question was answered from this manual; opening a session switched the guest's Cricket to it and closing it switched back to Everyday; a guest was refused the **Who has a Cricket** list and the owner got it; the Cricket was still the same one after the server was stopped and started again. Not checked in a browser (none can be installed in this workspace), on Windows, a phone or a screen reader.
+
+*Submitted by Claude Opus 5.5 (AI, Anthropic) on December 13, 2026, on main-assembly, in the commit that adds `handoffs/CRICKET_NETWORK_STEP1_2026-12-13.md`. Task: "Build the Cricket network into PubCast", step 1.*
+
+---
+
+## Show me and Take me there
+
+**How to reach it**
+
+When your Cricket answers from this manual, two buttons appear under the answer: **Show me** and **Take me there**.
+
+**How to use it**
+
+- **Show me** puts a green outline and a “Here:” tag on the button or control the manual names, for about seven seconds. It never presses anything for you.
+- **Take me there** opens the page the manual names and outlines the control when it opens. On the walking page, if the entry names a room, it walks you to that room instead.
+- If you are already on the right page, **Take me there** just shows you.
+- You can also open any page with `?show=` and a control's name at the end of its address; the control is outlined when the page opens.
+
+**If something goes wrong**
+
+- **“isn't open to you right now. Knock at its door…”:** that room's door is closed to you. Knock first.
+- **Nothing walks:** you may be frozen, on a time-out or in a locked room. Your Cricket says which.
+- **No buttons under an answer:** that manual entry names no page or room yet.
+- **“That room is closed to you right now, so I won't take you in.”** or **“…You can knock when you get there.”:** your Cricket goes only where you can. Its permissions are yours, no more. Ask the host to let you in.
+- **The outline lands nowhere:** the control may have been renamed. Tell your Cricket so a person can fix this manual.
+
+**Checked:** On a real running PubCast (Linux): the place for an answer came back with its page and controls, every page carries the Show me script, and a manual entry with no page was refused. The outline, the page opening and the walk to a room were not pressed in a browser, because no browser can be installed in this workspace. Not checked on Windows, a phone or a screen reader.
+
+*Submitted by Claude Opus 5.5 (AI, Anthropic) on December 13, 2026, on main-assembly, in the commit that adds `handoffs/CRICKET_NETWORK_STEP1_2026-12-13.md`. Task: "Build the Cricket network into PubCast", step 1.*
+
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 13, 2026, on main-assembly, in the commit that adds `handoffs/CRICKET_NETWORK_STEP3_2026-12-13.md`: Take me there now checks your own door at the room first (the user's decision that day: each Cricket has the same permissions as the user it is assigned to). Checked on a real running PubCast with sign-in required (Linux): the owner's door at the control room read open, a guest not let in read closed or knock, and a guest let in read open; a guest's Cricket could not open the list of Crickets or Jeremy's intake. Not pressed in a browser. Not checked on Windows.*
+---
+
+## Jeremy Cricket decides whose request it is
+
+**How to reach it**
+
+Nothing to open. When you send **Help me** or **Ask for Jeremy** from your Cricket and your own Cricket can't answer it, Jeremy Cricket reads it and sends it on. Your Cricket tells you where it went, under the box where you typed.
+
+**How to use it**
+
+- Write the way you would to anyone. You never have to say who it's about or who should get it.
+- Jeremy Cricket sends it to one of four places:
+  - **security:** when it reads like someone may be tampering (someone keeps muting your mic, a hacked account), or like a safety matter;
+  - **the owner:** a ban, an appeal, or someone's authority;
+  - **whoever is in charge:** people, doors and rooms (letting someone in, a locked room, someone acting up);
+  - **Jeremy:** the system failing, or the characters and their memory.
+- A crash goes to Jeremy and also stays with the people who answer help, so someone answers at once.
+- If you chose **Ask the owner**, **Flag security**, **Ask for the host** or **Password help** yourself, nothing is moved: you chose who reads it.
+- A request that names someone keeps the rules it was sent under, and is never moved.
+- Every move is in the security log, with Jeremy Cricket's reason. Your own words stay with your request.
+- **For staff:** on the desk, a moved request says “Jeremy Cricket sent it to …”.
+
+**If something goes wrong**
+
+- **It went to the wrong place:** write back in the same conversation and say so. Whoever reads it can answer or close it.
+- **It stayed with the help desk:** Jeremy Cricket only moves it when its words clearly point somewhere else. That is on purpose.
+
+**Checked:** On a real running PubCast with sign-in required (Linux), on a temporary data folder: “someone keeps muting my mic” went to security and a help-only moderator could not see it; an appeal went to the owner alone; a crash went to Jeremy and stayed on the help desk; every move was in the security log. Not checked in a browser (none can be installed in this workspace), on Windows, a phone or a screen reader.
+
+*Submitted by Claude Opus 5.5 (AI, Anthropic) on December 13, 2026, on main-assembly, in the commit that adds `handoffs/CRICKET_NETWORK_STEP2_2026-12-13.md`. Task: "Build the Cricket network into PubCast", step 2.*
+
+---
+
+## For Jeremy: Jeremy's intake
+
+**How to reach it**
+
+The owner only. Open the Cricket button on the walking page (address ending /walk) and open **For Jeremy**, under the desk. The number in brackets is how many are waiting.
+
+**How to use it**
+
+- Only Jeremy Cricket, Alex, the Pub Manager and E-Pete can put something in front of Jeremy. Everyone else goes through their own Cricket and Jeremy Cricket.
+- Each item says who raised it, how urgent it is, how many times it was raised, and what it is about. It never carries anyone's own words; a request number points to the conversation on the desk.
+- For a failing system, Jeremy runs a system check first and keeps it with the item (how many of the studio's parts are running, and which are not). Jeremy also says on the host line that something is waiting.
+- E-Pete raises the twin engine's health when it turns critical or reaches an emergency. If it keeps happening, the same item is counted again rather than added again.
+- Items are in the order to take them: a crash first; then a small item that has waited twenty seconds and an important one take turns, so neither is buried.
+- Type what was done and press **Done**. The item keeps your words, and a short case (who raised it, how urgent, how long it waited and what was done) goes into Jeremy's case memory.
+
+**If something goes wrong**
+
+- **“Say what was done.”:** type something in the box before pressing Done.
+- **“Only the owner reads Jeremy's intake.”:** for now it is the owner's. Who else may read it is the owner's decision.
+- **No For Jeremy section:** you are not signed in as the owner.
+
+**Checked:** On a real running PubCast with sign-in required (Linux), on a temporary data folder: a crash reached the intake with Jeremy's system check and a line on the host line, neither with the person's words; a guest was refused the intake; Done with an empty box was refused; Done was kept and the case was in Jeremy's case memory. E-Pete's message was checked with the engine's own code but the engine not running. The section itself was not pressed in a browser. Not checked on Windows, a phone or a screen reader.
+
+*Submitted by Claude Opus 5.5 (AI, Anthropic) on December 13, 2026, on main-assembly, in the commit that adds `handoffs/CRICKET_NETWORK_STEP2_2026-12-13.md`. Task: "Build the Cricket network into PubCast", step 2.*
+
+---
+
+## Asking to see one memory
+
+**How to reach it**
+
+Anyone signed in. Open the Cricket button on the walking page (address ending /walk) and open **Memory requests**.
+
+**How to use it**
+
+- Characters' memories are read only by the owner and staff. Nobody else can read them, and neither can any Cricket, unless the person a memory belongs to says yes.
+- **To ask:** type which character, and which memory you mean in a few words, then press **Ask Jeremy**. Jeremy Cricket passes it to Jeremy. Your words go to Jeremy and to the person deciding, never into the security log.
+- **Jeremy (the owner, for now):** under **Memory requests**, each waiting request shows who asked and what they described. Find the memory at `/api/memory/<character>/recent`; each one has its own `memory_id`. Type that id and the account name of the person the memory belongs to, then press **Ask them**. The person asking never chooses who decides. The item in **For Jeremy** is marked done with who it was raised to.
+- **The person it belongs to:** you see who asked, the memory itself, and what they wrote. Press **Allow** or **Decline**. Only you can answer, and only once.
+- **After a yes:** the person who asked sees **allowed** and presses **Open it** to read that one memory. Nobody else can open it through their request, and the character's other memories stay closed to them.
+- Every step is in the security log: who asked, who raised it, who allowed or declined it, and when the memory was opened. The memory's words and the asker's words are not.
+- One person can have up to ten requests waiting at once.
+
+**If something goes wrong**
+
+- **“You can read that character's memories already.”:** you are the owner or staff; read them directly.
+- **“Which memory? Name the character, and say which memory you mean.”:** fill in both boxes.
+- **“There is nobody with that account here yet.”:** check the person's account name when raising it.
+- **“There is no such memory.”:** the memory id doesn't match a memory of that character. Copy it again from the character's recent memories.
+- **“There is no such request waiting on you.”:** it was raised to someone else, or it has already been answered.
+- **“That memory is no longer kept.”:** the character's memory was trimmed after the yes. Ask again.
+
+**Checked:** On a real running PubCast with sign-in required (Linux), on a temporary data folder: a guest who couldn't read a character's memories asked for one; the request reached Jeremy's intake with neither the memory's nor the guest's words; it couldn't be opened, raised by the guest, or answered by anyone before the owner raised it; only the named person could answer, and saw the memory while deciding; after the yes only the asker could open it, and the rest stayed closed; the security log held the four steps without the words. The same check failed on the code before this change. A memory's id stays the same after a restart (checked at the program's own level, not by restarting the whole host). The buttons were not pressed in a browser, because none can be installed in this workspace. Not checked on Windows, a phone or a screen reader.
+
+*Submitted by Claude Opus 5.5 (AI, Anthropic) on December 13, 2026, on main-assembly, in the commit that adds `handoffs/CRICKET_NETWORK_STEP3_2026-12-13.md`. The user's decision that day: “If they want access to a specific memory, they can request it from Jeremy. And Jeremy can raise it to the person. And if the person authorizes it, then they can see it.”*
+
+## Looking into a problem three people reported
+
+**How to reach it**
+
+Security and the owner. Open the Cricket button on the walking page (address ending /walk) and open **Looking into it**. Anyone holding a security manager position in an open session sees the investigations for the rooms that session covers; the owner sees them all. Nobody else sees them, including the people who reported the problem.
+
+**How to use it**
+
+- When three different people send help or security reports that Jeremy Cricket links as what may be the same problem, an investigation opens by itself. One person sending three reports does not open one. More people who report it later are added to it.
+- If no one from security is on duty, it also goes into Jeremy's intake (**For Jeremy**). Either way, Jeremy says on the host line that it opened, with no one's names or words.
+- **The checklist:** her three questions, “Is this a system error?”, “Is this a hack job?” and “Is this a virus?”. Press **Yes** or **No** beside each one.
+- **Trace the commands:** shows every command in the security log that reached those people, from half an hour before the first report until now, grouped by the account and the connection address it came from. The account that reached the most of them is first. It also lists every account the log has seen at that address. It says where a command came from, never who did it.
+- **Decide:** choose what it was (a system error, a hack, done on purpose from an account, a virus an account caught and spread without knowing, or not found) and press **Decide**. The two that involve an account need the account's name.
+- Every step is in the security log: opened, people added, each checklist mark, each trace, and the decision. The reports' words are not in it.
+
+**If something goes wrong**
+
+- **“Only security and the owner can see investigations.”:** you need a security manager position in an open session.
+- **“Name the account the commands came from.”:** fill in the account box for “on purpose” or “virus”.
+- **“That investigation is already decided.”:** it is closed. Reports linked to the same open reports still join it. Once those reports are closed, three different people reporting the problem again open a new one.
+- **The trace finds nothing:** no command in the log reached those people in that time. That points to a system error, but check. Mutes and solos pressed on the production mixer are in the log (see “Mixer mutes and solos in the security log”).
+- **Many accounts at one address:** people on the same network share an address. That is a lead, not proof.
+
+**Checked:** On a real running PubCast with sign-in required (Linux), on a temporary data folder, stopped and started again: a moderator muted three guests; two of them, and one of them again, reported it, and nothing opened; the third person opened it; with no security on duty it went into Jeremy's intake and on the host line without anyone's words; the moderator and the reporters could not see it; a security manager could, traced it to the moderator's account and address, marked the checklist, could not decide “on purpose” without an account, decided it, and could not decide it twice; with security on duty the next one did not go to Jeremy; after the restart the decision and checklist were still there, and the security log had every step without the words. The same check failed on the code before this change. The buttons were not pressed in a browser, because none can be installed in this workspace. Not checked on Windows, a phone or a screen reader.
+
+*Submitted by Claude Opus 5.5 (AI, Anthropic) on December 13, 2026, on main-assembly, in the commit that adds `handoffs/CRICKET_NETWORK_STEP4_2026-12-13.md`. The user, December 4, 2026: “if security or Jeremy Cricket has gotten 3 other reports, just like of, you know, someone also screwing with their mics, you know, then they start looking into it, just like, is this a system error? Is this a hack job? Is this a virus?”*
+
+## Mixer mutes and solos in the security log
+
+**How to reach it**
+
+Nothing to open. In the 2.5D Studio's **PARTICIPANT AUDIO** desk, each person's microphone has **MUTE** and **SOLO** buttons. Every press on a participant's microphone is written in the security log. Read it on the **Positions and security log** page (address ending /positions), if you may read the log.
+
+**How to use it**
+
+- Press **MUTE**, **UNMUTE**, **SOLO** or **CLEAR SOLO** as before. The sound changes at once; the log line follows.
+- The log line says who pressed it (the desk's operator), whose microphone it was, and the connection address it came from. The person is named from the server's own record of who is connected, not from the page. The desk's invitation code is never written in the log.
+- In the log they read “Muted on the production mixer”, “Unmuted on the production mixer”, “Soloed on the production mixer” and “Solo cleared on the production mixer”.
+- When three people report that their microphones keep getting muted, **Trace the commands** under **Looking into it** finds these presses.
+- Level and EQ sliders are not logged.
+
+**If something goes wrong**
+
+- **“Done on the mixer, but not written in the security log: …”:** the press worked on the sound but the log did not take it. The rest of the message says why. “Audio desk closed or invitation expired” means the desk closed; open it again.
+- **“That microphone is not connected”:** the person left before the press reached the server.
+
+**Checked:** On a real running PubCast with sign-in required (Linux), with real audio sockets: the owner's desk pressed mute, solo, clear solo and unmute on a guest's microphone, and each went into the security log with the owner as the one who pressed it, the guest as the one it concerned, and the address; a wrong key, a guest, a microphone not on the desk, the desk itself, and two changes at once were refused; three guests muted on the mixer reported it, and the investigation's trace found the mixer mutes. The same check failed on the code before this change. The buttons were not pressed in a browser, because none can be installed in this workspace. Not checked on Windows, a phone or a screen reader.
+
+*Submitted by Claude Opus 5.5 (AI, Anthropic) on December 13, 2026, on main-assembly, in the commit that adds `handoffs/CRICKET_NETWORK_STEP5_2026-12-13.md`. The Cricket plan of December 4, 2026, had “Dead end today: the mixer mute is not recorded, so there is no command to trace.”*
+
+## Cricket Cadets: a bot on the switcher that follows your orders
+
+**How to reach it**
+
+Open the **Cricket** button (on the walking page, address ending /walk, or the Host Line page). If you are the director of a session that is open now, or the owner, the panel has a **Cadets** section. Nobody else sees it.
+
+**How to use it**
+
+1. Under **Cadets**, type a name for the Cadet and press **Put on the switcher**. One Cadet runs the switcher at a time.
+2. Write its order in the box under its name, one step a line:
+   - `preview CAMERA` puts a camera on preview.
+   - `program CAMERA` (or `take CAMERA`) takes a camera to program.
+   - `cut` swaps program and preview.
+   - `hold SECONDS` (or `wait SECONDS`) holds before the next step, up to 600 seconds.
+   - `cue WHAT YOU'RE WAITING FOR` stops until you press **Cue**.
+   - `frame CAMERA SCENE MARK`, then a framing (close_up, medium_shot, full_shot, wide_shot) and a pan (deliberate, smooth, whip, shaky) if you want, points a rehearsal camera at a mark. Only the owner may order this, because framing is still the rehearsal Camera Cadet.
+   - `let go CAMERA` lets go of a framed camera.
+   - A line starting with `#` is a note to yourself and is skipped.
+   The cameras you can name are listed above the box.
+3. Choose the style: **Cut** or **Dissolve**, how many milliseconds a dissolve lasts (up to 4000), how many seconds to hold each shot it takes, and how many times to run the whole order (up to 50).
+4. Press **Give the order**. The card shows which step it is on. Press **Cue** when it is waiting for you, **Stop the order** to stop it, and **Stand down** to take the Cadet off the switcher.
+
+The Cadet switches through the same studio actions as the director's console, so the stage pages show its cuts as they happen. Every switch is written in the security log with the Cadet as the one who switched and the person who gave the order. In the log they read “Cadet switched”, “Order given to a Cadet”, “Cadet cued” and so on.
+
+If anyone switches program or preview by hand while the Cadet is working, it lets go at once. The card says “Let go: someone switched by hand”, and it does nothing more until it gets a new order.
+
+**If something goes wrong**
+
+- **“Only the director and the owner give Cadets their orders.”** You need to be the director of a session that is open now. The owner can make you director on the Positions page.
+- **“Cadet … is on the switcher. Stand them down first.”** One Cadet per switcher.
+- **“Line N: …”** that line of the order isn't a step a Cadet knows. The message lists the steps.
+- **“Only the owner may order a Cadet to frame a camera …”** framing steps need the owner.
+- **The card says “Stopped at a step” and names a camera that isn't there:** the order named a camera the program doesn't have. It is also said on the host line. Fix the line and give the order again.
+- **The card says “Stopped at a step” for a part of the program (for example “Camera Cadet rehearsal is disabled”):** Jeremy Cricket has raised it to Jeremy; the owner sees it under **For Jeremy**.
+- **“The program restarted while this order was running.”** An order never starts again by itself after a restart. Give it again.
+
+**Checked:** On a real running PubCast with sign-in required (Linux), stopped and started again: a guest was refused; the director put a Cadet on the switcher and gave it an order with dissolves and a cue; it took the cameras to preview and program, waited for the cue and finished; a framing order from the director was refused, and from the owner it stopped because rehearsal framing is switched off, and went to Jeremy; a camera that isn't there stopped the order and was said on the host line; switching by hand made the Cadet let go; the security log held each switch with the Cadet and who gave the order; after a restart, the order that was waiting for its cue was stopped and not run, and the Cadet could be stood down. The same check failed on the code before this change. The panel was not used in a browser, because none can be installed in this workspace. Framing a real rehearsal camera was not checked, because it needs the native renderer. Not checked on Windows, a phone or a screen reader.
+
+*Submitted by Claude Opus 5.5 (AI, Anthropic) on December 13, 2026, on main-assembly, in the commit that adds `handoffs/CRICKET_NETWORK_STEP6_2026-12-13.md`.*

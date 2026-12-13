@@ -35,6 +35,7 @@ from typing import Any, Awaitable, Callable, Dict, Iterator, List, Optional, Seq
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 from .cricket_manual import CricketManual, is_how_to
+from .request_address import current as current_address, using as using_address
 from .route_security import current_identity
 
 logger = logging.getLogger("pubcast.cricket_line")
@@ -252,6 +253,10 @@ class CricketLine:
             columns = {c["name"] for c in db.execute("PRAGMA table_info(reports)")}
             if "working" not in columns:      # added 2026-12-07; an older file gains the column, nothing else changes
                 db.execute("ALTER TABLE reports ADD COLUMN working TEXT NOT NULL DEFAULT ''")
+            if "routed" not in columns:       # added 2026-12-13: whose Jeremy Cricket decided it is (host, security, owner)
+                db.execute("ALTER TABLE reports ADD COLUMN routed TEXT NOT NULL DEFAULT ''")
+            if "address" not in columns:      # added 2026-12-13: the connection it was sent from, for the security log
+                db.execute("ALTER TABLE reports ADD COLUMN address TEXT NOT NULL DEFAULT ''")
 
     @contextmanager
     def _db(self) -> Iterator[sqlite3.Connection]:
@@ -273,10 +278,11 @@ class CricketLine:
         with self._db() as db:
             for row in db.execute("SELECT * FROM reports WHERE logged = 0 ORDER BY created").fetchall():
                 try:
-                    self.log("REQUEST_" + row["kind"].upper(), row["reporter"], row["concerning"] or None,
-                             f"request={row['id']}" + (f" incident={row['incident']}" if row["incident"] else "")
-                             + f" urgency={row['urgency']} room={row['room'] or '-'}"
-                             + f" sessions={'; '.join(json.loads(row['sessions'])) or '-'}")
+                    with using_address(row["address"]):      # the address it was sent from, even on a retried write
+                        self.log("REQUEST_" + row["kind"].upper(), row["reporter"], row["concerning"] or None,
+                                 f"request={row['id']}" + (f" incident={row['incident']}" if row["incident"] else "")
+                                 + f" urgency={row['urgency']} room={row['room'] or '-'}"
+                                 + f" sessions={'; '.join(json.loads(row['sessions'])) or '-'}")
                 except Exception:
                     logger.exception("the security log did not accept request %s; it will be tried again", row["id"])
                     return
@@ -307,7 +313,7 @@ class CricketLine:
             return True
         if row["restricted"] or (row["concerning"] and row["concerning"].casefold() == viewer.user.casefold()):
             return False
-        return viewer.may_handle(row["kind"], row["room"])
+        return viewer.may_handle(row["routed"] or row["kind"], row["room"])
 
     def _access(self, row: sqlite3.Row, viewer: Viewer) -> bool:
         """True when the viewer is answering someone else's report, False when it is their own. Anyone else is told it
@@ -337,12 +343,17 @@ class CricketLine:
             out.update({"user": row["reporter"], "name": row["name"], "incident": row["incident"], "related": related,
                         "urgency": row["urgency"], "concerning": row["concerning"], "unclear": json.loads(row["unclear"]),
                         "sessions": json.loads(row["sessions"]), "waiting_since": row["waiting_since"],
-                        "working": row["working"]})
+                        "working": row["working"], "routed": row["routed"]})
         return out
 
     def answer_from_manual(self, report_id: str, cricket: str, text: str, title: str) -> None:
         """The person's own Cricket answers from the user manual (2026-12-08). Counts as answered; if they write back,
         it goes to people and they keep the place in line they had from the start. Not a turn on the desk."""
+        self.answer_by_cricket(report_id, cricket, text, "CASE_MANUAL_ANSWER", f"manual={title[:80]}")
+
+    def answer_by_cricket(self, report_id: str, cricket: str, text: str, action: str, detail: str) -> None:
+        """The person's own Cricket answers, from the manual or in a few words of its own (a greeting, a thanks).
+        Answered the same way as a manual answer: if they write back, it goes to people."""
         now = self.clock()
         with self._db() as db:
             row = self._row(db, report_id)
@@ -351,7 +362,22 @@ class CricketLine:
             db.execute("INSERT INTO messages (report_id, at, from_user, from_name, from_staff, text) VALUES (?,?,?,?,?,?)",
                        (report_id, now, MANUAL_SENDER, str(cricket)[:40], 1, text))
             db.execute("UPDATE reports SET status = ?, updated = ?, working = '' WHERE id = ?", (ANSWERED, now, report_id))
-        self._note("CASE_MANUAL_ANSWER", "cricket", row["concerning"] or None, f"request={report_id} manual={title[:80]}")
+        self._note(action, "cricket", row["concerning"] or None, f"request={report_id} {detail}")
+
+    def route_to(self, report_id: str, kind: str, why: str) -> None:
+        """Jeremy Cricket decided whose request this is (modules/jeremy_queue.route). From now on it is read by whoever
+        answers that kind, and the owner. Only Help me and Ask for Jeremy are ever moved, and never one that names
+        someone: those keep the rules they were sent under."""
+        if kind not in KINDS:
+            raise CricketLineError(400, "No such place to send it.")
+        with self._db() as db:
+            row = self._row(db, report_id)
+            if row["kind"] not in ("help", "jeremy") or row["restricted"] or row["concerning"] or row["unclear"] != "[]":
+                return
+            db.execute("UPDATE reports SET routed = ? WHERE id = ?", (kind if kind != row["kind"] else "", report_id))
+            if kind == "security" and row["urgency"] == SMALL:      # security starts important, as when sent as security
+                db.execute("UPDATE reports SET urgency = ? WHERE id = ?", (IMPORTANT, report_id))
+        self._note("CASE_ROUTED", "jeremy_cricket", None, f"request={report_id} to={kind} why={why[:120]}")
 
     def only_the_manual_answered(self, report_id: str) -> bool:
         """True while every answer so far came from the manual, and only one of them (so a second "still stuck"
@@ -412,6 +438,22 @@ class CricketLine:
         with self._db() as db:
             return self._handles(self._row(db, report_id), viewer)
 
+    def incident_people(self, report_id: str) -> Optional[Dict[str, Any]]:
+        """The open reports Jeremy Cricket linked with this one as the same problem: the incident, its kind and room,
+        when the first came, and the different people who sent them, first sender first. None when it stands alone.
+        For the investigation at three reports (modules/investigation.py)."""
+        with self._db() as db:
+            row = self._row(db, report_id)
+            if not row["incident"]:
+                return None
+            rows = db.execute("SELECT reporter, kind, room, created FROM reports WHERE incident = ? AND status != ?"
+                              " ORDER BY created", (row["incident"], CLOSED)).fetchall()
+        people: Dict[str, str] = {}
+        for r in rows:
+            people.setdefault(r["reporter"].casefold(), r["reporter"])
+        return {"incident": row["incident"], "kind": row["kind"], "room": row["room"],
+                "first": rows[0]["created"] if rows else row["created"], "people": list(people.values())}
+
     # ---- writing ----------------------------------------------------------------------------------------------
     def open(self, user: str, name: str, kind: Any, text: Any, room: Any = "", view: Any = "", request_id: Any = "",
              *, concerning: str = "", unclear: Sequence[str] = (), restricted: bool = False,
@@ -446,11 +488,11 @@ class CricketLine:
                     raise CricketLineError(429, "One moment, then send that again.")
             report_id = "C-" + secrets.token_hex(6)
             db.execute("INSERT INTO reports (id, reporter_key, reporter, name, kind, room, view, status, created, updated,"
-                       " waiting_since, urgency, concerning, unclear, restricted, sessions, request_id)"
-                       " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                       " waiting_since, urgency, concerning, unclear, restricted, sessions, request_id, address)"
+                       " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                        (report_id, key, user, str(name or user)[:40], kind, room, view, WAITING, now, now, now,
                         first_urgency(kind, text), concerning, json.dumps(list(unclear)[:10]), int(restricted),
-                        json.dumps(list(sessions)[:20]), request_id))
+                        json.dumps(list(sessions)[:20]), request_id, current_address()))
             db.execute("INSERT INTO messages (report_id, at, from_user, from_name, from_staff, text) VALUES (?,?,?,?,0,?)",
                        (report_id, now, user, str(name or user)[:40], text))
             grouped = self._relate(db, report_id, key, kind, text, now)
@@ -596,6 +638,12 @@ class LineHost:
     senior: Callable[[str], Awaitable[bool]]                # owner, moderator account or position holder
     in_charge: Callable[[str], Dict[str, Any]]              # room -> {"title", "users", "sessions"}
     on_change: Callable[[str, str, Dict[str, Any]], Awaitable[None]]
+    # room -> (session id, session name) of the session a person there is in; None for the standing everyday one
+    session_here: Optional[Callable[[str], Optional[Tuple[str, str]]]] = None
+    # an item just went into Jeremy's intake: Jeremy takes his first look and says so on the host line
+    on_jeremy: Optional[Callable[[Dict[str, Any]], Awaitable[None]]] = None
+    # one line into Jeremy's case memory (SystemMemory) when an intake item is done
+    record_case: Optional[Callable[[str, Dict[str, Any]], Awaitable[Any]]] = None
 
 
 def went_to(kind: str, title: str) -> str:
@@ -612,11 +660,123 @@ def went_to(kind: str, title: str) -> str:
     }[kind]
 
 
-def create_cricket_router(line: CricketLine, host: LineHost, manual: Optional[CricketManual] = None) -> APIRouter:
+def create_cricket_router(line: CricketLine, host: LineHost, manual: Optional[CricketManual] = None,
+                          roster: Any = None, places: Any = None, intake: Any = None,
+                          door_for: Optional[Callable[[str, Optional[str], str], str]] = None,
+                          investigate: Optional[Callable[[str], Awaitable[Any]]] = None) -> APIRouter:
+    """``roster`` (modules/cricket_roster.CricketRoster) issues each person their own Cricket for the session they are
+    in; ``places`` (modules/manual_map.ManualMap) is the manual's machine copy, for Show me and Take me there. Both are
+    optional, so the line keeps working on its own.
+
+    A Cricket has the same permissions as the user it is assigned to (the user, 2026-12-13), no more: everything it
+    does goes through that user's own sign-in, and ``door_for(user, role, room)`` ("in", "knock" or "closed") tells
+    it, before Take me there, whether that user may walk into the room the manual names.
+
+    ``investigate(report_id)`` is called when a new report is linked with others as the same problem; it opens the
+    investigation once three different people have sent one (modules/investigation.py)."""
     router = APIRouter(prefix="/api/cricket", tags=["cricket"])
     router.line = line  # type: ignore[attr-defined]
     manual = manual or CricketManual()
     router.manual = manual  # type: ignore[attr-defined]
+    router.roster = roster  # type: ignore[attr-defined]
+    router.places = places  # type: ignore[attr-defined]
+    def with_door(found: Optional[Dict[str, Any]], identity: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        """The user's own door at the room the manual names: the Cricket never offers to go where they can't."""
+        if found is None or not found.get("room") or door_for is None:
+            return found
+        try:
+            door = door_for(identity["user_id"], identity.get("role"), found["room"])
+        except Exception:
+            door = "closed"                                        # if it can't be told, don't offer the walk
+        return dict(found, door=door)
+
+    network = None
+    if roster is not None:
+        from .cricket_network import CricketNetwork
+        from .cricket_roster import small_talk
+
+        async def what_the_cricket_knows(binding, question: str) -> Dict[str, Any]:
+            # Only the manual and the Cricket's own few words. No private memory, no AI: an answer it does not have
+            # goes to a person (Jeremy Cricket's queue), never to a guess.
+            mine = asked.get(binding.binding_id, {})
+            said = small_talk(question, mine.get("name", "your Cricket"), seed=mine.get("seed", ""))
+            if said:
+                return {"local_answer": said, "source_ids": ["talk"]}
+            found = manual.answer(question, seed=mine.get("seed", ""), voice=mine.get("voice"))
+            if found:
+                return {"local_answer": found["text"], "source_ids": ["manual:" + found["title"]]}
+            return {"source_ids": []}
+
+        asked: Dict[str, Dict[str, Any]] = {}               # per binding, for the one consultation under way
+        network = CricketNetwork(resolve=roster.binding, context=what_the_cricket_knows)
+    router.network = network  # type: ignore[attr-defined]
+
+    def session_of(room: str) -> Tuple[str, str]:
+        found = host.session_here(room[:80]) if host.session_here else None
+        if found:
+            return found
+        from .cricket_roster import STANDING, STANDING_NAME
+        return STANDING, STANDING_NAME
+
+    async def issue(user: str, room: str) -> Optional[Dict[str, Any]]:
+        if roster is None:
+            return None
+        sid, sname = session_of(room)
+        try:
+            return roster.issue(user, cricket_name(await host.name_of(user)), sid, sname)
+        except Exception:                                   # a broken cartridge must not take the private line down
+            logger.exception("Could not issue a Cricket")
+            return None
+
+    async def consult(user: str, cricket: Dict[str, Any], words: str, seed: str) -> Optional[Dict[str, Any]]:
+        """The person's own Cricket answers, through the network (its binding is checked first), or None."""
+        if network is None or not cricket:
+            return None
+        asked[cricket["binding_id"]] = {"name": cricket["name"], "seed": seed, "voice": cricket.get("voice")}
+        try:
+            guidance = await network.consult(user, cricket["binding_id"], words)
+        except (PermissionError, ValueError):
+            return None
+        finally:
+            asked.pop(cricket["binding_id"], None)
+        if guidance.status != "local_guidance" or not guidance.text:
+            return None
+        source = guidance.source_ids[0] if guidance.source_ids else ""
+        return {"text": guidance.text, "title": source[len("manual:"):] if source.startswith("manual:") else "",
+                "talk": source == "talk"}
+
+    async def jeremy_cricket_reads(user: str, rid: str, kind: str, words: str, title: str) -> Optional[Dict[str, Any]]:
+        """Jeremy Cricket reads a request the person's own Cricket could not answer and decides whose it is
+        (modules/jeremy_queue.route): the host, security, the owner or Jeremy. A request for Jeremy goes into his
+        intake (with a crash still on the help desk, so people answer at once). Returns where it went, or None."""
+        from .jeremy_queue import JEREMY, route
+        try:
+            decided = route(kind, words, line.urgency_of(rid))
+        except Exception:
+            logger.exception("Jeremy Cricket could not read request %s", rid)
+            return None
+        if decided is None:
+            return None
+        to, why = decided
+        if to != JEREMY:
+            line.route_to(rid, to, why)
+            told = {"host": "Jeremy Cricket sent it to whoever is in charge. The owner can read it too.",
+                    "security": "Jeremy Cricket sent it to security. The owner can read it too.",
+                    "owner": "Jeremy Cricket sent it to the owner."}[to]
+            return {"to": to, "told": told}
+        if intake is None:
+            return None
+        item = intake.raise_item("jeremy_cricket", f"request {rid}", line.urgency_of(rid),
+                                 f"{KIND_WORDS.get(kind, kind).capitalize()}; Jeremy Cricket's reading: {why}.", rid)
+        if item.get("new") and host.on_jeremy is not None:
+            try:
+                await host.on_jeremy(item)
+            except Exception:
+                logger.exception("Jeremy did not take his first look at %s", item["id"])
+        lead = "" if title == "owner" else title
+        also = went_to("help", title) if kind == "help" else \
+            (f"The {lead} and the owner can read it too." if lead else "The owner can read it too.")
+        return {"to": JEREMY, "told": "Jeremy Cricket passed it to Jeremy. " + also}
 
     def person(identity: Dict[str, Any]) -> tuple:
         # 403, not 401: a page that is not signed in must not be bounced to the login screen for having a Cricket on it
@@ -654,9 +814,13 @@ def create_cricket_router(line: CricketLine, host: LineHost, manual: Optional[Cr
         line.flush_log()
         charge = host.in_charge(room[:80])
         desk = line.desk(viewer)
+        mine = await issue(user, room)
+        issued = None if mine is None else {"session": mine["session_name"], "greeting": mine["greeting"],
+                                            "skills": mine["skills"], "new": mine["new"]}
         return {"ok": True, "user": user, "name": name, "cricket": cricket_name(name), "staff": viewer.staff or bool(desk),
                 "in_charge": charge["title"], "cannot_send": host.may_send(user, role),
-                "mine": line.mine(user), "desk": desk}
+                "mine": line.mine(user), "desk": desk, "issued": issued,
+                "jeremy": intake.items() if intake is not None and viewer.is_owner else None}
 
     @router.post("/reports")
     async def report(request: Request, identity: Dict[str, Any] = Depends(current_identity)):
@@ -688,19 +852,113 @@ def create_cricket_router(line: CricketLine, host: LineHost, manual: Optional[Cr
         rid = made["report"]["id"]
         # "How do I" goes to the manual first (Josie, 2026-12-04 and 2026-12-08). Never a crash, never a report that
         # names someone, never anything but Help me.
+        place = None
+        answered = False
         if made["new"] and made["report"]["kind"] == "help" and not named and line.urgency_of(rid) == SMALL:
-            said = manual.answer(words, seed=rid)
-            if said:
+            mine = await issue(user, room)
+            said = await consult(user, mine, words, rid) if mine else None
+            if said is None and mine is None:                # no roster: the manual directly, as before
+                found = manual.answer(words, seed=rid)
+                said = {"text": found["text"], "title": found["title"], "talk": False} if found else None
+            if said and said["talk"]:
+                line.answer_by_cricket(rid, mine["name"], said["text"], "CASE_CRICKET_TALK", "talk")
+                made["report"] = line.get(rid, Viewer(user))
+                answered = True
+                told = "Your Cricket answered. Write back if you need a person."
+            elif said:
                 line.answer_from_manual(rid, cricket_name(await host.name_of(user)), said["text"], said["title"])
                 made["report"] = line.get(rid, Viewer(user))
                 manual_title = said["title"]
+                answered = True
+                place = with_door(places.place(said["title"]), identity) if places is not None else None
                 told = "Your Cricket found it in the manual. Write back if you still need a person."
             elif is_how_to(words):
                 line.manual_miss(rid, words)
+        routed = None
+        if made["new"] and not answered and not named and not senior_named:
+            routed = await jeremy_cricket_reads(user, rid, made["report"]["kind"], words, charge["title"])
+            if routed is not None:
+                told = routed["told"]
+                made["report"] = line.get(rid, Viewer(user))
+        if made["new"] and made["grouped"] >= 3 and investigate is not None:
+            try:
+                await investigate(rid)
+            except Exception:
+                logger.exception("the investigation for %s did not open", rid)
         if made["new"]:
             # answered from the manual: pages are told, the hosts are not pinged; that waits until a person is needed
-            await host.on_change("message" if manual_title else "new", rid, {"grouped": made["grouped"]})
-        return {"ok": True, "report": made["report"], "went_to": told, "manual": manual_title}
+            await host.on_change("message" if answered else "new", rid, {"grouped": made["grouped"]})
+        return {"ok": True, "report": made["report"], "went_to": told, "manual": manual_title, "place": place,
+                "routed": routed["to"] if routed else ""}
+
+    # ---- Show me and Take me there: the manual's machine copy and the systems map ------------------------------
+    @router.get("/place")
+    async def place_of(title: str = "", identity: Dict[str, Any] = Depends(current_identity)):
+        person(identity)
+        if places is None:
+            raise HTTPException(404, "The systems map is not running.")
+        found = places.place(title[:200])
+        if found is None:
+            raise HTTPException(404, "That manual entry names no page or room.")
+        return with_door(found, identity)
+
+    @router.get("/manual")
+    async def machine_copy(identity: Dict[str, Any] = Depends(current_identity)):
+        person(identity)
+        if places is None:
+            raise HTTPException(404, "The systems map is not running.")
+        return {"entries": places.copy()}
+
+    @router.get("/systems")
+    async def systems_map(identity: Dict[str, Any] = Depends(current_identity)):
+        person(identity)
+        if places is None:
+            raise HTTPException(404, "The systems map is not running.")
+        return places.systems()
+
+    # ---- Jeremy's intake: what Jeremy Cricket, Alex, the Pub Manager and E-Pete put in front of Jeremy -------------
+    # Read and closed by the owner for now ("Jeremy's time is valuable"; who else may is the owner's decision).
+    def jeremy_reader(identity: Dict[str, Any]) -> str:
+        person(identity)
+        viewer = desk_viewer(identity)
+        if intake is None:
+            raise HTTPException(404, "Jeremy's intake is not running.")
+        if not viewer.is_owner:
+            raise HTTPException(403, "Only the owner reads Jeremy's intake.")
+        return viewer.user
+
+    @router.get("/jeremy")
+    async def jeremy_items(identity: Dict[str, Any] = Depends(current_identity)):
+        jeremy_reader(identity)
+        return {"items": intake.items()}
+
+    @router.post("/jeremy/{item_id}/done")
+    async def jeremy_done(item_id: str, request: Request, identity: Dict[str, Any] = Depends(current_identity)):
+        by = jeremy_reader(identity)
+        body = await body_of(request)
+        try:
+            item = intake.done(item_id[:40], by, body.get("outcome") if isinstance(body.get("outcome"), str) else "")
+        except KeyError:
+            raise HTTPException(404, "There is no such item.") from None
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from None
+        case = None
+        if host.record_case is not None:
+            from .jeremy_queue import case_line
+            try:
+                case = await host.record_case(case_line(item), item)
+            except Exception:
+                logger.exception("Jeremy's case memory did not take item %s", item["id"])
+        return {"ok": True, "item": item, "case": case}
+
+    @router.get("/issued")
+    async def issued_now(identity: Dict[str, Any] = Depends(current_identity)):
+        """Who has a Cricket now, in which session. Staff only. Never anyone's conversation."""
+        person(identity)
+        viewer = desk_viewer(identity)
+        if roster is None or not (viewer.is_owner or viewer.staff):
+            raise HTTPException(403, "Only staff can see who has a Cricket.")
+        return {"crickets": roster.issued()}
 
     @router.post("/reports/{report_id}/messages")
     async def message(report_id: str, request: Request, identity: Dict[str, Any] = Depends(current_identity)):

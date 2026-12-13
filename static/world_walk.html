@@ -686,6 +686,20 @@ function goTo(roomId, fromRoomId) {
   S.history = [];
   setView(roomId, room.views[0].id, { from: fromRoomId });
 }
+/* Take me there, from your Cricket (static/cricket_show_me.js). It walks you only where you could walk yourself: never
+   while you are frozen or in a time-out, never through a door that needs a knock or is closed to you, never into a
+   locked room. Returns why not, or "" when on the way. (2026-12-13) */
+function takeMeTo(roomId) {
+  const room = S.rooms[roomId];
+  if (!room) return "That place is not built yet.";
+  if (inputLocked()) return "You can't move right now, so I can't take you there.";
+  if (S.room && S.room.id === roomId) return "";
+  if (room.locked) return room.name + " is locked. It has not been built yet.";
+  if (!doorOpen(roomId)) return room.name + " isn't open to you right now. Knock at its door and someone can let you in.";
+  if (!room.views.length) return room.name + " has no picture yet.";
+  goTo(roomId, S.room && S.room.id);
+  return "";
+}
 function openTwoiAtSeat(seated) {
   if(!S.room||!S.view||inputLocked())return;
   if(seated&&!TwoiStudioBridge.seatAllowed(S.room.id))return;
@@ -2434,7 +2448,7 @@ const HostPanel = (() => {
     });
   }
 
-  const KIND = { permanent: "banned for good", session: "booted (until the app restarts)", temporary: "banned for a while" };
+  const KIND = { permanent: "banned for good", session: "booted (until the host lets them back in)", temporary: "banned for a while" };
   function renderBans(list) {
     const sig = JSON.stringify(list);
     if (sig === P.bansSig) return;                              // unchanged: leave the buttons alone so focus is not lost
@@ -2547,7 +2561,7 @@ window.PubCastWalk = {
   S, ppiFor, ppiAtSamples, floorRunsAtRow, fitSamples, pointInPolygon, snapToFloor, zoneAt, altitudeAt, axisFraction,
   occluderInFront, objectBaseY, blockedAt, floorContains, distanceToFloor, doorReach, groupDoors, startPosition, setView, goTo,
   findPath, nearestWalkable, walkable, pxForInches,
-  avatarPx, figureList, hitTest, toScreen, toPicture, sizingOf, draw, resize, centroid, defaultStart,
+  avatarPx, figureList, hitTest, toScreen, toPicture, sizingOf, draw, resize, centroid, defaultStart, takeMeTo, doorOpen,
   showHotspotBubble, runLive, hideBubble, voice, updateFigLayer, talk,
 };
 (async function boot() {

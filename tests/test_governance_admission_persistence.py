@@ -42,6 +42,9 @@ def test_session_and_permanent_bans_propagate_and_unban_has_no_stale_cache(tmp_p
     first.ban_user('visitor','session ban','owner')
     monkeypatch.setenv('PUBCAST_SESSION_ID','next-server-run')
     restarted=GovernanceEngine(tmp_path)
+    # 2026-12-13, the user: a boot "will last until the host lets them go or decides it", so a restart keeps it
+    assert restarted.is_banned('visitor')[0]
+    assert restarted.unban_user('visitor','owner')
     assert not restarted.is_banned('visitor')[0]
     first.ban_user('persistent','permanent ban','owner',BanType.PERMANENT)
     assert restarted.is_banned('persistent')[0]

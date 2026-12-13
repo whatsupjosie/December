@@ -102,7 +102,18 @@
                     POSITION_AUTO_ASSIGN: 'Position given automatically', SESSION_OPEN: 'Session opened', SESSION_CLOSE: 'Session closed',
                     REQUEST_SECURITY: 'Security flag', REQUEST_HELP: 'Asked for help', REQUEST_HOST: 'Asked for whoever is in charge',
                     REQUEST_OWNER: 'Asked for the owner', REQUEST_JEREMY: 'Asked for Jeremy', REQUEST_PASSWORD: 'Password question',
-                    REQUEST_ABOUT: 'Recorded who a request concerns', ACTOR_DIFFERS: 'Recorded under another name' };
+                    REQUEST_ABOUT: 'Recorded who a request concerns', ACTOR_DIFFERS: 'Recorded under another name',
+                    CASE_ROUTED: 'Jeremy Cricket sent it on', JEREMY_INTAKE: 'Passed to Jeremy', JEREMY_DONE: 'Jeremy finished it',
+                    MIXER_MUTE: 'Muted on the production mixer', MIXER_UNMUTE: 'Unmuted on the production mixer',
+                    MIXER_SOLO: 'Soloed on the production mixer', MIXER_SOLO_CLEAR: 'Solo cleared on the production mixer',
+                    INVESTIGATION_OPENED: 'Three people reported the same problem', INVESTIGATION_JOINED: 'Another person reported it',
+                    INVESTIGATION_TRACED: 'Traced the commands', INVESTIGATION_CHECK: 'Checklist marked',
+                    INVESTIGATION_DECIDED: 'Investigation decided',
+                    CADET_PUT_ON: 'Cadet put on equipment', CADET_STOOD_DOWN: 'Cadet stood down', CADET_ORDER: 'Order given to a Cadet',
+                    CADET_SWITCH: 'Cadet switched', CADET_CUE: 'Cadet cued', CADET_FRAME: 'Cadet framed a camera',
+                    CADET_LET_GO_CAMERA: 'Cadet let go of a camera', CADET_LET_GO: 'Cadet let go: switched by hand',
+                    CADET_ORDER_DONE: 'Cadet finished an order', CADET_ORDER_STOPPED: 'Cadet order stopped',
+                    CADET_STEP_FAILED: 'Cadet stopped at a step' };
 
   async function showLog(related) {
     try {
@@ -116,7 +127,8 @@
         const card = el('div', { className: 'card entry' },
           el('div', { className: 'row' }, el('strong', { textContent: (ACTIONS[e.action] || e.action) + (e.why ? ` · ${e.why}` : '') }), more),
           el('div', { textContent: `By: ${data ? nameOf(e.actor_id) : e.actor_id}${e.target_id ? ` · Concerning: ${data ? nameOf(e.target_id) : e.target_id}` : ''}` }),
-          el('div', { className: 'meta', textContent: `${new Date(e.timestamp * 1000).toLocaleString()} · ${e.details || ''}` }));
+          el('div', { className: 'meta', textContent: `${new Date(e.timestamp * 1000).toLocaleString()} · ${e.details || ''}` }),
+          ...(e.address ? [el('div', { className: 'meta address', textContent: `Sent from address ${e.address}` })] : []));
         card.dataset.action = e.action;
         return card;
       }) : [el('div', { className: 'meta', textContent: 'No entries.' })]));
@@ -137,6 +149,18 @@
     data = await call('GET', '/api/positions');
     renderSessions();
     renderSaved();
+    await renderCrickets();
+  }
+
+  // Who has a Cricket now, in which session (GET /api/cricket/issued, staff only). Never anyone's conversation.
+  async function renderCrickets() {
+    let issued;
+    try { issued = (await call('GET', '/api/cricket/issued')).crickets || []; }
+    catch (_) { $('cricketSection').hidden = true; return; }
+    $('cricketSection').hidden = false;
+    $('cricketList').replaceChildren(...(issued.length ? issued.map(c =>
+      el('div', { className: 'row' }, el('span', { textContent: `${nameOf(c.person)} · ${c.name} · ${c.session_name}` })))
+      : [el('div', { className: 'meta', textContent: 'Nobody has opened their Cricket yet.' })]));
   }
 
   $('openForm').addEventListener('submit', async e => {

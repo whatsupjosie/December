@@ -22,6 +22,12 @@ class Join(BaseModel):
     consent: bool
 
 
+class MixerPress(BaseModel):
+    peer: str
+    muted: bool | None = None
+    solo: bool | None = None
+
+
 @dataclass
 class Peer:
     actor: str
@@ -39,6 +45,13 @@ class Peer:
 # function (actor) -> bool; a muted guest's frames are still read and counted (their line stays in step) but not passed
 # on to the mixer, so nothing of them reaches the program or the recording.
 SILENCED = None
+# Mutes and solos pressed on the production mixer go into the security log (the Cricket plan, 2026-12-04, item 6, "Mute
+# record and trace"): before this, "the mixer mute is not recorded, so there is no command to trace". The host sets
+# this to the log's writer, (action, actor, target, details). The mixer itself stays in the operator's browser; the
+# person pressed is named from the server's own record of who is connected, never from the page.
+LOG = None
+MIXER_ACTIONS = {("muted", True): "MIXER_MUTE", ("muted", False): "MIXER_UNMUTE",
+                 ("solo", True): "MIXER_SOLO", ("solo", False): "MIXER_SOLO_CLEAR"}
 
 BURST_SECONDS = 5.0
 SUSTAINED = 1.25
@@ -242,6 +255,24 @@ def create_participant_audio_router(*, clock=time.monotonic):
         else:
             del room.peers[pid]
         return {'ok': True}
+
+    @router.post('/rooms/{rid}/mixer')
+    async def mixer_press(rid: str, body: MixerPress, x_audio_key: str = Header(default=''),
+                          identity=Depends(current_identity)):
+        """The desk's operator pressed Mute or Solo on one person's microphone: written in the security log."""
+        room = get_room(rid)
+        authorize(room, room.host, x_audio_key, identity)          # only the operator of this desk
+        target = room.peers.get(body.peer)
+        if target is None or body.peer == room.host:
+            raise HTTPException(404, 'That microphone is not connected')
+        changes = [(k, v) for k, v in (('muted', body.muted), ('solo', body.solo)) if v is not None]
+        if len(changes) != 1:
+            raise HTTPException(400, 'Say mute or solo, one at a time')
+        if LOG is None:
+            raise HTTPException(503, 'The security log is not ready')
+        action = MIXER_ACTIONS[changes[0]]
+        LOG(action, str(identity['user_id']), target.actor, 'production mixer')
+        return {'ok': True, 'logged': action}
 
     @router.websocket('/rooms/{rid}/peers/{pid}/media')
     async def media(ws: WebSocket, rid: str, pid: str):

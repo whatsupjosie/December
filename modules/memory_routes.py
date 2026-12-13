@@ -26,12 +26,18 @@ from .route_security import auth_enforced, current_identity, require_role
 _STAFF_ROLE = "mod"
 
 
-def _require_read_access(identity: Dict[str, Any], character_id: str) -> None:
+def may_read(identity: Dict[str, Any], character_id: str) -> bool:
+    """Whether this signed-in person may read a character's memories directly. Anyone else asks to see one memory
+    (modules/memory_access.py: Jeremy raises it to the person, and only their yes opens it)."""
     if not auth_enforced():
-        return
+        return True
     if role_gte(str(identity.get("role") or "guest"), _STAFF_ROLE):
-        return
-    if character_id == str(identity.get("user_id") or ""):
+        return True
+    return character_id == str(identity.get("user_id") or "")
+
+
+def _require_read_access(identity: Dict[str, Any], character_id: str) -> None:
+    if may_read(identity, character_id):
         return
     raise HTTPException(403, "Only the owner and staff can read a character's memories")
 

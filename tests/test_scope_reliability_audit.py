@@ -32,6 +32,10 @@ def test_guest_session_ban_expires_for_new_run_but_permanent_ban_does_not(rig,tm
     assert not host.validate_claims(token_claims)
     monkeypatch.setenv('PUBCAST_SESSION_ID','new-audit-session')
     restarted=GuestAdmission(GovernanceEngine(tmp_path/'host'))
+    # 2026-12-13, the user: a boot "will last until the host lets them go or decides it", so a new run keeps it
+    assert restarted.governance.is_banned(profile()['user_id'])[0]
+    assert not restarted.validate_claims(token_claims)
+    assert restarted.governance.unban_user(profile()['user_id'],'owner')
     assert not restarted.governance.is_banned(profile()['user_id'])[0]
     assert restarted.validate_claims(token_claims)
     restarted.governance.ban_user(profile()['user_id'],'permanent','owner',BanType.PERMANENT)

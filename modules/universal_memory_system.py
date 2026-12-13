@@ -296,6 +296,14 @@ class UniversalMemorySystem:
         bank = self._banks.get(character_id)
         return [self._entry_to_dict(entry) for entry in bank.recent(limit)] if bank is not None else []
 
+    def find(self, character_id: str, wanted_id: str) -> Optional[Dict[str, Any]]:
+        """One memory by its own id (see modules/memory_access.memory_id), or None. Never creates a bank."""
+        bank = self._banks.get(character_id)
+        if bank is None:
+            return None
+        return next((self._entry_to_dict(e) for e in bank.all()
+                     if self._entry_to_dict(e)["memory_id"] == str(wanted_id)), None)
+
     def search(self, character_id: str, query: str, limit: int = 10) -> List[Dict[str, Any]]:
         """Search a character bank and return serializable dictionaries (never creates a bank)."""
         bank = self._banks.get(character_id)
@@ -360,7 +368,9 @@ class UniversalMemorySystem:
 
     @staticmethod
     def _entry_to_dict(entry: MemoryEntry) -> Dict[str, Any]:
+        from .memory_access import memory_id
         return {
+            "memory_id": memory_id(entry.content),       # a memory's own id, for asking to see that one memory
             "content": entry.content,
             "memory_type": entry.memory_type.value,
             "importance": entry.importance,

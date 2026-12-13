@@ -41,7 +41,7 @@ MODERATOR = PrincipalRole.MODERATOR.value.lower()
 
 # Every authority here is checked by real code. One that nothing enforces does not belong in this list.
 AUTHORITIES: Dict[str, str] = {
-    "boot": "Boot someone (they can come back after a restart)",
+    "boot": "Boot someone (until the host lets them back in)",
     "ban": "Ban someone for good",
     "ban_day": "Ban someone for a day, after warnings",
     "waiting_room": "Send someone to the waiting room, and bring them back",
@@ -364,6 +364,13 @@ class Positions:
         if actor_role in STANDING_ACCOUNT_ROLES:
             return True
         return target_role not in STANDING_ACCOUNT_ROLES and not self.held(target)
+
+    def session_for(self, room: str) -> Optional[Dict[str, Any]]:
+        """The open session a person in `room` is in: the newest one that names the room, else the newest one that
+        names no rooms (it covers them all). None when no open session covers the room."""
+        live = self.sessions()
+        named = [s for s in live if room and room in s["rooms"]]
+        return (named or [s for s in live if not s["rooms"]] or [None])[0]
 
     def in_charge(self, room: str, present: Callable[[str], bool]) -> Dict[str, Any]:
         """Who is in charge of what happens in `room` right now: the director of a shoot or the host of a gathering,

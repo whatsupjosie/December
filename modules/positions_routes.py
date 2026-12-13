@@ -268,7 +268,8 @@ def create_positions_router(positions: Positions, presence: Presence, host: Posi
             host.write_log(security_log.READ_ACTION, user, None,
                            f"entries={len(entries)}" + (f" related_to={related_to}" if related_to else ""))
         out: Dict[str, Any] = {"ok": True, "whole_log": may_read, "entries": [
-            {k: e.get(k) for k in ("log_id", "timestamp", "action", "actor_id", "target_id", "details", "why") if k in e}
+            {k: e.get(k) for k in ("log_id", "timestamp", "action", "actor_id", "target_id", "details", "why")
+             + (("address",) if may_read else ()) if k in e}
             for e in entries[:500]]}
         if is_owner:
             out["intact"] = host.verify_log()

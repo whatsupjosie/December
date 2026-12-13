@@ -1,0 +1,182 @@
+"""Cricket Cadets following orders (modules/cricket_cadets.py), with the real camera manager and the real studio action
+registry the director's console uses.
+
+The user, 2026-12-13: Cadets are "capable of autonomously running various bits of programmatic functions, such as
+operating a camera, following directions, helping to switch according to how they are directed and according to styles
+that they are instructed to follow. Basically, the shift is to follow orders. Complexities of orders."
+"""
+from __future__ import annotations
+
+import asyncio
+
+import pytest
+
+from modules.cameras import CameraManager, CameraSource, CameraTransport
+from modules.cricket_cadets import (DONE, FAILED, LET_GO, RESTART_NOTE, STOPPED, WAITING_FOR_CUE, CadetCorps,
+                                    CadetError, check_order, read_lines)
+from modules.program_audio import ProgramAudioState
+from modules.studio_console_actions import execute_studio_action
+
+
+def cams():
+    manager = CameraManager()
+    for sid in ("cam_a", "cam_b", "cam_c"):
+        manager.register(CameraSource(source_id=sid, name=sid.upper(), location="virtual", description="",
+                                      transport=CameraTransport.VIRTUAL, endpoint="virtual://" + sid))
+    return manager
+
+
+class Rig:
+    def __init__(self, tmp_path, frame=None):
+        self.cameras = cams()
+        self.log, self.director, self.jeremy, self.switches = [], [], [], []
+        self.cameras.subscribe(lambda e: self.switches.append(e))
+
+        def perform(action_id, body, actor):
+            return execute_studio_action(action_id, body, cameras=self.cameras, recording=None,
+                                         audio_state=ProgramAudioState(), actor=actor)
+
+        async def tell(order_id, words):
+            self.director.append(words)
+
+        async def jeremy(order_id, subject, words):
+            self.jeremy.append((subject, words))
+
+        async def no_wait(seconds):
+            await asyncio.sleep(0)
+
+        self.corps = CadetCorps(tmp_path / "cadets.db", self.cameras, perform,
+                                log=lambda *row: self.log.append(row), frame=frame, let_go=lambda sid: None,
+                                tell_director=tell, to_jeremy=jeremy, sleep=no_wait)
+        self.corps.start()
+
+
+async def settle(corps, name, states):
+    for _ in range(400):
+        current = corps.cadet(name)["recent"][0]
+        if current["state"] in states:
+            return current
+        await asyncio.sleep(0.005)
+    raise AssertionError(corps.cadet(name)["recent"][0])
+
+
+def test_the_order_is_read_from_plain_lines_and_checked_whole():
+    steps = read_lines("preview cam_b\n# a note\ncut\nhold 4\ncue after the intro\ntake cam_c\nwait 2\nlet go cam_c")
+    assert [s["do"] for s in steps] == ["preview", "cut", "hold", "cue", "program", "hold", "let_go"]
+    with pytest.raises(CadetError, match="doesn't know"):
+        read_lines("dance cam_a")
+    with pytest.raises(CadetError, match="Line 1: say which camera"):
+        read_lines("program")
+    checked = check_order(steps, {"transition": "dissolve", "dissolve_ms": 800, "hold_after_take": 3}, 2, False)
+    assert checked["style"] == {"transition": "dissolve", "dissolve_ms": 800, "hold_after_take": 3.0}
+    with pytest.raises(CadetError) as framing:
+        check_order(read_lines("frame cam_a scene1 mark1"), {}, 1, may_frame=False)
+    assert framing.value.status == 403
+    for bad in ({"transition": "wipe"}, {"dissolve_ms": 9000}, {"hold_after_take": -1}):
+        with pytest.raises(CadetError):
+            check_order(steps, bad, 1, False)
+    with pytest.raises(CadetError):
+        check_order(steps, {}, 0, False)
+
+
+def test_a_cadet_switches_waits_for_the_cue_and_follows_the_style(tmp_path):
+    async def run():
+        rig = Rig(tmp_path)
+        rig.corps.put_on("Pip", "switcher", "dee")
+        with pytest.raises(CadetError, match="is on the switcher"):
+            rig.corps.put_on("Wren", "switcher", "dee")
+        rig.cameras.set_program_source("cam_a")
+        rig.switches.clear()
+        order = rig.corps.give("pip", "dee", read_lines("preview cam_b\ncut\ncue after the intro\ntake cam_c"),
+                               {"transition": "dissolve", "dissolve_ms": 700}, 1, False)
+        with pytest.raises(CadetError, match="already following"):
+            rig.corps.give("Pip", "dee", read_lines("cut"), {}, 1, False)
+        waiting = await settle(rig.corps, "Pip", {WAITING_FOR_CUE})
+        assert waiting["at_step"] == 3 and rig.cameras.get_program_source().source_id == "cam_b"
+        rig.corps.cue("Pip", "dee")
+        done = await settle(rig.corps, "Pip", {DONE})
+        assert done["id"] == order["id"]
+        assert rig.cameras.get_program_source().source_id == "cam_c"
+        programs = [e for e in rig.switches if e.destination == "program"]
+        assert [e.transition for e in programs] == [{"type": "dissolve", "duration_ms": 700}] * 2
+        actions = [row[0] for row in rig.log]
+        assert actions == ["CADET_PUT_ON", "CADET_ORDER", "CADET_SWITCH", "CADET_SWITCH", "CADET_CUE",
+                           "CADET_SWITCH", "CADET_ORDER_DONE"]
+        switch = next(row for row in rig.log if row[0] == "CADET_SWITCH")
+        assert switch[1] == "cadet:Pip" and "given_by=dee" in switch[3]
+        with pytest.raises(CadetError, match="isn't waiting"):
+            rig.corps.cue("Pip", "dee")
+
+    asyncio.run(run())
+
+
+def test_repeats_run_the_whole_order_again(tmp_path):
+    async def run():
+        rig = Rig(tmp_path)
+        rig.corps.put_on("Pip", "switcher", "dee")
+        rig.corps.give("Pip", "dee", read_lines("take cam_a\nhold 1\ntake cam_b"), {}, 3, False)
+        done = await settle(rig.corps, "Pip", {DONE})
+        assert done["round"] == 3
+        assert [e.source_id for e in rig.switches if e.destination == "program"] == ["cam_a", "cam_b"] * 3
+
+    asyncio.run(run())
+
+
+def test_switching_by_hand_takes_the_switcher_back_at_once(tmp_path):
+    async def run():
+        rig = Rig(tmp_path)
+        rig.corps.put_on("Pip", "switcher", "dee")
+        rig.corps.give("Pip", "dee", read_lines("take cam_a\ncue\ntake cam_b"), {}, 1, False)
+        await settle(rig.corps, "Pip", {WAITING_FOR_CUE})
+        rig.cameras.set_program_source("cam_c")                  # the director's own hand on the switcher
+        gone = await settle(rig.corps, "Pip", {LET_GO})
+        assert "switched by hand" in gone["note"]
+        await asyncio.sleep(0.05)
+        assert rig.cameras.get_program_source().source_id == "cam_c"
+        assert ("CADET_LET_GO", "cadet:Pip", "Pip") == rig.log[-1][:3]
+
+    asyncio.run(run())
+
+
+def test_a_wrong_order_goes_to_the_director_and_a_broken_part_to_jeremy(tmp_path):
+    async def run():
+        def broken(source_id, assignment):
+            raise RuntimeError("Camera Cadet rehearsal is disabled")
+
+        rig = Rig(tmp_path, frame=broken)
+        rig.corps.put_on("Pip", "switcher", "dee")
+        rig.corps.give("Pip", "dee", read_lines("take cam_a\ntake nope"), {}, 1, False)
+        failed = await settle(rig.corps, "Pip", {FAILED})
+        assert failed["at_step"] == 2 and "nope" in failed["note"]
+        assert rig.director and "Cadet Pip stopped. Step 2 (program nope)" in rig.director[0] and not rig.jeremy
+        rig.corps.give("Pip", "josie", read_lines("frame cam_a scene1 mark1"), {}, 1, True)
+        failed = await settle(rig.corps, "Pip", {FAILED})
+        assert rig.jeremy == [("Cadet Pip could not finish an order",
+                               "Step 1 (frame cam_a scene1 mark1 medium_shot smooth): Camera Cadet rehearsal is disabled")]
+
+    asyncio.run(run())
+
+
+def test_stop_stand_down_and_a_restart_never_starts_an_order_by_itself(tmp_path):
+    async def run():
+        rig = Rig(tmp_path)
+        rig.corps.put_on("Pip", "switcher", "dee")
+        rig.corps.give("Pip", "dee", read_lines("cue"), {}, 1, False)
+        await settle(rig.corps, "Pip", {WAITING_FOR_CUE})
+        stopped = rig.corps.halt("Pip", "dee")
+        assert stopped["state"] == STOPPED and stopped["note"] == "Stopped by dee."
+        rig.corps.give("Pip", "dee", read_lines("cue"), {}, 1, False)
+        await settle(rig.corps, "Pip", {WAITING_FOR_CUE})
+        # the program stops with the order waiting; the next start finds it and does not run it
+        for task in list(rig.corps._tasks.values()):
+            task.cancel()
+        log = []
+        again = CadetCorps(tmp_path / "cadets.db", rig.cameras, lambda *a: {}, log=lambda *row: log.append(row))
+        latest = again.cadet("Pip")["recent"][0]
+        assert latest["state"] == STOPPED and latest["note"] == RESTART_NOTE
+        assert again.cadet("Pip")["equipment"] == "switcher"
+        assert log[0][0] == "CADET_ORDER_STOPPED" and "reason=restart" in log[0][3]
+        again.stand_down("Pip", "dee")
+        assert again.all() == []
+
+    asyncio.run(run())

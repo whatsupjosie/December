@@ -17,6 +17,7 @@
     ['password', 'Password help'],
     ['security', 'Flag security'],
   ];
+  const ROUTED = { host: 'whoever is in charge', security: 'security', owner: 'the owner' };
   const KIND = { help: 'Help', jeremy: 'For Jeremy', host: 'For whoever is in charge', owner: 'For the owner', password: 'Password', security: 'Security', talk: 'Talking-to' };
   const SEEN_KEY = 'pubcast.cricket.seen';
 
@@ -116,6 +117,14 @@
   const iMuted = section('cricketMuted', 'People you have muted');        // anyone's own list: only they are affected
   let myMutes = [];
   const talks = section('cricketTalks', 'Talking-tos');
+  const forJeremy = section('cricketJeremy', 'For Jeremy');                // Jeremy's intake: the owner reads it
+  const memoryAsks = section('cricketMemory', 'Memory requests');           // asking to see one memory (2026-12-13)
+  const lookingInto = section('cricketInvestigations', 'Looking into it');   // three people, same problem (2026-12-13)
+  const cadets = section('cricketCadets', 'Cadets');                       // bots that follow orders (2026-12-13)
+  let cadetsState = null;
+  const composers = new Map();                                // a Cadet's half-written order, kept across refreshes
+  let memoryAccess = null;
+  let investigationsState = null;
   let talksSeen = 0;
   let atDoor = [];                                           // the older waiting room's queue (owner and moderator accounts)
   const typed = new Map();                                   // half-typed boot reasons, kept across refreshes
@@ -124,7 +133,7 @@
   const deskHead = el('h3', { textContent: 'Desk', hidden: true });
   const deskList = el('div', { className: 'cr-list', id: 'cricketDesk', hidden: true });
   const panel = el('div', { id: 'cricketPanel', hidden: true },
-    el('header', {}, title, shut), el('div', { className: 'cr-body' }, boots, manage, talks.box, compose, deskHead, deskList, waitingRoom.box, people, outNow.box, outChat.box, iMuted.box, mineHead, mineList));
+    el('header', {}, title, shut), el('div', { className: 'cr-body' }, boots, manage, talks.box, compose, deskHead, deskList, forJeremy.box, lookingInto.box, cadets.box, memoryAsks.box, waitingRoom.box, people, outNow.box, outChat.box, iMuted.box, mineHead, mineList));
   panel.setAttribute('role', 'dialog');
   panel.setAttribute('aria-labelledby', 'cricketTitle');
 
@@ -226,6 +235,7 @@
       : desk && r.working ? `${r.working} is working on it` : desk ? 'Needs an answer' : 'Waiting';
     card.head.textContent = [desk ? (r.name || r.user) : '', KIND[r.kind] || r.kind, status, desk && r.room ? `in ${r.room}` : '',
                              desk && r.sessions && r.sessions.length ? r.sessions.join(', ') : '',
+                             desk && r.routed ? `Jeremy Cricket sent it to ${ROUTED[r.routed] || r.routed}` : '',
                              desk && r.concerning ? `concerns ${r.concerning}` : '',
                              desk && r.unclear && r.unclear.length ? `which one: ${r.unclear.join(' or ')}?` : '',
                              new Date(r.updated * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })].filter(Boolean).join(' · ');
@@ -247,7 +257,34 @@
     if (r.kind === 'talk') { card.done.hidden = true; card.tags.hidden = true; }    // it ends with the decision
     if (r.status === 'closed') card.allRow.hidden = true;
     card.talk.replaceChildren(...r.messages.map(m => el('div', { className: 'cr-said' },
-      el('b', { textContent: m.from + (m.cricket ? ' (from the manual)' : m.staff ? ' (staff)' : '') + ':' }), el('span', { textContent: m.text }))));
+      el('b', { textContent: m.from + (m.cricket ? ' (from the manual)' : m.staff ? ' (staff)' : '') + ':' }), el('span', { textContent: m.text }),
+      ...(m.cricket ? placeButtons(m.text) : []))));
+  }
+
+  // Show me and Take me there under an answer from the manual (modules/manual_map.py finds the place; the page
+  // script static/cricket_show_me.js lights the control up or takes you there). Never presses anything.
+  const places = new Map();
+  function placeButtons(text) {
+    const said = /It's in the manual under “([^”]+)”/.exec(text || '');
+    const show = window.PubCastShowMe;
+    if (!said || !show) return [];
+    const title = said[1];
+    const note = el('span', { className: 'cr-place-note', role: 'status' });
+    const lookup = () => places.has(title) ? Promise.resolve(places.get(title))
+      : show.place(title).then(p => { places.set(title, p); return p; });
+    const showMe = el('button', { type: 'button', className: 'cr-place', textContent: 'Show me' });
+    const takeMe = el('button', { type: 'button', className: 'cr-place', textContent: 'Take me there' });
+    showMe.addEventListener('click', async () => {
+      const p = await lookup();
+      if (!p) { note.textContent = 'That one doesn’t point at a button I can show.'; return; }
+      note.textContent = show.show(p.controls) ? '' : (show.here(p.page) ? 'I couldn’t spot it on screen; it may be inside a menu that’s closed.'
+        : 'It’s on another page. Press Take me there.');
+    });
+    takeMe.addEventListener('click', async () => {
+      const p = await lookup();
+      note.textContent = p ? show.go(p) : 'That one doesn’t point at a page or a room.';
+    });
+    return [el('div', { className: 'cr-place-row' }, showMe, takeMe, note)];
   }
 
   function list(host, reports, desk, empty) {
@@ -422,6 +459,206 @@
     });
   }
 
+  // What Jeremy Cricket, Alex, the Pub Manager and E-Pete put in front of Jeremy (GET /api/cricket, owner only).
+  function renderJeremy() {
+    const items = state.jeremy;
+    forJeremy.box.hidden = !Array.isArray(items);
+    if (!Array.isArray(items)) return;
+    const open = items.filter(i => i.status === 'waiting');
+    forJeremy.heading.textContent = `For Jeremy (${open.length})`;
+    rows(forJeremy, items, 'Nothing for Jeremy.', i => {
+      const card = el('div', { className: 'cr-card' },
+        el('div', { textContent: `${i.from} · ${i.urgency}${i.times > 1 ? ` · ${i.times} times` : ''} · ${i.subject}` }),
+        el('div', { className: 'cr-meta', textContent: i.summary }));
+      card.dataset.item = i.id;
+      if (i.check) card.append(el('div', { className: 'cr-meta', textContent: i.check }));
+      if (i.status === 'done') {
+        card.append(el('div', { className: 'cr-meta', textContent: `Done by ${i.done_by}: ${i.outcome}` }));
+        return card;
+      }
+      const outcome = el('input', { type: 'text', maxLength: 400, placeholder: 'What was done' });
+      outcome.setAttribute('aria-label', `What was done about ${i.subject}`);
+      card.append(el('div', { className: 'cr-row' }, outcome,
+        press(forJeremy, 'Done', `/api/cricket/jeremy/${encodeURIComponent(i.id)}/done`, () => ({ outcome: outcome.value }),
+              'Done. It is kept in Jeremy’s case memory.')));
+      return card;
+    });
+  }
+
+  // Memory requests (modules/memory_access.py). The user, 2026-12-13: "If they want access to a specific memory, they
+  // can request it from Jeremy. And Jeremy can raise it to the person. And if the person authorizes it, then they can
+  // see it." The person deciding sees the memory; the person asking sees it only after a yes.
+  const STATUS_WORDS = { asked: 'waiting for Jeremy', raised: 'waiting for the person it belongs to', allowed: 'allowed', declined: 'declined' };
+  function askForm() {
+    const character = el('input', { type: 'text', maxLength: 128, placeholder: 'Which character' });
+    character.setAttribute('aria-label', 'Which character’s memory');
+    const which = el('input', { type: 'text', maxLength: 400, placeholder: 'Which memory you mean, in a few words' });
+    which.setAttribute('aria-label', 'Which memory you mean');
+    const send = press(memoryAsks, 'Ask Jeremy', '/api/memory/access', () => ({ character: character.value.trim(), why: which.value.trim() }),
+                       'Sent. Jeremy asks the person it belongs to; only their yes opens it.');
+    return el('div', { className: 'cr-row cr-memory-ask' }, character, which, send);
+  }
+  function renderMemory() {
+    const m = memoryAccess;
+    const items = [];
+    if (m) {
+      (m.to_decide || []).forEach(r => items.push({ kind: 'decide', r }));
+      (m.to_raise || []).forEach(r => items.push({ kind: 'raise', r }));
+      (m.mine || []).forEach(r => items.push({ kind: 'mine', r }));
+    }
+    memoryAsks.box.hidden = !m;                                   // anyone signed in can ask
+    if (!memoryAsks.box.querySelector('.cr-memory-ask')) memoryAsks.box.insertBefore(askForm(), memoryAsks.list);
+    const waiting = items.filter(i => i.kind !== 'mine').length;
+    memoryAsks.heading.textContent = `Memory requests${waiting ? ` (${waiting} for you)` : ''}`;
+    rows(memoryAsks, items, 'No memory requests.', ({ kind: k, r }) => {
+      const card = el('div', { className: 'cr-card' });
+      card.dataset.memoryRequest = r.id;
+      card.dataset.kind = k;
+      if (k === 'decide') {
+        card.append(el('div', { textContent: `${r.asker} asks to see one of ${r.character}'s memories.` }),
+          el('div', { className: 'cr-meta', textContent: r.content ? `The memory: ${r.content}` : 'The memory itself is no longer kept.' }),
+          ...(r.why ? [el('div', { className: 'cr-meta', textContent: `Why: ${r.why}` })] : []),
+          el('div', { className: 'cr-row' },
+            press(memoryAsks, 'Allow', `/api/memory/access/${encodeURIComponent(r.id)}/decide`, { allow: true }, 'Allowed. They can see that one memory.'),
+            press(memoryAsks, 'Decline', `/api/memory/access/${encodeURIComponent(r.id)}/decide`, { allow: false }, 'Declined. It stays closed to them.')));
+      } else if (k === 'raise') {
+        const which = el('input', { type: 'text', maxLength: 64, placeholder: 'Which memory (its id)', value: r.memory || '' });
+        which.setAttribute('aria-label', `Which memory request ${r.id} means`);
+        const who = el('input', { type: 'text', maxLength: 128, placeholder: 'Whose memory is it? (their account name)' });
+        who.setAttribute('aria-label', `Whose memory request ${r.id} is about`);
+        card.append(el('div', { textContent: `${r.asker} asks to see one of ${r.character}'s memories.` }),
+          ...(r.why ? [el('div', { className: 'cr-meta', textContent: `Which one, in their words: ${r.why}` })] : []),
+          el('div', { className: 'cr-row' }, which, who,
+            press(memoryAsks, 'Ask them', `/api/memory/access/${encodeURIComponent(r.id)}/raise`,
+                  () => ({ person: who.value.trim(), memory: which.value.trim() }), 'Asked. Only their yes opens it.')));
+      } else {
+        card.append(el('div', { textContent: `You asked to see one of ${r.character}'s memories: ${STATUS_WORDS[r.status] || r.status}.` }));
+        if (r.status === 'allowed') {
+          const shown = el('div', { className: 'cr-meta' });
+          const open = el('button', { type: 'button', textContent: 'Open it' });
+          open.addEventListener('click', async () => {
+            try { shown.textContent = (await call('GET', `/api/memory/access/${encodeURIComponent(r.id)}/memory`)).memory.content; }
+            catch (error) { shown.textContent = `Not opened: ${error.message}`; }
+          });
+          card.append(el('div', { className: 'cr-row' }, open), shown);
+        }
+      }
+      return card;
+    });
+  }
+
+  // The investigation at three reports (modules/investigation.py). The user, 2026-12-04: "is this a system error? Is
+  // this a hack job? Is this a virus? And they start going through that checklist." The trace says where commands came
+  // from ("came from this account"), never who did it.
+  function renderInvestigations() {
+    const v = investigationsState;
+    lookingInto.box.hidden = !v;
+    if (!v) return;
+    const open = v.items.filter(i => i.status === 'open');
+    lookingInto.heading.textContent = `Looking into it${open.length ? ` (${open.length})` : ''}`;
+    rows(lookingInto, v.items, 'Nothing being looked into.', i => {
+      const card = el('div', { className: 'cr-card' });
+      card.dataset.investigation = i.id;
+      const path = `/api/cricket/investigations/${encodeURIComponent(i.id)}`;
+      card.append(el('div', { textContent: `${i.people.length} different people reported what may be the same problem${i.room ? ` in ${i.room}` : ''}.` }),
+        el('div', { className: 'cr-meta', textContent: `Who reported it: ${i.people.join(', ')}` }));
+      if (i.status !== 'open') {
+        card.append(el('div', { className: 'cr-meta', textContent: `Decided by ${i.decided_by}: ${i.outcome_words}${i.account ? ` (account ${i.account})` : ''}.` }));
+        return card;
+      }
+      for (const [item, question] of Object.entries(v.checks)) {
+        const now = i.checks[item] || '';
+        card.append(el('div', { className: 'cr-row' }, el('span', { textContent: `${question} ${now ? now.charAt(0).toUpperCase() + now.slice(1) + '.' : 'Not checked yet.'}` }),
+          press(lookingInto, 'Yes', path + '/check', { item, answer: 'yes' }, 'Marked.'),
+          press(lookingInto, 'No', path + '/check', { item, answer: 'no' }, 'Marked.')));
+      }
+      const traced = el('div', { className: 'cr-meta cr-trace' });
+      const traceButton = el('button', { type: 'button', textContent: 'Trace the commands' });
+      traceButton.addEventListener('click', async () => {
+        try {
+          const t = await call('GET', path + '/trace');
+          traced.replaceChildren(el('div', { textContent: t.reading }), ...t.commands.map(c => el('div', {
+            textContent: `Came from account ${c.account || 'unknown'}${c.address ? `, address ${c.address}` : ''}: ${c.actions.join(', ').toLowerCase()} reached ${c.people.join(', ')} (${c.count} time${c.count === 1 ? '' : 's'}).`
+              + (c.accounts_at_address.length > 1 ? ` Accounts seen at this address: ${c.accounts_at_address.join(', ')}.` : '') })));
+        } catch (error) { traced.textContent = `Not traced: ${error.message}`; }
+      });
+      const outcome = el('select', {}, ...Object.entries(v.outcomes).map(([k, words]) => el('option', { value: k, textContent: words })));
+      outcome.setAttribute('aria-label', 'What it was');
+      const account = el('input', { type: 'text', maxLength: 80, placeholder: 'Account the commands came from' });
+      account.setAttribute('aria-label', 'Account the commands came from');
+      card.append(el('div', { className: 'cr-row' }, traceButton), traced,
+        el('div', { className: 'cr-row' }, outcome, account,
+          press(lookingInto, 'Decide', path + '/decide', () => ({ outcome: outcome.value, account: account.value.trim() }), 'Decided. It is in the security log.')));
+      return card;
+    });
+  }
+
+  // Cricket Cadets (modules/cricket_cadets.py). The user, 2026-12-13: "Basically, the shift is to follow orders.
+  // Complexities of orders." The director or the owner puts a Cadet on the switcher and writes its order one step a
+  // line; the Cadet works it through the console's own studio actions and lets go if anyone switches by hand.
+  function putOnForm() {
+    const name = el('input', { type: 'text', maxLength: 40, placeholder: 'Cadet’s name' });
+    name.setAttribute('aria-label', 'Cadet’s name');
+    return el('div', { className: 'cr-row cr-cadet-new' }, name,
+      press(cadets, 'Put on the switcher', '/api/cricket/cadets', () => ({ name: name.value.trim(), equipment: 'switcher' }),
+            'On the switcher. Give it an order below.'));
+  }
+  function composer(c) {
+    if (composers.has(c.name)) return composers.get(c.name);
+    const lines = el('textarea', { rows: 5, maxLength: 4000, placeholder: 'One step a line, like:\npreview cam_2\ncut\nhold 8\ncue after the intro\ntake cam_1' });
+    lines.setAttribute('aria-label', `Order for Cadet ${c.name}, one step a line`);
+    const transition = el('select', {}, el('option', { value: 'cut', textContent: 'Cut' }), el('option', { value: 'dissolve', textContent: 'Dissolve' }));
+    transition.setAttribute('aria-label', 'How the Cadet changes shots');
+    const dissolve = el('input', { type: 'number', min: 0, max: 4000, step: 100, value: 600 });
+    dissolve.setAttribute('aria-label', 'Dissolve length in milliseconds');
+    const hold = el('input', { type: 'number', min: 0, max: 600, step: 1, value: 0 });
+    hold.setAttribute('aria-label', 'Seconds to hold each shot it takes');
+    const repeat = el('input', { type: 'number', min: 1, max: 50, step: 1, value: 1 });
+    repeat.setAttribute('aria-label', 'How many times to run the order');
+    const give = press(cadets, 'Give the order', `/api/cricket/cadets/${encodeURIComponent(c.name)}/orders`, () => ({
+      text: lines.value, repeat: parseInt(repeat.value, 10) || 1,
+      style: { transition: transition.value, dissolve_ms: parseInt(dissolve.value, 10) || 0, hold_after_take: parseFloat(hold.value) || 0 } }),
+      `Cadet ${c.name} is following the order.`);
+    const box = el('div', { className: 'cr-cadet-order' }, lines,
+      el('div', { className: 'cr-row' }, el('span', { textContent: 'Style:' }), transition, dissolve, el('span', { textContent: 'ms · hold' }), hold,
+        el('span', { textContent: 's · times' }), repeat, give));
+    composers.set(c.name, box);
+    return box;
+  }
+  function renderCadets() {
+    const v = cadetsState;
+    cadets.box.hidden = !v;
+    if (!v) return;
+    if (!cadets.box.querySelector('.cr-cadet-new')) {
+      cadets.box.insertBefore(putOnForm(), cadets.list);
+      cadets.box.insertBefore(el('div', { className: 'cr-meta', textContent: `Steps: ${v.lines.join(' · ')}` }), cadets.list);
+    }
+    const working = v.cadets.filter(c => c.current).length;
+    cadets.heading.textContent = `Cadets${working ? ` (${working} working)` : ''}`;
+    const cams = v.cameras.map(c => c.id).join(', ');
+    rows(cadets, v.cadets, 'No Cadet is on the switcher.', c => {
+      const card = el('div', { className: 'cr-card' });
+      card.dataset.cadet = c.name;
+      const path = `/api/cricket/cadets/${encodeURIComponent(c.name)}`;
+      card.append(el('div', { textContent: `Cadet ${c.name} · ${c.equipment_words.toLowerCase()} · put on by ${c.put_on_by}` }));
+      const o = c.current || c.recent[0];
+      if (o) {
+        const where = o.state === 'running' || o.state === 'waiting_for_cue'
+          ? ` · step ${o.at_step} of ${o.steps.length}${o.repeat > 1 ? `, time ${o.round} of ${o.repeat}` : ''}` : '';
+        card.append(el('div', { className: 'cr-meta', textContent: `${o.state_words}${where} · order from ${o.given_by}` }),
+          el('ol', { className: 'cr-meta' }, ...o.lines.map((line, i) => el('li', { textContent: line + (c.current && i + 1 === o.at_step ? '  ◀' : '') }))));
+        if (o.note) card.append(el('div', { className: 'cr-meta', textContent: o.note }));
+      }
+      const buttons = el('div', { className: 'cr-row' });
+      if (c.current && c.current.state === 'waiting_for_cue') buttons.append(press(cadets, 'Cue', path + '/cue', {}, 'Cued.'));
+      if (c.current) buttons.append(press(cadets, 'Stop the order', path + '/stop', {}, 'Stopped.'));
+      buttons.append(press(cadets, 'Stand down', path + '/stand-down', {}, `Cadet ${c.name} stood down.`));
+      card.append(buttons);
+      if (!c.current) card.append(el('div', { className: 'cr-meta', textContent: `Cameras: ${cams || 'none registered'}` }), composer(c));
+      return card;
+    });
+  }
+
   function renderOut() {
     const list = (mine && mine.out) || [];
     outNow.box.hidden = !(mine && mine.authorities.includes('unban'));
@@ -590,12 +827,17 @@
 
   function render() {
     title.textContent = state.cricket;
+    title.title = state.issued ? `Your own Cricket for ${state.issued.session}` : '';
     const holding = mine && mine.positions.length ? ` You are ${mine.positions.map(p => `${p.position.toLowerCase()} for ${p.session}`).join(', ')}.` : '';
     charge.textContent = (mine && mine.owner ? 'You are the owner.' : `In charge right now: the ${state.in_charge}.`) + holding;
     manage.hidden = !(mine && (mine.owner || mine.authorities.includes('read_log')));
     renderBoots();
     renderPeople();
     renderTalks();
+    renderJeremy();
+    renderMemory();
+    renderInvestigations();
+    renderCadets();
     renderOut();
     renderChatOut();
     renderMyMutes();
@@ -606,7 +848,7 @@
     const staff = !!state.staff;
     deskHead.hidden = deskList.hidden = !staff;
     if (staff) list(deskList, state.desk, true, 'Nobody is waiting.');
-    list(mineList, state.mine, false, 'Nothing yet.');
+    list(mineList, state.mine, false, state.issued ? state.issued.greeting : 'Nothing yet.');
     if (!panel.hidden) {
       for (const r of state.mine) if (r.status === 'answered') seen[r.id] = r.updated;
       remember();
@@ -635,6 +877,9 @@
         state = await call('GET', '/api/cricket' + (where.room ? `?room=${encodeURIComponent(where.room)}` : ''));
         try { mine = await call('GET', '/api/positions/me'); } catch (_) { mine = null; }   // someone booted holds nothing
         try { myMutes = (await call('GET', '/api/speech/mutes')).mutes; } catch (_) { myMutes = []; }
+        try { memoryAccess = await call('GET', '/api/memory/access'); } catch (_) { memoryAccess = null; }
+        try { investigationsState = state.staff ? await call('GET', '/api/cricket/investigations') : null; } catch (_) { investigationsState = null; }
+        try { cadetsState = state.staff ? await call('GET', '/api/cricket/cadets') : null; } catch (_) { cadetsState = null; }   // the director and the owner
         try { atDoor = mine && mine.may_admit ? (await call('GET', '/api/governance/waiting-room')).waiting : []; }
         catch (_) { atDoor = []; }
         button.hidden = false;

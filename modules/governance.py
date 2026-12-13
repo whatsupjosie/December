@@ -269,6 +269,15 @@ class GovernanceEngine:
         columns={row[1] for row in conn.execute('PRAGMA table_info(bans)')}
         if 'session_id' not in columns:
             conn.execute("ALTER TABLE bans ADD COLUMN session_id TEXT NOT NULL DEFAULT ''")
+        self._ensure_chain_column(conn)                 # every reader sees the chain and address columns from the start
+        # 2026-12-13, the user's decision: "Boot will take as long as it takes. It'll last until the host lets them go
+        # or decides it." A boot no longer ends when PubCast restarts. Boots written under the old rule by an earlier
+        # run were already over by that rule, so they are closed once, here, and never come back into force.
+        conn.execute("CREATE TABLE IF NOT EXISTS governance_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+        if conn.execute("SELECT 1 FROM governance_meta WHERE key='boots_last_until_let_go'").fetchone() is None:
+            conn.execute("UPDATE bans SET lifted_at=?, lifted_by='restart' WHERE ban_type='session' AND lifted_at IS NULL"
+                         " AND session_id != ?", (time.time(), self._session_id))
+            conn.execute("INSERT INTO governance_meta (key, value) VALUES ('boots_last_until_let_go', ?)", (str(time.time()),))
         conn.commit()
         conn.close()
 
@@ -276,7 +285,7 @@ class GovernanceEngine:
         conn = sqlite3.connect(self._db_path)
         conn.row_factory = sqlite3.Row
         rows = conn.execute(
-            "SELECT * FROM bans WHERE lifted_at IS NULL AND (ban_type != 'session' OR session_id=?)", (self._session_id,)
+            "SELECT * FROM bans WHERE lifted_at IS NULL"
         ).fetchall()
         conn.close()
         for row in rows:
@@ -338,8 +347,8 @@ class GovernanceEngine:
     def unban_user(self, user_id: str, lifted_by: str) -> bool:
         """Lift the current shared bans, including decisions made by another worker."""
         with self._connection() as conn:
-            changed=conn.execute("UPDATE bans SET lifted_at=?,lifted_by=? WHERE user_id=? AND lifted_at IS NULL AND (ban_type != 'session' OR session_id=?)",
-                                 (time.time(),lifted_by,user_id,self._session_id)).rowcount
+            changed=conn.execute("UPDATE bans SET lifted_at=?,lifted_by=? WHERE user_id=? AND lifted_at IS NULL",
+                                 (time.time(),lifted_by,user_id)).rowcount
         self._bans.pop(user_id,None)
         if changed:
             self._audit('UNBAN',lifted_by,user_id,'shared active bans lifted')
@@ -349,7 +358,7 @@ class GovernanceEngine:
         """Read current shared authority; never grant from a stale worker cache."""
         with self._connection() as conn:
             conn.row_factory=sqlite3.Row
-            rows=conn.execute("SELECT * FROM bans WHERE lifted_at IS NULL AND (ban_type != 'session' OR session_id=?) ORDER BY issued_at DESC",(self._session_id,)).fetchall()
+            rows=conn.execute("SELECT * FROM bans WHERE lifted_at IS NULL ORDER BY issued_at DESC").fetchall()
         bans=[BanRecord(**{key:(BanType(row[key]) if key=='ban_type' else row[key]) for key in BanRecord.__dataclass_fields__}) for row in rows]
         return [ban for ban in bans if ban.is_active]
 
@@ -647,23 +656,32 @@ class GovernanceEngine:
                 prev_hash = hashlib.sha256(chain_input.encode()).hexdigest()[:16]
                 before = prev[3] or ""
             now = time.time()
+            # The connection address the command came from (modules/request_address.py), "" outside a request.
+            from modules.request_address import current as _address_now
+            address = _address_now()
             conn.execute(
-                "INSERT INTO audit_log (timestamp, action, actor_id, target_id, details, prev_hash, chain)"
-                " VALUES (?,?,?,?,?,?,?)",
+                "INSERT INTO audit_log (timestamp, action, actor_id, target_id, details, prev_hash, chain, address)"
+                " VALUES (?,?,?,?,?,?,?,?)",
                 (now, action, actor_id, target_id, details, prev_hash,
-                 self._chain(before, now, action, actor_id, target_id, details)))
+                 self._chain(before, now, action, actor_id, target_id, details, address), address))
             conn.execute("COMMIT")
         finally:
             conn.close()
 
     @staticmethod
     def _ensure_chain_column(conn: sqlite3.Connection) -> None:
-        if "chain" not in {row[1] for row in conn.execute("PRAGMA table_info(audit_log)")}:
+        columns = {row[1] for row in conn.execute("PRAGMA table_info(audit_log)")}
+        if "chain" not in columns:
             conn.execute("ALTER TABLE audit_log ADD COLUMN chain TEXT DEFAULT ''")
+        if "address" not in columns:                    # added 2026-12-13; older entries keep "" and still verify
+            conn.execute("ALTER TABLE audit_log ADD COLUMN address TEXT DEFAULT ''")
 
     @staticmethod
-    def _chain(before: str, at: float, action: str, actor_id: str, target_id: Optional[str], details: str) -> str:
-        body = json.dumps([before, at, action, actor_id, target_id, details], ensure_ascii=False)
+    def _chain(before: str, at: float, action: str, actor_id: str, target_id: Optional[str], details: str,
+               address: str = "") -> str:
+        # The address is in the chain only when there is one, so every entry written before it existed still checks out.
+        fields = [before, at, action, actor_id, target_id, details] + ([address] if address else [])
+        body = json.dumps(fields, ensure_ascii=False)
         return hashlib.sha256(body.encode("utf-8")).hexdigest()
 
     def verify_audit(self) -> Dict[str, Any]:
@@ -672,18 +690,18 @@ class GovernanceEngine:
         conn = sqlite3.connect(self._db_path)
         try:
             self._ensure_chain_column(conn)
-            rows = conn.execute("SELECT log_id, timestamp, action, actor_id, target_id, details, chain"
+            rows = conn.execute("SELECT log_id, timestamp, action, actor_id, target_id, details, chain, address"
                                 " FROM audit_log ORDER BY log_id").fetchall()
         finally:
             conn.close()
         before, checked, unchecked = "", 0, 0
-        for log_id, at, action, actor_id, target_id, details, chain in rows:
+        for log_id, at, action, actor_id, target_id, details, chain, address in rows:
             if not chain:
                 if checked:
                     return {"ok": False, "checked": checked, "unchecked": unchecked, "broken_at": log_id}
                 unchecked += 1
                 continue
-            if chain != self._chain(before, at, action, actor_id, target_id, details):
+            if chain != self._chain(before, at, action, actor_id, target_id, details, address or ""):
                 return {"ok": False, "checked": checked, "unchecked": unchecked, "broken_at": log_id}
             before, checked = chain, checked + 1
         return {"ok": True, "checked": checked, "unchecked": unchecked, "broken_at": None}

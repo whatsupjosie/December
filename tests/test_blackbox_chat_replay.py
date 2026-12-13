@@ -203,7 +203,13 @@ for _ in range(2):
         records=[decode_record(line) for p in (main.DATA_DIR/'blackbox').glob('*.bbx')
                  for line in p.read_text().splitlines()]
         chats=[r for r in records if r['payload'].get('event_type')=='chat.message']
-        assert len(chats)==1 and chats[0]['payload']['message_id']==message['message_id']
+        # 2026-12-13: Jeremy may say something on the host line at start-up (E-Pete's health check), once.
+        # No chat message is ever recorded twice, and the world message saved before the start is there exactly once.
+        ids=[r['payload']['message_id'] for r in chats]
+        assert len(ids)==len(set(ids)), ids
+        world=[r for r in chats if r['payload'].get('room')=='world']
+        assert len(world)==1 and world[0]['payload']['message_id']==message['message_id']
+        assert all(r['payload'].get('room') in ('world','hostline') for r in chats)
     assert witness._chat_task is None and witness._closed
 ''', tmp_path)
 

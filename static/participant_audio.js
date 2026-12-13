@@ -99,6 +99,12 @@ class ParticipantAudio {
   this.worker.postMessage({type:'receive',peer:event.peer,port:node.port},[node.port]);
   this.report('Participant microphone connected.');
  }
+ // A Mute or Solo pressed on a participant's microphone is written in the security log (modules/participant_audio.py).
+ async logPress(inputId,change){
+  const r=this.reservation,id=String(inputId);
+  if(!this.host||!r||!id.startsWith('participant-'))return null;
+  return this.request('/rooms/'+r.room+'/mixer','POST',{peer:id.slice('participant-'.length),...change},r.key);
+ }
  drop(id){const peer=this.peers.get(id);if(!peer)return;this.peers.delete(id);peer.node.disconnect();peer.input.stop();peer.destination.stream.getTracks().forEach(t=>t.stop());}
  fail(error){if(this.closed)return;this.close().catch(()=>{});this.report(error.message);}
  async close(){

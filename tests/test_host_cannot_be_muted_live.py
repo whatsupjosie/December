@@ -1,0 +1,35 @@
+"""The user, 2026-12-13: "You can't mute the host." On the real host (uvicorn main:app, sign-in enforced, temporary
+data folder, real HTTP and websocket): the person holding the host position, and the owner, can't be put on anyone's
+own mute list; anyone else can."""
+from __future__ import annotations
+
+import asyncio
+
+from tests.test_positions_live import seed
+from tests.test_two_player_world import Walker, api, host  # noqa: F401  (host is the running-server fixture)
+
+
+def test_the_host_cannot_be_muted_on_the_real_server(host):
+    base, port, data = host
+    seed(data, "mana", "mhal", "mcy")
+
+    async def run():
+        josie = await Walker.open(port, "hm-josie", "josie", "owner")
+        r = api(base, "POST", "/api/positions/sessions", "josie", "owner", json={"name": "Quiz", "kind": "gathering", "rooms": []})
+        sid = r.json()["session"]["id"]
+        mute = lambda who: api(base, "POST", "/api/speech/mutes", "mana", "guest", json={"user_id": who})
+        assert mute("mhal").status_code == 200                    # not hosting yet
+        r = api(base, "POST", f"/api/positions/sessions/{sid}/grants", "josie", "owner",
+                json={"user": "mhal", "position": "host"})
+        assert r.status_code in (200, 201), r.text
+        assert api(base, "DELETE", "/api/speech/mutes/mhal", "mana", "guest").status_code == 200
+        refused = mute("mhal")
+        assert refused.status_code == 403 and refused.json()["detail"] == "You can't mute the host."
+        refused = mute("josie")                                   # the owner hosts the place itself
+        assert refused.status_code == 403 and refused.json()["detail"] == "You can't mute the host."
+        assert mute("mcy").status_code == 200
+        listed = {m["user"] for m in api(base, "GET", "/api/speech/mutes", "mana", "guest").json()["mutes"]}
+        assert listed == {"mcy"}
+        await josie.ws.close()
+
+    asyncio.run(run())
