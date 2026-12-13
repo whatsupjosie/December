@@ -302,7 +302,7 @@ Everything below was READ in main-assembly at 7068cb52 on December 12, 2026: mod
 
 **Jeremy's memory.**
 - **CricketKeeper** (jeremy_cricket.py): one SQLite database per character, with importance-scored, keyword- and recency-weighted retrieval. It is used by PubPartner and the room conductor.
-- **The room conductor's working memory** (universal_memory_system.py) writes every memory through to the studio event store (data/memory/pubcast_memory.db), and main.py reloads it at startup with load_from_db. RAN on the real host on December 12: a memory for Pete came back after a restart. The reload only covers the five characters named in main.py (pete, repeat, sir_purfluous, jeremy, default). RAN: a memory for any other character stayed on disk but did not come back. Also RAN: its read routes (GET /api/memory/<character>/recent and /search) answer without a token even with sign-in enforced.
+- **The room conductor's working memory** (universal_memory_system.py) writes every memory through to the studio event store (data/memory/pubcast_memory.db), and main.py reloads it at startup with load_from_db. RAN on the real host on December 12: a memory for Pete came back after a restart. The reload only covers the five characters named in main.py (pete, repeat, sir_purfluous, jeremy, default). RAN: a memory for any other character stayed on disk but did not come back. Also RAN: its read routes (GET /api/memory/<character>/recent and /search) answer without a token even with sign-in enforced. **Update, December 12, 2026 (RAN, built):** fixed. Every character's memories now come back, people are never made characters, and the memory read routes need a sign-in (owner and staff). See handoffs/CHARACTER_MEMORY_2026-12-12.md.
 - **SystemMemory** (system_memory.py) is Jeremy's operational store: protocols, coaching and system insights, in SQLite.
 
 **Studio memory.**
@@ -596,7 +596,7 @@ The four question choosers become one service.
 - **Jeremy routes each question to the store that answers it.**
 - **Duplicate stores are settled by quality.**
   - The two Alex memory engines become one. The useful features of the weaker one are carried over first.
-  - The conductor's working memory already reloads at startup for the five built-in characters. The open gap is every other character, whose memories are on disk but are not reloaded (RAN, December 12). The fix is to reload every character the event store holds, not to read from CricketKeeper, which also holds private PubPartner memories.
+  - The conductor's working memory already reloads at startup for the five built-in characters. The open gap is every other character, whose memories are on disk but are not reloaded (RAN, December 12). The fix is to reload every character the event store holds, not to read from CricketKeeper, which also holds private PubPartner memories. **Update, December 12, 2026 (RAN, built):** fixed. Every character's memories now come back, people are never made characters, and the memory read routes need a sign-in (owner and staff). See handoffs/CHARACTER_MEMORY_2026-12-12.md.
 
 ### 9.6 Night school
 
@@ -746,6 +746,7 @@ Order follows Josie's words of December 12: "First, we got to get the heart righ
 ---
 
 - **2026-12-12, 14:50 (READ, not built):** don't close the gap "only the five characters reload" by reloading every id the memory store holds. The personal AI memory route files a person's memories in the same kind of bank as a character's, and the room conductor treats every bank as a character, so that would bring people back as characters after every restart. The open read routes also expose those personal memories today. The corrected plan is in docs/sessions/2026-12-12_heart_mind_blueprint_session.md, section "Update, December 12, 2026, 14:36 to 14:55".
+- **2026-12-12, after 15:05 (RAN, built):** the corrected plan was built and proven on the real host (16 of 16 checks; the old code passed 8). Details: handoffs/CHARACTER_MEMORY_2026-12-12.md.
 
 ## 14. Sources read for this blueprint
 

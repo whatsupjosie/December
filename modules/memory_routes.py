@@ -14,7 +14,26 @@ from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from .route_security import current_identity
+from .auth import role_gte
+from .route_security import auth_enforced, current_identity, require_role
+
+# A character's memories hold lines from every room it has been in, so only the owner
+# and staff (roles mod, admin and owner) may read or add to them. A signed-in caller may
+# also read the bank under their own id. When sign-in is not enforced (local
+# single-user mode) the checks pass, the same as require_role everywhere else.
+# Chosen 2026-12-12 while the owner left the choice open; widen it here if she decides
+# otherwise (USER_MANUAL.md, "Character memory").
+_STAFF_ROLE = "mod"
+
+
+def _require_read_access(identity: Dict[str, Any], character_id: str) -> None:
+    if not auth_enforced():
+        return
+    if role_gte(str(identity.get("role") or "guest"), _STAFF_ROLE):
+        return
+    if character_id == str(identity.get("user_id") or ""):
+        return
+    raise HTTPException(403, "Only the owner and staff can read a character's memories")
 
 router = APIRouter(prefix="/api/memory", tags=["memory"])
 
@@ -35,9 +54,9 @@ def set_memory_instance(memory_instance):
 @router.post("/store")
 async def store_memory(
     request: MemoryEntryRequest,
-    identity: Dict[str, Any] = Depends(current_identity),
+    identity: Dict[str, Any] = Depends(require_role(_STAFF_ROLE)),
 ):
-    """Store a new memory."""
+    """Store a new memory (owner and staff only)."""
     if not _memory_system:
         raise HTTPException(503, "Memory system not initialized")
     try:
@@ -53,8 +72,13 @@ async def store_memory(
         raise HTTPException(500, f"Memory storage error: {e}")
 
 @router.get("/{character_id}/recent")
-async def get_recent_memories(character_id: str, limit: int = Query(20, ge=1, le=200)):
-    """Get recent memories for a character."""
+async def get_recent_memories(
+    character_id: str,
+    limit: int = Query(20, ge=1, le=200),
+    identity: Dict[str, Any] = Depends(current_identity),
+):
+    """Get recent memories for a character (sign-in required; owner and staff)."""
+    _require_read_access(identity, character_id)
     if not _memory_system:
         raise HTTPException(503, "Memory system not initialized")
     try:
@@ -64,8 +88,14 @@ async def get_recent_memories(character_id: str, limit: int = Query(20, ge=1, le
         raise HTTPException(500, f"Memory retrieval error: {e}")
 
 @router.get("/{character_id}/search")
-async def search_memories(character_id: str, query: str = Query(..., min_length=1, max_length=500), limit: int = Query(10, ge=1, le=200)):
-    """Search memories for a character."""
+async def search_memories(
+    character_id: str,
+    query: str = Query(..., min_length=1, max_length=500),
+    limit: int = Query(10, ge=1, le=200),
+    identity: Dict[str, Any] = Depends(current_identity),
+):
+    """Search memories for a character (sign-in required; owner and staff)."""
+    _require_read_access(identity, character_id)
     if not _memory_system:
         raise HTTPException(503, "Memory system not initialized")
     try:

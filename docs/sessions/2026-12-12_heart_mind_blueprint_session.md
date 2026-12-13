@@ -161,3 +161,10 @@ What changed, all on main-assembly, documentation only:
   - **C.** The read routes require sign-in and never create banks. Characters' memories can be read by owner and staff only, and a person's own memories by that person only.
   - Then the usual steps: the full test folder before and after, the real-restart proof, a manual entry, a handoff, and one commit.
 - **Status:** no code has changed. Claude's working notes (/home/claude/bp/NOTES.md, in its workspace) hold the same findings with line numbers.
+
+## Update, December 12, 2026, 15:05 to the end of the session: the conductor-memory fix, built
+
+- 15:05, Josie: "Please continue and please go until the limits stop you, and I'll see you tonight."
+- Built fixes A, B and C as planned in the section above. Changed: `modules/memory_engine.py`, `modules/universal_memory_system.py`, `modules/memory_ingestor.py` and `modules/memory_routes.py`. Added: `tests/test_character_memory_privacy.py` and `tools/probe_character_memory.py`. Also added a user manual entry and `handoffs/CHARACTER_MEMORY_2026-12-12.md`, which has the full record, the test results and the open choice.
+- Proof (RAN): the real host passed 16 of 16 checks with the new code; the old code passed 8. The full test folder was run before and after; both results are in the handoff.
+- Open for Josie: who besides the owner and staff may read characters' memories.

@@ -1617,3 +1617,40 @@ To stop PubPartner, click the black window and press Ctrl+C, or close it.
 **Checked:** In Claude's Linux workspace, with the real launchers and the real PubCast (run_reach.py), asking by address rather than clicking in a browser, with a stand-in model (it checks the wiring, not what a real model writes), on main-assembly and on the pubpartner branch's own copy: PubPartner on its own made an account and Alex answered; after a restart the old sign-in still worked and Alex answered again; PubCast started on the same folder refused while PubPartner had it, naming PubPartner; with PubPartner closed, PubCast accepted PubPartner's sign-in, signed in the same account, and Alex answered inside PubCast; the launcher, run while PubCast was up, opened PubPartner inside PubCast and started nothing; PubPartner on its own again accepted PubCast's sign-in. Two accounts on the branch's copy: neither got the other's words. Before this change, PubCast refused PubPartner's sign-in and PubPartner refused PubCast's, and the launcher, run while PubCast was up, started a second PubPartner that wrote into Alex's own memory file inside the PubCast folder. Tests: `tests/test_pubpartner_on_its_own.py` (6, new; 4 fail on the code before), the PubPartner, 2i and model launcher tests pass as before; on the branch's copy alone, 577 tests pass, and the rest need PubCast, 2i, Alex's file or Chromium, as its BRANCH.md lists. Not checked yet: a real model, a real browser (Claude's workspace can't download Chromium), Windows, the .bat file and PowerShell 5.
 
 *Submitted by Claude (AI, Anthropic) on December 12, 2026 (11:35 PM December 11, Pacific time), for Josie's direction on December 12: "Make the full copy", and her decision on December 10 that each program is identical inside PubCast and on its own: "They do need to be identical. They just need to be able to stand alone." and "Right, and of course the sign-in have to match." Code: `run_pubpartner.py`, `modules/pubcast_presence.py` (new, shared with `2i/open_2i.py`), `pubpartner_app.py`, `modules/pubpartner_preflight.py`, `run_smollm.py`, `RUN_PUBPARTNER_WINDOWS.bat`, `run_pubpartner_windows.ps1`, `run_pubpartner_mac_linux.sh`, and the tests `tests/test_pubpartner_on_its_own.py`, `tests/test_2i_writing_partner.py`, on main-assembly; the same files on the pubpartner branch, and the shared ones on the 2i branch.*
+
+## Character memory: what characters remember, and who can read it
+
+Each character in PubCast keeps its own memory. That covers Pete, RePete, Sir Purfluous, Jeremy, and any character added later. A character remembers what it said in rooms, its own reflections, and memories the owner or staff give it. These memories are saved on your computer, in the **memory** folder inside PubCast's data folder (`memory\pubcast_memory.db`), and they come back when PubCast restarts.
+
+**What changed on December 12, 2026**
+
+- **Every character's memories come back after a restart.** Before, only the five built-in characters' memories did. A character added later lost its memories at every restart, though they stayed saved. Those saved memories come back now too.
+- **People are never treated as characters.** Memories a person saves through the personal AI memory feature stay in that person's own memory, and only they can read them. Before, a copy also went into a character memory bank under the person's name. Anyone could read it there, and the room conductor treated the person as a character. Nothing was deleted: personal memories saved before the fix are still in the person's own memory.
+- **Only a character's own memories come back.** Other activity saved under the same name, like a hotspot click in Pub World, isn't loaded as a memory.
+- **Reading a character's memories needs a sign-in.** Only the owner and staff (moderators and admins) can read or add character memories. A signed-in person can look under their own name only. When PubCast runs without required sign-in (single-user mode on your own computer), these checks are off, the same as every other owner-and-staff feature.
+
+**How to reach it.** There's no page for it yet. These are addresses on your PubCast server:
+
+- A character's newest memories: `/api/memory/<character>/recent`
+- Searching a character's memories: `/api/memory/<character>/search?query=<words>`
+- Adding a memory (owner and staff only): `/api/memory/store`
+- A person's own memories: `/api/personal-memory/recent`
+
+**If something goes wrong**
+
+- **"Authentication required"**: sign in first. These addresses need a sign-in token.
+- **"Only the owner and staff can read a character's memories"**: your account isn't owner, admin or moderator. Ask the owner.
+- **A character's memories didn't come back after a restart**: look in PubCast's black window for the line **"Loaded … persisted character memories"**, and for one **"RoomConductor registered character: …"** line per character. If the character isn't listed, check that PubCast is using the same data folder as before.
+- **Still to decide (owner):** whether anyone besides the owner and staff should read characters' memories. The setting is one line in `modules/memory_routes.py`.
+
+**Checked:** in Claude's Linux workspace, with the real host (`uvicorn main:app`) and sign-in required, on a temporary data folder, restarted once. The checks were made by address, not in a browser, with `python tools/probe_character_memory.py .`.
+
+- **New code: 16 of 16 checks passed.**
+  - A new character's memory came back after the restart.
+  - A person's personal memory never made them a character, and only that person could read it.
+  - No token was refused (401). Signed-in non-staff were refused (403).
+- **Old code: 8 of 16.**
+- **Full test folder, run before and after the change:** no new failures. Before: 10 failed, 15 errors. After: 8 failed, 15 errors. None of them are about memory.
+- **Not checked:** a Windows laptop, a real model, or a browser page.
+
+*Submitted by Claude Opus 5.5 (AI, Anthropic) on December 12, 2026, Pacific time, on main-assembly, in the commit that adds `handoffs/CHARACTER_MEMORY_2026-12-12.md` (parent 2891149c). This answers Josie's request to take over the room conductor memory job ("I don't want you to stop") and her go-ahead: "Do what you think is best with your remaining time."*

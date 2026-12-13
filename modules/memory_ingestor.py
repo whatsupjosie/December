@@ -404,16 +404,20 @@ class MemoryIngestor:
             except Exception:
                 logger.exception("Ingestor: JeremyCricket write failed for block %s", block.block_id[:8])
 
-        # C. UniversalMemorySystem
-        if self._memory_system is not None and block.author_id:
+        # C. UniversalMemorySystem — characters only. The room conductor treats every
+        # bank as a character, so a block goes into a bank only when its author already
+        # has one. A person's own memories (for example from the personal AI memory
+        # route) stay in the event log under their own id (D), never in a character bank.
+        if self._memory_system is not None and block.author_id and self._author_has_bank(block.author_id):
             try:
                 self._write_to_universal(block, kind, importance)
                 destinations.append("universal_memory")
             except Exception:
                 logger.exception("Ingestor: UniversalMemory write failed for block %s", block.block_id[:8])
 
-        # D. memory_engine — room/session event log
-        if block.session_id and kind != ContextKind.CODE:
+        # D. memory_engine — room/session event log. Code blocks normally skip it, but a
+        # code block that no character bank took is kept here so it isn't lost.
+        if block.session_id and (kind != ContextKind.CODE or "universal_memory" not in destinations):
             try:
                 self._write_to_engine(block, kind, importance)
                 destinations.append("memory_engine")
@@ -565,6 +569,14 @@ class MemoryIngestor:
             tags        = block.tags,
             source      = block.source.value,
         )
+
+    def _author_has_bank(self, author_id: str) -> bool:
+        """True when *author_id* already has a character memory bank."""
+        get_bank = getattr(self._memory_system, "get_bank", None)
+        if callable(get_bank):
+            return get_bank(author_id) is not None
+        banks = getattr(self._memory_system, "_banks", None)
+        return isinstance(banks, dict) and author_id in banks
 
     def _write_to_universal(
         self,

@@ -114,6 +114,48 @@ def recent_for_user(data_dir: Path, *, user_id: str, limit: int = 20) -> List[Di
         conn.close()
 
 
+# Character memory banks (modules/universal_memory_system.py) write through to this log
+# under the character's own id, in a room named for it. The two readers below return only
+# those rows, so other events filed under the same id (a hotspot click, a person's event
+# log) never become a character's memory, and an id holding personal-AI rows is a person,
+# never a character. PERSONAL_AI_FEATURE_ID matches ContextSource.PERSONAL_AI (tested).
+CHARACTER_MEMORY_SESSION_ID = 'persistent'
+PERSONAL_AI_FEATURE_ID = 'personal_ai'
+
+
+def character_memory_ids(data_dir: Path, *, project_id: str = 'pubcast') -> List[str]:
+    """Return the ids of characters whose memory bank saved rows; never a person's id."""
+    init_db(data_dir)
+    conn = _conn(data_dir)
+    try:
+        rows = conn.execute(
+            "SELECT user_id FROM memory_events "
+            "WHERE session_id=? AND project_id=? AND room_id = 'character_' || user_id "
+            "GROUP BY user_id "
+            "HAVING SUM(CASE WHEN feature_id=? THEN 1 ELSE 0 END) = 0 "
+            "ORDER BY user_id",
+            (CHARACTER_MEMORY_SESSION_ID, project_id, PERSONAL_AI_FEATURE_ID),
+        ).fetchall()
+        return [str(r['user_id']) for r in rows if r['user_id']]
+    finally:
+        conn.close()
+
+
+def recent_character_memories(data_dir: Path, *, character_id: str, project_id: str = 'pubcast', limit: int = 500) -> List[Dict[str, Any]]:
+    """Return the newest rows a character's own memory bank saved; never personal-AI rows."""
+    init_db(data_dir)
+    conn = _conn(data_dir)
+    try:
+        rows = conn.execute(
+            "SELECT * FROM memory_events WHERE user_id=? AND session_id=? AND project_id=? AND room_id=? "
+            "AND COALESCE(feature_id, '') != ? ORDER BY ts DESC LIMIT ?",
+            (character_id, CHARACTER_MEMORY_SESSION_ID, project_id, f'character_{character_id}', PERSONAL_AI_FEATURE_ID, limit),
+        ).fetchall()
+        return [_row(r) for r in rows]
+    finally:
+        conn.close()
+
+
 def context_summary(data_dir: Path, *, session_id: str, project_id: str, user_id: str, room_id: str) -> Dict[str, Any]:
     room_events = recent_for_room(data_dir, project_id=project_id, room_id=room_id, limit=8)
     user_events = recent_for_user(data_dir, user_id=user_id, limit=8)

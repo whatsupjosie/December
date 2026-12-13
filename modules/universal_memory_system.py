@@ -288,15 +288,21 @@ class UniversalMemorySystem:
         return uuid.uuid4().hex[:16]
 
     def get_recent(self, character_id: str, limit: int = 20) -> List[Dict[str, Any]]:
-        """Return recent memories for a character as serializable dictionaries."""
-        return [self._entry_to_dict(entry) for entry in self.get_or_create_bank(character_id).recent(limit)]
+        """Return recent memories for a character as serializable dictionaries.
+
+        Reading never creates a bank: the room conductor treats every bank as a
+        character, so a read for an unknown id returns nothing and leaves no trace.
+        """
+        bank = self._banks.get(character_id)
+        return [self._entry_to_dict(entry) for entry in bank.recent(limit)] if bank is not None else []
 
     def search(self, character_id: str, query: str, limit: int = 10) -> List[Dict[str, Any]]:
-        """Search a character bank and return serializable dictionaries."""
-        return [self._entry_to_dict(entry) for entry in self.get_or_create_bank(character_id).search(query, limit)]
+        """Search a character bank and return serializable dictionaries (never creates a bank)."""
+        bank = self._banks.get(character_id)
+        return [self._entry_to_dict(entry) for entry in bank.search(query, limit)] if bank is not None else []
 
     def load_from_db(self, data_dir: Optional[Path] = None, *, limit: int = 500) -> int:
-        """Reload known character memories from the shared SQLite memory log."""
+        """Reload every character's saved memories from the shared SQLite memory log."""
         db_dir = Path(data_dir) if data_dir else self._data_dir
         if db_dir is None:
             return 0
@@ -308,13 +314,22 @@ class UniversalMemorySystem:
             logger.exception("Could not import memory_engine for memory reload")
             return 0
 
+        # Every character whose bank saved memories comes back, not only the banks that
+        # already exist (before 2026-12-12 only the five built-in characters did). Only a
+        # character's own bank rows load: other events filed under the same id, and any id
+        # holding a person's personal-AI memories, stay out, because the room conductor
+        # treats every bank as a character.
         character_ids = set(self._banks.keys())
+        try:
+            character_ids.update(memory_engine.character_memory_ids(db_dir))
+        except Exception:
+            logger.exception("Could not list characters with saved memories")
         if not character_ids:
             character_ids.update(("pete", "repeat", "sir_purfluous", "jeremy", "default"))
 
         for character_id in sorted(character_ids):
             try:
-                rows = memory_engine.recent_for_user(db_dir, user_id=character_id, limit=limit)
+                rows = memory_engine.recent_character_memories(db_dir, character_id=character_id, limit=limit)
             except Exception:
                 logger.exception("Could not load persisted memories for %s", character_id)
                 continue
