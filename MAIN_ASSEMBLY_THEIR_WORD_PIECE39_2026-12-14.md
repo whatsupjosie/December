@@ -34,3 +34,10 @@ Then: she is done with this subject. Do not raise it with her again; anything fu
 ## Previous versions (here)
 
 `main-assembly-previous-versions/2026-12-14/`, `pubpartner-branch-previous-versions/2026-12-14/` and `2i-branch-previous-versions/2026-12-14/`, each `*.before-piece39`.
+
+## Review (December 14, the owner: "double check it")
+
+- RAN: `check_reply` had no caller in the program; the first version of this record and the manual implied the reply was checked. Now `modules/alex_reply_check.py` (`remove_accusing_sentences`) runs on every reply in `modules/pubpartner_voice.py`. Judgment calls in the code: left alone when resources were asked for; hint sentences left alone when the person raised it themselves in that message (threats, holds and "crazy" never); only sentences said to the person. Real host: "I hear you. Are you safe right now? I'm here." reached the person as "I hear you. I'm here."
+- RAN: a waiting check-in never closed when the person moved on; saved across restarts, it held back Alex's ordinary offers on unrelated matters (60 days later in the test). It now lapses and closes for good, no mark against them.
+- RAN: over-broad patterns narrowed (everyday sentences such as "Have you held the baby yet?" were flagged as threats). Tests for each.
+- Previous versions of the review's files: `*.before-piece39-review` next to the others.
