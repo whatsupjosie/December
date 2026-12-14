@@ -516,6 +516,7 @@ universal_memory_system: Any = None
 memory_access: Any = None                  # modules/memory_access.py, made in the governance step
 investigations: Any = None                 # modules/investigation.py, made in the governance step
 cadet_corps: Any = None                     # modules/cricket_cadets.CadetCorps, set at startup
+cadet_awareness: Any = None                 # modules/cadet_awareness.Awareness, set at startup
 auto_security: Any = None                   # modules/auto_security.AutoSecurity, set at startup
 linked_copies: Any = None                   # modules/linked_copies.LinkedCopies, set at startup
 security_holds: Any = None                  # modules/security_holds.SecurityHolds, set at startup
@@ -1523,17 +1524,60 @@ async def lifespan(application: FastAPI):
     # same studio actions the console uses, lets go when someone switches by hand, and reports to Jeremy Cricket.
     from modules.cricket_cadets import CadetCorps, create_cadet_router
     from modules.studio_console_actions import execute_studio_action
-    global cadet_corps
+    global cadet_corps, cadet_awareness
     _rehearsal = getattr(application.state, "camera_cadet", None)
+    # Who is where and who is talking or moving, for the Cadets (the plan, 2026-12-13, steps 2 and 4): the walkers in
+    # the pub world, the actors on the loaded stage, an AI whose turn it is, each guest microphone's loudness (never
+    # words) and the host's voice from the program meter. Read-only; nothing of it is kept on disk but each person's
+    # own "don't film me".
+    from modules.cadet_awareness import Awareness, DontFilm, rms_dbfs as _cadet_rms
+
+    def _cadet_room_private(room: str) -> bool:
+        return (pubworld_doors.room_doors.get(room) or {}).get("mode") == "dnd"   # do not disturb: a private party
+
+    def _cadet_crew() -> Dict[str, str]:
+        return {h["user"]: h["position"] for h in positions.holdings()} if positions is not None else {}
+
+    def _cadet_ai_speaking() -> Optional[str]:
+        conductor = getattr(application.state, "room_conductor", None)
+        state = getattr(conductor, "state", None)
+        if state is not None and state.active_speaker and time.time() < float(state.speaking_until or 0):
+            return str(state.active_speaker)
+        return None
+
+    def _cadet_host_level() -> Optional[float]:
+        meters = program_audio_state.meter_status()
+        if not meters.get("measured") or meters.get("stale"):
+            return None
+        host = (meters.get("levels") or {}).get("host") or {}
+        return host.get("rms_dbfs")
+
+    class _PlacedWalkers:
+        """The walkers who are really in a room: someone still outside a door they weren't let through is not."""
+        def roster(self, max_age: float = 15.0, now: Optional[float] = None) -> List[Dict[str, Any]]:
+            return [r for r in pubworld_private.roster(max_age=max_age, now=now) if _walker_placed(r["user_id"], r)]
+
+        def name_of(self, user: str) -> str:
+            return pubworld_private.name_of(user)
+
+    cadet_awareness = Awareness(dont_film=DontFilm(DATA_DIR / "crickets" / "cadet_dont_film.json"),
+                                walkers=_PlacedWalkers(), stage=stage_service, room_private=_cadet_room_private,
+                                crew=_cadet_crew, ai_speaking=_cadet_ai_speaking, host_level=_cadet_host_level,
+                                desk_hosts=lambda: participant_audio_module.DESK_HOSTS())
+    participant_audio_module.LEVEL = lambda actor, pcm: cadet_awareness.hear(actor, _cadet_rms(pcm))
+    cadet_awareness.start()
+    from modules.cricket_manual import CricketManual
     cadet_corps = CadetCorps(
         DATA_DIR / "crickets" / "cadets.db", cameras,
         perform=lambda action_id, body, actor: execute_studio_action(
             action_id, body, cameras=cameras, recording=recording, audio_state=program_audio_state, actor=actor),
         log=governance._audit, frame=(_cadet_frame if _rehearsal is not None else None),
         let_go=(_rehearsal.release if _rehearsal is not None else None),
-        tell_director=_cadet_tells_director, to_jeremy=_cadet_to_jeremy)
+        tell_director=_cadet_tells_director, to_jeremy=_cadet_to_jeremy,
+        awareness=cadet_awareness, follower=_rehearsal, manual=CricketManual(), ask=_cadet_asks,
+        help_wait=float(os.environ.get("PUBCAST_CADET_HELP_WAIT") or 30))
     cadet_corps.start()
-    application.include_router(create_cadet_router(cadet_corps, _cricket_viewer, cameras))
+    application.include_router(create_cadet_router(cadet_corps, _cricket_viewer, cameras, cadet_awareness))
     # Automatic system security (modules/auto_security.py): reads the security log, notices a burst of disciplinary
     # commands or someone guessing at sign-in, writes it down and tells security or Jeremy Cricket. It acts on no one.
     # The user, 2026-12-13: "let it act alone on trouble with the system, not on trouble with people, and never let it
@@ -2283,6 +2327,8 @@ async def lifespan(application: FastAPI):
         await auto_security.stop()
     if cadet_corps is not None:
         await cadet_corps.stop_all()
+    if cadet_awareness is not None:
+        await cadet_awareness.stop()
     camera_cadet = getattr(application.state, "camera_cadet", None)
     if camera_cadet is not None:
         await camera_cadet.stop()
@@ -5421,6 +5467,16 @@ def _cadet_frame(source_id: str, assignment: Dict[str, Any]) -> Any:
 async def _cadet_tells_director(order_id: str, words: str) -> None:
     """A Cadet's order asked for something that isn't there: said on the host line, which the director reads."""
     await _jeremy(words, ref=order_id)
+
+
+async def _cadet_asks(order_id: str, question_id: str, cadet: str, words: str, choices: List[str]) -> None:
+    """A Cadet unsure in the middle of an order: Jeremy Cricket asks on the host line, one button for each choice. The
+    director and the owner answer; anyone else's press is refused by the answer route itself."""
+    from urllib.parse import quote
+    answer = f"/api/cricket/cadets/{quote(cadet, safe='')}/answer"
+    await _jeremy(words, ref=question_id, actions=[
+        {"label": choice[:40], "post": answer, "body": {"question": question_id, "choice": i}}
+        for i, choice in enumerate(choices)])
 
 
 async def _cadet_to_jeremy(order_id: str, subject: str, words: str) -> None:

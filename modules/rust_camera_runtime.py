@@ -39,6 +39,8 @@ class RustCameraRuntime:
         self._program_epoch = 0
         self._control_fault = None
         self._tasks:set=set()  # strong references: a bare create_task can be garbage collected mid-flight
+        self._mirror_dirty = False   # canonical camera state changed since the last reconciliation began
+        self._reconciler = None      # the one running reconciliation task, if any
         self.last_ack:Optional[dict]=None; self.last_snapshot:Optional[dict]=None; self.last_error:Optional[str]=None
         self.ensure_minimum_voxel_cameras()
 
@@ -99,6 +101,7 @@ class RustCameraRuntime:
         pending=list(self._tasks)
         for task in pending: task.cancel()
         if pending: await asyncio.gather(*pending,return_exceptions=True)
+        self._mirror_dirty = False; self._reconciler = None
         ws, self._ws = self._ws, None
         self._clear_mirror_state()
         self.last_snapshot = None
@@ -153,24 +156,35 @@ class RustCameraRuntime:
         if isinstance(event, CameraSwitchEvent) and event.destination == "program":
             self._program_epoch += 1
             self.last_snapshot = None
-        try: task=asyncio.get_running_loop().create_task(self._mirror(event))
-        except RuntimeError: return
+        # Newest state wins. Reconciliation always sends the current canonical state and skips what
+        # the receiver already holds, so one running reconciler serves every event: an event that
+        # arrives while it runs only asks for one more pass. Nothing queues, and nothing waits.
+        self._mirror_dirty = True
+        if self._reconciler is not None:
+            return
+        try: task=asyncio.get_running_loop().create_task(self._mirror())
+        except RuntimeError:
+            self._mirror_dirty = False
+            return
+        self._reconciler = task
         self._tasks.add(task); task.add_done_callback(self._tasks.discard)
 
-    async def _mirror(self,event:Any)->None:
-        """Mirror one event; a failure is recorded in status, not lost as an unretrieved task error."""
-        try: await self._mirror_event(event)
+    async def _mirror(self)->None:
+        """Reconcile until no newer change is waiting; a failure is recorded in status, not lost."""
+        try:
+            while self._mirror_dirty:
+                self._mirror_dirty = False
+                # Reconcile from current canonical truth, not historical event destinations.
+                # A cut to a non-native source must demote the old native Program too.
+                async with self._state_lock:
+                    await self._reconcile_cameras()
         except asyncio.CancelledError: raise
         except Exception as exc:
             self.last_error = self._control_fault = f"camera mirror failed: {exc}"
-
-    async def _mirror_event(self,event:Any)->None:
-        if not isinstance(event, (CameraSwitchEvent, CameraPoseEvent)):
-            return
-        # Reconcile from current canonical truth, not historical event destinations.
-        # A cut to a non-native source must demote the old native Program too.
-        async with self._state_lock:
-            await self._reconcile_cameras()
+        finally:
+            # No await between the loop's last check and here, so no change can slip past unsent.
+            if self._reconciler is asyncio.current_task():
+                self._reconciler = None
 
     def _clear_mirror_state(self):
         self._registered_sources.clear()
@@ -270,7 +284,8 @@ class RustCameraRuntime:
                 and self._registered_sources.get(source_id) is source)
 
     def camera_mirror_busy(self) -> bool:
-        return bool(self._tasks) or self._lock.locked() or self._state_lock.locked()
+        """Report only. The Camera Cadet never waits on this; mirroring cannot build a backlog."""
+        return self._reconciler is not None or self._lock.locked() or self._state_lock.locked()
 
     async def _exchange(self, envelope: dict, protocol: str) -> dict:
         """Bound a request and discard an ambiguous socket before another request."""

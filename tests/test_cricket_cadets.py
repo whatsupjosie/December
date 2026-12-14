@@ -27,12 +27,15 @@ def cams():
 
 
 class Rig:
-    def __init__(self, tmp_path, frame=None):
+    def __init__(self, tmp_path, frame=None, **more):
         self.cameras = cams()
         self.log, self.director, self.jeremy, self.switches = [], [], [], []
+        self.refuse = None
         self.cameras.subscribe(lambda e: self.switches.append(e))
 
         def perform(action_id, body, actor):
+            if self.refuse and body.get("source_id") == self.refuse[0]:
+                raise ValueError(self.refuse[1])
             return execute_studio_action(action_id, body, cameras=self.cameras, recording=None,
                                          audio_state=ProgramAudioState(), actor=actor)
 
@@ -47,7 +50,8 @@ class Rig:
 
         self.corps = CadetCorps(tmp_path / "cadets.db", self.cameras, perform,
                                 log=lambda *row: self.log.append(row), frame=frame, let_go=lambda sid: None,
-                                tell_director=tell, to_jeremy=jeremy, sleep=no_wait)
+                                tell_director=tell, to_jeremy=jeremy, sleep=no_wait,
+                                **{"help_wait": 0.2, **more})
         self.corps.start()
 
 
@@ -145,10 +149,16 @@ def test_a_wrong_order_goes_to_the_director_and_a_broken_part_to_jeremy(tmp_path
 
         rig = Rig(tmp_path, frame=broken)
         rig.corps.put_on("Pip", "switcher", "dee")
-        rig.corps.give("Pip", "dee", read_lines("take cam_a\ntake nope"), {}, 1, False)
+        # a camera that isn't there is refused before anything moves (the plan, step 1a)
+        with pytest.raises(CadetError, match="Line 2 \\(program nope\\): there's no camera called nope"):
+            rig.corps.give("Pip", "dee", read_lines("take cam_a\ntake nope"), {}, 1, False)
+        # a switch the switcher itself refuses still goes to the director
+        rig.refuse = ("cam_b", "Camera cam_b is not ready")
+        rig.corps.give("Pip", "dee", read_lines("take cam_a\ntake cam_b"), {}, 1, False)
         failed = await settle(rig.corps, "Pip", {FAILED})
-        assert failed["at_step"] == 2 and "nope" in failed["note"]
-        assert rig.director and "Cadet Pip stopped. Step 2 (program nope)" in rig.director[0] and not rig.jeremy
+        assert failed["at_step"] == 2 and "not ready" in failed["note"]
+        assert rig.director and "Cadet Pip stopped. Step 2 (program cam_b)" in rig.director[0] and not rig.jeremy
+        rig.refuse = None
         rig.corps.give("Pip", "josie", read_lines("frame cam_a scene1 mark1"), {}, 1, True)
         failed = await settle(rig.corps, "Pip", {FAILED})
         assert rig.jeremy == [("Cadet Pip could not finish an order",
@@ -218,5 +228,46 @@ def test_letting_go_of_a_camera_is_refused_where_there_is_nothing_to_let_go(tmp_
             rig.corps.give("Pip", "dee", read_lines("take cam_a\nlet go cam_a"), {}, 1, False)
         assert refused.value.status == 409
         assert not [row for row in rig.log if row[0] == "CADET_LET_GO_CAMERA"]
+
+    asyncio.run(run())
+
+
+def test_every_camera_in_the_order_is_checked_before_anything_moves(tmp_path):
+    """Plan step 1a (START_HERE/CRICKET_CADETS_PLAN_2026-12-13.md): an order naming a camera that isn't there used to
+    put the first camera on air and then stop. Now the whole order is refused and nothing moves; the director is told
+    which line names the missing camera."""
+    async def run():
+        rig = Rig(tmp_path)
+        rig.cameras.register(CameraSource(source_id="dm_cam", name="Private", location="virtual", description="",
+                                          transport=CameraTransport.VIRTUAL, endpoint="virtual://dm", is_private=True))
+        rig.cameras.set_program_source("cam_a")
+        rig.switches.clear()
+        rig.corps.put_on("Pip", "switcher", "dee")
+        with pytest.raises(CadetError) as refused:
+            rig.corps.give("Pip", "dee", read_lines("take cam_b\n\ntake nope"), {}, 1, False)
+        assert refused.value.status == 400
+        assert "Line 3 (program nope)" in refused.value.message and "cam_a, cam_b, cam_c" in refused.value.message
+        with pytest.raises(CadetError, match="private"):
+            rig.corps.give("Pip", "dee", read_lines("take dm_cam"), {}, 1, False)
+        await asyncio.sleep(0.02)
+        assert rig.switches == [] and rig.cameras.get_program_source().source_id == "cam_a"
+        assert not [row for row in rig.log if row[0] == "CADET_ORDER"]
+
+    asyncio.run(run())
+
+
+def test_a_camera_that_goes_away_mid_order_is_said_to_the_director(tmp_path):
+    async def run():
+        rig = Rig(tmp_path)
+        rig.corps.put_on("Pip", "switcher", "dee")
+        rig.corps.give("Pip", "dee", read_lines("take cam_a\ncue\ntake cam_c"), {}, 1, False)
+        await settle(rig.corps, "Pip", {WAITING_FOR_CUE})
+        rig.cameras.remove("cam_c")
+        rig.corps.cue("Pip", "dee")
+        failed = await settle(rig.corps, "Pip", {FAILED})
+        assert failed["at_step"] == 3 and "cam_c" in failed["note"]
+        # it asked what to do; nobody answered, so the director heard that, and then that it stopped
+        assert "nobody answered in 0.2 seconds, so it chose: Stop the order" in rig.director[0]
+        assert "Cadet Pip stopped. Step 3 (program cam_c)" in rig.director[1] and not rig.jeremy
 
     asyncio.run(run())

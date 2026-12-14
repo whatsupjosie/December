@@ -123,3 +123,97 @@ class CameraCadetRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.runtime.start()
         self.assertEqual(self.runtime.status()["assignments"], {})
         self.assertTrue(self.runtime.status()["running"])
+
+    async def test_cadet_never_waits_on_renderer_or_other_cameras(self):
+        sid = "rust_cam_1"
+        self.rust.camera_mirror_busy = lambda *a: True   # even if the bridge reports work in flight
+        self.runtime.assign(sid, self.request)
+        before = list(self.manager.get(sid).rotation)
+        self.manager.update_pose("human", rotation=[9, 9, 9])   # another camera moving
+        self.tick(10)
+        self.assertNotEqual(self.manager.get(sid).rotation, before)
+        self.assertIn(sid, self.runtime.status()["assignments"])
+
+
+class CameraFollowsAPersonTests(unittest.IsolatedAsyncioTestCase):
+    """The plan, step 3: a camera follows a person who moves; lost, it holds, then widens and says so; a hand on the
+    camera, a private room or "don't film me" ends it at once."""
+
+    async def asyncSetUp(self):
+        self.manager = CameraManager()
+        self.manager.register(CameraSource("rust_cam_1", "rust_cam_1", "set", "", CameraTransport.VOXEL_3D,
+                                           "rust://rust_cam_1", position=[0, 1.6, 6], rotation=[0, 180, 0]))
+        self.manifest = SimpleNamespace(scene_id="set1", scale_calibration=SimpleNamespace(meters_per_unit=1.0),
+                                        blocking_marks=[])
+        self.stage = SimpleNamespace(scene=self.manifest)
+        self.rust = SimpleNamespace(cadet_control_ready=lambda sid: True, camera_mirror_busy=lambda: False)
+        self.now = [100.0]
+        self.runtime = CameraCadetRuntime(self.manager, self.stage, self.rust, enabled=True, clock=lambda: self.now[0])
+        self.runtime.start()
+        self.where = ("ok", (2.0, 1.0, 0.0), "")
+        self.news = []
+
+    async def asyncTearDown(self):
+        await self.runtime.stop()
+
+    def tick(self, count=10, seconds=0.0):
+        for _ in range(count):
+            self.now[0] += seconds / count
+            for node in self.runtime.operator.nodes.values():
+                node._last_tick -= 1 / 30
+            self.runtime.tick()
+
+    def follow(self):
+        return self.runtime.follow("rust_cam_1", "dana", "Dana", lambda: self.where,
+                                   notify=lambda sid, what, words: self.news.append((what, words)))
+
+    async def test_the_camera_turns_to_where_the_person_is_now(self):
+        self.follow()
+        self.tick(30)
+        yaw_left = self.manager.get("rust_cam_1").rotation[1]
+        self.where = ("ok", (-2.0, 1.0, 0.0), "")           # Dana walks across the stage
+        self.tick(60)
+        yaw_right = self.manager.get("rust_cam_1").rotation[1]
+        self.assertNotAlmostEqual(yaw_left, yaw_right, places=1)
+        self.assertEqual(self.runtime.following("rust_cam_1"), "dana")
+        status = self.runtime.status()
+        self.assertTrue(status["live_performer_tracking"])
+        self.assertFalse(status["rendered_picture_checked"])
+
+    async def test_lost_holds_then_widens_and_says_so_found_comes_back(self):
+        self.follow()
+        self.tick(5)
+        self.where = ("lost", None, "Dana can't be seen.")
+        self.tick(2, seconds=0.5)
+        self.assertEqual([w for w, _ in self.news], ["lost"])
+        self.tick(4, seconds=2.0)
+        self.assertEqual([w for w, _ in self.news], ["lost", "widened"])
+        self.assertGreaterEqual(self.runtime.lost_for("rust_cam_1"), 1.5)
+        self.where = ("ok", (1.0, 1.0, 0.0), "")
+        self.tick(2)
+        self.assertEqual(self.news[-1][0], "found")
+        self.assertEqual(self.runtime.lost_for("rust_cam_1"), 0.0)
+
+    async def test_a_hand_on_the_camera_or_a_private_room_ends_it_at_once(self):
+        self.follow()
+        self.tick(5)
+        source = self.manager.get("rust_cam_1")
+        self.manager.update_pose(source.source_id, rotation=list(source.rotation))
+        self.assertEqual(self.news[-1], ("ended", "Someone moved the camera by hand."))
+        self.assertIsNone(self.runtime.following("rust_cam_1"))
+        self.follow()
+        self.where = ("end", None, "Dana is in a private room.")
+        self.tick(1)
+        self.assertEqual(self.news[-1], ("ended", "Dana is in a private room."))
+        self.assertIsNone(self.runtime.following("rust_cam_1"))
+
+    async def test_nobody_on_the_stage_is_refused_before_the_camera_moves(self):
+        self.where = ("lost", None, "Dana isn't on the stage.")
+        before = list(self.manager.get("rust_cam_1").rotation)
+        with self.assertRaises(ValueError):
+            self.follow()
+        self.assertEqual(self.manager.get("rust_cam_1").rotation, before)
+        self.where = ("ok", (2.0, 1.0, 0.0), "")
+        self.follow()
+        with self.assertRaises(ValueError):                  # one driver per camera
+            self.follow()

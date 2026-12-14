@@ -5,7 +5,8 @@ import asyncio
 import logging
 import math
 import os
-from typing import Literal
+import time
+from typing import Callable, Literal, Optional, Tuple
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
@@ -35,6 +36,31 @@ class CadetAssignment(BaseModel):
     visible_zoom: bool = False
 
 
+FOLLOW_HOLD_SECONDS = 1.5      # a followed person who can't be seen: hold where they were last seen this long, then widen
+
+
+class _Follow:
+    """A camera following a person (the Cricket Cadet plan, step 3, 2026-12-14). locate() says where they are now:
+    ("ok", metres, ""), ("lost", None, why) or ("end", None, why). notify(camera, what, words) hears lost, widened,
+    found and ended."""
+    __slots__ = ("subject", "name", "framing", "pan", "locate", "notify", "manifest", "p", "lost_since", "widened",
+                 "scene_id")
+
+    def __init__(self, subject, name, framing, pan, locate, notify, manifest, p):
+        self.subject, self.name, self.framing, self.pan = subject, name, framing, pan
+        self.locate, self.notify, self.manifest, self.p = locate, notify, manifest, p
+        self.scene_id = manifest.scene_id
+        self.lost_since = None
+        self.widened = False
+
+    def tell(self, source_id, what, words=""):
+        if self.notify is not None:
+            try:
+                self.notify(source_id, what, words)
+            except Exception:
+                log.exception("A follow listener failed")
+
+
 class CameraCadetRuntime:
     """Uses the canonical manager, never constructs a second CameraEngine or switcher.
 
@@ -42,7 +68,9 @@ class CameraCadetRuntime:
     Real participant tracking, ground/aerial execution, and automatic exposure
     decisions require separate authorization and renderer verification.
     """
-    def __init__(self, cameras, stage, rust, *, enabled=None):
+    def __init__(self, cameras, stage, rust, *, enabled=None, clock=time.monotonic):
+        self.clock = clock
+        self._follows = {}
         self.cameras = cameras
         self.stage = stage
         self.rust = rust
@@ -63,15 +91,15 @@ class CameraCadetRuntime:
         before = self.cameras.pose_command_revision(source_id)
         ok = self.cameras.update_pose(source_id, _origin=self._origin, **pose)
         after = self.cameras.pose_command_revision(source_id)
-        if not ok or after != before + 1 or source_id not in self._assignments:
-            self.release(source_id)
+        if not ok or after != before + 1 or (source_id not in self._assignments and source_id not in self._follows):
+            self.release(source_id, "The camera did not take the move.")
             return False
         self._command_revisions[source_id] = after
         return True
 
     def _manual_intent(self, source_id, origin):
         if origin is not self._origin:
-            self.release(source_id)
+            self.release(source_id, "Someone moved the camera by hand.")
 
     def start(self):
         if self._task is not None and not self._task.done():
@@ -89,6 +117,8 @@ class CameraCadetRuntime:
             await asyncio.gather(task, return_exceptions=True)
         self.operator.close()
         self._assignments.clear()
+        for source_id in tuple(self._follows):
+            self.release(source_id, "The camera runtime stopped.")
         self._command_revisions.clear()
         self._frames.clear()
         self.operator.scene = SceneGraph()
@@ -96,11 +126,14 @@ class CameraCadetRuntime:
             self.cameras.unsubscribe_pose_intent(self._sub)
             self._sub = None
 
-    def release(self, source_id):
+    def release(self, source_id, why=""):
         self.operator.release(source_id)
         self._assignments.pop(source_id, None)
         self._command_revisions.pop(source_id, None)
         self._frames.pop(source_id, None)
+        follow = self._follows.pop(source_id, None)
+        if follow is not None:
+            follow.tell(source_id, "ended", why or "Let go.")
 
     def _mark(self, request):
         manifest = self.stage.scene
@@ -117,7 +150,7 @@ class CameraCadetRuntime:
             raise ValueError("Invalid blocking mark coordinates")
         return manifest, p
 
-    def assign(self, source_id, request):
+    def _may_drive(self, source_id):
         if not self.enabled or self._task is None or self._task.done():
             raise RuntimeError("Camera Cadet rehearsal is disabled")
         if not self.rust.cadet_control_ready(source_id):
@@ -126,8 +159,92 @@ class CameraCadetRuntime:
         if (source is None or source.is_private or source.transport.value != "voxel_3d"
                 or source.endpoint != "rust://" + source_id or not source_id.startswith("rust_cam_")):
             raise ValueError("Select a public, canonical native Rust camera")
-        if source_id in self._assignments:
+        if source_id in self._assignments or source_id in self._follows:
             raise ValueError("Release existing assignment before reassigning")
+
+    def _stage_in_metres(self):
+        manifest = self.stage.scene
+        if manifest is None:
+            raise ValueError("Load the stage scene first")
+        if manifest.scale_calibration.meters_per_unit != 1.0:
+            raise ValueError("Rehearsal requires metre-calibrated scene coordinates")
+        return manifest
+
+    def _shot(self, source_id, scene_id, target, framing, pan):
+        return dict(shots=[ShotSpec(target, scene_id,
+            targets=[TargetSpec(target, framing_goal=framing, maintain_headroom=False)], framing_type=framing)],
+            shooting_style=ShootingStyle(pan_style=PanStyle(pan), visible_zoom=False))
+
+    def follow(self, source_id, subject, name, locate: Callable[[], Tuple[str, Optional[tuple], str]],
+               framing="medium_shot", pan="smooth", notify=None):
+        """Keep a camera on a person who moves: each tick the person goes into the camera's scene where they are now,
+        instead of a fixed mark. Lost: the camera holds, then widens, and says so. A hand on the camera, the person
+        going somewhere private, or "don't film me" ends it at once."""
+        if framing not in ("close_up", "medium_shot", "full_shot", "wide_shot") or pan not in (
+                "deliberate", "smooth", "whip", "shaky"):
+            raise ValueError("Framing is close_up, medium_shot, full_shot or wide_shot; pan is deliberate, smooth, "
+                             "whip or shaky")
+        self._may_drive(source_id)
+        manifest = self._stage_in_metres()
+        state, p, why = locate()
+        if state != "ok" or p is None:
+            raise ValueError(why or f"{name} can't be seen on the stage")
+        target = "person:" + source_id
+        self.operator.assign(source_id, **self._shot(source_id, manifest.scene_id, target, framing, pan))
+        self._follows[source_id] = _Follow(subject, name, framing, pan, locate, notify, manifest, tuple(p))
+        self._command_revisions[source_id] = self.cameras.pose_command_revision(source_id)
+        return self.status()
+
+    def _reframe(self, source_id, follow, framing):
+        node = self.operator.nodes.get(source_id)
+        if node is not None:
+            node.load_shot_queue(self._shot(source_id, follow.scene_id, "person:" + source_id, framing,
+                                            follow.pan)["shots"])
+
+    def _tick_follow(self, source_id, follow, scene, now):
+        source = self.cameras.get(source_id)
+        if (self.stage.scene is not follow.manifest or source is None
+                or source.is_private or source.transport.value != "voxel_3d"
+                or source.endpoint != "rust://" + source_id
+                or not self.rust.cadet_control_ready(source_id)
+                or self.cameras.pose_command_revision(source_id) != self._command_revisions.get(source_id)):
+            self.release(source_id, "The stage scene or the camera changed, or the renderer stopped answering.")
+            return
+        state, p, why = follow.locate()
+        if state == "end":
+            self.release(source_id, why)
+            return
+        if state == "ok" and p is not None and len(p) == 3 and all(math.isfinite(v) and abs(v) <= 10000 for v in p):
+            follow.p = tuple(p)
+            if follow.lost_since is not None:
+                follow.lost_since = None
+                if follow.widened:
+                    follow.widened = False
+                    self._reframe(source_id, follow, follow.framing)
+                follow.tell(source_id, "found", f"{follow.name} is back in view.")
+        else:
+            if follow.lost_since is None:
+                follow.lost_since = now
+                follow.tell(source_id, "lost", why or f"{follow.name} can't be seen.")
+            if not follow.widened and now - follow.lost_since >= FOLLOW_HOLD_SECONDS:
+                follow.widened = True
+                self._reframe(source_id, follow, "wide_shot")
+                follow.tell(source_id, "widened", f"Still can't see {follow.name}, so the camera went wide.")
+        # held where they were last seen while lost
+        scene.register(SceneObject("person:" + source_id, follow.name, Vec3(*follow.p), Vec3(.5, 1.8, .4)))
+
+    def lost_for(self, source_id):
+        follow = self._follows.get(source_id)
+        if follow is None or follow.lost_since is None:
+            return 0.0
+        return max(0.0, self.clock() - follow.lost_since)
+
+    def following(self, source_id):
+        follow = self._follows.get(source_id)
+        return None if follow is None else follow.subject
+
+    def assign(self, source_id, request):
+        self._may_drive(source_id)
         manifest, p = self._mark(request)
         # The native renderer uses +Z at yaw zero and positive pitch up;
         # the recovered operator uses -Z at yaw zero and positive pitch down.
@@ -157,38 +274,48 @@ class CameraCadetRuntime:
                     Vec3(*p), Vec3(.4, .9, .3)))
             except (TypeError, ValueError, AttributeError):
                 self.release(source_id)
+        now = self.clock()
+        for source_id, follow in tuple(self._follows.items()):
+            try:
+                self._tick_follow(source_id, follow, scene, now)
+            except (TypeError, ValueError, AttributeError):
+                self.release(source_id, "The follow could not be worked out.")
         self.operator.scene = scene
-        # Existing Rust bridge serializes requests. Do not pile up automatic
-        # pose writes while earlier camera events await that bridge.
-        if self.rust.camera_mirror_busy():
-            return
+        # The Cadet never waits on anyone. It steps toward its framing live, every tick; the Rust
+        # bridge sends each camera's newest pose only, so these steps cannot pile up a backlog.
         self._frames = self.operator.tick()  # Unknown recording exposure is treated as visible.
-        for source_id in tuple(self._assignments):
+        for source_id in tuple(self._assignments) + tuple(self._follows):
             if source_id not in self.operator.nodes:
-                self.release(source_id)
+                self.release(source_id, "The camera operator let go.")
 
     async def _run(self):
         try:
             while True:
                 try:
-                    if self._assignments:
+                    if self._assignments or self._follows:
                         self.tick()
                 except Exception:
                     self.last_error = "Cadet rehearsal suspended after tick failure"
                     log.exception("Cadet rehearsal suspended")
-                    for source_id in tuple(self._assignments):
-                        self.release(source_id)
+                    for source_id in tuple(self._assignments) + tuple(self._follows):
+                        self.release(source_id, "The camera runtime stopped after a fault.")
                 await asyncio.sleep(.1)
         finally:
             self.operator.close()
             self._assignments.clear()
+            for source_id in tuple(self._follows):
+                self.release(source_id, "The camera runtime stopped.")
             self._command_revisions.clear()
             self._frames.clear()
 
     def status(self):
         return {"enabled": self.enabled, "running": self._task is not None and not self._task.done(),
                 "authority": "canonical_camera_manager", "mode": "stationary_ptz_rehearsal",
-                "live_performer_tracking": False, "mobile_execution": False,
+                "live_performer_tracking": bool(self._follows), "mobile_execution": False,
+                "rendered_picture_checked": False,
+                "following": {sid: {"person": f.subject, "name": f.name, "framing": f.framing, "pan": f.pan,
+                                    "lost": f.lost_since is not None, "widened": f.widened}
+                              for sid, f in self._follows.items()},
                 "last_error": self.last_error,
                 "operator_estimates": {sid: frame.to_dict() for sid, frame in self._frames.items()},
                 "assignments": {sid: request.model_dump() for sid, (request, _, _) in self._assignments.items()}}

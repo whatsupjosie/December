@@ -121,12 +121,13 @@ def test_the_director_puts_a_cadet_on_the_switcher_and_it_follows_orders(tmp_pat
         jeremy = api(base, "GET", "/api/cricket", "josie", "owner").json()["jeremy"]
         assert any(i["subject"] == "Cadet Pip could not finish an order" and i["from"] == "Jeremy Cricket" for i in jeremy)
 
-        # a wrong order goes to the director on the host line, not to Jeremy
-        r = api(base, "POST", "/api/cricket/cadets/Pip/orders", "dee", "guest", json={"text": "take nope"})
-        assert r.status_code == 200, r.text
-        failed = wait_for(base, "dee", "guest", "Pip", {"failed"})
-        assert "nope" in failed["note"]
-        assert any("Cadet Pip stopped. Step 1 (program nope)" in m["text"] for m in host_line(base))
+        # a camera that isn't there is refused before anything moves (the plan, step 1a)
+        before = program(base)
+        r = api(base, "POST", "/api/cricket/cadets/Pip/orders", "dee", "guest", json={"text": "take cam_a\ntake nope"})
+        assert r.status_code == 400, r.text
+        assert "Line 2 (program nope): there's no camera called nope" in r.json()["detail"]
+        time.sleep(0.3)
+        assert program(base) == before
 
         # someone switching by hand takes the switcher back at once
         r = api(base, "POST", "/api/cricket/cadets/Pip/orders", "dee", "guest",
@@ -174,6 +175,132 @@ def test_the_director_puts_a_cadet_on_the_switcher_and_it_follows_orders(tmp_pat
 
 def test_the_cricket_panel_has_the_cadets_section():
     page = (Path(ROOT) / "static" / "cricket_line.js").read_text(encoding="utf-8")
-    for words in ("section('cricketCadets', 'Cadets')", "'/api/cricket/cadets'", "Put on the switcher",
-                  "Give the order", "'/cue'", "Stand down"):
+    for words in ("section('cricketCadets', 'Cadets')", "'/api/cricket/cadets'", "press(cadets, 'Put on'",
+                  "`camera:${c.id}`", "Give the order", "'/cue'", "'/answer'", "Stand down", "Who the Cadets can see",
+                  "'/api/cricket/cadets/dont-film'", "Don’t film me"):
         assert words in page
+
+
+def test_cadets_see_who_is_here_wait_for_them_ask_for_help_and_keep_dont_film_me_across_a_restart(tmp_path):
+    """The plan's steps 2, 6, 7 and 8 on the real host: walkers who proved who they are, an order that waits on a
+    person, the Cadet asking Jeremy Cricket on the host line with a button per choice, a Cadet on one camera, and each
+    person's own "don't film me" kept across a restart."""
+    import asyncio
+    from modules import auth as auth_module
+    from tests.test_two_player_world import Walker, here
+    data = tmp_path / "data"
+    data.mkdir()
+    env = dict(os.environ, PUBCAST_DATA_DIR=str(data), PUBCAST_ENFORCE_AUTH="1", PUBCAST_CADET_HELP_WAIT="30",
+               PUBCAST_JWT_SECRET=auth_module._SECRET_KEY, PYTHONUNBUFFERED="1")
+
+    def start():
+        port = _free_port()
+        proc = subprocess.Popen([sys.executable, "-m", "uvicorn", "main:app", "--host", "127.0.0.1", "--port", str(port)],
+                                cwd=str(ROOT), env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        base = f"http://127.0.0.1:{port}"
+        for _ in range(240):
+            try:
+                if httpx.get(base + "/health", timeout=1).status_code < 500:
+                    return proc, base, port
+            except httpx.HTTPError:
+                pass
+            time.sleep(0.5)
+        proc.kill()
+        raise AssertionError("the server did not start")
+
+    def stop(proc):
+        proc.terminate()
+        try:
+            proc.wait(timeout=20)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+
+    def who(base):
+        r = api(base, "GET", "/api/cricket/cadets/who", "dee", "guest")
+        assert r.status_code == 200, r.text
+        return {p["key"]: p for p in r.json()["people"]}
+
+    def until(check, seconds=20):
+        deadline = time.time() + seconds
+        while time.time() < deadline:
+            value = check()
+            if value:
+                return value
+            time.sleep(0.2)
+        raise AssertionError("never happened")
+
+    proc, base, port = start()
+    try:
+        seed(data, "dee", "sam", "kit")
+        for sid in ("cam_a", "cam_b", "cam_c"):
+            assert api(base, "POST", "/api/cameras/register", "josie", "owner",
+                       json={"source_id": sid, "name": sid.upper(), "transport": "virtual"}).status_code == 200
+        r = api(base, "POST", "/api/positions/sessions", "josie", "owner", json={"name": "Taping", "kind": "shoot", "rooms": []})
+        sid = r.json()["session"]["id"]
+        assert api(base, "POST", f"/api/positions/sessions/{sid}/grants", "josie", "owner",
+                   json={"user": "dee", "position": "director"}).status_code in (200, 201)
+        assert api(base, "POST", "/api/pubworld/doors/mode", "josie", "owner",
+                   json={"door": "_place", "mode": "open"}).status_code == 200
+        assert api(base, "POST", "/api/cameras/switch", "josie", "owner",
+                   json={"target": "program", "source_id": "cam_a"}).status_code == 200
+
+        async def walk():
+            sam = await Walker.open(port, "sam-page", "sam", "guest")
+            await sam.send(type="presence", **here())
+            seen = until(lambda: "sam" in who(base) and who(base))
+            assert seen["sam"]["left_out"] is None and seen["sam"]["kind"] == "walker"
+            assert api(base, "GET", "/api/cricket/cadets/who", "sam", "guest").status_code == 403   # the director's view
+
+            # sam says don't film me; an order naming sam is refused before anything moves
+            assert api(base, "POST", "/api/cricket/cadets/dont-film", "sam", "guest", json={"on": True}).json() == {"on": True}
+            assert "asked not to be filmed" in who(base)["sam"]["left_out"]
+            assert api(base, "POST", "/api/cricket/cadets", "dee", "guest", json={"name": "Pip"}).status_code == 200
+            r = api(base, "POST", "/api/cricket/cadets/Pip/orders", "dee", "guest", json={"text": "wide cam_a\ncover cam_b sam"})
+            assert r.status_code == 400 and "Line 2: Sam has asked not to be filmed." in r.json()["detail"], r.text
+            assert api(base, "POST", "/api/cricket/cadets/dont-film", "sam", "guest", json={"on": False}).json() == {"on": False}
+            r = api(base, "POST", "/api/cricket/cadets/Pip/orders", "dee", "guest", json={"text": "take cam_b\nwhen gus talks: cut"})
+            assert r.status_code == 400 and "gus isn't here" in r.json()["detail"], r.text
+            r = api(base, "POST", "/api/cricket/cadets/Pip/orders", "dee", "guest", json={"text": "take cam_b\nrecord"})
+            assert r.status_code == 400 and "never starts or stops recording" in r.json()["detail"], r.text
+            assert program(base) == "cam_a"
+
+            # an order that waits on sam; sam leaves while it waits, so the Cadet asks on the host line
+            r = api(base, "POST", "/api/cricket/cadets/Pip/orders", "dee", "guest", json={"text": "when sam talks: take cam_b\ntake cam_c"})
+            assert r.status_code == 200, r.text
+            await sam.ws.close()
+            asking = until(lambda: (lambda o: o if o["state"] == "waiting_for_help" else None)(
+                wait_for(base, "dee", "guest", "Pip", {"waiting_for_help", "running"})))
+            assert asking["question"]["choices"] == ["Keep waiting for them", "Skip this step", "Stop the order"]
+            line = until(lambda: [m for m in host_line(base) if "Cadet Pip asks" in m["text"]])
+            buttons = line[-1].get("actions") or []
+            assert [b["label"] for b in buttons] == asking["question"]["choices"]
+            assert buttons[1]["post"] == "/api/cricket/cadets/Pip/answer"
+            assert api(base, "POST", buttons[1]["post"], "sam", "guest", json=buttons[1]["body"]).status_code == 403
+            r = api(base, "POST", buttons[1]["post"], "dee", "guest", json=buttons[1]["body"])
+            assert r.status_code == 200, r.text
+            done = wait_for(base, "dee", "guest", "Pip", {"done"})
+            assert program(base) == "cam_c" and any("dee answered: Skip this step" in c for c in done["choices"])
+
+        asyncio.run(walk())
+
+        # a Cadet on one camera of its own works that camera only
+        r = api(base, "POST", "/api/cricket/cadets", "josie", "owner", json={"name": "Wren", "equipment": "camera:cam_c"})
+        assert r.status_code == 200 and r.json()["equipment_words"] == "Camera cam_c", r.text
+        r = api(base, "POST", "/api/cricket/cadets/Wren/orders", "josie", "owner", json={"text": "take cam_a"})
+        assert r.status_code == 400 and "works that camera only" in r.json()["detail"], r.text
+
+        log = api(base, "GET", "/api/positions/log?limit=300", "josie", "owner").json()["entries"]
+        actions = {e["action"] for e in log}
+        assert {"CADET_DONT_FILM_ON", "CADET_DONT_FILM_OFF", "CADET_HELP_ASKED", "CADET_HELP_ANSWER", "CADET_CHOICE"} <= actions
+        assert api(base, "POST", "/api/cricket/cadets/dont-film", "kit", "guest", json={"on": True}).status_code == 200
+    finally:
+        stop(proc)
+
+    proc, base, port = start()
+    try:
+        assert api(base, "GET", "/api/cricket/cadets/dont-film", "kit", "guest").json() == {"on": True}
+        assert api(base, "GET", "/api/cricket/cadets/dont-film", "sam", "guest").json() == {"on": False}
+        cadets = {c["name"]: c for c in api(base, "GET", "/api/cricket/cadets", "dee", "guest").json()["cadets"]}
+        assert cadets["Wren"]["equipment"] == "camera:cam_c" and cadets["Pip"]["current"] is None
+    finally:
+        stop(proc)

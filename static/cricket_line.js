@@ -122,6 +122,17 @@
   const lookingInto = section('cricketInvestigations', 'Looking into it');   // three people, same problem (2026-12-13)
   const cadets = section('cricketCadets', 'Cadets');                       // bots that follow orders (2026-12-13)
   let cadetsState = null;
+  // Anyone signed in says for themselves whether Cadets may film them (the plan, 2026-12-13, step 2).
+  const dontFilm = el('input', { type: 'checkbox', id: 'cricketDontFilm' });
+  const dontFilmRow = el('label', { className: 'cr-row cr-dont-film', hidden: true }, dontFilm,
+    el('span', { textContent: 'Don’t film me: Cadets won’t point a camera at me' }));
+  let dontFilmOn = null;
+  dontFilm.addEventListener('change', async () => {
+    dontFilm.disabled = true;
+    try { dontFilmOn = (await call('POST', '/api/cricket/cadets/dont-film', { on: dontFilm.checked })).on; }
+    catch (error) { dontFilm.checked = !!dontFilmOn; receipt.textContent = `Not changed: ${error.message}`; }
+    dontFilm.disabled = false;
+  });
   const composers = new Map();                                // a Cadet's half-written order, kept across refreshes
   let memoryAccess = null;
   let investigationsState = null;
@@ -133,7 +144,7 @@
   const deskHead = el('h3', { textContent: 'Desk', hidden: true });
   const deskList = el('div', { className: 'cr-list', id: 'cricketDesk', hidden: true });
   const panel = el('div', { id: 'cricketPanel', hidden: true },
-    el('header', {}, title, shut), el('div', { className: 'cr-body' }, boots, manage, talks.box, compose, deskHead, deskList, forJeremy.box, lookingInto.box, cadets.box, memoryAsks.box, waitingRoom.box, people, outNow.box, outChat.box, iMuted.box, mineHead, mineList));
+    el('header', {}, title, shut), el('div', { className: 'cr-body' }, boots, manage, dontFilmRow, talks.box, compose, deskHead, deskList, forJeremy.box, lookingInto.box, cadets.box, memoryAsks.box, waitingRoom.box, people, outNow.box, outChat.box, iMuted.box, mineHead, mineList));
   panel.setAttribute('role', 'dialog');
   panel.setAttribute('aria-labelledby', 'cricketTitle');
 
@@ -599,12 +610,41 @@
   // Cricket Cadets (modules/cricket_cadets.py). The user, 2026-12-13: "Basically, the shift is to follow orders.
   // Complexities of orders." The director or the owner puts a Cadet on the switcher and writes its order one step a
   // line; the Cadet works it through the console's own studio actions and lets go if anyone switches by hand.
+  // A Cadet goes on the switcher or on one camera of its own (the plan, step 8); one Cadet per piece.
+  const equipment = el('select', { id: 'cricketCadetEquipment' });
+  equipment.setAttribute('aria-label', 'What the Cadet runs');
   function putOnForm() {
     const name = el('input', { type: 'text', maxLength: 40, placeholder: 'Cadet’s name' });
     name.setAttribute('aria-label', 'Cadet’s name');
-    return el('div', { className: 'cr-row cr-cadet-new' }, name,
-      press(cadets, 'Put on the switcher', '/api/cricket/cadets', () => ({ name: name.value.trim(), equipment: 'switcher' }),
-            'On the switcher. Give it an order below.'));
+    return el('div', { className: 'cr-row cr-cadet-new' }, name, equipment,
+      press(cadets, 'Put on', '/api/cricket/cadets', () => ({ name: name.value.trim(), equipment: equipment.value || 'switcher' }),
+            'Put on. Give it an order below.'));
+  }
+  function fillEquipment(v) {
+    const options = [['switcher', 'The switcher']].concat(v.cameras.map(c => [`camera:${c.id}`, `Camera ${c.id}`]));
+    const shape = JSON.stringify(options);
+    if (equipment.dataset.shape === shape) return;
+    const chosen = equipment.value;
+    equipment.dataset.shape = shape;
+    equipment.replaceChildren(...options.map(([value, label]) => el('option', { value, textContent: label })));
+    if (options.some(o => o[0] === chosen)) equipment.value = chosen;
+  }
+  // Who is here and who is talking or moving, as the Cadets see it (the plan, steps 2 and 4).
+  const whoHere = el('details', { className: 'cr-cadet-who' }, el('summary', { textContent: 'Who the Cadets can see' }));
+  const whoList = el('div', { className: 'cr-list' });
+  whoHere.append(whoList);
+  function renderWho(v) {
+    const who = v.who;
+    whoHere.hidden = !who;
+    if (!who) return;
+    const people = who.people.map(p => `${p.name}${p.room ? ` (${p.room})` : ''}: ${p.left_out ? `left out: ${p.left_out}` : [p.talking ? 'talking' : '', p.moving ? 'moving' : '', p.metres ? 'on the stage' : 'not on the stage'].filter(Boolean).join(', ')}`);
+    const feed = who.feed.slice(-6).reverse().map(e => `${e.name} ${e.what}`);
+    const shape = JSON.stringify([people, feed]);
+    if (whoList.dataset.shape === shape) return;
+    whoList.dataset.shape = shape;
+    whoList.replaceChildren(
+      ...(people.length ? people.map(t => el('div', { className: 'cr-meta', textContent: t })) : [el('div', { className: 'cr-meta', textContent: 'Nobody is here.' })]),
+      el('div', { className: 'cr-meta', textContent: feed.length ? `Lately: ${feed.join(' · ')}` : '' }));
   }
   function composer(c) {
     if (composers.has(c.name)) return composers.get(c.name);
@@ -635,22 +675,33 @@
     if (!cadets.box.querySelector('.cr-cadet-new')) {
       cadets.box.insertBefore(putOnForm(), cadets.list);
       cadets.box.insertBefore(el('div', { className: 'cr-meta', textContent: `Steps: ${v.lines.join(' · ')}` }), cadets.list);
+      cadets.box.insertBefore(el('div', { className: 'cr-meta', textContent: `Styles: ${Object.entries(v.styles || {}).map(([k, w]) => `${k}: ${w}`).join(' ')}` }), cadets.list);
+      cadets.box.insertBefore(whoHere, cadets.list);
     }
+    fillEquipment(v);
+    renderWho(v);
     const working = v.cadets.filter(c => c.current).length;
     cadets.heading.textContent = `Cadets${working ? ` (${working} working)` : ''}`;
     const cams = v.cameras.map(c => c.id).join(', ');
-    rows(cadets, v.cadets, 'No Cadet is on the switcher.', c => {
+    rows(cadets, v.cadets, 'No Cadet is on anything.', c => {
       const card = el('div', { className: 'cr-card' });
       card.dataset.cadet = c.name;
       const path = `/api/cricket/cadets/${encodeURIComponent(c.name)}`;
       card.append(el('div', { textContent: `Cadet ${c.name} · ${c.equipment_words.toLowerCase()} · put on by ${c.put_on_by}` }));
       const o = c.current || c.recent[0];
       if (o) {
-        const where = o.state === 'running' || o.state === 'waiting_for_cue'
+        const where = o.state === 'running' || o.state === 'waiting_for_cue' || o.state === 'waiting_for_help'
           ? ` · step ${o.at_step} of ${o.steps.length}${o.repeat > 1 ? `, time ${o.round} of ${o.repeat}` : ''}` : '';
         card.append(el('div', { className: 'cr-meta', textContent: `${o.state_words}${where} · order from ${o.given_by}` }),
           el('ol', { className: 'cr-meta' }, ...o.lines.map((line, i) => el('li', { textContent: line + (c.current && i + 1 === o.at_step ? '  ◀' : '') }))));
         if (o.note) card.append(el('div', { className: 'cr-meta', textContent: o.note }));
+        if (c.current && o.live) card.append(el('div', { className: 'cr-meta', textContent: o.live }));
+        if (o.choices && o.choices.length) card.append(el('div', { className: 'cr-meta', textContent: 'Its own choices: ' + o.choices.slice(-5).join(' · ') }));
+        if (c.current && o.question) {          // a Cadet unsure mid-order asks; it holds a safe shot while it waits
+          card.append(el('div', { textContent: `Asks: ${o.question.question}` }),
+            el('div', { className: 'cr-row' }, ...o.question.choices.map((choice, i) =>
+              press(cadets, choice, path + '/answer', { question: o.question.id, choice: i }, 'Answered.'))));
+        }
       }
       const buttons = el('div', { className: 'cr-row' });
       if (c.current && c.current.state === 'waiting_for_cue') buttons.append(press(cadets, 'Cue', path + '/cue', {}, 'Cued.'));
@@ -841,6 +892,8 @@
     renderMemory();
     renderInvestigations();
     renderCadets();
+    dontFilmRow.hidden = dontFilmOn === null;
+    if (dontFilmOn !== null && !dontFilm.disabled) dontFilm.checked = dontFilmOn;
     renderOut();
     renderChatOut();
     renderMyMutes();
@@ -883,6 +936,7 @@
         try { memoryAccess = await call('GET', '/api/memory/access'); } catch (_) { memoryAccess = null; }
         try { investigationsState = state.staff ? await call('GET', '/api/cricket/investigations') : null; } catch (_) { investigationsState = null; }
         try { cadetsState = state.staff ? await call('GET', '/api/cricket/cadets') : null; } catch (_) { cadetsState = null; }   // the director and the owner
+        try { dontFilmOn = (await call('GET', '/api/cricket/cadets/dont-film')).on; } catch (_) { dontFilmOn = null; }
         try { atDoor = mine && mine.may_admit ? (await call('GET', '/api/governance/waiting-room')).waiting : []; }
         catch (_) { atDoor = []; }
         button.hidden = false;

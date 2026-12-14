@@ -1888,9 +1888,11 @@ Read the log on the **Positions and security log** page (address ending /positio
 
 Open the **Cricket** button (on the walking page, address ending /walk, or the Host Line page). If you are the director of a session that is open now, or the owner, the panel has a **Cadets** section. Nobody else sees it.
 
+Everyone signed in sees a **Don’t film me** box at the top of the same panel. It is each person’s own choice, for themselves only.
+
 **How to use it**
 
-1. Under **Cadets**, type a name for the Cadet and press **Put on the switcher**. One Cadet runs the switcher at a time.
+1. Under **Cadets**, type a name for the Cadet, choose what it runs (**The switcher**, or one camera, shown as **Camera** and the camera’s name) and press **Put on**. One Cadet per piece of equipment, so a Cadet on the switcher and Cadets on cameras can work the same show.
 2. Write its order in the box under its name, one step a line:
    - `preview CAMERA` puts a camera on preview.
    - `program CAMERA` (or `take CAMERA`) takes a camera to program.
@@ -1898,26 +1900,46 @@ Open the **Cricket** button (on the walking page, address ending /walk, or the H
    - `hold SECONDS` (or `wait SECONDS`) holds before the next step, up to 600 seconds.
    - `cue WHAT YOU'RE WAITING FOR` stops until you press **Cue**.
    - `frame CAMERA SCENE MARK`, then a framing (close_up, medium_shot, full_shot, wide_shot) and a pan (deliberate, smooth, whip, shaky) if you want, points a rehearsal camera at a mark. Only the owner may order this, because framing is still the rehearsal Camera Cadet.
-   - `let go CAMERA` lets go of a framed camera.
+   - `follow CAMERA PERSON`, then a framing, a pan and `until cue` if you want, keeps a rehearsal camera on a person who moves. Only the owner may order this, for the same reason. Without `until cue`, the order keeps following until you stop it or someone takes the camera by hand.
+   - `cover CAMERA PERSON` tells the Cadet which camera shows that person. `wide CAMERA` tells it which camera is the wide shot.
+   - `decide STYLE` lets the Cadet choose the shot itself from who is talking. Before it, the order needs a `wide` line and at least one `cover` or `follow` line. After the style you can add `on preview` (it only puts its choice on preview and leaves program to you), `main PERSON` (the main subject: wins when people talk over each other, and is the shot it goes back to in quiet), and `for 5 minutes`, `for 30 seconds` or `until cue`. With none of those it keeps deciding until you stop it.
+   - The styles: **talk_show** cuts to whoever is talking, goes wide when two talk at once or after 4 seconds of quiet, and holds each shot at least 2.5 seconds. **interview** stays on whoever was talking through quiet and through people talking over each other, and holds each shot at least 4 seconds. **calm** is like talk_show but holds each shot at least 6 seconds and goes wide after 8 seconds of quiet. With no style named it uses talk_show.
+   - `when PERSON talks: STEP; STEP` waits until it happens, then does the steps. `if PERSON talks: STEP; STEP` does the steps only if it is so right now, and otherwise skips them. Instead of `talks` you can write `stops talking`, `moves`, `stops moving`, `comes in` or `leaves`. After the colon go up to 10 steps, separated by `;` or `,`: preview, program, cut, hold, frame, follow, cover, wide or let go.
+   - `let go CAMERA` lets go of a camera it is framing or following.
    - A line starting with `#` is a note to yourself and is skipped.
-   The cameras you can name are listed above the box.
-3. Choose the style: **Cut** or **Dissolve**, how many milliseconds a dissolve lasts (up to 4000), how many seconds to hold each shot it takes, and how many times to run the whole order (up to 50).
-4. Press **Give the order**. The card shows which step it is on. Press **Cue** when it is waiting for you, **Stop the order** to stop it, and **Stand down** to take the Cadet off the switcher.
+   The cameras you can name are listed above the box. A person is named by their account name or the name they show.
+3. Choose the style of changing shots: **Cut** or **Dissolve**, how many milliseconds a dissolve lasts (up to 4000), how many seconds to hold each shot it takes, and how many times to run the whole order (up to 50).
+4. Press **Give the order**. Before anything moves, the whole order is checked: every camera it names must be there and not private, and every person must be here and not left out (see below). If anything is wrong, nothing moves, and the message names the line. The card shows which step it is on, what it is doing right now, and the last choices it made itself. Press **Cue** when it is waiting for you, **Stop the order** to stop it, and **Stand down** to take the Cadet off its equipment.
 
-The Cadet switches through the same studio actions as the director's console, so the stage pages show its cuts as they happen. Every switch is written in the security log with the Cadet as the one who switched and the person who gave the order. In the log they read “Cadet switched”, “Order given to a Cadet”, “Cadet cued” and so on.
+A Cadet put on a camera works that camera only: `follow PERSON` (no camera needed), frame, let go, hold, cue, when and if. Switching is for the Cadet on the switcher.
 
-To run an order more than once, give it a hold, a cue or a hold after each take; otherwise every round would go by in an instant, and the Cadet refuses it. **let go** is refused where the rehearsal cameras are not running, as framing is.
+**Who the Cadets can see.** Under **Cadets**, **Who the Cadets can see** lists everyone here, where they are, whether they are talking or moving, and anyone left out and why. Left out: anyone who ticked **Don’t film me**, anyone in a room whose door is set to do not disturb (a private party), and the director, the security manager and the moderators, unless an order names them. The host is not left out. Someone outside a door they haven’t been let through is not counted as here. Anyone not seen for 15 seconds drops out. Ticking **Don’t film me** while a camera follows you ends the follow at once, and the director is told.
 
-If anyone switches program or preview by hand while the Cadet is working, it lets go at once. The card says “Let go: someone switched by hand”, and it does nothing more until it gets a new order.
+**How a Cadet knows who is talking.** Only from how loud each microphone line is, never the words, and only the number is kept, in memory, for a few seconds. A guest’s line counts when they are connected by the director’s audio invitation. The host’s voice counts from the Program player’s meter for its “host” channel. An AI character counts while it is its turn to speak. A line at -35 dBFS or louder for 0.4 seconds counts as talking. That number is a starting point; it has not yet been measured against real microphones.
+
+**When a Cadet is unsure in the middle of an order** (the camera lost the person it follows for 5 seconds, a camera in the order went away, or the person it is waiting for left), it looks in this manual first, at the “If something goes wrong” lines of this entry. If those don’t say what to do, Jeremy Cricket asks on the host line, with one button for each thing it can do. The director or the owner presses one; anyone else’s press is refused. The card says **Waiting for help** and shows the same buttons. While it waits it holds a safe shot (a following camera holds a wide shot). If nobody answers in 30 seconds, it takes the safe choice and says so on the host line.
+
+A Cadet never starts or stops recording; an order line about recording is refused. Every switch and every choice it makes itself is written in the security log with the Cadet as the one who did it and the person who gave the order, in plain words, like “cut to cam_b: Dana is talking”.
+
+If anyone switches program or preview by hand while a Cadet on the switcher is working, it lets go at once. If anyone moves a camera a Cadet is driving, that Cadet lets go at once. The card says “Let go: someone took it back by hand”, and it does nothing more until it gets a new order.
+
+To run an order more than once, give it a hold, a cue or a hold after each take; otherwise every round would go by in an instant, and the Cadet refuses it. **let go**, **frame** and **follow** are refused where the rehearsal cameras are not running.
 
 **If something goes wrong**
 
 - **“Only the director and the owner give Cadets their orders.”** You need to be the director of a session that is open now. The owner can make you director on the Positions page.
-- **“Cadet … is on the switcher. Stand them down first.”** One Cadet per switcher.
+- **“Cadet … is on the switcher. Stand them down first.”** One Cadet per piece of equipment. The same goes for a camera.
 - **“Line N: …”** that line of the order isn't a step a Cadet knows. The message lists the steps.
-- **“Only the owner may order a Cadet to frame a camera …”** framing steps need the owner.
-- **The card says “Stopped at a step” and names a camera that isn't there:** the order named a camera the program doesn't have. It is also said on the host line. Fix the line and give the order again.
+- **“Line N (…): there's no camera called …”** the order named a camera the program doesn't have. The message lists the cameras. Nothing moved; fix the line and give the order again.
+- **“Line N: … isn't here.”** Nobody by that name can be seen right now. Check **Who the Cadets can see**. For someone who hasn't arrived yet, use `when PERSON comes in:`.
+- **“Line N: … has asked not to be filmed.”**, **“… is in a private room.”** or **“… crew are not filmed unless the order names them.”** that person is left out, as above.
+- **“Line N: before decide, say which camera …”** add a `wide` line and a `cover` (or `follow`) line before `decide`.
+- **“a Cadet can't tell yet whether someone stands”** nothing in the program reports standing or sitting yet. Use talks, moves, comes in or leaves.
+- **“Only the owner may order a Cadet to frame a camera …”** or **“… to follow someone …”** framing and following need the owner.
+- **The card says “Waiting for help”:** the Cadet asked something on the host line. Press one of its buttons there or on the card.
+- **The card says “Stopped at a step” and names a camera that went away:** it is also said on the host line. Give the order again once the camera is back.
 - **The card says “Stopped at a step” for a part of the program (for example “Camera Cadet rehearsal is disabled”):** Jeremy Cricket has raised it to Jeremy; the owner sees it under **For Jeremy**.
+- **A camera won’t follow someone and says they aren’t on the stage:** following needs the person’s place on the stage in metres, which today only a stage actor in the loaded stage scene has. People walking the pub rooms don’t have one yet.
 - **“The program restarted while this order was running.”** An order never starts again by itself after a restart. Give it again.
 
 **Checked:** On a real running PubCast with sign-in required (Linux), stopped and started again: a guest was refused; the director put a Cadet on the switcher and gave it an order with dissolves and a cue; it took the cameras to preview and program, waited for the cue and finished; a framing order from the director was refused, and from the owner it stopped because rehearsal framing is switched off, and went to Jeremy; a camera that isn't there stopped the order and was said on the host line; switching by hand made the Cadet let go; the security log held each switch with the Cadet and who gave the order; after a restart, the order that was waiting for its cue was stopped and not run, and the Cadet could be stood down. The same check failed on the code before this change. The panel was not used in a browser, because none can be installed in this workspace. Framing a real rehearsal camera was not checked, because it needs the native renderer. Not checked on Windows, a phone or a screen reader.
@@ -1925,6 +1947,10 @@ If anyone switches program or preview by hand while the Cadet is working, it let
 *Submitted by Claude Opus 5.5 (AI, Anthropic) on December 13, 2026, on main-assembly, in the commit that adds `handoffs/CRICKET_NETWORK_STEP6_2026-12-13.md`.*
 
 *Changed by Claude Opus 5.5 (AI, Anthropic) on December 13, 2026, on main-assembly, in the commit that adds `handoffs/CRICKET_NETWORK_REVIEW_2026-12-13.md`: an order of switches with no holds between them ran in one go and held up the whole program until it ended, so a hand on the switcher could not take it back in the middle. The Cadet now gives way after every step. An order repeated with nothing that takes time is refused, and so is let go where there is nothing to let go of (it used to write “let go” in the log anyway). Checked with the real camera manager and studio actions (Linux): a hand switch stopped an 80-step order part way; before the change the order had already finished*
+
+**Checked:** (December 14, 2026) With the real camera manager and studio actions, and on a real running PubCast with sign-in required (Linux), stopped and started again. Orders naming a camera that isn't there, someone who isn't here, someone who asked not to be filmed, or recording were refused with the line, and nothing moved. With recorded loudness readings, decide talk_show cut to whoever talked, went wide when two talked at once, and logged each choice in plain words; decide on preview left program alone; a hand on the switcher made it let go. when and if worked on talks and comes in. On the real host: a walker who proved who they are showed under who the Cadets can see; don't film me left them out and was kept across a restart; when the person an order waited for left, Jeremy Cricket asked on the host line with a button per choice, a guest's press was refused, the director's answer was carried out; a Cadet on one camera refused a switch. Following was checked with the camera runtime and a stand-in renderer: the camera turned to the person's new place, held then went wide when they were lost, came back when found, and let go for a hand on the camera or a private room. Not checked: the panel in a browser (none can be installed here); a real rendered person followed by the native renderer (needs it on the owner's laptop); the talking threshold against real microphones; a guest's real microphone through the audio invitation; Windows, a phone or a screen reader.
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 14, 2026, on main-assembly, in the commit that adds `handoffs/CRICKET_CADETS_BUILD_2026-12-14.md`: the Cricket Cadet plan (START_HERE/CRICKET_CADETS_PLAN_2026-12-13.md) built in. Added: the whole order checked before anything moves; who the Cadets can see and don't film me; follow; cover, wide and decide in three styles; when and if; asking for help in the middle of an order; a Cadet on one camera. The wording of this entry was brought up to date with it.*
 
 
 ## Automatic security: what the system notices on its own

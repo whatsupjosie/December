@@ -50,6 +50,13 @@ SILENCED = None
 # this to the log's writer, (action, actor, target, details). The mixer itself stays in the operator's browser; the
 # person pressed is named from the server's own record of who is connected, never from the page.
 LOG = None
+# The Cricket Cadets notice who is talking (the plan, 2026-12-13, step 4): "per-person loudness only, never words". The
+# host sets this to a function (actor, frame) -> None that turns a guest's frame into one loudness number and keeps
+# nothing else. A muted person's frames are not passed to it either: muted is "unable to speak at all".
+LEVEL = None
+# Who has a director's desk open right now, for the Cadets: the host's own voice reaches the program through the desk,
+# not as a guest line, so the Cadets read it from the program meter for these people. Set by the router below.
+DESK_HOSTS = lambda: ()
 MIXER_ACTIONS = {("muted", True): "MIXER_MUTE", ("muted", False): "MIXER_UNMUTE",
                  ("solo", True): "MIXER_SOLO", ("solo", False): "MIXER_SOLO_CLEAR"}
 
@@ -163,6 +170,9 @@ def create_participant_audio_router(*, clock=time.monotonic):
     router = APIRouter(prefix='/api/participant-audio', tags=['Participant Audio'])
     rooms: dict[str, Room] = {}
     lease = 20
+    global DESK_HOSTS
+    DESK_HOSTS = lambda: tuple(room.peers[room.host].actor for room in list(rooms.values())
+                               if room.host in room.peers and room.peers[room.host].socket is not None)
 
     def prune():
         for rid, room in list(rooms.items()):
@@ -343,6 +353,11 @@ def create_participant_audio_router(*, clock=time.monotonic):
                     raise ValueError('Microphone rate exceeds its bound')
                 if SILENCED is not None and SILENCED(peer.actor):
                     continue
+                if LEVEL is not None:
+                    try:
+                        LEVEL(peer.actor, data[4:])
+                    except Exception:
+                        pass
                 await to_host(room, bytes.fromhex(pid)+data)
         except (WebSocketDisconnect, asyncio.TimeoutError, HTTPException, ValueError, RuntimeError, KeyError, TypeError):
             pass
