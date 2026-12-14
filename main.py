@@ -1441,11 +1441,9 @@ async def lifespan(application: FastAPI):
     from modules.mute_routes import create_mute_router
     from modules import participant_audio as participant_audio_module
     speech = SpeechLimits(DATA_DIR / "speech_limits.db", audit=governance._audit)
-    # Who the host is right now, for "You can't mute the host." (the user, 2026-12-13): whoever holds the host
-    # position in an open session, and the owner, who hosts the place itself.
-    from modules.positions import HOST as _HOST_POSITION
-    speech.is_host = lambda user: userdb.is_owner(user) or str(pubworld_private.role(user)) == "owner" or any(
-        h["position"] == _HOST_POSITION for h in positions.held(user))
+    # "You can't mute the host." The host here is the owner, whose program carries the session. The user, 2026-12-13:
+    # "All guests can be muted. The one person who is not a guest can't be muted."
+    speech.is_host = userdb.is_owner
     application.include_router(create_mute_router(speech, name_of=pubworld_private.name_of))
     participant_audio_module.SILENCED = governance.is_muted      # a muted person's microphone is not passed on
     participant_audio_module.LOG = governance._audit             # mixer mutes and solos go into the security log

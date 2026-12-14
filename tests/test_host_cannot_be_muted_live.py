@@ -1,6 +1,7 @@
-"""The user, 2026-12-13: "You can't mute the host." On the real host (uvicorn main:app, sign-in enforced, temporary
-data folder, real HTTP and websocket): the person holding the host position, and the owner, can't be put on anyone's
-own mute list; anyone else can."""
+"""The user, 2026-12-13: "You can't mute the host." Then, the same day, on who that is: "All guests can be muted. The one
+person who is not a guest can't be muted." So only the owner, whose program hosts the session, can't be put on anyone's
+mute list. A guest holding the Host position can. On the real host (uvicorn main:app, sign-in enforced, temporary data
+folder, real HTTP and websocket)."""
 from __future__ import annotations
 
 import asyncio
@@ -24,13 +25,12 @@ def test_the_host_cannot_be_muted_on_the_real_server(host):
                 json={"user": "mhal", "position": "host"})
         assert r.status_code in (200, 201), r.text
         assert api(base, "DELETE", "/api/speech/mutes/mhal", "mana", "guest").status_code == 200
-        refused = mute("mhal")
-        assert refused.status_code == 403 and refused.json()["detail"] == "You can't mute the host."
-        refused = mute("josie")                                   # the owner hosts the place itself
+        assert mute("mhal").status_code == 200                    # holding the Host position, still a guest
+        refused = mute("josie")                                   # the owner's program hosts the session
         assert refused.status_code == 403 and refused.json()["detail"] == "You can't mute the host."
         assert mute("mcy").status_code == 200
         listed = {m["user"] for m in api(base, "GET", "/api/speech/mutes", "mana", "guest").json()["mutes"]}
-        assert listed == {"mcy"}
+        assert listed == {"mcy", "mhal"}
         await josie.ws.close()
         await asyncio.sleep(0.5)                                  # no walker window open: still the registered owner
         away = mute("josie")

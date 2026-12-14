@@ -80,3 +80,11 @@ REAL GAP FOUND: the repo has `bin/ws_renderer` (Linux) and no `bin/ws_renderer.e
 BLOCKED: auto mode refused unpacking FFmpeg, Git and Node into the imitator to rerun those tests ("Undermining Oversight"). Waiting on the owner.
 
 NEXT: her answer on that; then a Windows build of the renderer; then the unexplained timeouts.
+
+## "You can't mute the host" means the owner only (2026-12-13, 20:12 and 20:13 Los Angeles time)
+
+Her words: "No, someone who only holds the host position is not the owner. They're not the big kahuna, as it were. It's an unfortunate accident of language that these words are the same, but they are. But in this case, they mean things that are very different. A guest who is assigned to the host position is not the same as the owner of the program, the one whose program is hosting the session." Then: "Make it simpler. All guests can be muted. The one person who is not a guest can't be muted."
+
+Done: `main.py` sets `speech.is_host = userdb.is_owner`. Staff can still be muted. This closes the "Open, hers to decide" line above.
+
+Seen, not mine, not changed: `tests/test_cricket_manual.py` fails at `f9ffaef` because the Cricket Cadets manual entry still names a "Don't film me" control on /walk that no longer exists.

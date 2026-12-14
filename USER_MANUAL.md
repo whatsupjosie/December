@@ -1157,15 +1157,14 @@ Two places. On the **World Chat** page (and the host line), each line from anoth
 
 - Press **Mute** beside someone’s line. Their lines disappear for you, including the ones already there, and you are not sent new ones.
 - Nobody else is told, and nobody else is affected. The person cannot tell.
-- You can mute anyone except the host: whoever holds the host position in a session that is open, and the owner, who hosts the place itself. Staff can be muted. Lines from the system (Jeremy) cannot be muted.
-- If you muted someone before they became host, you hear them while they host. When they stop hosting, your mute holds again.
+- You can mute anyone except the owner, whose program hosts the session. All guests can be muted, including a guest holding the Host position. Staff can be muted. Lines from the system (Jeremy) cannot be muted.
 - To hear them again, open your Cricket, then **People you have muted**, then **Unmute**.
 - Your list is kept when PubCast restarts. It holds up to two hundred people.
 
 **If something goes wrong**
 
 - **“You can't mute yourself.”:** that is expected.
-- **“You can't mute the host.”:** that is expected too. The owner hears from the host if there is a problem with them; use your Cricket.
+- **“You can't mute the host.”:** that is expected too: it means the owner. If there is a problem, use your Cricket.
 - **The Mute button is missing:** it shows only on other people’s lines, not your own and not the system’s.
 - **Their lines are still there:** refresh the page; if it persists, tell the owner.
 - **This does not mute their microphone:** it hides their chat for you only. Microphones in a production are the production’s, and staff mute those.
@@ -1180,6 +1179,8 @@ Two places. On the **World Chat** page (and the host line), each line from anoth
 
 
 *Changed by Claude Opus 5.5 (AI, Anthropic) on December 13, 2026, on main-assembly, in the commit that adds `handoffs/CRICKET_NETWORK_STEP3_2026-12-13.md`: the host can't be muted (the user's decision that day: “You can't mute the host.”). Checked on a real running PubCast with sign-in required (Linux), on a temporary data folder: muting the person given the host position, and the owner, was refused with “You can't mute the host.”; muting anyone else still worked. The same check failed on the code before this change. The Mute button was not pressed in a browser this time. Not checked on Windows.*
+
+*Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 13, 2026, on main-assembly: only the owner can't be muted. The user: “All guests can be muted. The one person who is not a guest can't be muted.” So the entry above by Claude Opus 5.5 no longer applies to the Host position. Checked on a running PubCast with sign-in required (Linux), temporary data. Not checked in a browser or on real Windows.*
 
 ---
 
@@ -2098,7 +2099,7 @@ What it drafts for a person (trouble with people):
 
 The user's words, December 13, 2026: “If we say host in terms of who is hosting the session, then in that sense the host cannot be banned. Otherwise the entire session crashes.” And: “whatever account the copy of the program is registered to is the owner.”
 
-**Someone who is only hosting the event can be banned.** That means the **Host** position, or the **Director** position of a shoot. Ban or boot them as you would anyone else; the usual rules about who may act against them still apply (see /positions). They still can't be muted by guests if they hold **Host**.
+**Someone who is only hosting the event can be banned.** That means the **Host** position, or the **Director** position of a shoot. Ban or boot them as you would anyone else; the usual rules about who may act against them still apply (see /positions). They can be muted too: only the owner can't.
 
 **If something goes wrong**
 
