@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import re
 import shutil
 import subprocess
@@ -22,7 +23,7 @@ MAX_BYTES = 2 * 1024 ** 3
 MAX_SECONDS = 15 * 60
 _W, _H = 320, 180
 _SAMPLE_FPS = 6
-_TIMEOUT = 120
+_TIMEOUT = 900   # a 15 minute clip takes minutes to decode on an older computer
 
 NOT_MEASURED = [
     "story, performance, or pacing quality",
@@ -36,20 +37,33 @@ class ClipAnalysisError(RuntimeError):
     pass
 
 
-def _run(cmd: List[str], *, binary: bool = False) -> subprocess.CompletedProcess:
+def tool(name: str) -> str:
+    """The ffmpeg or ffprobe to run: PUBCAST_FFMPEG (and the ffprobe beside it), else the one on PATH."""
+    chosen = os.environ.get("PUBCAST_FFMPEG", "").strip()
+    if chosen:
+        if name == "ffmpeg":
+            return chosen
+        beside = Path(chosen).with_name(name + Path(chosen).suffix)
+        if beside.is_file():
+            return str(beside)
+    return shutil.which(name) or ""
+
+
+def _run(cmd: List[str], *, binary: bool = False, timeout: Optional[int] = None) -> subprocess.CompletedProcess:
     try:
-        return subprocess.run(cmd, capture_output=True, timeout=_TIMEOUT, check=False, stdin=subprocess.DEVNULL)
+        return subprocess.run(cmd, capture_output=True, timeout=timeout or _TIMEOUT, check=False,
+                              stdin=subprocess.DEVNULL)
     except subprocess.TimeoutExpired as exc:
         raise ClipAnalysisError("Analysis timed out") from exc
 
 
 def _tools() -> None:
-    if not (shutil.which("ffmpeg") and shutil.which("ffprobe")):
+    if not (tool("ffmpeg") and tool("ffprobe")):
         raise ClipAnalysisError("ffmpeg/ffprobe are not installed")
 
 
 def probe(path: Path) -> Dict[str, Any]:
-    r = _run(["ffprobe", "-v", "error", "-print_format", "json", "-show_format", "-show_streams", "--", str(path)])
+    r = _run([tool("ffprobe"), "-v", "error", "-print_format", "json", "-show_format", "-show_streams", "--", str(path)])
     if r.returncode != 0:
         raise ClipAnalysisError("ffprobe could not read this file as media")
     info = json.loads(r.stdout or b"{}")
@@ -70,7 +84,7 @@ def probe(path: Path) -> Dict[str, Any]:
 
 
 def _frames(path: Path) -> np.ndarray:
-    cmd = ["ffmpeg", "-nostdin", "-v", "error", "-i", str(path), "-an", "-vf",
+    cmd = [tool("ffmpeg"), "-nostdin", "-v", "error", "-i", str(path), "-an", "-vf",
            f"fps={_SAMPLE_FPS},scale={_W}:{_H},format=gray", "-f", "rawvideo", "-"]
     r = _run(cmd)
     if r.returncode != 0:
@@ -119,7 +133,7 @@ def _video_metrics(frames: np.ndarray) -> Dict[str, Any]:
 
 
 def _audio_metrics(path: Path) -> Dict[str, Any]:
-    cmd = ["ffmpeg", "-nostdin", "-v", "error", "-i", str(path), "-vn", "-ac", "1", "-ar", "16000", "-f", "s16le", "-"]
+    cmd = [tool("ffmpeg"), "-nostdin", "-v", "error", "-i", str(path), "-vn", "-ac", "1", "-ar", "16000", "-f", "s16le", "-"]
     r = _run(cmd)
     if r.returncode != 0 or len(r.stdout) < 3200:
         return {}

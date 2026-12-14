@@ -14,6 +14,7 @@ from typing import Any, Dict, Optional
 from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 
 from modules.route_security import require_role
+from modules.clip_check_routes import add_clip_check_routes
 
 from modules.media_intake import (
     accepted_formats_manifest,
@@ -89,6 +90,7 @@ def create_media_intake_router(
         manifest["manifest_path"] = manifest_path.as_posix()
         return manifest
 
+    add_clip_check_routes(router, lambda request: _resolve_base_dir(recording, base_dir, request.app.state))
     return router
 
 

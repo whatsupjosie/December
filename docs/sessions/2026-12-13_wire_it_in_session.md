@@ -6,3 +6,11 @@ Done: the eased Studio redraw while saving (f218062a); Alex's rewrite pass for o
 Looked at, not wired: modules/clip_analysis.py is finished but needs a button, and where it goes is a layout choice. The dialogue runtimes that look unused are loaded by name from modules/bots.py and are already wired.
 Not checked: real models, a browser, Windows. Eight PubPartner browser tests fail in this workspace both before and after.
 Next: the other unhooked pieces, in handoffs/INTEGRATION_RUN_2026-12-09.md (Owner decisions) on parts-assembly, using her four questions above.
+
+## Clip buttons (same day)
+
+The owner: "Yes and also can we have like a preview button that will upload you know maybe only the first minute of something or the first 30 seconds just a sample of it just so you can upload a tiny bit to make sure you have the right file."
+
+Done: **Preview first 30 s** and **Check this clip** beside the video import in the Control Room video editor, which wires modules/clip_analysis.py into the program (modules/clip_check_routes.py, static/clip_check.js). The preview sends the start of the file plus, for MP4/MOV, the index from its end. Without FFmpeg the preview plays from the device and the check sends nothing.
+Checked: tests/test_clip_check_buttons.py; both buttons pressed in Chrome on the running program. Not checked: Windows, a phone, a real camera file.
+Seen on the way: running the launcher with --port 8765 leaves it dropping requests, probably because the program's camera-control address also defaults to 8765. The default port 8000 is not affected by this. Not fixed.

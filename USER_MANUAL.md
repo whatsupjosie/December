@@ -2259,3 +2259,34 @@ The outside AI's answer is rewritten on your computer by the local model, in Ale
 **Checked:** a live PubPartner turn with stand-in models for both the outside AI and the local one. Not tried with a real model, on Windows, or in a browser.
 
 *Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 13, 2026. main-assembly.*
+
+---
+
+## Preview first 30 s, and Check this clip (Control Room video editor)
+
+**How to reach it**
+
+Open the control page, press **Control Room**, then **Video Editor**. The two buttons sit beside **Add or relink camera/audio proxies**.
+
+**How to use it**
+
+- Choosing a file with **Add or relink camera/audio proxies** plays it from your device. Nothing is sent anywhere by doing that.
+- **Preview first 30 s** sends only the start of a file to PubCast and plays back what arrived, so you can see it is the right one before sending all of it. It tells you how much it sent. A file under 8 MB is sent whole.
+- **Check this clip** sends the whole file. PubCast measures the picture and sound, and RePete's report appears under the buttons: size, length, cuts, focus, exposure and noise. It does not judge the story or the acting.
+- Both buttons use the clip that is selected in the bin. With none selected, **Preview first 30 s** asks you to choose a file, and **Check this clip** then uses that same file (or asks for one).
+- **Cancel** stops a send. **Close** hides the preview and report.
+- PubCast deletes its copy after answering. Nothing is added to your media library.
+- If PubCast runs on the same computer as the browser, the file never leaves that computer and uses no internet data.
+
+**If something goes wrong**
+
+- **"FFmpeg is not installed on the computer running PubCast":** both buttons need FFmpeg (ffmpeg and ffprobe) on that computer. Preview then plays the file straight from your device instead, and Check sends nothing. Install FFmpeg and start PubCast again. If FFmpeg is not on the PATH, set PUBCAST_FFMPEG to the full path of ffmpeg.exe, with ffprobe.exe beside it.
+- **"Longer than 15 minutes" or "up to 2 GB":** the check's limits. It says so before sending anything.
+- **"Proxy not loaded. Relink":** the selected clip is from an earlier visit. Choose the file again with **Add or relink camera/audio proxies**.
+- **"A preview could not be made from this slice":** some files cannot be read from their start alone. Use **Check this clip**, which sends all of it.
+- **"You are signed out":** sign in again, then press the button.
+- **The report says noise is high but the clip sounds fine:** the noise figure compares the loud parts with the quiet ones, so sound with no quiet gaps (music all the way through, a steady tone) reads as noise.
+
+**Checked:** automated tests (MOV, MP4 and WebM slices, sound only, refusals, sign-in), and both buttons pressed in Chrome against the running program on Linux, including without FFmpeg. Not tried on Windows, on a phone, or with a file from a real camera or phone.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 13, 2026. main-assembly.*

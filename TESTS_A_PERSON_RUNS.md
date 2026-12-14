@@ -56,3 +56,4 @@ you saw.
 
 - **December 13, 2026, Claude Sonnet 5.5.** With a real Gemma running: choose an outside AI for Alex, send a message, and check the reply sounds like her, keeps every number and name, and does not take too long. (Tested only with stand-in models.)
 - **December 13, 2026, Claude Sonnet 5.5.** In a real browser, record a take in the Studio and press STOP: the pictures should slow briefly, then return to normal. (Script parses; not watched.)
+- **December 13, 2026, Claude Sonnet 5.5.** On Windows, with a video straight from your phone: Control Room > Video Editor > **Preview first 30 s**, then **Check this clip**. The preview should be your clip's first 30 seconds and say how much it sent. If it says FFmpeg is not installed, install it and press again. (Tested with made-up clips on Linux only.)

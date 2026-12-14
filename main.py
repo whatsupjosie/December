@@ -746,6 +746,8 @@ class BodySizeLimitMiddleware(BaseHTTPMiddleware):
         ("/api/foresight/files/", 44 * 1024 * 1024),
         ("/api/writers-room/documents/", 3 * 1024 * 1024),  # 2i documents may be up to 2 MB of JSON
         ("/api/media/intake", 256 * 1024 * 1024),
+        ("/api/media/clip/preview", 256 * 1024 * 1024),  # a slice of a clip (modules/clip_check_routes.py)
+        ("/api/media/clip/check", 2 * 1024 ** 3),  # one whole clip, streamed to disk and deleted after
         ("/api/stt/transcribe", 8 * 1024 * 1024 + 64 * 1024),  # bounded audio plus multipart overhead
         # Production notes: up to 25 MB of attachments (modules/production_notes.py FILES_TOTAL_MAX) plus multipart overhead.
         # The route itself enforces the per-file and per-note ceilings while reading.

@@ -364,5 +364,9 @@ document.addEventListener("keydown",e=>{
 });
 window.addEventListener("pagehide",releaseURLs);
 refreshProjects().then(()=>{renderBin();renderTimeline()}).catch(fail);
-window.PubCastShootAssembly={openProject,refreshProjects,exportPlan};
+window.PubCastShootAssembly={openProject,refreshProjects,exportPlan,
+ // For static/clip_check.js: the clip selected in the bin, or null when none is.
+ hasSelectedClip:()=>Boolean(project&&currentTrackId&&project.tracks.some(t=>t.id===currentTrackId)),
+ selectedClip:async()=>{const t=selected();const blob=await resolveMedia(t);
+  if(!blob)throw Error("Proxy not loaded. Relink "+t.label+" using Import first.");return {blob,name:t.label}}};
 })();

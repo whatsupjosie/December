@@ -254,10 +254,22 @@
             <label class="muted small">Add or relink camera/audio proxies
               <input id="ed-import" type="file" accept="video/*,audio/*" multiple />
             </label>
+            <button id="ed-clip-preview" type="button" title="Sends only the first 30 seconds to PubCast and plays it back, so you can see it is the right file">Preview first 30 s</button>
+            <button id="ed-clip-check" type="button" title="Sends the whole clip to PubCast and measures its picture and sound">Check this clip</button>
+            <input id="ed-clip-pick" type="file" accept="video/*,audio/*" hidden />
             <label class="muted small"><input id="ed-cache" type="checkbox" /> Keep small proxies locally for next session</label>
             <input id="ed-sidecar" type="file" accept=".json,application/json" aria-label="Load clacker sidecar" />
             <button id="ed-original" type="button" title="Download the selected source exactly as imported; never transcode or upscale it">Export Selected Source Unchanged</button>
             <span id="ed-status" class="muted small" role="status" aria-live="polite">New or open a shoot to begin.</span>
+          </div>
+          <div id="ed-clip-panel" hidden style="margin:0 0 8px">
+            <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap">
+              <span id="ed-clip-status" class="muted small" role="status" aria-live="polite"></span>
+              <button id="ed-clip-cancel" type="button" hidden>Cancel</button>
+              <button id="ed-clip-close" type="button" title="Hide the preview and report">Close</button>
+            </div>
+            <video id="ed-clip-sample" controls playsinline hidden style="width:100%;max-width:480px;background:#000;border-radius:6px;margin-top:6px"></video>
+            <div id="ed-clip-report" class="small" hidden style="white-space:pre-wrap;margin-top:6px"></div>
           </div>
           <div class="grid two" style="gap:12px">
             <div>
@@ -646,6 +658,7 @@
   <script src="/static/editor_interchange.js"></script>
   <script src="/static/editor_sync_store.js"></script>
   <script src="/static/editor_sync_station.js"></script>
+  <script src="/static/clip_check.js"></script>
   <script src="/static/editor_ui.js"></script>
   <script src="/static/tts.js"></script>
   <script src="/static/bots.js"></script>
