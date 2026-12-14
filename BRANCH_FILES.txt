@@ -460,3 +460,5 @@ tools/twoi_checks/host.py
 tools/twoi_checks/layout_probe.py
 tools/twoi_checks/menu_smoke.py
 modules/pubcast_presence.py
+modules/contextual_meaning.py
+tests/test_contextual_meaning.py
