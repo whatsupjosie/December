@@ -362,6 +362,8 @@ function connectWS(){try{ws=new WebSocket(window.ReachAuth.websocketURL('/ws/con
 function handleWsEvent(m){
   switch(m.type){
     case 'director_cut':
+    case 'camera_cut':      // the names the server actually sends for a cut or a switch
+    case 'camera_switch':
       refreshCanonical();
       break;
     case 'production_state':

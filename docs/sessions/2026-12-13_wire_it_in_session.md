@@ -50,3 +50,10 @@ Wired: Apply to studio on the Lighting Explorer (preset, mix, hand-changed setti
 Engine fixes found on the way: whole numbers (Kelvin, angles) snapped instead of blending; a fade still running overwrote an instant preset.
 Not wired: static/pubcast_lighting_engine.js. It is a second, browser-side copy of the engine with shaders for a layered sprite renderer that no page has, and modules/lighting_engine.py already does the job it duplicates. Kept as it is.
 Seen, not changed: stage.html receives lighting_preset and marks the page, but no style uses the mark. modules/unity_bridge.py still expects "lighting_update".
+
+## Typewriter store and unheard messages (December 14)
+
+modules/documents.py (Drafts/Scripts/Notes/Inbox/Sent store): not wired. No screen uses it, 2i saves writing as its own .2i files, and typewriter_console.html is a sound and hotspot demo with no text entry. A second store would be a duplicate.
+Compared every message name the pages wait for with what is sent.
+- control_room.html waited for "director_cut"; the server sends "camera_cut" and "camera_switch". Fixed. (The page also polls, so it was catching up a moment later.)
+Left, each with no working place today: mood_change on the stage pages (they expect warm/tense/cool moods; the server's avatar moods are different words, so joining them would only force "neutral"); surface_created/deleted in editor_ui.js (the #surface-list it fills is on no page); performance_profile_changed (only an internal executor changes the profile); static/avatar_glow.js (no page loads it).

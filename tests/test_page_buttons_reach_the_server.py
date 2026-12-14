@@ -50,3 +50,10 @@ def test_delete_removes_an_added_bot(client):
 def test_the_story_arc_is_not_empty(client):
     beats = client.get("/api/story/beats").json()["beats"]
     assert beats and beats[0]["title"] and beats[0]["summary"]
+
+
+def test_the_control_room_hears_a_cut():
+    page = (STATIC / "control_room.html").read_text(encoding="utf-8", errors="replace")
+    server = (STATIC.parent / "modules" / "production_routes.py").read_text(encoding="utf-8")
+    for name in ("camera_cut", "camera_switch"):
+        assert f'"{name}"' in server and f"case '{name}':" in page
