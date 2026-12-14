@@ -14,7 +14,7 @@ Labels: RAN = run and seen. READ = opened and read. GUESS = reasoning, not check
 
 Then: she is done with this subject. Do not raise it with her again; anything further on it goes in records like this one.
 
-## What changed on main-assembly
+## What changed on main-assembly (`147f88f`; the pubpartner and 2i commits name it `6052c57`, its id before it was put on top of `25f6e5a`)
 
 - `modules/situation_reading.py`: the three steps (`check_gently`, `open_door`, `explain_concern`), the conditions for each, closing for good, the step log and the per-person bar that rises when a step proves wrong, the resources line, and the reply checks (`disputes_their_word`, `implies_danger`, `alarm_words`, `threat`, `dismissive_label`, `questions_their_word`, a wider `unasked_resource`). The owner's dials are in `OwnerDials`. 0.85 is Claude's number for "significantly larger than 50%".
 - `modules/emotional_orchestrator.py`: System Alex keeps a person's own words unless another reading is at least 0.85.
