@@ -116,7 +116,7 @@ Many branches are stacked inside each other, so integrate the **tip** of each li
 | # | Piece (tip branch) | Contains | Ahead | Files: same / differs / missing | What it says about itself (READ from its commits and handoff names) |
 |---|---|---|---|---|---|
 | 1 | `participant-audio-generation-fix` | | 2 | 0 / 1 / 1 | Guard participant mic disconnect by connection generation, plus a regression test. **DONE 2026-12-10: in main-assembly (`27c0d7ca`, manual `502cc662`), original on archive (`55d8b42b`).** |
-| 2 | `claude/studio-debug-2026-12-06` | | 4 | 0 / 4 / 1 | Sound files and mic stop together with the take; stage redraw eased while saving. Handoff `handoffs/STUDIO_DEBUG_2026-12-06.md` |
+| 2 | `claude/studio-debug-2026-12-06` | | 4 | 0 / 4 / 1 | **DONE 2026-12-13: main-assembly `f218062a`, original on archive.** Sound files and mic stop together with the take; stage redraw eased while saving. Handoff `handoffs/STUDIO_DEBUG_2026-12-06.md` |
 | 3 | `chatgpt/shared-eq-human-context-2026-12-09` | | 1 | 0 / 16 / 10 | "Share contextual EQ guidance and preserve qualified personal lessons". Made today, before the peekaboo work went in, and touches the same EQ area. Check rule 7 (Alex's memories of Josie) and reconcile with `companion_support/play_frame.py` |
 | 4 | `capture/performance-fidelity-2026-12-06` | | 12 | 0 / 4 / 5 | Facial geometry tests; Alex's advisory role in performance reviews. Handoff `handoffs/ALEX_PERFORMANCE_FIDELITY_2026-12-06.md`. Another branch says the capture engine was "reconciled from" it, so part may already be in |
 | 5 | `claude/studio-desk-framing-2026-12-09` | `chatgpt/studio-live-performer-2026-12-08` | 3 | 0 / 7 / 26 | Webcam drives Studio performers; limbs move only when both ends are in the picture. Handoffs `STUDIO_LIVE_PERFORMER_2026-12-08.md`, `STUDIO_DESK_FRAMING_2026-12-09.md` |
@@ -218,7 +218,7 @@ Phase C (2026-12-11): pieces 1 to 37 are done, each tested before and after, its
 
 Held while 2i was finished, next in line: Sir Purfluous (work in progress outside the repo, now piece 37 unless she picks otherwise), then the remaining recovery donors.
 
-Next step: Phase B, row 2: `claude/studio-debug-2026-12-06` (read its handoff `handoffs/STUDIO_DEBUG_2026-12-06.md` on that branch first). Phase A and Phase B row 1 are done. Nothing else in Phases B to D has been started.
+Next step (updated 2026-12-13, Claude Sonnet 5.5): Phase B rows 1 and 2 are done. Phase C progress is listed above. The owner, 2026-12-13: "Just start with what's there. Is it done? Or at least done enough to integrate it? Does it have a proper place in there? Will it do the job that we need it to do? Is it the best we have to do that job? And then put it in." So work through what is in main-assembly and not hooked up, by those four questions. Done this way: modules/pubpartner_rephrase.py (main-assembly 34e54d3d). Session record: docs/sessions/2026-12-13_wire_it_in_session.md on main-assembly (tip aa89129e).
 
 Row 2 touches recording ("Sound files and mic stop together with the take; stage redraw eased while saving"). The two recording tests above already fail on clean main-assembly in this sandbox because saving falls behind. Run them on clean and merged, and compare where they fail and the save timing (archive `branches/participant-audio-generation-fix/evidence/pw_console_log.py` logs it with `PW_CAPTURE_WATCH=1`). If row 2 changes that timing, say so.
 
