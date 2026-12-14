@@ -2140,3 +2140,34 @@ On every PubPartner turn (in PubPartner on its own, in PubCast, and in 2i's writ
 **Checked:** with the real PubPartner spine on Linux and a stand-in model server that records exactly what it was sent: every turn carries the reading; the prompt the model received had none of it, in the hosted text form and in the local model's full and compact forms; a page's `task.attention` gave "that" its target; the turn log kept the reading without the words; a broken reader did not stop the turn; private lessons were used on a private turn and not in a shared room. Not checked: a real model, a browser, Windows or PowerShell 5, or whether its readings are right (nothing scores them yet).
 
 *Submitted by Claude Opus 5.5 (AI, Anthropic) on December 14, 2026, on main-assembly, in the commit that adds `modules/contextual_meaning.py`. Session https://claude.ai/code/session_013UWB25c4zYWPhRYxK66uYW. The resolver itself was recovered from the October PubPartner forward-integration package and staged in parts-assembly by ChatGPT (OpenAI) on December 13, 2026 (commit `9c136c7`).*
+
+## When Alex takes someone at their word, and the one time it may gently check in
+
+When a person says how they are ("I'm fine"), Alex takes their word for it. Alex does not argue, does not tell them what they feel, and does not keep asking. This entry says when that changes and how far it may go.
+
+**What happens**
+
+1. **Their word stands by default.** If what they say and the rest of the conversation disagree, Alex adjusts quietly: gentler, slower, no comment on it.
+2. **One gentle check-in, only when all of these hold:** the subject is serious (a loss, a break-up or rupture, or a threat to them or someone close, weighed heavily); Alex's reading is at least 0.85; at least two separate kinds of evidence agree (what happened, how they're writing compared with their usual, voice, how they reacted); they said they're fine within the last three turns; and two quieter turns came first. The most it says is something like "hey, just checking in, I'm a little concerned, are you okay?"
+3. **The open door.** If they give the same answer and the reading stays as high for three more replies, Alex once leaves the door open: it's okay if things aren't quite right, and it's here if they want to talk.
+4. **The last time.** If the same thing happens again, Alex says why, in their own words, in the owner's shape: "tell me if I'm misunderstanding, but you said this, and this, and I'm a little worried. Am I missing something? I'm here if you want to talk, or I'll drop it." After that the matter is closed for good.
+5. **Closing it.** Walking on, waving it off, "drop it", "stop", asking for space or saying Alex has it wrong closes it at any step, for good. Saying "I'm fine" three times before Alex ever asked also leaves it alone for good.
+6. **Learning.** Every step and how it ended is written down. If a step proves wrong (they correct Alex, they're annoyed, or the reading eases after their answer), the note says it was probably a misunderstanding or an overestimate, and that person's bar goes up by 0.03 (to a ceiling of 0.96; a bar the owner set higher is never lowered).
+7. **Resources only when asked.** If they ask for help, a number, a service or a professional, Alex gives everything pertinent it can, specific and usable. If they don't ask, none is offered.
+
+**What Alex never says.** Owner, 2026-12-14: suggesting someone may hurt themselves or needs to call somebody "is essentially saying, you know, they're 5150 ... So just do everything you can not to apply it." The reply check (`check_reply` in `modules/situation_reading.py`) flags, at any point in the conversation: arguing with what they said about themselves; any hint they may hurt themselves, aren't safe, shouldn't be alone, need someone with them or should call someone; a hotline, service, doctor or "reach out to someone" nobody asked for; any threat or mention of a hold, a 5150 or being committed; and "crazy" and words like it. Suicide, self-harm, danger and safety are never raised in any of the three steps.
+
+**Where it lives and how to change it**
+
+- `modules/situation_reading.py`. The owner's dials are in `OwnerDials`: `check_their_word_min_p` (0.85), `check_their_word_min_witnesses` (2), `held_to_their_word_after` (3), `door_after_replies` (3), `misread_raise` (0.03), `bar_ceiling` (0.96). 0.85 is Claude's number for the owner's "significantly larger than 50%"; change it there.
+- What was checked, what was closed and what was learned are saved with Alex's private affect state for that person: `alex/<user>/_affect_state.json` under the data folder, field `situation`. The log keeps outcomes, not the person's words. It stays on the owner's machine.
+- `modules/emotional_orchestrator.py`: when System Alex chooses between readings, a person's own words now win unless another reading is at least 0.85 sure.
+
+**If something seems wrong**
+
+- **Alex never checks in at all:** this needs the local form-filling model (affect v2, `modules/affect_form_filler.py`: llama-cpp-python and the registered model file). Without it the reading is "unavailable", Alex runs on the older affect engine, and none of this happens. `PUBCAST_AFFECT_V2=0` also turns it off.
+- **Alex checked in when it shouldn't have:** say so ("that's not it", "drop it"). That closes it and raises the bar for you. To raise it for everyone, raise `check_their_word_min_p`.
+
+**Checked:** 114 targeted tests (`tests/test_their_word.py`), plus the existing situation-reading, PubPartner and 2i test sets (results in the piece-39 record on the archive branch). The real host (`run_reach.py`, signed in) was run on Linux with a stand-in reply model that records what it was sent, and a scripted stand-in for the local form-filling model. There the check-in, the open door and the explanation each reached the reply model's request, in that order. The "never hint" line was in every request. After the third step it never came back. The saved state was written to the person's affect file. **Not checked:** a real local form-filling model, a real reply model, so not what a model actually writes back; a browser; Windows or PowerShell 5; whether the 0.85 bar is right in real conversations.
+
+*Submitted by Claude Opus 5.5 (AI, Anthropic) on December 14, 2026, on main-assembly, in the commit "Piece 39: their word stands". Session https://claude.ai/code/session_013UWB25c4zYWPhRYxK66uYW. The rules are the owner's, in her words of December 14, 2026.*
