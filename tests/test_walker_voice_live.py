@@ -19,6 +19,7 @@ import time
 import httpx
 import pytest
 
+from tests.test_positions_live import seed_owner
 from tests.test_nudge_bridge_live import host, owner  # noqa: F401  (host is the running-server fixture)
 from tests.test_pubworld_speaking_nametags_live import walk_in
 from tests.test_two_player_world import _signed_in, tok
@@ -78,7 +79,8 @@ def test_people_in_a_room_talk_live_with_personal_and_owner_mutes_and_push_to_ta
     if made.returncode:
         pytest.skip("this ffmpeg has no flite voice to make the test sentence")
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=mono", "-t", "3", str(silence)], check=True)
-    for who in ("vee", "sam"):
+    seed_owner(data)                       # the owner's real account, as setup makes it
+    for who in ("tal", "vee", "sam"):
         assert owner("POST", base, "/api/pubworld/doors/invite", json={"door": "_place", "user_id": who, "invited": True}).status_code == 200
     stt = httpx.get(base + "/api/stt/status", headers={"Authorization": f"Bearer {tok('josie', 'owner')}"}).json()
     args = ["--no-sandbox", "--use-gl=swiftshader", "--enable-unsafe-swiftshader", "--autoplay-policy=no-user-gesture-required",
@@ -89,24 +91,24 @@ def test_people_in_a_room_talk_live_with_personal_and_owner_mutes_and_push_to_ta
             others = p.chromium.launch(args=args + [f"--use-file-for-fake-audio-capture={silence}"])
         except Exception as exc:
             pytest.skip(f"no Chromium available: {exc}")
-        jctx, josie = _signed_in(josie_browser, "josie", "owner")
+        jctx, talker = _signed_in(josie_browser, "tal", "guest")      # not the owner: the owner can't be muted by a listener
         vctx, vee = _signed_in(others, "vee", "guest")
         sctx, sam = _signed_in(others, "sam", "guest")
         for ctx in (jctx, vctx, sctx):
             ctx.grant_permissions(["microphone"], origin=base)
-        for page in (josie, vee, sam):
+        for page in (talker, vee, sam):
             walk_in(page, base)
-        for page in (josie, vee, sam):
+        for page in (talker, vee, sam):
             voice_on(page)
-        josie.wait_for_function("/2 people here can hear you/.test(document.getElementById('voiceStatus').textContent)", timeout=20000)
+        talker.wait_for_function("/2 people here can hear you/.test(document.getElementById('voiceStatus').textContent)", timeout=20000)
 
-        # Vee and Sam hear Josie live, and Josie glows on their pages while she talks
-        assert hears_more(vee, "josie") and hears_more(sam, "josie")
-        vee.wait_for_function("document.querySelector('#figLayer .fig[data-who=\"josie\"]').classList.contains('speaking')", timeout=10000)
-        assert josie.evaluate("window.PubCastWalk.talk.voice.sent") > 0
-        assert heard(josie, "vee") == 0 and heard(josie, "sam") == 0      # silent microphones send nothing (the voice gate)
+        # Vee and Sam hear the speaker live, and the speaker glows on their pages while talking
+        assert hears_more(vee, "tal") and hears_more(sam, "tal")
+        vee.wait_for_function("document.querySelector('#figLayer .fig[data-who=\"tal\"]').classList.contains('speaking')", timeout=10000)
+        assert talker.evaluate("window.PubCastWalk.talk.voice.sent") > 0
+        assert heard(talker, "vee") == 0 and heard(talker, "sam") == 0      # silent microphones send nothing (the voice gate)
 
-        # what Vee's page actually plays is Josie's sentence
+        # what Vee's page actually plays is the speaker's sentence
         played = vee.evaluate(RECORD, 7)
         assert played["peak"] > 0.05, played["peak"]
         if stt.get("available"):
@@ -117,46 +119,49 @@ def test_people_in_a_room_talk_live_with_personal_and_owner_mutes_and_push_to_ta
             print("VEE HEARD:", words, "peak", round(played["peak"], 3), "seconds", round(played["seconds"], 1))
             assert "hear me" in words or "josie" in words or "hello" in words, words
 
-        # Vee mutes Josie for herself: Vee stops hearing her; Sam still does
         vee_auth = {"Authorization": f"Bearer {tok('vee', 'guest')}"}
-        assert httpx.post(base + "/api/speech/mutes", json={"user_id": "josie"}, headers=vee_auth).status_code == 200
-        time.sleep(1)
-        assert not hears_more(vee, "josie") and hears_more(sam, "josie")
-        assert httpx.delete(base + "/api/speech/mutes/josie", headers=vee_auth).status_code == 200
-        assert hears_more(vee, "josie")
+        hosting = httpx.post(base + "/api/speech/mutes", json={"user_id": "josie"}, headers=vee_auth)
+        assert hosting.status_code == 403 and hosting.json()["detail"] == "You can't mute the host."      # the owner hosts
 
-        # the owner mutes Josie for everyone: nobody hears her, and her page says so
-        mute = owner("POST", base, "/api/governance/mute", json={"user_id": "josie"})
-        assert mute.status_code == 200, mute.text
-        josie.wait_for_function("document.getElementById('voiceBtn').classList.contains('refused')", timeout=15000)
-        assert "Nobody hears your voice" in josie.locator("#voiceStatus").text_content()
+        # Vee mutes the speaker for herself: Vee stops hearing them; Sam still does
+        assert httpx.post(base + "/api/speech/mutes", json={"user_id": "tal"}, headers=vee_auth).status_code == 200
         time.sleep(1)
-        assert not hears_more(vee, "josie") and not hears_more(sam, "josie")
-        assert owner("POST", base, "/api/governance/unmute", json={"user_id": "josie"}).status_code == 200
-        assert hears_more(sam, "josie", 10)
-        josie.wait_for_function("!document.getElementById('voiceBtn').classList.contains('refused')", timeout=15000)
+        assert not hears_more(vee, "tal") and hears_more(sam, "tal")
+        assert httpx.delete(base + "/api/speech/mutes/tal", headers=vee_auth).status_code == 200
+        assert hears_more(vee, "tal")
+
+        # the owner mutes the speaker for everyone: nobody hears her, and her page says so
+        mute = owner("POST", base, "/api/governance/mute", json={"user_id": "tal"})
+        assert mute.status_code == 200, mute.text
+        talker.wait_for_function("document.getElementById('voiceBtn').classList.contains('refused')", timeout=15000)
+        assert "Nobody hears your voice" in talker.locator("#voiceStatus").text_content()
+        time.sleep(1)
+        assert not hears_more(vee, "tal") and not hears_more(sam, "tal")
+        assert owner("POST", base, "/api/governance/unmute", json={"user_id": "tal"}).status_code == 200
+        assert hears_more(sam, "tal", 10)
+        talker.wait_for_function("!document.getElementById('voiceBtn').classList.contains('refused')", timeout=15000)
 
         # Sam walks out to the Monument: out of the room, out of earshot
         walk_in(sam, base, "monument/day", "monument")
         time.sleep(1)
-        assert not hears_more(sam, "josie")
-        assert hears_more(vee, "josie")
+        assert not hears_more(sam, "tal")
+        assert hears_more(vee, "tal")
 
-        # push to talk: nothing goes out until Josie holds the button
-        josie.check("#voicePtt")
-        assert josie.locator("#voiceTalk").is_visible()
+        # push to talk: nothing goes out until the speaker holds the button
+        talker.check("#voicePtt")
+        assert talker.locator("#voiceTalk").is_visible()
         time.sleep(1)
-        assert not hears_more(vee, "josie", 4)
-        josie.dispatch_event("#voiceTalk", "pointerdown")
-        assert hears_more(vee, "josie")
-        josie.dispatch_event("#voiceTalk", "pointerup")
+        assert not hears_more(vee, "tal", 4)
+        talker.dispatch_event("#voiceTalk", "pointerdown")
+        assert hears_more(vee, "tal")
+        talker.dispatch_event("#voiceTalk", "pointerup")
         time.sleep(1)
-        assert not hears_more(vee, "josie", 4)
+        assert not hears_more(vee, "tal", 4)
 
         # turning voice off ends it cleanly
-        josie.click("#voiceBtn")
-        assert josie.evaluate("window.PubCastWalk.talk.voice") is None
-        for page in (josie, vee, sam):
+        talker.click("#voiceBtn")
+        assert talker.evaluate("window.PubCastWalk.talk.voice") is None
+        for page in (talker, vee, sam):
             assert page.errors == [], page.errors
         josie_browser.close()
         others.close()

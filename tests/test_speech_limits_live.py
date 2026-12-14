@@ -81,7 +81,8 @@ def test_a_personal_mute_hides_one_person_from_one_listener_and_nobody_is_told(h
         assert "ben one" not in history(base, "amy") and "ben two" not in history(base, "amy")   # not in what she reloads either
         assert {"ben one", "ben two", "cy one"} <= set(history(base, "cy"))
         assert ok(api(base, "GET", "/api/speech/mutes", "cy", "guest"))["mutes"] == []           # her list is hers
-        ok(api(base, "POST", "/api/speech/mutes", "amy", "owner", json={"user_id": "josie"}))   # anyone, even the owner
+        hosting = api(base, "POST", "/api/speech/mutes", "amy", "guest", json={"user_id": "josie"})
+        assert hosting.status_code == 403 and hosting.json()["detail"] == "You can't mute the host."   # the owner hosts
 
         ok(api(base, "DELETE", "/api/speech/mutes/ben", "amy", "guest"))
         ok(say(base, "ben", "ben three"))

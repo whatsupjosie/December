@@ -15,3 +15,12 @@ Claude Sonnet 5.5 (AI, Anthropic), with the owner. Work and results: `handoffs/H
 2. Answered.
 3. Another Claude session built this in step 7d (`c110c33`) from her words there; this work was combined with it.
 4. Built and tested.
+
+## Later the same day
+
+5. "Yes" (to running the Windows copy of Python under Wine in the workspace).
+6. "I should clarify, when I said the host can't be banned, that was a slight mistake. I was using the host interchangeably with the owner. If the host is someone other than the owner, then yes, the host can be banned."
+7. "If we say host in terms of who is hosting the session, then in that sense the host cannot be banned. Otherwise the entire session crashes. If we use host just to mean who is hosting the party, the event, well, if they're just hosting and the owner is there and it's their program and it's the one hosting the feed, then in that case the host can be banned."
+8. "whatever account the copy of the program is registered to is the owner."
+
+6 to 8: the rule was corrected to protect the owner only. 5: results are in the handoff.

@@ -5,13 +5,14 @@ from __future__ import annotations
 
 import asyncio
 
-from tests.test_positions_live import seed
+from tests.test_positions_live import seed, seed_owner
 from tests.test_two_player_world import Walker, api, host  # noqa: F401  (host is the running-server fixture)
 
 
 def test_the_host_cannot_be_muted_on_the_real_server(host):
     base, port, data = host
     seed(data, "mana", "mhal", "mcy")
+    seed_owner(data)
 
     async def run():
         josie = await Walker.open(port, "hm-josie", "josie", "owner")
@@ -31,5 +32,8 @@ def test_the_host_cannot_be_muted_on_the_real_server(host):
         listed = {m["user"] for m in api(base, "GET", "/api/speech/mutes", "mana", "guest").json()["mutes"]}
         assert listed == {"mcy"}
         await josie.ws.close()
+        await asyncio.sleep(0.5)                                  # no walker window open: still the registered owner
+        away = mute("josie")
+        assert away.status_code == 403 and away.json()["detail"] == "You can't mute the host.", away.text
 
     asyncio.run(run())

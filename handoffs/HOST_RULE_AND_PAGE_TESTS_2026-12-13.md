@@ -7,6 +7,8 @@ For a cold reader. Branch: `main-assembly`, built on `c110c33` (step 7d, another
 - "If no one is on duty, then that would imply that the host isn't there. If the host isn't there, then there'd be no session."
 - "session, and the host can't be banned. The host can't be banned."
 
+> **CORRECTION, same day: item 1 below was wrong and has been replaced.** The owner said she had used "host" for "owner". See "Correction" at the end. Do not protect Host or Director positions from bans.
+
 ## Done, and how it was checked (RAN unless marked)
 
 1. **Host and director can't be banned, booted, chat-banned or let go from a talking-to** while they hold the position, by anyone, the owner included. The owner takes the position back first.
@@ -37,3 +39,21 @@ Step 7d (`c110c33`) records the owner's words, "There's never going to be nobody
 ## Next step
 
 Ask the owner for leave to run a Windows build of Python, with PubCast on it, under Wine.
+
+## Correction: "host" meant the owner (2026-12-13, 15:38 to 15:40 Los Angeles time)
+
+Her words, unchanged:
+
+- "I should clarify, when I said the host can't be banned, that was a slight mistake. I was using the host interchangeably with the owner. If the host is someone other than the owner, then yes, the host can be banned."
+- "If we say host in terms of who is hosting the session, then in that sense the host cannot be banned. Otherwise the entire session crashes. If we use host just to mean who is hosting the party, the event, well, if they're just hosting and the owner is there and it's their program and it's the one hosting the feed, then in that case the host can be banned."
+- "whatever account the copy of the program is registered to is the owner."
+
+Now (RAN): only the owner account is protected (`userdb.is_owner`, hooked to `GovernanceEngine.ban_refusal` in `main.py`). Host and Director positions can be banned. The director mute change in item 1 was undone. Before this the owner could permanently ban their own account (200, then refused everywhere).
+
+Open, hers to decide: "You can't mute the host." (step 3, another session) still protects a Host position as well as the owner. It was not changed.
+
+Also fixed (RAN, failed before, passed after): the owner could be put on someone's mute list whenever the owner had no walker window open, because `speech.is_host` only knew the owner from an open socket. It now asks `userdb.is_owner` as well. `tests/test_host_cannot_be_muted_live.py` covers it.
+
+Two older tests muted the owner and now expect the refusal: `tests/test_speech_limits_live.py` ("anyone, even the owner" passed only because of the gap above) and `tests/test_walker_voice_live.py` (already failing at `147c280`; its speaker is now a guest, so personal mutes are still exercised).
+
+RAN after the changes: host ban and mute, positions, security holds, auto security, security page in Chromium, linked copies, cricket, governance, speech, walker and two-player tests: 202 passed, 4 skipped (speech models not installed), 1 failed (the voice test), which passed after its update. The full test folder was NOT rerun after this correction.

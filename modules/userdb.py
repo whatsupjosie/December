@@ -513,6 +513,17 @@ async def update_password_hash(username: str, hashed_password: str) -> bool:
     return await _in_thread(_sync_update_password_hash, username, hashed_password)
 
 
+def is_owner(username: str) -> bool:
+    """Whether this account is the owner's. Not async: the ban check asks from inside ordinary calls."""
+    conn = _get_connection()
+    try:
+        row = conn.execute("SELECT 1 FROM users WHERE role = 'owner' AND lower(username) = lower(?)",
+                           (str(username),)).fetchone()
+    finally:
+        conn.close()
+    return row is not None
+
+
 async def get_user(username: str) -> Optional[Dict[str, Any]]:
     return await _in_thread(_sync_get_user, username)
 

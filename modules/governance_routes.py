@@ -570,9 +570,6 @@ def create_governance_router(gov: GovernanceEngine, hub: Any = None, authority_b
         by = bound_actor(request=request, identity=identity, explicit_value=body.get("banned_by"), field_name="banned_by")
         await protect(identity, user_id)
         reason = _string_field(body, "reason", default="", max_length=512)
-        refusal = gov.ban_refusal(user_id) if getattr(gov, "ban_refusal", None) else ""
-        if refusal:
-            raise HTTPException(403, refusal)
         try:
             limits.chat_ban(user_id, by, reason)
         except SpeechError as exc:

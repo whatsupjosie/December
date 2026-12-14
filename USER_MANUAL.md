@@ -1170,6 +1170,8 @@ Two places. On the **World Chat** page (and the host line), each line from anoth
 - **Their lines are still there:** refresh the page; if it persists, tell the owner.
 - **This does not mute their microphone:** it hides their chat for you only. Microphones in a production are the production’s, and staff mute those.
 
+*Added by Claude Sonnet 5.5 (AI, Anthropic) on December 13, 2026, on main-assembly: the owner (the account this copy is registered to) now can't be muted even with no PubCast window open. Before, they could be. Checked on a running PubCast on Linux, temporary data.*
+
 **Checked:** On a real running PubCast with sign-in required, with three signed-in people on real chat connections: the person who muted heard nothing from the muted one, in new lines or in reloaded history, while everyone else and the muted person were unaffected. The Mute and Unmute buttons were pressed in a real browser (Chromium). Keeping the list through a restart was tested at the program's own level, not by restarting the whole host. Not tried on Windows or a real phone.
 
 *Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 6, 2026. Code: branch claude/cricket-network-2026-12-04, commit 473d3200. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
@@ -2060,23 +2062,20 @@ What it drafts for a person (trouble with people):
 
 ---
 
-## The host can't be banned or booted
+## Who can't be banned or booted
 
-The user's rule, December 13, 2026: “the host can't be banned. The host can't be banned.”
+**The owner can't be banned or booted.** The owner is the account this copy of PubCast is registered to. The session runs on their program, so putting them out would take the whole session down. This also stops the owner banning their own account by mistake, and it covers chat bans.
 
-**Who counts as the host:** whoever holds the **Host** position in an open gathering or event, or the **Director** position in an open shoot.
+The user's words, December 13, 2026: “If we say host in terms of who is hosting the session, then in that sense the host cannot be banned. Otherwise the entire session crashes.” And: “whatever account the copy of the program is registered to is the owner.”
 
-**What it does:** while they hold that position, nobody can ban them, boot them, ban them from chat, or let them go from a talking-to. This includes you as the owner. A director also can't be muted by guests now, the same as a host.
-
-**To remove someone who is hosting:** open **/positions**, press **Take back** beside their position (or **Close session**), then ban or boot as usual.
-
-**Still possible:** the warnings, freezing and the waiting room work as before. A ban made before they were given the position stays in place.
+**Someone who is only hosting the event can be banned.** That means the **Host** position, or the **Director** position of a shoot. Ban or boot them as you would anyone else; the usual rules about who may act against them still apply (see /positions). They still can't be muted by guests if they hold **Host**.
 
 **If something goes wrong**
 
-- **“The host can't be banned or booted. They are host of …”:** take the position back first, as above.
-- **A saved assignment keeps making them host:** press **Remove** under Saved assignments, then take the position back.
+- **“The owner can't be banned or booted: the session runs on their program.”:** that is expected. To stop the session, close PubCast.
 
-**Checked:** on a real running PubCast with sign-in required (Linux), on a temporary data folder: for a host and for a director, the owner's permanent ban, session ban, boot and chat ban were each refused with that message and worked once the position was taken back; a staff account's attempts were refused too. The same check succeeded in banning them before this change. The director mute refusal was checked the same way. Across two copies on separate machines, the other copy refused to boot its host (through its older rule that protects position holders). Letting a host go from a talking-to was not run. Not checked on Windows or a phone.
+**Checked:** on a real running PubCast with sign-in required (Linux), on a temporary data folder: ban (permanent and session), boot and chat ban against the owner were refused for the owner and for a staff account; before this change the owner could permanently ban their own account. A host and a director were banned by the owner. Not checked on a phone.
 
 *Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 13, 2026, on main-assembly, in the commit that adds `handoffs/HOST_RULE_AND_PAGE_TESTS_2026-12-13.md`.*
+
+*Corrected by Claude Sonnet 5.5 (AI, Anthropic) on December 13, 2026, on main-assembly: the earlier version of this entry (commit `aba85ae`) said a Host or Director could not be banned. The user corrected that the same day: “I was using the host interchangeably with the owner. If the host is someone other than the owner, then yes, the host can be banned.”*

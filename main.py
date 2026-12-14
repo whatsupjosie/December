@@ -1432,14 +1432,19 @@ async def lifespan(application: FastAPI):
     # Who may decide what: the owner, and the positions the owner hands out (modules/positions.py).
     global positions, presence
     positions = Positions(DATA_DIR / "positions.db", audit=governance._audit)
-    governance.ban_refusal = positions.ban_refusal      # "the host can't be banned" (the user, 2026-12-13)
+    # The user, 2026-12-13: whoever is hosting the session, whose program carries the feed, "cannot be banned.
+    # Otherwise the entire session crashes." Someone only hosting the event can be.
+    governance.ban_refusal = lambda user: (
+        "The owner can't be banned or booted: the session runs on their program." if userdb.is_owner(user) else "")
     from modules.speech_limits import SpeechLimits
     from modules.mute_routes import create_mute_router
     from modules import participant_audio as participant_audio_module
     speech = SpeechLimits(DATA_DIR / "speech_limits.db", audit=governance._audit)
     # Who the host is right now, for "You can't mute the host." (the user, 2026-12-13): whoever holds the host
     # position in an open session, and the owner, who hosts the place itself.
-    speech.is_host = lambda user: str(pubworld_private.role(user)) == "owner" or positions.is_host(user)
+    from modules.positions import HOST as _HOST_POSITION
+    speech.is_host = lambda user: userdb.is_owner(user) or str(pubworld_private.role(user)) == "owner" or any(
+        h["position"] == _HOST_POSITION for h in positions.held(user))
     application.include_router(create_mute_router(speech, name_of=pubworld_private.name_of))
     participant_audio_module.SILENCED = governance.is_muted      # a muted person's microphone is not passed on
     participant_audio_module.LOG = governance._audit             # mixer mutes and solos go into the security log
@@ -5728,9 +5733,6 @@ async def _decide_talk(host: Any, identity: Dict[str, Any], target: str, outcome
         raise HTTPException(403, "Only the host, or someone the host or owner appoints, can end this talking-to.")
     if not positions.may_act_on(user, role, first["user"], await _role_of(first["user"])):
         raise HTTPException(403, "Only the owner can do that to this person.")
-    refusal = positions.ban_refusal(first["user"]) if outcome == "let_go" else ""
-    if refusal:                          # before anything is settled, so the talking-to stays open
-        raise HTTPException(403, refusal)
     name = await _cricket_name_of(user)
     talk = positions.open_talk(target)                       # looked at again: nothing below waits on anything
     if talk is None or talk["id"] != first["id"]:
