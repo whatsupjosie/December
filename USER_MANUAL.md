@@ -2105,3 +2105,34 @@ The user's words, December 13, 2026: “If we say host in terms of who is hostin
 *Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 13, 2026, on main-assembly, in the commit that adds `handoffs/HOST_RULE_AND_PAGE_TESTS_2026-12-13.md`.*
 
 *Corrected by Claude Sonnet 5.5 (AI, Anthropic) on December 13, 2026, on main-assembly: the earlier version of this entry (commit `aba85ae`) said a Host or Director could not be banned. The user corrected that the same day: “I was using the host interchangeably with the owner. If the host is someone other than the owner, then yes, the host can be banned.”*
+
+---
+
+## What PubPartner understood a message to mean (the meaning reading)
+
+On every PubPartner turn (in PubPartner on its own, in PubCast, and in 2i's writing partner) the **Contextual Meaning Resolver** writes down how it read the message: the words as said, any other readings it was given, how sure it is, whether something is still unclear, what "this", "that" or "it" points to when it was told, whether the message is a question, a request or a statement, and what extra information would settle it. It never changes or replaces the exact words; those stay in the Verbatim Vault.
+
+**It does not change what Alex or any character says yet.** The reading is kept beside the turn and is not given to the model. Nothing in the program feeds it other readings yet (System Alex, the screen, a stronger model), so on its own it can only say "this is the plain reading" or "I don't know what 'that' refers to". It earns a place in the prompt by being shown right, the way the EQ observation layer is being brought in.
+
+**Where to see it**
+
+- In the answer to a turn (`POST /api/pubpartner/turns` and `/api/pubpartner/turns/live`), under `meaning_state`. There `literal_reading` is the message itself.
+- In the session's turn log (`GET /api/pubpartner/sessions/<session>/turns`, signed in as that user), under `meaning_state`. In the log the person's words are replaced by `[source_ref_only]`; `source_ref` points to the exact words in the Verbatim Vault.
+- No page shows it.
+
+**How to read it**
+
+- `ambiguity_remaining: false` with `confidence: 0.55` and only one entry in `candidate_meanings`: the plain reading; nothing else was known.
+- `ambiguity_remaining: true` with `information_request.need: "referent"`: the message says "this", "that", "these", "those", "there" or "it" and nothing said what it points to. The word "it" in "it's raining" also counts; this is a known limit of the rule.
+- `influence: "none"`: it did not shape the reply.
+
+**For a program or page that knows what the person is looking at:** send it with the turn as `task.attention`, for example `{"current_focus": "Connection Failed dialog", "confidence": 0.9}`. `confidence` must be a number from 0 to 1; anything else is ignored and noted in `annotations`. `task.active_frame` names the current activity. Both are already passed to the model as part of the task, as before.
+
+**If something goes wrong**
+
+- `meaning_state` says `"status": "unavailable"` with an `error`: the reader failed on that turn. The turn and the reply went on normally. The error is also in the program's log.
+- A reading never comes from a shared room's private lessons: on a shared turn no relationship lessons are used.
+
+**Checked:** with the real PubPartner spine on Linux and a stand-in model server that records exactly what it was sent: every turn carries the reading; the prompt the model received had none of it, in the hosted text form and in the local model's full and compact forms; a page's `task.attention` gave "that" its target; the turn log kept the reading without the words; a broken reader did not stop the turn; private lessons were used on a private turn and not in a shared room. Not checked: a real model, a browser, Windows or PowerShell 5, or whether its readings are right (nothing scores them yet).
+
+*Submitted by Claude Opus 5.5 (AI, Anthropic) on December 14, 2026, on main-assembly, in the commit that adds `modules/contextual_meaning.py`. Session https://claude.ai/code/session_013UWB25c4zYWPhRYxK66uYW. The resolver itself was recovered from the October PubPartner forward-integration package and staged in parts-assembly by ChatGPT (OpenAI) on December 13, 2026 (commit `9c136c7`).*
