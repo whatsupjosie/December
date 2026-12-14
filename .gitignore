@@ -45,3 +45,8 @@ data/memory/*.db-journal
 
 # Renderer run logs (modules/rust_camera_runtime.py): runtime only
 data/logs/ws_renderer*.log
+
+# Jeremy's identity vessel is built at start from data/pubpartner/wardrobes/jeremy.ppwear (modules/jeremy_vessel.py);
+# the living copy on each machine is never overwritten by a pull.
+data/pubpartner/vessels/jeremy.pubpartner
+data/pubpartner/vessels/jeremy.pubpartner-*

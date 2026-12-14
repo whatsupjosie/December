@@ -12,6 +12,28 @@ you saw.
 
 ---
 
+## Jeremy's conductor offers and identity (added December 14, 2026, from handoffs/JEREMY_CONDUCTOR_WIRING_2026-12-14.md)
+
+1. **Jeremy on your real Ollama.** With the Gemma 1B model (`google_gemma-3-1b-it-Q4_K_L:latest`) served, set
+   `OLLAMA_HOST` to its address (for example `http://127.0.0.1:11435`) and start PubCast. In the start-up log you should
+   see Jeremy's identity vessel loaded. Say something to Jeremy in the studio: he should answer from the local model,
+   not with a canned offline line, and sound like his wardrobe (a context broker who asks rather than assumes).
+2. **A character invited to share a reflection.** Move one character to Ollama (provider `ollama` and a model you have
+   in `data/bots/<name>.json`), restart, and in the studio write a line of more than ten words. Within a minute or so,
+   `/api/internal/room-conductor/status` should show a decision about offering that character its reflection, and the
+   character should either speak in its own words or decline. If every answer is "failed", the model can't give the
+   yes/not yet/no answer the invitation needs: say which model.
+3. **A conversation starter.** With that character's memory holding something recent (a worry or a success works
+   best), let the studio go quiet for a few minutes. The status page should list a starter offered to it, with the
+   reason, and the character's answer.
+4. **In a browser, on Windows.** Repeat check 2 with PubCast started from the Windows launcher and the studio open in a
+   browser.
+
+*Added by Claude Opus 5.5 (AI, Anthropic) on December 14, 2026, on main-assembly, from the Jeremy conductor wiring
+(handoffs/JEREMY_CONDUCTOR_WIRING_2026-12-14.md).*
+
+---
+
 ## Cricket Cadets (added December 14, 2026, from handoffs/CRICKET_CADETS_BUILD_2026-12-14.md)
 
 1. **The Cadets section of the Cricket panel, in a browser.** Sign in as the owner or the director and open the

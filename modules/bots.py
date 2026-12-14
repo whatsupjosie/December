@@ -73,6 +73,9 @@ class BotManager:
         self._lock = asyncio.Lock()
         self._config_lock = threading.Lock()
         self.turn_requests = TurnRequests(self.data_dir)
+        # Identity text a character wears over its own prompt on every model call, from its vessel
+        # (modules/jeremy_vessel.py). Never written to the bot's JSON file.
+        self._worn_identity: Dict[str, str] = {}
         self._room_turn_locks = {}
         self._background_bursts = {}
         # (bot_id, room) -> time of the bot's last uninvited line; see _may_interject.
@@ -669,7 +672,24 @@ class BotManager:
         lines.append(f"{config.name}:")
         return "\n".join(lines)
 
+    def wear_identity(self, bot_id: str, text: str) -> None:
+        """Have this character wear identity text (from its vessel) on every model call. Empty text takes it off."""
+        worn = self.__dict__.setdefault("_worn_identity", {})
+        if text and text.strip():
+            worn[bot_id] = text.strip()
+        else:
+            worn.pop(bot_id, None)
+
+    def _wearing(self, config: BotConfig) -> BotConfig:
+        # Some callers build a BotManager without __init__; they wear nothing.
+        worn = (getattr(self, "_worn_identity", None) or {}).get(config.bot_id)
+        if not worn or worn in (config.system_prompt or ""):
+            return config
+        own = (config.system_prompt or "").strip()
+        return config.model_copy(update={"system_prompt": f"{own}\n\n{worn}" if own else worn})
+
     async def _call_provider(self, config: BotConfig, prompt: str) -> str:
+        config = self._wearing(config)
         # The speaking model is primary. The local canonical responder is an
         # explicitly limited contingency if credentials or provider are unavailable.
         if config.bot_id in OFFLINE_RESPONDERS:

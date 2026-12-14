@@ -415,7 +415,7 @@ except ImportError:
     _HAS_CAMERAS_ADVANCED = False
 
 try:
-    from modules.room_conductor import create_room_conductor, RoomConductorConfig
+    from modules.room_conductor import create_room_conductor, RoomConductorConfig, FreeLocalAdapters
     _HAS_ROOM_CONDUCTOR = True
 except ImportError:
     create_room_conductor = RoomConductorConfig = None
@@ -1196,6 +1196,15 @@ async def lifespan(application: FastAPI):
     bot_manager = BotManager(data_dir=DATA_DIR, hub=hub)
     if cricket_keeper:
         bot_manager.set_cricket_keeper(cricket_keeper)
+    # Jeremy's identity (modules/jeremy_vessel.py, 2026-12-14): his wardrobe file data/pubpartner/wardrobes/jeremy.ppwear
+    # is checked and put into his own vessel (data/pubpartner/vessels/jeremy.pubpartner), and he wears it over his own
+    # prompt on every model call. data/bots/jeremy.json is not changed. A bad or missing wardrobe is logged, never fatal.
+    from modules.jeremy_vessel import wear_jeremy_identity
+    application.state.jeremy_vessel = wear_jeremy_identity(DATA_DIR, bot_manager)
+    if application.state.jeremy_vessel.get("ok"):
+        logger.info("Jeremy wears his identity vessel (%s characters)", application.state.jeremy_vessel["identity_chars"])
+    else:
+        logger.warning("Jeremy's identity vessel is not worn: %s", application.state.jeremy_vessel.get("reason"))
     async def communications_chat_callback(payload):
         conductor = getattr(application.state, 'room_conductor', None)
         if conductor is not None:
@@ -1203,6 +1212,15 @@ async def lifespan(application: FastAPI):
             if any(room in cfg.rooms for cfg in bot_manager.list_configs()):
                 await conductor.watch_room(room)
                 await conductor.on_message(room, str(payload.get('user_id') or ''), str(payload.get('text') or ''))
+                # A person's line (never a character's, an AI walker's or a nudge) is a conversation turn: Jeremy may
+                # invite a character on a free local model to reflect, then ask whether it wants to share
+                # (modules/room_conductor.py, wired 2026-12-14). In the background so chat never waits on it.
+                _uid = str(payload.get('user_id') or '')
+                if _uid and not _uid.startswith('__') and not payload.get('nudge') and not bot_manager._is_machine(_uid):
+                    _turn = asyncio.create_task(conductor.process_conversation_turn(
+                        str(payload.get('text') or ''), {'room_id': room, 'user_id': _uid}))
+                    _turn.add_done_callback(lambda t: t.cancelled() or not t.exception() or
+                                            logger.warning("Jeremy conversation turn failed: %s", t.exception()))
         await bot_manager.on_chat_message(payload)
     hub.on_chat_callback = communications_chat_callback
     bot_manager.bridge = nudge_bridge
@@ -1959,9 +1977,12 @@ async def lifespan(application: FastAPI):
                 memory_system    = universal_memory_system,
                 bot_manager      = bot_manager,
                 hub              = hub,
-                adapter_registry = {},   # adapters wired in when inference is live
+                # Free local models only (Ollama). A character on a provider that bills is never called by the
+                # conductor; see FreeLocalAdapters in modules/room_conductor.py (2026-12-14).
+                adapter_registry = FreeLocalAdapters(bot_manager),
                 cricket_keeper   = cricket_keeper,
                 system_memory    = system_memory,
+                case_memory      = jeremy_cases,
             )
             if _HAS_BUBBLE_STACK and bubble_routes_module is not None and hasattr(bubble_routes_module, "get_bubble_summary"):
                 _room_conductor.set_bubble_summary_provider(bubble_routes_module.get_bubble_summary)
@@ -4262,6 +4283,7 @@ async def internal_room_conductor_status(identity: Dict[str, Any] = Depends(requ
             "guest_visible": False,
             "character_slot": False,
             "bubble_context_provider": bool(getattr(conductor, "_bubble_summary_provider", None)),
+            "jeremy_identity_vessel": getattr(app.state, "jeremy_vessel", None),
             "stats": stats,
         }
     except Exception as exc:

@@ -2448,3 +2448,56 @@ The token is a password between PubCast and the renderer. A new one each time is
 **Checked:** (December 14, 2026) Automated tests on Linux, and the Windows program under Wine 11, an imitation of Windows, with software drawing on DirectX 12 and Vulkan: recovery after a destroyed graphics device, many shots at once, restart after a crash, closing with its host, and a full picture read back through PubCast's camera runtime. Replacing a frozen renderer was tested on Linux only. Not checked on real Windows, on any real graphics card, on your laptop, or in a browser.
 
 *Submitted by Claude (AI, Anthropic) on December 14, 2026. main-assembly. Session: camera renderer debugging.*
+
+## Jeremy's conductor offers and his identity vessel
+
+Jeremy, the conductor who watches the rooms, now invites characters rather than steering them, and wears his own
+identity from his wardrobe file.
+
+**How to reach it**
+
+- Nothing to switch on. It runs whenever PubCast runs.
+- To see what he has done and why (moderator or higher): `/api/internal/room-conductor/status` on PubCast's address.
+  `recent_decisions` lists each choice with its reason in plain words, `starters_offered` lists the conversation
+  starters he offered and each character's answer, `pending_shares` lists reflections waiting for a turn to speak,
+  `free_local_characters` lists who can take part, and `jeremy_identity_vessel` says whether his identity was loaded.
+
+**What it does**
+
+- **Reflections, asked first.** When a person says something longer than ten words in a room, each character in that
+  room may think it over privately, in two passes (a first thought, then a deeper one). Jeremy then waits for a free
+  turn and asks the character whether it wants to share. The character can say yes, not yet, or no. Only on yes does
+  it speak, in its own words. No keeps the thought private.
+- **Conversation starters from a character's own memory.** When a room goes quiet, Jeremy looks in the memory of each
+  character there for something worth raising (a worry, a success, a project, a past event, an idea) and offers the
+  strongest one to that character as a suggestion it can take or leave. A worry or a success can be offered as soon
+  as the room is past its busiest moment; a project once the energy falls; anything else only when the room is quiet.
+  The same memory is never offered twice, and private reflections are never used.
+- **He learns from the answers.** Each offer and its answer is kept in Jeremy's case memory, so offers characters
+  tend to take come up a little more often.
+- **Only free local characters take part.** A character on Ollama can be invited. One on Anthropic or OpenAI is never
+  invited by these offers, because those bill. Today Pete, RePete and Sir Purfluous are on paid providers, so to see
+  this working move a character to Ollama in `data/bots/<name>.json` (provider `ollama` and a model you have pulled).
+- **Jeremy's identity.** At start-up PubCast reads `data/pubpartner/wardrobes/jeremy.ppwear`, checks it has not been
+  altered, and puts it into Jeremy's own vessel, `data/pubpartner/vessels/jeremy.pubpartner`. Every time Jeremy's model
+  is called, that identity is added after his own prompt in `data/bots/jeremy.json`; the file itself is never changed.
+  To give him a new wardrobe, replace the `.ppwear` file and restart.
+- **Jeremy runs on Ollama**, model `google_gemma-3-1b-it-Q4_K_L:latest`.
+
+**If something goes wrong**
+
+- **Jeremy says nothing, or answers with a canned offline line:** Ollama isn't reachable at the address PubCast uses.
+  PubCast asks `OLLAMA_HOST`, or `http://localhost:11434` if that isn't set. If your Gemma model is served on port
+  11435, set `OLLAMA_HOST=http://127.0.0.1:11435` before starting PubCast, or pull the model into the Ollama on 11434.
+- **`free_local_characters` is empty:** no character other than Jeremy is on Ollama. See above.
+- **`recent_decisions` says a character "declined" or the turn "failed" every time:** the character's model didn't
+  answer in the shape the invitation needs (a yes, not yet or no). Small models sometimes can't; try a larger one.
+- **`jeremy_identity_vessel` shows an error:** the wardrobe file is missing or has been changed. PubCast keeps running
+  without it. Put her original `jeremy.ppwear` back.
+
+**Checked:** automated tests (Linux): on a real start of PubCast with a stand-in Ollama, a person's line led a test
+character on Ollama to reflect twice, be asked, accept and speak in the room, with the case and the reason recorded,
+and Jeremy's own call carried his identity after his own prompt. Starters, timing, declines, waiting for a turn and the
+wardrobe checks are each tested on their own. Not checked with a real Ollama, in a browser, or on Windows.
+
+*Submitted by Claude Opus 5.5 (AI, Anthropic) on December 14, 2026. main-assembly.*
