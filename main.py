@@ -2179,6 +2179,9 @@ async def lifespan(application: FastAPI):
                 if lighting_engine and preset:
                     # Use correct method: set_preset
                     lighting_engine.set_preset(preset)
+                    if hub is not None:
+                        await hub.broadcast_system_event({"type": "lighting_preset",
+                            "payload": {"preset": preset, "layer": None, "transition": 0.0}})
                 if production_log:
                     emit("timeline", "lighting_change", {"preset": preset})
             
@@ -3051,7 +3054,23 @@ async def apply_lighting_preset(request: Request, identity: Dict[str, Any] = Dep
         transition = max(0.0, float(body.get("transition", 0.0) or 0.0))
     except (TypeError, ValueError):
         raise HTTPException(400, "transition must be a number of seconds")
-    lighting_engine.set_preset(preset, layer=layer, transition_seconds=transition)
+    mix_with = str(body.get("mix_with") or "").strip()
+    if mix_with and mix_with not in known:
+        raise HTTPException(400, f"Unknown lighting preset: {mix_with}")
+    try:
+        blend = min(1.0, max(0.0, float(body.get("blend", 0.5))))
+    except (TypeError, ValueError):
+        raise HTTPException(400, "blend must be a number from 0 to 1")
+    settings = body.get("settings") or {}
+    problem = lighting_engine.settings_problem(settings)
+    if problem:
+        raise HTTPException(400, problem)
+    if mix_with:
+        lighting_engine.mix_presets(preset, mix_with, blend, layer=layer)
+    else:
+        lighting_engine.set_preset(preset, layer=layer, transition_seconds=transition)
+    if settings:
+        lighting_engine.apply_settings(settings, layer=layer)
     # A preset can be validly applied in partial/test initialization before
     # the Hub exists. Broadcasting is supplemental; do not turn a successful
     # lighting state change into a false API failure when hub is unavailable.

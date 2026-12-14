@@ -18,6 +18,8 @@
   header { padding: 18px 24px 12px; border-bottom: 0.5px solid var(--border); }
   header h1 { font-size: 16px; font-weight: 500; color: var(--text); }
   header p  { font-size: 12px; color: var(--text2); margin-top: 3px; }
+  .apply-row { display: flex; align-items: center; gap: 10px; margin-top: 8px; font-size: 12px; color: var(--text2); }
+  .apply-row .apply-btn { width: auto; border: 0.5px solid var(--accent); color: var(--accent); }
 
   .layout { display: grid; grid-template-columns: minmax(130px, 20%) minmax(0, 1fr) minmax(175px, 26%); height: calc(100vh - 58px); }
 
@@ -82,6 +84,10 @@
 <header>
   <h1>PubCast Lighting Explorer</h1>
   <p>24 cinematic presets · per-layer control · real-time preview · mix two styles</p>
+  <div class="apply-row">
+    <button type="button" class="preset-btn apply-btn" id="apply-studio">Apply to studio</button>
+    <span id="apply-status" role="status"></span>
+  </div>
 </header>
 
 <div class="layout">
@@ -150,6 +156,7 @@
 
 </div>
 
+<script src="/static/reach_auth.js"></script>
 <script>
 const PRESETS = {
   // [name, description, state-snapshot for preview]
@@ -250,6 +257,7 @@ mixB.value = 'HITCHCOCK';
 mixA.onchange = mixB.onchange = () => onMixSlider(mixSlider.value);
 
 function onMixSlider(val) {
+  if (typeof touched !== 'undefined') touched.clear();
   const mix = Number(val) / 100;
   const a = PRESETS[mixA.value];
   const b = PRESETS[mixB.value];
@@ -281,7 +289,32 @@ function selectPreset(key) {
   onMixSlider(0);
 }
 
+const touched = new Set();   // settings changed by hand since a preset or mix was chosen
+
+// Send what is on screen to the studio: the preset or mix, plus anything changed by hand.
+async function applyToStudio() {
+  const status = document.getElementById('apply-status');
+  const mix = Number(mixSlider.value) / 100;
+  const body = mix > 0 && mix < 1 ? {preset: mixA.value, mix_with: mixB.value, blend: mix}
+                                  : {preset: mix >= 1 ? mixB.value : mixA.value};
+  const snake = key => key.replace(/[A-Z]/g, letter => '_' + letter.toLowerCase());
+  if (touched.size) body.settings = Object.fromEntries([...touched].map(key => [snake(key), previewState[key]]));
+  status.textContent = 'Sending…';
+  try {
+    const response = await fetch('/api/lighting/apply', {
+      method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+    const answer = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(response.status === 403 ? 'you need to be signed in as a moderator or higher'
+                                      : answer.detail || 'the server said ' + response.status);
+    status.textContent = 'The studio now has: ' + document.getElementById('lbl-name').textContent;
+  } catch (error) {
+    status.textContent = 'Not applied: ' + error.message;
+  }
+}
+document.getElementById('apply-studio').onclick = applyToStudio;
+
 function paramChanged(key, val) {
+  touched.add(key);
   previewState = {...previewState, [key]: val};
   // Update value display
   const vEl = document.getElementById('v-'+key);

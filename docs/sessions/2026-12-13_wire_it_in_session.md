@@ -42,3 +42,11 @@ Seen, not changed:
 - thinking_context is registered but never starts; main.py says RoomConductor drives rooms now.
 
 Not tested: Windows, a real camera, a phone.
+
+## Lighting (December 14)
+
+Before: the server could apply a lighting preset, but no page sent one; the 3D stage and Launch log listened for "lighting_update", which nothing sends; a timeline lighting cue changed the server's state and told no page.
+Wired: Apply to studio on the Lighting Explorer (preset, mix, hand-changed settings); the 3D stage reads /api/lighting/active and relights; timeline cues are broadcast.
+Engine fixes found on the way: whole numbers (Kelvin, angles) snapped instead of blending; a fade still running overwrote an instant preset.
+Not wired: static/pubcast_lighting_engine.js. It is a second, browser-side copy of the engine with shaders for a layered sprite renderer that no page has, and modules/lighting_engine.py already does the job it duplicates. Kept as it is.
+Seen, not changed: stage.html receives lighting_preset and marks the page, but no style uses the mark. modules/unity_bridge.py still expects "lighting_update".

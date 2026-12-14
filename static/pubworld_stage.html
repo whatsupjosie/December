@@ -780,6 +780,11 @@ const LIGHT_PRESETS = {
 function applyLightPreset(name) {
   const p = LIGHT_PRESETS[name];
   if (!p) return;
+  if (_studioLit) {   // a studio look moves the lamps; this stage's own buttons put them back
+    LIGHT_DEFS.forEach(def => _lights[def.id].position.set(...def.pos));
+    _ambientLight.color.set('#ffffff');
+    _studioLit = false;
+  }
   LIGHT_DEFS.forEach(def => {
     const cfg = p[def.id];
     if (cfg) {
@@ -788,10 +793,55 @@ function applyLightPreset(name) {
     }
   });
   if (p.ambient !== undefined) setAmbient(p.ambient);
-  // Refresh sliders
-  document.querySelectorAll('input[type=range]').forEach(inp => {
-    // trigger no-op — value is live via direct object mutation
+  showLampSettings();
+}
+
+// Keep the Front / Back / Left / Right panels showing what the lamps are actually doing.
+function showLampSettings() {
+  document.querySelectorAll('#light-panels .panel-section').forEach((panel, i) => {
+    const lamp = _lights[LIGHT_DEFS[i].id];
+    panel.querySelector('input[type=range]').value = Math.round(lamp.intensity * 100);
+    panel.querySelector('input[type=color]').value = '#' + lamp.color.getHexString();
   });
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// STUDIO LIGHTING
+// The server holds the studio's look (Lighting Explorer → Apply to studio, or a timeline cue).
+// It goes on this rig as: key → Front, fill → Left, rim → Back, Right off.
+// ═══════════════════════════════════════════════════════════════════════════
+let _studioLit = false;
+function kelvinColor(kelvin) {   // the same curve the Lighting Explorer previews with
+  const t = Math.max(1500, Math.min(12000, kelvin)) / 100;
+  const clamp = v => Math.max(0, Math.min(1, v));
+  return t <= 66
+    ? [1, clamp(0.39008 * Math.log(t) - 0.63184), t <= 19 ? 0 : clamp(0.54320 * Math.log(t - 10) - 1.19625)]
+    : [clamp(1.292 * Math.pow(t - 60, -0.1332)), clamp(1.129 * Math.pow(t - 60, -0.0755)), 1];
+}
+function setLamp(id, kelvin, intensity, azimuth, elevation) {
+  const az = azimuth * Math.PI / 180, el = elevation * Math.PI / 180, far = 16;
+  _lights[id].color.setRGB(...kelvinColor(kelvin));
+  _lights[id].intensity = intensity;
+  _lights[id].position.set(far * Math.cos(el) * Math.sin(az), far * Math.sin(el), far * Math.cos(el) * Math.cos(az));
+}
+async function followStudioLighting(onlyIfSet) {
+  try {
+    const response = await fetch('/api/lighting/active');
+    if (!response.ok) return;
+    const state = (await response.json()).state;
+    if (!state || (onlyIfSet && !state.applied)) return;   // nothing applied yet: keep this stage's own rig
+    const s = state.layers.avatar;
+    const gain = Math.pow(2, s.exposure || 0);
+    setLamp('front', s.key_kelvin, s.key_intensity * gain, s.key_azimuth, s.key_elevation);
+    setLamp('left', s.fill_kelvin, s.fill_intensity * gain, s.fill_azimuth, s.fill_elevation);
+    setLamp('back', s.rim_kelvin, s.rim_intensity * gain, s.key_azimuth + 180, 35);
+    _lights.right.intensity = 0;
+    const peak = Math.max(...s.ambient_color, 0.001);
+    _ambientLight.color.setRGB(...s.ambient_color.map(channel => channel / peak));
+    setAmbient(s.ambient_intensity * gain);
+    showLampSettings();
+    _studioLit = true;
+  } catch (error) { console.warn('Studio lighting not read', error); }
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -1583,12 +1633,12 @@ function connectWS() {
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
   const ws = new WebSocket(window.ReachAuth.websocketURL('/ws/pubworld_stage'));
   const dot = document.getElementById('ws-dot');
-  ws.onopen  = () => { dot.className = 'ok'; };
+  ws.onopen  = () => { dot.className = 'ok'; followStudioLighting(true); };
   ws.onclose = () => { dot.className = ''; setTimeout(connectWS, 3000); };
   ws.onmessage = e => {
     try {
       const ev = JSON.parse(e.data);
-      if (ev.type === 'lighting_update' && ev.preset_id) applyLightPreset(ev.preset_id);
+      if (ev.type === 'lighting_preset' || ev.type === 'lighting_state') followStudioLighting(false);
     } catch(_){}
   };
 }

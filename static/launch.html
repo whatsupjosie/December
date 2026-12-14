@@ -324,7 +324,7 @@ function handleEvent(ev) {
   if(['recording_started','recording_active','recording_paused','recording_resumed','recording_stopped','recording_archived'].includes(ev.type)) syncTake();
   if(ev.type==='production_state') buildChecklist();
   if(ev.type==='camera_cut') log(`Camera cut → ${ev.payload?.new_program}`,'info');
-  if(ev.type==='lighting_update') log(`Lighting: ${ev.payload?.preset_id||ev.preset_id}`,'info');
+  if(ev.type==='lighting_preset') log(`Lighting: ${ev.payload?.preset||''}`,'info');
 }
 
 // ── REC Timer ──────────────────────────────────────────────────────────────

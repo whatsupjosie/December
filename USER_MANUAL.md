@@ -2346,3 +2346,30 @@ Until this change these did not work: the REC light never came on, MARK and ON A
 **Checked:** pressed in Chrome on Linux against the running program with a virtual camera, plus automated tests. Not tried on Windows or with a real camera.
 
 *Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 13, 2026. main-assembly.*
+
+---
+
+## Studio lighting: Apply to studio
+
+**How to reach it**
+
+On the Foresight Counter, open **Production Tools > Lighting Explorer**.
+
+**How to use it**
+
+1. Pick a preset, or pick two and move the mix slider. Move any other slider to change the look.
+2. Press **Apply to studio**.
+3. The **PubWorld Set** (the 3D stage) relights: the key light goes to **Front**, the fill to **Left**, the rim to **Back**, and **Right** goes off. The control room shows the preset's name.
+
+The stage's own buttons (**3-Point**, **Broadcast** and so on) still work and put its lamps back in their own places.
+
+**What carries to the 3D stage:** colour, brightness and direction of the lights, and the room's fill light. Saturation, grain, vignette, fog and glow show in the Explorer's preview only, so a black-and-white look such as Noir is darker and harder on the stage but not black and white.
+
+**If something goes wrong**
+
+- **"Not applied: you need to be signed in as a moderator or higher":** sign in with such an account.
+- **The stage did not change:** check the green dot at the top of the stage page. If it is off, PubCast is not connected; reload the page.
+
+**Checked:** pressed in Chrome on Linux with the running program, plus automated tests. Not tried on Windows or with a real graphics card.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 14, 2026. main-assembly.*

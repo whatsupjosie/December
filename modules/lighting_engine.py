@@ -116,7 +116,7 @@ class LightState:
         for f in self.__dataclass_fields__:
             a = getattr(self, f)
             b = getattr(other, f)
-            if isinstance(a, float) and isinstance(b, float):
+            if all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in (a, b)):
                 setattr(result, f, a + (b - a) * t)
             elif isinstance(a, list) and isinstance(b, list):
                 setattr(result, f, [ai + (bi - ai) * t for ai, bi in zip(a, b)])
@@ -716,6 +716,7 @@ class LightingEngine:
         }
         self._transitions: Dict[str, Dict] = {}
         self._start_time = time.time()
+        self._applied = False   # has anyone set a look since start-up?
 
     def _t(self) -> float:
         return time.time() - self._start_time
@@ -727,6 +728,7 @@ class LightingEngine:
         transition_seconds: float = 0.0,
     ):
         layers = [layer] if layer else list(self.LAYERS)
+        self._applied = True
         for l in layers:
             if l not in self.LAYERS:
                 continue
@@ -739,6 +741,7 @@ class LightingEngine:
                     'target_name': preset_name,
                 }
             else:
+                self._transitions.pop(l, None)   # or a fade still running would overwrite this look
                 self._presets[l] = preset_name
                 self._states[l]  = self.resolver.resolve(preset_name)
 
@@ -753,9 +756,49 @@ class LightingEngine:
         b = LIGHT_PRESETS.get(preset_b, LIGHT_PRESETS['STUDIO_NEUTRAL'])
         mixed = a.lerp(b, blend)
         layers = [layer] if layer else list(self.LAYERS)
+        self._applied = True
         for l in layers:
+            self._transitions.pop(l, None)
             self._states[l] = mixed
             self._presets[l] = f'mix:{preset_a}:{preset_b}:{blend:.2f}'
+
+    @staticmethod
+    def settings_problem(settings) -> Optional[str]:
+        """Why these single settings cannot be applied, or None when they all can."""
+        if not isinstance(settings, dict):
+            return 'settings must be an object'
+        known = asdict(LightState())
+
+        def number(value) -> bool:
+            return (isinstance(value, (int, float)) and not isinstance(value, bool)
+                    and -100000 < value < 100000)
+
+        for name, value in settings.items():
+            current = known.get(name)
+            if isinstance(current, bool):
+                fits = isinstance(value, bool)
+            elif isinstance(current, (int, float)):
+                fits = number(value)
+            elif isinstance(current, list):
+                fits = isinstance(value, list) and len(value) == len(current) and all(map(number, value))
+            else:
+                fits = False
+            if not fits:
+                return f'Cannot set lighting setting: {name}'
+        return None
+
+    def apply_settings(self, settings: Dict, layer: Optional[str] = None):
+        """Set single settings on top of the preset or mix that is live."""
+        self._applied = True
+        for l in ([layer] if layer else list(self.LAYERS)):
+            fade = self._transitions.get(l)
+            state = LightState.from_dict(asdict(fade['to'] if fade else self._states[l]))
+            for name, value in settings.items():
+                setattr(state, name, value)
+            if fade:
+                fade['to'] = state
+            else:
+                self._states[l] = state
 
     def _advance_transitions(self) -> None:
         """Move every running transition to where it is now (ease-out cubic).
@@ -802,6 +845,7 @@ class LightingEngine:
             'timestamp': time.time(),
             'layers': {l: asdict(s) for l, s in self._states.items()},
             'presets': dict(self._presets),
+            'applied': self._applied,
         }
 
     def deserialize(self, data: Dict):
