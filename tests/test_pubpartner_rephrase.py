@@ -32,7 +32,7 @@ def test_no_generator_matches_parent_behavior():
 
 def test_faithful_rewrite_is_accepted_and_receipted():
     eng, calls = engine("Josie... the deadline is March 14, and the fee is $65, sweetheart.")
-    result = eng.restore(RAW, voice_prompt=VOICE)
+    result = eng.restore(RAW, voice_prompt=VOICE, user_name="Josie")
     assert result.friend_response.startswith("Josie...")
     assert result.change_level == "voice_rewrite" and "alex_voice_rewrite" in result.applied
     assert "REWRITE MODE" in calls[0][0] and VOICE in calls[0][0]
@@ -103,7 +103,7 @@ def test_professional_mode_rejects_endearments_and_ellipses():
     src = "the filing is due Friday."
     assert "endearment_in_formal_mode" in check_fidelity(src, "Sweetheart, the filing is due Friday.", mode="professional")
     assert "ellipsis_in_formal_mode" in check_fidelity(src, "The filing is due... Friday.", mode="professional")
-    assert check_fidelity(src, "The filing is due Friday, Josie.", mode="professional") == []
+    assert check_fidelity(src, "The filing is due Friday, Josie.", mode="professional", user_name="Josie") == []
 
 
 def test_private_modes_need_explicit_private_session_and_never_broadcast():
@@ -145,3 +145,10 @@ async def test_async_wrapper():
     eng, _ = engine("Josie... the deadline is March 14 and the fee is $65.")
     result = await eng.arestore(RAW, voice_prompt=VOICE)
     assert result.change_level == "voice_rewrite"
+
+
+def test_rewrite_may_not_put_back_what_the_reply_rules_remove():
+    eng, _ = engine("the deadline is March 14 and the fee is $65. Are you safe right now?")
+    result = eng.restore(RAW, voice_prompt=VOICE)
+    assert "safe" not in result.friend_response
+    assert result.provider_neutralization["alex_rephrase"]["fallback_to_neutral"] is True

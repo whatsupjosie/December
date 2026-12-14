@@ -2238,3 +2238,24 @@ If the pictures stay choppy after the take is saved, start the next take or relo
 **Checked:** the page's script parses and the recording-mode unit tests pass (17). Not watched in a browser on this commit, and not tried on Windows.
 
 *Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 13, 2026. main-assembly; the change was first written on December 6 (claude/studio-debug-2026-12-06).*
+
+---
+
+## Alex's own voice when another AI answers
+
+**How to reach it**
+
+Nothing to press. Start PubCast or PubPartner with its own local model (the launcher that serves Gemma), choose an outside AI for Alex, and talk to her.
+
+**What you will see**
+
+The outside AI's answer is rewritten on your computer by the local model, in Alex's voice. Numbers, names, links, quotes and code must come through unchanged, and the rewrite may not tell you what you feel or suggest you are in danger. If it fails any of that, you get the plain answer instead. Answers that contain a quotation are not rewritten.
+
+**If something goes wrong**
+
+- **Replies take noticeably longer:** the rewrite is a second pass on your own computer. Set PUBCAST_ALEX_REWRITE=0 before starting to turn it off.
+- **The voice never changes:** the local model is not running, or the local model wrote the reply itself (it is already in her voice).
+
+**Checked:** a live PubPartner turn with stand-in models for both the outside AI and the local one. Not tried with a real model, on Windows, or in a browser.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 13, 2026. main-assembly.*
