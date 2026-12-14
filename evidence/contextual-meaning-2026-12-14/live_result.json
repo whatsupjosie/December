@@ -1,0 +1,198 @@
+{
+  "data_dir": "(temporary folder, deleted)",
+  "status": [
+    200,
+    {
+      "ok": true,
+      "auth_enforced": true,
+      "setup_required": true,
+      "user_count": 0,
+      "mode": "owner-local"
+    }
+  ],
+  "setup": 201,
+  "turns": [
+    {
+      "message": "Why is that doing that?",
+      "http": 200,
+      "ok": true,
+      "reply": "Evening. Stay tuned.",
+      "provider": "ollama",
+      "meaning_state": {
+        "meaning_id": "meaning_9c1e929fa8c8",
+        "source_ref": "src_1797209835811_eeab0271f1cf_9cb6b080",
+        "raw_utterance_ref": "src_1797209835811_eeab0271f1cf_9cb6b080",
+        "literal_reading": "Why is that doing that?",
+        "candidate_meanings": [
+          {
+            "meaning": "Why is that doing that?",
+            "confidence": 0.55,
+            "evidence_refs": [
+              "surface:text"
+            ],
+            "contradictions": [],
+            "claims": []
+          }
+        ],
+        "selected_meaning": "Why is that doing that?",
+        "secondary_meanings": [],
+        "confidence": 0.55,
+        "ambiguity_remaining": false,
+        "referents": [
+          {
+            "surface": "deictic",
+            "target": "Connection Failed dialog",
+            "confidence": 0.91,
+            "source": "attention"
+          }
+        ],
+        "active_frame": "",
+        "speech_act": "question",
+        "evidence_refs": [
+          "surface:text",
+          "attention:current_focus"
+        ],
+        "contradictions": [],
+        "resolution_depth": 1,
+        "revision_status": "current",
+        "claims": [],
+        "annotations": [],
+        "created_at": 1797209835.8942752,
+        "schema": "pubcast.meaning.v1",
+        "influence": "none"
+      },
+      "model_calls": 1,
+      "message_reached_model": true,
+      "meaning_keys_in_model_request": [],
+      "error": ""
+    },
+    {
+      "message": "I finished the chapter today.",
+      "http": 200,
+      "ok": true,
+      "reply": "Evening. Stay tuned.",
+      "provider": "ollama",
+      "meaning_state": {
+        "meaning_id": "meaning_b845bb8e90e4",
+        "source_ref": "src_1797209836995_581186c3d5a8_9a6d769e",
+        "raw_utterance_ref": "src_1797209836995_581186c3d5a8_9a6d769e",
+        "literal_reading": "I finished the chapter today.",
+        "candidate_meanings": [
+          {
+            "meaning": "I finished the chapter today.",
+            "confidence": 0.55,
+            "evidence_refs": [
+              "surface:text"
+            ],
+            "contradictions": [],
+            "claims": []
+          }
+        ],
+        "selected_meaning": "I finished the chapter today.",
+        "secondary_meanings": [],
+        "confidence": 0.55,
+        "ambiguity_remaining": false,
+        "referents": [],
+        "active_frame": "",
+        "speech_act": "statement",
+        "evidence_refs": [
+          "surface:text"
+        ],
+        "contradictions": [],
+        "resolution_depth": 0,
+        "revision_status": "current",
+        "claims": [],
+        "annotations": [],
+        "created_at": 1797209837.012313,
+        "schema": "pubcast.meaning.v1",
+        "influence": "none"
+      },
+      "model_calls": 1,
+      "message_reached_model": true,
+      "meaning_keys_in_model_request": [],
+      "error": ""
+    }
+  ],
+  "log_http": 200,
+  "logged_meaning": [
+    {
+      "meaning_id": "meaning_9c1e929fa8c8",
+      "source_ref": "src_1797209835811_eeab0271f1cf_9cb6b080",
+      "raw_utterance_ref": "src_1797209835811_eeab0271f1cf_9cb6b080",
+      "literal_reading": "[source_ref_only]",
+      "candidate_meanings": [
+        {
+          "meaning": "[surface_reading_ref_only]",
+          "confidence": 0.55,
+          "evidence_refs": [
+            "surface:text"
+          ],
+          "contradictions": [],
+          "claims": []
+        }
+      ],
+      "selected_meaning": "[surface_reading_ref_only]",
+      "secondary_meanings": [],
+      "confidence": 0.55,
+      "ambiguity_remaining": false,
+      "referents": [
+        {
+          "surface": "deictic",
+          "target": "Connection Failed dialog",
+          "confidence": 0.91,
+          "source": "attention"
+        }
+      ],
+      "active_frame": "",
+      "speech_act": "question",
+      "evidence_refs": [
+        "surface:text",
+        "attention:current_focus"
+      ],
+      "contradictions": [],
+      "resolution_depth": 1,
+      "revision_status": "current",
+      "claims": [],
+      "annotations": [],
+      "created_at": 1797209835.8942752,
+      "schema": "pubcast.meaning.v1",
+      "influence": "none"
+    },
+    {
+      "meaning_id": "meaning_b845bb8e90e4",
+      "source_ref": "src_1797209836995_581186c3d5a8_9a6d769e",
+      "raw_utterance_ref": "src_1797209836995_581186c3d5a8_9a6d769e",
+      "literal_reading": "[source_ref_only]",
+      "candidate_meanings": [
+        {
+          "meaning": "[surface_reading_ref_only]",
+          "confidence": 0.55,
+          "evidence_refs": [
+            "surface:text"
+          ],
+          "contradictions": [],
+          "claims": []
+        }
+      ],
+      "selected_meaning": "[surface_reading_ref_only]",
+      "secondary_meanings": [],
+      "confidence": 0.55,
+      "ambiguity_remaining": false,
+      "referents": [],
+      "active_frame": "",
+      "speech_act": "statement",
+      "evidence_refs": [
+        "surface:text"
+      ],
+      "contradictions": [],
+      "resolution_depth": 0,
+      "revision_status": "current",
+      "claims": [],
+      "annotations": [],
+      "created_at": 1797209837.012313,
+      "schema": "pubcast.meaning.v1",
+      "influence": "none"
+    }
+  ],
+  "log_contains_message_words": false
+}
