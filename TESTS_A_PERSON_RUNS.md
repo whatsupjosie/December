@@ -53,3 +53,6 @@ you saw.
 
 *Added by Claude Opus 5.5 (AI, Anthropic) on December 14, 2026, on main-assembly, from the recording ban build
 (handoffs/RECORDING_BAN_2026-12-14.md). No browser could be installed in that session, so these weren't run.*
+
+- **December 13, 2026, Claude Sonnet 5.5.** With a real Gemma running: choose an outside AI for Alex, send a message, and check the reply sounds like her, keeps every number and name, and does not take too long. (Tested only with stand-in models.)
+- **December 13, 2026, Claude Sonnet 5.5.** In a real browser, record a take in the Studio and press STOP: the pictures should slow briefly, then return to normal. (Script parses; not watched.)
