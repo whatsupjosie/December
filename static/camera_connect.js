@@ -211,13 +211,34 @@
   }
 
   $("connect").onclick = connect;
+  // Guests can't record unless the host lets everyone (static/record_permission.js, modules/positions.py).
+  const RECORD_ROOM = new URLSearchParams(location.search).get("room") || "studio";
+  let asking = false, stopWatch = () => {};
   $("record").onclick = async () => {
-    if (!recorder) { startRecording(); setButtons(); return; }
+    if (asking) return;
+    if (!recorder) {
+      asking = true; $("record").disabled = true;
+      let permission;
+      try { permission = await window.PubCastRecordPermission.check(RECORD_ROOM); } finally { asking = false; }
+      if (!permission.allowed) { say(permission.reason, true); setButtons(); return; }
+      if (recorder || !stream) { setButtons(); return; }
+      startRecording(); setButtons();
+      stopWatch = window.PubCastRecordPermission.watch(RECORD_ROOM, async reason => {
+        if (!recorder) return;
+        const job = await stopRecording(false);
+        setButtons();
+        await finish(job);
+        say(`Recording stopped: ${reason} What was recorded until then was kept.`, true);
+      });
+      return;
+    }
+    stopWatch();
     const job = await stopRecording(false);
     await finish(job);
   };
   $("disconnect").onclick = async () => {
     let job = null;
+    stopWatch();
     if (recorder) job = await stopRecording(true);        // keep what was recorded rather than throw it away
     await teardown();
     debug.state = "idle"; say("Disconnected."); setButtons();

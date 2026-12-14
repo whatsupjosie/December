@@ -111,6 +111,7 @@ body{font-family:'Courier Prime',monospace;color:var(--cream)}
 </div>
 
 <script src="/static/reach_auth.js"></script>
+<script src="/static/record_permission.js"></script>
 <script src="/static/vendor/three-0.128.0/build/three.min.js"></script>
 <script type="module">
 const THREE = window.THREE;
@@ -537,17 +538,28 @@ buildCamBar();
 
 // ═══ RECORDING ═════════════════════════════════════════════════════════════
 
-let isRecording = false, mediaRecorder = null, recordedChunks = [];
+let isRecording = false, mediaRecorder = null, recordedChunks = [], askingToRecord = false, stopPermissionWatch = () => {};
 
-window.toggleRecord = function() {
+function endRecording(message) {
+  stopPermissionWatch();
+  if (mediaRecorder && mediaRecorder.state !== 'inactive') mediaRecorder.stop();
+  isRecording = false;
+  document.getElementById('recDot').classList.remove('on');
+  document.getElementById('recText').textContent = message || 'STANDBY';
+  document.getElementById('recBtn').classList.remove('on');
+  document.getElementById('recBtn').textContent = '● REC';
+}
+
+window.toggleRecord = async function() {
+  if (askingToRecord) return;
   if (isRecording) {
-    if (mediaRecorder && mediaRecorder.state !== 'inactive') mediaRecorder.stop();
-    isRecording = false;
-    document.getElementById('recDot').classList.remove('on');
-    document.getElementById('recText').textContent = 'STANDBY';
-    document.getElementById('recBtn').classList.remove('on');
-    document.getElementById('recBtn').textContent = '● REC';
+    endRecording();
   } else {
+    // Guests can't record unless the host lets everyone (static/record_permission.js).
+    askingToRecord = true;
+    let permission;
+    try { permission = await window.PubCastRecordPermission.check(ROOM); } finally { askingToRecord = false; }
+    if (!permission.allowed) { document.getElementById('recText').textContent = permission.reason; return; }
     recordedChunks = [];
     const stream = canvas.captureStream(30);
     try {
@@ -562,6 +574,8 @@ window.toggleRecord = function() {
       };
       mediaRecorder.start(100);
       isRecording = true;
+      stopPermissionWatch = window.PubCastRecordPermission.watch(ROOM, reason =>
+        endRecording('STOPPED: ' + reason + ' What was recorded until now was saved.'));
       document.getElementById('recDot').classList.add('on');
       document.getElementById('recText').textContent = '● RECORDING';
       document.getElementById('recBtn').classList.add('on');

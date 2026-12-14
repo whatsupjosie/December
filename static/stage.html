@@ -382,6 +382,7 @@ body{font-family:Consolas, 'Courier New', monospace;color:var(--cream)}
 }
 </style>
   <script src="/static/reach_auth.js"></script>
+  <script src="/static/record_permission.js"></script>
 </head>
 <body>
 <nav style="position:fixed;top:12px;right:12px;z-index:200;display:flex;gap:8px;flex-wrap:wrap"><a href="/safe-console" style="background:rgba(0,0,0,.75);border:1px solid #e3b65d;color:#f2f2e8;padding:6px 10px;text-decoration:none;font:700 11px system-ui,sans-serif">HELP / RECOVERY</a>
@@ -735,18 +736,22 @@ buildCamBar();
 
 // DOM stages need actual tab capture; a painted label is not stage footage.
 let isRecording = false, mediaRecorder = null, recordedChunks = [], recordingStream = null;
-let choosingCapture = false, recordingFailed = false;
+let choosingCapture = false, recordingFailed = false, recordingBanned = '';
 function recordingUI(active, message) {
   document.getElementById('recDot').classList.toggle('on', active);
   document.getElementById('recBtn').classList.toggle('on', active);
   document.getElementById('recText').textContent = message || (active ? 'RECORDING' : 'STANDBY');
   document.getElementById('recBtn').textContent = active ? 'STOP' : 'REC';
 }
+let stopPermissionWatch = () => {};
 window.toggleRecord = async function () {
   if (choosingCapture) return;
   if (isRecording) {mediaRecorder.stop(); return;}
   choosingCapture = true;
   try {
+    // Guests can't record unless the host lets everyone (static/record_permission.js).
+    const permission = await window.PubCastRecordPermission.check(ROOM);
+    if (!permission.allowed) throw new Error(permission.reason);
     if (!navigator.mediaDevices?.getDisplayMedia || !window.MediaRecorder)
       throw new Error('Tab recording is unavailable in this browser');
     if (navigator.mediaDevices.setCaptureHandleConfig) navigator.mediaDevices.setCaptureHandleConfig({
@@ -771,18 +776,22 @@ window.toggleRecord = async function () {
     mediaRecorder = new MediaRecorder(recordingStream, {mimeType: mime});
     mediaRecorder.ondataavailable = event => {if (event.data.size) recordedChunks.push(event.data);};
     mediaRecorder.onstop = () => {
-      isRecording = false;
+      isRecording = false; stopPermissionWatch();
       recordingStream?.getTracks().forEach(track => track.stop()); recordingStream = null;
       const blob = new Blob(recordedChunks, {type: mime}); recordedChunks = [];
       if (!blob.size) {recordingUI(false, 'RECORDING FAILED'); return;}
       const url = URL.createObjectURL(blob), link = document.createElement('a');
       link.href = url; link.download = `pubcast_stage_${Date.now()}.webm`; link.click();
       setTimeout(() => URL.revokeObjectURL(url), 10000);
-      recordingUI(false, recordingFailed ? 'PARTIAL VIDEO SAVED' : 'VIDEO SAVED');
+      recordingUI(false, recordingBanned || (recordingFailed ? 'PARTIAL VIDEO SAVED' : 'VIDEO SAVED'));
     };
     mediaRecorder.onerror = () => {recordingFailed = true; recordingUI(false, 'RECORDING FAILED'); if (mediaRecorder.state !== 'inactive') mediaRecorder.stop();};
     video.onended = () => {if (mediaRecorder.state !== 'inactive') mediaRecorder.stop();};
-    mediaRecorder.start(1000); isRecording = true;
+    mediaRecorder.start(1000); isRecording = true; recordingBanned = '';
+    stopPermissionWatch = window.PubCastRecordPermission.watch(ROOM, reason => {
+      recordingBanned = 'STOPPED: ' + reason + ' What was recorded until now was saved.';
+      if (mediaRecorder.state !== 'inactive') mediaRecorder.stop();
+    });
     recordingUI(true, recordingStream.getAudioTracks().length ? 'RECORDING VIDEO + TAB AUDIO' : 'RECORDING VIDEO ONLY');
   } catch (error) {
     recordingStream?.getTracks().forEach(track => track.stop()); recordingStream = null;

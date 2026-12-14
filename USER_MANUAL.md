@@ -2171,3 +2171,43 @@ When a person says how they are ("I'm fine"), Alex takes their word for it. Alex
 **Checked:** 114 targeted tests (`tests/test_their_word.py`), plus the existing situation-reading, PubPartner and 2i test sets (results in the piece-39 record on the archive branch). The real host (`run_reach.py`, signed in) was run on Linux with a stand-in reply model that records what it was sent, and a scripted stand-in for the local form-filling model. There the check-in, the open door and the explanation each reached the reply model's request, in that order. The "never hint" line was in every request. After the third step it never came back. The saved state was written to the person's affect file. **Not checked:** a real local form-filling model, a real reply model, so not what a model actually writes back; a browser; Windows or PowerShell 5; whether the 0.85 bar is right in real conversations.
 
 *Submitted by Claude Opus 5.5 (AI, Anthropic) on December 14, 2026, on main-assembly, in the commit "Piece 39: their word stands". Session https://claude.ai/code/session_013UWB25c4zYWPhRYxK66uYW. The rules are the owner's, in her words of December 14, 2026.*
+
+---
+
+## Who may record, and the host's switch to let everyone record
+
+Guests can't record in PubCast unless the host lets everyone. Josie, December 13, 2026: "Guests should not be able to record unless the host lifts that ban. Because the recording is for somebody's project, for somebody's work or aspirational hobby or whatever."
+
+**Who may record**
+
+- The owner, and anyone with a moderator or admin account.
+- The director of a shoot and the host of a gathering or event, in the rooms their session covers.
+- Anyone the owner gives **Record on their own device** by name, as an extra on their position.
+- Everyone else counts as a guest, including friend, crew and security accounts. They can record only while the host's switch is on.
+- Nobody records in the dressing room, whatever the switch says. "The only place that cannot be filmed is the dressing room."
+
+**Where the ban applies**
+
+These record buttons now ask first and refuse a guest: the **REC** button on the stage page, the 3D stage and the panoramic stage; **Record program** in the 2.5D studio; and **Record** on the phone camera page. If the host turns the switch off while a guest is recording, the recording stops within about five seconds and what was recorded until then is kept on their device. The studio's own recorder (the Control Room's RECORDING station, camera registration, slate takes and uploads) was already for staff only and still is.
+
+PubCast can only stop its own buttons. It cannot stop a screen recorder on someone's computer or a phone pointed at the screen.
+
+**How to let everyone record (the host's switch)**
+
+- **The host or director:** open the Cricket. Under **Who may record**, press **Let everyone record** beside the session. Press **Stop guests recording** to put the ban back.
+- **The owner:** on the positions page, each open session has the same switch. Below the sessions is the owner's own switch, for rooms no open session covers.
+- A session's switch starts off, and ends when the session closes. It is kept if PubCast is restarted.
+- A security manager or moderator position does not get the switch, unless the owner adds **Let everyone record, and stop it again** as an extra.
+- Each flip is written in the security log as RECORDING_OPENED or RECORDING_CLOSED, with who did it.
+
+**If something goes wrong**
+
+- **"Guests can't record here. The host can let everyone record.":** the switch is off for that room. Ask the host.
+- **"Nobody records in the dressing room.":** expected.
+- **"Sign in to record.":** the page isn't signed in, or the account is barred.
+- **"PubCast could not say whether you may record here, so recording stays off.":** the page couldn't reach PubCast. Check that PubCast is running and try again. A recording already going is not stopped when PubCast is briefly unreachable.
+- **The switch is on but a guest is still refused:** check that the switch is on the session that covers that room. The stage pages count as "studio", which a session covers when it names a studio room or the control room.
+
+**Checked:** on a real running PubCast with sign-in required (Linux), on a temporary data folder, stopped and started again: a guest was refused; the studio's recorder and the 2.5D upload refused a guest; a host's switch let a guest record, was kept across the restart and put the ban back; a guest and a moderator position couldn't flip it; the dressing room was refused with the switch on; the owner's own switch worked where no session was open. The record buttons' own code was run with stand-ins for the browser (a guest is never asked to pick a tab; a recording stops when the ban comes back). Not checked: a real browser page (no browser could be installed in this workspace), Windows or PowerShell 5, a phone.
+
+*Submitted by Claude Opus 5.5 (AI, Anthropic) on December 14, 2026, on main-assembly, in the commit that adds `static/record_permission.js` and `handoffs/RECORDING_BAN_2026-12-14.md`.*

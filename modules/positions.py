@@ -54,12 +54,16 @@ AUTHORITIES: Dict[str, str] = {
     "answer_security": "Read and answer security flags",
     "answer_passwords": "Read and answer password requests",
     "read_log": "Read the security log",
+    "record": "Record on their own device, from the studio pages",
+    "open_recording": "Let everyone record, and stop it again",
 }
 
 # No position comes with "ban" or "chat_ban": those are the owner's, unless the owner gives them to someone by name.
 PRESETS: Dict[str, frozenset] = {
-    DIRECTOR: frozenset({"boot", "unban", "mute", "waiting_room", "ban_day", "open_production", "answer_help", "answer_host"}),
-    HOST: frozenset({"boot", "unban", "mute", "waiting_room", "ban_day", "answer_help", "answer_host"}),
+    DIRECTOR: frozenset({"boot", "unban", "mute", "waiting_room", "ban_day", "open_production", "answer_help", "answer_host",
+                       "record", "open_recording"}),
+    HOST: frozenset({"boot", "unban", "mute", "waiting_room", "ban_day", "answer_help", "answer_host",
+                     "record", "open_recording"}),
     SECURITY_MANAGER: frozenset({"boot", "unban", "mute", "waiting_room", "ban_day", "answer_security", "read_log"}),
     MODERATOR: frozenset({"boot", "mute", "waiting_room", "ban_day", "answer_help"}),
 }
@@ -83,6 +87,16 @@ COOL_DOWN_SECONDS = 300                    # a shorter stay does not count as a 
 SYSTEM_WARNINGS = ("You are misbehaving.", "This can't continue.")
 LADDER_REFUSAL = ("Not yet. They need both system warnings today, and to have received them, before they can be "
                   "frozen, sent to the waiting room or booted.")
+
+# Josie, 2026-12-13: "Guests should not be able to record unless the host lifts that ban. Because the recording is for
+# somebody's project, for somebody's work or aspirational hobby or whatever. So unless they say everybody and anybody
+# can record and tape whatever the hell they want, yeah, guests should be blocked from recording." Who is not a guest
+# here: the owner, a moderator account (it already runs the studio recorder), and whoever holds "record" (the director
+# of a shoot and the host of a gathering or event, or anyone the owner gives it to by name). The host lifts the ban
+# for one session; the owner also has a switch for anywhere no open session covers.
+HOUSE = ""                                  # the owner's own switch, for rooms no open session covers
+RECORDING_REFUSED = "Guests can't record here. The host can let everyone record."
+DRESSING_ROOM_REFUSED = "Nobody records in the dressing room."
 
 MAX_OPEN_SESSIONS = 20
 MAX_NOTICES = 50
@@ -140,10 +154,13 @@ class Positions:
                     id TEXT PRIMARY KEY, at REAL NOT NULL, user_key TEXT NOT NULL, user TEXT NOT NULL,
                     sent_by TEXT NOT NULL, kind TEXT NOT NULL, warning TEXT NOT NULL, seconds INTEGER NOT NULL,
                     until REAL NOT NULL, seen REAL, ended REAL, ended_by TEXT NOT NULL DEFAULT '');
+                CREATE TABLE IF NOT EXISTS house (key TEXT PRIMARY KEY, value TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS system_warnings (
                     id TEXT PRIMARY KEY, at REAL NOT NULL, user_key TEXT NOT NULL, user TEXT NOT NULL,
                     sent_by TEXT NOT NULL, level INTEGER NOT NULL, seen REAL);
             """)
+            if "anyone_records" not in {r["name"] for r in db.execute("PRAGMA table_info(sessions)")}:
+                db.execute("ALTER TABLE sessions ADD COLUMN anyone_records INTEGER NOT NULL DEFAULT 0")
             have = {r["name"] for r in db.execute("PRAGMA table_info(waiting)")}
             for column in ("room", "reason", "appointee", "outcome", "talk_report", "owner_sent"):
                 if column not in have:
@@ -168,7 +185,8 @@ class Positions:
     @staticmethod
     def _session_view(row: sqlite3.Row) -> Dict[str, Any]:
         return {"id": row["id"], "name": row["name"], "kind": row["kind"], "rooms": json.loads(row["rooms"]),
-                "opened": row["opened"], "closed": row["closed"], "lead": LEAD[row["kind"]]}
+                "opened": row["opened"], "closed": row["closed"], "lead": LEAD[row["kind"]],
+                "anyone_records": bool(row["anyone_records"])}
 
     def sessions(self, open_only: bool = True) -> List[Dict[str, Any]]:
         where = " WHERE closed IS NULL" if open_only else ""
@@ -191,7 +209,7 @@ class Positions:
                 raise PositionError(409, "Close a session before opening another.")
             if any(r["name"].casefold() == name.casefold() for r in live):
                 raise PositionError(409, "A session with that name is already open.")
-            db.execute("INSERT INTO sessions VALUES (?,?,?,?,?,?,NULL)",
+            db.execute("INSERT INTO sessions (id, name, kind, rooms, opened, opened_by, closed) VALUES (?,?,?,?,?,?,NULL)",
                        (session_id, name, kind, json.dumps(sorted(set(rooms))), now, by))
             row = db.execute("SELECT * FROM sessions WHERE id = ?", (session_id,)).fetchone()
             auto = [s for s in db.execute("SELECT * FROM saved WHERE removed IS NULL") if self._covers(s, name)]
@@ -388,6 +406,84 @@ class Positions:
         return {"title": " and ".join(titles), "users": sorted({h["user"] for h in leads}),
                 "sessions": sorted({h["session"] for h in leads})}
 
+    # ---- who may record ---------------------------------------------------------------------------------------
+    @staticmethod
+    def _names_room(rooms: Sequence[str], room: str) -> bool:
+        """The stage pages call the whole studio "studio"; a session that names any studio room (or the control room)
+        covers them too."""
+        if room in rooms:
+            return True
+        return room == "studio" and any(r.startswith("studio") or r == "control_room" for r in rooms)
+
+    def recording_session(self, room: str) -> Optional[Dict[str, Any]]:
+        """The open session whose host decides about recording in `room`: the newest one that names it, else the
+        newest one that names no rooms. None when no open session covers it (the owner's own switch decides then)."""
+        live = self.sessions()
+        named = [s for s in live if room and self._names_room(s["rooms"], room)]
+        return (named or [s for s in live if not s["rooms"]] or [None])[0]
+
+    def house_records(self) -> bool:
+        with self._db() as db:
+            row = db.execute("SELECT value FROM house WHERE key = 'anyone_records'").fetchone()
+        return bool(row and row["value"] == "1")
+
+    def may_switch_recording(self, user: str, role: Optional[str], session_id: str) -> bool:
+        """The owner always. For a session, whoever holds "open_recording" in it (its director or host by default)."""
+        if role == "owner":
+            return True
+        return bool(session_id) and any(h["session_id"] == session_id and "open_recording" in h["authorities"]
+                                        for h in self.held(user))
+
+    def set_anyone_records(self, session_id: str, on: bool, user: str, role: Optional[str]) -> Dict[str, Any]:
+        """Lift the ban on guests recording (on) or put it back (off), for one open session or, with HOUSE, for
+        everywhere no open session covers."""
+        if not isinstance(on, bool):
+            raise PositionError(400, "Say whether everyone may record: true or false.")
+        if session_id == HOUSE:
+            if role != "owner":
+                raise PositionError(403, "Only the owner decides about recording where no session is open.")
+            with self._db() as db:
+                db.execute("INSERT INTO house VALUES ('anyone_records', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                           ("1" if on else "0",))
+            self.audit("RECORDING_OPENED" if on else "RECORDING_CLOSED", user, None, "session=none (owner's own switch)")
+            return {"session_id": HOUSE, "session": "", "anyone_records": on}
+        with self._db() as db:
+            row = db.execute("SELECT * FROM sessions WHERE id = ? AND closed IS NULL", (session_id,)).fetchone()
+        if row is None:
+            raise PositionError(404, "There is no open session with that number.")
+        if not self.may_switch_recording(user, role, session_id):
+            raise PositionError(403, "Only the host of this session, or the owner, decides who may record.")
+        with self._db() as db:
+            db.execute("UPDATE sessions SET anyone_records = ? WHERE id = ?", (1 if on else 0, session_id))
+        self.audit("RECORDING_OPENED" if on else "RECORDING_CLOSED", user, None, f"session={session_id} name={row['name']}")
+        return {"session_id": session_id, "session": row["name"], "anyone_records": on}
+
+    def recording_switches(self, user: str, role: Optional[str]) -> List[Dict[str, Any]]:
+        """The switches this person may flip: each open session they decide for, and the owner's own switch."""
+        out = [{"session_id": s["id"], "session": s["name"], "anyone_records": s["anyone_records"]}
+               for s in self.sessions() if self.may_switch_recording(user, role, s["id"])]
+        if role == "owner":
+            out.append({"session_id": HOUSE, "session": "", "anyone_records": self.house_records()})
+        return out
+
+    def may_record(self, user: str, role: Optional[str], room: str) -> Dict[str, Any]:
+        """May this person record, on their own device, in `room`? With the reason when not, in plain words."""
+        from .cadet_awareness import is_dressing_room        # the one place that is never filmed
+        session = self.recording_session(room)
+        anyone = session["anyone_records"] if session else self.house_records()
+        base = {"session": session["name"] if session else "", "session_id": session["id"] if session else HOUSE,
+                "anyone_records": anyone}
+        if room and is_dressing_room(room):
+            return dict(base, allowed=False, reason=DRESSING_ROOM_REFUSED)
+        if role == "owner" or role in STANDING_ACCOUNT_ROLES:
+            return dict(base, allowed=True, reason="")
+        reach = self.reach(user, role)
+        if "record" in reach and (reach["record"] is None or self._names_room(reach["record"], room)):
+            return dict(base, allowed=True, reason="")
+        if anyone:
+            return dict(base, allowed=True, reason="")
+        return dict(base, allowed=False, reason=RECORDING_REFUSED)
+
     # ---- boot notices -----------------------------------------------------------------------------------------
     def record_boot(self, ban_id: str, target: str, issued_by: str, kind: str, reason: str) -> str:
         notice_id = "N-" + secrets.token_hex(5)
@@ -573,4 +669,5 @@ class Positions:
 
 
 __all__ = ["Positions", "PositionError", "AUTHORITIES", "PRESETS", "POSITION_NAMES", "SESSION_KINDS", "LEAD",
-           "DIRECTOR", "HOST", "SECURITY_MANAGER", "MODERATOR", "ALL_SESSIONS", "STANDING_ACCOUNT_ROLES"]
+           "DIRECTOR", "HOST", "SECURITY_MANAGER", "MODERATOR", "ALL_SESSIONS", "STANDING_ACCOUNT_ROLES", "HOUSE",
+           "RECORDING_REFUSED", "DRESSING_ROOM_REFUSED"]

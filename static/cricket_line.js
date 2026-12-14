@@ -121,6 +121,7 @@
   const memoryAsks = section('cricketMemory', 'Memory requests');           // asking to see one memory (2026-12-13)
   const lookingInto = section('cricketInvestigations', 'Looking into it');   // three people, same problem (2026-12-13)
   const cadets = section('cricketCadets', 'Cadets');                       // bots that follow orders (2026-12-13)
+  const recordingBox = section('cricketRecording', 'Who may record');       // guests can't, unless the host says (2026-12-13)
   let cadetsState = null;
   const composers = new Map();                                // a Cadet's half-written order, kept across refreshes
   let memoryAccess = null;
@@ -133,7 +134,7 @@
   const deskHead = el('h3', { textContent: 'Desk', hidden: true });
   const deskList = el('div', { className: 'cr-list', id: 'cricketDesk', hidden: true });
   const panel = el('div', { id: 'cricketPanel', hidden: true },
-    el('header', {}, title, shut), el('div', { className: 'cr-body' }, boots, manage, talks.box, compose, deskHead, deskList, forJeremy.box, lookingInto.box, cadets.box, memoryAsks.box, waitingRoom.box, people, outNow.box, outChat.box, iMuted.box, mineHead, mineList));
+    el('header', {}, title, shut), el('div', { className: 'cr-body' }, boots, manage, talks.box, compose, deskHead, deskList, forJeremy.box, lookingInto.box, cadets.box, recordingBox.box, memoryAsks.box, waitingRoom.box, people, outNow.box, outChat.box, iMuted.box, mineHead, mineList));
   panel.setAttribute('role', 'dialog');
   panel.setAttribute('aria-labelledby', 'cricketTitle');
 
@@ -702,6 +703,26 @@
     });
   }
 
+  // Josie, 2026-12-13: guests "should be blocked from recording" unless the host lifts that ban for everyone.
+  function renderRecording() {
+    const switches = (mine && mine.recording_switches) || [];
+    recordingBox.box.hidden = !switches.length;
+    rows(recordingBox, switches, '', sw => {
+      const where = sw.session ? sw.session : 'Anywhere no session is open';
+      const card = el('div', { className: 'cr-card' },
+        el('div', { textContent: where }),
+        el('div', { className: 'cr-meta', textContent: sw.anyone_records
+          ? 'Everyone may record, guests included.'
+          : 'Guests can’t record. You, the host and the owner can.' }),
+        press(recordingBox, sw.anyone_records ? 'Stop guests recording' : 'Let everyone record', '/api/positions/recording',
+              { session_id: sw.session_id, anyone: !sw.anyone_records },
+              sw.anyone_records ? `Guests can’t record now (${where}). A guest’s recording stops within seconds.`
+                                : `Everyone may record now (${where}).`));
+      card.dataset.recordingSession = sw.session_id;
+      return card;
+    });
+  }
+
   function renderOut() {
     const list = (mine && mine.out) || [];
     outNow.box.hidden = !(mine && mine.authorities.includes('unban'));
@@ -881,6 +902,7 @@
     renderMemory();
     renderInvestigations();
     renderCadets();
+    renderRecording();
     renderOut();
     renderChatOut();
     renderMyMutes();

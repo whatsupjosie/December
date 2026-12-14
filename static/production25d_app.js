@@ -477,6 +477,7 @@ function captureLease(id,owner,onFailure=()=>{}){
  },2000);
  return ()=>{closed=true;clearInterval(timer);};
 }
+const RECORD_ROOM=new URLSearchParams(location.search).get("room")||"studio";
 async function startRecording(){
  if(!state.session||state.startingProduction||state.endingProduction)throw Error("Recording requires an active production");
  if(state.panicActive)throw Error("Clear the PANIC blackout before recording");
@@ -488,6 +489,13 @@ async function startRecording(){
  if(!state.storageReady)throw Error("Local persistent session storage is unavailable");
  if(!globalThis.crypto?.subtle)throw Error("Recording integrity checks require HTTPS or localhost");
  if(typeof el.program.captureStream!=="function")throw Error("Canvas.captureStream is unsupported");
+ // Guests can't record unless the host lets everyone (static/record_permission.js, modules/positions.py).
+ if(state.askingToRecord)throw Error("Already asking PubCast whether you may record");
+ state.askingToRecord=true;
+ let permission;
+ try{permission=await window.PubCastRecordPermission.check(RECORD_ROOM);}finally{state.askingToRecord=false;}
+ if(!permission.allowed)throw Error(permission.reason);
+ if(state.recorder||state.recordingPromise||state.recordingStarting||!state.session)throw Error("Recording changed while PubCast was asked; press Record again");
  const mime=recordedMime(),sess=state.session,media={},op={cancelled:false,media};
  const slateApi=window.PubCastSlate;
  const slateLookup=slateApi?.read().catch(error=>({error}));
@@ -601,6 +609,10 @@ async function startRecording(){
    startedAt=Date.now();capture.startedAt=new Date(startedAt).toISOString();capture.offsetMs=startedAt-Date.parse(sess.startedAt);
    state.recordingStartedAt=startedAt;
    rec.start(1000);
+   state.permissionWatch=window.PubCastRecordPermission.watch(RECORD_ROOM,reason=>{
+    $("captureStatus").textContent="Stopped: "+reason+" What was recorded until now is kept.";
+    log("REC STOPPED: "+reason);safe(stopRecording);
+   });
    emit("recording.start",{mime:state.recordingMime,microphone:!!state.micStream,
      sharedProgramMix:!!state.programMixSource,canvas:[Core.W,Core.H],journal:id,...(slate?{slate,title}:{})});
    $("captureStatus").textContent="Recording started; waiting for the first local checkpoint.";
@@ -620,6 +632,7 @@ async function startRecording(){
  }
 }
 async function finishRecording(rec,writer,capture,sess){
+ state.permissionWatch?.();state.permissionWatch=null;
  try{
    const pending=await writer.settle();let captureError=state.mediaError||pending.error;
    try{await state.sourceRecordings?.stop();}catch(e){captureError=captureError||e;}

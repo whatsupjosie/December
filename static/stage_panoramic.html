@@ -503,6 +503,7 @@ body.perf-static .ambient-halo-pano{animation:none;opacity:0.6}
 }
 </style>
   <script src="/static/reach_auth.js"></script>
+  <script src="/static/record_permission.js"></script>
 </head>
 <body>
 
@@ -2143,7 +2144,7 @@ window.setMoodColor = function(state) {
 
 let isRecording = false, mediaRecorder = null, recordedChunks = [];
 
-window.toggleRecord = function() {
+window.toggleRecord = async function() {
   if (isRecording) {
     if (mediaRecorder && mediaRecorder.state !== 'inactive') mediaRecorder.stop();
     isRecording = false;
@@ -2152,6 +2153,9 @@ window.toggleRecord = function() {
     document.getElementById('recBtn').classList.remove('on');
     document.getElementById('recBtn').textContent = '● REC';
   } else {
+    // This page records nothing itself. A guest is told the ban, not shown how to record around it.
+    const permission = await window.PubCastRecordPermission.check(ROOM);
+    if (!permission.allowed) { document.getElementById('recText').textContent = permission.reason; return; }
     // DOM-based recording — recommend OBS for production
     alert('For production recording use OBS screen capture.\nThis stage uses DOM rendering which cannot be captured via canvas.captureStream().');
   }

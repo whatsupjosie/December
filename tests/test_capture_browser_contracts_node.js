@@ -28,8 +28,10 @@ function environment(valid=true,withAudio=true){
   start(){this.state='recording';}
   stop(){this.state='inactive';this.ondataavailable({data:new Blob(['actual-test-video'])});this.onstop();}
  }
- const window={MediaRecorder:Recorder};
- const context={window,MediaRecorder:Recorder,Blob,Date,URL:{createObjectURL:()=> 'blob:test',revokeObjectURL:()=>{}},
+ const window={MediaRecorder:Recorder,fetch:async()=>({status:200,ok:true,json:async()=>({ok:true,allowed:true})})};
+ // the real permission check, answered yes: these runs are someone who may record (tests/test_record_permission_node.js covers guests)
+ vm.runInNewContext(fs.readFileSync('static/record_permission.js','utf8'),{window,setTimeout:()=>0,clearTimeout:()=>{},encodeURIComponent});
+ const context={window,MediaRecorder:Recorder,Blob,Date,ROOM:'studio',URL:{createObjectURL:()=> 'blob:test',revokeObjectURL:()=>{}},
    setTimeout:()=>{},location:{origin:'http://localhost'},
    document:{getElementById:id=>elements[id]||(elements[id]={classList:{toggle(){}},textContent:''}),
      createElement:()=>({click:()=>downloads++})},

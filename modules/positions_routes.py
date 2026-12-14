@@ -12,7 +12,7 @@ from typing import Any, Awaitable, Callable, Dict, List
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from . import security_log
-from .positions import AUTHORITIES, POSITION_NAMES, PRESETS, PositionError, Positions
+from .positions import AUTHORITIES, HOUSE, POSITION_NAMES, PRESETS, PositionError, Positions
 from .route_security import current_identity
 
 PRESENT_FOR = 90.0          # a signed-in page asks every few seconds; after this long without it, the person is away
@@ -123,14 +123,39 @@ def create_positions_router(positions: Positions, presence: Presence, host: Posi
                 "notices": [dict(n, target_name=mine.get(n["target"].casefold(), n["target"]),
                                  by_name=mine.get(n["by"].casefold(), n["by"])) for n in positions.notices_for(user, role)],
                 "inside": inside, "out": out, "talks": await host.talks(identity),
+                "recording_switches": positions.recording_switches(user, role),
                 "may_admit": role in ("mod", "admin", "owner")}     # the older waiting room is not delegable yet
+
+    # Josie, 2026-12-13: guests "should be blocked from recording" unless the host lifts that ban for everyone.
+    @router.get("/recording")
+    async def recording(room: str = Query("", max_length=80), identity: Dict[str, Any] = Depends(person)):
+        """May the person asking record on their own device in `room`? Every studio page that records asks first."""
+        answer = positions.may_record(identity["user_id"], identity.get("role"), room.strip())
+        answer["may_switch"] = positions.may_switch_recording(identity["user_id"], identity.get("role"),
+                                                              answer["session_id"])
+        return dict(answer, ok=True)
+
+    @router.post("/recording")
+    async def switch_recording(request: Request, identity: Dict[str, Any] = Depends(person)):
+        """The host lets everyone record (anyone: true), or puts the ban on guests back (false). session_id "" is the
+        owner's own switch for anywhere no open session covers."""
+        body = await body_of(request)
+        session_id = body.get("session_id", HOUSE)
+        if not isinstance(session_id, str):
+            raise HTTPException(400, "session_id must be text.")
+        try:
+            out = positions.set_anyone_records(session_id, body.get("anyone"), identity["user_id"], identity.get("role"))
+        except PositionError as exc:
+            raise refused(exc) from None
+        await host.changed()
+        return dict(out, ok=True)
 
     @router.get("")
     async def everything(identity: Dict[str, Any] = Depends(owner)):
         return {"ok": True, "sessions": positions.sessions(open_only=False)[:50], "assignments": positions.assignments(),
                 "saved": positions.saved(), "holdings": positions.holdings(), "people": await host.people(),
                 "positions": [{"id": k, "name": POSITION_NAMES[k], "authorities": sorted(v)} for k, v in PRESETS.items()],
-                "authorities": AUTHORITIES}
+                "authorities": AUTHORITIES, "house_records": positions.house_records()}
 
     async def known(user: Any) -> str:
         people = await host.people()

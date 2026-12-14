@@ -59,14 +59,26 @@
         }
         return row;
       });
+      const rec = el('button', { type: 'button', textContent: session.anyone_records ? 'Stop guests recording' : 'Let everyone record' });
+      rec.addEventListener('click', () => act('POST', '/api/positions/recording', { session_id: session.id, anyone: !session.anyone_records },
+        session.anyone_records ? 'Guests can’t record in this session now.' : 'Everyone may record in this session now.'));
       const card = el('div', { className: 'card' },
         el('div', { className: 'row' }, el('h3', { textContent: `${session.name} · ${session.kind}` }), close),
+        el('div', { className: 'row recording' }, el('span', { className: 'meta', textContent: session.anyone_records
+          ? 'Recording: everyone may record, guests included.' : 'Recording: guests can’t record. The host can let everyone.' }), rec),
         el('div', { className: 'meta', textContent: session.rooms.length ? `Rooms: ${session.rooms.map(r => (rooms.find(x => x[0] === r) || [r, r])[1]).join(', ')}` : 'Everywhere' }),
         ...(rows.length ? rows : [el('div', { className: 'meta', textContent: 'Nobody holds a position here, so it is all yours.' })]),
         giveForm(session));
       card.dataset.session = session.name;
       return card;
     }) : [el('div', { className: 'meta', textContent: 'No session is open, so everything comes to you.' })]));
+    // The owner's own switch, for anywhere no open session covers.
+    const house = el('button', { type: 'button', textContent: data.house_records ? 'Stop guests recording' : 'Let everyone record' });
+    house.addEventListener('click', () => act('POST', '/api/positions/recording', { session_id: '', anyone: !data.house_records },
+      data.house_records ? 'Guests can’t record where no session is open.' : 'Everyone may record where no session is open.'));
+    $('sessionList').append(el('div', { className: 'card', id: 'houseRecording' }, el('div', { className: 'row' },
+      el('span', { textContent: data.house_records ? 'Where no session is open, everyone may record, guests included.'
+                                                   : 'Where no session is open, guests can’t record.' }), house)));
   }
 
   function renderSaved() {

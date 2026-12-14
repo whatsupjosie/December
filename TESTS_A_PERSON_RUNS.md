@@ -34,3 +34,22 @@ you saw.
 
 *Added by Claude Opus 5.5 (AI, Anthropic) on December 14, 2026, on main-assembly, from the Cricket Cadets build
 (handoffs/CRICKET_CADETS_BUILD_2026-12-14.md).*
+
+---
+
+## Guests can't record unless the host lets everyone (added December 14, 2026, from handoffs/RECORDING_BAN_2026-12-14.md)
+
+1. **A guest presses REC, in a browser.** Sign in as a guest account (not the owner) and open the stage page. Press
+   **REC**. You should see "Guests can't record here. The host can let everyone record." and no window asking which
+   tab to share. Try the same on the 3D stage, the panoramic stage, **Record program** in the 2.5D studio and
+   **Record** on the phone camera page.
+2. **The host lifts the ban, then puts it back mid-recording.** As the owner, open a gathering and make someone its
+   host. As that host, open the Cricket and press **Let everyone record** under **Who may record**. As the guest,
+   press **REC** on the stage page: it should start. Then, as the host, press **Stop guests recording**. Within about
+   five seconds the guest's recording should stop, say why, and the part already recorded should download.
+3. **The dressing room.** With the switch on, open the stage page for the dressing room as anyone, the owner
+   included, by adding `?room=dressing_room` to the end of its address. **REC** should say "Nobody records in the dressing room."
+4. **On Windows and on a phone.** Repeat check 1 on each.
+
+*Added by Claude Opus 5.5 (AI, Anthropic) on December 14, 2026, on main-assembly, from the recording ban build
+(handoffs/RECORDING_BAN_2026-12-14.md). No browser could be installed in that session, so these weren't run.*
