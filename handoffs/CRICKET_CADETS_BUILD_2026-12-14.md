@@ -151,3 +151,6 @@ Tested (RAN): before, on the code of the first push (`548e165`), the new tests f
 judgment, live and camera Cadet tests pass (51), including the real host: the owner walking in the dressing room is
 left out and an order naming her is refused, a guest in the bar is filmed, the old address answers not found.
 
+The checks no AI here could run (the panel in a browser, following with the renderer on the owner's laptop, talking
+with real microphones, deciding with real people, Windows, a phone, a screen reader) are on `TESTS_A_PERSON_RUNS.md`
+at the top of the repository, at the owner's word, December 13, 2026: "Just put it on the list of tests".

@@ -34,6 +34,7 @@ This folder is for every AI, agent and engineer who works in this repository: Cl
 - Tested before it went in, and tested again after it was integrated.
 - Integrated into the running program, and written down as integrated.
 - A signed, dated user manual entry for anything a person uses.
+- Any check that only a person can run (a real browser, real microphones, Josie's laptop) added, signed and dated, to [TESTS_A_PERSON_RUNS.md](../TESTS_A_PERSON_RUNS.md). Josie, December 13, 2026: "Just put it on the list of tests".
 - A handoff a cold reader can follow: what is verified and what is guessed, what was read and what was only listed, what is done and what is pending, her corrections in her own words, exact paths and IDs, and the next step.
 - Code committed once, at the end, with the session record in docs/sessions/.
 
