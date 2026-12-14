@@ -14,3 +14,10 @@ The owner: "Yes and also can we have like a preview button that will upload you 
 Done: **Preview first 30 s** and **Check this clip** beside the video import in the Control Room video editor, which wires modules/clip_analysis.py into the program (modules/clip_check_routes.py, static/clip_check.js). The preview sends the start of the file plus, for MP4/MOV, the index from its end. Without FFmpeg the preview plays from the device and the check sends nothing.
 Checked: tests/test_clip_check_buttons.py; both buttons pressed in Chrome on the running program. Not checked: Windows, a phone, a real camera file.
 Seen on the way: running the launcher with --port 8765 leaves it dropping requests, probably because the program's camera-control address also defaults to 8765. The default port 8000 is not affected by this. Not fixed.
+
+## Pages nothing led to (same day)
+
+Method: every static page, checked for any link or Counter entry leading to it, then opened on the running program.
+Wired into the Counter's list (static/foresight_programs.js): Invite an AI (/bridge), Scene Builder (/builder), Avatar Controls, Pete Director, Connect a camera.
+Left out, with the reason: dressing_foundry.html (older; its 3D library fails to load, and avatar_foundry.html does the job and is linked); avatar_studio_demo.html (a demo with a script syntax error); camera_try.html (a try-out bench for camera control modes); index.html (old lobby); world_chat.html (the Counter's World Chat is /2i/chat). participant_audio.html and production25d.html are already reached from other pages.
+Connect a camera cannot be used from a phone yet: no launcher serves https.

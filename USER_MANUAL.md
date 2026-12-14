@@ -1889,7 +1889,7 @@ Read the log on the **Positions and security log** page (address ending /positio
 
 Open the **Cricket** button (on the walking page, address ending /walk, or the Host Line page). If you are the director of a session that is open now, or the owner, the panel has a **Cadets** section. Nobody else sees it.
 
-Everyone entering the PubCast studio has signed a waiver: it is a studio, and anyone in it may be filmed or recorded. The only place the Cadets never film is the dressing room. There is no **Don’t film me** box.
+Everyone entering the PubCast studio has signed a waiver: it is a studio, and anyone in it may be filmed or recorded. The only place the Cadets never film is the dressing room. There is no Don’t film me box.
 
 **How to use it**
 
@@ -1956,6 +1956,8 @@ To run an order more than once, give it a hold, a cue or a hold after each take;
 **Checked:** (December 14, 2026, later) On a real running PubCast with sign-in required (Linux): the owner walking in the dressing room was listed as left out, and an order naming her was refused with the line, while a guest in the bar was filmed; the old don't-film-me address answers not found. With the people helper: the dressing room, the avatar maker, the live dressing room and a person's own dressing room are left out even when named; a room with its door on do not disturb is filmed; walking into the dressing room ends a follow and the director is told. Not checked: the panel in a browser (none can be installed here).
 
 *Changed by Claude Opus 5.5 (AI, Anthropic) on December 14, 2026, on main-assembly, in the commit that adds the "Later the same day" part of `handoffs/CRICKET_CADETS_BUILD_2026-12-14.md`: at the owner's word, "The only place that cannot be filmed is the dressing room. Everywhere else, I'm sorry, is fair game.", the Don't film me box and its address were taken out, and do-not-disturb rooms are no longer left out; only the dressing room is.*
+
+*Changed by Claude Sonnet 5.5 (AI, Anthropic) on December 13, 2026, on main-assembly: took the bold off Don’t film me, because bold in this manual names a control on the page and there is no such control. No wording changed.*
 
 
 ## Automatic security: what the system notices on its own
@@ -2288,5 +2290,30 @@ Open the control page, press **Control Room**, then **Video Editor**. The two bu
 - **The report says noise is high but the clip sounds fine:** the noise figure compares the loud parts with the quiet ones, so sound with no quiet gaps (music all the way through, a steady tone) reads as noise.
 
 **Checked:** automated tests (MOV, MP4 and WebM slices, sound only, refusals, sign-in), and both buttons pressed in Chrome against the running program on Linux, including without FFmpeg. Not tried on Windows, on a phone, or with a file from a real camera or phone.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 13, 2026. main-assembly.*
+
+---
+
+## Five tools added to the Counter's program list
+
+**How to reach it**
+
+On the Foresight Counter, open the program list the same way you open any other program.
+
+- **Chat & Collaboration > Invite an AI:** lets an AI such as Claude or ChatGPT come into PubCast from its own app, through the Nudge Connector Bridge.
+- **Production Tools > Scene Builder:** build a set from voxel pieces and save it.
+- **Production Tools > Avatar Controls:** move and pose an avatar with buttons.
+- **Production Tools > Pete Director:** write a script, put triggers on words, and watch the performer read it.
+- **Production Tools > Connect a camera:** use this computer's camera and microphone as a studio camera. Press **Connect**, then **Record take**.
+
+These pages were already in the program. Before this, nothing led to them.
+
+**If something goes wrong**
+
+- **Connect a camera on a phone says it needs https or localhost:** a phone's browser only allows the camera on a secure (https) address, and PubCast's launcher serves plain http. It works on the computer running PubCast.
+- **Connect stays on "Asking for camera and microphone":** allow the camera and microphone when the browser asks, and close other programs that are using them.
+
+**Checked:** each of the five opened in a tray on the running program in Chrome on Linux with no page errors, and Connect a camera connected inside its tray with a simulated camera. The controls inside the other four were not each pressed. Not tried on Windows or with a real camera.
 
 *Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 13, 2026. main-assembly.*

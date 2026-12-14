@@ -49,6 +49,7 @@
     {id:'human_visits',title:'Guests and invitations',group:'Chat & Collaboration',kind:'page',url:'/static/human_visits.html?mode=host',w:720,h:640,minW:320,minH:400,shape:'wide',singleton:true},
     {id:'human_profile',title:'Your PubCast profile',group:'Chat & Collaboration',kind:'page',url:'/static/human_profile.html',
      w:720,h:640,minW:320,minH:400,shape:'wide',singleton:true},
+    {id:'invite_ai',title:'Invite an AI',group:'Chat & Collaboration',kind:'page',url:'/bridge',w:720,h:640,minW:320,minH:400,shape:'wide',singleton:true},
     // conversation and collaboration
     {id: 'twoi_chat_archive', title: 'Chat Archive', group: 'Chat & Collaboration', kind: 'page', url: '/2i/chat/archive',
      w: 620, h: 420, minW: 320, minH: 360, shape: 'chat', singleton: true},
@@ -85,6 +86,10 @@
      w: 940, h: 640, minW: 600, minH: 440, shape: 'wide', singleton: true},
     {id: 'lighting_explorer', title: 'Lighting Explorer', group: 'Production Tools', kind: 'page', url: '/static/pubcast_lighting_explorer.html',
      w: 1060, h: 660, minW: 700, minH: 460, shape: 'wide', singleton: true},
+    {id: 'scene_builder', title: 'Scene Builder', group: 'Production Tools', kind: 'page', url: '/builder', w: 1060, h: 660, minW: 700, minH: 460, shape: 'wide', singleton: true},
+    {id: 'avatar_controls', title: 'Avatar Controls', group: 'Production Tools', kind: 'page', url: '/static/avatar_controls.html', w: 940, h: 640, minW: 600, minH: 440, shape: 'wide', singleton: true},
+    {id: 'pete_director', title: 'Pete Director', group: 'Production Tools', kind: 'page', url: '/static/pete_director.html', w: 940, h: 640, minW: 600, minH: 440, shape: 'wide', singleton: true},
+    {id: 'camera_connect', title: 'Connect a camera', short: 'Camera', group: 'Production Tools', kind: 'page', url: '/static/camera_connect.html', w: 660, h: 520, minW: 420, minH: 360, shape: 'tool', singleton: true},
     {id: 'teleprompter', title: 'Teleprompter', group: 'Production Tools', kind: 'page', url: '/static/pubcast_teleprompter.html', w: 660, h: 480, minW: 420, minH: 300, shape: 'tool', singleton: true},
     {id: 'gallery', title: 'Gallery', group: 'Production Tools', kind: 'page', url: '/static/gallery.html', w: 660, h: 480, minW: 420, minH: 300, shape: 'tool', singleton: true},
     {id: 'analytics', title: 'Analytics', group: 'Production Tools', kind: 'page', url: '/static/analytics.html', w: 660, h: 460, minW: 420, minH: 300, shape: 'tool', singleton: true},
