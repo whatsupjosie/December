@@ -2373,3 +2373,9 @@ The stage's own buttons (**3-Point**, **Broadcast** and so on) still work and pu
 **Checked:** pressed in Chrome on Linux with the running program, plus automated tests. Not tried on Windows or with a real graphics card.
 
 *Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 14, 2026. main-assembly.*
+
+## Shared EQ — qualified lessons and corrections (candidate)
+
+The proposed shared conversational guidance recognizes firsthand experience, distinguishes reports from independently verified facts and inference, and asks characters to accept corrections and reconsider dependent conclusions. Existing relationship review remains the authority for persistent edits. Full stored lesson text (up to 600 characters), exceptions, scope and revision metadata travel together in compact and starter context. Existing scope checks and character roles remain in force. No new automatic learning, calibration or safety-policy behavior is claimed. Prompt delivery is not proof that a model follows instructions.
+
+*Prepared by ChatGPT (OpenAI), December 14, 2026. Candidate only; not integrated or runtime tested.*
