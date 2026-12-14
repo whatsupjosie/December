@@ -476,15 +476,36 @@
         el('div', { className: 'cr-meta', textContent: i.summary }));
       card.dataset.item = i.id;
       if (i.check) card.append(el('div', { className: 'cr-meta', textContent: i.check }));
+      // Jeremy's case memory (modules/jeremy_cases.py): what was tried on this one, and what worked before
+      (i.tried || []).forEach(t => card.append(el('div', { className: 'cr-meta', textContent: `Tried ${t.n}: ${t.course} (${t.result_words})` })));
       if (i.status === 'done') {
         card.append(el('div', { className: 'cr-meta', textContent: `Done by ${i.done_by}: ${i.outcome}` }));
         return card;
       }
-      const outcome = el('input', { type: 'text', maxLength: 400, placeholder: 'What was done' });
-      outcome.setAttribute('aria-label', `What was done about ${i.subject}`);
-      card.append(el('div', { className: 'cr-row' }, outcome,
-        press(forJeremy, 'Done', `/api/cricket/jeremy/${encodeURIComponent(i.id)}/done`, () => ({ outcome: outcome.value }),
-              'Done. It is kept in Jeremy’s case memory.')));
+      const outcome = el('input', { type: 'text', maxLength: 400, placeholder: 'What was tried' });
+      outcome.setAttribute('aria-label', `What was tried about ${i.subject}`);
+      const suggest = i.suggest;
+      if (suggest && suggest.courses && suggest.courses.length) {
+        const before = el('div', { className: 'cr-meta cr-before' }, el('div', { textContent: `What worked before (${suggest.basis}), best chance first:` }));
+        suggest.courses.forEach(c => {
+          const use = el('button', { type: 'button', textContent: 'Use this' });
+          use.setAttribute('aria-label', `Use: ${c.course}`);
+          use.addEventListener('click', () => { outcome.value = c.course; outcome.focus(); });
+          before.append(el('div', { className: 'cr-row' },
+            el('span', { textContent: `${c.course}: ${c.said}, ${c.how_sure}${c.here ? `. Already tried on this one: ${c.here}` : ''}` }), use));
+        });
+        card.append(before);
+      } else if (suggest) {
+        card.append(el('div', { className: 'cr-meta', textContent: suggest.said }));
+      }
+      const tried = path => (result, label, done) => press(forJeremy, label, path, () => ({ course: outcome.value, result }), done);
+      const at = tried(`/api/cricket/jeremy/${encodeURIComponent(i.id)}/tried`);
+      card.append(el('div', { className: 'cr-row' }, outcome),
+        el('div', { className: 'cr-row' },
+          at('green', 'Worked', 'Done. Kept in Jeremy’s case memory as worked.'),
+          at('partial', 'Partly', 'Kept open. Jeremy’s case memory has it as partly worked.'),
+          at('red', 'Didn’t work', 'Kept open for the next try. Jeremy’s case memory has it as didn’t work.'),
+          at('unknown', 'Done, not sure yet', 'Done. Kept in Jeremy’s case memory with the result not known.')));
       return card;
     });
   }

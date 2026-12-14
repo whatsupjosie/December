@@ -82,8 +82,11 @@ def test_jeremy_cricket_routes_and_jeremy_receives(host):
         log = sqlite3.connect(data / "governance" / "governance.db")
         actions = [r[0] for r in log.execute("SELECT action FROM audit_log")]
         assert "JEREMY_INTAKE" in actions and "CASE_ROUTED" in actions and "JEREMY_DONE" in actions
+        # (2026-12-14: cases moved from one line in system_memory to Jeremy's case memory, modules/jeremy_cases.py,
+        # in the same file)
         cases = sqlite3.connect(data / "system" / "system_memory.db")
-        rows = [r[0] for r in cases.execute("SELECT content FROM system_memory WHERE topic = 'cricket_case'")]
+        rows = [r[0] + " " + r[1] for r in cases.execute(
+            "SELECT c.summary || ' ' || c.situation, t.course FROM cases c JOIN case_tries t ON t.case_id = c.id")]
         assert any("Restarted the studio page" in r for r in rows) and not any("crashed" in r for r in rows)
 
         for w in (josie, ana, ben):

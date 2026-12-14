@@ -27,7 +27,7 @@ from modules.pubpartner_vessel_backup import backup_vessel_if_changed
 ROOT = Path(__file__).resolve().parents[1]
 BASE = dict(user_id="u", friend="alex", provider={"provider": "mock"}, project_id="p", room_id="phone")
 STORE_IDS = ["exact_words", "turn_log", "receipts", "relationship", "vessel", "jeremy", "stones",
-             "alex_core", "archive", "work_notes", "cartridges", "backups", "file_names"]
+             "alex_core", "archive", "work_notes", "cartridges", "backups", "file_names", "jeremy_cases"]
 
 
 @pytest.fixture(autouse=True)

@@ -575,6 +575,7 @@ The brain and the heart share one case memory.
   - One try at a time, and a failed try is undone before the next.
   - Unknown courses go last, and only when harmless and undoable.
   - When the list runs out, pass it up with everything that was tried.
+- **Update, December 14, 2026 (RAN, built), Claude Opus 5.5:** the whole-copy home is built and wired: modules/jeremy_cases.py, in Jeremy's own store (data/system/system_memory.db, beside SystemMemory). Every try on an item in Jeremy's intake is kept with its result (worked, partly, didn't, not known), and odds are counted from an even first guess with how sure it is said in words. For Jeremy in the Cricket ranks what worked before, puts a course that failed on this item last, keeps the item open on a red light and closes it on a green one. The Cricket's "Did that get you there?" is recorded: writing back is a miss for that manual entry, the person closing it is a hit. Not built yet: the per-person home in the vessel's EvidenceMemory, trails, verify-or-ask, the question chooser, Pub Manager's gate on tries, and the starting library below. See docs/sessions/2026-12-13_wire_it_in_session.md, section "Jeremy's case memory".
 - **The starting library:**
   - the user manual's procedures;
   - Jeremy's protocols;

@@ -1508,6 +1508,11 @@ async def lifespan(application: FastAPI):
     from modules.jeremy_queue import JeremyIntake
     global jeremy_intake
     jeremy_intake = JeremyIntake(DATA_DIR / "crickets" / "jeremy_intake.db", log=governance._audit)
+    # Jeremy's case memory (modules/jeremy_cases.py): every try and how it turned out, and the odds from them. It lives
+    # in Jeremy's own store, next to SystemMemory, not in a database of its own.
+    from modules.jeremy_cases import JeremyCases
+    global jeremy_cases
+    jeremy_cases = JeremyCases(DATA_DIR / "system" / "system_memory.db")
     # Three different people reporting the same problem start an investigation (modules/investigation.py): security's
     # checklist (system error, hack, virus) and the trace from a command to an address to an account.
     from modules.investigation import Investigations
@@ -1614,7 +1619,8 @@ async def lifespan(application: FastAPI):
     application.include_router(create_cricket_router(cricket_line, LineHost(
         viewer=_cricket_viewer, may_send=_cricket_may_send, barred=_cricket_barred, name_of=_cricket_name_of,
         people=_people_names, senior=_is_senior, in_charge=_in_charge, on_change=_cricket_changed,
-        session_here=_cricket_session_here, on_jeremy=_jeremy_first_look, record_case=_jeremy_case),
+        session_here=_cricket_session_here, on_jeremy=_jeremy_first_look, record_case=_jeremy_case,
+        cases=jeremy_cases),
         roster=cricket_roster, places=ManualMap(Path(__file__).resolve().parent), intake=jeremy_intake,
         door_for=lambda user, role, room: pubworld_doors.room_status(user, role, room),
         investigate=investigation_router.investigate))
@@ -5240,6 +5246,7 @@ async def _jeremy(text: str, actions: Optional[List[Dict[str, Any]]] = None, ref
 cricket_line: Optional[CricketLine] = None
 cricket_roster = None          # modules/cricket_roster.CricketRoster, set at startup
 jeremy_intake = None           # modules/jeremy_queue.JeremyIntake: Jeremy's inbox, set at startup
+jeremy_cases = None            # modules/jeremy_cases.JeremyCases: Jeremy's case memory, set at startup
 
 
 def _system_check_line() -> str:
@@ -5261,17 +5268,25 @@ async def _jeremy_first_look(item: Dict[str, Any]) -> None:
     note = _system_check_line() if item.get("urgency") == "critical" else ""
     if note and jeremy_intake is not None:
         jeremy_intake.attach_check(item["id"], note)
+    if jeremy_cases is not None:                      # a case for it from the start, so every try is kept
+        from modules.jeremy_cases import situation_for_intake
+        jeremy_cases.open_case("intake", item["id"], situation_for_intake(item))
     await _jeremy(f"{item['from']} put something in front of me ({item['urgency']}): {item['subject']}."
                   + (f" {note}" if note else "") + " The owner can open it under For Jeremy in the Cricket.",
                   ref=item["id"])
 
 
-async def _jeremy_case(line: str, item: Dict[str, Any]) -> Optional[int]:
-    """A done intake item becomes a case in Jeremy's memory (SystemMemory), where whole-copy cases live."""
-    if system_memory is None:
+async def _jeremy_case(line: str, item: Dict[str, Any]) -> Optional[str]:
+    """A done intake item is closed in Jeremy's case memory (modules/jeremy_cases.py), in Jeremy's own store, where
+    whole-copy cases live. If nothing was recorded as tried, what was done goes in as one try whose result is not
+    known, so the course is remembered without claiming it worked."""
+    if jeremy_cases is None:
         return None
-    return await system_memory.store_insight("cricket_case", line, importance=8 if item.get("urgency") == "critical" else 6,
-                                             tags=["cricket_case", str(item.get("sender")), str(item.get("urgency"))])
+    from modules.jeremy_cases import UNKNOWN, situation_for_intake
+    case = jeremy_cases.open_case("intake", item["id"], situation_for_intake(item))
+    if not case["tries"] and item.get("outcome"):
+        jeremy_cases.record_try(case["id"], item["outcome"], UNKNOWN, "marked done without a result", item.get("done_by", ""))
+    return jeremy_cases.close(case["id"], line)["id"]
 
 
 def _security_on_duty() -> bool:

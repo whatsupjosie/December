@@ -57,3 +57,21 @@ modules/documents.py (Drafts/Scripts/Notes/Inbox/Sent store): not wired. No scre
 Compared every message name the pages wait for with what is sent.
 - control_room.html waited for "director_cut"; the server sends "camera_cut" and "camera_switch". Fixed. (The page also polls, so it was catching up a moment later.)
 Left, each with no working place today: mood_change on the stage pages (they expect warm/tense/cool moods; the server's avatar moods are different words, so joining them would only force "neutral"); surface_created/deleted in editor_ui.js (the #surface-list it fills is on no page); performance_profile_changed (only an internal executor changes the profile); static/avatar_glow.js (no page loads it).
+
+## Jeremy's case memory (December 14)
+
+Josie, 03:43: "Yes work on jeremy", after another AI's plan for "Jeremy's library" that it had not built. Built against her blueprint (START_HERE/HEART_AND_MIND_BLUEPRINT_2026-12-12.md, sections 5 and 9.3), her words there being the spec.
+
+Built (RAN): modules/jeremy_cases.py, tables `cases` and `case_tries` in data/system/system_memory.db, beside SystemMemory, not a new database.
+- For Jeremy (Cricket panel, owner): each try with Worked / Partly / Didn't work / Done, not sure yet. Red and partial keep the item open; green and not-sure close it. Each open item lists what worked before for the same kind of matter, best chance first; a course already failed on that item is last and marked. Route POST /api/cricket/jeremy/{id}/tried; GET /api/cricket/jeremy/library for the whole of it.
+- The Cricket's "Did that get you there?": a manual answer is a try with result not known; writing back for a person settles it red; the person closing it without writing back settles it green.
+- Situations are in the program's words with ids removed; an automatic security subject keeps only its rule, since its key can name an account or an address.
+- Odds: (worked + half of partly + 1) / (known results + 2). Under three results it says too few to lean on.
+- The memory map (catalog) lists the store as jeremy_cases.
+
+Changed on the way: a done intake item used to become one line under system_memory topic "cricket_case"; it now closes the item's case. Old lines stay where they are. tests/test_jeremy_queue_live.py and tests/test_pubpartner_memory_tuneup.py were updated to match.
+
+Tests: tests/test_jeremy_cases.py, tests/test_jeremy_library_live.py (real server and Chrome). Before the change 274 Jeremy/Cricket tests passed; after it 465 passed (those plus host, routing, authorization and the new ones).
+
+Not done, in order of the blueprint: the per-person home (vessel EvidenceMemory), the one question chooser, Pub Manager's gate on tries, trails and verify-or-ask, seeding the library from the manual and protocols, and night school. The heart-side ground truth (calibration verdicts reaching the readers, blueprint Phase 1) is still open and is a bigger gap than this.
+Open decision for Josie, unchanged: whether private PubPartner talk may shape room care (blueprint section 12, item 3).

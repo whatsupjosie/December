@@ -1781,17 +1781,21 @@ The owner only. Open the Cricket button on the walking page (address ending /wal
 - For a failing system, Jeremy runs a system check first and keeps it with the item (how many of the studio's parts are running, and which are not). Jeremy also says on the host line that something is waiting.
 - E-Pete raises the twin engine's health when it turns critical or reaches an emergency. If it keeps happening, the same item is counted again rather than added again.
 - Items are in the order to take them: a crash first; then a small item that has waited twenty seconds and an important one take turns, so neither is buried.
-- Type what was done and press **Done**. The item keeps your words, and a short case (who raised it, how urgent, how long it waited and what was done) goes into Jeremy's case memory.
+- Type what you tried, then say how it went: **Worked**, **Partly**, **Didn’t work** or **Done, not sure yet**. Worked and Done, not sure yet close the item. Partly and Didn’t work keep it open, with the try listed on it, so you go on to the next. Every try goes into Jeremy's case memory with its result. (Until December 14 this was one **Done** button.)
+- **What worked before:** an open item lists what was tried on the same kind of matter before, best chance first, with how often it worked and how sure that is. Press **Use this** to put one in the box. Something already tried on this item without working is moved to the end and marked, so it is never offered first again. With nothing like it before, the item says there is nothing to go on yet.
 
 **If something goes wrong**
 
-- **“Say what was done.”:** type something in the box before pressing Done.
+- **“Say what was tried.”:** type something in the box before pressing a result.
+- **“That item is already done.”:** someone closed it already; the page catches up on its next refresh.
 - **“Only the owner reads Jeremy's intake.”:** for now it is the owner's. Who else may read it is the owner's decision.
 - **No For Jeremy section:** you are not signed in as the owner.
 
 **Checked:** On a real running PubCast with sign-in required (Linux), on a temporary data folder: a crash reached the intake with Jeremy's system check and a line on the host line, neither with the person's words; a guest was refused the intake; Done with an empty box was refused; Done was kept and the case was in Jeremy's case memory. E-Pete's message was checked with the engine's own code but the engine not running. The section itself was not pressed in a browser. Not checked on Windows, a phone or a screen reader.
 
 *Submitted by Claude Opus 5.5 (AI, Anthropic) on December 13, 2026, on main-assembly, in the commit that adds `handoffs/CRICKET_NETWORK_STEP2_2026-12-13.md`. Task: "Build the Cricket network into PubCast", step 2.*
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 14, 2026, on main-assembly, in the commit that adds `modules/jeremy_cases.py` (Jeremy's case memory): the Done button became the four result buttons, and each open item shows what worked before. Checked on a real running PubCast with sign-in required (Linux), through the API and by pressing **Use this** and **Worked** in Chrome. Not checked on Windows, a phone or a screen reader.*
 
 ---
 
@@ -2373,3 +2377,34 @@ The stage's own buttons (**3-Point**, **Broadcast** and so on) still work and pu
 **Checked:** pressed in Chrome on Linux with the running program, plus automated tests. Not tried on Windows or with a real graphics card.
 
 *Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 14, 2026. main-assembly.*
+
+---
+
+## Jeremy's case memory: what was tried and how it turned out
+
+**How to reach it**
+
+- **For Jeremy** in the Cricket panel (owner only) shows it for each open item: see **For Jeremy: Jeremy's intake**.
+- The whole of it, for the owner: `/api/cricket/jeremy/library` on PubCast's address. It lists each kind of matter, how often it came up, and each course with how often it worked, and the latest cases with every try.
+- The memory map (`/api/pubpartner/memory`, owner only) lists it as **Jeremy's case memory and protocols**.
+
+**What it keeps**
+
+- Each matter that reached Jeremy, described in the program's words, never anyone's own.
+- Every try in order: what was done, whether it worked (worked, partly, didn't, not known), how that was known, who did it and when. A result that changes later keeps the earlier one beside it.
+- The Cricket's “Did that get you there?” as a result for the manual entry it gave: writing back for a person counts as didn't work; closing the conversation yourself without writing back counts as worked; saying nothing stays not known. Only the entry's title is kept, never the question.
+
+**How the odds are worked out**
+
+Each course starts at an even chance, and each result moves it: worked counts as a success, didn't work as a failure, partly as half of each, and not known is left out. With fewer than three results it says the guess is too few to lean on, and below ten it says it is a rough guess. Courses are ranked by chance of working, then by how many results stand behind them. Cost and disruption are not recorded anywhere yet, so they do not count. It suggests; a person chooses.
+
+It lives in Jeremy's own store (`system/system_memory.db` in the data folder) next to his protocols, not in a database of its own. No AI is used and it works offline.
+
+**If something goes wrong**
+
+- **“Jeremy's case memory is not running.”:** PubCast could not open its data folder at start. Check the start-up log.
+- **The same thing shows twice with different wording:** courses are matched by their words, ignoring capitals and punctuation, so “Restarted the page” and “restarted the page.” count as one, but differently worded ones do not.
+
+**Checked:** automated tests on its own and on a real running PubCast with sign-in required (Linux, temporary data folder): a manual answer followed by writing back recorded as didn't work, one closed by the person as worked; a red try kept an item open and a green one closed it; the next item of the same kind ranked the course that worked first and put the one that failed on it last; no one's words in the store; the memory map lists it. Not checked on Windows or a phone.
+
+*Submitted by Claude Opus 5.5 (AI, Anthropic) on December 14, 2026. main-assembly.*

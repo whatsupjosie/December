@@ -389,6 +389,15 @@ class CricketLine:
                                 (report_id,)).fetchone()[0]
         return said == [MANUAL_SENDER] and people == 2
 
+    def manual_only_and_not_written_back(self, report_id: str) -> bool:
+        """Only the manual has answered, and the person has not written again since they asked."""
+        with self._db() as db:
+            said = [m["from_user"] for m in db.execute(
+                "SELECT from_user FROM messages WHERE report_id = ? AND from_staff = 1", (report_id,))]
+            people = db.execute("SELECT COUNT(*) FROM messages WHERE report_id = ? AND from_staff = 0",
+                                (report_id,)).fetchone()[0]
+        return said == [MANUAL_SENDER] and people == 1
+
     def urgency_of(self, report_id: str) -> str:
         with self._db() as db:
             return self._row(db, report_id)["urgency"]
@@ -642,8 +651,10 @@ class LineHost:
     session_here: Optional[Callable[[str], Optional[Tuple[str, str]]]] = None
     # an item just went into Jeremy's intake: Jeremy takes his first look and says so on the host line
     on_jeremy: Optional[Callable[[Dict[str, Any]], Awaitable[None]]] = None
-    # one line into Jeremy's case memory (SystemMemory) when an intake item is done
+    # one line into Jeremy's case memory when an intake item is done
     record_case: Optional[Callable[[str, Dict[str, Any]], Awaitable[Any]]] = None
+    # Jeremy's case memory (modules/jeremy_cases.JeremyCases): tries, results and odds
+    cases: Any = None
 
 
 def went_to(kind: str, title: str) -> str:
@@ -778,6 +789,31 @@ def create_cricket_router(line: CricketLine, host: LineHost, manual: Optional[Cr
             (f"The {lead} and the owner can read it too." if lead else "The owner can read it too.")
         return {"to": JEREMY, "told": "Jeremy Cricket passed it to Jeremy. " + also}
 
+    # ---- "Did that get you there?" (cricket_manual.CLOSER) becomes a result in Jeremy's case memory --------------
+    # The blueprint (section 9.2): "Its answer should be recorded as an outcome." Writing back for a person means the
+    # manual's entry did not get them there; closing it themselves without writing back means it did. Silence stays
+    # "not known". Only the entry's title is kept, never the question.
+    def manual_tried(rid: str, title: str) -> None:
+        if host.cases is None:
+            return
+        from .jeremy_cases import UNKNOWN, manual_course, manual_situation
+        try:
+            case = host.cases.open_case("cricket", rid, manual_situation(title))
+            host.cases.record_try(case["id"], manual_course(title), UNKNOWN, "", "cricket")
+        except Exception:
+            logger.exception("Jeremy's case memory did not take the manual answer to %s", rid)
+
+    def manual_result(rid: str, result: str, how: str) -> None:
+        if host.cases is None:
+            return
+        try:
+            case = host.cases.find("cricket", rid)
+            pending = [t for t in (case or {}).get("tries", []) if t["result"] == "unknown"]
+            if pending:
+                host.cases.settle(pending[-1]["id"], result, how)
+        except Exception:
+            logger.exception("Jeremy's case memory did not take the result for %s", rid)
+
     def person(identity: Dict[str, Any]) -> tuple:
         # 403, not 401: a page that is not signed in must not be bounced to the login screen for having a Cricket on it
         if not identity.get("authenticated"):
@@ -820,7 +856,7 @@ def create_cricket_router(line: CricketLine, host: LineHost, manual: Optional[Cr
         return {"ok": True, "user": user, "name": name, "cricket": cricket_name(name), "staff": viewer.staff or bool(desk),
                 "in_charge": charge["title"], "cannot_send": host.may_send(user, role),
                 "mine": line.mine(user), "desk": desk, "issued": issued,
-                "jeremy": intake.items() if intake is not None and viewer.is_owner else None}
+                "jeremy": [with_library(i) for i in intake.items()] if intake is not None and viewer.is_owner else None}
 
     @router.post("/reports")
     async def report(request: Request, identity: Dict[str, Any] = Depends(current_identity)):
@@ -868,6 +904,7 @@ def create_cricket_router(line: CricketLine, host: LineHost, manual: Optional[Cr
             elif said:
                 line.answer_from_manual(rid, cricket_name(await host.name_of(user)), said["text"], said["title"])
                 made["report"] = line.get(rid, Viewer(user))
+                manual_tried(rid, said["title"])
                 manual_title = said["title"]
                 answered = True
                 place = with_door(places.place(said["title"]), identity) if places is not None else None
@@ -913,10 +950,65 @@ def create_cricket_router(line: CricketLine, host: LineHost, manual: Optional[Cr
             raise HTTPException(403, "Only the owner reads Jeremy's intake.")
         return viewer.user
 
+    def with_library(item: Dict[str, Any]) -> Dict[str, Any]:
+        """An intake item with its tries so far and, while it is open, what worked before for this kind of matter."""
+        if host.cases is None:
+            return item
+        from .jeremy_cases import situation_for_intake
+        case = host.cases.find("intake", item["id"])
+        out = dict(item, tried=case["tries"] if case else [])
+        if item["status"] == "waiting":
+            out["suggest"] = host.cases.suggest(situation_for_intake(item), case["id"] if case else "")
+        return out
+
     @router.get("/jeremy")
     async def jeremy_items(identity: Dict[str, Any] = Depends(current_identity)):
         jeremy_reader(identity)
-        return {"items": intake.items()}
+        return {"items": [with_library(i) for i in intake.items()]}
+
+    @router.post("/jeremy/{item_id}/tried")
+    async def jeremy_tried(item_id: str, request: Request, identity: Dict[str, Any] = Depends(current_identity)):
+        """Josie, 2026-12-12: "if we get the green light, then we are done. And if we get another red light, then we go
+        on to the next." Worked closes the item. Didn't work or partly keeps it open, with the try kept, for the next
+        one. Not sure yet closes it with the result left unknown."""
+        by = jeremy_reader(identity)
+        if host.cases is None:
+            raise HTTPException(404, "Jeremy's case memory is not running.")
+        from .jeremy_cases import GREEN, RESULTS, UNKNOWN, situation_for_intake
+        body = await body_of(request)
+        course, result = body.get("course"), body.get("result")
+        if not isinstance(course, str) or not isinstance(result, str) or result not in RESULTS:
+            raise HTTPException(400, "Say what was tried, and whether it worked (green, red, partial or unknown).")
+        item = intake.get(item_id[:40])
+        if item is None:
+            raise HTTPException(404, "There is no such item.")
+        if item["status"] != "waiting":
+            raise HTTPException(409, "That item is already done.")
+        case = host.cases.open_case("intake", item["id"], situation_for_intake(item))
+        try:
+            tried = host.cases.record_try(case["id"], course, result, "the owner's account", by)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from None
+        done = None
+        if result in (GREEN, UNKNOWN):
+            item = intake.done(item["id"], by, course)
+            if host.record_case is not None:
+                from .jeremy_queue import case_line
+                try:
+                    done = await host.record_case(case_line(item), item)
+                except Exception:
+                    logger.exception("Jeremy's case memory did not close item %s", item["id"])
+        return {"ok": True, "item": with_library(item), "tried": tried, "case": done or case["id"],
+                "kept_open": item["status"] == "waiting"}
+
+    @router.get("/jeremy/library")
+    async def jeremy_library(identity: Dict[str, Any] = Depends(current_identity)):
+        """What Jeremy has learned: each kind of matter with its courses' odds, and the latest cases. Owner only."""
+        jeremy_reader(identity)
+        if host.cases is None:
+            raise HTTPException(404, "Jeremy's case memory is not running.")
+        return {"ok": True, "counts": host.cases.counts(), "situations": host.cases.situations(),
+                "recent": host.cases.recent()}
 
     @router.post("/jeremy/{item_id}/done")
     async def jeremy_done(item_id: str, request: Request, identity: Dict[str, Any] = Depends(current_identity)):
@@ -963,6 +1055,8 @@ def create_cricket_router(line: CricketLine, host: LineHost, manual: Optional[Cr
             # the first time a request the manual answered needs a person, the hosts hear of it as a new one
             first = line.about(rid)["user"].casefold() == user.casefold() and line.only_the_manual_answered(rid) \
                 and after.get("status") == WAITING
+            if first:
+                manual_result(rid, "red", "they wrote back for a person")
             await host.on_change("new" if first else "message", rid, {})
         return {"ok": True, "report": after, "sent_to": len(written)}
 
@@ -994,13 +1088,18 @@ def create_cricket_router(line: CricketLine, host: LineHost, manual: Optional[Cr
 
     @router.post("/reports/{report_id}/close")
     async def close(report_id: str, identity: Dict[str, Any] = Depends(current_identity)):
-        writer(identity)
+        user, _ = writer(identity)
         viewer = desk_viewer(identity)
         try:
+            # the person who asked closes it, and only the manual ever answered: the manual's entry got them there
+            got_there = line.about(report_id)["user"].casefold() == user.casefold() \
+                and line.manual_only_and_not_written_back(report_id)
             line.close(report_id, viewer)
             after = line.get(report_id, viewer)
         except CricketLineError as exc:
             raise refused(exc) from None
+        if got_there:
+            manual_result(report_id, "green", "they closed it themselves after the manual's answer")
         await host.on_change("closed", report_id, {})
         return {"ok": True, "report": after}
 
