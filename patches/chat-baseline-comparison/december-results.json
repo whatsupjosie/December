@@ -1,0 +1,32 @@
+{
+  "baseline_after_14_turns_in_one_burst": 1.0,
+  "baseline_time_and_session_metadata": {
+    "first_seen_at": false,
+    "last_seen_at": false,
+    "session_ids": false,
+    "recent_mean": false
+  },
+  "slow_baseline_after_20_changed_turns": 0.641514,
+  "recent_mean_after_20_changed_turns": null,
+  "cross_turn_cause_confidence_helper": false,
+  "explicit_first_person_channel": false,
+  "self_report_vs_higher_confidence_observer": {
+    "selected": "eq",
+    "value": 0.1,
+    "disagreement": 0.8
+  },
+  "response_guidance_keys": [
+    "advisory_only",
+    "avoid",
+    "guidance",
+    "judgment_schema",
+    "schema",
+    "signals"
+  ],
+  "celebration_need": false,
+  "canonical_response_guidance_overrides_conflicting_legacy": false,
+  "whisper_probe": "Jeremy note: keep tone neutral. Allow processing time; do not rush to fill silence. Prefer a short clarifying question over an emotional assumption. LEGACY_POLICY_SENTINEL",
+  "clinical_source_flag_enforced": true,
+  "nonfinite_evidence_rejected": true,
+  "initiative_module": false
+}

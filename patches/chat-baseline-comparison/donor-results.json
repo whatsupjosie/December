@@ -1,0 +1,45 @@
+{
+  "baseline_after_14_turns_in_one_burst": 0.2500429894179894,
+  "baseline_time_and_session_metadata": {
+    "first_seen_at": true,
+    "last_seen_at": true,
+    "session_ids": true,
+    "recent_mean": true
+  },
+  "slow_baseline_after_20_changed_turns": 0.182093,
+  "recent_mean_after_20_changed_turns": 0.999202,
+  "cross_turn_cause_confidence_helper": true,
+  "cause_confidence_first_vs_fourth_turn": [
+    0.45,
+    0.9
+  ],
+  "explicit_first_person_channel": true,
+  "explicit_examples": {
+    "I am overwhelmed": true,
+    "I can't find the file": false,
+    "I'm not scared": false,
+    "I'm fine": false
+  },
+  "self_report_vs_higher_confidence_observer": {
+    "selected": "participant_self_report",
+    "value": 0.9,
+    "disagreement": 0.8
+  },
+  "response_guidance_keys": [
+    "advisory_only",
+    "avoid",
+    "guidance",
+    "healthy_friend",
+    "judgment_schema",
+    "needs",
+    "posture",
+    "schema",
+    "signals"
+  ],
+  "celebration_need": true,
+  "canonical_response_guidance_overrides_conflicting_legacy": true,
+  "whisper_probe": "Jeremy note: keep tone neutral. Empathy: they may need someone to share the good news. They told you how they feel; reflect it plainly. Be a friend glad for the rest of their life, never their only support. Advisory only; not diagnosis or treatment.",
+  "clinical_source_flag_enforced": true,
+  "nonfinite_evidence_rejected": true,
+  "initiative_module": true
+}

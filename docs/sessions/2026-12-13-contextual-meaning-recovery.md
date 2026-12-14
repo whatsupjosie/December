@@ -32,3 +32,12 @@ Recovered original module and tests at their intended repository paths, plus pro
 ## Pending
 
 The wider comparison is a bounded source audit, not an exhaustive functional certification. The resolver still needs input validation, privacy/source-custody checks and reconciliation with current packet/real-model rendering before promotion. The owner's current instruction is to keep it in parts-assembly.
+
+
+## Comparison continued at the owner’s request
+
+The owner asked to continue looking after the meaning-resolver staging. The full finding is in `handoffs/DECEMBER_CHAT_COMPARISON_2026-12-13.md`; `patches/chat-baseline-comparison/` contains a read-only comparison probe and the outputs from both actual source roots. Five further candidates were identified: time/session-aware baseline with fast/slow trajectories, cross-turn causal-confidence checks, a direct-statement evidence reader and its 115-sentence regression corpus, richer canonical response guidance and precedence, and a six-level initiative policy seed. The initiative module was not wired into its donor's host. Current observation/calibration, companion advice, conductor and broker hardening overlap several candidates; preserve them and reconcile before promoting anything.
+
+RAN: donor eight-file targeted batch 102 passed; current EQ/companion/affect batch 64 passed, one skipped because optional llama-cpp-python is absent. The same read-only probe was run separately against each source root, then the stored current output reproduced byte-for-byte. Earlier Node evidence on the same current revision remains 226 passed. This continuation ran no browser or real model. Initial async test execution was blocked by a missing pytest-asyncio plugin; installing it locally allowed the corrected run. One earlier test invocation used a nonexistent filename and ran no tests.
+
+No concrete older 2i capability was established as missing. Speech helper changes are worker replacements; federation and several old engines are retained, improved or deliberately archived. No live code or additional candidate modules were changed/staged. Only the comparison record, reproducible probe and outputs were added to parts-assembly.
