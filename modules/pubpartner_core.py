@@ -60,6 +60,7 @@ from .pubpartner_work_notes import WorkNotesStore
 from .pubpartner_cartridge_context import CartridgeContextBridge
 from .pubpartner_stones import FusionItem, StoneLibrary, explain as explain_stone, fuse as fuse_memories, sync_from_vault
 from .companion_advisory import CompanionAdvisor
+from .contextual_meaning import ContextualMeaningResolver, ref_only as meaning_ref_only
 # The EQ observation layer belongs to Alex's EQ work (the alex branch), not to PubPartner.
 # PubPartner must also run as a program on its own, so the layer is optional here: when its
 # package is not installed on this host, PubPartner runs without it and says so in
@@ -748,6 +749,7 @@ class PubPartnerSpine:
         self.blackbox_light = PubPartnerBlackboxLight(self.data_dir)
         self.relationship = RelationshipEngine(self.data_dir)
         self.knowledge = PubPartnerKnowledgeBroker()
+        self.meaning_resolver = ContextualMeaningResolver()
         # User-owned project notes: shared by every friend and model the user
         # talks to, never stored inside a character cartridge or vessel.
         self.work_notes = WorkNotesStore(self.data_dir)
@@ -1175,6 +1177,13 @@ class PubPartnerSpine:
             if turn_audience == "private"
             else []
         )
+        # Contextual Meaning Resolver (2026-12-14): a turn-level reading of what the
+        # message means, kept beside the exact words and never replacing them.
+        # Shadow only: recorded on the turn and in the turn log, not given to the
+        # model. Nothing feeds it witnesses yet, and a reader earns a place in the
+        # prompt by its record (heart-and-mind blueprint, law 11).
+        meaning_block = self._resolve_meaning(message=message, source=source, history=history,
+                                              relationship_guidance=relationship_guidance, task=task)
         # Relationship lessons are user-owned guidance derived from explicit
         # encounters. Keep their provenance visible in FCP1 rather than silently
         # blending them into generic profile text.
@@ -1286,6 +1295,7 @@ class PubPartnerSpine:
             "work_notes_context": work_notes_status,
             "jeremy_status": {"configured": self.cricket_keeper is not None, "problems": list(jeremy_problems)},
             "stones_status": stones_status,
+            "meaning_state": meaning_block,
         }
         if eq_observation is not None:
             result["eq_observation"] = eq_observation
@@ -2312,6 +2322,37 @@ class PubPartnerSpine:
         tmp.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
         tmp.replace(path)
 
+    def _resolve_meaning(self, *, message: str, source: SourceRecord,
+                         history: Optional[Sequence[Dict[str, Any]]],
+                         relationship_guidance: Sequence[Dict[str, Any]],
+                         task: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+        """The resolver's reading of this turn, in shadow. Never blocks a turn.
+
+        A host that knows what the person is looking at sends it as
+        task.attention ({"current_focus": ..., "confidence": 0..1}); task.active_frame
+        names the current activity. Relationship guidance is empty on shared turns,
+        so a room never sees which private lessons exist.
+        """
+        task = task if isinstance(task, dict) else {}
+        attention = task.get("attention")
+        try:
+            state = self.meaning_resolver.resolve(
+                utterance=message, source_ref=source.source_id, history=list(history or []),
+                relationship_guidance=relationship_guidance,
+                active_frame=str(task.get("active_frame") or ""),
+                attention=attention if isinstance(attention, dict) else None,
+            )
+            block = state.to_dict()
+            request = self.meaning_resolver.information_request(state)
+            if request:
+                block["information_request"] = request
+            block["influence"] = "none"
+            return block
+        except Exception as exc:
+            logging.getLogger(__name__).exception("Meaning resolver failed; the turn goes on without it")
+            return {"status": "unavailable", "influence": "none",
+                    "error": f"{type(exc).__name__}: {exc}"[:240]}
+
     def _append_turn(self, user_id: str, session_id: str, turn: Dict[str, Any]) -> None:
         path = self._turns_path(user_id, session_id)
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -2333,6 +2374,9 @@ class PubPartnerSpine:
                 notes["items"] = [{"id": item.get("id"), "kind": item.get("kind")}
                                   for item in notes["items"] if isinstance(item, dict)]
                 notes["text_status"] = "omitted_turn_log_ref_only"
+        # The meaning reading quotes the message; the log keeps refs, not words.
+        if isinstance(light.get("meaning_state"), dict) and "literal_reading" in light["meaning_state"]:
+            light["meaning_state"] = meaning_ref_only(light["meaning_state"])
         # These live/debug renderings can contain the exact source and attached
         # private context even after the structured packet has been trimmed.
         for field in ("fcp1_text", "fcp1_json", "llm_prompt_text", "llm_prompt_json"):

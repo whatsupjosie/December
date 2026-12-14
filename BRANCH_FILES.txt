@@ -77,6 +77,7 @@ modules/character_service.py
 modules/chat_commit_store.py
 modules/chat_rooms.py
 modules/companion_advisory.py
+modules/contextual_meaning.py
 modules/conversation_archive.py
 modules/conversation_routes.py
 modules/cre_eq/__init__.py
@@ -342,6 +343,7 @@ tests/test_companion_horizon_host.py
 tests/test_companion_mode.py
 tests/test_companion_provider_bridge.py
 tests/test_companion_sync_durability.py
+tests/test_contextual_meaning.py
 tests/test_default_model.py
 tests/test_five_round_sync_transactions.py
 tests/test_hosted_adapters_audit.py
@@ -361,6 +363,7 @@ tests/test_pubpartner_cartridges.py
 tests/test_pubpartner_connections.py
 tests/test_pubpartner_existing_wiring.py
 tests/test_pubpartner_identity_checkpoint.py
+tests/test_pubpartner_meaning_shadow.py
 tests/test_pubpartner_memory_debug.py
 tests/test_pubpartner_memory_per_account.py
 tests/test_pubpartner_memory_tuneup.py
