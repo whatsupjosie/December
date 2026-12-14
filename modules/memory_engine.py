@@ -129,11 +129,11 @@ def character_memory_ids(data_dir: Path, *, project_id: str = 'pubcast') -> List
     conn = _conn(data_dir)
     try:
         rows = conn.execute(
-            "SELECT user_id FROM memory_events "
-            "WHERE session_id=? AND project_id=? AND room_id = 'character_' || user_id "
-            "GROUP BY user_id "
-            "HAVING SUM(CASE WHEN feature_id=? THEN 1 ELSE 0 END) = 0 "
-            "ORDER BY user_id",
+            "SELECT DISTINCT bank.user_id FROM memory_events AS bank "
+            "WHERE bank.session_id=? AND bank.project_id=? AND bank.room_id = 'character_' || bank.user_id "
+            "AND NOT EXISTS (SELECT 1 FROM memory_events AS person "
+            "WHERE person.user_id=bank.user_id AND person.feature_id=?) "
+            "ORDER BY bank.user_id",
             (CHARACTER_MEMORY_SESSION_ID, project_id, PERSONAL_AI_FEATURE_ID),
         ).fetchall()
         return [str(r['user_id']) for r in rows if r['user_id']]
@@ -142,13 +142,16 @@ def character_memory_ids(data_dir: Path, *, project_id: str = 'pubcast') -> List
 
 
 def recent_character_memories(data_dir: Path, *, character_id: str, project_id: str = 'pubcast', limit: int = 500) -> List[Dict[str, Any]]:
-    """Return the newest rows a character's own memory bank saved; never personal-AI rows."""
+    """Return the newest rows a character's own memory bank saved; exclude identities with personal-AI evidence anywhere in the log."""
     init_db(data_dir)
     conn = _conn(data_dir)
     try:
         rows = conn.execute(
-            "SELECT * FROM memory_events WHERE user_id=? AND session_id=? AND project_id=? AND room_id=? "
-            "AND COALESCE(feature_id, '') != ? ORDER BY ts DESC LIMIT ?",
+            "SELECT bank.* FROM memory_events AS bank "
+            "WHERE bank.user_id=? AND bank.session_id=? AND bank.project_id=? AND bank.room_id=? "
+            "AND NOT EXISTS (SELECT 1 FROM memory_events AS person "
+            "WHERE person.user_id=bank.user_id AND person.feature_id=?) "
+            "ORDER BY bank.ts DESC LIMIT ?",
             (character_id, CHARACTER_MEMORY_SESSION_ID, project_id, f'character_{character_id}', PERSONAL_AI_FEATURE_ID, limit),
         ).fetchall()
         return [_row(r) for r in rows]
