@@ -2218,3 +2218,23 @@ PubCast can only stop its own buttons. It cannot stop a screen recorder on someo
 **Checked:** on a real running PubCast with sign-in required (Linux), on a temporary data folder, stopped and started again: a guest was refused; the studio's recorder and the 2.5D upload refused a guest; a host's switch let a guest record, was kept across the restart and put the ban back; a guest and a moderator position couldn't flip it; the dressing room was refused with the switch on; the owner's own switch worked where no session was open. The record buttons' own code was run with stand-ins for the browser (a guest is never asked to pick a tab; a recording stops when the ban comes back). Not checked: a real browser page (no browser could be installed in this workspace), Windows or PowerShell 5, a phone.
 
 *Submitted by Claude Opus 5.5 (AI, Anthropic) on December 14, 2026, on main-assembly, in the commit that adds `static/record_permission.js` and `handoffs/RECORDING_BAN_2026-12-14.md`.*
+
+---
+
+## Stopping a take in the Studio on a slower computer
+
+**How to reach it**
+
+Press **STOP** on a recording take in the Studio.
+
+**What you will see**
+
+After you press **STOP**, the Studio's Program and Preview pictures update only a few times a second until the take is saved. This is on purpose: it gives the computer's attention to saving. They return to normal when the save ends.
+
+**If something goes wrong**
+
+If the pictures stay choppy after the take is saved, start the next take or reload the page. The saved take is not affected.
+
+**Checked:** the page's script parses and the recording-mode unit tests pass (17). Not watched in a browser on this commit, and not tried on Windows.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 13, 2026. main-assembly; the change was first written on December 6 (claude/studio-debug-2026-12-06).*
