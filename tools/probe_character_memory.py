@@ -27,6 +27,7 @@ os.chdir(ROOT)
 
 import httpx  # noqa: E402
 
+from modules import memory_engine
 from modules import auth as auth_module  # noqa: E402
 from modules.auth import create_access_token  # noqa: E402
 
@@ -117,6 +118,16 @@ def main() -> int:
     finally:
         stop(proc)
 
+    # Simulate a row left by the pre-repair character-bank writer.
+    legacy_line = f"legacy-ann-{stamp} misfiled room memory"
+    memory_engine.record_event(data, session_id="persistent", project_id="pubcast",
+                               user_id="ann", room_id="character_ann", feature_id="live_room",
+                               event_type="episodic", summary=legacy_line)
+    before_restart = memory_engine.recent_for_user(data, user_id="ann", limit=100)
+    check("mixed identity excluded from discovery", "ann" not in memory_engine.character_memory_ids(data))
+    check("mixed identity excluded from direct SQL reader",
+          not memory_engine.recent_character_memories(data, character_id="ann"))
+
     proc, base = start(data, "second")
     try:
         r = httpx.get(base + "/api/memory/pete/search", params={"query": "green room lamp"}, headers=OWNER, timeout=15)
@@ -135,6 +146,7 @@ def main() -> int:
         registered = [ln.split("registered character:")[-1].strip() for ln in log.splitlines() if "registered character:" in ln]
         check("conductor registered the new character at startup", "newcast_character" in registered, ", ".join(registered))
         check("conductor did NOT register Ann as a character", "ann" not in registered)
+        check("legacy and personal rows remain on disk", all(row in memory_engine.recent_for_user(data, user_id="ann", limit=100) for row in before_restart))
         for line in log.splitlines():
             if "persisted character memories" in line:
                 print("host log:", line.strip()[:200])
