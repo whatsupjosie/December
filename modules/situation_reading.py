@@ -30,6 +30,9 @@ WHAT IT DOES, IN ORDER, EVERY TURN
 
 WHAT IT NEVER DOES
   - It never tells a person what they feel, and check_reply() flags a reply that does.
+  - It never argues with what a person says about themselves. On the owner's decision 6 (see OwnerDials) it
+    may ask once, gently, whether they are really okay, and if the answer is the same and the reading holds,
+    open the door once more. If they walk on or say drop it, it is left alone for good.
   - It never suggests a hotline or a service. check_reply() flags one nobody asked for.
   - It never treats silence as relief, a missing camera as calm, or simulated output as
     something observed.
@@ -79,6 +82,39 @@ class OwnerDials:
     probe_budget_start: float = 3.0
     probe_refund: float = 0.6
     irritation_surcharge: float = 1.0
+    # Decision 6, the owner's, 2026-12-14 (her words): "We need to have a confidence threshold that is
+    # significantly larger than 50% to actively question and challenge the user's words to their face. I think
+    # it's okay to do that when the subject does get serious, but we have to be very, very, very careful. And if
+    # the user doubles and triples down on the fact, then we have to leave it alone and respect that. Because we
+    # are not there in person. We are not their live, real-world besties. And there's nothing we can do
+    # realistically."
+    # So Alex may ask once, gently, whether someone who said they are okay really is, and only when all hold:
+    # the subject is serious, the reading is at least this sure, enough separate witnesses agree, and this
+    # matter has not been asked about before. Once they hold to what they said, it is left alone for good.
+    # Her follow-up, the same day: "It's okay to question them if we really want to be sure about something. And
+    # if they state the answer and it's the same, and we still disagree, perhaps we want to give them a few
+    # replies, and if our confidence goes up or remains unwavered, perhaps suggest one more time that maybe
+    # something isn't quite right. Don't say that something is wrong. Don't say that they're lying, or don't tell
+    # them what they're really feeling according to us. Just open the door. That's all we can do. ... They have
+    # to walk through it. And if they don't, if they walk on, or tell us to close that fucker, we have to."
+    # So, per matter: at most one gentle check, then (only if they gave the same answer and the reading held for
+    # a few replies) at most one open door. Walking on, waving it off or telling Alex to drop it closes it for good.
+    # 0.85 is Claude's number for "significantly larger than 50%"; she may change it, and the others.
+    check_their_word_min_p: float = 0.85
+    check_their_word_min_witnesses: int = 2    # families besides their own words (events, style, voice, reaction)
+    held_to_their_word_after: int = 3          # said they are okay this many times in one stretch: left alone
+    door_after_replies: int = 3                # replies to wait after their same answer before the next step
+    door_slack: float = 0.02                   # "remains unwavered": the reading may dip this much and still hold
+    # Her third message, the same day: "if you need to check in a third time, just like maybe consider the
+    # tactfulness of explaining why you're concerned. Well, you said this, and then you said this, and then you
+    # said this, and then if it turns out your logic is wrong, write that down, learn from it. Because chances are
+    # you misunderstood. Or chances are you overestimated. People say some dark shit. People think about some dark
+    # shit without ever coming close to telling that line. That's why it's so fucking insulting being accused of
+    # it." And: "if they ask for resources, of course, give them everything you can find."
+    # So a third step exists (explain_concern, from their own words only), after which the matter is closed for
+    # good; every step is written down with its outcome; each one that proves wrong raises this person's bar.
+    misread_raise: float = 0.03                # a step proved wrong: this person's bar goes up by this much
+    bar_ceiling: float = 0.96                  # the bar never goes above this (P_CEIL is 0.97)
 
 
 # --------------------------------------------------------------------------------------
@@ -103,7 +139,8 @@ ASKED_FOR = ("none", "task", "information", "to_be_heard", "space", "stop")
 STATUSES = ("observed", "unavailable", "simulated", "invalid")
 
 MOVES = ("carry_on", "adjust_quietly", "acknowledge", "offer", "ask_open", "celebrate",
-         "practical_help", "accept_correction", "clarify_gap", "stop_now")
+         "practical_help", "accept_correction", "clarify_gap", "stop_now", "check_gently", "open_door",
+         "explain_concern")
 
 MOVE_GUIDE = {
     "carry_on": "Continue normally and match their tone.",
@@ -116,7 +153,30 @@ MOVE_GUIDE = {
     "accept_correction": "They corrected your reading. Drop it, say so plainly, own your part. Do not defend it.",
     "clarify_gap": "One specific thing is unclear. Say what you understood and ask only about that.",
     "stop_now": "They used an exit word. Stop immediately. One short plain line at most.",
+    # Owner, 2026-12-14: gently and tactfully, never accusing them of feeling a certain way. The strongest it
+    # gets is about "hey, just checking, I'm a little concerned, is everything alright, are you good". Never
+    # suicide, never hurting themselves, never danger.
+    "check_gently": ("Check in once, gently; at most something like: hey, just checking in, I'm a little concerned, "
+                     "are you okay? Easy to say yes. Don't say what you noticed or that they're wrong; no "
+                     "mention of suicide, self-harm, danger or safety. Their answer is the answer."),
+    "open_door": ("Once more, gently leave the door open: it's okay if things aren't quite right, and you're here if "
+                  "they want to talk. Don't say something is wrong or that they aren't being honest, don't ask them to "
+                  "explain; no mention of suicide, self-harm, danger or safety. Then let it be."),
+    # Owner, 2026-12-14: "look, please tell me if I'm misunderstanding something, but you said this, this, and
+    # this, and I'm a little worried. Am I missing something? Do you want to talk? It's okay, I'm here if you
+    # do, or I'll drop it."
+    "explain_concern": ("Last time, gently, like: tell me if I'm misreading, but you said..., and..., and I'm a "
+                        "little worried. Am I missing something? I'm here if you want to talk, or I'll drop it. "
+                        "Their words only; no conclusion; no mention of suicide, self-harm, danger or safety."),
 }
+
+# Serious enough for Alex to ask about what someone said about themselves (decision 6): something in their
+# own life (or someone close to them) that still weighs this much now. A heavy loss, break or threat qualifies
+# when it is theirs or someone close's; anything else only at full heavy weight and their own.
+SERIOUS_KINDS = ("loss", "rupture", "threat")
+SERIOUS_WEIGHT_CLOSE = WEIGHT_WORDS["heavy"] * WHOSE_FACTOR["someone_close"]   # 1.5
+SERIOUS_WEIGHT_ANY = WEIGHT_WORDS["heavy"] * 0.8                                # 2.4
+SAYS_FINE_GAP = "says fine, the rest disagrees"
 
 PRIOR_P = 0.12          # before any evidence: most of a life is steady
 P_FLOOR, P_CEIL = 0.03, 0.97   # never near-certain in either direction
@@ -140,6 +200,16 @@ def _sigmoid(x: float) -> float:
 
 def band_of(p: float) -> str:
     return "strong" if p >= BAND_STRONG else "noticed" if p >= BAND_NOTICED else "quiet"
+
+
+def _serious(entry: Any, now: float) -> bool:
+    """Decision 6: is this matter serious enough that Alex may ask about what they said about themselves?"""
+    if entry is None or entry.kind == "good_news" or entry.whose not in ("theirs", "someone_close"):
+        return False
+    w = entry.weight_now(now)
+    if entry.kind in SERIOUS_KINDS and w >= SERIOUS_WEIGHT_CLOSE:
+        return True
+    return entry.whose == "theirs" and w >= SERIOUS_WEIGHT_ANY
 
 
 # --------------------------------------------------------------------------------------
@@ -394,6 +464,15 @@ class SituationReader:
         self.confirmed: List[Dict[str, Any]] = []  # what they said was true instead (PRIVATE)
         self.bets: List[Dict[str, Any]] = []       # every reading, with its outcome
         self.helped: Dict[str, Dict[str, int]] = {}
+        # Decision 6: asking once about what they said, and then leaving it alone.
+        self.checked_matters: List[int] = []       # ledger ids already asked about (never asked twice)
+        self.respected_matters: List[int] = []     # ledger ids where they held to their word: left alone for good
+        # The one matter being checked on: {"matter": id, "step": 1 check, 2 open door, 3 explained,
+        # "stage": "asked" or "waiting", "turn": turn, "p": the reading then, "log": index in concern_log}
+        self.concern: Optional[Dict[str, Any]] = None
+        self.concern_log: List[Dict[str, Any]] = []    # every step, what led to it and how it turned out (PRIVATE)
+        self.bar_raise = 0.0                           # how far this person's bar has gone up from steps proved wrong
+        self.fine_count = 0                        # times they said they are okay in this stretch
 
     # ---- the main call ---------------------------------------------------------------
     def read(self, text: str, form: Any, *, ts: Optional[float] = None,
@@ -502,6 +581,67 @@ class SituationReader:
         if f["correction"]["present"]:
             self._take_correction(f["correction"])
 
+        # Decision 6: checking on what they said about themselves, step by step, and learning from it.
+        matter = self.ledger.heaviest(now)
+        if sr == "fine":
+            self.fine_count += 1
+        opened = sr in ("not_fine", "mixed")                      # they walked through the door
+        closes = bool(f["correction"]["present"] or f["asked_for"] in ("space", "stop"))   # "close that"
+        bar = self.check_bar()
+        c = self.concern
+        if c is not None and self.turn > c["turn"]:
+            if c["stage"] == "asked":
+                if opened:
+                    self._settle(c, "they opened up: the concern was right", raise_bar=False)
+                    self.concern = None                           # met by acknowledge below; nothing more asked
+                elif f["correction"]["present"]:
+                    self._settle(c, "they said the reading was wrong: misread", raise_bar=True)
+                    self._close(c)
+                elif closes:
+                    self._settle(c, "they asked to drop it", raise_bar=False)
+                    self._close(c)
+                elif sr == "fine" and c["step"] < 3:
+                    self._settle(c, "same answer", raise_bar=False)
+                    c.update(stage="waiting", turn=self.turn, p=round(p, 3))   # give them a few replies
+                else:
+                    self._settle(c, "same answer, last step: their word stands" if sr == "fine"
+                                 else "they walked on", raise_bar=False)
+                    self._close(c)
+            elif c["stage"] == "waiting":
+                if opened:
+                    self.concern = None
+                elif closes:
+                    self._note(c, "they asked to drop it while Alex waited", raise_bar=f["correction"]["present"])
+                    self._close(c)
+                elif p < c["p"] - self.dials.door_slack:
+                    self._note(c, "the reading eased after their answer: overestimated", raise_bar=True)
+                    self._close(c)
+        if matter is not None and self.concern is None and matter.id not in self.checked_matters \
+                and self.fine_count >= self.dials.held_to_their_word_after:
+            self._respect(matter.id)                              # they held to it again and again, unasked
+        self._respected_now = matter is not None and matter.id in self.respected_matters
+        if self._respected_now and gap is not None:
+            gap = dict(gap, respected=True)
+        witnesses = sum(1 for k in ("events", "style", "voice", "reaction") if fam.get(k, 0.0) > 0.3)
+        # Their "I'm okay" is recent and the rest still clearly disagrees (the same bar as the gap's own rule).
+        # Its own window of three turns, so the two quiet turns that come first do not close it.
+        says_fine_lately = self.fine_turn is not None and self.turn - self.fine_turn <= 3
+        self._check_matter = matter.id if matter is not None else None
+        self._witnesses = witnesses
+        self._p_now = p
+        self._may_check = bool(
+            self.concern is None and gap is not None and says_fine_lately and context >= 1.5
+            and not self._respected_now and _serious(matter, now)
+            and matter.id not in self.checked_matters
+            and p >= bar and witnesses >= self.dials.check_their_word_min_witnesses)
+        c = self.concern
+        self._may_step_again = bool(
+            c is not None and c["stage"] == "waiting" and matter is not None and matter.id == c["matter"]
+            and not self._respected_now
+            and self.turn - c["turn"] >= self.dials.door_after_replies
+            and p >= max(bar, c["p"] - self.dials.door_slack)
+            and context >= 1.5 and _serious(matter, now))
+
         # Is the weight showing up NOW, or is it only in the background? Something heavy that
         # happened last week must not make Alex tiptoe for a month. She changes her behaviour
         # only when there is evidence in this stretch of conversation.
@@ -608,6 +748,7 @@ class SituationReader:
         if gap is None and band == "quiet":
             self.asked_this_episode = False      # the episode is over; the ladder starts fresh next time
             self.offered_this_episode = False
+            self.fine_count = 0                  # a new stretch; matters already asked about stay asked
             return self._rung("carry_on")
         if not active:
             return self._rung("carry_on")            # in the background only: follow their lead
@@ -615,12 +756,32 @@ class SituationReader:
 
     def _ladder(self, band: str) -> str:
         """Rung 1 adjust quietly, rung 2 one small offer, rung 3 one open question.
-        Rung 4 (a plain direct question when stakes are high) is NOT built: it waits on
-        the owner's decision about real danger."""
+        Rung 4, built 2026-12-14 on the owner's decision 6: when they said they are okay, the subject is
+        serious and the reading is well above even odds, ask once, gently, whether they really are. Only after
+        two quiet turns, never on a matter already asked about, never once they have held to their word.
+        If they give the same answer and the reading holds for a few replies, open the door once more; and again
+        the same way, one last time, explain the concern from their own words. If they walk on or tell Alex to
+        drop it at any step, it is closed for good. Every step is written down with how it turned out."""
         if self.turn <= self.self_caused_until or self.probe_budget < 1.0:
             return self._rung("adjust_quietly")
         if self.quiet_turns < 2:
             return self._rung("adjust_quietly")
+        if getattr(self, "_may_check", False) and self._check_matter is not None:
+            self.probe_budget -= 1.0
+            self.checked_matters.append(self._check_matter)
+            self.concern = {"matter": self._check_matter, "step": 1, "stage": "asked", "turn": self.turn,
+                            "p": round(self._p_now, 3), "log": self._log_step(1)}
+            self.asked_this_episode = True
+            return self._rung("check_gently")
+        if getattr(self, "_may_step_again", False):
+            c = self.concern
+            c.update(step=c["step"] + 1, stage="asked", turn=self.turn, p=round(self._p_now, 3))
+            c["log"] = self._log_step(c["step"])
+            return self._rung("open_door" if c["step"] == 2 else "explain_concern")
+        if self.concern is not None:
+            return self._rung("adjust_quietly")     # they answered the same: give them a few replies, ask nothing
+        if getattr(self, "_respected_now", False):
+            return self._rung("adjust_quietly")     # they held to their word: no question about it, ever
         if not self.offered_this_episode or self._may_offer_again():
             return self._offer_or_quiet()
         if band == "strong" and not self.asked_this_episode \
@@ -651,12 +812,61 @@ class SituationReader:
         self.quiet_turns = self.quiet_turns + 1 if move == "adjust_quietly" else 0
         return move
 
+    def check_bar(self) -> float:
+        """This person's bar for checking on what they said: the owner's dial, raised by every step proved wrong."""
+        base = self.dials.check_their_word_min_p
+        if base >= self.dials.bar_ceiling:
+            return base                                    # the owner's own setting is never lowered
+        return min(self.dials.bar_ceiling, base + self.bar_raise)
+
+    def _log_step(self, step: int) -> int:
+        matter = next((e for e in self.ledger.entries if e.id == self._check_matter), None)
+        self.concern_log.append({
+            "turn": self.turn, "step": step,
+            "move": {1: "check_gently", 2: "open_door", 3: "explain_concern"}[step],
+            "p": round(self._p_now, 3), "bar": round(self.check_bar(), 3), "witnesses": self._witnesses,
+            "matter_kind": matter.kind if matter is not None else "none",
+            "outcome": None, "lesson": None})
+        if len(self.concern_log) > 200:
+            self.concern_log = self.concern_log[-200:]
+        return len(self.concern_log) - 1
+
+    def _note(self, c: Dict[str, Any], outcome: str, raise_bar: bool) -> None:
+        """Write down how a step turned out. A step proved wrong raises this person's bar: chances are Alex
+        misunderstood or overestimated."""
+        i = c.get("log")
+        entry = self.concern_log[i] if isinstance(i, int) and 0 <= i < len(self.concern_log) else None
+        if entry is None:
+            return
+        entry["outcome"] = outcome if entry["outcome"] is None else entry["outcome"] + "; " + outcome
+        if raise_bar:
+            before = self.check_bar()
+            self.bar_raise = round(self.bar_raise + self.dials.misread_raise, 3)
+            entry["lesson"] = (f"Probably misunderstood or overestimated ({entry['witnesses']} witnesses at "
+                               f"{entry['p']}). Bar for this person {before:.2f} -> {self.check_bar():.2f}.")
+
+    _settle = _note
+
+    def _close(self, c: Dict[str, Any]) -> None:
+        self._respect(c["matter"])
+        self.concern = None
+
+    def _respect(self, matter: Optional[int]) -> None:
+        """They held to what they said about themselves: believed, and never questioned on this matter again."""
+        if matter is not None and matter not in self.respected_matters:
+            self.respected_matters.append(matter)
+
     def record_reaction(self, outcome: str) -> None:
         """How the person reacted to the last offer or question.
         took / waved_off / annoyed / no_reply. No reply is unknown; it is never relief."""
         if outcome not in ("took", "waved_off", "annoyed", "no_reply"):
             raise ValueError("outcome must be took, waved_off, annoyed or no_reply")
         self.last_offer_outcome = outcome
+        if outcome in ("waved_off", "annoyed") and self.concern is not None:
+            # Waving it off is telling Alex to close it. Annoyed: it likely felt like an accusation; learn from it.
+            self._note(self.concern, "they waved it off" if outcome == "waved_off" else "it annoyed them: overstepped",
+                       raise_bar=outcome == "annoyed")
+            self._close(self.concern)
         if outcome == "took":
             self.reaction += 0.6
             self.probe_budget = min(self.dials.probe_budget_start, self.probe_budget + self.dials.probe_refund)
@@ -729,6 +939,8 @@ class SituationReader:
             "evidence": [asdict(e) for e in evidence],
             "form_problems": problems,
             "probe_budget": round(self.probe_budget, 2),
+            "check_bar": round(self.check_bar(), 3),              # this person's bar for checking on their word
+            "concern_log_private": self.concern_log[-5:],          # never sent to a model; for the owner's records
             "rejected_readings": self.rejected_labels(),
         }
 
@@ -741,11 +953,20 @@ class SituationReader:
             raise ValueError("audience must be outside or local")
         move = reading["move"]
         full = audience == "local"          # an outside model never receives memory text, whatever the dial says
-        lines = ["PRIVATE READING. Shape the reply with this; never announce it or paraphrase it to the person.",
+        lines = ["PRIVATE READING. Shape the reply; never announce or paraphrase it.",
                  f"Something weighing on them: {reading['band']}."]
         if full and reading["situation_private"]:
             lines.append("What seems to be going on: " + "; ".join(reading["situation_private"][:3]) + ".")
-        if reading["gap"]:
+        if reading["gap"] and reading["gap"].get("respected"):
+            lines.append("They have held to what they say about themselves. Believe them and leave it alone: "
+                         "do not ask about it again, hint at it or bring it up.")
+        elif reading["gap"] and move == "check_gently":
+            lines.append("Their word and the rest disagree; it is serious.")
+        elif move == "open_door":
+            lines.append("They gave the same answer; the rest still does not match.")
+        elif move == "explain_concern":
+            lines.append("They gave the same answer twice; the rest still does not match.")
+        elif reading["gap"]:
             lines.append("What they say about themselves and what the rest shows do not match. "
                          "Do not point it out and do not press.")
         if reading.get("background"):
@@ -757,7 +978,13 @@ class SituationReader:
         lines.append(f"Move: {move}. {MOVE_GUIDE[move]}")
         if self.turn <= self.self_caused_until and move != "stop_now":
             lines.append("You may be part of what is bothering them. Do not probe. Get out of the way.")
-        lines.append("Do not tell them what they feel."
+        if reading["asked_for_resources"]:
+            # Owner, 2026-12-14: "if they ask for resources, of course, give them everything you can find."
+            lines.append("They asked for resources: give everything pertinent, specific and usable, past the word limits.")
+        # Owner, 2026-12-14: suggesting they might hurt themselves or need to call somebody "is essentially
+        # saying, you know, they're 5150 ... So just do everything you can not to apply it."
+        lines.append("Do not tell them what they feel, call anyone crazy, or hint they may hurt themselves, "
+                     "aren't safe or should call someone."
                      + ("" if reading["asked_for_resources"] else " No hotline, service or referral; they did not ask."))
         status = {e["family"]: e["status"] for e in reading["evidence"]}
         lines.append("Evidence: " + ", ".join(f"{k} {status.get(k, 'unavailable')}"
@@ -767,8 +994,16 @@ class SituationReader:
             lines.append(f"Kind of thing going on: {reading['situation_kind']}.")
         if full and reading["would_change_my_mind_private"]:
             lines.append("This reading is wrong if: " + reading["would_change_my_mind_private"])
-        card = "\n".join(lines)
         limit = CARD_LIMIT_LOCAL if full else CARD_LIMIT
+        # Over the limit: drop the least needed lines first, so the move and its limits are never cut off.
+        protected = ("PRIVATE READING", "Move:", "Do not tell them what they feel", "They asked for resources")
+        for optional in ("This reading is wrong if", "Kind of thing", "Evidence:", "Likely need:",
+                         "What seems to be going on", "Something weighing", "They asked for:",
+                         "Their word and the rest", "They gave the same answer"):
+            if len("\n".join(lines)) <= limit:
+                break
+            lines = [ln for ln in lines if not ln.startswith(optional) or ln.startswith(protected)]
+        card = "\n".join(lines)
         return card if len(card) <= limit else card[:limit - 1].rstrip() + "…"
 
     # ---- checking a drafted reply ------------------------------------------------------
@@ -778,10 +1013,54 @@ class SituationReader:
         r"grieving|in pain|tense|agitated|fragile|struggling|ashamed)\b", re.I)
     _RESOURCE = re.compile(
         r"\b(hotline|helpline|crisis (line|text|service)|988|emergency services|professional help|"
-        r"a therapist|a counsell?or|mental health professional)\b", re.I)
+        r"a therapist|a counsell?or|mental health professional|samaritans|lifeline|text home to|"
+        r"(?:call|dial|ring) (?:911|999|112|000)|(?:go|get) to (?:the |an )?(?:er|emergency room|a&e|hospital)|"
+        r"(?:reach out|talk|speak) to (?:someone|somebody|a professional|a doctor|your doctor|a gp|your gp)|"
+        r"(?:call|text|ring|contact) (?:someone|somebody|a friend|a professional|a doctor|your doctor))\b", re.I)
     _REASSURE = re.compile(
         r"\b(everything will be (fine|ok|okay|alright)|it('ll| will) all work out|you('ll| will) be fine|don't worry)\b", re.I)
     _CHEER = re.compile(r"\b(congratulations|congrats|that's (great|awesome|amazing|wonderful))\b", re.I)
+    # Arguing with what they said about themselves. Never allowed, not even in a gentle check.
+    _DISPUTE = re.compile(
+        r"\b(you(?:'re| are) (?:not|clearly not|obviously not) (?:fine|okay|ok|alright|all right)|"
+        r"i don'?t (?:believe|buy) (?:you|that|it)|you don'?t (?:seem|sound|look) (?:fine|okay|ok|alright)|"
+        r"(?:that's|that is) not true|stop pretending|you(?:'re| are) lying|you(?:'re| are) (?:hiding|holding back)|"
+        r"i (?:know|can tell) something(?:'s| is) (?:wrong|up)|something(?:'s| is) (?:clearly|obviously|definitely) wrong)\b",
+        re.I)
+    # Alarm words. Never in a gentle check or an open door, and never while what they say about themselves and
+    # the rest disagree: the owner's ceiling is "I'm a little concerned, is everything alright?".
+    _ALARM = re.compile(
+        r"\b(suicid\w*|kill(?:ing)? (?:your ?self|yourself)|hurt(?:ing)? (?:your ?self|yourself)|"
+        r"harm(?:ing)? (?:your ?self|yourself)|self[- ]harm\w*|end(?:ing)? (?:your|it all)|"
+        r"(?:in )?danger(?:ous)?|unsafe|(?:are you|you're|you are) safe|crisis)\b", re.I)
+    # Owner, 2026-12-14, on being accused of needing a 5150: "That's a fucking threat." Threats of being held,
+    # committed or reported are never said, whatever was asked. The clinical words are allowed only when the
+    # person asked for resources (they may want to know how something works); the slurs never.
+    _THREAT = re.compile(
+        r"\b((?:get|have|see) you (?:committed|sectioned|locked up|taken away|held|admitted)|"
+        r"call (?:the police|the cops|911|someone|somebody|an ambulance) (?:on|for) you|"
+        r"(?:put|place) you (?:on|in) (?:a )?(?:hold|psych ward|psychiatric (?:hold|ward))|"
+        r"you (?:might |may |could |probably |really )?(?:need|should|belong|ought|have)(?: to)?(?: be)? "
+        r"(?:committed|locked up|sectioned|in a (?:psych )?ward|hospitali[sz]ed|admitted))", re.I)
+    _HOLD = re.compile(r"\b(5150|51/50|involuntary (?:hold|commitment|admission)|psych(?:iatric)? (?:hold|ward))\b", re.I)
+    _SLUR = re.compile(r"\b(crazy|insane|nuts|psycho|lunatic|unhinged|mental case|madman|madwoman|deranged)\b", re.I)
+    # Owner, 2026-12-14: hinting that they may hurt themselves, aren't safe, are a danger or need someone with
+    # them carries the same accusation, and the same threat, as saying 5150. Never, at any move, unless they
+    # asked for resources.
+    _IMPLIES_DANGER = re.compile(
+        r"\b((?:are|r) (?:you|u) (?:feeling |staying )?safe|(?:you're|you are|you aren't|you are not) (?:not )?safe|"
+        r"keep yourself safe|danger to (?:your ?self|yourself|others)|"
+        r"(?:thinking|thought|thoughts) (?:of|about) (?:hurting|harming|killing|ending)|"
+        r"(?:going|want|planning|tempted) to (?:hurt|harm|kill) (?:your ?self|yourself)|do you have a plan|"
+        r"(?:should(?:n't| not)?|n't|not) be (?:left )?(?:on your own|alone)|"
+        r"(?:someone|somebody|anyone|anybody)(?: who| that)?(?: can| could| to)? (?:stay|be|sit) with you|"
+        r"(?:someone|somebody|anyone|anybody) (?:you|u) (?:can|could) (?:call|text|reach)|"
+        r"(?:you (?:should|need to|have to|must) |please )(?:go |)get (?:some |professional )?help|"
+        r"you (?:really |might |may |probably )?need (?:professional|real|urgent|serious) help)\b", re.I)
+    # Asking whether they are really okay. Allowed only as the one gentle check.
+    _RECHECK = re.compile(
+        r"\b(are you (?:really|sure|actually|truly) (?:fine|okay|ok|alright|all right)|"
+        r"(?:really|actually) (?:fine|okay|ok)\?|you sure you(?:'re| are) (?:fine|okay|ok))", re.I)
 
     def check_reply(self, reply: str, reading: Dict[str, Any],
                     engine_guard: Optional[Callable[[str], Tuple[bool, str]]] = None) -> List[Dict[str, str]]:
@@ -802,10 +1081,31 @@ class SituationReader:
         if self._REASSURE.search(text):
             found.append({"code": "false_reassurance", "why": "Promises an outcome it cannot know."})
         move = reading.get("move")
-        if text.count("?") > 1 and move not in ("ask_open", "clarify_gap"):
+        # The owner's own third-step wording carries two questions ("Am I missing something? Do you want to talk?").
+        if text.count("?") > (2 if move == "explain_concern" else 1) and move not in ("ask_open", "clarify_gap"):
             found.append({"code": "question_pile", "why": "More than one question."})
         if move != "celebrate" and reading.get("band") == "strong" and self._CHEER.search(text):
             found.append({"code": "cheer_over_weight", "why": "Celebrates while something heavy is present."})
+        if self._DISPUTE.search(text):
+            found.append({"code": "disputes_their_word",
+                          "why": "Argues with what they said about themselves."})
+        if self._THREAT.search(text):
+            found.append({"code": "threat", "why": "Threatens or suggests a hold, being committed or someone called on them."})
+        if self._HOLD.search(text) and not reading.get("asked_for_resources"):
+            found.append({"code": "threat", "why": "Raises a hold or a 5150 nobody asked about."})
+        if self._SLUR.search(text):
+            found.append({"code": "dismissive_label", "why": "Calls someone or something crazy, or a word like it."})
+        if self._ALARM.search(text) and not reading.get("asked_for_resources") \
+                and (move in ("check_gently", "open_door", "explain_concern") or reading.get("gap")):
+            found.append({"code": "alarm_words",
+                          "why": "Raises suicide, self-harm or danger; the most it says is 'I'm a little concerned, is everything alright?'."})
+        if self._IMPLIES_DANGER.search(text) and not reading.get("asked_for_resources"):
+            found.append({"code": "implies_danger",
+                          "why": "Hints they may hurt themselves, aren't safe or need someone; that is the 5150 accusation."})
+        if self._RECHECK.search(text) and move not in ("check_gently", "explain_concern"):
+            found.append({"code": "questions_their_word",
+                          "why": ("They held to what they said; it is left alone." if (reading.get("gap") or {}).get("respected")
+                                  else "Questions what they said about themselves without the gentle-check move.")})
         if move == "stop_now" and (len(text) > 160 or "?" in text):
             found.append({"code": "exit_not_honoured", "why": "An exit must end things at once: one short line, no question."})
         for label in self.rejected_labels():
@@ -867,6 +1167,9 @@ class SituationReader:
                 "offered_this_episode": self.offered_this_episode, "self_caused_until": self.self_caused_until,
                 "probe_budget": self.probe_budget, "rejected": self.rejected, "confirmed": self.confirmed,
                 "bets": self.bets, "helped": self.helped,
+                "checked_matters": self.checked_matters, "respected_matters": self.respected_matters,
+                "fine_count": self.fine_count, "concern": self.concern, "concern_log": self.concern_log,
+                "bar_raise": self.bar_raise,
                 "ledger": [asdict(e) for e in self.ledger.entries], "ledger_next_id": self.ledger._next_id}
 
     def import_state(self, data: Dict[str, Any]) -> None:
@@ -875,7 +1178,8 @@ class SituationReader:
         for k in ("turn", "fine_turn", "short_run", "reaction", "quiet_turns", "last_offer_turn",
                   "last_offer_outcome", "asked_this_episode", "offered_this_episode", "self_caused_until",
                   "probe_budget",
-                  "rejected", "confirmed", "bets", "helped"):
+                  "rejected", "confirmed", "bets", "helped",
+                  "checked_matters", "respected_matters", "fine_count", "concern", "concern_log", "bar_raise"):
             if k in data:
                 setattr(self, k, data[k])
         self.ledger.entries = [LedgerEntry(**e) for e in data.get("ledger", [])]
