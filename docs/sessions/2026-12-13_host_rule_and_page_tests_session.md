@@ -24,3 +24,8 @@ Claude Sonnet 5.5 (AI, Anthropic), with the owner. Work and results: `handoffs/H
 8. "whatever account the copy of the program is registered to is the owner."
 
 6 to 8: the rule was corrected to protect the owner only. 5: results are in the handoff.
+
+9. "Why the change? What does this benefit?" (asked about the older numpy; answered: only the throwaway test copy)
+10. "Why does Podcast now run under Windows Python?" (answered: the test setup changed, not PubCast)
+
+The Windows run finished after these; results are in the handoff.

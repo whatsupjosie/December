@@ -57,3 +57,26 @@ Also fixed (RAN, failed before, passed after): the owner could be put on someone
 Two older tests muted the owner and now expect the refusal: `tests/test_speech_limits_live.py` ("anyone, even the owner" passed only because of the gap above) and `tests/test_walker_voice_live.py` (already failing at `147c280`; its speaker is now a guest, so personal mutes are still exercised).
 
 RAN after the changes: host ban and mute, positions, security holds, auto security, security page in Chromium, linked copies, cricket, governance, speech, walker and two-player tests: 202 passed, 4 skipped (speech models not installed), 1 failed (the voice test), which passed after its update. The full test folder was NOT rerun after this correction.
+
+## Windows run, under Wine (2026-12-13, approved by the owner: "Yes")
+
+NOT real Windows. No PowerShell 5 check. Wine 10.0 in a container, Windows CPython 3.12.8, `main-assembly` at `fbffd54`.
+
+Setup gaps, all in the throwaway copy only: numpy 2.1.3 (2.5.5 and others call `ucrtbase.crealf`, which Wine lacks; Wine 9.0 also lacks `CopyFile2`); packages downloaded outside Wine (Wine's own pip downloads failed).
+
+RAN: started with `OPEN_REACH_WINDOWS.bat`; 16 end-to-end checks passed (first-run setup, password sign-in, owner-only ban rule, muting, Host can be banned, Positions page in Linux Chromium). All 433 test files, one at a time: 3251 passed, 97 failed, 214 skipped, 20 errors (browser tests skip: no Playwright on the Windows side; some errors are files that import it without skipping).
+
+The 97 failures, sorted by reading one-line reasons (not each one investigated):
+- about 50: FFmpeg not installed in the imitator.
+- 6: Node or Git not installed.
+- 9: backups refused "File changed while opening". FIXED, see below.
+- 3: also fail on Linux, and on `1c02649` before today (two in `test_camera_fixes_2026_11_21.py`, one in `test_pubworld_doors.py`).
+- the rest include: folder lock raising errno 0 (the code expects what Windows documents; likely Wine), backslashes in PubPartner migration report paths (would happen on real Windows; appears to be cosmetic), timeouts in three files (cause not found), and the missing renderer below.
+
+FIXED: `modules/data_checkpoint.py` `_signature` now reads creation time from `st_birthtime_ns` on Windows (same meaning as the deprecated `st_ctime`). Under Wine, `tests/test_data_checkpoint.py` had 8 failures and now 28 pass, 3 skipped; the speech checkpoint test passes too. Linux: 34 passed. Whether real Windows ever showed this is UNKNOWN.
+
+REAL GAP FOUND: the repo has `bin/ws_renderer` (Linux) and no `bin/ws_renderer.exe`, so the packaged Rust renderer is missing on Windows (`modules/rust_camera_runtime.py` line 115).
+
+BLOCKED: auto mode refused unpacking FFmpeg, Git and Node into the imitator to rerun those tests ("Undermining Oversight"). Waiting on the owner.
+
+NEXT: her answer on that; then a Windows build of the renderer; then the unexplained timeouts.

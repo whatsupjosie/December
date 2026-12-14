@@ -75,8 +75,11 @@ def _names(directories: list[str], files: list[str]) -> None:
 
 
 def _signature(info: os.stat_result) -> tuple[int, ...]:
+    # On Windows st_ctime is deprecated and documented as the creation time, which st_birthtime states directly
+    # (Python 3.12 on). Under Wine, st_ctime read by path and by open handle disagreed after a hard link.
+    made = getattr(info, "st_birthtime_ns", info.st_ctime_ns) if os.name == "nt" else info.st_ctime_ns
     return (info.st_dev, info.st_ino, info.st_mode, info.st_size,
-            info.st_mtime_ns, info.st_ctime_ns)
+            info.st_mtime_ns, made)
 
 
 def _ordinary(info: os.stat_result, *, directory: bool) -> bool:
