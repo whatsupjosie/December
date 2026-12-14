@@ -11,6 +11,7 @@ import os
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -54,15 +55,22 @@ class Launcher:
         environment = {k: v for k, v in os.environ.items() if not k.startswith("PUBCAST_")}
         environment.update(env or {})
         command = [sys.executable, *python_prefix, str(LAUNCHER), "--no-browser", "--port", str(self.port), *args]
-        self.process = subprocess.Popen(command, cwd=ROOT, env=environment, stdout=subprocess.PIPE,
-                                        stderr=subprocess.STDOUT, text=True)
+        # A file, not a pipe: nothing reads a pipe while we wait, and a full one stops the launcher (seen on Windows
+        # Python, where the buffer is small).
+        self._log = tempfile.TemporaryFile()
+        self.process = subprocess.Popen(command, cwd=ROOT, env=environment, stdout=self._log,
+                                        stderr=subprocess.STDOUT)
         self.output = ""
+
+    def _read(self):
+        self._log.seek(0)
+        return self._log.read().decode("utf-8", "replace")
 
     def wait_ready(self, path="/api/auth/status", timeout=20.0):
         stop = time.monotonic() + timeout
         while time.monotonic() < stop:
             if self.process.poll() is not None:
-                self.output += self.process.stdout.read()
+                self.output = self._read()
                 raise AssertionError("launcher exited:\n" + self.output)
             try:
                 status = _request(self.port, "GET", path)[0]
@@ -79,7 +87,7 @@ class Launcher:
                 self.process.wait(10)
             except subprocess.TimeoutExpired:
                 self.process.kill()
-        self.output += self.process.stdout.read() or ""
+        self.output = self._read()
 
 
 @pytest.fixture

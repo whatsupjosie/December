@@ -13,6 +13,7 @@ import os
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -60,15 +61,22 @@ class Launcher:
         self.port = _free_port()
         command = [sys.executable, str(LAUNCHER), "--no-browser", "--port", str(self.port),
                    "--pubcast-port", str(pubcast_port or _free_port()), "--data-dir", str(data_dir)]
-        self.process = subprocess.Popen(command, cwd=ROOT, env=_clean_env(), stdout=subprocess.PIPE,
-                                        stderr=subprocess.STDOUT, text=True)
+        # A file, not a pipe: nothing reads a pipe while we wait, and a full one stops the launcher (seen on Windows
+        # Python, where the buffer is small).
+        self._log = tempfile.TemporaryFile()
+        self.process = subprocess.Popen(command, cwd=ROOT, env=_clean_env(), stdout=self._log,
+                                        stderr=subprocess.STDOUT)
         self.output = ""
+
+    def _read(self):
+        self._log.seek(0)
+        return self._log.read().decode("utf-8", "replace")
 
     def wait_ready(self, timeout=90.0):
         stop = time.monotonic() + timeout
         while time.monotonic() < stop:
             if self.process.poll() is not None:
-                self.output += self.process.stdout.read()
+                self.output = self._read()
                 raise AssertionError("launcher exited:\n" + self.output)
             try:
                 if _request(self.port, "GET", "/api/auth/status")[0] < 500:
@@ -85,7 +93,7 @@ class Launcher:
             except subprocess.TimeoutExpired:
                 self.process.kill()
                 self.process.wait()
-        self.output += self.process.stdout.read() or ""
+        self.output = self._read()
 
 
 class _FakePubCast(BaseHTTPRequestHandler):

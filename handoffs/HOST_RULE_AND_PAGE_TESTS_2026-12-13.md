@@ -88,3 +88,11 @@ Her words: "No, someone who only holds the host position is not the owner. They'
 Done: `main.py` sets `speech.is_host = userdb.is_owner`. Staff can still be muted. This closes the "Open, hers to decide" line above.
 
 Seen, not mine, not changed: `tests/test_cricket_manual.py` fails at `f9ffaef` because the Cricket Cadets manual entry still names a "Don't film me" control on /walk that no longer exists.
+
+## Rerun with FFmpeg, FFprobe, Node and Git in the imitator (approved by the owner: "Sure.", 2026-12-13 20:23)
+
+Added to the throwaway Wine container only: FFmpeg/FFprobe (github.com/BtbN/FFmpeg-Builds, latest), MinGit 2.47.1 (github.com/git-for-windows), node.exe from npm `node-win-x64` 27.0.0-alpha.0.3.0.
+
+RAN: the previously failing tests again: 68 passed, 32 failed. Then a fault in three test files was fixed (below) and 7 more pass. 25 still fail: folder lock errno 0 and backslash paths (`test_pubpartner_memory_abc.py`, `test_scope_reliability_audit.py`, 12 together), 3 that also fail on Linux, 2 needing `bin/ws_renderer.exe`, 2 needing Playwright, and 6 not solved (identity vault sharing violation, `/proc` use in memory debug, avatar re-rig file differs, capture report did not raise, 2i standalone folder hold, symlinked cartridge). The whole 433-file suite was not run again.
+
+TEST FIX (not a program fault): `test_pubpartner_on_its_own.py`, `test_2i_standalone_host.py` and `test_pubpartner_cartridge_context.py` started a launcher with an unread output pipe; it filled and the launcher stopped ("did not answer"). PubPartner started by hand answered in about 16 s. Output now goes to a temporary file. Linux: 41 passed. Wine: 39 passed, 2 failed (the two listed above).

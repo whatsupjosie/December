@@ -32,3 +32,5 @@ The Windows run finished after these; results are in the handoff.
 
 11. 20:12: "No, someone who only holds the host position is not the owner. [...] A guest who is assigned to the host position is not the same as the owner of the program, the one whose program is hosting the session."
 12. 20:13: "Make it simpler. All guests can be muted. The one person who is not a guest can't be muted." Done: only the owner is unmutable.
+
+13. 20:23: "Sure." (approval to add FFmpeg, Node and Git to the throwaway Windows imitator and rerun those tests). Results are in the handoff.
