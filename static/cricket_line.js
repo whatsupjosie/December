@@ -122,17 +122,6 @@
   const lookingInto = section('cricketInvestigations', 'Looking into it');   // three people, same problem (2026-12-13)
   const cadets = section('cricketCadets', 'Cadets');                       // bots that follow orders (2026-12-13)
   let cadetsState = null;
-  // Anyone signed in says for themselves whether Cadets may film them (the plan, 2026-12-13, step 2).
-  const dontFilm = el('input', { type: 'checkbox', id: 'cricketDontFilm' });
-  const dontFilmRow = el('label', { className: 'cr-row cr-dont-film', hidden: true }, dontFilm,
-    el('span', { textContent: 'Don’t film me: Cadets won’t point a camera at me' }));
-  let dontFilmOn = null;
-  dontFilm.addEventListener('change', async () => {
-    dontFilm.disabled = true;
-    try { dontFilmOn = (await call('POST', '/api/cricket/cadets/dont-film', { on: dontFilm.checked })).on; }
-    catch (error) { dontFilm.checked = !!dontFilmOn; receipt.textContent = `Not changed: ${error.message}`; }
-    dontFilm.disabled = false;
-  });
   const composers = new Map();                                // a Cadet's half-written order, kept across refreshes
   let memoryAccess = null;
   let investigationsState = null;
@@ -144,7 +133,7 @@
   const deskHead = el('h3', { textContent: 'Desk', hidden: true });
   const deskList = el('div', { className: 'cr-list', id: 'cricketDesk', hidden: true });
   const panel = el('div', { id: 'cricketPanel', hidden: true },
-    el('header', {}, title, shut), el('div', { className: 'cr-body' }, boots, manage, dontFilmRow, talks.box, compose, deskHead, deskList, forJeremy.box, lookingInto.box, cadets.box, memoryAsks.box, waitingRoom.box, people, outNow.box, outChat.box, iMuted.box, mineHead, mineList));
+    el('header', {}, title, shut), el('div', { className: 'cr-body' }, boots, manage, talks.box, compose, deskHead, deskList, forJeremy.box, lookingInto.box, cadets.box, memoryAsks.box, waitingRoom.box, people, outNow.box, outChat.box, iMuted.box, mineHead, mineList));
   panel.setAttribute('role', 'dialog');
   panel.setAttribute('aria-labelledby', 'cricketTitle');
 
@@ -892,8 +881,6 @@
     renderMemory();
     renderInvestigations();
     renderCadets();
-    dontFilmRow.hidden = dontFilmOn === null;
-    if (dontFilmOn !== null && !dontFilm.disabled) dontFilm.checked = dontFilmOn;
     renderOut();
     renderChatOut();
     renderMyMutes();
@@ -936,7 +923,6 @@
         try { memoryAccess = await call('GET', '/api/memory/access'); } catch (_) { memoryAccess = null; }
         try { investigationsState = state.staff ? await call('GET', '/api/cricket/investigations') : null; } catch (_) { investigationsState = null; }
         try { cadetsState = state.staff ? await call('GET', '/api/cricket/cadets') : null; } catch (_) { cadetsState = null; }   // the director and the owner
-        try { dontFilmOn = (await call('GET', '/api/cricket/cadets/dont-film')).on; } catch (_) { dontFilmOn = null; }
         try { atDoor = mine && mine.may_admit ? (await call('GET', '/api/governance/waiting-room')).waiting : []; }
         catch (_) { atDoor = []; }
         button.hidden = false;

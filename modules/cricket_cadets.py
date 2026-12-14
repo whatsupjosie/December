@@ -1311,15 +1311,10 @@ class Answer(BaseModel):
     choice: int
 
 
-class DontFilmMe(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    on: bool
-
-
 def create_cadet_router(corps: CadetCorps, viewer: Callable[[Dict[str, Any]], Any], cameras: Any,
                         awareness: Any = None):
     """/api/cricket/cadets. The director (whoever holds open_production) and the owner put Cadets on equipment and
-    give them orders. Nobody else sees them. Anyone signed in may say "don't film me" for themselves."""
+    give them orders. Nobody else sees them."""
     from fastapi import APIRouter, Depends, HTTPException
 
     from .route_security import current_identity
@@ -1358,27 +1353,6 @@ def create_cadet_router(corps: CadetCorps, viewer: Callable[[Dict[str, Any]], An
             raise HTTPException(409, "Cadets can't see who is here in this program.")
         awareness.poll()
         return awareness.snapshot()
-
-    @router.get("/dont-film")
-    async def my_choice(identity: Dict[str, Any] = Depends(current_identity)):
-        if not identity.get("authenticated"):
-            raise HTTPException(401, "Sign in first.")
-        if awareness is None:
-            raise HTTPException(409, "Cadets can't see who is here in this program.")
-        return {"on": awareness.dont_film.is_on(str(identity["user_id"]))}
-
-    @router.post("/dont-film")
-    async def dont_film_me(body: DontFilmMe, identity: Dict[str, Any] = Depends(current_identity)):
-        """Each person, for themselves only: Cadets don't point a camera at them and stop following them at once."""
-        if not identity.get("authenticated"):
-            raise HTTPException(401, "Sign in first.")
-        if awareness is None:
-            raise HTTPException(409, "Cadets can't see who is here in this program.")
-        user = str(identity["user_id"])
-        awareness.dont_film.set(user, body.on)
-        corps.log("CADET_DONT_FILM_ON" if body.on else "CADET_DONT_FILM_OFF", user, user, "")
-        awareness.poll()
-        return {"on": body.on}
 
     @router.post("")
     async def put_on(body: PutOn, identity: Dict[str, Any] = Depends(current_identity)):

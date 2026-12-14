@@ -17,21 +17,22 @@ Where it comes from (nothing here is guessed):
 - The AI characters' speaking turn (modules/room_conductor.py): whose turn it is, which is not the same as being heard,
   so it is marked as a turn, not as sound.
 
-Who a Cadet may see (the Dec 3 design, handoffs/DIRECTOR_AND_DRONE_DESIGN_2026-12-03.md, item 7, until the owner says
-otherwise): nobody who said "don't film me", nobody inside a private room (a room whose door is do not disturb, a
-private party), and not the director, the security manager or the moderators, unless an order names them. The host is a
-subject: the host is the show. Anyone not seen for 15 seconds drops out.
+Who a Cadet may see. The owner, 2026-12-13: "You sign a waiver when you enter the Pubcast studio. We're filming in
+there. You might be filmed. You might be recorded. That's what this place is and does. ... The only place that cannot
+be filmed is the dressing room. Everywhere else, I'm sorry, is fair game." So nobody in the dressing room (the pub's
+dressing room, the avatar maker over it, the live dressing room and each person's own dressing room) is filmed, and
+there is no "don't film me". The director, the security manager and the moderators are filmable too, but a Cadet
+picks them only when an order names them (the Dec 3 design, handoffs/DIRECTOR_AND_DRONE_DESIGN_2026-12-03.md, item 7):
+they run the show rather than appear in it. The host is a subject: the host is the show. Anyone not seen for 15
+seconds drops out.
 """
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
 import math
-import threading
 import time
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
 logger = logging.getLogger(__name__)
@@ -65,37 +66,14 @@ def rms_dbfs(pcm: bytes) -> float:
     return max(SILENT, min(0.0, 10 * math.log10(power / (32768.0 * 32768.0))))
 
 
-class DontFilm:
-    """Each signed-in person says for themselves whether Cadets may film them. Kept on disk across restarts."""
+DRESSING_ROOMS = frozenset({"dressing_room", "dressing", "avatar_foundry"})
 
-    def __init__(self, path: Path, clock: Callable[[], float] = time.time):
-        self.path, self.clock = Path(path), clock
-        self._lock = threading.Lock()
-        self._who: Dict[str, Dict[str, Any]] = {}
-        try:
-            data = json.loads(self.path.read_text(encoding="utf-8"))
-            if isinstance(data, dict):
-                self._who = {str(k): v for k, v in data.items() if isinstance(v, dict)}
-        except FileNotFoundError:
-            pass
-        except (OSError, ValueError):
-            logger.exception("The don't-film list could not be read; nobody is on it until it is set again")
 
-    def is_on(self, user: str) -> bool:
-        return str(user).casefold() in self._who
-
-    def set(self, user: str, on: bool) -> bool:
-        key = str(user).casefold()
-        with self._lock:
-            if on:
-                self._who[key] = {"user": str(user), "at": self.clock()}
-            else:
-                self._who.pop(key, None)
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            tmp = self.path.with_suffix(".tmp")
-            tmp.write_text(json.dumps(self._who), encoding="utf-8")
-            tmp.replace(self.path)
-        return on
+def is_dressing_room(room: str) -> bool:
+    """The one place that cannot be filmed. "avatar_foundry" is the avatar maker opened over the dressing room's own
+    view (modules/pubcast_world.py); "dressing_<16 hex>" is each person's own dressing room (modules/session_runtime.py)."""
+    room = str(room or "")
+    return room in DRESSING_ROOMS or room.startswith("dressing_")
 
 
 @dataclass
@@ -110,14 +88,13 @@ class Person:
     pos: Optional[List[float]] = None             # place in the room's picture (walkers)
     metres: Optional[Tuple[float, float, float]] = None   # place on the stage, in the scene's metres, when known
     moving: bool = False
-    private: bool = False
-    dont_film: bool = False
+    dressing_room: bool = False
     crew: Optional[str] = None
 
     def out(self) -> Dict[str, Any]:
         return {"key": self.key, "id": self.id, "name": self.name, "kind": self.kind, "room": self.room,
                 "view": self.view, "pos": self.pos, "metres": list(self.metres) if self.metres else None,
-                "moving": self.moving, "private": self.private, "dont_film": self.dont_film, "crew": self.crew,
+                "moving": self.moving, "dressing_room": self.dressing_room, "crew": self.crew,
                 "seen": self.seen}
 
 
@@ -138,16 +115,16 @@ class _Heard:
 class Awareness:
     """One read-only picture of who is where and who is active, for the Cadets."""
 
-    def __init__(self, *, dont_film: DontFilm, walkers: Any = None, stage: Any = None,
-                 room_private: Callable[[str], bool] = lambda room: False,
+    def __init__(self, *, walkers: Any = None, stage: Any = None,
+                 in_dressing_room: Callable[[str], bool] = is_dressing_room,
                  crew: Callable[[], Dict[str, str]] = dict,
                  ai_speaking: Callable[[], Optional[str]] = lambda: None,
                  host_level: Callable[[], Optional[float]] = lambda: None,
                  desk_hosts: Callable[[], Iterable[str]] = tuple,
                  clock: Callable[[], float] = time.time,
                  threshold_db: float = TALK_THRESHOLD_DB):
-        self.dont_film, self.walkers, self.stage = dont_film, walkers, stage
-        self.room_private, self.crew, self.ai_speaking = room_private, crew, ai_speaking
+        self.walkers, self.stage = walkers, stage
+        self.in_dressing_room, self.crew, self.ai_speaking = in_dressing_room, crew, ai_speaking
         self.host_level, self.desk_hosts, self.clock = host_level, desk_hosts, clock
         self.threshold_db = float(threshold_db)
         self._heard: Dict[str, _Heard] = {}
@@ -232,13 +209,12 @@ class Awareness:
             people["ai:" + str(speaking).casefold()] = Person("ai:" + str(speaking).casefold(), str(speaking),
                                                             str(speaking), "ai", now)
         for person in people.values():
-            person.dont_film = self.dont_film.is_on(person.id)
             person.crew = crew.get(person.id.casefold())
             if person.room:
                 try:
-                    person.private = bool(self.room_private(person.room))
+                    person.dressing_room = bool(self.in_dressing_room(person.room))
                 except Exception:
-                    person.private = True          # unsure is private
+                    person.dressing_room = True    # unsure is not filmed
         return people
 
     def people(self) -> Dict[str, Person]:
@@ -249,10 +225,8 @@ class Awareness:
 
     def why_not(self, person: Person, named: bool = False) -> Optional[str]:
         """Why a Cadet may not point a camera at this person, or None."""
-        if person.dont_film:
-            return f"{person.name} has asked not to be filmed."
-        if person.private:
-            return f"{person.name} is in a private room."
+        if person.dressing_room:
+            return f"{person.name} is in the dressing room, and the dressing room is never filmed."
         if person.crew and not named:
             return f"{person.name} is {CREW_WORDS[person.crew]}, and crew are not filmed unless the order names them."
         return None
@@ -277,7 +251,7 @@ class Awareness:
         if person is None:
             return "lost", None, "They can't be seen right now."
         reason = self.why_not(person, named=True)
-        if person.dont_film or person.private:
+        if person.dressing_room:
             return "end", None, reason or ""
         if person.metres is None:
             return "lost", None, f"{person.name} isn't on the stage."

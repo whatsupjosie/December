@@ -178,8 +178,8 @@ class CameraCadetRuntime:
     def follow(self, source_id, subject, name, locate: Callable[[], Tuple[str, Optional[tuple], str]],
                framing="medium_shot", pan="smooth", notify=None):
         """Keep a camera on a person who moves: each tick the person goes into the camera's scene where they are now,
-        instead of a fixed mark. Lost: the camera holds, then widens, and says so. A hand on the camera, the person
-        going somewhere private, or "don't film me" ends it at once."""
+        instead of a fixed mark. Lost: the camera holds, then widens, and says so. A hand on the camera or the person
+        going into the dressing room ends it at once."""
         if framing not in ("close_up", "medium_shot", "full_shot", "wide_shot") or pan not in (
                 "deliberate", "smooth", "whip", "shaky"):
             raise ValueError("Framing is close_up, medium_shot, full_shot or wide_shot; pan is deliberate, smooth, "

@@ -176,15 +176,17 @@ def test_the_director_puts_a_cadet_on_the_switcher_and_it_follows_orders(tmp_pat
 def test_the_cricket_panel_has_the_cadets_section():
     page = (Path(ROOT) / "static" / "cricket_line.js").read_text(encoding="utf-8")
     for words in ("section('cricketCadets', 'Cadets')", "'/api/cricket/cadets'", "press(cadets, 'Put on'",
-                  "`camera:${c.id}`", "Give the order", "'/cue'", "'/answer'", "Stand down", "Who the Cadets can see",
-                  "'/api/cricket/cadets/dont-film'", "Don’t film me"):
+                  "`camera:${c.id}`", "Give the order", "'/cue'", "'/answer'", "Stand down", "Who the Cadets can see"):
         assert words in page
+    # the owner, 2026-12-13: everywhere but the dressing room is fair game, so there is no "don't film me" box
+    assert "dont-film" not in page and "Don’t film me" not in page
 
 
-def test_cadets_see_who_is_here_wait_for_them_ask_for_help_and_keep_dont_film_me_across_a_restart(tmp_path):
-    """The plan's steps 2, 6, 7 and 8 on the real host: walkers who proved who they are, an order that waits on a
-    person, the Cadet asking Jeremy Cricket on the host line with a button per choice, a Cadet on one camera, and each
-    person's own "don't film me" kept across a restart."""
+def test_cadets_see_who_is_here_leave_out_the_dressing_room_wait_ask_for_help_and_last_across_a_restart(tmp_path):
+    """The plan's steps 2, 6, 7 and 8 on the real host: walkers who proved who they are, nobody in the dressing room
+    (the owner, 2026-12-13: "The only place that cannot be filmed is the dressing room. Everywhere else, I'm sorry, is
+    fair game."), an order that waits on a person, the Cadet asking Jeremy Cricket on the host line with a button per
+    choice, and a Cadet on one camera kept across a restart."""
     import asyncio
     from modules import auth as auth_module
     from tests.test_two_player_world import Walker, here
@@ -251,13 +253,20 @@ def test_cadets_see_who_is_here_wait_for_them_ask_for_help_and_keep_dont_film_me
             assert seen["sam"]["left_out"] is None and seen["sam"]["kind"] == "walker"
             assert api(base, "GET", "/api/cricket/cadets/who", "sam", "guest").status_code == 403   # the director's view
 
-            # sam says don't film me; an order naming sam is refused before anything moves
-            assert api(base, "POST", "/api/cricket/cadets/dont-film", "sam", "guest", json={"on": True}).json() == {"on": True}
-            assert "asked not to be filmed" in who(base)["sam"]["left_out"]
+            # there is no "don't film me" any more
+            assert api(base, "POST", "/api/cricket/cadets/dont-film", "sam", "guest", json={"on": True}).status_code in (404, 405)
+            # the owner walking in the dressing room is left out, even named; an order naming her is refused
+            josie = await Walker.open(port, "josie-page", "josie", "owner")
+            await josie.send(type="presence", **here(room="dressing_room"))
+            seen = until(lambda: "josie" in who(base) and who(base))
+            assert seen["josie"]["left_out"] == "josie is in the dressing room, and the dressing room is never filmed.", seen["josie"]
             assert api(base, "POST", "/api/cricket/cadets", "dee", "guest", json={"name": "Pip"}).status_code == 200
+            r = api(base, "POST", "/api/cricket/cadets/Pip/orders", "dee", "guest", json={"text": "wide cam_a\ncover cam_b josie"})
+            assert r.status_code == 400 and "Line 2: josie is in the dressing room" in r.json()["detail"], r.text
             r = api(base, "POST", "/api/cricket/cadets/Pip/orders", "dee", "guest", json={"text": "wide cam_a\ncover cam_b sam"})
-            assert r.status_code == 400 and "Line 2: Sam has asked not to be filmed." in r.json()["detail"], r.text
-            assert api(base, "POST", "/api/cricket/cadets/dont-film", "sam", "guest", json={"on": False}).json() == {"on": False}
+            assert r.status_code == 200, r.text                     # sam in the bar is fair game
+            wait_for(base, "dee", "guest", "Pip", {"done"})
+            await josie.ws.close()
             r = api(base, "POST", "/api/cricket/cadets/Pip/orders", "dee", "guest", json={"text": "take cam_b\nwhen gus talks: cut"})
             assert r.status_code == 400 and "gus isn't here" in r.json()["detail"], r.text
             r = api(base, "POST", "/api/cricket/cadets/Pip/orders", "dee", "guest", json={"text": "take cam_b\nrecord"})
@@ -291,15 +300,12 @@ def test_cadets_see_who_is_here_wait_for_them_ask_for_help_and_keep_dont_film_me
 
         log = api(base, "GET", "/api/positions/log?limit=300", "josie", "owner").json()["entries"]
         actions = {e["action"] for e in log}
-        assert {"CADET_DONT_FILM_ON", "CADET_DONT_FILM_OFF", "CADET_HELP_ASKED", "CADET_HELP_ANSWER", "CADET_CHOICE"} <= actions
-        assert api(base, "POST", "/api/cricket/cadets/dont-film", "kit", "guest", json={"on": True}).status_code == 200
+        assert {"CADET_HELP_ASKED", "CADET_HELP_ANSWER", "CADET_CHOICE"} <= actions
     finally:
         stop(proc)
 
     proc, base, port = start()
     try:
-        assert api(base, "GET", "/api/cricket/cadets/dont-film", "kit", "guest").json() == {"on": True}
-        assert api(base, "GET", "/api/cricket/cadets/dont-film", "sam", "guest").json() == {"on": False}
         cadets = {c["name"]: c for c in api(base, "GET", "/api/cricket/cadets", "dee", "guest").json()["cadets"]}
         assert cadets["Wren"]["equipment"] == "camera:cam_c" and cadets["Pip"]["current"] is None
     finally:

@@ -13,7 +13,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from modules.cadet_awareness import Awareness, DontFilm, rms_dbfs
+from modules.cadet_awareness import Awareness, is_dressing_room, rms_dbfs
 from modules.cricket_cadets import (DONE, FAILED, LET_GO, RUNNING, STOPPED, WAITING_FOR_CUE, WAITING_FOR_HELP,
                                     HAND_ON_CAMERA, CadetError, read_lines)
 from tests.test_cricket_cadets import Rig, settle
@@ -71,11 +71,10 @@ class Stage:
         self.actors[actor] = SimpleNamespace(position=list(p), visible=True)
 
 
-def world(tmp_path, *, crew=None, private_rooms=(), manual=None, help_wait=0.3, help_after=0.2):
+def world(tmp_path, *, crew=None, manual=None, help_wait=0.3, help_after=0.2):
     walkers, stage, follower = Walkers(), Stage(), FakeFollower()
     asked = []
-    awareness = Awareness(dont_film=DontFilm(tmp_path / "dont_film.json"), walkers=walkers, stage=stage,
-                          room_private=lambda room: room in private_rooms, crew=lambda: dict(crew or {}))
+    awareness = Awareness(walkers=walkers, stage=stage, crew=lambda: dict(crew or {}))
 
     async def ask(order_id, question_id, cadet, words, choices):
         asked.append({"id": question_id, "cadet": cadet, "words": words, "choices": choices})
@@ -113,23 +112,25 @@ def test_loudness_is_one_number_and_never_the_words():
     assert -7 < rms_dbfs(loud) < -6
 
 
-def test_who_is_where_leaves_out_dont_film_private_rooms_and_crew_unless_named(tmp_path):
+def test_who_is_where_leaves_out_only_the_dressing_room_and_crew_unless_named(tmp_path):
+    """The owner, 2026-12-13: "The only place that cannot be filmed is the dressing room. Everywhere else, I'm sorry,
+    is fair game." A room with its door on do not disturb is still filmed; there is no "don't film me"."""
     async def run():
-        rig = world(tmp_path, crew={"dee": "director"}, private_rooms=("snug",))
-        for who, room in (("dana", "bar"), ("eli", "snug"), ("dee", "bar"), ("fay", "bar")):
+        rig = world(tmp_path, crew={"dee": "director"})
+        for who, room in (("dana", "bar"), ("eli", "dressing_room"), ("dee", "bar"), ("fay", "snug"),
+                          ("gus", "avatar_foundry"), ("hal", "dressing_9f2c1a7b3d4e5f60")):
             rig.walkers.put(who, room)
-        rig.aware.dont_film.set("fay", True)
         rig.aware.poll()
         seen = rig.aware.seeable()
-        assert set(seen) == {"dana"}
+        assert set(seen) == {"dana", "fay"}
         assert "dee" in rig.aware.seeable(named=["dee"])
+        assert "eli" not in rig.aware.seeable(named=["eli"])     # naming someone doesn't open the dressing room
         snapshot = {p["key"]: p["left_out"] for p in rig.aware.snapshot()["people"]}
-        assert snapshot["dana"] is None and "private room" in snapshot["eli"]
-        assert "asked not to be filmed" in snapshot["fay"] and "the director" in snapshot["dee"]
-        assert [e["what"] for e in rig.aware.feed()].count("came in") == 4
-        # don't film me, kept across a restart
-        again = DontFilm(tmp_path / "dont_film.json")
-        assert again.is_on("fay") and not again.is_on("dana")
+        assert snapshot["dana"] is None and snapshot["fay"] is None and "the director" in snapshot["dee"]
+        for key in ("eli", "gus", "hal"):
+            assert snapshot[key] == f"{key.title()} is in the dressing room, and the dressing room is never filmed."
+        assert [e["what"] for e in rig.aware.feed()].count("came in") == 6
+        assert is_dressing_room("dressing") and not is_dressing_room("studio") and not is_dressing_room("")
         # a stage actor with a walker's account name is that person, with their place in metres
         rig.stage.put("dana", (1.0, 0.0, 2.0))
         rig.aware.poll()
@@ -144,13 +145,13 @@ def test_who_is_where_leaves_out_dont_film_private_rooms_and_crew_unless_named(t
 
 def test_an_order_naming_someone_not_here_or_not_allowed_is_refused_before_anything_moves(tmp_path):
     async def run():
-        rig = world(tmp_path, crew={"dee": "director"}, private_rooms=("snug",))
+        rig = world(tmp_path, crew={"dee": "director"})
         rig.walkers.put("dana")
-        rig.walkers.put("eli", "snug")
+        rig.walkers.put("eli", "dressing_room")
         rig.aware.poll()
         rig.corps.put_on("Pip", "switcher", "dee")
         for text, words in (("take cam_b\nwhen gus talks: take cam_c", "Line 2: gus isn't here"),
-                            ("take cam_b\ncover cam_c eli", "Line 2: Eli is in a private room"),
+                            ("take cam_b\ncover cam_c eli", "Line 2: Eli is in the dressing room"),
                             ("take cam_b\ndecide", "Line 2: before decide, say which camera is the wide shot"),
                             ("wide cam_a\ndecide", "Line 2: before decide, say which camera shows whom")):
             with pytest.raises(CadetError, match=words):
@@ -368,7 +369,7 @@ def test_a_cadet_on_one_camera_works_that_camera_only_and_a_hand_on_it_takes_it_
     asyncio.run(run())
 
 
-def test_dont_film_me_mid_follow_ends_it_and_the_director_is_told(tmp_path):
+def test_going_into_the_dressing_room_mid_follow_ends_it_and_the_director_is_told(tmp_path):
     async def run():
         rig = world(tmp_path)
         rig.walkers.put("dana")
@@ -377,7 +378,7 @@ def test_dont_film_me_mid_follow_ends_it_and_the_director_is_told(tmp_path):
         rig.corps.put_on("Pip", "switcher", "josie")
         rig.corps.give("Pip", "josie", read_lines("follow cam_b dana until cue"), {}, 1, True)
         await settle(rig.corps, "Pip", {WAITING_FOR_CUE})
-        rig.aware.dont_film.set("dana", True)
+        rig.walkers.put("dana", "dressing_room")
         rig.aware.poll()
         assert rig.aware.where("dana")[0] == "end"
         # the runtime ends the follow on its next look; here the fake does what the runtime does
@@ -386,7 +387,7 @@ def test_dont_film_me_mid_follow_ends_it_and_the_director_is_told(tmp_path):
             if rig.director:
                 break
             await asyncio.sleep(0.02)
-        assert "stopped following Dana on cam_b: Dana has asked not to be filmed." in rig.director[0]
+        assert "stopped following Dana on cam_b: Dana is in the dressing room, and the dressing room is never filmed." in rig.director[0]
         rig.corps.cue("Pip", "josie")
         await settle(rig.corps, "Pip", {DONE})
 

@@ -1888,7 +1888,7 @@ Read the log on the **Positions and security log** page (address ending /positio
 
 Open the **Cricket** button (on the walking page, address ending /walk, or the Host Line page). If you are the director of a session that is open now, or the owner, the panel has a **Cadets** section. Nobody else sees it.
 
-Everyone signed in sees a **Don’t film me** box at the top of the same panel. It is each person’s own choice, for themselves only.
+Everyone entering the PubCast studio has signed a waiver: it is a studio, and anyone in it may be filmed or recorded. The only place the Cadets never film is the dressing room. There is no **Don’t film me** box.
 
 **How to use it**
 
@@ -1913,7 +1913,7 @@ Everyone signed in sees a **Don’t film me** box at the top of the same panel. 
 
 A Cadet put on a camera works that camera only: `follow PERSON` (no camera needed), frame, let go, hold, cue, when and if. Switching is for the Cadet on the switcher.
 
-**Who the Cadets can see.** Under **Cadets**, **Who the Cadets can see** lists everyone here, where they are, whether they are talking or moving, and anyone left out and why. Left out: anyone who ticked **Don’t film me**, anyone in a room whose door is set to do not disturb (a private party), and the director, the security manager and the moderators, unless an order names them. The host is not left out. Someone outside a door they haven’t been let through is not counted as here. Anyone not seen for 15 seconds drops out. Ticking **Don’t film me** while a camera follows you ends the follow at once, and the director is told.
+**Who the Cadets can see.** Under **Cadets**, **Who the Cadets can see** lists everyone here, where they are, whether they are talking or moving, and anyone left out and why. Left out: anyone in the dressing room (the pub’s dressing room, the avatar maker over it, the live dressing room and each person’s own dressing room), even when an order names them; and the director, the security manager and the moderators, unless an order names them. A room whose door is set to do not disturb is still filmed. The host is not left out. Someone outside a door they haven’t been let through is not counted as here. Anyone not seen for 15 seconds drops out. Walking into the dressing room while a camera follows you ends the follow at once, and the director is told.
 
 **How a Cadet knows who is talking.** Only from how loud each microphone line is, never the words, and only the number is kept, in memory, for a few seconds. A guest’s line counts when they are connected by the director’s audio invitation. The host’s voice counts from the Program player’s meter for its “host” channel. An AI character counts while it is its turn to speak. A line at -35 dBFS or louder for 0.4 seconds counts as talking. That number is a starting point; it has not yet been measured against real microphones.
 
@@ -1932,7 +1932,7 @@ To run an order more than once, give it a hold, a cue or a hold after each take;
 - **“Line N: …”** that line of the order isn't a step a Cadet knows. The message lists the steps.
 - **“Line N (…): there's no camera called …”** the order named a camera the program doesn't have. The message lists the cameras. Nothing moved; fix the line and give the order again.
 - **“Line N: … isn't here.”** Nobody by that name can be seen right now. Check **Who the Cadets can see**. For someone who hasn't arrived yet, use `when PERSON comes in:`.
-- **“Line N: … has asked not to be filmed.”**, **“… is in a private room.”** or **“… crew are not filmed unless the order names them.”** that person is left out, as above.
+- **“Line N: … is in the dressing room, and the dressing room is never filmed.”** or **“… crew are not filmed unless the order names them.”** that person is left out, as above. Wait until they leave the dressing room, or name crew in the order.
 - **“Line N: before decide, say which camera …”** add a `wide` line and a `cover` (or `follow`) line before `decide`.
 - **“a Cadet can't tell yet whether someone stands”** nothing in the program reports standing or sitting yet. Use talks, moves, comes in or leaves.
 - **“Only the owner may order a Cadet to frame a camera …”** or **“… to follow someone …”** framing and following need the owner.
@@ -1951,6 +1951,10 @@ To run an order more than once, give it a hold, a cue or a hold after each take;
 **Checked:** (December 14, 2026) With the real camera manager and studio actions, and on a real running PubCast with sign-in required (Linux), stopped and started again. Orders naming a camera that isn't there, someone who isn't here, someone who asked not to be filmed, or recording were refused with the line, and nothing moved. With recorded loudness readings, decide talk_show cut to whoever talked, went wide when two talked at once, and logged each choice in plain words; decide on preview left program alone; a hand on the switcher made it let go. when and if worked on talks and comes in. On the real host: a walker who proved who they are showed under who the Cadets can see; don't film me left them out and was kept across a restart; when the person an order waited for left, Jeremy Cricket asked on the host line with a button per choice, a guest's press was refused, the director's answer was carried out; a Cadet on one camera refused a switch. Following was checked with the camera runtime and a stand-in renderer: the camera turned to the person's new place, held then went wide when they were lost, came back when found, and let go for a hand on the camera or a private room. Not checked: the panel in a browser (none can be installed here); a real rendered person followed by the native renderer (needs it on the owner's laptop); the talking threshold against real microphones; a guest's real microphone through the audio invitation; Windows, a phone or a screen reader.
 
 *Changed by Claude Opus 5.5 (AI, Anthropic) on December 14, 2026, on main-assembly, in the commit that adds `handoffs/CRICKET_CADETS_BUILD_2026-12-14.md`: the Cricket Cadet plan (START_HERE/CRICKET_CADETS_PLAN_2026-12-13.md) built in. Added: the whole order checked before anything moves; who the Cadets can see and don't film me; follow; cover, wide and decide in three styles; when and if; asking for help in the middle of an order; a Cadet on one camera. The wording of this entry was brought up to date with it.*
+
+**Checked:** (December 14, 2026, later) On a real running PubCast with sign-in required (Linux): the owner walking in the dressing room was listed as left out, and an order naming her was refused with the line, while a guest in the bar was filmed; the old don't-film-me address answers not found. With the people helper: the dressing room, the avatar maker, the live dressing room and a person's own dressing room are left out even when named; a room with its door on do not disturb is filmed; walking into the dressing room ends a follow and the director is told. Not checked: the panel in a browser (none can be installed here).
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 14, 2026, on main-assembly, in the commit that adds the "Later the same day" part of `handoffs/CRICKET_CADETS_BUILD_2026-12-14.md`: at the owner's word, "The only place that cannot be filmed is the dressing room. Everywhere else, I'm sorry, is fair game.", the Don't film me box and its address were taken out, and do-not-disturb rooms are no longer left out; only the dressing room is.*
 
 
 ## Automatic security: what the system notices on its own

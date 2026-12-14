@@ -3,6 +3,9 @@
 For a cold reader. Branch: `main-assembly`. Task: "Build the Cricket Cadet plan into PubCast". Written by Claude Opus 5.5
 (AI, Anthropic). Built on `fbffd54`. The plan: `START_HERE/CRICKET_CADETS_PLAN_2026-12-13.md`.
 
+**Later the same day** the owner took out "don't film me": only the dressing room is never filmed. The text below
+says how it stands now; the last part, "Later the same day", says what changed and how it was tested.
+
 **Integrated.** Every piece below is in the running program on `main-assembly` (wired in `main.py`, reachable from the
 Cricket panel), tested before it went in and after, on a real running PubCast with sign-in required, stopped and
 started again.
@@ -27,13 +30,12 @@ started again.
 2.  **Who is where.** New `modules/cadet_awareness.py`: walkers who proved who they are and are really in a room
     (someone outside a door they weren't let through is not counted; adapter `_PlacedWalkers` in `main.py`), actors on
     the loaded stage with their place in metres when the scene is metre-calibrated (a stage actor with a walker's
-    account name is that person), and an AI character while it is its turn. Left out: "don't film me" (each person's
-    own, kept in `data/crickets/cadet_dont_film.json`, runtime data), anyone in a do-not-disturb room, and crew
-    (director, security manager, moderators) unless an order names them. Routes: `GET /api/cricket/cadets/who`
-    (director and owner), `GET`/`POST /api/cricket/cadets/dont-film` (anyone signed in, for themselves).
+    account name is that person), and an AI character while it is its turn. Left out: anyone in the dressing room
+    (`is_dressing_room` in `modules/cadet_awareness.py`), even when named, and crew (director, security manager,
+    moderators) unless an order names them. Route: `GET /api/cricket/cadets/who` (director and owner).
 3.  **Follow a person.** `CameraCadetRuntime.follow` in `modules/camera_cadet_runtime.py`: each tick the person goes
     into the camera's scene where they are now. Lost: holds, after 1.5 s goes wide and says so; found: back to the
-    framing. A hand on the camera, a private room or "don't film me" ends it at once. Order line
+    framing. A hand on the camera or the person going into the dressing room ends it at once. Order line
     `follow CAMERA PERSON [framing] [pan] [until cue]`; owner only (rehearsal), like framing.
 4.  **Who is talking or moving.** Per-person loudness only, never words: `participant_audio.LEVEL` turns each guest
     frame into one dBFS number (a muted person's frames are not passed on). The host's voice from the Program meter's
@@ -59,8 +61,7 @@ started again.
     about recording is refused); an order running when the program stopped is never started again.
 
 The Cricket panel (`static/cricket_line.js`): what to put a Cadet on (switcher or a camera), the styles, who the Cadets
-can see with who is left out and why, each Cadet's live line and its own choices, the question with its buttons, and
-everyone's own **Don't film me** box.
+can see with who is left out and why, each Cadet's live line and its own choices, and the question with its buttons.
 
 ## Files
 
@@ -103,7 +104,7 @@ New: `modules/cadet_awareness.py`, `tests/test_cricket_cadets_judgment.py`, this
 
 ## The owner's nine decisions: what was chosen until she says otherwise
 
-1. Who may be seen: everyone here, minus don't film me, private (do-not-disturb) rooms, and crew unless named.
+1. Who may be seen: decided by the owner (below): everyone except whoever is in the dressing room; crew only when named.
 2. Following stays rehearsal: owner-only orders, rehearsal cameras only.
 3. Who orders: follow and frame the owner; cover, wide, decide, when, if the director and the owner.
 4. Program by default; `on preview` keeps a Cadet's choices on preview.
@@ -122,3 +123,31 @@ format and Foresight workspace tests, and others that were already failing). One
 the long run: it counts every SQLite connection opened anywhere in the process and saw one extra. On the new code it
 passes alone three times and with all the PubPartner tests before it, and it touches no Cadet code, so it is a timing
 fluke of the long run, not a new failure. The PubPartner Alex vessel blob `96fa66a7…` is unchanged.
+
+## Later the same day: only the dressing room is never filmed
+
+The owner, 2026-12-13 (her words, unchanged): "That "don't film me" thing is unnecessary. You sign a waiver when you
+enter the Pubcast studio. We're filming in there. You might be filmed. You might be recorded. That's what this place
+is and does. You're entering a movie studio. And you fucking know it. And we'll have signs that remind people. The only
+place that cannot be filmed is the dressing room. Everywhere else, I'm sorry, is fair game." Then: "And even in the
+dressing room, we will keep the content of a conversation if it's run through Pubcast. We just won't record." And:
+"That there's black box territory."
+
+Changed:
+- `modules/cadet_awareness.py`: `DontFilm` gone; `is_dressing_room(room)` (`dressing_room`, `dressing`,
+  `avatar_foundry`, and each person's own `dressing_<16 hex>` from `modules/session_runtime.py`) decides who is left
+  out; a person in the dressing room is left out even when an order names them. Do-not-disturb rooms are filmed.
+- `modules/cricket_cadets.py`: the `/api/cricket/cadets/dont-film` routes are gone. `main.py`: no don't-film file and
+  no do-not-disturb test for the Cadets. `static/cricket_line.js`: the Don't film me box is gone.
+- Left in place, untouched: any `data/crickets/cadet_dont_film.json` already on disk (runtime data; nothing reads it
+  now); the camera flag "private" (a camera marked private is still refused, as before this task); the recorder's own
+  rule that the dressing room is never recorded (`modules/recording.py`, "dressing": "never").
+- Conversation in the dressing room: the hub already keeps every room's chat log, the dressing room's included, so
+  nothing changed for it. Whether it also goes into the Blackbox record is the Blackbox program's work, as the owner
+  said; not done here.
+
+Tested (RAN): before, on the code of the first push (`548e165`), the new tests fail (the judgment file can't load
+`is_dressing_room`; the panel still has the box; the don't-film address still answers 200). After: the Cadet,
+judgment, live and camera Cadet tests pass (51), including the real host: the owner walking in the dressing room is
+left out and an order naming her is refused, a guest in the bar is filmed, the old address answers not found.
+

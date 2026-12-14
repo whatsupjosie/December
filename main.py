@@ -1528,12 +1528,9 @@ async def lifespan(application: FastAPI):
     _rehearsal = getattr(application.state, "camera_cadet", None)
     # Who is where and who is talking or moving, for the Cadets (the plan, 2026-12-13, steps 2 and 4): the walkers in
     # the pub world, the actors on the loaded stage, an AI whose turn it is, each guest microphone's loudness (never
-    # words) and the host's voice from the program meter. Read-only; nothing of it is kept on disk but each person's
-    # own "don't film me".
-    from modules.cadet_awareness import Awareness, DontFilm, rms_dbfs as _cadet_rms
-
-    def _cadet_room_private(room: str) -> bool:
-        return (pubworld_doors.room_doors.get(room) or {}).get("mode") == "dnd"   # do not disturb: a private party
+    # words) and the host's voice from the program meter. Read-only; nothing of it is kept on disk. Nobody in the
+    # dressing room is filmed; everywhere else is fair game (the owner, 2026-12-13).
+    from modules.cadet_awareness import Awareness, rms_dbfs as _cadet_rms
 
     def _cadet_crew() -> Dict[str, str]:
         return {h["user"]: h["position"] for h in positions.holdings()} if positions is not None else {}
@@ -1560,8 +1557,7 @@ async def lifespan(application: FastAPI):
         def name_of(self, user: str) -> str:
             return pubworld_private.name_of(user)
 
-    cadet_awareness = Awareness(dont_film=DontFilm(DATA_DIR / "crickets" / "cadet_dont_film.json"),
-                                walkers=_PlacedWalkers(), stage=stage_service, room_private=_cadet_room_private,
+    cadet_awareness = Awareness(walkers=_PlacedWalkers(), stage=stage_service,
                                 crew=_cadet_crew, ai_speaking=_cadet_ai_speaking, host_level=_cadet_host_level,
                                 desk_hosts=lambda: participant_audio_module.DESK_HOSTS())
     participant_audio_module.LEVEL = lambda actor, pcm: cadet_awareness.hear(actor, _cadet_rms(pcm))
