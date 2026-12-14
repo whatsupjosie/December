@@ -23,3 +23,12 @@ See the manual entry "When Alex takes someone at their word, and the one time it
 ## Not checked
 
 A real form-filling model, a real reply model, a browser, Windows or PowerShell 5.
+
+## Review, the same day (the owner asked: "double check it")
+
+Found and fixed:
+
+- RAN: `check_reply` had no caller outside the tests, so nothing checked what the model wrote. The same patterns now run on every reply in `modules/pubpartner_voice.py` through `modules/alex_reply_check.py` (`remove_accusing_sentences`), the way the "what they feel" check already did. Judgment calls, written in the code: left alone when they asked for resources; hint sentences left alone when the person raised it themselves in that message (threats, holds and "crazy" never); only sentences said to the person ("you", "your"), so 2i's story talk is untouched. Real host: the stand-in model's "I hear you. Are you safe right now? I'm here." reached the person as "I hear you. I'm here."
+- RAN: a check-in waiting for the reading to hold never closed if the person moved on. Saved across restarts, it held back Alex's ordinary offer on unrelated matters 60 days later. It now lapses (other matter, faded, six replies or six hours) and is closed for good with no mark against them.
+- RAN: patterns that flagged everyday sentences ("Have you held the baby yet?", "you have committed to the plan", "do you have a plan for the weekend", "thinking about ending the chapter", "did you go to the hospital", "I don't believe it, that's brilliant") were narrowed; each has a test, and the real cases still match.
+- The manual entry overstated the reply check; corrected with a signed line.

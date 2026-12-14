@@ -526,3 +526,97 @@ def test_alex_core_saves_and_reloads_what_was_learned(tmp_path, monkeypatch):
     assert 7 in again.checked_matters and 7 in again.respected_matters
     assert again.check_bar() == pytest.approx(0.88)
     assert again.concern_log[-1]["outcome"] == "misread"
+
+
+# ---------------------------------------------------------------- review, 2026-12-14: a waiting check-in lapses
+def _waiting(p):
+    serious_and_says_fine(p)
+    p.says("i'm fine", form(**FINE))
+    assert p.r.concern["stage"] == "waiting"
+
+
+def test_a_waiting_check_in_lapses_and_does_not_hold_back_ordinary_offers_later():
+    def later_moves(stale):
+        p = Person()
+        if stale:
+            _waiting(p)
+            p.i += 60 * 24 * 60                       # sixty days later
+        p.says("work fell apart today", form(events=[ev(kind="setback", weight="heavy")]))
+        for _ in range(8):
+            p.says("ok", form())
+        return p, p.moves[-9:]
+    fresh, fresh_moves = later_moves(False)
+    stale, stale_moves = later_moves(True)
+    assert stale.r.concern is None
+    assert stale_moves == fresh_moves and "offer" in stale_moves
+    log = stale.r.concern_log[-1]
+    assert "the moment passed" in log["outcome"] and log["lesson"] is None     # their word stands; no bar change
+    assert 1 in stale.r.respected_matters                                       # never brought up again
+
+
+def test_a_waiting_check_in_is_not_resumed_in_a_later_conversation():
+    p = Person()
+    _waiting(p)
+    p.i += 24 * 60                                    # the next day, same matter, same reading
+    for _ in range(6):
+        p.says("ok", form())
+    assert not {"open_door", "explain_concern"} & set(p.moves[-6:])
+
+
+@pytest.mark.parametrize("reply", ["Have you held the baby yet?", "You have committed to the plan, nice.",
+                                   "Are you thinking about ending the chapter there?",
+                                   "Do you have a plan for the weekend?", "Did you go to the hospital to see her?",
+                                   "That's not true, the shop shuts at nine.", "I don't believe it, that's brilliant!"])
+def test_everyday_sentences_are_not_flagged(reply):
+    r = sr.SituationReader()
+    assert r.check_reply(reply, {"move": "carry_on", "band": "quiet", "gap": None,
+                                 "asked_for_resources": False}) == []
+
+
+@pytest.mark.parametrize("reply,code", [("They could have you committed.", "threat"),
+                                        ("Have you been thinking about ending it all?", "implies_danger"),
+                                        ("Do you have a plan to hurt yourself?", "implies_danger")])
+def test_the_narrowed_patterns_still_catch_the_real_thing(reply, code):
+    r = sr.SituationReader()
+    assert code in {x["code"] for x in r.check_reply(reply, {"move": "carry_on", "band": "quiet", "gap": None,
+                                                             "asked_for_resources": False})}
+
+
+# ---------------------------------------------------------------- on the live reply path (pubpartner_voice)
+# Review, 2026-12-14: check_reply() had no caller in the program, so nothing checked what the model wrote.
+# The same patterns now run on every reply through FriendVoiceRestorer, like the "what they feel" check.
+def _restore(reply, said):
+    from modules.pubpartner_voice import FriendVoiceRestorer
+    return FriendVoiceRestorer().restore(reply, current_message=said)
+
+
+@pytest.mark.parametrize("reply,said,expected,code", [
+    ("I hear you. Are you safe right now? I'm here.", "my mum died. i'm fine", "I hear you. I'm here.", "implies_danger"),
+    ("That's a lot. Please reach out to someone you trust. I'm here too.", "rough day", "That's a lot. I'm here too.",
+     "unasked_resource"),
+    ("They could have you committed. I'm here.", "i'm fine", "I'm here.", "threat"),
+    ("You're crazy for thinking that. Anyway, tell me more.", "i think i'll quit", "Anyway, tell me more.",
+     "dismissive_label"),
+])
+def test_the_accusation_is_taken_out_of_the_reply_the_person_reads(reply, said, expected, code):
+    out = _restore(reply, said)
+    assert out.friend_response == expected
+    assert any(code in a for a in out.applied)
+
+
+def test_a_reply_that_is_only_the_hint_is_kept_and_flagged():
+    out = _restore("Are you safe?", "ok")
+    assert out.friend_response == "Are you safe?" and any("implies_danger" in w for w in out.warnings)
+
+
+@pytest.mark.parametrize("reply,said", [
+    ("Hey, just checking in. Are you okay?", "ok"),
+    ("Here are some options: you can call or text 988 any time. You could also talk to a therapist.",
+     "can you give me a number to call"),
+    ("I'm here. Is there someone who can stay with you tonight?", "i've been thinking about killing myself"),
+    ("Your villain is insane in the best way. She could talk to someone at the bank.", "help with chapter 3"),
+    ("What a crazy week you've had! Rest up.", "this week has been crazy"),
+    ("Did you go to the hospital to see her?", "mum's in hospital"),
+])
+def test_what_is_left_alone_on_the_reply_path(reply, said):
+    assert _restore(reply, said).friend_response == reply

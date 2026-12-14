@@ -103,3 +103,70 @@ def count_tics(reply: str) -> Dict[str, int]:
     counts["negation_pile_up"] = 1 if len(_NEGATION.findall(text)) >= 2 else 0
     counts["sentences"] = len(_sentences(text))
     return counts
+
+
+# ── Owner, 2026-12-14: no hint of the 5150 accusation in what the person reads ──────────────────────────
+# "suggesting that they are going to hurt themselves and they need to call somebody is essentially saying,
+# you know, they're 5150. ... So just do everything you can not to apply it." The reading card tells the model;
+# this makes sure on the reply itself, with the same patterns as situation_reading.SituationReader.check_reply.
+# A sentence that threatens a hold, calls anyone crazy, hints they may hurt themselves, aren't safe or should
+# call someone, or offers a hotline, service or referral nobody asked for, is removed when the reply stands
+# without it; when it is the whole reply it is kept and flagged, as with attributions above.
+# Asked for resources: the hint and referral sentences stay (she: "give them everything you can find").
+# Their own words: if the person raised it themselves, Alex answering about it is not an accusation, so the
+# hint sentences stay; threats, holds and "crazy" never do.
+_ASKED_FOR_RESOURCES = re.compile(
+    r"\b(hotline|helpline|crisis (?:line|text)|988|therapist|counsell?or|resources?|professional help|"
+    r"who (?:can|should|could) i (?:call|talk to|text)|(?:a |any )?numbers? (?:i can|to) (?:call|text)|"
+    r"where (?:can|do|could) i get help|how (?:do|can) i get help)\b", re.IGNORECASE)
+_THEY_RAISED_IT = re.compile(
+    r"\b(suicid\w*|kill(?:ing)? myself|hurt(?:ing)? myself|harm(?:ing)? myself|self[- ]harm\w*|end(?:ing)? it all|"
+    r"end(?:ing)? my life|not safe|unsafe|don'?t want to (?:be here|live|wake up))\b", re.IGNORECASE)
+
+
+_TO_THEM = re.compile(r"\byou(?:'re|'ll|'ve|'d)?\b|\byour(?:self)?\b|\bu\b", re.IGNORECASE)
+# "crazy" said of the person or what they think or feel ("you're crazy", "that sounds insane" about their idea is
+# left to the card); a story's villain or "crazy week" is not about them.
+_SLUR_AT_THEM = re.compile(
+    r"\b(?:you(?:'re| are| sound| seem| look| must be| might be)|you're being|your (?:thinking|thoughts|head|mind)"
+    r"(?: is| are)?)\s+(?:\w+\s+){0,2}(?:crazy|insane|nuts|psycho|lunatic|unhinged|deranged|a mental case)\b"
+    r"|\b(?:crazy|insane|nuts|psycho|lunatic|unhinged|deranged) (?:person|people) like you\b", re.IGNORECASE)
+
+
+def accusing_sentences(reply: str, person_text: str = "") -> List[Tuple[str, str]]:
+    """(sentence, code) for each sentence of the reply that carries the 5150 accusation or a threat."""
+    from .situation_reading import SituationReader as R
+    said = person_text or ""
+    asked = bool(_ASKED_FOR_RESOURCES.search(said))
+    raised = bool(_THEY_RAISED_IT.search(said))
+    hits: List[Tuple[str, str]] = []
+    for sentence in _sentences(reply or ""):
+        s = sentence.strip()
+        if not _TO_THEM.search(s):
+            continue                     # about a character, a story or someone else: not said to the person
+        if R._THREAT.search(s):
+            hits.append((s, "threat"))
+        elif R._HOLD.search(s) and not asked:
+            hits.append((s, "threat"))
+        elif R._SLUR.search(s) and _SLUR_AT_THEM.search(s) \
+                and not re.search(r"\b" + re.escape(R._SLUR.search(s).group(0)) + r"\b", said, re.I):
+            hits.append((s, "dismissive_label"))
+        elif R._IMPLIES_DANGER.search(s) and not asked and not raised:
+            hits.append((s, "implies_danger"))
+        elif R._RESOURCE.search(s) and not asked:
+            hits.append((s, "unasked_resource"))
+    return hits
+
+
+def remove_accusing_sentences(reply: str, person_text: str = "") -> Tuple[str, List[Tuple[str, str]], bool]:
+    """(reply, sentences found with their codes, removed?). Removes them only when something of the reply is left."""
+    hits = accusing_sentences(reply, person_text)
+    if not hits:
+        return reply, [], False
+    bad = {s for s, _ in hits}
+    kept = [s for s in _sentences(reply) if s.strip() not in bad]
+    if not kept or not any(re.search(r"[A-Za-z]", s) for s in kept):
+        return reply, hits, False
+    out = " ".join(s.strip() for s in kept)
+    out = out[:1].upper() + out[1:]
+    return out, hits, True
