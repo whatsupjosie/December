@@ -41,3 +41,4 @@ Then: she is done with this subject. Do not raise it with her again; anything fu
 - RAN: a waiting check-in never closed when the person moved on; saved across restarts, it held back Alex's ordinary offers on unrelated matters (60 days later in the test). It now lapses and closes for good, no mark against them.
 - RAN: over-broad patterns narrowed (everyday sentences such as "Have you held the baby yet?" were flagged as threats). Tests for each.
 - Previous versions of the review's files: `*.before-piece39-review` next to the others.
+- Commit ids: the review is main-assembly `f9ffaef` (first committed as `7ea4410`, then put on top of `c1250a5` and `a68775b`, pushed by another session; the pubpartner and 2i review commits name `7ea4410`, the same content).
