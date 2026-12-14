@@ -65,6 +65,8 @@
     // Also catch WS events
     window.addEventListener('pubcast:ws', e => {
       const d = e.detail || {};
+      // Motion frames and reply fragments arrive many times a second and would bury everything else.
+      if (['mocap_frame', 'choreo_frame', 'stream_chunk'].includes(d.type)) return;
       addLine('WS', JSON.stringify(d).slice(0,120), 'ws');
     });
 

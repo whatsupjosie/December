@@ -37,6 +37,20 @@
     }
   }
 
+  // The server is the authority on which take is running; an event only says something changed.
+  async function syncRecording() {
+    try {
+      const response = await fetch('/api/recording/sessions');
+      if (!response.ok) return null;
+      const take = (await response.json()).filter(s => s.state === 'active' || s.state === 'paused').pop() || null;
+      window.__activeSessionId = take ? take.session_id : null;
+      _recActive = !!take && take.state === 'active';
+      _recStart = _recActive ? take.started_at * 1000 : null;
+      updateRec();
+      return take;
+    } catch (e) { return null; }
+  }
+
   function updateViewers() {
     const el = document.getElementById('bb-viewers');
     if (el) el.textContent = _viewers > 0 ? `${_viewers} viewer${_viewers===1?'':'s'}` : '';
@@ -93,14 +107,14 @@
     // Mark button
     document.getElementById('bb-mark').addEventListener('click', async () => {
       try {
-        // Find active session from page state if available
-        const sessionId = window.__activeSessionId;
-        if (!sessionId) { window.pubConsole && window.pubConsole.warn('MARK','No active session'); return; }
-        await fetch(`/api/recording/sessions/${sessionId}/marker`, {
+        const take = await syncRecording();
+        if (!take) { window.pubConsole && window.pubConsole.warn('MARK','No recording is running'); return; }
+        const response = await fetch(`/api/recording/${encodeURIComponent(take.session_id)}/marker`, {
           method: 'POST',
           headers: {'Content-Type':'application/json'},
-          body: JSON.stringify({ label: 'mark', operator: 'user' }),
+          body: JSON.stringify({ label: 'mark' }),
         });
+        if (!response.ok) throw new Error(`Marker not saved (${response.status})`);
         window.pubConsole && window.pubConsole.ok('MARK','Marker dropped');
       } catch(e) { window.pubConsole && window.pubConsole.error('MARK', e.message); }
     });
@@ -116,20 +130,20 @@
     updateRec();
     updateViewers();
     updateWs();
+    syncRecording();   // a take may already be running when the page opens
   }
 
   // Listen for system events from ws
   window.addEventListener('pubcast:ws', e => {
     const ev = e.detail || {};
     switch(ev.type) {
-      case 'recording_start':
-        _recActive = true;
-        _recStart  = Date.now();
-        window.__activeSessionId = ev.payload && ev.payload.session_id;
-        break;
-      case 'recording_stop':
-        _recActive = false;
-        _recStart  = null;
+      case 'recording_started':
+      case 'recording_active':
+      case 'recording_paused':
+      case 'recording_resumed':
+      case 'recording_stopped':
+      case 'recording_archived':
+        syncRecording();
         break;
       case 'presence':
         _viewers = ev.participants ? ev.participants.length : (ev.count || 0);

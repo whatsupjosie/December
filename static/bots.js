@@ -73,7 +73,7 @@
       li.style.borderBottom = '1px solid rgba(255,255,255,0.06)';
       li.innerHTML = `
         <div>
-          <strong>${safeText(bot.display_name || bot.bot_id)}</strong>
+          <strong>${safeText(bot.display_name || bot.name || bot.bot_id)}</strong>
           <div style="font-size:12px;color:#98a2b3;">
             ${safeText(bot.provider)} · ${safeText(bot.model)} · rooms: ${safeText((bot.rooms || []).join(', ') || 'none')}
           </div>
@@ -83,13 +83,15 @@
       deleteBtn.type = 'button';
       deleteBtn.textContent = 'Delete';
       deleteBtn.className = 'ghost';
-      deleteBtn.addEventListener('click', () => removeBot(bot.bot_id));
+      deleteBtn.addEventListener('click', () => {
+        if (window.confirm(`Delete ${bot.display_name || bot.name || bot.bot_id}? A built-in character comes back when the program restarts; one you added does not.`)) removeBot(bot.bot_id);
+      });
       li.appendChild(deleteBtn);
       list.appendChild(li);
 
       const opt = document.createElement('option');
       opt.value = bot.bot_id;
-      opt.textContent = bot.display_name || bot.bot_id;
+      opt.textContent = bot.display_name || bot.name || bot.bot_id;
       speakSelect.appendChild(opt);
     }
     if (!state.bots.length) {

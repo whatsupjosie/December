@@ -70,7 +70,7 @@
     try {
       const agents = await fetch('/api/agents').then(r => r.json());
       sel.innerHTML = '';
-      (Array.isArray(agents) ? agents : []).forEach(a => {
+      (Array.isArray(agents) ? agents : (agents.agents || [])).forEach(a => {
         const opt = document.createElement('option');
         opt.value = a.agent_id;
         opt.textContent = `${a.display_name} (${a.provider})`;

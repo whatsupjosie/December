@@ -2317,3 +2317,32 @@ These pages were already in the program. Before this, nothing led to them.
 **Checked:** each of the five opened in a tray on the running program in Chrome on Linux with no page errors, and Connect a camera connected inside its tray with a simulated camera. The controls inside the other four were not each pressed. Not tried on Windows or with a real camera.
 
 *Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 13, 2026. main-assembly.*
+
+---
+
+## Recording light and MARK, the ON AIR page, and deleting a co-host
+
+**How to reach it**
+
+- **REC light and MARK:** the thin bar along the bottom of the Control Room.
+- **ON AIR:** the Launch page (add `/launch` to PubCast's address, or press **Launch** at the top of the stage page).
+- **Delete a co-host:** Control Room, under **AI Co-hosts**.
+
+**How to use it**
+
+- **● REC** lights while a take is recording, with its running time. It goes out when the take stops or is paused.
+- **MARK** puts a marker on the take that is recording now.
+- **ON AIR** counts down five seconds and starts a take with the current program camera. Press it again to stop. The page only says LIVE when the server says a take is running.
+- **Delete** asks you first. A co-host you added is gone for good. A built-in one (Pete, RePete, Sir Purfluous, Jeremy) comes back the next time PubCast starts. Delete removes the co-host's settings, not its memory.
+
+**If something goes wrong**
+
+- **MARK does nothing:** open the console with the **›_** button. It says "No recording is running" or why the marker was not saved. You also need to be signed in as a moderator or higher.
+- **Launch failed:** the page shows the server's reason. Common ones: you are not signed in as a moderator or higher, or no camera is set as the program source.
+- **The log says part of it is not being recorded:** stop, check FFmpeg and the camera, and start again.
+
+Until this change these did not work: the REC light never came on, MARK and ON AIR called addresses the server did not have, ON AIR could say LIVE while nothing was recording, and Delete failed.
+
+**Checked:** pressed in Chrome on Linux against the running program with a virtual camera, plus automated tests. Not tried on Windows or with a real camera.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 13, 2026. main-assembly.*

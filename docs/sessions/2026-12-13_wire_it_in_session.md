@@ -21,3 +21,24 @@ Method: every static page, checked for any link or Counter entry leading to it, 
 Wired into the Counter's list (static/foresight_programs.js): Invite an AI (/bridge), Scene Builder (/builder), Avatar Controls, Pete Director, Connect a camera.
 Left out, with the reason: dressing_foundry.html (older; its 3D library fails to load, and avatar_foundry.html does the job and is linked); avatar_studio_demo.html (a demo with a script syntax error); camera_try.html (a try-out bench for camera control modes); index.html (old lobby); world_chat.html (the Counter's World Chat is /2i/chat). participant_audio.html and production25d.html are already reached from other pages.
 Connect a camera cannot be used from a phone yet: no launcher serves https.
+
+## Buttons that went nowhere (same day)
+
+Method: run the program, request every read address signed in, and compare every address the pages call with the addresses the server has.
+Found and fixed:
+- ws.js sent server events as "pubcast:server-event"; the base bar, console and editor listen for "pubcast:ws". All three heard nothing.
+- The base bar and Launch page listened for "recording_start"/"recording_stop"; the server sends "recording_started"/"recording_stopped".
+- MARK called /api/recording/sessions/{id}/marker (does not exist) and reported success.
+- ON AIR (/launch) called POST /api/recording/sessions (not allowed), then .../activate and .../stop (do not exist), asked for a profile "1080p30" that does not exist, read camera and session fields under the wrong names, and showed LIVE regardless.
+- The co-host Delete button had no route. Added DELETE /api/bots/{bot_id} (moderator), and an "are you sure" in the page.
+- GET /api/agents crashed (BotConfig has no display_name). Nothing on screen uses it today: the picker conference.js fills is not on the page.
+- GET /api/story/beats was always empty: the host read STORY_BEATS; the story bible calls it STORY_ARC (18 beats).
+
+Correction: I had said the story, character, Pete and personal-memory route groups were not hooked up. They are (main.py step 7h). My search was faulty.
+
+Seen, not changed:
+- /api/story/* answers without sign-in. The normal launcher listens only on the same computer. Owner's call.
+- The recording pipeline keeps a second marker and event list that nothing feeds, so its summary/EDL show no markers. The take's own record does hold them.
+- thinking_context is registered but never starts; main.py says RoomConductor drives rooms now.
+
+Not tested: Windows, a real camera, a phone.

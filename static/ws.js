@@ -26,6 +26,7 @@ class WSHub {
 
     this._ws.onopen = () => {
       this._retries = 0;
+      window.dispatchEvent(new CustomEvent("pubcast:ws_open"));
       this._onOpen();
     };
 
@@ -33,11 +34,14 @@ class WSHub {
       try {
         const ev = JSON.parse(e.data);
         window.dispatchEvent(new CustomEvent("pubcast:server-event", {detail: ev}));
+        // basebar.js, console.js and editor_ui.js listen under this name.
+        window.dispatchEvent(new CustomEvent("pubcast:ws", {detail: ev}));
         this._onEvent(ev);
       } catch (_) { /* non-JSON frame — ignore */ }
     };
 
     this._ws.onclose = () => {
+      window.dispatchEvent(new CustomEvent("pubcast:ws_close"));
       this._onClose();
       if (!this._closed) this._scheduleReconnect();
     };

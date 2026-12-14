@@ -1790,10 +1790,7 @@ async def lifespan(application: FastAPI):
                 return {key: value.__dict__ for key, value in roots.items()}
 
             def get_beats(self):
-                beats = getattr(pubcast_story_bible, "STORY_BEATS", {})
-                if isinstance(beats, dict):
-                    return {key: value.__dict__ if hasattr(value, "__dict__") else value for key, value in beats.items()}
-                return beats
+                return [dict(beat.__dict__) for beat in pubcast_story_bible.STORY_ARC]
 
         character_routes.set_character_instances(_CharacterEngineAdapter(), _CharacterProfileAdapter())
         story_routes.set_story_instance(_StoryBibleAdapter())
@@ -2820,6 +2817,18 @@ async def register_bot(request: Request, identity: Dict[str, Any] = Depends(requ
     config = BotConfig(**body)
     bot_manager.upsert_config(config)
     return {"ok": True, "bot_id": config.bot_id}
+
+
+@app.delete("/api/bots/{bot_id}")
+async def delete_bot(bot_id: str, identity: Dict[str, Any] = Depends(require_role("mod"))):
+    """The Control Room's Delete button. Removes the bot's saved settings, not its memory.
+    Built-in characters are copied back from data/bots the next time the program starts."""
+    if not bot_manager:
+        raise HTTPException(503, "BotManager not initialized")
+    if bot_id not in {cfg.bot_id for cfg in bot_manager.list_configs()}:
+        raise HTTPException(404, f"No bot called '{bot_id}'")
+    bot_manager.delete_config(bot_id)
+    return {"ok": True, "bot_id": bot_id}
 
 
 @app.post("/api/bots/{bot_id}/chat")
@@ -4363,7 +4372,7 @@ async def list_agents():
     if bot_manager is None:
         return {"agents": []}
     return {"agents": [
-        {"agent_id": cfg.bot_id, "name": cfg.display_name,
+        {"agent_id": cfg.bot_id, "name": cfg.name, "display_name": cfg.name,
          "provider": cfg.provider, "active": True}
         for cfg in bot_manager.list_configs()
     ]}
