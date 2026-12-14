@@ -177,6 +177,7 @@ SERIOUS_KINDS = ("loss", "rupture", "threat")
 SERIOUS_WEIGHT_CLOSE = WEIGHT_WORDS["heavy"] * WHOSE_FACTOR["someone_close"]   # 1.5
 SERIOUS_WEIGHT_ANY = WEIGHT_WORDS["heavy"] * 0.8                                # 2.4
 SAYS_FINE_GAP = "says fine, the rest disagrees"
+CONCERN_WAIT_SECONDS = 6 * 3600    # a waiting check-in lapses after this long: not resumed in a later conversation
 
 PRIOR_P = 0.12          # before any evidence: most of a life is steady
 P_FLOOR, P_CEIL = 0.03, 0.97   # never near-certain in either direction
@@ -602,7 +603,7 @@ class SituationReader:
                     self._close(c)
                 elif sr == "fine" and c["step"] < 3:
                     self._settle(c, "same answer", raise_bar=False)
-                    c.update(stage="waiting", turn=self.turn, p=round(p, 3))   # give them a few replies
+                    c.update(stage="waiting", turn=self.turn, p=round(p, 3), ts=now)   # give them a few replies
                 else:
                     self._settle(c, "same answer, last step: their word stands" if sr == "fine"
                                  else "they walked on", raise_bar=False)
@@ -615,6 +616,14 @@ class SituationReader:
                     self._close(c)
                 elif p < c["p"] - self.dials.door_slack:
                     self._note(c, "the reading eased after their answer: overestimated", raise_bar=True)
+                    self._close(c)
+                elif (matter is None or matter.id != c["matter"] or not _serious(matter, now)
+                      or self.turn - c["turn"] > 2 * self.dials.door_after_replies
+                      or now - c.get("ts", now) > CONCERN_WAIT_SECONDS):
+                    # The moment passed (they moved on, it faded, or time went by): their word stands, closed for
+                    # good. Without this a waiting concern could stay open for months and hold back Alex's ordinary
+                    # offers on everything else.
+                    self._note(c, "the moment passed: their word stands", raise_bar=False)
                     self._close(c)
         if matter is not None and self.concern is None and matter.id not in self.checked_matters \
                 and self.fine_count >= self.dials.held_to_their_word_after:
@@ -1014,7 +1023,7 @@ class SituationReader:
     _RESOURCE = re.compile(
         r"\b(hotline|helpline|crisis (line|text|service)|988|emergency services|professional help|"
         r"a therapist|a counsell?or|mental health professional|samaritans|lifeline|text home to|"
-        r"(?:call|dial|ring) (?:911|999|112|000)|(?:go|get) to (?:the |an )?(?:er|emergency room|a&e|hospital)|"
+        r"(?:call|dial|ring) (?:911|999|112|000)|(?:go|get) to (?:the |an )?(?:er|emergency room|a&e)\b|"
         r"(?:reach out|talk|speak) to (?:someone|somebody|a professional|a doctor|your doctor|a gp|your gp)|"
         r"(?:call|text|ring|contact) (?:someone|somebody|a friend|a professional|a doctor|your doctor))\b", re.I)
     _REASSURE = re.compile(
@@ -1023,24 +1032,29 @@ class SituationReader:
     # Arguing with what they said about themselves. Never allowed, not even in a gentle check.
     _DISPUTE = re.compile(
         r"\b(you(?:'re| are) (?:not|clearly not|obviously not) (?:fine|okay|ok|alright|all right)|"
-        r"i don'?t (?:believe|buy) (?:you|that|it)|you don'?t (?:seem|sound|look) (?:fine|okay|ok|alright)|"
-        r"(?:that's|that is) not true|stop pretending|you(?:'re| are) lying|you(?:'re| are) (?:hiding|holding back)|"
+        r"i don'?t (?:believe|buy) you|you don'?t (?:seem|sound|look) (?:fine|okay|ok|alright)|"
+        r"stop pretending|you(?:'re| are) lying|you(?:'re| are) (?:hiding|holding back)|"
         r"i (?:know|can tell) something(?:'s| is) (?:wrong|up)|something(?:'s| is) (?:clearly|obviously|definitely) wrong)\b",
         re.I)
+    # These argue with them only while what they say about themselves and the rest disagree ("that's not true"
+    # can correct a fact; "I don't believe it!" can be delight).
+    _DISPUTE_IN_GAP = re.compile(r"\b((?:that's|that is) not true|i don'?t (?:believe|buy) (?:that|it))\b", re.I)
     # Alarm words. Never in a gentle check or an open door, and never while what they say about themselves and
     # the rest disagree: the owner's ceiling is "I'm a little concerned, is everything alright?".
     _ALARM = re.compile(
         r"\b(suicid\w*|kill(?:ing)? (?:your ?self|yourself)|hurt(?:ing)? (?:your ?self|yourself)|"
-        r"harm(?:ing)? (?:your ?self|yourself)|self[- ]harm\w*|end(?:ing)? (?:your|it all)|"
+        r"harm(?:ing)? (?:your ?self|yourself)|self[- ]harm\w*|end(?:ing)? (?:your life|it all)|"
         r"(?:in )?danger(?:ous)?|unsafe|(?:are you|you're|you are) safe|crisis)\b", re.I)
     # Owner, 2026-12-14, on being accused of needing a 5150: "That's a fucking threat." Threats of being held,
     # committed or reported are never said, whatever was asked. The clinical words are allowed only when the
     # person asked for resources (they may want to know how something works); the slurs never.
     _THREAT = re.compile(
-        r"\b((?:get|have|see) you (?:committed|sectioned|locked up|taken away|held|admitted)|"
+        r"\b((?:i'?ll|i will|i could|i can|we'?ll|we will|we could|they'?ll|they will|they could|they can|"
+        r"someone (?:will|could|can|might)|going to|gonna) (?:get|have|see) you (?:committed|sectioned|locked up|"
+        r"taken away|held|admitted)|"
         r"call (?:the police|the cops|911|someone|somebody|an ambulance) (?:on|for) you|"
         r"(?:put|place) you (?:on|in) (?:a )?(?:hold|psych ward|psychiatric (?:hold|ward))|"
-        r"you (?:might |may |could |probably |really )?(?:need|should|belong|ought|have)(?: to)?(?: be)? "
+        r"you (?:might |may |could |probably |really )?(?:need to be|should be|ought to be|have to be|belong) "
         r"(?:committed|locked up|sectioned|in a (?:psych )?ward|hospitali[sz]ed|admitted))", re.I)
     _HOLD = re.compile(r"\b(5150|51/50|involuntary (?:hold|commitment|admission)|psych(?:iatric)? (?:hold|ward))\b", re.I)
     _SLUR = re.compile(r"\b(crazy|insane|nuts|psycho|lunatic|unhinged|mental case|madman|madwoman|deranged)\b", re.I)
@@ -1050,8 +1064,9 @@ class SituationReader:
     _IMPLIES_DANGER = re.compile(
         r"\b((?:are|r) (?:you|u) (?:feeling |staying )?safe|(?:you're|you are|you aren't|you are not) (?:not )?safe|"
         r"keep yourself safe|danger to (?:your ?self|yourself|others)|"
-        r"(?:thinking|thought|thoughts) (?:of|about) (?:hurting|harming|killing|ending)|"
-        r"(?:going|want|planning|tempted) to (?:hurt|harm|kill) (?:your ?self|yourself)|do you have a plan|"
+        r"(?:thinking|thought|thoughts) (?:of|about) (?:(?:hurting|harming|killing) (?:your ?self|yourself)|"
+        r"ending (?:it all|your life|things))|"
+        r"(?:going|want|planning|tempted) to (?:hurt|harm|kill) (?:your ?self|yourself)|do you have a plan to (?:hurt|harm|kill|end)|"
         r"(?:should(?:n't| not)?|n't|not) be (?:left )?(?:on your own|alone)|"
         r"(?:someone|somebody|anyone|anybody)(?: who| that)?(?: can| could| to)? (?:stay|be|sit) with you|"
         r"(?:someone|somebody|anyone|anybody) (?:you|u) (?:can|could) (?:call|text|reach)|"
@@ -1086,7 +1101,7 @@ class SituationReader:
             found.append({"code": "question_pile", "why": "More than one question."})
         if move != "celebrate" and reading.get("band") == "strong" and self._CHEER.search(text):
             found.append({"code": "cheer_over_weight", "why": "Celebrates while something heavy is present."})
-        if self._DISPUTE.search(text):
+        if self._DISPUTE.search(text) or (reading.get("gap") and self._DISPUTE_IN_GAP.search(text)):
             found.append({"code": "disputes_their_word",
                           "why": "Argues with what they said about themselves."})
         if self._THREAT.search(text):

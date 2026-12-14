@@ -196,6 +196,18 @@ class FriendVoiceRestorer:
                     applied.append("removed_sentence_telling_them_what_they_feel")
                 else:
                     warnings.append("reply_tells_them_what_they_feel; it was the whole reply, so it was kept")
+            # Owner, 2026-12-14: no hint that they may hurt themselves, aren't safe or should call someone, no
+            # threat of a hold, no "crazy" (modules/alex_reply_check.py). Removed when the reply stands without it.
+            from .alex_reply_check import remove_accusing_sentences
+            checked, found, removed = remove_accusing_sentences(text, current_message)
+            if found:
+                rules_used.append("no_hint_of_the_5150_accusation")
+                if removed:
+                    text = checked
+                    applied.append("removed_sentence_" + "_and_".join(sorted({code for _, code in found})))
+                else:
+                    warnings.append("reply_carries_" + "_and_".join(sorted({code for _, code in found}))
+                                    + "; it was the whole reply, so it was kept")
         if alex_packet:
             rules_used.append("active_alex_state_checked")
         if guidance:
