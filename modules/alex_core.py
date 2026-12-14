@@ -375,13 +375,18 @@ class MemoryCore:
     def _affect_state_path(self) -> Path:
         return self.data_dir / "_affect_state.json"
 
-    def save_affect_state(self, baseline: Dict[str, Any], prior: Dict[str, Any]) -> None:
+    def save_affect_state(self, baseline: Dict[str, Any], prior: Dict[str, Any],
+                          situation: Optional[Dict[str, Any]] = None) -> None:
         path = self._affect_state_path()
         payload = {
             "baseline": baseline,
             "prior": prior,
             "saved_at": datetime.now().isoformat(),
         }
+        if situation:
+            # The situation reader's own state (affect v2): what was checked in on, what was closed for good,
+            # and what was learned when a check-in proved wrong. Owner, 2026-12-14: "write that down, learn from it."
+            payload["situation"] = situation
         tmp_path = path.with_suffix(".tmp")
         with open(tmp_path, 'w') as f:
             json.dump(payload, f, indent=2)
@@ -760,6 +765,8 @@ class AlexCore:
                 return
             _affect_engine.import_baseline(self.user_id, data.get("baseline", {}))
             _affect_engine.import_prior(self.user_id, data.get("prior", {}))
+            if data.get("situation") and hasattr(_affect_engine, "import_situation"):
+                _affect_engine.import_situation(self.user_id, data["situation"])
             logger.info("Affect state loaded for %s (%d baseline observations)",
                         self.user_id, data.get("baseline", {}).get("n", 0))
         except Exception:
@@ -774,6 +781,7 @@ class AlexCore:
             self.memory.save_affect_state(
                 _affect_engine.export_baseline(self.user_id),
                 _affect_engine.export_prior(self.user_id),
+                _affect_engine.export_situation(self.user_id) if hasattr(_affect_engine, "export_situation") else None,
             )
         except Exception:
             logger.exception("Failed saving affect state for %s", self.user_id)

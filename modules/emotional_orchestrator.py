@@ -156,6 +156,10 @@ class SystemAlexAdjudicator:
         "context": 75, "eq": 70, "jeremy_eq": 65, "conversation": 60,
         "population": 50, "peq": 30, "cre_eq": 30,
     }
+    SELF_REPORT_SOURCE = "participant_self_report"
+    # Claude's number for the owner's "significantly larger than 50%" (2026-12-14); the same bar as
+    # situation_reading.OwnerDials.check_their_word_min_p. She may change it.
+    SELF_REPORT_OVERRIDE = 0.85
 
     @staticmethod
     def latest_per_source(signals: Iterable[EmotionSignal]) -> list[EmotionSignal]:
@@ -200,6 +204,13 @@ class SystemAlexAdjudicator:
                 admissible,
                 key=lambda r: (r[1], self.SOURCE_PRIORITY.get(r[0].source, 0), r[0].observed_at),
             )
+            # The owner's decision, 2026-12-14: what a person says about themselves stands unless another
+            # witness is well above even odds ("a confidence threshold that is significantly larger than
+            # 50%"). The other reading is not thrown away: the disagreement below is still measured and kept.
+            own = [r for r in admissible if r[0].source == self.SELF_REPORT_SOURCE and r[1] >= 0.20]
+            if own and selected[0].source != self.SELF_REPORT_SOURCE and selected[1] < self.SELF_REPORT_OVERRIDE:
+                selected = max(own, key=lambda r: (r[1], r[0].observed_at))
+                notes.append(f"{name}: their own words kept; no other reading reached {self.SELF_REPORT_OVERRIDE}")
             sig, base_conf = selected
             value = sig.dimensions[name]
             credible = [(s, c) for s, c in rows if c >= 0.20]
