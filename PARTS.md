@@ -469,3 +469,20 @@ Donor page blob `ee65ddb6afabf6b8728a766056c5533062851a10`. The destination entr
 Staged at the owner's request by ChatGPT (OpenAI): [resolver](modules/contextual_meaning.py), [original tests](tests/test_contextual_meaning.py), and [provenance, integration map and limits](patches/contextual-meaning-resolver/README.md). Source: `PubPartner_FORWARD_INTEGRATION_2026-10-06.zip`, saved version 2, `pubcast_agent_continue/`. Module and tests are byte-identical to that donor. RAN: the three original resolver tests passed before and after copying. **Not installed in main-assembly**: keep current PubPartner core; reconcile historical FCP1 wiring with current provider rendering, source custody, audience isolation and the heart-and-mind blueprint. Default ambiguity and malformed/non-finite witness inputs need review before promotion. Historical integration excerpts are included as reference, not an applicable patch. [Session record](docs/sessions/2026-12-13-contextual-meaning-recovery.md).
 
 **Installed December 14, 2026 (piece 38), by Claude Opus 5.5 (AI, Anthropic), at the owner's direction.** It runs on every PubPartner turn in main-assembly `859efdf` (in shadow: recorded on the turn and in the turn log, not given to the model), with fixes for the defects found by running it, and was copied to the pubpartner (`dfdd5ce`) and 2i (`bdd8eb8`) branches. The four staged files left parts-assembly; the same blobs are on `archive` at `parts/contextual-meaning-resolver/` (commit `594a32a`), with the record `MAIN_ASSEMBLY_CONTEXTUAL_MEANING_PIECE38_2026-12-14.md`. The links above now point there. The five further October candidates in `handoffs/DECEMBER_CHAT_COMPARISON_2026-12-13.md` are not installed: their code is not in December yet.
+
+## October forward candidates: recovered source, December 14, 2026
+
+Staged by Claude Opus 5.5 (AI, Anthropic), session https://claude.ai/code/session_013UWB25c4zYWPhRYxK66uYW, at the owner's direction ("bring in the five October candidates from the zip"). See [provenance, hashes, checks and what is still missing](patches/october-forward-candidates/README.md).
+
+Found in Drive's `PubCast_Reach_STEP2_NEW_AND_CHANGED_FILES_2026-10-03.zip`, unchanged and with SHA-256 for every file:
+- the time-aware personal baseline (candidate 1);
+- `apply_cause_stability()` (candidate 2);
+- `explicit_language.py` with the 115-sentence corpus (candidate 3);
+- the October 3 bridge, which holds the start of candidate 4.
+
+Not found anywhere this session can read:
+- `conversation_policy.py` (candidate 4): probably in the 12.5 MB `ADAPTED_CONVERSATION_POLICY` zip, over the connector's 10 MB limit.
+- `pubpartner_initiative.py` (candidate 5): only in ChatGPT's Library copy of the FORWARD_INTEGRATION zip.
+
+RAN: the reader and corpus tests passed 30. The 5 failures are all the October bridge's missing `alex_core`. **Not installed.**
+
