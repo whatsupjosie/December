@@ -9,6 +9,7 @@
  * Nothing here knows about rooms: the page hands in (character, feet x, feet y, height in picture pixels).
  */
 import * as THREE from "three";
+import { applyAlphaEnergyLook, createRearRingDriver, createLivingEnergyDriver } from "./alpha_energy_materials.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
 import { bindLivePose } from "./studio_live_pose.js";
@@ -179,14 +180,14 @@ function makeBipedGait(root) {
   return bones.map(b => b ? { bone: b, x: b.rotation.x } : null);
 }
 
-function normalise(root) {
+function normalise(root,alpha=false) {
   root.updateMatrixWorld(true);
   root.traverse(o => { if (o.isSkinnedMesh) o.skeleton.update(); });
   const box = new THREE.Box3().setFromObject(root, true);
   const size = box.getSize(new THREE.Vector3()), ctr = box.getCenter(new THREE.Vector3());
   if (!(size.y > 1e-6)) throw new Error("the model has no height");
   const wrap = new THREE.Group();
-  root.position.set(-ctr.x, -box.min.y, -ctr.z);                      // feet centre at the origin
+  root.position.set(-ctr.x, -box.min.y, alpha?0:-ctr.z);                      // feet centre at the origin
   const scaled = new THREE.Group(); scaled.add(root); scaled.scale.setScalar(1 / size.y);   // height becomes exactly 1
   wrap.add(scaled);
   // how far the body reaches out from its feet, in heights, whichever way it turns: a person is narrow, a dog seen side-on
@@ -196,6 +197,10 @@ function normalise(root) {
 }
 /* The frame an avatar is drawn in: half its height (plus margin) above and below its middle, and its width : height. */
 function frameOf(inst) {
+  if (inst.alpha) {                    // an Alpha sphere: a square frame, taller while an overlay gesture plays
+    const half = inst.activeGesture?.overlay ? 1.05 : 0.66;
+    return { half, aspect: 1, feet: half - 0.5 * Math.cos(PITCH) };
+  }
   const half = Math.max(HALF, inst.poseHalf || 0);
   // 1.3: clips reach past the standing body (a dog eating puts its head well forward of its paws)
   return { half, aspect: Math.max(ASPECT, (inst.reach * 1.3) / half), feet: half - 0.5 * Math.cos(PITCH) };
@@ -227,8 +232,15 @@ async function load(character, url, label, options = {}) {
     if (o.isSkinnedMesh && o.skeleton) for (const b of o.skeleton.bones) boneSet.add(b);
   });
   tris = Math.round(tris);
-  const norm = normalise(root);
-  const mixer = skinned && gltf.animations.length ? new THREE.AnimationMixer(norm.wrap) : null;
+  const norm = normalise(root,gltf.parser?.json?.asset?.extras?.pubcast?.kind==="alpha-orb");
+  // Foundry-authored portable mesh metadata; ordinary avatars keep their established sizing.
+  const meta = gltf.parser?.json?.asset?.extras?.pubcast;
+  applyAlphaEnergyLook(root,meta);
+  const look = meta?.kind === "alpha-orb" && meta?.version === 1 ? meta.recipe : null;
+  const alpha = look && Number.isFinite(look.diameter) && look.diameter >= 12 && look.diameter <= 36 &&
+    Number.isFinite(look.hover) && look.hover >= 20 && look.hover <= 60 ?
+    {diameter:look.diameter,hover:look.hover,travel:Number.isFinite(look.travel)?Math.max(.3,Math.min(2,look.travel)):1} : null;
+  const mixer = gltf.animations.length ? new THREE.AnimationMixer(norm.wrap) : null;
   const walk = findClip(gltf.animations, /walk/i), idle = findClip(gltf.animations, /idle|stand|breath/i);
   const run = findClip(gltf.animations, /(gallop|run)$/i);
   const gait = !walk && !idle ? makeBipedGait(root) : null;
@@ -245,7 +257,12 @@ async function load(character, url, label, options = {}) {
     const index = mesh.morphTargetDictionary?.vis_open_ah;
     if (Number.isInteger(index) && mesh.morphTargetInfluences) mouth.push({mesh, index, rest: mesh.morphTargetInfluences[index]});
   });
-  const inst = { mouth, jaw: null, livePose: null, liveFrame: null, liveApplied: null, character, sourceUrl: new URL(url, location.href).href, label: label || character, group: norm.wrap, mixer, actions, gait, yaw: 0, wWalk: 0, phase: 0,
+  const energyMaterials=new Map();
+  if(alpha)for(const material of normalMaterials.values())for(const m of [].concat(material)){
+    if(m?.color && /^(Flowing energy|Energy halo|Threads)$/.test(m.name))energyMaterials.set(m,m.color.clone());
+  }
+  const inst = { alpha, ringDriver:createRearRingDriver(root,meta), livingDriver:createLivingEnergyDriver(root,meta), ringMood:look?.mood || "smile", energyMaterials, actorCue:null, actorBlend:0, actorClock:0,
+                 actorPhysical:{brightness:1,tremble:0,bracing:0,orienting:0}, mouth, jaw: null, livePose: null, liveFrame: null, liveApplied: null, character, sourceUrl: new URL(url, location.href).href, label: label || character, group: norm.wrap, mixer, actions, gait, yaw: 0, wWalk: 0, phase: 0,
                  reach: norm.reach, root, wRun: 0, act: null, actOut: null, actW: 0, posing: null, poseW: 0, poseHalf: 0,
                  clipAssets: gltf.animations, activeGesture: null, clips: gltf.animations.map(a => a.name), nativeHeight: norm.nativeHeight, meshCount, skinned, normalMaterials, holo,
                  tris, bones: boneSet.size };
@@ -294,6 +311,7 @@ function draw(ctx, character, cx, fy, H, motion) {
   const hr = Math.max(48, Math.min(MAX_PX, Math.round(H * (m.pxScale || 1) * (window.devicePixelRatio || 1))));
   const wr = Math.round(hr * 2 * fr.half * fr.aspect);
   const fh = H * 2 * fr.half, fw = fh * fr.aspect;
+  if (inst.alpha) fy -= H * (inst.alpha.hover / inst.alpha.diameter - .5);   // an Alpha floats at its hover height
   const frameKey = `${raw.frameStamp}:${wr}:${hr}:${state.hologram}`;
   // Program and Preview crop the same actor pose in one animation frame. Reuse
   // those exact rendered pixels only on an explicit, matching zero-delta draw.
@@ -307,7 +325,7 @@ function draw(ctx, character, cx, fy, H, motion) {
   const moving = !!m.moving && Math.hypot(m.vx || 0, m.vy || 0) > 1e-3;
   // standing still faces the viewer, unless the caller says which way to look (motion.face = [x, y] in the picture)
   const face = Array.isArray(raw.face) && raw.face.length === 2 && raw.face.every(Number.isFinite) && Math.hypot(raw.face[0], raw.face[1]) > 1e-6 ? raw.face : null;
-  const target = moving ? Math.atan2(m.vx, m.vy) : face ? Math.atan2(face[0], face[1]) : 0;
+  const target = moving ? Math.atan2(m.vx, m.vy) : face ? Math.atan2(face[0], face[1]) : (inst.alpha ? inst.yaw : 0);
   inst.yaw = angleLerp(inst.yaw, target, TURN_RATE * dt);
   inst.group.rotation.y = inst.yaw;
   // walk / idle cross-fade, or a small bob and lean when the file has no clips
@@ -324,7 +342,7 @@ function draw(ctx, character, cx, fy, H, motion) {
   if (moving && inst.activeGesture && inst.activeGesture.talk) {      // walking off mid-sentence: the legs walk, the talk stops
     inst.activeGesture.action.stop(); inst.activeGesture = null;
   }
-  const gesturing = !!inst.activeGesture;
+  const gesturing = !!inst.activeGesture && !inst.activeGesture.overlay;   // an Alpha's overlay gesture keeps the legs going
   // an act (a held clip such as eating or playing dead) takes over from walk/idle, fading in and out
   inst.actW += ((inst.act && inst.act.action ? 1 : 0) - inst.actW) * Math.min(1, 10 * dt);   // a pose keeps idle underneath
   if (inst.actOut && !inst.act && inst.actW < 0.02) { inst.actOut.stop(); inst.actOut = null; }
@@ -364,9 +382,43 @@ function draw(ctx, character, cx, fy, H, motion) {
     inst.group.position.y = moving ? Math.abs(Math.sin(inst.phase)) * 0.012 : 0;
     inst.group.rotation.z = moving ? Math.sin(inst.phase) * 0.035 : 0;
   }
+  // Subtle performance offsets and emission modulation live on the real GLB.
+  // No screen overlay, and never animate the timeline twice for Preview/Program.
+  if(inst.alpha){
+    inst.actorClock+=dt;
+    if(!inst.livingDriver || inst.livingDriver.step(dt,raw.frameStamp,inst.wWalk)) inst.ringDriver?.step(dt,inst.actorCue?.emotion || inst.ringMood,inst.actorCue?.rear_ring,inst.wWalk);
+    const p=inst.actorPhysical, target=inst.actorCue?.physical || {brightness:1,tremble:0,bracing:0,orienting:0};
+    const k=1-Math.exp(-4*dt);
+    for(const name of Object.keys(p))p[name]+=(target[name]-p[name])*k;
+    inst.group.position.x=.017*p.tremble*Math.sin(inst.actorClock*27);
+    inst.group.position.y+=.023*p.orienting*Math.sin(inst.actorClock*12)-.035*p.bracing;
+    inst.group.rotation.z=.045*p.tremble*Math.sin(inst.actorClock*19);
+    for(const [material,color] of inst.energyMaterials){
+      material.color.copy(color).multiplyScalar(.45+.55*p.brightness);
+    }
+  }
+  // EVO controls expression separately from the speech-owned jaw and locomotion mixer.
+  if (inst.alpha && inst.actorCue) {
+    inst.actorBlend += (1-inst.actorBlend)*(1-Math.exp(-8*dt));
+    inst.group.traverse(mesh => {
+      if (!mesh.morphTargetDictionary || !mesh.morphTargetInfluences) return;
+      for (const [name,value] of Object.entries(inst.actorCue.weights)) {
+        const index=mesh.morphTargetDictionary[name];
+        if(Number.isInteger(index))mesh.morphTargetInfluences[index]+=(value-mesh.morphTargetInfluences[index])*inst.actorBlend;
+      }
+    });
+  }
   if (inst.jaw !== null) {
     for (const {mesh, index, rest} of inst.mouth) {
-      mesh.morphTargetInfluences[index] = rest + (1 - rest) * inst.jaw;
+      const weights=mesh.morphTargetInfluences;
+      if(!inst.alpha){weights[index]=rest+(1-rest)*inst.jaw;continue;}
+      // Speech and emotion are absolute morphs of the same face, not additive
+      // displacements. Preserve their blend and prevent overextended geometry.
+      const jaw=rest+(1-rest)*inst.jaw;
+      const sum=weights.reduce((n,v,i)=>n+(i===index?0:Math.max(0,v)),0);
+      const scale=sum>1-jaw?(1-jaw)/sum:1;
+      for(let i=0;i<weights.length;i++)if(i!==index)weights[i]*=scale;
+      weights[index]=jaw;
     }
   }
   // look
@@ -383,6 +435,7 @@ function draw(ctx, character, cx, fy, H, motion) {
       inst.group.updateWorldMatrix(true, true);
       inst.liveApplied = inst.livePose.apply(inst.liveFrame);
     }
+    inst.ringDriver?.orient(camera);
     renderer.render(scene, camera);
   } finally {
     inst.livePose?.restore();
@@ -415,7 +468,7 @@ function playClip(character, pattern) {
   const action = inst.mixer.clipAction(clip);
   action.reset(); action.setLoop(THREE.LoopOnce, 1); action.clampWhenFinished = true;
   action.setEffectiveWeight(1); action.play();
-  inst.activeGesture = {action, elapsed: 0, duration: Math.max(.05, clip.duration)};
+  inst.activeGesture = {action, elapsed: 0, duration: Math.max(.05, clip.duration), overlay: !!inst.alpha && /^(Wave|Point|Clap|HandshakeOffer)$/.test(clip.name)};
   return true;
 }
 /* Hold an act until it is cleared: {clip: "Death", hold: true} plays once and keeps its last frame; {clip: "Eating",
@@ -499,13 +552,43 @@ function setLiveFrame(character, frame) {
   return true;
 }
 function liveApplied(character) { return avatars.get(character)?.liveApplied || null; }
+function applyActorPerformance(character, packet) {
+  const inst=avatars.get(character);
+  if(!inst?.alpha || packet?.version!==1 || packet.performer_id!==character || !packet.weights)return false;
+  const keys=["happy","laugh","surprised","neutral","sad"];
+  const weights={};
+  for(const name of keys){
+    const v=packet.weights[name];
+    if(!Number.isFinite(v)||v<0||v>1)return false;
+    weights[name]=v;
+  }
+  if(Object.values(weights).reduce((a,b)=>a+b,0)>1.001)return false;
+  const bounded=(v,fallback)=>Number.isFinite(v)?Math.max(0,Math.min(1,v)):fallback;
+  const physical={brightness:bounded(packet.energy?.brightness,1),tremble:bounded(packet.motion?.tremble,0),
+    orienting:bounded(packet.motion?.orienting,0),bracing:bounded(packet.motion?.bracing,0)};
+  inst.actorCue={weights,physical,emotion:packet.intent?.emotion || packet.expression,rear_ring:packet.rear_ring,semantic_revision:packet.semantic_revision};inst.actorBlend=0;
+  const requested=packet.requested_gesture || "none";
+  const names={wave:"Wave",point:"Point",clap:"Clap",handshake:"HandshakeOffer"};
+  const event=packet.affect_trajectory?.event_id;
+  if(requested==="none"){if(inst.activeGesture?.overlay){inst.activeGesture.action.stop();inst.activeGesture=null;}inst.gestureOutcome="none";}
+  else if(event && inst.lastGestureEvent===event){inst.gestureOutcome="already_received";}
+  else if(names[requested] && playClip(character,"^"+names[requested]+"$")){
+    inst.lastGestureEvent=event;
+    inst.gestureOutcome=requested==="handshake"?"offer_only":"playing";
+  }else inst.gestureOutcome="unsupported";
+  return true;
+}
+function clearActorPerformance(character) {
+  const inst=avatars.get(character);if(!inst)return false;
+  inst.actorCue=null;inst.actorBlend=0;if(inst.activeGesture?.overlay){inst.activeGesture.action.stop();inst.activeGesture=null;}inst.gestureOutcome="none";return true;
+}
 function setHologram(on) { state.hologram = !!on; }
 function info(character) {
   const i = avatars.get(character); if (!i) return null;
-  return { label: i.label, sourceUrl: i.sourceUrl, clips: i.clips, nativeHeight: i.nativeHeight, meshes: i.meshCount, skinned: i.skinned, tris: i.tris, bones: i.bones, proceduralWalk: !!i.gait, hasJaw: !!i.mouth.length, jaw: i.jaw ?? 0 };
+  return { alpha: i.alpha, gestureOutcome: i.gestureOutcome || "none", label: i.label, sourceUrl: i.sourceUrl, clips: i.clips, nativeHeight: i.nativeHeight, meshes: i.meshCount, skinned: i.skinned, tris: i.tris, bones: i.bones, proceduralWalk: !!i.gait, hasJaw: !!i.mouth.length, jaw: i.jaw ?? 0 };
 }
 
 function hasPose(character, name) { const i = avatars.get(character); return !!(i && poseBones(i, String(name))); }
 
-window.PubCastGLB = { load, clear, has, draw, playClip, act, hasPose, talk, quiet, setJaw, setHologram, info, state, liveCapabilities, setLiveFrame, liveApplied };
+window.PubCastGLB = { load, clear, has, draw, playClip, act, hasPose, talk, quiet, setJaw, applyActorPerformance, clearActorPerformance, setHologram, info, state, liveCapabilities, setLiveFrame, liveApplied };
 document.dispatchEvent(new Event("pubcast-glb-ready"));

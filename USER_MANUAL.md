@@ -3284,3 +3284,323 @@ that every production or hardware configuration has been accepted.
 *Updated by Claude (AI, Anthropic) on December 14, 2026: installed into main-assembly with the renderer and recording line (integration run, row 7). The renderer now starts with PubCast by itself, so the `PUBCAST_ENABLE_RUST_CAMERA_CONTROL` and token lines above are no longer needed (set it to "0" to turn it off).
 
 **What changed for recording Rust cameras (December 14):** every start and resume now begins all of a take's Rust cameras on one shared frame, and every pause and stop ends them on one, so their files have the same number of frames and line up frame for frame, including after pauses. If one camera's encoder opens late (a slow computer), its file begins with black for the frames it missed, so it still lines up; the take's report says how many seconds were missed and calls it missing coverage, not footage. The earlier notes above about files differing "by a few frames" no longer apply. This was the problem that held this work back on December 9 (a camera resuming 0.35 s late came out 12 frames off); that exact case is now a test and passes, on Linux. Not checked: Windows, a real graphics card, long takes, many cameras at once.*
+
+---
+
+## Primp and your PubCast avatars
+
+**How to reach it:** open Primp from the Foresight Counter tray, the Primp card in the Avatar Foundry, the side button on the Foundry, or an "Open in Primp" link on the Import Avatar page (in its library and on its "Saved" report). `/static/primp.html?avatar=<id>` opens one avatar straight away.
+
+**How to use it:**
+- **Open a PubCast avatar:** the picker in Primp's header lists every avatar saved in PubCast, with its height. Choose one and it opens in the mirror.
+- **Send to PubCast:** paints are exported and saved as a **new** avatar; the original is never replaced or changed. An avatar from PubCast keeps its height and character. One from a file or a prepared base starts with the height it actually stands, which you can change; Primp never resizes it, and PubCast refuses a height that does not match, with its reason.
+- A saved `.primp` look remembers which avatar it came from, so sending it later still uses the right height and character.
+
+**If something goes wrong:**
+- "Sign in to PubCast to open or send PubCast avatars": you are not signed in. Primp does not jump to the sign-in page, so your unsaved paint stays.
+- A refused send shows PubCast's reason (usually the height).
+
+**Checked:** (December 14 and 15, 2026, Linux, Chrome) Primp's 41 node tests and 31 browser tests against a real PubCast host, including opening by link, opening from the picker and sending. **Not checked:** Windows, a phone, a real pen, the world drawing a Primp-sent avatar in a room.
+
+*Submitted by Claude (AI, Anthropic), December 15, 2026. main-assembly, integration run row 10 (branch `claude/primp-to-main-assembly-2026-11-27`, written by Claude on November 27 and 28).*
+
+---
+
+## The Boudoir and Mirror-and-Stage side button
+
+**How to reach it:** the labeled button on the side of the Avatar Foundry ("Boudoir", with your brush picture) and of Primp ("Mirror and Stage", with your dress-form picture).
+
+**How to use it:** press it to go between Primp (makeup) and the Foundry. Leaving the Foundry keeps your unsaved choices in this browser tab and puts them back when you return; it does not save them to PubCast, which Save Avatar still does.
+
+**If something goes wrong:** if the browser cannot keep the choices, the Foundry asks before you leave without them.
+
+**Checked:** the side-button browser tests (December 15, 2026, Linux, Chrome). **Not checked:** Windows, a phone.
+
+*Submitted by Claude (AI, Anthropic), December 15, 2026. main-assembly, integration run row 10.*
+
+---
+
+## The Energy Sphere avatar in the Avatar Foundry
+
+**How to reach it:** Avatar Foundry, the "Energy Sphere" card among the forms. Choosing it opens a live stage above the forms.
+
+**How to use it:**
+- **Stage:** drag to turn the head. Mood buttons (calm, happy, laughing, excited, surprised, neutral, sad, angry, mischief) change the face; the mood you pick is saved with your avatar. "Test talking" shows the mouth moving.
+- **Hologram mode:** energy (woven light), ghost (fainter and more see-through), or solid. From behind you see the face faintly through the sphere, mirrored; not at all in solid mode.
+- **Colours:** the glow colour and the core colour both save.
+- **Save Avatar** saves the form, name, energy (0 to 2), hologram mode, visibility, colours and mood. It says "Avatar settings saved." only when PubCast confirms it, and otherwise "Avatar settings could not be saved. Try again." followed by the reason (for example sign in, or a value outside its range).
+
+**If something goes wrong:** a blank stage usually means the browser has WebGL turned off; the rest of the Foundry still works.
+
+**Checked:** the Energy Sphere browser tests (4) and the Foundry save test with a refused save (December 15, 2026, Linux, Chrome with software WebGL); the profile API tests (14). **Not checked:** Windows, a phone, a real graphics card. Still to build, from your words on November 28: accessories (lashes, beards, beauty marks, hair, hats and the rest) and hands.
+
+*Submitted by Claude (AI, Anthropic), December 15, 2026. main-assembly, integration run row 10. The Foundry page combines this branch's live stage with main-assembly's later Character Art card, 3D avatar library and save checks.*
+
+---
+
+## Alpha: forging a real 3D energy-sphere avatar (Avatar Foundry)
+
+**How to reach it:** Avatar Foundry, the "Avatar Foundry · Alpha" section below the forms.
+
+**How to use it:**
+- **Look:** name, energy colour, rear ring colour (or "Auto complementary ring color"), energy pattern, eyes, mouth, accessory, expression, energy intensity, float speed, travel speed, diameter (12 to 36 inches) and hover height (20 to 60 inches). Each change makes a new preview of the actual model, shortly after you stop changing things. "Regenerate preview" makes one at once.
+- **Preview:** the "Turn" slider shows every side. "Movement preview", "Play expression" and "Gesture" (wave, point, clap) play the model's own animation clips.
+- **Forge & save avatar** builds the real GLB, saves it to your avatar library and says "Saved to your avatar library: <name> · <size> KB". Then "Download real GLB" downloads the file, and "Wear in Bella Faux Pas Studio" opens Pub World with this avatar on the character you walk as.
+- Changing any setting after saving hides those two links and says "Settings changed. Forge to save this new look."
+
+**If something goes wrong:** "Forge failed: <reason>" means nothing was saved. "Model saved; preview could not load" means the avatar is in your library, but this browser could not show it. Without WebGL the model is still made and saved, with no preview.
+
+**Checked:** December 15, 2026, Linux, Chrome with software WebGL. Forging in the real page, then wearing it in Pub World (tests/primp_chromium/test_alpha_avatar_pages.py). The Alpha model and route tests (45) and the GLB motion test. **Not checked:** Windows, a phone, a real GPU.
+
+**Note for the owner:** this is a second build of the same gold-sphere design as the Energy Sphere card above it. The Energy Sphere is a live picture in the browser. Alpha is a real 3D file that the Studio and Pub World can wear, with gestures, mouth movement, speech and the rear ring. Both are on the page, unchanged. Combining them into one is waiting on your decision.
+
+*Submitted by Claude (AI, Anthropic), December 15, 2026. main-assembly, integration run row 11 (from gpt/fix-avatar-foundry-alpha-glb, tip 57c12a46).*
+
+---
+
+## Alpha in Pub World: direction, speech and gestures
+
+**How to reach it:** Pub World (/walk) while the character you walk as wears an Alpha. The "EVO actor direction" panel appears only then.
+
+**How to use it:**
+- Pick an emotion and intensity, a vocal intent (silent, speak, whisper, shout, scream, cry, laugh, gasp), a gesture (none, wave, point, clap, handshake offer) and type a line. Then press "Apply EVO / speak line". The sphere's face, glow and ring follow the direction. The line is spoken through the program audio with the mouth moving to the actual sound.
+- "Stop speech" stops the line. Speech also stops when you change rooms, switch characters, load another avatar or leave the page.
+- An Alpha floats at its hover height and is sized by its diameter. Its gestures play over walking, so it can wave while it moves.
+- Main-assembly's webcam live pose stays available on other avatars. On an Alpha, the live pose applies only if the model has a body rig for it.
+
+**If something goes wrong:** "EVO HTTP 403" means your account doesn't have the role this needs (moderator or above). "Avatar rejected the performance packet" means the direction came back in a form the avatar refuses (for example, emotion weights adding up to more than one), so nothing changed. If no sound plays, the browser has not allowed audio yet; press the button again after tapping the page.
+
+**Checked:** December 15, 2026, Linux, Chrome with software WebGL, in the real page. The Alpha is worn, a valid direction is accepted, an invalid one is refused, clearing works and the live-pose controls are still there (test_alpha_avatar_pages.py). The Pub World and renderer browser tests still pass. **Not checked:** the spoken line with real speakers, a phone, Windows, a real GPU.
+
+*Submitted by Claude (AI, Anthropic), December 15, 2026. main-assembly, integration run row 11 (from gpt/fix-avatar-foundry-alpha-glb, tip 57c12a46).*
+
+---
+
+
+## Learning the person as they change — shared EQ foundation
+
+On branches containing this update, ordinary PubPartner conversations and the studio's generated character replies receive the same foundation for understanding people. It applies to all roles, with particular attention from Alex. Each character keeps its own voice and responsibilities.
+
+The foundation asks the system to learn through the person's permitted interactions and to keep that understanding open to revision. A long-standing preference does not settle what someone wants today. New circumstances, corrections, mixed feelings, and changes in taste matter. Humor can help understand an interaction without making laughter a fixed emotional label or an obligation to joke.
+
+Continue using normal chat; there is no new mode to enable. **What We've Learned** shows the existing relationship lessons. State what you want in the current interaction, and use the existing review mechanisms for lasting lesson changes. This update does not assume that a single reaction permanently changes a preference.
+
+Stored lessons now reach the small starter model alongside manual guidance. A lesson's exceptions, revision information, and full text within its existing storage limit travel together, so a qualification is not silently dropped. Private lessons stay within their existing person, friend, and room boundaries.
+
+If an old preference no longer fits, correct it explicitly. If a provider reports insufficient context, shorten the supplied material or use a model with enough context; keeping a preference while discarding its qualifications is not the intended fallback. Fixed authored offline replies remain limited scripted dialogue.
+
+Validation covers prompt delivery, stored lessons, scoped retrieval, corrections, reconstruction from saved data, and host startup. Actual model responses still need the written behavioral evaluation; prompt delivery alone does not establish emotional understanding. See the [integration handoff](handoffs/SHARED_EQ_HUMAN_CONTEXT_2026-12-09.md) and [foundation and scenarios](docs/eq/HUMAN_CONTEXT_FOUNDATION.md).
+
+*Submitted by ChatGPT (OpenAI), December 9, 2026, branch `chatgpt/shared-eq-human-context-2026-12-09`. This entry describes that feature branch; it is not a claim of deployment or integration into main-assembly.*
+
+*Added to main-assembly by Claude (AI, Anthropic), December 15, 2026, integration run row 3 (commit e9f56692). Now in main-assembly. The branch's edits to the old wired stack (modules/wired/gpt_adapter.py, wired_orchestrator.py, companion_runner.py, response_composer.py) did not come in, because that stack was archived from main-assembly in piece 5; nothing in the build uses it. The integration handoff named above is on the archive branch at branches/chatgpt-shared-eq-human-context-2026-12-09/; the foundation document is in main-assembly at docs/eq/HUMAN_CONTEXT_FOUNDATION.md. Checked December 15, 2026, Linux: the branch's prompt-delivery tests (85) and 1,129 regression tests of the modules it touches. Not checked: an actual model's replies, which the entry above also says.*
+
+---
+
+## Opening documents in the Counter (the converter)
+
+**How to reach it**
+
+In the Foresight Counter, open a Word (.docx), OpenDocument (.odt, .ods, .odp), PowerPoint (.pptx), Excel (.xlsx), PDF, RTF or EPUB file. PubCast makes an editable text copy and leaves your original alone. Anyone signed in can do this.
+
+**How to use it**
+
+- The file can be up to twenty-four megabytes. A spreadsheet can have up to two hundred thousand cells, a PDF up to five hundred pages, and the text copy up to five megabytes.
+- Locked (encrypted) files must be unlocked first.
+- A hand-made file that claims impossible repeats (a row repeated a billion times, or a repeat of zero or less) is refused. Repeat counts below one are treated as one.
+
+**If something goes wrong**
+
+- **“Extracted text exceeds 5 MB editor limit”:** the file would make a text copy bigger than the editor accepts. Split it.
+- **“Spreadsheet exceeds 200,000-cell conversion limit”:** save a smaller range or sheet.
+- **“This document could not be converted…”:** the file is damaged, locked or not what its name says. The original is untouched.
+
+**Checked:** On a real running PubCast with sign-in required: a spreadsheet of a few hundred bytes with a row repeated a billion times used to make the host run out of memory and be shut down by the operating system; it is now refused at once with the message above and the host keeps running. The tests that build such files run the converter with a memory ceiling. Ordinary files passed the existing format tests: every one in Google Chrome, and in the plain test browser every one except three audio and video playback tests, which that browser cannot decode (they pass in Chrome). Not tried with files saved by a real Word or LibreOffice on this change, not on Windows or a real phone.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 6, 2026. Code: branch claude/debug-all-systems-2026-12-06 (its latest commit when this entry is read; details in handoffs/DEBUG_ALL_SYSTEMS_2026-12-06.md). Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+---
+
+## Saving files in your workspace
+
+**How to reach it**
+
+In the Foresight Counter, **Save** a file to your workspace (a private folder on the PubCast computer; every signed-in person has their own).
+
+**How to use it**
+
+- Use a relative name such as **Scripts/example.py**. Folders are made for you. A file can be up to thirty-two megabytes.
+- Saving over a file that exists needs the revision you opened, so a change made elsewhere is never replaced without your knowing.
+
+**If something goes wrong**
+
+- **“'Notes' is a file, so nothing can be saved inside it.”:** you tried to save **Notes/draft.txt** while a file named **Notes** exists. Choose another name or another folder. (This used to be a server error.)
+- **“File changed or already exists…”:** open the file again, or choose another name.
+- **“Workspace path or file name is too long”:** a name part over two hundred bytes, or a whole path over 1,024 characters.
+
+**Checked:** On a real running PubCast with sign-in required: saving **Notes** and then **Notes/draft.txt** and **Notes/deeper/draft.txt** each answer with the message above, the original file is untouched, and an ordinary nested save (**Scripts/a/b.py**) still works. A twenty-megabyte save worked; thirty-three was refused. Not tried on Windows (where some names are also refused for portability) or a real phone.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 6, 2026. Code: branch claude/debug-all-systems-2026-12-06 (its latest commit when this entry is read). Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Added to main-assembly by Claude (AI, Anthropic), December 15, 2026, integration run row 13 (commit 4d0c5969). Now in main-assembly. Checked December 15, 2026, Linux: this branch's tests (157) on the combined build.*
+
+---
+
+## Choosing a model server for PubPartner
+
+**How to reach it**
+
+In PubPartner's provider settings (and the **test** button next to them), a provider can name a server address (**host** or **base_url**).
+
+**How to use it**
+
+- The owner may point at any address, including this computer and other machines on the local network.
+- Everyone else may use the model this PubCast computer is already set up with, or a public internet address (http or https, no user name or password in it).
+- Addresses of this computer, of the local network, or of a name that points there are refused for everyone but the owner. This stops a signed-in guest from using the PubCast computer to knock on other machines.
+
+**If something goes wrong**
+
+- **“Only the host owner may point a provider at host '…'.”:** you are not the owner and the address is private. Use the model the computer is set up with (leave the address empty) or a public address.
+- **A public address is refused:** a name that has no dot (such as **intranet-box**), or one that ends in **.local**, **.internal**, **.lan** or **.home**, counts as private.
+- **Known limit:** a public-looking name that is changed to point at a private address *after* it is checked is not caught. If that worries you, the owner can keep custom addresses to themselves.
+
+**Checked:** On a real running PubCast with sign-in required, with a listener on this computer's loopback: a guest's provider test, turn, status and living-state requests naming that listener, 10.0.0.5, 169.254.169.254, [::1], a name with a password, a file address and a one-word name were all refused and the listener received nothing. The owner's request reached the listener. The configured model and the default Ollama address still worked for a guest. Not tried against a real Ollama or OpenAI-compatible server.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 6, 2026. Code: branch claude/debug-all-systems-2026-12-06 (its latest commit when this entry is read). Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Added to main-assembly by Claude (AI, Anthropic), December 15, 2026, integration run row 13 (commit 4d0c5969). Now in main-assembly. Also checked now: saving an AI choice (POST /api/pubpartner/ai-choice, newer than this entry) gets the same address check, because a saved choice is used for later turns. Checked December 15, 2026, Linux: this branch's tests (157) on the combined build.*
+
+---
+
+## Staff-only uploads, recording exports and microphone controls
+
+**How to reach it**
+
+- **Uploading a media file** to the host (the media intake).
+- **Recording exports:** the edit list (EDL), the Final Cut file (FCPXML), the session summary and the session events.
+- **Microphone desk:** the cough switch and the microphone profiles.
+
+**How to use it**
+
+You need to be a moderator or above for each of these. They used to be open to any signed-in guest. Uploaded media files are kept in the PubCast data folder you configured (PUBCAST_DATA_DIR), under **media_intake**; before this they were saved in a **data** folder next to the program even when you had set another.
+
+**If something goes wrong**
+
+- **“mod role required” (403):** you are not a moderator. Ask the owner.
+- **A profile name is refused (400):** a microphone profile name is letters, digits, underscore and hyphen, up to sixty-four.
+- **A banned person's microphone is not heard:** that is expected. Their microphone connection is refused.
+
+**Checked:** On a real running PubCast with sign-in required: a guest was refused (403) on each route and a moderator was let through; a profile name made to escape its folder was refused; a banned person's microphone connection was refused. Not tried with a real microphone or on a real phone.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 6, 2026. Code: branch claude/debug-all-systems-2026-12-06 (its latest commit when this entry is read). Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Added to main-assembly by Claude (AI, Anthropic), December 15, 2026, integration run row 13 (commit 4d0c5969). Now in main-assembly. Correction: in main-assembly, uploading a media file needs the crew role or above (not moderator); that was main-assembly's later choice and it stays. Uploads are kept under media_intake in the host's own data folder (the --data-dir the host was started with). The recording exports and microphone desk need moderator or above, as written. Checked December 15, 2026, Linux: this branch's tests (157) on the combined build.*
+
+---
+
+## Autosaved project copies, and what Alex remembers
+
+**How to reach it**
+
+- **Autosaves:** a project's list of autosaved copies (**/api/projects/{name}/autosaves**).
+- **Character memory:** reading, searching and storing a character's memories (**/api/memory/…**).
+
+**How to use it**
+
+- The autosave list needs a sign-in. It shows each copy's place **inside the data folder**, not the full path on the PubCast computer.
+- A project name is letters, digits, dots, dashes and underscores, up to eighty characters, and starts with a letter or digit.
+- Character memory is for administrators and the owner only. Nothing on the pages uses it directly. What Alex remembers about a person is not shown to the public or to guests.
+
+**If something goes wrong**
+
+- **“A project name is letters, digits, dots, dashes and underscores…” (400):** rename the project.
+- **“admin role required” (403) on character memory:** expected unless you are an administrator or the owner.
+
+**Checked:** On a real running PubCast with sign-in required: the list refused an anonymous caller, showed relative paths to a signed-in one, and refused names such as **..** or three thousand characters. Character memory refused anonymous and guest callers on read, search and store. Not tried on Windows.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 6, 2026. Code: branch claude/debug-all-systems-2026-12-06 (its latest commit when this entry is read). Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Added to main-assembly by Claude (AI, Anthropic), December 15, 2026, integration run row 13 (commit 4d0c5969). Now in main-assembly. Correction: in main-assembly, character memory is for the owner and staff (moderator and up), and a signed-in person may read the bank under their own id. That is main-assembly's rule of December 12, 2026 (see the entry "Character memory"), and it stays. A guest is refused (403), and so is anyone not signed in (401). Checked December 15, 2026, Linux: this branch's tests (157) on the combined build.*
+
+---
+
+## Voxel preview and recognizing a prop
+
+**How to reach it**
+
+- **Voxel preview:** the block-kit preview (a read-only picture of what a stage floor, wall, backdrop, grid, doorway or box would be made of). It needs no sign-in and saves nothing.
+- **Recognize a prop:** Pub World's matching of placed blocks against saved prototypes. It needs a sign-in.
+
+**How to use it**
+
+- A preview may be up to twenty thousand blocks. A request that would be far larger is refused before anything is built.
+- A hollow box may be up to about two hundred thousand steps through its volume (a fifty-seven-block cube is fine).
+
+**If something goes wrong**
+
+- **“preview exceeds 20000 blocks” (400):** make the object smaller or use a coarser subdivision.
+- **Recognize answers 401:** sign in.
+
+**Checked:** On a real running PubCast: a floor five thousand blocks on a side, a box of a hundred thousand per side and a wall of a hundred million were each refused in under a second with no memory growth; ordinary previews still built (one hundred by one hundred floor, forty-block hollow cube). The size tests run in a child process with a memory ceiling. Not tried on real graphics hardware.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 6, 2026. Code: branch claude/debug-all-systems-2026-12-06 (its latest commit when this entry is read). Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Added to main-assembly by Claude (AI, Anthropic), December 15, 2026, integration run row 13 (commit 4d0c5969). Now in main-assembly. Checked December 15, 2026, Linux: this branch's tests (157) on the combined build.*
+
+---
+
+## “Malformed JSON body”: what PubCast refuses at the door
+
+**How to reach it**
+
+Every request that sends JSON (pages, scripts and tools that talk to PubCast) goes through one check before any route sees it.
+
+**How to use it**
+
+PubCast refuses with a plain 400 **“Malformed JSON body”** when the body:
+
+- is not valid JSON;
+- contains **NaN**, **Infinity** or **-Infinity** (not real JSON; browsers never send them);
+- contains a number so large it reads as infinity (for example **1e999**);
+- is nested more than one hundred levels deep.
+
+Pages built for PubCast never do these, so you will only meet it from your own scripts.
+
+**If something goes wrong**
+
+- **A script of yours gets 400:** send **null** instead of NaN, and keep numbers finite and nesting shallow.
+- **Why:** a document saved with NaN could never be read back (the host cannot write NaN out as JSON), and very deep or infinite bodies used to crash routes with a server error.
+
+**Checked:** On a real running PubCast with sign-in required: all 1,368 requests of deeply nested, NaN, Infinity and 1e999 bodies, sent to every write route, answered without a server error (44 routes did before). A document with NaN is refused on save, and an ordinary document with fifty levels of nesting still saves and reads back. Not tried with real third-party tools.
+
+*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 6, 2026. Code: branch claude/debug-all-systems-2026-12-06 (its latest commit when this entry is read). Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
+
+*Added to main-assembly by Claude (AI, Anthropic), December 15, 2026, integration run row 13 (commit 4d0c5969). Now in main-assembly. Checked December 15, 2026, Linux: this branch's tests (157) on the combined build.*
+
+---
+
+## Studio webcam: dim rooms, faces and the optional face model
+
+**How to reach it:** the Studio's webcam performer (the same "webcam" control as before). Nothing new to switch on for the first three points below.
+
+**What changed:**
+- **Dim rooms:** the tracker brightens and evens out a dark picture before it reads your body and face. Only the tracker's copy is brightened; anything recorded is your real picture.
+- **Face and body are separate:** if the camera sees your face but not your body (or the other way round), the part it sees still moves the avatar. One-sided expressions, such as a one-sided smile, stay one-sided instead of being evened out. If the face is lost for a moment, it holds very briefly, then eases back to neutral. It never pretends it saw something.
+- **Face and hand data reach the avatar whole:** face shapes and hand data now pass from the tracker to the avatar without being dropped.
+- **Optional learned face model:** set `PUBCAST_FACE_MODEL` to the path of a MediaPipe Face Landmarker file (`face_landmarker.task`) on this computer, then start PubCast. The webcam then reads your face shapes (smile, brows, jaw, eyes) with that model. Without it, the face is read from landmark geometry, as before. Nothing is downloaded for you. In PowerShell 5: `$env:PUBCAST_FACE_MODEL = "C:\models\face_landmarker.task"` and then start PubCast from that same window.
+
+**If something goes wrong:**
+- If the setting names a file that isn't there, PubCast notes it in its log and uses the geometric reading.
+- If the model file won't load, the log says "Detailed face model unavailable; using geometric tracker", and the geometric reading carries on.
+- On a close-up portrait (head and shoulders), the geometric reading may find no face shapes at all. The learned model did, in the check below.
+
+**Checked:** December 15, 2026, Linux:
+- The branch's capture tests (9) and the mocap, webcam and performance regression tests (127).
+- The setting test (3).
+- By hand, with the real Face Landmarker file and a real portrait through the real capture code. With the setting, it reported the "landmarker" face reader and 51 face shapes (a smile at 0.95 on a smiling picture). Without it, the "geometric" reader and no face shapes, the same as before this change.
+
+**Not checked:** a physical webcam, a dim real room, Windows.
+
+**Not reachable yet:** the branch also adds Alex's advisory review of a performance, beat by beat (modules/performance/alex_review.py: intent, capture, retarget, delivery, review). It is in the build and tested, but no page or route calls it yet, so you can't use it from PubCast. Hooking it up to the Studio is waiting on the owner's decision.
+
+*Submitted by Claude (AI, Anthropic), December 15, 2026. main-assembly, integration run row 4 (from capture/performance-fidelity-2026-12-06, commits 8172f3c4 to 4b3df0a9). The PUBCAST_FACE_MODEL setting is Claude's wiring, added so the branch's face model can actually be used.*

@@ -17,7 +17,7 @@ import logging
 from pathlib import Path
 from typing import Any, Dict
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 
 from modules.vault_engine_hardened import VaultEngine
@@ -78,13 +78,34 @@ class PubCastVault:
         self._engine.stop_watcher()
 
 
+async def _object_body(request: Request) -> Dict[str, Any]:
+    """The request body as a JSON object. Anything else is a plain 400, not a server error."""
+    try:
+        body = await request.json()
+    except ValueError:
+        raise HTTPException(400, "The request body must be valid JSON") from None
+    if not isinstance(body, dict):
+        raise HTTPException(400, "The request body must be a JSON object")
+    return body
+
+
+def _text(body: Dict[str, Any], key: str, default: str = "") -> str:
+    """A text field of the body; a number, list or object there is a 400."""
+    value = body.get(key, default)
+    if value is None:
+        return default
+    if not isinstance(value, str):
+        raise HTTPException(400, f"{key} must be text")
+    return value
+
+
 def create_vault_router(vault: PubCastVault) -> APIRouter:
-    """FastAPI router for vault operations."""
+    """FastAPI router for vault operations. Everything here is for staff: the listings show what is in the vault."""
     router = APIRouter(prefix="/api/vault", tags=["Vault"])
     engine = vault.engine
 
     @router.get("/status")
-    async def vault_status():
+    async def vault_status(identity: Dict[str, Any] = Depends(require_role("mod"))):
         report = engine.get_integrity_report()
         return {
             "vault_open": engine.is_open(),
@@ -95,8 +116,8 @@ def create_vault_router(vault: PubCastVault) -> APIRouter:
 
     @router.post("/enforcer/start")
     async def start_enforcer_session(request: Request, identity: Dict[str, Any] = Depends(require_role("mod"))):
-        body = await request.json()
-        session_id = body.get("session_id", "")
+        body = await _object_body(request)
+        session_id = _text(body, "session_id", "")
         if not session_id:
             raise HTTPException(400, "session_id required")
         engine.enforcer.start_session(session_id)
@@ -104,9 +125,9 @@ def create_vault_router(vault: PubCastVault) -> APIRouter:
 
     @router.post("/enforcer/keystroke")
     async def record_keystroke(request: Request, identity: Dict[str, Any] = Depends(require_role("mod"))):
-        body = await request.json()
-        session_id = body.get("session_id", "")
-        char = body.get("char", "")
+        body = await _object_body(request)
+        session_id = _text(body, "session_id", "")
+        char = _text(body, "char", "")
         if not session_id or not char:
             raise HTTPException(400, "session_id and char required")
         ok = engine.enforcer.record_keystroke(session_id, char)
@@ -114,8 +135,8 @@ def create_vault_router(vault: PubCastVault) -> APIRouter:
 
     @router.post("/open")
     async def open_vault(request: Request, identity: Dict[str, Any] = Depends(require_role("mod"))):
-        body = await request.json()
-        session_id = body.get("session_id", "")
+        body = await _object_body(request)
+        session_id = _text(body, "session_id", "")
         ok, msg = engine.open_vault(session_id)
         return {"ok": ok, "message": msg}
 
@@ -125,15 +146,15 @@ def create_vault_router(vault: PubCastVault) -> APIRouter:
         return {"ok": ok, "message": msg}
 
     @router.get("/files")
-    async def list_files(project: str = None):
+    async def list_files(project: str = None, identity: Dict[str, Any] = Depends(require_role("mod"))):
         return engine.list_vault_files(project)
 
     @router.post("/files")
     async def add_file(request: Request, identity: Dict[str, Any] = Depends(require_role("mod"))):
-        body = await request.json()
-        source = body.get("source_path", "")
-        project = body.get("project_name", "")
-        version = body.get("version", "V1")
+        body = await _object_body(request)
+        source = _text(body, "source_path", "")
+        project = _text(body, "project_name", "")
+        version = _text(body, "version", "V1")
         if not source or not project:
             raise HTTPException(400, "source_path and project_name required")
         ok, msg = engine.add_file_to_vault(source, project, version)
@@ -141,27 +162,27 @@ def create_vault_router(vault: PubCastVault) -> APIRouter:
 
     @router.post("/files/{file_id}/remove")
     async def remove_file(file_id: str, request: Request, identity: Dict[str, Any] = Depends(require_role("mod"))):
-        body = await request.json()
-        session_id = body.get("session_id", "")
+        body = await _object_body(request)
+        session_id = _text(body, "session_id", "")
         ok, msg = engine.remove_file_from_vault(file_id, session_id)
         return {"ok": ok, "message": msg}
 
     @router.delete("/files/{file_id}")
     async def delete_file(file_id: str, request: Request, identity: Dict[str, Any] = Depends(require_role("mod"))):
-        body = await request.json()
-        session_id = body.get("session_id", "")
+        body = await _object_body(request)
+        session_id = _text(body, "session_id", "")
         ok, msg = engine.delete_file(file_id, session_id)
         return {"ok": ok, "message": msg}
 
     @router.get("/projects")
-    async def list_projects():
+    async def list_projects(identity: Dict[str, Any] = Depends(require_role("mod"))):
         return engine.list_projects()
 
     @router.post("/projects")
     async def create_project(request: Request, identity: Dict[str, Any] = Depends(require_role("mod"))):
-        body = await request.json()
-        name = body.get("name", "").strip()
-        root = body.get("root_folder", "").strip()
+        body = await _object_body(request)
+        name = _text(body, "name", "").strip()
+        root = _text(body, "root_folder", "").strip()
         if not name:
             raise HTTPException(400, "name required")
         ok, msg = engine.create_cradle(name, root or str(vault.engine.vault_root / name))
@@ -169,23 +190,23 @@ def create_vault_router(vault: PubCastVault) -> APIRouter:
 
     @router.post("/projects/{project_name}/promote")
     async def promote(project_name: str, request: Request, identity: Dict[str, Any] = Depends(require_role("mod"))):
-        body = await request.json()
-        new_version = body.get("new_version", "")
+        body = await _object_body(request)
+        new_version = _text(body, "new_version", "")
         if not new_version:
             raise HTTPException(400, "new_version required")
         ok, msg = engine.promote_version(project_name, new_version)
         return {"ok": ok, "message": msg}
 
     @router.get("/projects/{project_name}/scan")
-    async def scan_project(project_name: str):
+    async def scan_project(project_name: str, identity: Dict[str, Any] = Depends(require_role("mod"))):
         return engine.scan_cradle(project_name)
 
     @router.get("/events")
-    async def get_events(limit: int = 100):
+    async def get_events(limit: int = Query(100, ge=1, le=1000), identity: Dict[str, Any] = Depends(require_role("mod"))):
         return engine.get_event_log(limit)
 
     @router.get("/integrity")
-    async def integrity_report():
+    async def integrity_report(identity: Dict[str, Any] = Depends(require_role("mod"))):
         return engine.get_integrity_report()
 
     return router

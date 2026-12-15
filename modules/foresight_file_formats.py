@@ -84,12 +84,22 @@ ODF_PRESENTATION = "{urn:oasis:names:tc:opendocument:xmlns:presentation:1.0}"
 MAX_CELLS = 200000
 
 
+def odf_repeat(value) -> int:
+    """An ODF repeat count. The format allows only 1 or more; a document that says 0 or a negative number is
+    hand-made, and trusting it lets one small file slip past the size limits below (a negative count cancels out a
+    huge one) and take the whole server's memory. Text that is not a number raises ValueError (answered 422)."""
+    return max(1, int(value or 1))
+
+
 def odf_text(node) -> str:
     """Text of one ODF paragraph, honouring its space, tab and line-break elements."""
     parts = [node.text or ""]
     for child in node:
         if child.tag == ODF_TEXT + "s":
-            parts.append(" " * int(child.get(ODF_TEXT + "c", "1") or 1))
+            spaces = odf_repeat(child.get(ODF_TEXT + "c", "1"))
+            if spaces > MAX_TEXT:
+                raise ValueError("Extracted text exceeds 5 MB editor limit")
+            parts.append(" " * spaces)
         elif child.tag == ODF_TEXT + "tab":
             parts.append("\t")
         elif child.tag == ODF_TEXT + "line-break":
@@ -114,10 +124,10 @@ def ods_lines(root) -> list[str]:
                 if cell.tag not in {ODF_TABLE + "table-cell", ODF_TABLE + "covered-table-cell"}:
                     continue
                 value = " ".join(odf_text(p) for p in cell.iter(ODF_TEXT + "p"))
-                runs.append((value, int(cell.get(ODF_TABLE + "number-columns-repeated", "1") or 1)))
+                runs.append((value, odf_repeat(cell.get(ODF_TABLE + "number-columns-repeated", "1"))))
             while runs and runs[-1][0] == "":
                 runs.pop()
-            repeat = int(row.get(ODF_TABLE + "number-rows-repeated", "1") or 1)
+            repeat = odf_repeat(row.get(ODF_TABLE + "number-rows-repeated", "1"))
             if not runs:
                 pending_empty_rows += repeat
                 continue

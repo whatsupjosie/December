@@ -30,9 +30,9 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 
-from .route_security import current_identity
+from .route_security import current_identity, require_role
 
 INCH_M = 0.0254
 BUNDLED_OWNER = "pubcast"
@@ -426,7 +426,10 @@ def create_avatar_import_router(data_dir: Path) -> APIRouter:
 
     @router.get("/imports")
     async def list_imports():
-        return {"ok": True, "avatars": store.list()}
+        # Anyone may list the library (the world pages need the files), but the sign-in names of the people who
+        # imported them are theirs, not the public's. Avatars that ship with PubCast keep their owner label.
+        return {"ok": True, "avatars": [e if e.get("bundled") else {k: v for k, v in e.items() if k != "owner"}
+                                        for e in store.list()]}
 
     @router.post("/imports", status_code=201)
     async def import_avatar(request: Request, identity: Dict[str, Any] = Depends(current_identity)):
@@ -448,6 +451,74 @@ def create_avatar_import_router(data_dir: Path) -> APIRouter:
         except GLBError as exc:
             raise HTTPException(422, str(exc)) from None
         return {"ok": True, "avatar": entry}
+
+    async def alpha_request(request: Request):
+        from .alpha_foundry import forge
+        from starlette.concurrency import run_in_threadpool
+        raw = await request.body()
+        if len(raw) > 16384:
+            raise HTTPException(413, "Alpha settings are too large")
+        try:
+            settings = json.loads(raw)
+            data, look = await run_in_threadpool(forge, settings)
+        except (ValueError, TypeError, OverflowError) as exc:
+            raise HTTPException(422, str(exc)) from None
+        return data, look
+
+    @router.post("/foundry/alpha/performance")
+    async def alpha_performance(request: Request, identity: Dict[str, Any] = Depends(require_role("mod"))):
+        """Explicit actor cue through the real host EVO instance; no parallel engine."""
+        from .evo.actor_performance import ActorIntent
+        evo = getattr(request.app.state, "evo_orchestrator", None)
+        if evo is None:
+            raise HTTPException(503, "EVO is not active")
+        raw = await request.body()
+        if len(raw) > 8192:
+            raise HTTPException(413, "Actor cue too large")
+        try:
+            body = json.loads(raw)
+            if not isinstance(body, dict) or not isinstance(body.get("text", ""), str):
+                raise ValueError("Expected actor intent and text")
+            text = body.get("text", "")
+            if len(text) > 2000:
+                raise ValueError("Text exceeds 2000 characters")
+            intent = ActorIntent(**body["intent"])
+        except (ValueError, TypeError, KeyError) as exc:
+            raise HTTPException(422, "Invalid actor cue") from exc
+        # Continuity is scoped to the authenticated director, a studio session,
+        # and a real Foundry asset. A browser cannot submit an Alex judgment.
+        session = body.get("session_id")
+        event_id = body.get("event_id")
+        avatar_id = body.get("avatar_id")
+        if not all(isinstance(x,str) and 0<len(x)<=120 for x in (session,event_id,avatar_id)):
+            raise HTTPException(422,"Studio session, event and avatar id are required")
+        if not _ID_RE.fullmatch(avatar_id):
+            raise HTTPException(422,"Invalid avatar id")
+        entry = store.get(avatar_id)
+        if not entry or entry.get("source_format") != "alpha":
+            raise HTTPException(404,"Saved Alpha avatar not found")
+        try:
+            tick = await evo.tick(text=text, actor_intent=intent,
+                                  actor_scope=(_owner(identity),session,avatar_id),
+                                  actor_event_id=event_id)
+        except ValueError as exc:
+            raise HTTPException(422,str(exc)) from exc
+        return {"ok": True, "performance": tick.actor_performance, "ssml": tick.ssml_text}
+
+    @router.post("/foundry/alpha/preview")
+    async def alpha_preview(request: Request, identity: Dict[str, Any] = Depends(current_identity)):
+        data, _ = await alpha_request(request)
+        return Response(data, media_type="model/gltf-binary", headers={"Cache-Control":"no-store"})
+
+    @router.post("/foundry/alpha", status_code=201)
+    async def alpha_create(request: Request, identity: Dict[str, Any] = Depends(current_identity)):
+        data, look = await alpha_request(request)
+        try:
+            entry = store.add(data, name=look["name"], height_in=look["diameter"], owner=_owner(identity),
+                              source_format="alpha", source_name="Avatar Foundry")
+        except GLBError as exc:
+            raise HTTPException(422, str(exc)) from None
+        return {"ok": True, "avatar": entry, "look": look}
 
     @router.get("/imports/{avatar_id}/model.glb")
     async def avatar_file(avatar_id: str):

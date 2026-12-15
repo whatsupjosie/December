@@ -20,6 +20,7 @@
 
     /* Preset grid */
     .preset-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:1rem}
+    @media(max-width:600px){.preset-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:0.6rem}.preset-card{padding:1rem 0.5rem 0.8rem}}
     .preset-card{
       background:var(--s);border:2px solid transparent;border-radius:var(--r);
       padding:1.5rem 1rem 1rem;cursor:pointer;text-align:center;
@@ -65,8 +66,44 @@
     .toggle.on::after{transform:translateX(16px)}
     .btn{width:100%;background:var(--accent);border:none;border-radius:var(--r);color:#080b10;font-family:inherit;font-size:0.78rem;font-weight:500;padding:0.65rem;cursor:pointer;transition:opacity 0.15s;margin-top:0.3rem}
     .btn:hover{opacity:0.85}
-    .save-status{font-size:0.68rem;color:var(--accent);text-align:center;min-height:1.2em;margin-top:0.4rem}
+    .save-status{font-size:0.68rem;color:var(--accent);text-align:center;min-height:1.2em;margin-top:0.4rem;opacity:0;transition:opacity 0.3s}
+    .save-status.show{opacity:1}
+    .save-status.err{color:#ff7a7a}
+
+    /* Live stage: the Energy Sphere drawn in WebGL (static/js/energy_sphere.js) */
+    .stage{margin-bottom:2rem;background:#050403;border:1px solid var(--border);border-radius:var(--r);overflow:hidden}
+    .stage canvas{display:block;width:100%;aspect-ratio:16/10;max-height:460px;cursor:grab}
+    .stage canvas:active{cursor:grabbing}
+    @media(max-width:600px){.stage canvas{aspect-ratio:1/1}}
+    .stage-bar{display:flex;flex-wrap:wrap;gap:0.4rem;align-items:center;padding:0.7rem 0.8rem;border-top:1px solid var(--border)}
+    .chip{font-family:inherit;font-size:0.7rem;color:var(--text);background:var(--s);border:1px solid var(--border);border-radius:100px;padding:0.35rem 0.75rem;min-height:32px;cursor:pointer}
+    .chip:hover{color:var(--bright)}
+    .chip[aria-pressed=true]{color:var(--bright);border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
+    .stage-bar .spacer{flex:1}
+    .stage-note{font-size:0.65rem;color:var(--muted);padding:0 0.8rem 0.7rem}
+    .preset-orb canvas{width:96px;height:96px;display:block}
+    .preset-orb.live{width:96px;height:96px;margin-top:-12px;margin-bottom:0.6rem;background:none!important;box-shadow:none}
+    .hint{font-size:0.65rem;color:var(--muted);margin:0.35rem 0 0.2rem}
+    [hidden]{display:none!important}
+      .alpha-foundry{grid-column:1/-1;padding:1.2rem}
+    .alpha-heading{display:flex;align-items:center;justify-content:space-between;gap:1rem;margin-bottom:1rem}
+    .alpha-heading h2{font-size:.86rem;margin:0 0 .45rem}.alpha-subtitle{font-size:.75rem;line-height:1.5;color:var(--text)}
+    .alpha-tag{font-size:.65rem;border:1px solid var(--border);border-radius:5px;padding:.4rem;white-space:nowrap}
+    .alpha-layout{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:1.4rem}
+    .alpha-stage{background:#050604;border-radius:8px;overflow:hidden;position:relative;min-width:0}
+    #alphaCanvas{display:block;width:100%;aspect-ratio:1;max-height:470px;object-fit:contain}
+    .alpha-render-state{padding:.55rem;font-size:.7rem;color:#b8bdd0;text-align:center;min-height:2rem}
+    .alpha-preview-tools{display:flex;align-items:center;gap:1rem;padding:.6rem;flex-wrap:wrap}
+    .alpha-preview-tools label{margin:0;flex:1;min-width:70px}.alpha-preview-tools .btn{width:auto}
+    .alpha-controls{min-width:0}.alpha-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 .9rem}
+    .alpha-fields input[type=number]{width:100%;background:var(--s2);border:1px solid var(--border);color:var(--bright);padding:.45rem;border-radius:var(--r)}
+    .alpha-controls .btn{display:block;text-align:center;text-decoration:none;line-height:1.3}
+    .alpha-secondary{background:var(--s2);color:var(--bright);border:1px solid #344252}
+    #alphaSaveStatus{font-size:.72rem;line-height:1.5;min-height:1.4em;margin:.6rem 0;overflow-wrap:anywhere}
+    #alphaSavedActions[hidden]{display:none}
+    @media(max-width:680px){.alpha-layout{grid-template-columns:1fr}.alpha-foundry{padding:.8rem}}
   </style>
+  <script type="importmap">{"imports":{"three":"/static/vendor/three-0.160.0/build/three.module.js","three/addons/":"/static/vendor/three-0.160.0/examples/jsm/"}}</script>
 </head>
 <body>
 <header>
@@ -74,13 +111,61 @@
   <a class="back" href="/">← Hub</a>
 </header>
 <main>
-  <!-- Preset picker -->
+  <!-- The actual Foundry: generate, preview and save a real glTF avatar. -->
+  <section id="alphaFoundry" class="card alpha-foundry">
+    <div class="alpha-heading"><div><h2>Avatar Foundry · Alpha</h2><p class="alpha-subtitle">Forge a living energy sphere. The model you see is the model saved to your avatar library.</p></div><span class="alpha-tag">3D GLB</span></div>
+    <div class="alpha-layout">
+      <div class="alpha-stage">
+        <canvas id="alphaCanvas" aria-label="Actual generated 3D avatar preview"></canvas>
+        <div id="alphaRenderState" role="status" class="alpha-render-state">Preparing the Foundry…</div>
+        <div class="alpha-preview-tools">
+          <label>Turn <input type="range" id="alphaTurn" min="-180" max="180" value="0"></label>
+          <label><input type="checkbox" id="alphaAnimate" checked> Animate</label><label>Movement preview <select id="alphaMovement"><option value="Idle">Idle (buoyant)</option><option value="Walk">Walk (toward camera)</option></select></label>
+          <button type="button" id="alphaExpressionPlay" class="btn">Play expression</button><label>Gesture <select id="alphaGesture"><option>Wave</option><option>Point</option><option>Clap</option><option>HandshakeOffer</option></select></label><button type="button" id="alphaGesturePlay" class="btn">Play gesture</button>
+        </div>
+      </div>
+      <div class="alpha-controls">
+        <label>Name<input id="alphaName" type="text" value="Alpha" maxlength="80"></label>
+        <div class="alpha-fields">
+          <label>Energy color<input id="alphaColor" type="color" value="#ffce21"></label>
+          <label>Rear ring color<input id="alphaHalo" type="color" value="#b6cd22"></label><label><input id="alphaAutoRing" type="checkbox" checked> Auto complementary ring color</label>
+          <label>Energy pattern<select id="alphaPattern"><option>ribbon</option><option>vortex</option><option>storm</option><option>orbit</option></select></label>
+          <label>Eyes<select id="alphaEyes"><option>oval</option><option>round</option><option>slim</option></select></label>
+          <label>Mouth<select id="alphaMouth"><option>classic</option><option>small</option><option>wide</option></select></label>
+          <label>Accessory<select id="alphaAccessory"><option>none</option><option>lashes</option><option>glasses</option><option>bow</option></select></label>
+          <label>Expression<select id="alphaMood"><option>smile</option><option>happy</option><option>laugh</option><option>surprised</option><option>neutral</option><option>sad</option></select></label>
+          <label>Energy intensity <input id="alphaEnergy" type="range" min="0" max="2" step=".05" value="1"></label>
+          <label>Float speed <input id="alphaFloat" type="range" min="0" max="2" step=".05" value=".65"></label>
+          <label>Travel speed <input id="alphaTravel" type="range" min=".3" max="2" step=".1" value="1"></label>
+          <label>Diameter (in)<input id="alphaDiameter" type="number" min="12" max="36" value="24"></label>
+          <label>Hover center (in)<input id="alphaHover" type="number" min="20" max="60" value="42"></label>
+        </div>
+        <button id="alphaForge" class="btn" type="button" disabled>Forge &amp; save avatar</button>
+        <button id="alphaRegenerate" class="btn alpha-secondary" type="button" disabled>Regenerate preview</button>
+        <div id="alphaSaveStatus" role="status" aria-live="polite"></div>
+        <div id="alphaSavedActions" hidden>
+          <a id="alphaDownload" class="btn alpha-secondary" download="alpha.glb">Download real GLB</a>
+          <a id="alphaWear" class="btn">Wear in Bella Faux Pas Studio</a>
+        </div>
+      </div>
+    </div>
+  </section>
+  <!-- Existing forms and cast models remain available. -->
   <div>
     <div class="card" id="characterArtLesson" style="margin-bottom:1rem">
       <h2>Before you build · Character Art</h2>
       <p style="font-size:0.78rem;line-height:1.55;margin-bottom:0.7rem">Rearview Foresight quality standards: construct connected forms, preserve texture detail, test articulation in motion, and review the actual artwork. Walking Girl is our construction-quality floor, not a required style.</p>
       <a href="/static/character_art/lesson.html" style="display:block;text-align:center;font-size:0.75rem;color:var(--accent);border:1px solid var(--border);border-radius:var(--r);padding:0.6rem">Open character art lessons and quality standards</a>
     </div>
+    <section class="stage" id="stage" hidden aria-label="Live avatar">
+      <canvas id="stageCanvas" aria-label="Live Energy Sphere. Drag to turn the head."></canvas>
+      <div class="stage-bar">
+        <div id="moodRow" role="group" aria-label="Mood" style="display:contents"></div>
+        <span class="spacer"></span>
+        <button type="button" class="chip" id="talkBtn" aria-pressed="false">Test talking</button>
+      </div>
+      <p class="stage-note" id="stageNote">Drag to turn the head. The mood you pick is saved with your avatar.</p>
+    </section>
     <h2>Choose Your Form</h2>
     <div class="preset-grid" id="presetGrid">
       <div style="color:var(--muted);font-size:0.75rem;padding:1rem;grid-column:1/-1">Loading presets…</div>
@@ -114,6 +199,21 @@
         <div class="cswatch" style="background:#e05599" data-c="#e05599" onclick="pickGlow(this)"></div>
         <div class="cswatch" style="background:#f97316" data-c="#f97316" onclick="pickGlow(this)"></div>
         <input type="color" id="glowCustom" value="#00e0ff" oninput="applyGlow(this.value)" title="Custom glow">
+      </div>
+      <p class="hint sphere-only" hidden>On the Energy Sphere, the glow colour is its mood ring.</p>
+
+      <div class="sphere-only" hidden style="margin-top:0.8rem">
+        <label>Core Colour</label>
+        <p class="hint">The woven light and the face.</p>
+        <div class="color-row" id="coreRow">
+          <div class="cswatch core" style="background:#ffc42e" data-c="#ffc42e"></div>
+          <div class="cswatch core" style="background:#ff3fa4" data-c="#ff3fa4"></div>
+          <div class="cswatch core" style="background:#9ccf2a" data-c="#9ccf2a"></div>
+          <div class="cswatch core" style="background:#00e0ff" data-c="#00e0ff"></div>
+          <div class="cswatch core" style="background:#ff5a1f" data-c="#ff5a1f"></div>
+          <div class="cswatch core" style="background:#b48cff" data-c="#b48cff"></div>
+          <input type="color" id="coreCustom" value="#ffc42e" title="Custom core colour">
+        </div>
       </div>
 
       <div style="margin:0.8rem 0 0.4rem">
@@ -170,11 +270,80 @@
 </main>
 
 <script src="/static/reach_auth.js"></script>
+<script src="/static/js/energy_sphere.js"></script>
 <script>
-let _state = { preset: 'MANNY', glow_color: '#00e0ff', display_name: '', energy_level: 1.0, hologram_mode: 'energy', visible: true };
+let _state = { preset: 'MANNY', glow_color: '#00e0ff', core_color: '#ffc42e', display_name: '', energy_level: 1.0, hologram_mode: 'energy', visible: true, mood: 'calm' };
 let _presets = [];
 
 const PRESET_EMOJI = { MANNY:'🧑', FELICIA:'👩', TINY:'👶', KAI:'🧒', SPECTRAL:'👻', BISCUIT:'🐕', ROBO:'🤖', ANON:'🟦' };
+const SPHERE = 'SPHERE';
+// Moods from the owner's expression sheet; names are what the server stores.
+const MOOD_LABELS = { calm: 'Calm', happy: 'Happy', laughing: 'Laughing', excited: 'Excited', surprised: 'Surprised',
+  neutral: 'Neutral', sad: 'Sad', angry: 'Angry', mischief: 'Mischief' };
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $ = id => document.getElementById(id);
+
+// Saving uses the sign-in token without the shared adapter's jump to the login page,
+// so an expired session can never throw away unsaved choices.
+function quietFetch(url, init = {}) {
+  const auth = window.ReachAuth;
+  if (!auth) return fetch(url, init);
+  const headers = new Headers(init.headers || {}), token = auth.getToken();
+  if (token && !headers.has('Authorization')) headers.set('Authorization', 'Bearer ' + token);
+  return auth.nativeFetch(url, { ...init, headers });
+}
+
+// ---- live Energy Sphere ----
+let stageSphere = null, cardSphere = null;
+const canDrawSphere = !!(window.PubCastEnergySphere && PubCastEnergySphere.supported());
+function sphereLook() {
+  return { core: _state.core_color, ring: _state.glow_color, mood: _state.mood,
+    energy: parseFloat($('energy').value), mode: $('hMode').value };
+}
+function syncSpheres() {
+  const look = sphereLook();
+  if (stageSphere) stageSphere.set(look);
+  if (cardSphere) cardSphere.set({ core: look.core, ring: look.ring, mode: look.mode, energy: look.energy });
+}
+function showStage(on) {
+  $('stage').hidden = !on;
+  document.querySelectorAll('.sphere-only').forEach(el => { el.hidden = !on; });
+  $('prevOrb').hidden = on && !!stageSphere;
+  if (on && !stageSphere && canDrawSphere) {
+    try {
+      stageSphere = PubCastEnergySphere.create($('stageCanvas'), { ...sphereLook(), background: '#050403', zoom: 5.4, lift: 0.04 });
+      $('prevOrb').hidden = true;
+    } catch (e) {
+      console.warn('foundry: live sphere unavailable', e);
+      $('stageNote').textContent = 'This device could not draw the live sphere (WebGL2). Your choices still save.';
+    }
+  }
+  if (on && !canDrawSphere) $('stageNote').textContent = 'This device could not draw the live sphere (WebGL2). Your choices still save.';
+}
+function renderMoods() {
+  $('moodRow').innerHTML = Object.entries(MOOD_LABELS).map(([id, label]) =>
+    `<button type="button" class="chip" data-mood="${id}" aria-pressed="${id === _state.mood}">${label}</button>`).join('');
+}
+$('moodRow').addEventListener('click', e => {
+  const b = e.target.closest('[data-mood]'); if (!b) return;
+  _state.mood = b.dataset.mood;
+  for (const c of $('moodRow').children) c.setAttribute('aria-pressed', String(c === b));
+  syncSpheres(); updatePreview();
+});
+$('talkBtn').addEventListener('click', () => {
+  const on = $('talkBtn').getAttribute('aria-pressed') !== 'true';
+  $('talkBtn').setAttribute('aria-pressed', String(on));
+  if (stageSphere) stageSphere.set({ talking: on });
+});
+$('coreRow').addEventListener('click', e => { const s = e.target.closest('.cswatch.core'); if (s) applyCore(s.dataset.c); });
+$('coreCustom').addEventListener('input', e => applyCore(e.target.value));
+function applyCore(hex) {
+  if (!/^#[0-9a-fA-F]{6}$/.test(hex || '')) return;
+  _state.core_color = hex.toLowerCase();
+  $('coreCustom').value = _state.core_color;
+  document.querySelectorAll('.cswatch.core').forEach(s => s.classList.toggle('active', s.dataset.c === _state.core_color));
+  syncSpheres();
+}
 
 async function loadPresets() {
   try {
@@ -194,14 +363,16 @@ async function loadMe() {
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const d = await r.json();
     _state = { ..._state, ...d, preset: d.preset_id || _state.preset };
-    document.getElementById('displayName').value = _state.display_name || '';
-    document.getElementById('energy').value = _state.energy_level ?? 1.0;
-    document.getElementById('energyVal').textContent = (_state.energy_level ?? 1.0).toFixed(1);
-    document.getElementById('hMode').value = _state.hologram_mode || 'energy';
-    const vis = document.getElementById('visToggle');
-    vis.classList.toggle('on', _state.visible !== false);
-    applyGlow(_state.glow_color || '#00e0ff');
-    renderPresets();
+    if (!MOOD_LABELS[_state.mood]) _state.mood = 'calm';
+    renderMoods();
+    $('displayName').value = _state.display_name || '';
+    $('energy').value = _state.energy_level ?? 1.0;
+    $('energyVal').textContent = Number(_state.energy_level ?? 1.0).toFixed(1);
+    $('hMode').value = _state.hologram_mode || 'energy';
+    $('visToggle').classList.toggle('on', _state.visible !== false);
+    applyGlow((_state.glow_color || '#00e0ff').toLowerCase());
+    applyCore((_state.core_color || '#ffc42e').toLowerCase());
+    markActivePreset();
     updatePreview();
     document.getElementById('saveAvatarButton').disabled = false;
   } catch {
@@ -209,36 +380,55 @@ async function loadMe() {
   }
 }
 
+// The form cards are built once; choosing a form only moves the highlight.
 function renderPresets() {
-  const grid = document.getElementById('presetGrid');
+  const grid = $('presetGrid');
   if (!_presets.length) { grid.innerHTML = '<div style="color:var(--muted);font-size:0.75rem;padding:1rem;grid-column:1/-1">No presets available</div>'; return; }
+  const color = _state.glow_color || '#00e0ff';
   grid.innerHTML = _presets.map(p => {
-    const emoji = PRESET_EMOJI[p.preset_id] || '🎭';
-    const color = _state.glow_color || '#00e0ff';
-    const active = p.preset_id === _state.preset ? 'active' : '';
-    return `<div class="preset-card ${active}" onclick="selectPreset('${p.preset_id}',this)">
-      <div class="preset-orb" style="color:${color};background:${color}22">${emoji}</div>
-      <div class="preset-name">${p.name || p.preset_id}</div>
-      <div class="preset-body">${p.body_type || 'humanoid'}</div>
-      <span class="preset-badge">${p.preset_id}</span>
+    const id = esc(p.preset_id);
+    const live = p.preset_id === SPHERE && canDrawSphere;
+    const orb = live ? `<div class="preset-orb live"><canvas id="sphereCard" aria-hidden="true"></canvas></div>`
+                     : `<div class="preset-orb" style="color:${esc(color)};background:${esc(color)}22">${PRESET_EMOJI[p.preset_id] || esc(p.emoji) || '🎭'}</div>`;
+    return `<div class="preset-card" data-preset="${id}" role="button" tabindex="0" aria-label="${esc(p.name || p.preset_id)}">
+      ${orb}
+      <div class="preset-name">${esc(p.name || p.preset_id)}</div>
+      <div class="preset-body">${esc(p.body_type || 'humanoid')}</div>
+      <span class="preset-badge">${id}</span>
     </div>`;
   }).join('');
+  if (cardSphere) { cardSphere.destroy(); cardSphere = null; }
+  const card = $('sphereCard');
+  if (card) {
+    try { cardSphere = PubCastEnergySphere.create(card, { ...sphereLook(), mood: 'calm', background: '#0f1219', interactive: false, floor: 0, zoom: 5.2, lift: 0, maxScale: 1.5 }); }
+    catch (e) { console.warn('foundry: card sphere unavailable', e); }
+  }
+  markActivePreset();
 }
-
-function selectPreset(id, el) {
+function markActivePreset() {
+  document.querySelectorAll('.preset-card').forEach(c => c.classList.toggle('active', c.dataset.preset === _state.preset));
+  // the mini sphere's backdrop matches its card: plain, or the selected card's faint tint
+  if (cardSphere) cardSphere.set({ background: _state.preset === SPHERE ? '#0f1b23' : '#0f1219' });
+  showStage(_state.preset === SPHERE);
+}
+$('presetGrid').addEventListener('click', e => { const c = e.target.closest('.preset-card'); if (c) selectPreset(c.dataset.preset); });
+$('presetGrid').addEventListener('keydown', e => {
+  if (e.key !== 'Enter' && e.key !== ' ') return;
+  const c = e.target.closest('.preset-card'); if (c) { e.preventDefault(); selectPreset(c.dataset.preset); }
+});
+function selectPreset(id) {
   _state.preset = id;
-  document.querySelectorAll('.preset-card').forEach(c => c.classList.remove('active'));
-  el.classList.add('active');
+  markActivePreset();
   updatePreview();
 }
 
 function applyGlow(hex) {
   _state.glow_color = hex;
-  document.getElementById('glowCustom').value = hex;
-  document.querySelectorAll('.cswatch').forEach(s => s.classList.toggle('active', s.dataset.c === hex));
+  $('glowCustom').value = hex;
+  document.querySelectorAll('.cswatch:not(.core)').forEach(s => s.classList.toggle('active', s.dataset.c === hex));
+  document.querySelectorAll('.preset-orb:not(.live)').forEach(o => { o.style.color = hex; o.style.background = hex + '22'; });
+  syncSpheres();
   updatePreview();
-  // Re-render preset orbs with new glow
-  document.querySelectorAll('.preset-orb').forEach(o => { o.style.color = hex; o.style.background = hex + '22'; });
 }
 
 function pickGlow(el) { applyGlow(el.dataset.c); }
@@ -250,49 +440,51 @@ function toggleVis(el) {
 
 function updatePreview() {
   const preset = _presets.find(p => p.preset_id === _state.preset);
-  const emoji = PRESET_EMOJI[_state.preset] || '🎭';
   const glow = _state.glow_color || '#00e0ff';
-  const orb = document.getElementById('prevOrb');
-  orb.textContent = emoji;
+  const orb = $('prevOrb');
+  orb.textContent = PRESET_EMOJI[_state.preset] || preset?.emoji || '🎭';
   orb.style.background = glow + '22';
   orb.style.boxShadow = `0 0 24px ${glow}88`;
-  document.getElementById('prevName').textContent = document.getElementById('displayName').value || _state.display_name || 'Unnamed';
-  const energy = parseFloat(document.getElementById('energy').value);
-  const mode = document.getElementById('hMode').value;
-  document.getElementById('prevSub').textContent = `${preset?.name || _state.preset} · ${mode} · ⚡${energy.toFixed(1)}`;
+  $('prevName').textContent = $('displayName').value || _state.display_name || 'Unnamed';
+  const energy = parseFloat($('energy').value);
+  const mode = $('hMode').value;
+  const mood = _state.preset === SPHERE ? ` · ${MOOD_LABELS[_state.mood] || _state.mood}` : '';
+  $('prevSub').textContent = `${preset?.name || _state.preset} · ${mode} · ⚡${energy.toFixed(1)}${mood}`;
+  syncSpheres();
 }
 
-document.getElementById('displayName').addEventListener('input', updatePreview);
+$('displayName').addEventListener('input', updatePreview);
 
 async function saveAvatar() {
-  const button = document.getElementById('saveAvatarButton');
-  const status = document.getElementById('saveStatus');
+  const st = $('saveStatus');
+  const button = $('saveAvatarButton');
   button.disabled = true;
-  status.textContent = 'Saving avatar…';
+  const body = {
+    preset_id: _state.preset,
+    display_name: $('displayName').value.trim(),
+    glow_color: _state.glow_color,
+    core_color: _state.core_color,
+    energy_level: parseFloat($('energy').value),
+    hologram_mode: $('hMode').value,
+    visible: $('visToggle').classList.contains('on'),
+    mood: _state.mood,
+  };
+  let message = 'Avatar settings saved.', ok = false;
   try {
-    const r = await fetch('/api/avatars/me', {
-      method: 'POST', headers: {'Content-Type':'application/json'},
-      body: JSON.stringify({
-        display_name: document.getElementById('displayName').value,
-        preset_id: _state.preset,
-        glow_color: _state.glow_color,
-        energy_level: Number(document.getElementById('energy').value),
-        hologram_mode: document.getElementById('hMode').value,
-        visible: document.getElementById('visToggle').classList.contains('on'),
-      }),
-    });
-    if (!r.ok || !(await r.json()).ok) throw new Error('Avatar save was refused');
-    status.textContent = 'Avatar settings saved.';
-  } catch {
-    status.textContent = 'Avatar settings could not be saved. Try again.';
-  } finally {
-    button.disabled = false;
-  }
+    const r = await quietFetch('/api/avatars/me', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body) });
+    const d = await r.json().catch(() => ({}));
+    if (r.ok) { ok = true; _state = { ..._state, ...body }; }
+    else if (r.status === 401) message = 'Sign in to save. Your choices are still here.';
+    else message = 'Avatar settings could not be saved. Try again. ' + (typeof d.detail === 'string' ? d.detail : 'The server refused it (' + r.status + ').');
+  } catch (e) { message = 'Avatar settings could not be saved. Try again. The server could not be reached.'; }
+  button.disabled = false;
+  st.textContent = message;
+  st.classList.toggle('err', !ok);
+  st.classList.add('show');
+  clearTimeout(saveAvatar.timer);
+  saveAvatar.timer = setTimeout(() => st.classList.remove('show'), ok ? 2000 : 6000);
 }
 
-function esc(value) {
-  return String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-}
 
 async function loadLibrary() {
   const list = document.getElementById('libraryList');
@@ -318,6 +510,53 @@ async function loadLibrary() {
 
 loadPresets().then(loadMe);
 loadLibrary();
+
+renderMoods();
+$('energy').addEventListener('input', syncSpheres);
+$('hMode').addEventListener('change', syncSpheres);
+const foundryReady = loadPresets().then(loadMe);
 </script>
+<script src="/static/js/dressing_switch.js"></script>
+<script>
+// Switch to the boudoir (Primp) and back. The choices on this page go into a
+// draft in this browser tab and are put back when you return. Leaving does not
+// save to the server; Save Avatar still does that.
+const FOUNDRY_DRAFT_KEY = 'foundry:draft-after-switch';
+async function keepFoundryDraft() {
+  await foundryReady;   // never keep the blank defaults over a profile still loading
+  const draft = {
+    preset: _state.preset, glow_color: _state.glow_color, core_color: _state.core_color, mood: _state.mood,
+    display_name: document.getElementById('displayName').value,
+    energy_level: parseFloat(document.getElementById('energy').value),
+    hologram_mode: document.getElementById('hMode').value,
+    visible: document.getElementById('visToggle').classList.contains('on'),
+  };
+  try { sessionStorage.setItem(FOUNDRY_DRAFT_KEY, JSON.stringify(draft)); }
+  catch (e) { return confirm('Your Foundry choices could not be kept for when you come back. Leave without them?'); }
+  return true;
+}
+function restoreFoundryDraft() {
+  let d;
+  try { d = JSON.parse(sessionStorage.getItem(FOUNDRY_DRAFT_KEY) || 'null'); } catch (e) { d = null; }
+  sessionStorage.removeItem(FOUNDRY_DRAFT_KEY);
+  if (!d || typeof d !== 'object') return;
+  if (typeof d.preset === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(d.preset)) _state.preset = d.preset;
+  if (typeof d.display_name === 'string') document.getElementById('displayName').value = d.display_name.slice(0, 40);
+  if (Number.isFinite(d.energy_level) && d.energy_level >= 0 && d.energy_level <= 2) {
+    document.getElementById('energy').value = d.energy_level;
+    document.getElementById('energyVal').textContent = d.energy_level.toFixed(1);
+  }
+  if (['energy', 'ghost', 'solid'].includes(d.hologram_mode)) document.getElementById('hMode').value = d.hologram_mode;
+  if (typeof d.visible === 'boolean') { document.getElementById('visToggle').classList.toggle('on', d.visible); _state.visible = d.visible; }
+  if (typeof d.mood === 'string' && MOOD_LABELS[d.mood]) { _state.mood = d.mood; renderMoods(); }
+  if (typeof d.core_color === 'string') applyCore(d.core_color);
+  markActivePreset();
+  if (typeof d.glow_color === 'string' && /^#[0-9a-fA-F]{6}$/.test(d.glow_color)) applyGlow(d.glow_color); else updatePreview();
+}
+foundryReady.then(restoreFoundryDraft);
+window.PubCastDressingSwitch && window.PubCastDressingSwitch.mount({icon: 'brush', label: 'Boudoir', href: '/static/primp.html',
+  title: 'Go to the boudoir (Primp makeup). Your Foundry choices come back with you.', beforeLeave: keepFoundryDraft});
+</script>
+<script type="module" src="/static/alpha_foundry.js"></script>
 </body>
 </html>

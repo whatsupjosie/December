@@ -88,7 +88,7 @@ def live_host(tmp_path_factory):
             with urllib.request.urlopen(request) as response:
                 assert response.status == 201
                 account = json.load(response)
-            yield {'url':url, 'account':account, 'restart':restart}
+            yield {'url':url, 'account':account, 'restart':restart, 'data_dir':directory/'data'}
         finally:
             stop()
 
@@ -101,7 +101,15 @@ def mirror(page, context, live_host, tmp_path):
     errors, console, requests = [], [], []
     page.on('pageerror', lambda error:errors.append(str(error)))
     page.on('console', lambda message:console.append({'type':message.type, 'text':message.text}))
-    page.on('requestfailed', lambda request:requests.append({'url':request.url, 'failure':request.failure}))
+    def failed(request):
+        # The Studio slate overlay (added to every page by SlateOverlayMiddleware) polls GET /api/studio/slate
+        # every 1.5 s. A click that changes page can land while one poll is in flight, and the browser cancels
+        # it. That cancelled poll is not a fault; every other failed request still fails the test.
+        if (request.method == 'GET' and request.failure == 'net::ERR_ABORTED'
+                and request.url.split('?')[0].endswith('/api/studio/slate')):
+            return
+        requests.append({'url':request.url, 'failure':request.failure})
+    page.on('requestfailed', failed)
     page.on('dialog', lambda dialog:dialog.accept())
     page.goto(live_host['url']+'/static/primp.html')
     page.wait_for_function('document.querySelector("#viewport canvas") && !document.querySelector("[data-base=sheila]").disabled')

@@ -37,6 +37,8 @@ result = PubcastGLBMotionConsumer.consumePayload({
 });
 assert.strictEqual(result.ok, true);
 assert.strictEqual(result.applied, 0);
+assert.strictEqual(result.outcome, "no_matching_bones");
+assert(result.warning);
 
 result = PubcastGLBMotionConsumer.consumePayload({ avatar_id: "missing", commands: [] });
 assert.strictEqual(result.ok, false);

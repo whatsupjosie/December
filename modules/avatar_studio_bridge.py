@@ -5,13 +5,14 @@
 
 from __future__ import annotations
 
+import math
 import time
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 from .llm_orchestrator import ContextPacket, get_orchestrator
-from .route_security import current_identity, require_role
+from .route_security import bound_actor, current_identity, require_role
 
 SHOT_PRESETS: Dict[str, Dict[str, Any]] = {
     "wide": {"position": [0.0, 2.2, 7.0], "look_at": [0.0, 1.2, 0.0], "fov": 72.0},
@@ -29,7 +30,29 @@ class AvatarStudioBridge:
         self.avatar_slots: Dict[str, Dict[str, Any]] = {}
         self.directives: List[Dict[str, Any]] = []
 
+    MAX_SLOTS = 512
+
+    @staticmethod
+    def _triple(name: str, value) -> List[float]:
+        """Three finite numbers, or ValueError (so a bad request is a refusal, not a server error)."""
+        if not isinstance(value, (list, tuple)) or len(value) != 3:
+            raise ValueError(f"{name} must be three numbers")
+        out = []
+        for x in value:
+            if isinstance(x, bool) or not isinstance(x, (int, float)) or not math.isfinite(x) or abs(x) > 1e6:
+                raise ValueError(f"{name} must be three finite numbers")
+            out.append(float(x))
+        return out
+
     def upsert_slot(self, user_id: str, *, position=None, rotation=None, scale=None) -> Dict[str, Any]:
+        if not isinstance(user_id, str) or not 0 < len(user_id) <= 120:
+            raise ValueError("user_id must be 1 to 120 characters")
+        position = None if position is None else self._triple("position", position)
+        rotation = None if rotation is None else self._triple("rotation", rotation)
+        scale = None if scale is None else self._triple("scale", scale)
+        if user_id not in self.avatar_slots and len(self.avatar_slots) >= self.MAX_SLOTS:
+            oldest = min(self.avatar_slots, key=lambda k: self.avatar_slots[k].get("updated_at", 0))
+            self.avatar_slots.pop(oldest)                       # keep the most recently placed
         slot = self.avatar_slots.setdefault(user_id, {
             "user_id": user_id,
             "position": [0.0, 0.0, 0.0],
@@ -38,11 +61,11 @@ class AvatarStudioBridge:
             "updated_at": time.time(),
         })
         if position is not None:
-            slot["position"] = [float(x) for x in position]
+            slot["position"] = position
         if rotation is not None:
-            slot["rotation"] = [float(x) for x in rotation]
+            slot["rotation"] = rotation
         if scale is not None:
-            slot["scale"] = [float(x) for x in scale]
+            slot["scale"] = scale
         slot["updated_at"] = time.time()
         return slot
 
@@ -127,6 +150,17 @@ class AvatarStudioBridge:
         return payload
 
 
+async def _object_body(request: Request) -> Dict[str, Any]:
+    """The request body as a JSON object; anything else is a plain 400."""
+    try:
+        body = await request.json()
+    except ValueError:
+        raise HTTPException(400, 'The request body must be JSON') from None
+    if not isinstance(body, dict):
+        raise HTTPException(400, 'The request body must be a JSON object')
+    return body
+
+
 def create_avatar_studio_router(bridge: AvatarStudioBridge) -> APIRouter:
     router = APIRouter(prefix='/api/avatar-studio', tags=['Avatar Studio'])
 
@@ -136,28 +170,34 @@ def create_avatar_studio_router(bridge: AvatarStudioBridge) -> APIRouter:
 
     @router.post('/slot')
     async def set_slot(request: Request, identity: Dict[str, Any] = Depends(current_identity)):
-        body = await request.json()
-        user_id = body.get('user_id')
-        if not user_id:
+        body = await _object_body(request)
+        if not body.get('user_id'):
             raise HTTPException(400, 'user_id required')
-        slot = bridge.upsert_slot(
-            user_id,
-            position=body.get('position'),
-            rotation=body.get('rotation'),
-            scale=body.get('scale'),
-        )
+        # A person places only their own avatar; staff (moderator and above) may place anyone's.
+        user_id = bound_actor(request=request, identity=identity, explicit_value=body.get('user_id'), field_name='user_id')
+        try:
+            slot = bridge.upsert_slot(
+                user_id,
+                position=body.get('position'),
+                rotation=body.get('rotation'),
+                scale=body.get('scale'),
+            )
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from None
         if bridge.hub:
             await bridge.hub.broadcast_system_event({'type': 'avatar_slot_updated', 'payload': slot})
         return {'ok': True, 'slot': slot}
 
     @router.post('/camera/follow')
     async def camera_follow(request: Request, identity: Dict[str, Any] = Depends(require_role("mod"))):
-        body = await request.json()
+        body = await _object_body(request)
         user_id = body.get('user_id')
         if not user_id:
             raise HTTPException(400, 'user_id required')
         shot = body.get('shot', 'medium')
         target = body.get('target', 'program')
+        if not all(isinstance(v, str) for v in (user_id, shot, target)):
+            raise HTTPException(400, 'user_id, shot and target must be text')
         try:
             directive = bridge.build_camera_directive(user_id, shot=shot, target=target)
         except KeyError as exc:
@@ -168,9 +208,12 @@ def create_avatar_studio_router(bridge: AvatarStudioBridge) -> APIRouter:
 
     @router.post('/architect/plan')
     async def architect_plan(request: Request, identity: Dict[str, Any] = Depends(require_role("mod"))):
-        body = await request.json()
+        body = await _object_body(request)
         room = body.get('room', 'default')
-        prompt = body.get('prompt', '').strip()
+        prompt = body.get('prompt', '')
+        if not isinstance(prompt, str):
+            raise HTTPException(400, 'prompt must be text')
+        prompt = prompt.strip()
         if not prompt:
             raise HTTPException(400, 'prompt required')
         focus_user_id = body.get('focus_user_id', '')

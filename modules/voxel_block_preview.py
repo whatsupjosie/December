@@ -89,9 +89,39 @@ def preview_capabilities() -> Dict[str, Any]:
     }
 
 
+# The builders make every block before the 20,000-block check can run, and this page answers anyone with no sign-in, so
+# one request for a 5,000 x 5,000 floor used up the whole server's memory, and a hollow prism of 100,000 per side looped
+# for good. The size is worked out from the numbers first. The allowance is ten times the block cap because a hollow
+# prism loops over its whole volume to keep only the shell (a legitimate 50 x 50 x 50 shell is 125,000 steps).
+MAX_PREVIEW_STEPS = MAX_PREVIEW_BLOCKS * 10
+
+
+def _guard_extent(kind: str, body: Mapping[str, Any], subdivision: int) -> None:
+    if kind == "stage_floor":
+        steps = _positive_int(body.get("width"), 4) * subdivision * _positive_int(body.get("depth"), 4) * subdivision
+    elif kind in {"flat_wall", "backdrop_panel"}:
+        length = body.get("length") if kind == "flat_wall" else body.get("width")
+        steps = _positive_int(length, 4) * subdivision * _positive_int(body.get("height"), 3) * subdivision
+    elif kind == "doorway_wall":
+        steps = _positive_int(body.get("width"), 8) * subdivision * _positive_int(body.get("height"), 8) * subdivision
+    elif kind == "guide_grid":
+        width = _positive_int(body.get("width"), 4) * subdivision
+        depth = _positive_int(body.get("depth"), 4) * subdivision
+        step = _positive_int(body.get("every_blocks"), 1) * subdivision
+        steps = (-(-width // step)) * depth + (-(-depth // step)) * width
+    elif kind == "rectangular_prism":
+        sx, sy, sz = _triple(body.get("size"), (1, 1, 1), allow_zero=False)
+        steps = sx * sy * sz
+    else:
+        return
+    if steps > MAX_PREVIEW_STEPS:
+        raise VoxelBlockPreviewError(f"preview exceeds {MAX_PREVIEW_BLOCKS} blocks")
+
+
 def _preview_pubblock(kind: str, body: Mapping[str, Any]) -> Dict[str, Any]:
     subdivision = _subdivision(body.get("subdivision", 1))
     color = _text(body.get("color"), "#888888")
+    _guard_extent(kind, body, subdivision)
     if kind == "stage_floor":
         blocks = stage_floor(_positive_int(body.get("width"), 4), _positive_int(body.get("depth"), 4), subdivision=subdivision, color=color)
     elif kind == "flat_wall":
@@ -216,7 +246,7 @@ def _triple(value: Any, default: Tuple[int, int, int], allow_zero: bool) -> Tupl
 def _positive_int(value: Any, default: int) -> int:
     try:
         number = int(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):     # 1e999 reads as infinity, and int(infinity) is an OverflowError
         number = int(default)
     return max(1, number)
 
@@ -224,7 +254,7 @@ def _positive_int(value: Any, default: int) -> int:
 def _non_negative_int(value: Any, default: int) -> int:
     try:
         number = int(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         number = int(default)
     return max(0, number)
 
@@ -251,4 +281,4 @@ def _safe_id(value: Any, default: str) -> str:
     return safe[:96] or default
 
 
-__all__ = ["MAX_PREVIEW_BLOCKS", "SUPPORTED_PREVIEWS", "VoxelBlockPreviewError", "preview_capabilities", "preview_voxel_asset"]
+__all__ = ["MAX_PREVIEW_BLOCKS", "MAX_PREVIEW_STEPS", "SUPPORTED_PREVIEWS", "VoxelBlockPreviewError", "preview_capabilities", "preview_voxel_asset"]

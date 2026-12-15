@@ -21,6 +21,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -28,6 +29,7 @@ from typing import Any, Dict, List, Optional, Set
 
 from fastapi import APIRouter, Depends, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse
+
 
 logger = logging.getLogger("pubcast.ethereal_avatars")
 
@@ -37,7 +39,7 @@ from modules.avatar import AvatarState, list_presets, get_preset
 from modules.avatar_system_raw import AvatarPreset
 from modules.avatar_skeleton_system import PubCastSkeleton, create_standard_skeleton, SkeletonAnimator
 from modules.persistence import read_json, write_json
-from modules.route_security import current_identity
+from modules.route_security import bound_actor, current_identity
 
 # ─── Neon color palette ────────────────────────────────────────────────────────
 
@@ -287,6 +289,29 @@ class EtherealAvatarManager:
 # FastAPI Router
 # ═══════════════════════════════════════════════════════════════════════════════
 
+_SKIN_OWNER = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.@-]{0,79}")
+
+
+async def _json_body(request: Request) -> Dict[str, Any]:
+    """The request body as a dict; anything else is a plain 400 rather than a server error."""
+    try:
+        body = await request.json()
+    except ValueError:
+        raise HTTPException(400, "The request body must be JSON") from None
+    if not isinstance(body, dict):
+        raise HTTPException(400, "The request body must be a JSON object")
+    return body
+
+
+def _skin_owner(request: Request, identity: Dict[str, Any], named: Any) -> str:
+    """Whose avatar this is. A person may change only their own; staff (moderator and above) may change anyone's.
+    The name also becomes a file name on export, so it must be a plain name."""
+    owner = bound_actor(request=request, identity=identity, explicit_value=named, field_name="user_id")
+    if not _SKIN_OWNER.fullmatch(owner) or ".." in owner:
+        raise HTTPException(400, "user_id must be letters, digits, dots, dashes, underscores or @, up to 80 characters")
+    return owner
+
+
 def create_ethereal_router(manager: EtherealAvatarManager) -> APIRouter:
     """Create the FastAPI router for ethereal avatar endpoints."""
     router = APIRouter(prefix="/api/avatars/ethereal", tags=["Ethereal Avatars"])
@@ -305,10 +330,10 @@ def create_ethereal_router(manager: EtherealAvatarManager) -> APIRouter:
 
     @router.post("/create")
     async def create_skin(request: Request, identity: Dict[str, Any] = Depends(current_identity)):
-        body = await request.json()
-        user_id = body.get("user_id")
-        if not user_id:
+        body = await _json_body(request)
+        if not body.get("user_id"):
             raise HTTPException(400, "user_id required")
+        user_id = _skin_owner(request, identity, body.get("user_id"))
         skin = manager.create_skin(
             user_id=user_id,
             gender=body.get("gender", "neutral"),
@@ -318,7 +343,8 @@ def create_ethereal_router(manager: EtherealAvatarManager) -> APIRouter:
 
     @router.post("/{user_id}/color")
     async def change_color(user_id: str, request: Request, identity: Dict[str, Any] = Depends(current_identity)):
-        body = await request.json()
+        body = await _json_body(request)
+        user_id = _skin_owner(request, identity, user_id)
         color = body.get("color", "blue")
         if not manager.set_neon_color(user_id, color):
             raise HTTPException(404, f"Skin not found for {user_id} or invalid color '{color}'")
@@ -326,7 +352,8 @@ def create_ethereal_router(manager: EtherealAvatarManager) -> APIRouter:
         return {"ok": True, "skin": skin.to_broadcast_dict()}
 
     @router.post("/{user_id}/energy-flow")
-    async def toggle_energy(user_id: str, identity: Dict[str, Any] = Depends(current_identity)):
+    async def toggle_energy(user_id: str, request: Request, identity: Dict[str, Any] = Depends(current_identity)):
+        user_id = _skin_owner(request, identity, user_id)
         result = manager.toggle_energy_flow(user_id)
         if result is None:
             raise HTTPException(404, f"Skin not found for {user_id}")
@@ -334,7 +361,8 @@ def create_ethereal_router(manager: EtherealAvatarManager) -> APIRouter:
 
     @router.post("/{user_id}/gesture")
     async def set_gesture(user_id: str, request: Request, identity: Dict[str, Any] = Depends(current_identity)):
-        body = await request.json()
+        body = await _json_body(request)
+        user_id = _skin_owner(request, identity, user_id)
         gesture = body.get("gesture", "idle")
         intensity = body.get("intensity", 1.5)
         if not manager.set_gesture(user_id, gesture, intensity):
@@ -343,7 +371,8 @@ def create_ethereal_router(manager: EtherealAvatarManager) -> APIRouter:
 
     @router.post("/{user_id}/mood")
     async def set_mood(user_id: str, request: Request, identity: Dict[str, Any] = Depends(current_identity)):
-        body = await request.json()
+        body = await _json_body(request)
+        user_id = _skin_owner(request, identity, user_id)
         mood = body.get("mood", "calm")
         if not manager.set_mood(user_id, mood):
             raise HTTPException(404, f"Skin not found for {user_id}")
@@ -351,7 +380,8 @@ def create_ethereal_router(manager: EtherealAvatarManager) -> APIRouter:
 
     @router.post("/{user_id}/export")
     async def export_skeleton(user_id: str, request: Request, identity: Dict[str, Any] = Depends(current_identity)):
-        body = await request.json()
+        body = await _json_body(request)
+        user_id = _skin_owner(request, identity, user_id)
         format_type = body.get("format", "json")
         export_dir = manager._data_dir.parent / "exports"
         export_dir.mkdir(parents=True, exist_ok=True)

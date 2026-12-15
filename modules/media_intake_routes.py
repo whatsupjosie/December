@@ -16,6 +16,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 from modules.route_security import require_role
 from modules.clip_check_routes import add_clip_check_routes
 
+from modules.route_security import require_role
 from modules.media_intake import (
     accepted_formats_manifest,
     classify_filename,

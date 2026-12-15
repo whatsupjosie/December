@@ -191,7 +191,10 @@
       let applied = 0;
       try {
         for (const command of commands) applied += binding.applyCommand(command);
-        return { ok: true, avatarId, commands: commands.length, applied, status: binding.debugStatus() };
+        return { ok: true, avatarId, commands: commands.length, applied,
+          outcome: applied ? "applied" : "no_matching_bones",
+          warning: applied ? null : "No compatible bone poses applied; non-bone expression and energy channels require an actor adapter.",
+          status: binding.debugStatus() };
       } catch (err) {
         binding.lastError = err && err.message ? err.message : String(err);
         return { ok: false, error: binding.lastError, avatarId };

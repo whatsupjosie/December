@@ -427,7 +427,7 @@ def test_foundry_saves_profile_and_only_confirms_a_successful_write(host, signed
     page = signed_in
     page.goto(host + "/dressing")
     page.get_by_role("link", name="Open Avatar Foundry").click()
-    save = page.get_by_role("button", name="Save Avatar")
+    save = page.get_by_role("button", name="Save Avatar", exact=True)
     page.locator('#presetGrid .preset-card').filter(has_text="SHELA").click()
     page.locator("#displayName").fill("After-hours wardrobe")
     page.locator("#energy").fill("1.5")

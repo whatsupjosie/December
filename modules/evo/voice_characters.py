@@ -92,6 +92,20 @@ class CharacterVoiceProfile:
 # ─────────────────────────────────────────────────────────────────────────────
 
 _CHARACTER_REGISTRY: Dict[str, CharacterVoiceProfile] = {
+    "alpha": CharacterVoiceProfile(
+        character_id="alpha",
+        base_speech_rate=1.02, base_pitch_shift=-0.65,
+        base_stability=0.48, base_similarity=0.82, base_style=0.48,
+        crack_allowed=True, crack_threshold=0.55,
+        max_expressiveness=0.95, min_stability=0.28,
+        preferred_modes=["mixed","voice_dominant"], mode_resistance=0.10,
+        breath_personality="emotional", proximity_capable=True,
+        warmth_signature=1.8, presence_signature=2.2, harmonic_character=0.12,
+        character_note=("Original conversational comic baritone: warm, lightly textured, "
+                        "audible amusement, uneven natural timing, vulnerable when serious. "
+                        "Cast an authorized original voice; no celebrity voice ID or imitation."),
+    ),
+
 
     "pete": CharacterVoiceProfile(
         character_id        = "pete",
@@ -230,7 +244,7 @@ def get_character_profile(character: str) -> Optional[CharacterVoiceProfile]:
 
 def list_characters() -> List[str]:
     """Return all registered character IDs."""
-    return ["pete", "re_pete", "sir_purfluous", "pete_enhanced"]
+    return ["pete", "re_pete", "sir_purfluous", "pete_enhanced", "alpha"]
 
 
 def register_character(profile: CharacterVoiceProfile) -> None:

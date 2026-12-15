@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from pathlib import Path
+import os
 import math
 import secrets
 import threading
@@ -17,6 +19,21 @@ logger = logging.getLogger(__name__)
 LEASE_SECONDS = 10.0
 
 
+def face_model_path():
+    """The optional learned face model (a MediaPipe Face Landmarker .task file on this computer), or None.
+
+    Set PUBCAST_FACE_MODEL to the file's path to use it. It reads the face's blendshapes directly; without it, or if
+    the file is missing or will not load, the face is read from landmark geometry as before. Nothing is downloaded."""
+    raw = os.environ.get("PUBCAST_FACE_MODEL", "").strip()
+    if not raw:
+        return None
+    path = Path(raw).expanduser()
+    if not path.is_file():
+        logger.warning("PUBCAST_FACE_MODEL is set but %s is not a file; reading the face from geometry", path)
+        return None
+    return str(path)
+
+
 def open_capture(camera_index):
     # The optional native capture stack only loads when the operator asks for it.
     from modules.mocap_precision import CaptureConfig, MocapPrecisionCapture
@@ -24,6 +41,7 @@ def open_capture(camera_index):
     return MocapPrecisionCapture(CaptureConfig(
         camera_index=camera_index, target_fps=24, capture_width=640,
         capture_height=480, model_complexity=1, enable_hands=False,
+        face_model_path=face_model_path(),
     ))
 
 

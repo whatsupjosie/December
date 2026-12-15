@@ -59,6 +59,7 @@ LEVEL = None
 DESK_HOSTS = lambda: ()
 MIXER_ACTIONS = {("muted", True): "MIXER_MUTE", ("muted", False): "MIXER_UNMUTE",
                  ("solo", True): "MIXER_SOLO", ("solo", False): "MIXER_SOLO_CLEAR"}
+REMOVED = None   # (user_id) -> bool, set by the host: a banned or booted person cannot open, join or keep a microphone slot
 
 BURST_SECONDS = 5.0
 SUSTAINED = 1.25
@@ -188,6 +189,8 @@ def create_participant_audio_router(*, clock=time.monotonic):
     def authenticated(identity):
         if not identity.get('authenticated'):
             raise HTTPException(401, 'Sign in to contribute production audio')
+        if REMOVED is not None and REMOVED(str(identity.get('user_id', ''))):
+            raise HTTPException(403, 'You have been removed from this production')
 
     def get_room(rid):
         prune()
@@ -327,6 +330,8 @@ def create_participant_audio_router(*, clock=time.monotonic):
                     break
                 if rooms.get(rid) is not room:
                     raise ValueError('Audio desk closed')
+                if REMOVED is not None and REMOVED(peer.actor):
+                    raise ValueError('Removed from the production')
                 peer.seen = clock()
                 if packet.get('text') == 'ping':
                     continue

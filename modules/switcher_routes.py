@@ -5,7 +5,7 @@ import time
 from typing import Any, Dict, Optional
 from fastapi import APIRouter, Depends, HTTPException
 from .route_security import require_role
-from .cameras import CameraManager
+from .cameras import CameraManager, public_endpoint
 from .director_engine import AutonomousDirector
 
 class SwitcherService:
@@ -18,7 +18,7 @@ class SwitcherService:
     def state(self)->dict:
         p=self.cameras.get_program_source(); v=self.cameras.get_preview_source()
         return {"program":getattr(p,"source_id",None),"preview":getattr(v,"source_id",None),
-                "transition":dict(self.transition),"sources":[{"id":c.source_id,"name":c.name,"transport":c.transport.value,"endpoint":c.endpoint} for c in self.cameras.list_sources()]}
+                "transition":dict(self.transition),"sources":[{"id":c.source_id,"name":c.name,"transport":c.transport.value,"endpoint":public_endpoint(c.endpoint,c.transport.value)} for c in self.cameras.list_sources()]}
     def preview(self,camera_id:str)->bool: return self.cameras.set_preview_source(camera_id)
     def select(self, program: str, preview: str) -> bool:
         """Set a pair of confirmed, registered sources in one checked operation.
