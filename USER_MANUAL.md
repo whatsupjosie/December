@@ -2816,6 +2816,23 @@ start so he could answer rule questions. Its own wording no longer matched this 
 only the host and security in charge, chat kept apart in the waiting room), so it was not copied. Its proving-ground and
 avatar rules were left out: this program has neither.
 
+**When someone asks about a rule**
+
+- **On the Cricket line (Help me or Ask for Jeremy):** a question about a rule, such as “How long does a day ban last?”
+  or “Can they still talk in the waiting room?”, is answered by Jeremy with the rule he holds, word for word, signed
+  “Jeremy”. No AI model is used. For Help me, the person's own Cricket looks in this manual first; Jeremy answers only
+  if it did not. A ban appeal, a complaint about staff, anything that reads like tampering and anything about a crash
+  still go to the owner, security or Jeremy's intake as before, never to a rule answer.
+- **If the rule didn't settle it:** the person writes back. That counts as “didn't work”, and the request goes where
+  Jeremy Cricket would have sent it (for Ask for Jeremy, his intake). If they close it themselves, it counts as
+  “worked”. Either way the try and its result are kept in Jeremy's case memory and in the person's own record, and a
+  rule that didn't help someone is not given to them again.
+- **In Jeremy's intake:** when an item is about a rule (for example automatic security noticing a burst of mutes or
+  boots), Jeremy keeps the rule that applies with the item, so the owner sees it under **Jeremy → Cases**. The host
+  line names which rule.
+- **In the rooms:** Jeremy never answers in a room. His briefing for each room keeps its rules, and the conductor's
+  status (`/api/internal/room-conductor/status`) lists them under `rules_by_room`.
+
 In his starting library the protocols are listed, not offered, until tried, like every other first guess. They are
 rules he holds, not cases seen. Josie's written examples are still not in the library: no file of them was found.
 
@@ -2828,6 +2845,11 @@ rules he holds, not cases seen. Josie's written examples are still not in the li
   in `modules/jeremy_protocols.py`.
 - **You changed a protocol in his store and it came back:** it does not. A topic that already has a protocol is left
   alone at every start, and nothing is deleted.
+- **A rule question went to a person instead of Jeremy:** the words didn't match a rule closely enough, or that rule
+  didn't help this person before. The words Jeremy listens for are in `modules/jeremy_protocols.py` and can be added to.
+- **Jeremy answered with an older wording of a rule:** his store keeps the wording it had when it was first added.
+  The conduct rule gained a sentence on December 15 (only the owner can ban from chat until they give it to someone);
+  a store seeded before that keeps the shorter one.
 
 **Checked:** On a real running PubCast (Linux) with sign-in required, no model and no keys: eight protocols were added
 at start, the starting library counted eight, and each of the seven rooms he watches loaded eight. Seeding again added
@@ -2835,6 +2857,8 @@ none, and an owner's own protocol for a topic was kept. Each protocol sentence w
 tested on Windows or in a real browser.
 
 *Submitted by Claude Opus 5.5 (AI, Anthropic) on December 15, 2026. main-assembly.*
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 15, 2026. main-assembly. Jeremy now answers rule questions from his protocols on the Cricket line, keeps the rule that applies with intake items, and keeps each room's rules from his briefing (“When someone asks about a rule”). Checked on a real running PubCast (Linux) with sign-in required and no model: a question to Jeremy got the rule word for word, writing back sent it to his intake with the try marked didn't work, closing it marked it worked, an appeal still went to the owner, and every room listed its eight rules. Not tested on Windows or in a real browser.*
 
 ---
 

@@ -24,8 +24,15 @@ you saw.
    walking page. With the Jeremy panel closed, the **Jeremy** button should light up; open it, and **Cases** should.
 4. **Automatic security points to the right place.** Ask your Cricket about automatic security. Its answer should say
    the cases are on the walking page or the host line, not on the Positions page.
+5. **Jeremy answers a rule question.** As a guest who is inside, press **Ask for Jeremy** and write "How long does a day
+   ban last?". The answer should come from Jeremy and end with the rule word for word ("It ends by itself after 24
+   hours."), with no model running. Write back "that doesn't help". As the owner, **Jeremy → Cases** should now show it.
+6. **An appeal still goes to you.** As the guest, press **Help me** and write "I want to appeal my ban". It should go to
+   the owner, with no rule answer.
 
 *Submitted by Claude Opus 5.5 (AI, Anthropic) on December 15, 2026. main-assembly.*
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 15, 2026. main-assembly. Added steps 5 and 6, for Jeremy answering rule questions from his protocols.*
 
 ---
 

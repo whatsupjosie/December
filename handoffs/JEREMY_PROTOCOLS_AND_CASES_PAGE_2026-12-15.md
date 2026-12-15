@@ -63,6 +63,46 @@ so.
 none, so nothing is added twice and an owner's own protocol is kept. Nothing is deleted. Never fatal. No AI, no
 network.
 
+## 3. Jeremy answers from his protocols (second part, same day)
+
+The first report said "Jeremy holds the protocols, but nothing in the program answers a rule question from them
+yet." The coordinator session asked for that to be wired in, as part of her "Fix both". Done, with no model:
+
+- `modules/jeremy_protocols.py`: `rule_question(words)` (a question about a rule, and which topic, by cue lists marked
+  [C]), `rule_topic`, `held_rule(system_memory, topic)` (the protocol as it stands in his store, so an owner's own
+  wording wins), `protocol_situation`/`protocol_course` (the same situation and course the starting library uses, so
+  real results and the library's first guess line up), `answer_text`, `AUTO_SECURITY_TOPICS`. The conduct protocol
+  gained the manual's sentence "Only the owner has it, until the owner gives it with Also give them…."
+- **Cricket line** (`modules/cricket_line.py`, `jeremy_answers_rule`): for Help me and Ask for Jeremy, never a crash,
+  and only when Jeremy Cricket would not send it to the host, security or the owner. For Help me the manual is still
+  tried first. Jeremy answers as "Jeremy" with the rule word for word; the request counts as answered. A try goes into
+  Jeremy's case memory (situation "protocol: <topic>", action "protocol", a new harmless course in JEREMY_COURSES) and
+  the person's own book. Writing back marks it red and then sends it where Jeremy Cricket would have (for Ask for
+  Jeremy, the intake); closing it themselves marks it green. A rule that failed a person is not given to them again.
+  The report's answer has a new field, `rule`.
+- **Intake and automatic security** (`main.py`, `_jeremy_rule_for`, called from `_jeremy_first_look`): the rule that
+  applies is kept with the item's check note (seen under Jeremy → Cases); the host line names the rule. Automatic
+  security's "burst" and "chat_flood" map to the warnings rule; sign-in guessing has no rule.
+- **Conductor briefing** (`modules/room_conductor.py`): each room keeps the rule topics it loaded, shown under
+  `rules_by_room` in `/api/internal/room-conductor/status`. Jeremy still never answers in a room (her design: he is
+  not a chat bot).
+- **Cadet reports: not changed.** A Cadet's questions are about which equipment choice to take (a shot, a camera),
+  and no protocol covers that; the manual-then-host-line path stays as it was.
+- Existing stores keep the protocol wording they were seeded with (only a topic with none is added). A store seeded
+  from c1432a3 keeps the shorter conduct rule.
+
+Checks for this part (Linux):
+
+- New tests: tests/test_jeremy_protocols.py (now 25, including the matcher, the intake rule and the store's own
+  wording) and tests/test_jeremy_protocols_live.py (real server: answer word for word, case try kept, write-back sends
+  it to the intake with red, close gives green, appeal still to the owner, non-rule Ask for Jeremy still to the intake,
+  no tracebacks). On the old code (c1432a3) the live test fails (no rule answer) and the unit file does not load.
+- Related files after: test_cricket_manual, test_jeremy_queue_live, test_cricket_line_live, test_jeremy_reasoning_chapter,
+  test_jeremy_cases with the two new files: 65 passed, 2 skipped.
+- Real start, sign-in required, no model, no keys: "Who can ban someone?" to Jeremy got the conduct rule signed
+  Jeremy; every room listed its eight rules; only Pete, RePete and Sir Purfluous loaded as bots; no tracebacks.
+- Wider set after this part: see the end of this file.
+
 **Not wired, noted only.** `modules/cricket_network.py:protocol_evidence` (reads protocols filtered by a permit) has no
 caller outside its test. It was not part of this job and was left as it is.
 
@@ -79,8 +119,8 @@ caller outside its test. It was not part of this job and was left as it is.
   gives /walk with Jeremy → Cases found; only Pete, RePete and Sir Purfluous loaded as bots; no tracebacks.
 - The wider Jeremy, Cricket, conductor, manual, case and partner tests, before and after: see the section below.
 
-**Not tested:** Windows; Show me in a real browser; whether Jeremy answers a rule question from his protocols (no
-running code does that yet; they are listed in his library and loaded in his briefing).
+**Not tested:** Windows; Show me and the rule answer in a real browser. (When this part was first pushed, nothing
+answered a rule question from the protocols; section 3 wires that in.)
 
 ## Wider tests, before and after
 
@@ -93,3 +133,7 @@ each run on its own (Linux).
 - **Before (the same three files and tests/test_cricket_manual.py on 5f5e606):** the same 9 fail, plus the Cases check
   in test_cricket_manual.py. So the 9 are not from this change; they are the PubPartner connection and menu pages, and
   were already failing.
+
+**After section 3 (the same 77 files, each run on its own, Linux):** 786 passed, 9 failed, 8 skipped. The 20 more
+passes are the new checks; the 9 failures are the same PubPartner connection, menu and repair4 tests that failed
+before either part of this work.

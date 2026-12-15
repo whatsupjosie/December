@@ -1697,7 +1697,7 @@ async def lifespan(application: FastAPI):
         viewer=_cricket_viewer, may_send=_cricket_may_send, barred=_cricket_barred, name_of=_cricket_name_of,
         people=_people_names, senior=_is_senior, in_charge=_in_charge, on_change=_cricket_changed,
         session_here=_cricket_session_here, on_jeremy=_jeremy_first_look, record_case=_jeremy_case,
-        cases=jeremy_cases, person_cases=person_cases),
+        cases=jeremy_cases, person_cases=person_cases, protocols=system_memory),
         roster=cricket_roster, places=ManualMap(Path(__file__).resolve().parent), intake=jeremy_intake,
         door_for=lambda user, role, room: pubworld_doors.room_status(user, role, room),
         investigate=investigation_router.investigate))
@@ -5374,12 +5374,34 @@ def _what_led_to(item: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     return None
 
 
+async def _jeremy_rule_for(item: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """The protocol that applies to an intake item (modules/jeremy_protocols.py, 2026-12-15), read from his store: for
+    automatic security, the rule its finding touches; for anything else, the rule the item's subject and summary are
+    about (never anyone's own words: those are not in the intake). None when no rule applies."""
+    try:
+        from modules.jeremy_protocols import AUTO_SECURITY_TOPICS, held_rule, rule_topic
+        subject = str(item.get("subject") or "")
+        if subject.startswith("automatic security: "):
+            topic = AUTO_SECURITY_TOPICS.get(subject[len("automatic security: "):].split(" ", 1)[0])
+        else:
+            topic = rule_topic(f"{subject} {item.get('summary') or ''}")
+        return await held_rule(system_memory, topic)
+    except Exception:
+        logger.exception("Jeremy could not look up a rule for %s", item.get("id"))
+        return None
+
+
 async def _jeremy_first_look(item: Dict[str, Any]) -> None:
     """Something went into Jeremy's intake. For a failing system Jeremy runs the system check and keeps it with the
     item; either way he says on the host line that it is there (never anyone's words), for the owner to open."""
     note = _system_check_line() if item.get("urgency") == "critical" else ""
-    if note and jeremy_intake is not None:
-        jeremy_intake.attach_check(item["id"], note)
+    rule = await _jeremy_rule_for(item)
+    kept = note
+    if rule is not None:                              # the rule he holds that applies, kept whole with the item
+        kept = (note + " " if note else "") + f"The rule I hold on this ({rule['topic']}): {rule['content']}"
+        note = (note + " " if note else "") + f"The rule I hold on it is {rule['topic'].replace('_', ' ')}."
+    if kept and jeremy_intake is not None:
+        jeremy_intake.attach_check(item["id"], kept)
     if jeremy_cases is not None:                      # a case for it from the start, so every try is kept
         from modules.jeremy_cases import situation_for_intake
         came_from = _what_led_to(item)               # a trail of association (blueprint 9.3)

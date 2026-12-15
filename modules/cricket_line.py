@@ -660,6 +660,8 @@ class LineHost:
     # cases inside each person's own book (modules/person_cases.PersonCases): what helped this person, so their
     # Cricket does not offer them again a manual entry that did not get them there
     person_cases: Any = None
+    # Jeremy's protocols (modules/jeremy_protocols.py): his SystemMemory, read when a rule question reaches him
+    protocols: Any = None
 
 
 def intake_summary(kind: str, why: str) -> str:
@@ -804,6 +806,51 @@ def create_cricket_router(line: CricketLine, host: LineHost, manual: Optional[Cr
             (f"The {lead} and the owner can read it too." if lead else "The owner can read it too.")
         return {"to": JEREMY, "told": "Jeremy Cricket passed it to Jeremy. " + also}
 
+    # ---- A rule question that reaches Jeremy is answered from his protocols (2026-12-15) ---------------------------
+    # The rule as he holds it, with no model, and the answer kept as a try in his case memory and the person's own book.
+    # It counts as answered: writing back is a "didn't work" and sends it where Jeremy Cricket would have sent it;
+    # closing it themselves is a "worked" (the same as a manual answer). Kept in memory only: after a restart a write-back
+    # simply goes to people.
+    ruled: Dict[str, Dict[str, Any]] = {}
+
+    async def jeremy_answers_rule(user: str, rid: str, kind: str, words: str, title: str) -> Optional[Dict[str, Any]]:
+        """Only Help me and Ask for Jeremy, never a crash, and never one Jeremy Cricket would send to the host, security
+        or the owner (a ban appeal stays the owner's). Returns what the person is told, or None."""
+        if host.protocols is None or kind not in ("help", "jeremy"):
+            return None
+        from .jeremy_cases import UNKNOWN, course_key
+        from .jeremy_protocols import (answer_text, held_rule, protocol_course, protocol_situation,
+                                       rule_question)
+        from .jeremy_queue import JEREMY, route
+        urgency = line.urgency_of(rid)
+        if urgency == CRITICAL:
+            return None
+        decided = route(kind, words, urgency)
+        if decided is not None and decided[0] != JEREMY:
+            return None
+        topic = rule_question(words)
+        rule = await held_rule(host.protocols, topic)
+        if rule is None:
+            return None
+        situation, course = protocol_situation(topic), protocol_course(rule["content"])
+        if host.person_cases is not None and course_key(course) in host.person_cases.failed_for(user):
+            return None                                # it did not get this person there before: a person instead
+        line.answer_by_cricket(rid, "Jeremy", answer_text(rule), "CASE_PROTOCOL_ANSWER", f"protocol={topic}")
+        ruled[rid] = {"kind": kind, "words": words, "title": title}
+        if host.cases is not None:
+            try:
+                case = host.cases.open_case("cricket", rid, situation)
+                host.cases.record_try(case["id"], course, UNKNOWN, "", "jeremy", action="protocol",
+                                      actor="system:jeremy")
+            except Exception:
+                logger.exception("Jeremy's case memory did not take the rule answer to %s", rid)
+        if host.person_cases is not None:
+            try:
+                host.person_cases.tried(user, situation, course, rid)
+            except Exception:
+                logger.exception("The person's own book did not take the rule answer to %s", rid)
+        return {"topic": topic, "told": "Jeremy answered from the rules he holds. Write back if you still need a person."}
+
     # ---- "Did that get you there?" (cricket_manual.CLOSER) becomes a result in Jeremy's case memory --------------
     # The blueprint (section 9.2): "Its answer should be recorded as an outcome." Writing back for a person means the
     # manual's entry did not get them there; closing it themselves without writing back means it did. Silence stays
@@ -837,8 +884,11 @@ def create_cricket_router(line: CricketLine, host: LineHost, manual: Optional[Cr
             try:
                 from .jeremy_cases import manual_situation
                 course = case["tries"][-1]["course"]
-                title = course[len("the manual's entry “"):-1] if course.startswith("the manual's entry “") else course
-                host.person_cases.result(line.about(rid)["user"], manual_situation(title), course, result, rid, how)
+                if course.startswith("the manual's entry “"):
+                    situation = manual_situation(course[len("the manual's entry “"):-1])
+                else:                                  # one of Jeremy's protocols: the case says which
+                    situation = case["situation"]
+                host.person_cases.result(line.about(rid)["user"], situation, course, result, rid, how)
             except Exception:
                 logger.exception("The person's own book did not take the result for %s", rid)
 
@@ -980,6 +1030,13 @@ def create_cricket_router(line: CricketLine, host: LineHost, manual: Optional[Cr
                     told += (f" Your Cricket didn't offer “{plain.piece.title}” again, because it didn't get you "
                              "there last time.")
         routed = None
+        rule_answer = None
+        if made["new"] and not answered and not named and not senior_named:
+            rule_answer = await jeremy_answers_rule(user, rid, made["report"]["kind"], words, charge["title"])
+            if rule_answer is not None:
+                answered = True
+                told = rule_answer["told"]
+                made["report"] = line.get(rid, Viewer(user))
         if made["new"] and not answered and not named and not senior_named:
             routed = await jeremy_cricket_reads(user, rid, made["report"]["kind"], words, charge["title"])
             if routed is not None:
@@ -994,7 +1051,7 @@ def create_cricket_router(line: CricketLine, host: LineHost, manual: Optional[Cr
             # answered from the manual: pages are told, the hosts are not pinged; that waits until a person is needed
             await host.on_change("message" if answered else "new", rid, {"grouped": made["grouped"]})
         return {"ok": True, "report": made["report"], "went_to": told, "manual": manual_title, "place": place,
-                "routed": routed["to"] if routed else ""}
+                "routed": routed["to"] if routed else "", "rule": rule_answer["topic"] if rule_answer else ""}
 
     # ---- Show me and Take me there: where a manual entry sends a person (static/cricket_show_me.js) ------------
     @router.get("/place")
@@ -1160,7 +1217,13 @@ def create_cricket_router(line: CricketLine, host: LineHost, manual: Optional[Cr
             # the first time a request the manual answered needs a person, the hosts hear of it as a new one
             first = asker and line.only_the_manual_answered(rid) and after.get("status") == WAITING
             if first:
+                asked = ruled.pop(rid, None)
                 manual_result(rid, "red", "they wrote back for a person")
+                if asked is not None:                      # Jeremy's rule did not settle it: where it would have gone
+                    try:
+                        await jeremy_cricket_reads(user, rid, asked["kind"], asked["words"], asked["title"])
+                    except Exception:
+                        logger.exception("Jeremy Cricket could not read %s after the rule answer", rid)
             await host.on_change("new" if first else "message", rid, {})
         return {"ok": True, "report": line.get(report_id, viewer), "sent_to": len(written)}
 
@@ -1202,8 +1265,10 @@ def create_cricket_router(line: CricketLine, host: LineHost, manual: Optional[Cr
             after = line.get(report_id, viewer)
         except CricketLineError as exc:
             raise refused(exc) from None
+        by_rule = ruled.pop(report_id, None) is not None
         if got_there:
-            manual_result(report_id, "green", "they closed it themselves after the manual's answer")
+            manual_result(report_id, "green", "they closed it themselves after Jeremy's rule" if by_rule
+                          else "they closed it themselves after the manual's answer")
         await host.on_change("closed", report_id, {})
         return {"ok": True, "report": after}
 

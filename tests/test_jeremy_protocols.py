@@ -89,3 +89,74 @@ def test_the_automatic_security_entry_no_longer_sends_people_to_positions_for_th
     rows = [r for r in ManualMap().copy() if r["title"].startswith("Automatic security")]
     assert rows
     assert all(not (r["page"] == "/positions" and any("Cases" in c["label"] for c in r["controls"])) for r in rows)
+
+
+# ---- Answering from them (2026-12-15) -------------------------------------------------------------------------------
+import pytest  # noqa: E402
+
+from modules.jeremy_protocols import AUTO_SECURITY_TOPICS, held_rule, rule_question  # noqa: E402
+
+
+@pytest.mark.parametrize("words,topic", [
+    ("How long does a day ban last?", "day_ban"),
+    ("Why was I timed out without a warning?", "timeout"),
+    ("Can someone freeze me without warning me first?", "warnings"),
+    ("is the host allowed to boot me?", "warnings"),
+    ("Who can ban someone?", "conduct"),
+    ("what can a moderator do", "session_roles"),
+    ("Who lets people in from the waiting room?", "entry"),
+    ("Do I have to consent to being recorded?", "consent"),
+    ("Can they still talk in the waiting room?", "waiting_room_chat"),
+])
+def test_rule_questions_find_their_protocol(words, topic):
+    assert rule_question(words) == topic
+
+
+@pytest.mark.parametrize("words", [
+    "the characters keep forgetting what I told them", "my camera is black", "How do I share my screen?",
+    "I was banned for no reason", "the lights in the bar flicker", "",
+])
+def test_anything_else_is_not_a_rule_question(words):
+    assert rule_question(words) is None
+
+
+def test_every_topic_the_matcher_names_is_a_protocol():
+    from modules.jeremy_protocols import _CUES
+    topics = {p["topic"] for p in PROTOCOLS}
+    assert set(_CUES) == topics and set(AUTO_SECURITY_TOPICS.values()) <= topics
+
+
+def test_the_answer_is_the_protocol_as_it_stands_in_his_store(tmp_path):
+    async def run():
+        memory = SystemMemory(data_dir=tmp_path / "system")
+        await memory.init()
+        await memory.store_protocol(topic="day_ban", content="The owner's own day-ban rule.")
+        await seed_protocols(memory)
+        return await held_rule(memory, "day_ban"), await held_rule(memory, None), await held_rule(None, "day_ban")
+    own, none, no_store = asyncio.run(run())
+    assert own["content"] == "The owner's own day-ban rule." and none is None and no_store is None
+
+
+def test_jeremys_first_look_keeps_the_rule_that_applies_with_the_intake_item(tmp_path, monkeypatch):
+    import main
+
+    async def run():
+        memory = SystemMemory(data_dir=tmp_path / "system")
+        await memory.init()
+        await seed_protocols(memory)
+        monkeypatch.setattr(main, "system_memory", memory)
+        burst = await main._jeremy_rule_for({"id": "J-1", "subject": "automatic security: burst ana",
+                                             "summary": "One account sent 9 mutes, boots or other disciplinary commands"})
+        signin = await main._jeremy_rule_for({"id": "J-2", "subject": "automatic security: guessing_address 1.2.3.4",
+                                              "summary": "One connection failed to sign in 9 times"})
+        crash = await main._jeremy_rule_for({"id": "J-3", "subject": "request R-1",
+                                             "summary": "Asked for help; Jeremy Cricket's reading: the system itself may be failing."})
+        return burst, signin, crash
+    burst, signin, crash = asyncio.run(run())
+    assert burst["topic"] == "warnings" and "Only after both can staff freeze them" in burst["content"]
+    assert signin is None and crash is None
+
+
+def test_the_conductor_keeps_the_rules_from_its_briefing(tmp_path):
+    from modules.room_conductor import RoomSceneState
+    assert RoomSceneState(room_id="studio").rules == []

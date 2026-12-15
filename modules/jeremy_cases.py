@@ -80,6 +80,7 @@ ASK = {"low": False, "medium": True, "high": True, "critical": False}
 JEREMY_COURSES = {
     "invite": "an invitation a character may decline",
     "manual_entry": "pointing a person to an entry of the user manual",
+    "protocol": "telling a person the rule Jeremy holds on it (modules/jeremy_protocols.py, 2026-12-15)",
 }
 
 _SCHEMA = """

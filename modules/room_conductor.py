@@ -144,6 +144,8 @@ class RoomSceneState:
     speaker_counts:  Dict[str, int]    = field(default_factory=dict)
     recent_topics:   List[str]         = field(default_factory=list)
     watcher_task:    Optional[asyncio.Task] = field(default=None, repr=False)
+    # the rules Jeremy holds for this room, read at his pre-session briefing (modules/jeremy_protocols.py)
+    rules:           List[str]         = field(default_factory=list)
 
     def silence_seconds(self)    -> float: return time.time() - self.last_message_at
     def room_age_seconds(self)   -> float: return time.time() - self.opened_at
@@ -800,6 +802,7 @@ class RoomConductor:
         if self._system_memory is not None:
             try:
                 protocols = await self._system_memory.get_protocols(max_results=10)
+                state.rules = [str(p.topic) for p in protocols]    # kept, so the room's rules show in his stats
                 if protocols:
                     logger.info(
                         "🦗 Jeremy pre-session: %d protocol(s) loaded for room '%s'",
@@ -1391,6 +1394,7 @@ class RoomConductor:
             "starters_offered":  list(self._starters_offered)[-10:],
             "recent_decisions":  list(self._decisions)[-10:],
             "case_memory":       self._cases is not None,
+            "rules_by_room":     {room: list(st.rules) for room, st in self._rooms.items()},
         }
 
 
