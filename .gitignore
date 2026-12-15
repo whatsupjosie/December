@@ -42,3 +42,6 @@ data/memory/*.db
 data/memory/*.db-wal
 data/memory/*.db-shm
 data/memory/*.db-journal
+
+# Renderer run logs (modules/rust_camera_runtime.py): runtime only
+data/logs/ws_renderer*.log

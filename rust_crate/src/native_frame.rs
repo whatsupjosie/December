@@ -11,7 +11,10 @@ use bytemuck::{Pod, Zeroable};
 use nalgebra::{Isometry3, Matrix4, Perspective3, Point3, Vector3};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
-use tokio::sync::oneshot;
+use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
+use tracing::{info, warn};
 use wgpu::util::DeviceExt;
 
 use crate::camera_control::FrameCameraState;
@@ -30,6 +33,7 @@ pub struct NativeFrame {
     pub camera_revision: u64,
     pub draw_calls: u32,
     pub instance_count: u32,
+    pub adapter: AdapterReport,
     pub sha256: String,
     pub base64: String,
 }
@@ -58,7 +62,81 @@ struct CameraUniform {
     view_proj: [[f32; 4]; 4],
 }
 
-pub struct NativeFrameRenderer {
+/// What is actually doing the drawing. Sent with every frame so a software
+/// fallback is never mistaken for the graphics card.
+#[derive(Debug, Clone, Serialize)]
+pub struct AdapterReport {
+    pub name: String,
+    pub backend: &'static str,
+    pub kind: &'static str,
+    pub software: bool,
+    pub driver: String,
+}
+
+impl AdapterReport {
+    fn from_info(info: &wgpu::AdapterInfo) -> Self {
+        let name = info.name.to_ascii_lowercase();
+        let software = info.device_type == wgpu::DeviceType::Cpu
+            || ["llvmpipe", "softpipe", "swiftshader", "basic render"].iter().any(|s| name.contains(s));
+        Self {
+            name: info.name.clone(),
+            backend: match info.backend {
+                wgpu::Backend::Dx12 => "dx12",
+                wgpu::Backend::Vulkan => "vulkan",
+                wgpu::Backend::Gl => "gl",
+                wgpu::Backend::Metal => "metal",
+                _ => "other",
+            },
+            kind: match info.device_type {
+                wgpu::DeviceType::DiscreteGpu => "discrete",
+                wgpu::DeviceType::IntegratedGpu => "integrated",
+                wgpu::DeviceType::VirtualGpu => "virtual",
+                wgpu::DeviceType::Cpu => "cpu",
+                wgpu::DeviceType::Other => "other",
+            },
+            software,
+            driver: format!("{} {}", info.driver, info.driver_info).trim().to_string(),
+        }
+    }
+}
+
+/// Operator overrides for a machine where the automatic choice is wrong.
+#[derive(Debug, Clone, Default)]
+pub struct RenderPrefs {
+    /// PUBCAST_RENDER_BACKEND: auto (default), dx12, vulkan or gl.
+    pub backend: Option<String>,
+    /// PUBCAST_RENDER_ADAPTER: part of the adapter's name, any case.
+    pub adapter: Option<String>,
+}
+
+impl RenderPrefs {
+    pub fn from_env() -> Self {
+        let read = |key: &str| std::env::var(key).ok().map(|v| v.trim().to_ascii_lowercase()).filter(|v| !v.is_empty());
+        Self { backend: read("PUBCAST_RENDER_BACKEND"), adapter: read("PUBCAST_RENDER_ADAPTER") }
+    }
+
+    fn backends(&self) -> anyhow::Result<Vec<wgpu::Backends>> {
+        Ok(match self.backend.as_deref() {
+            None | Some("auto") => {
+                // Each platform's native API first; OpenGL last, for old machines.
+                if cfg!(windows) {
+                    vec![wgpu::Backends::DX12, wgpu::Backends::VULKAN, wgpu::Backends::GL]
+                } else if cfg!(target_os = "macos") {
+                    vec![wgpu::Backends::METAL]
+                } else {
+                    vec![wgpu::Backends::VULKAN, wgpu::Backends::GL]
+                }
+            }
+            Some("dx12") => vec![wgpu::Backends::DX12],
+            Some("vulkan") => vec![wgpu::Backends::VULKAN],
+            Some("gl") => vec![wgpu::Backends::GL],
+            Some("metal") => vec![wgpu::Backends::METAL],
+            Some(other) => return Err(anyhow!("PUBCAST_RENDER_BACKEND={other} is not one of auto, dx12, vulkan, gl, metal")),
+        })
+    }
+}
+
+struct Gpu {
     device: wgpu::Device,
     queue: wgpu::Queue,
     pipeline: wgpu::RenderPipeline,
@@ -67,40 +145,118 @@ pub struct NativeFrameRenderer {
     vertex_buffer: wgpu::Buffer,
     index_buffer: wgpu::Buffer,
     index_count: u32,
+    report: AdapterReport,
+    fault: Arc<Mutex<Option<String>>>,
 }
 
-impl NativeFrameRenderer {
-    pub async fn new() -> anyhow::Result<Self> {
-        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
-            backends: wgpu::Backends::all(),
-            ..Default::default()
-        });
-        let adapter = instance
-            .request_adapter(&wgpu::RequestAdapterOptions {
-                power_preference: wgpu::PowerPreference::HighPerformance,
-                compatible_surface: None,
-                force_fallback_adapter: false,
-            })
-            .await;
-        let adapter = match adapter {
-            Some(adapter) => adapter,
-            None => instance.request_adapter(&wgpu::RequestAdapterOptions {
-                power_preference: wgpu::PowerPreference::LowPower,
-                compatible_surface: None,
-                force_fallback_adapter: true,
-            }).await.ok_or_else(|| anyhow!("no native GPU or standards-compliant software adapter is available"))?,
-        };
-        let (device, queue) = adapter
-            .request_device(
+fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+fn panic_text(panic: Box<dyn std::any::Any + Send>) -> String {
+    panic.downcast_ref::<&str>().map(|s| s.to_string())
+        .or_else(|| panic.downcast_ref::<String>().cloned())
+        .unwrap_or_else(|| "graphics driver panic".to_string())
+}
+
+/// Runs driver code that may panic, and reports the panic as an ordinary error.
+fn guarded<T>(work: impl FnOnce() -> anyhow::Result<T>) -> anyhow::Result<T> {
+    catch_unwind(AssertUnwindSafe(work)).unwrap_or_else(|panic| Err(anyhow!("{}", panic_text(panic))))
+}
+
+/// The adapters one graphics API offers, discrete cards first.
+fn adapters_of(backend: wgpu::Backends) -> Vec<(AdapterReport, wgpu::Adapter)> {
+    let listed = guarded(|| {
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor { backends: backend, ..Default::default() });
+        Ok(instance.enumerate_adapters(backend))
+    });
+    let mut found: Vec<_> = match listed {
+        Ok(adapters) => adapters.into_iter().map(|a| (AdapterReport::from_info(&a.get_info()), a)).collect(),
+        Err(error) => {
+            warn!("Could not list {backend:?} adapters: {error:#}");
+            Vec::new()
+        }
+    };
+    found.sort_by_key(|(report, _)| match report.kind {
+        "discrete" => 0, "integrated" => 1, "virtual" => 2, "other" => 3, _ => 4,
+    });
+    found
+}
+
+/// An adapter is trusted only after it draws a test cube and gives the pixels back.
+fn try_adapter(report: AdapterReport, adapter: &wgpu::Adapter, refusals: &mut Vec<String>) -> Option<Gpu> {
+    let label = format!("{} ({})", report.name, report.backend);
+    match guarded(|| {
+        let gpu = Gpu::build(adapter, report)?;
+        gpu.self_test()?;
+        Ok(gpu)
+    }) {
+        Ok(gpu) => {
+            info!("Drawing with {label}{}", if gpu.report.software { " - SOFTWARE rendering, no graphics card in use" } else { "" });
+            Some(gpu)
+        }
+        Err(error) => {
+            warn!("Cannot draw with {label}: {error:#}");
+            refusals.push(format!("{label}: {error:#}"));
+            None
+        }
+    }
+}
+
+/// Opens the first adapter that can really draw: hardware before software, then
+/// in API preference order. A later API is only started if the earlier ones have
+/// no working hardware, and one API's broken driver does not hide the others.
+fn open_gpu(prefs: &RenderPrefs) -> anyhow::Result<Gpu> {
+    let mut refusals = Vec::new();
+    let mut software = Vec::new();
+    let mut seen = Vec::new();
+    let mut matched = prefs.adapter.is_none();
+    for backend in prefs.backends()? {
+        for (report, adapter) in adapters_of(backend) {
+            seen.push(format!("{} ({})", report.name, report.backend));
+            if let Some(wanted) = &prefs.adapter {
+                if !report.name.to_ascii_lowercase().contains(wanted) { continue; }
+                matched = true;
+            }
+            if report.software {
+                software.push((report, adapter));
+            } else if let Some(gpu) = try_adapter(report, &adapter, &mut refusals) {
+                return Ok(gpu);
+            }
+        }
+    }
+    for (report, adapter) in software {
+        if let Some(gpu) = try_adapter(report, &adapter, &mut refusals) {
+            return Ok(gpu);
+        }
+    }
+    if !matched {
+        return Err(anyhow!("no graphics adapter named like '{}'; this machine offers: {}",
+            prefs.adapter.as_deref().unwrap_or_default(), seen.join(", ")));
+    }
+    Err(anyhow!("no native GPU or standards-compliant software adapter is available{}{}",
+        if refusals.is_empty() { "" } else { ": " }, refusals.join("; ")))
+}
+
+impl Gpu {
+    fn build(adapter: &wgpu::Adapter, report: AdapterReport) -> anyhow::Result<Self> {
+        let (device, queue) = tokio::runtime::Handle::current()
+            .block_on(adapter.request_device(
                 &wgpu::DeviceDescriptor {
                     label: Some("PubCast native frame device"),
                     required_features: wgpu::Features::empty(),
-                    required_limits: wgpu::Limits::downlevel_defaults(),
+                    // The lowest tier: this pipeline needs no more, and old hardware offers no more.
+                    required_limits: wgpu::Limits::downlevel_webgl2_defaults().using_resolution(adapter.limits()),
                 },
                 None,
-            )
-            .await
+            ))
             .context("native frame device request failed")?;
+        // Without a handler a driver error panics the process.
+        let fault = Arc::new(Mutex::new(None));
+        let seen = Arc::clone(&fault);
+        device.on_uncaptured_error(Box::new(move |error: wgpu::Error| {
+            *locked(&seen) = Some(error.to_string());
+        }));
 
         let camera_buffer = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("PubCast camera uniform"),
@@ -188,19 +344,26 @@ impl NativeFrameRenderer {
             usage: wgpu::BufferUsages::INDEX,
         });
         Ok(Self { device, queue, pipeline, camera_buffer, camera_bind_group,
-            vertex_buffer, index_buffer, index_count: indices.len() as u32 })
+            vertex_buffer, index_buffer, index_count: indices.len() as u32, report, fault })
     }
 
-    pub async fn render(&self, camera: &FrameCameraState, tick: &RenderTick) -> anyhow::Result<NativeFrame> {
-        let instances = instances_for(tick);
-        if instances.is_empty() {
-            return Err(anyhow!("the admitted scene has no drawable objects or performer joints"));
+    fn self_test(&self) -> anyhow::Result<()> {
+        let view = Matrix4::new_nonuniform_scaling(&Vector3::new(0.5, 0.5, 0.25))
+            .append_translation(&Vector3::new(0.0, 0.0, 0.5));
+        let rgba = self.draw(&CameraUniform { view_proj: matrix_columns(&view) },
+            &[instance(Matrix4::identity(), [1.0, 1.0, 1.0, 1.0])])?;
+        let centre = ((FRAME_HEIGHT / 2 * FRAME_WIDTH + FRAME_WIDTH / 2) * 4) as usize;
+        if rgba[centre..centre + 3] == rgba[..3] {
+            return Err(anyhow!("test cube did not appear in the read-back pixels"));
         }
-        let uniform = CameraUniform { view_proj: matrix_columns(&view_projection(camera)?) };
-        self.queue.write_buffer(&self.camera_buffer, 0, bytemuck::bytes_of(&uniform));
+        Ok(())
+    }
+
+    fn draw(&self, uniform: &CameraUniform, instances: &[Instance]) -> anyhow::Result<Vec<u8>> {
+        self.queue.write_buffer(&self.camera_buffer, 0, bytemuck::bytes_of(uniform));
         let instance_buffer = self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("PubCast frame instances"),
-            contents: bytemuck::cast_slice(&instances),
+            contents: bytemuck::cast_slice(instances),
             usage: wgpu::BufferUsages::VERTEX,
         });
         let texture = self.device.create_texture(&wgpu::TextureDescriptor {
@@ -267,10 +430,10 @@ impl NativeFrameRenderer {
         );
         self.queue.submit(Some(encoder.finish()));
         let slice = readback.slice(..);
-        let (tx, rx) = oneshot::channel();
+        let (tx, rx) = std::sync::mpsc::channel();
         slice.map_async(wgpu::MapMode::Read, move |result| { let _ = tx.send(result); });
         self.device.poll(wgpu::Maintain::Wait);
-        rx.await.context("native frame readback callback dropped")?
+        rx.recv_timeout(Duration::from_secs(10)).context("native frame readback callback never came")?
             .context("native frame readback mapping failed")?;
         let mapped = slice.get_mapped_range();
         let mut rgba = vec![0u8; (unpadded * FRAME_HEIGHT) as usize];
@@ -280,7 +443,76 @@ impl NativeFrameRenderer {
         }
         drop(mapped);
         readback.unmap();
-        let png = encode_png(&rgba)?;
+        if let Some(fault) = locked(&self.fault).take() {
+            return Err(anyhow!("graphics driver reported: {fault}"));
+        }
+        Ok(rgba)
+    }
+}
+
+struct Shared {
+    gpu: Mutex<Option<Gpu>>,
+    prefs: RenderPrefs,
+}
+
+impl Shared {
+    /// One frame at a time, on whatever device still works. A lost device
+    /// (driver update, sleep, reset) is thrown away and opened again once.
+    fn frame(&self, uniform: CameraUniform, instances: &[Instance]) -> anyhow::Result<(Vec<u8>, AdapterReport)> {
+        let mut slot = locked(&self.gpu);
+        let mut failure = String::new();
+        for attempt in 1..=2 {
+            if slot.is_none() {
+                *slot = Some(open_gpu(&self.prefs)?);
+            }
+            let gpu = slot.as_ref().expect("opened above");
+            match guarded(|| gpu.draw(&uniform, instances)) {
+                Ok(rgba) => return Ok((rgba, gpu.report.clone())),
+                Err(error) => {
+                    failure = format!("{error:#}");
+                    warn!("Frame failed (try {attempt} of 2), reopening the graphics device: {failure}");
+                    let broken = slot.take();
+                    let _ = catch_unwind(AssertUnwindSafe(move || drop(broken)));
+                }
+            }
+        }
+        Err(anyhow!("drawing failed twice: {failure}"))
+    }
+}
+
+pub struct NativeFrameRenderer {
+    shared: Arc<Shared>,
+}
+
+impl NativeFrameRenderer {
+    pub async fn new() -> anyhow::Result<Self> {
+        Self::with_prefs(RenderPrefs::from_env()).await
+    }
+
+    pub async fn with_prefs(prefs: RenderPrefs) -> anyhow::Result<Self> {
+        tokio::task::spawn_blocking(move || {
+            let gpu = open_gpu(&prefs)?;
+            Ok(Self { shared: Arc::new(Shared { gpu: Mutex::new(Some(gpu)), prefs }) })
+        })
+        .await
+        .context("graphics start-up task failed")?
+    }
+
+    pub async fn render(&self, camera: &FrameCameraState, tick: &RenderTick) -> anyhow::Result<NativeFrame> {
+        let instances = instances_for(tick);
+        if instances.is_empty() {
+            return Err(anyhow!("the admitted scene has no drawable objects or performer joints"));
+        }
+        let uniform = CameraUniform { view_proj: matrix_columns(&view_projection(camera)?) };
+        let instance_count = instances.len() as u32;
+        let shared = Arc::clone(&self.shared);
+        // Reading pixels back blocks, so it runs off the socket and mocap threads.
+        let (png, adapter) = tokio::task::spawn_blocking(move || {
+            let (rgba, adapter) = shared.frame(uniform, &instances)?;
+            anyhow::Ok((encode_png(&rgba)?, adapter))
+        })
+        .await
+        .context("frame task failed")??;
         let sha256 = format!("{:x}", Sha256::digest(&png));
         Ok(NativeFrame {
             mime: "image/png",
@@ -289,7 +521,8 @@ impl NativeFrameRenderer {
             camera_id: camera.camera_id.clone(),
             camera_revision: camera.revision,
             draw_calls: 1,
-            instance_count: instances.len() as u32,
+            instance_count,
+            adapter,
             sha256,
             base64: base64::engine::general_purpose::STANDARD.encode(png),
         })
@@ -425,5 +658,50 @@ mod tests {
         assert_eq!(a.mime, "image/png");
         assert!(a.base64.len() > 100);
         assert_ne!(a.sha256, b.sha256, "a real camera cut must change read-back pixels");
+    }
+
+    fn walker_tick() -> RenderTick {
+        let mut pose = Matrix4::<f32>::identity();
+        pose[(1,3)] = 1.3;
+        RenderTick { tick: 1, timestamp: 0.0, scene: SceneRenderQueue::default(), avatars: vec![RenderedAvatar {
+            avatar_id: "walker".into(), timestamp: 0.0, world_matrices: pose.as_slice().to_vec(),
+            blendshapes: Default::default(), joint_count: 1, joint_names: vec!["Pelvis".into()],
+        }] }
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn many_shots_at_once_keep_their_own_camera() {
+        let renderer = Arc::new(NativeFrameRenderer::new().await.unwrap());
+        let tick = Arc::new(walker_tick());
+        let want = [renderer.render(&camera(0.0), &tick).await.unwrap().sha256,
+                    renderer.render(&camera(1.2), &tick).await.unwrap().sha256];
+        let jobs: Vec<_> = (0..200usize).map(|i| {
+            let (r, t) = (renderer.clone(), tick.clone());
+            tokio::spawn(async move { (i % 2, r.render(&camera(if i % 2 == 0 { 0.0 } else { 1.2 }), &t).await.unwrap().sha256) })
+        }).collect();
+        for job in jobs {
+            let (which, got) = job.await.unwrap();
+            assert_eq!(got, want[which], "a shot showed another camera's view");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_destroyed_graphics_device_is_reopened_and_draws_the_same_picture() {
+        let renderer = NativeFrameRenderer::new().await.unwrap();
+        let tick = walker_tick();
+        let before = renderer.render(&camera(0.0), &tick).await.unwrap();
+        locked(&renderer.shared.gpu).as_ref().unwrap().device.destroy();
+        let after = renderer.render(&camera(0.0), &tick).await.expect("the renderer must recover");
+        assert_eq!(before.sha256, after.sha256);
+    }
+
+    #[tokio::test]
+    async fn bad_settings_are_refused_with_the_choices_named() {
+        let bad = RenderPrefs { backend: Some("directx".into()), adapter: None };
+        let error = NativeFrameRenderer::with_prefs(bad).await.err().unwrap().to_string();
+        assert!(error.contains("dx12, vulkan, gl"), "{error}");
+        let none = RenderPrefs { backend: None, adapter: Some("no-such-card".into()) };
+        let error = NativeFrameRenderer::with_prefs(none).await.err().unwrap().to_string();
+        assert!(error.contains("this machine offers"), "{error}");
     }
 }

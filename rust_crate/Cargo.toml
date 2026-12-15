@@ -20,7 +20,8 @@ base64            = "0.22"
 bytemuck          = { version = "1.18", features = ["derive"] }
 png               = "0.17"
 sha2              = "0.10"
-wgpu              = { version = "0.19", default-features = false, features = ["wgsl"] }
+# dx12 must be named: with default features off, a Windows build has no DirectX at all.
+wgpu              = { version = "0.19", default-features = false, features = ["wgsl", "dx12"] }
 
 [dev-dependencies]
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
@@ -40,4 +41,5 @@ full-animation = []
 opt-level     = 3
 lto           = "thin"
 codegen-units = 1
-panic         = "abort"
+# unwind, so a graphics-driver panic is caught and the device reopened instead of killing the renderer.
+panic         = "unwind"

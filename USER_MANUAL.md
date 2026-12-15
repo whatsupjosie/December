@@ -2408,3 +2408,43 @@ It lives in Jeremy's own store (`system/system_memory.db` in the data folder) ne
 **Checked:** automated tests on its own and on a real running PubCast with sign-in required (Linux, temporary data folder): a manual answer followed by writing back recorded as didn't work, one closed by the person as worked; a red try kept an item open and a green one closed it; the next item of the same kind ranked the course that worked first and put the one that failed on it last; no one's words in the store; the memory map lists it. Not checked on Windows or a phone.
 
 *Submitted by Claude Opus 5.5 (AI, Anthropic) on December 14, 2026. main-assembly.*
+
+---
+
+## The camera renderer: the program that draws Program camera frames
+
+**What it is**
+
+`bin\ws_renderer.exe` on Windows, `bin/ws_renderer` on Linux. PubCast starts it and closes it for you. It draws the Program camera's view as a 640 by 360 picture and listens to this computer only.
+
+**How to turn it on**
+
+It is **off** unless you switch it on. In PowerShell, from the PubCast folder, type these two lines, then start PubCast from that same window:
+
+    $env:PUBCAST_ENABLE_RUST_CAMERA_CONTROL = "1"
+    $env:PUBCAST_CAMERA_CONTROL_TOKEN = [guid]::NewGuid().ToString("N")
+
+The token is a password between PubCast and the renderer. A new one each time is fine.
+
+**What it does by itself**
+
+- Draws with your graphics card if one works: DirectX 12, then Vulkan, then OpenGL on Windows. With none, it draws in software, which is slower.
+- If the graphics driver resets, it opens the card again and carries on.
+- If the renderer crashes, PubCast starts it again. After 5 restarts in a minute it stops trying.
+- If it freezes, it is replaced the next time a picture is asked for. A replaced renderer starts with no performers until their motion arrives again.
+- If PubCast closes or is killed, the renderer closes too.
+
+**If something goes wrong**
+
+- **Read the renderer's log:** `data\logs\ws_renderer.log`, or the same place under your data folder if you set `PUBCAST_DATA_DIR`. The run before is `ws_renderer.previous.log`. The line beginning "Drawing with" names the card and the graphics system, and says SOFTWARE if no card is in use.
+- **Wrong or faulty graphics system:** before starting PubCast, set `$env:PUBCAST_RENDER_BACKEND` to `dx12`, `vulkan` or `gl`.
+- **Wrong graphics card:** set `$env:PUBCAST_RENDER_ADAPTER` to part of the card's name, for example `"intel"`.
+- **"cannot listen on 127.0.0.1:8765":** another renderer or program is using that port. Close it, or restart the computer.
+- **"packaged Rust renderer is missing":** the file is not in `bin`. Get the PubCast folder again.
+- **Windows blocks the file:** it is not signed. Right-click it, open Properties, and tick Unblock if that box is shown.
+- **"the admitted scene has no drawable objects or performer joints":** there is nothing in the scene to draw yet.
+- **Another computer needs to send motion to it:** set `$env:PUBCAST_WS_BIND = "0.0.0.0"`. This opens it to your whole network, and motion is accepted without a password, so only do it on a network you trust.
+
+**Checked:** (December 14, 2026) Automated tests on Linux, and the Windows program under Wine 11, an imitation of Windows, with software drawing on DirectX 12 and Vulkan: recovery after a destroyed graphics device, many shots at once, restart after a crash, closing with its host, and a full picture read back through PubCast's camera runtime. Replacing a frozen renderer was tested on Linux only. Not checked on real Windows, on any real graphics card, on your laptop, or in a browser.
+
+*Submitted by Claude (AI, Anthropic) on December 14, 2026. main-assembly. Session: camera renderer debugging.*

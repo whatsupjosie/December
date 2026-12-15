@@ -55,7 +55,7 @@ use serde::{Deserialize, Serialize};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{broadcast, RwLock};
 use tokio::time;
-use tokio_tungstenite::{accept_async, tungstenite::Message};
+use tokio_tungstenite::{accept_async_with_config, tungstenite::{protocol::WebSocketConfig, Message}};
 use tracing::{debug, error, info, warn};
 
 mod camera_control;
@@ -68,6 +68,8 @@ use pubcast_animation::{BridgeMotionPayload, SkeletalAnimator, SkeletonHierarchy
 use pubcast_animation::scene::{Avatar as SceneAvatar, ObjectType, SceneManager};
 
 const SNAPSHOT_PROTOCOL: &str = "pubcast.renderer.snapshot.v1";
+/// Motion frames and control messages are a few kilobytes; nothing needs more.
+const MAX_MESSAGE_BYTES: usize = 4 * 1024 * 1024;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // CONFIGURATION
@@ -91,7 +93,8 @@ pub struct RendererConfig {
 impl Default for RendererConfig {
     fn default() -> Self {
         Self {
-            listen_addr:    "0.0.0.0:8765".parse().unwrap(),
+            // This computer only. PUBCAST_WS_BIND=0.0.0.0 opens it to the network on purpose.
+            listen_addr:    "127.0.0.1:8765".parse().unwrap(),
             render_fps:     60,
             max_avatars:    16,
             avatar_ttl_sec: 30,
@@ -106,7 +109,13 @@ impl RendererConfig {
         let mut cfg = Self::default();
         if let Ok(port) = std::env::var("PUBCAST_WS_PORT") {
             if let Ok(p) = port.parse::<u16>() {
-                cfg.listen_addr = format!("0.0.0.0:{p}").parse().unwrap();
+                cfg.listen_addr.set_port(p);
+            }
+        }
+        if let Ok(bind) = std::env::var("PUBCAST_WS_BIND") {
+            match bind.trim().parse() {
+                Ok(ip) => cfg.listen_addr.set_ip(ip),
+                Err(_) => warn!("PUBCAST_WS_BIND={bind} is not an IP address; staying on {}", cfg.listen_addr.ip()),
             }
         }
         if let Ok(fps) = std::env::var("PUBCAST_RENDER_FPS") {
@@ -439,7 +448,10 @@ async fn handle_connection(
     native_renderer: Arc<NativeFrameRenderer>,
     mut shutdown: broadcast::Receiver<()>,
 ) {
-    let ws = match accept_async(stream).await {
+    let mut limits = WebSocketConfig::default();
+    limits.max_message_size = Some(MAX_MESSAGE_BYTES);
+    limits.max_frame_size = Some(MAX_MESSAGE_BYTES);
+    let ws = match accept_async_with_config(stream, Some(limits)).await {
         Ok(ws) => ws,
         Err(e) => {
             warn!("WebSocket handshake failed from {peer}: {e}");
@@ -708,7 +720,8 @@ pub async fn run_server(cfg: RendererConfig) -> anyhow::Result<()> {
     let camera_fleet = CameraFleet::from_env();
     let native_renderer = Arc::new(NativeFrameRenderer::new().await?);
 
-    let listener = TcpListener::bind(cfg.listen_addr).await?;
+    let listener = TcpListener::bind(cfg.listen_addr).await.map_err(|error| anyhow::anyhow!(
+        "cannot listen on {}: {error}. Is another renderer or program already using that port?", cfg.listen_addr))?;
     info!("PubCast WS Renderer listening on {}", cfg.listen_addr);
     info!("Render target: {}fps  Max avatars: {}", cfg.render_fps, cfg.max_avatars);
 
@@ -734,9 +747,18 @@ pub async fn run_server(cfg: RendererConfig) -> anyhow::Result<()> {
         });
     }
 
+    let parent_gone = parent_gone();
+    tokio::pin!(parent_gone);
+
     // Accept connections
     loop {
         tokio::select! {
+            _ = &mut parent_gone => {
+                info!("The program that started this renderer has closed - shutting down");
+                let _ = shutdown_tx.send(());
+                break;
+            }
+
             result = listener.accept() => {
                 match result {
                     Ok((stream, peer)) => {
@@ -766,6 +788,23 @@ pub async fn run_server(cfg: RendererConfig) -> anyhow::Result<()> {
     time::sleep(Duration::from_millis(500)).await;
     info!("PubCast WS Renderer stopped");
     Ok(())
+}
+
+/// Resolves when the host that launched us is gone, so a crashed or killed
+/// program never leaves a renderer holding the port. The host keeps our standard
+/// input open; the operating system closes it when the host dies, however it dies.
+async fn parent_gone() {
+    if std::env::var("PUBCAST_EXIT_WITH_PARENT").as_deref() != Ok("1") {
+        return std::future::pending().await;
+    }
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    std::thread::spawn(move || {
+        let mut sink = [0u8; 64];
+        let mut input = std::io::stdin();
+        while matches!(std::io::Read::read(&mut input, &mut sink), Ok(n) if n > 0) {}
+        let _ = tx.send(());
+    });
+    let _ = rx.await;
 }
 
 async fn stats_logger(registry: AvatarRegistry, mut shutdown: broadcast::Receiver<()>) {
@@ -816,6 +855,7 @@ async fn main() -> anyhow::Result<()> {
         .with_env_filter(tracing_subscriber::EnvFilter::try_new(filter)?)
         .with_target(false)
         .compact()
+        .with_ansi(std::io::IsTerminal::is_terminal(&std::io::stdout()))
         .init();
 
     run_server(cfg).await

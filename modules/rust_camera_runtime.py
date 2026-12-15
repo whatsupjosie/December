@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import subprocess
 import time
 import uuid
 from pathlib import Path
@@ -20,6 +21,12 @@ from modules.cameras import CameraManager, CameraPoseEvent, CameraSource, Camera
 
 PROTOCOL = "pubcast.camera.control.v1"
 SNAPSHOT_PROTOCOL = "pubcast.renderer.snapshot.v1"
+# The renderer opens the graphics card and draws a test picture before it listens,
+# which takes much longer than a moment on older hardware.
+START_TIMEOUT_SECONDS = 30.0
+# A renderer that keeps dying is left down: at most this many restarts per window.
+RESTART_LIMIT = 5
+RESTART_WINDOW_SECONDS = 60.0
 
 class RustCameraRuntime:
     def __init__(self, cameras:CameraManager, *, url:Optional[str]=None, token:Optional[str]=None, enabled:Optional[bool]=None):
@@ -31,6 +38,11 @@ class RustCameraRuntime:
             raise RuntimeError("PUBCAST_CAMERA_CONTROL_TOKEN is required when Rust camera control is enabled")
         self._ws=None; self._lock=asyncio.Lock(); self._sub=None; self._last_revision=0
         self._renderer_process=None
+        self._lifecycle = asyncio.Lock()
+        self._wanted = False   # a start succeeded and nobody has asked for a stop
+        self._watcher = None   # waits on the renderer process we own
+        self._hung = False     # the last request went unanswered, so the process is suspect
+        self._restarts = []
         self._registered_sources = {}
         self._mirrored_modes = {}
         self._mirrored_poses = {}
@@ -58,12 +70,20 @@ class RustCameraRuntime:
         self._last_revision=max(candidate,self._last_revision+1)
         return self._last_revision
 
+    def _healthy(self)->bool:
+        return self._ws is not None and self._sub is not None and self._control_fault is None
+
     async def start(self)->dict:
         if not self.enabled: return self.status()
-        if self._ws is not None and self._sub is not None and self._control_fault is None:
-            return self.status()
+        async with self._lifecycle:
+            if not self._healthy():
+                await self._connect()
+            self._wanted = True
+        return self.status()
+
+    async def _connect(self)->None:
         if self._ws is not None or self._sub is not None:
-            await self.stop()
+            await self._drop_link()   # a renderer that is still running keeps its performers
         self._clear_mirror_state()
         self._control_fault = None
         self.last_ack = self.last_snapshot = self.last_error = None
@@ -71,18 +91,23 @@ class RustCameraRuntime:
         try:
             self._ws=await websockets.connect(self.url)
         except OSError:
+            await self._stop_local_renderer()   # one of ours that no longer answers
             await self._start_local_renderer()
-            for _ in range(100):
+            deadline=time.monotonic()+START_TIMEOUT_SECONDS
+            while True:
                 try:
                     self._ws=await websockets.connect(self.url)
                     break
                 except OSError:
-                    if self._renderer_process and self._renderer_process.returncode is not None:
-                        raise RuntimeError(f"packaged Rust renderer exited with code {self._renderer_process.returncode}")
+                    process=self._renderer_process
+                    if process is not None and process.returncode is not None:
+                        code=process.returncode
+                        await self._stop_local_renderer()
+                        raise RuntimeError(f"packaged Rust renderer exited with code {code}{self._log_tail()}")
+                    if time.monotonic()>=deadline:
+                        await self._stop_local_renderer()
+                        raise RuntimeError("packaged Rust renderer did not open its camera-control socket"+self._log_tail())
                     await asyncio.sleep(0.05)
-            if self._ws is None:
-                await self._stop_local_renderer()
-                raise RuntimeError("packaged Rust renderer did not open its camera-control socket")
         try:
             ack = await self._request("hello")
             if not ack.get("ok"):
@@ -91,12 +116,22 @@ class RustCameraRuntime:
                 self._sub = self.cameras.subscribe(self._on_camera_event)
             async with self._state_lock:
                 await self._reconcile_cameras()
-            return self.status()
         except BaseException:
-            await self.stop()
+            await self._teardown()
             raise
 
     async def stop(self)->None:
+        self._wanted = False
+        async with self._lifecycle:
+            await self._teardown()
+
+    async def _teardown(self)->None:
+        try:
+            await self._drop_link()
+        finally:
+            await self._stop_local_renderer()
+
+    async def _drop_link(self)->None:
         if self._sub is not None: self.cameras.unsubscribe(self._sub); self._sub=None
         pending=list(self._tasks)
         for task in pending: task.cancel()
@@ -105,17 +140,73 @@ class RustCameraRuntime:
         ws, self._ws = self._ws, None
         self._clear_mirror_state()
         self.last_snapshot = None
-        try:
-            if ws is not None:
-                await asyncio.wait_for(ws.close(), timeout=3)
-        finally:
-            await self._stop_local_renderer()
+        if ws is not None:
+            await asyncio.wait_for(ws.close(), timeout=3)
+
+    async def _recover(self, *, process_exited:bool=False)->None:
+        """Bring a running renderer link back after a crash or a broken connection."""
+        async with self._lifecycle:
+            if not self._wanted or (self._healthy() and not process_exited):
+                return
+            now=time.monotonic()
+            self._restarts=[t for t in self._restarts if now-t < RESTART_WINDOW_SECONDS]
+            if len(self._restarts) >= RESTART_LIMIT:
+                self.last_error=self._control_fault=(f"renderer failed {RESTART_LIMIT} times in a minute; "
+                                                     f"not restarting it again yet{self._log_tail()}")
+                return
+            self._restarts.append(now)
+            try:
+                if process_exited or self._hung:
+                    self._hung = False
+                    await self._teardown()
+                await self._connect()
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                self.last_error=self._control_fault=f"renderer restart failed: {exc}"
+
+    async def _watch(self, process)->None:
+        code=await process.wait()
+        if process is not self._renderer_process or not self._wanted:
+            return
+        self.last_error=self._control_fault=f"renderer stopped unexpectedly with code {code}{self._log_tail()}"
+        self.last_snapshot=None
+        await asyncio.sleep(0.5)
+        await self._recover(process_exited=True)
 
     def _renderer_binary(self)->Path:
         configured=os.getenv("PUBCAST_RENDERER_BINARY","").strip()
         if configured: return Path(configured).expanduser()
         root=Path(__file__).resolve().parents[1]
         return root / "bin" / ("ws_renderer.exe" if os.name=="nt" else "ws_renderer")
+
+    def _log_path(self)->Path:
+        data=os.getenv("PUBCAST_DATA_DIR","").strip()
+        root=Path(data) if data else Path(__file__).resolve().parents[1] / "data"
+        return root / "logs" / "ws_renderer.log"
+
+    def _log_tail(self, lines:int=6)->str:
+        try:
+            with self._log_path().open("rb") as handle:
+                handle.seek(0,os.SEEK_END)
+                handle.seek(max(0,handle.tell()-4096))
+                text=handle.read().decode("utf-8","replace")
+        except OSError:
+            return ""
+        tail=[line.strip() for line in text.splitlines() if line.strip()][-lines:]
+        return (". The renderer said: " + " | ".join(tail)) if tail else ""
+
+    def _open_log(self):
+        """This run's log, keeping the previous run's beside it. None if the folder is not writable."""
+        path=self._log_path()
+        try:
+            path.parent.mkdir(parents=True,exist_ok=True)
+            if path.exists():
+                try: os.replace(path,path.with_name("ws_renderer.previous.log"))
+                except OSError: pass
+            return path.open("wb")
+        except OSError:
+            return None
 
     async def _start_local_renderer(self)->None:
         parsed=urlparse(self.url)
@@ -132,15 +223,37 @@ class RustCameraRuntime:
         env=os.environ.copy()
         env["PUBCAST_CAMERA_CONTROL_TOKEN"]=self.token
         env["PUBCAST_WS_PORT"]=str(parsed.port or (443 if parsed.scheme=="wss" else 80))
-        self._renderer_process=await asyncio.create_subprocess_exec(
-            str(binary),cwd=str(binary.parent.parent),env=env,
-            stdout=asyncio.subprocess.DEVNULL,stderr=asyncio.subprocess.DEVNULL,
-        )
+        if parsed.hostname=="::1": env.setdefault("PUBCAST_WS_BIND","::1")
+        env["PUBCAST_EXIT_WITH_PARENT"]="1"
+        options={}
+        if os.name=="nt": options["creationflags"]=subprocess.CREATE_NO_WINDOW
+        log=self._open_log()
+        try:
+            # stdin stays open for as long as we live; the renderer exits when it closes.
+            self._renderer_process=await asyncio.create_subprocess_exec(
+                str(binary),cwd=str(binary.parent.parent),env=env,stdin=asyncio.subprocess.PIPE,
+                stdout=log or asyncio.subprocess.DEVNULL,stderr=log or asyncio.subprocess.DEVNULL,**options,
+            )
+        except OSError as exc:
+            raise RuntimeError(f"packaged Rust renderer could not be started: {binary}: {exc}") from exc
+        finally:
+            if log is not None: log.close()
+        self._watcher=asyncio.get_running_loop().create_task(self._watch(self._renderer_process))
 
     async def _stop_local_renderer(self)->None:
         process=self._renderer_process
         self._renderer_process=None
-        if process is None or process.returncode is not None:return
+        watcher, self._watcher = self._watcher, None
+        if watcher is not None and watcher is not asyncio.current_task():
+            watcher.cancel()
+        if process is None:return
+        if process.stdin is not None:
+            process.stdin.close()   # asks it to shut itself down
+        if process.returncode is not None:return
+        try:
+            await asyncio.wait_for(process.wait(),timeout=2);return
+        except asyncio.TimeoutError:
+            pass
         process.terminate()
         try: await asyncio.wait_for(process.wait(),timeout=3)
         except asyncio.TimeoutError:
@@ -302,6 +415,7 @@ class RustCameraRuntime:
                     raise RuntimeError("mismatched renderer response")
                 return response
             except (Exception, asyncio.CancelledError) as exc:
+                self._hung = isinstance(exc, (TimeoutError, asyncio.TimeoutError))
                 self.last_error = self._control_fault = f"renderer exchange failed: {type(exc).__name__}: {exc}"
                 self._ws = None
                 self._clear_mirror_state()
@@ -333,6 +447,10 @@ class RustCameraRuntime:
         The control lock spans reconciliation and frame readback, not just one
         WebSocket message. No frame from a superseded cut is accepted.
         """
+        # Only a lost link is repaired here. A renderer that answered and refused
+        # stays failed closed, as before.
+        if self._wanted and self._ws is None:
+            await self._recover()
         async with self._state_lock:
             self.last_snapshot = None
             try:
@@ -393,5 +511,7 @@ class RustCameraRuntime:
                 "voxel_camera_count":sum(c.transport==CameraTransport.VOXEL_3D for c in self.cameras.list_sources()),
                 "renderer_process_owned":bool(self._renderer_process and self._renderer_process.returncode is None),
                 "renderer_binary":str(self._renderer_binary()),
+                "renderer_log":str(self._log_path()),"renderer_restarts":len(self._restarts),
+                "renderer_adapter":(snapshot or {}).get("frame",{}).get("adapter") if isinstance((snapshot or {}).get("frame"),dict) else None,
                 "last_ack":self.last_ack,"last_snapshot":self.last_snapshot,"last_error":self.last_error,
                 "camera_control_fault":self._control_fault}

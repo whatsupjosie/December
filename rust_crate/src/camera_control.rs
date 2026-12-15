@@ -92,6 +92,12 @@ impl CameraFleet {
             }
             _ => return Self::ack(&req,false,Some("unsupported action".into())),
         }
+        // There is one Program. A frame must never be drawn from a camera that was cut away from.
+        if req.action=="set_mode" && req.mode.as_deref()==Some("Program") {
+            for (other,state) in fleet.iter_mut() {
+                if Some(other)!=req.camera_id.as_ref() && state.mode=="Program" { state.mode="Donor".into(); }
+            }
+        }
         Self::ack(&req,true,None)
     }
 
@@ -166,5 +172,17 @@ mod tests {
         let text=format!(r#"{{"protocol":"{}","request_id":"x","action":"hello"}}"#,PROTOCOL);
         let parsed:CameraControlEnvelope=serde_json::from_str(&text).unwrap();
         assert_eq!(parsed.focus,None);
+    }
+
+    #[tokio::test]
+    async fn a_new_program_camera_replaces_the_old_one(){
+        std::env::set_var("PUBCAST_CAMERA_CONTROL_TOKEN","t");
+        let f=CameraFleet::from_env();
+        for (id,rev) in [("one",1),("two",2)] {
+            let mut r=env("r","register",rev,None); r.camera_id=Some(id.into()); assert!(f.handle(r).await.ok);
+            let mut m=env("m","set_mode",rev+10,None); m.camera_id=Some(id.into()); m.mode=Some("Program".into()); assert!(f.handle(m).await.ok);
+        }
+        assert_eq!(f.program_camera().await.unwrap().camera_id,"two");
+        assert_eq!(f.inner.read().await.values().filter(|s|s.mode=="Program").count(),1);
     }
 }
