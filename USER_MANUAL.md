@@ -3356,6 +3356,14 @@ that every production or hardware configuration has been accepted.
 
 *Submitted by Claude (AI, Anthropic), December 15, 2026. main-assembly, integration run row 11 (from gpt/fix-avatar-foundry-alpha-glb, tip 57c12a46).*
 
+*Updated by Claude (AI, Anthropic), December 15, 2026, at the owner's direction ("No pupil, brighter, more electric and neon. Keep the black background." "filled in dots, well, ovals." "The surface of them has to flow and move." "The halo needs to be a little more glowy, and it has to rotate around them ... clockwise from us"):
+- The eyes are solid neon ovals with no pupil, and thin energy filaments stream across them all the time. They squint, widen and droop with each expression.
+- The sphere's energy, flowing strands, mouth and halo are brighter, and the densest energy burns toward white.
+- The halo has a soft glow under its strokes and turns clockwise as you face Alpha, about 37 degrees a second when calm.
+- These apply to every newly forged Alpha. An Alpha forged before this keeps its old file until it is forged again.
+
+Checked on Linux with Chrome and software graphics: the Alpha tests (26), the Alpha browser test, the Pub World 3D tests (9), and a clip recorded on the page's own clock. The halo's direction was measured from that clip. Not checked: a real graphics card, a phone.*
+
 ---
 
 ## Alpha in Pub World: direction, speech and gestures

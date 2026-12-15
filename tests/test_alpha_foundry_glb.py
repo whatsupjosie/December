@@ -106,9 +106,15 @@ def test_sketch_stroke_topology_and_transparency():
     p,ix,c=face(d,"smile")
     assert len(p)>5000
     assert 0<=c[:,3].min()<.04
-    assert c[:,3].max()<.8
     assert np.std(c[:,3])>.08
-    assert np.allclose(c[:,:3],c[0,:3])
+    # Updated 2026-12-15 to the owner's direction: the eyes are solid filled ovals ("No pupil", "filled in dots,
+    # well, ovals"), brighter than the strokes; the strokes stay translucent and all one colour.
+    eye=np.all(np.isclose(c[:,:3],c[0,:3]),axis=1)            # face() writes the eyes first
+    assert eye.sum()==2*(1+10*64) and eye[:2*(1+10*64)].all()
+    assert (c[eye,3]>=.99).sum()==2*(1+8*64)                  # solid inside, a thin fading edge (2 of 10 rings)
+    strokes=c[~eye]
+    assert np.allclose(strokes[:,:3],strokes[0,:3]) and strokes[:,3].max()<=1
+    assert c[0,0]>=.99 and c[0,:3].max()-c[0,:3].min()>=strokes[0,:3].max()-strokes[0,:3].min()   # full, saturated neon
     for mood in (*MOODS,"vis_open_ah"):
         q,j,col=face(d,mood)
         assert q.shape==p.shape

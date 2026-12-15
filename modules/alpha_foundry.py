@@ -47,6 +47,11 @@ def recipe(value):
 
 def rgb(h):
     return np.array([int(h[i:i+2],16)/255 for i in (1,3,5)])
+def neon(c):
+    """The same hue, pushed to full brightness and a little more saturation: a neon version of the colour."""
+    h,sat,v=colorsys.rgb_to_hsv(*c)
+    return colorsys.hsv_to_rgb(h,min(1.,sat*1.08+.04),1.)
+
 def png(a):
     f=io.BytesIO()
     Image.fromarray(np.uint8(np.clip(a,0,1)*255)).save(f,format="PNG")
@@ -73,9 +78,10 @@ def energy_texture(d, halo=False):
     if halo:
         # A transparent shell, not a billboard ring.
         return png(np.dstack((np.broadcast_to(c,(512,1024,3)),.16+.76*a)))
-    lum=np.clip(.12+1.65*a*(.65+.30*d["energy"]),0,1)
-    col=lum[...,None]*c+(.12*a*a)[...,None]
-    return png(np.dstack((col,np.clip(.025+1.35*a,0,.78))))
+    # Brighter and more electric (owner, 2026-12-15): denser energy burns toward white, like neon.
+    lum=np.clip(.22+2.4*a*(.65+.30*d["energy"]),0,1)
+    col=np.clip(lum[...,None]*np.asarray(neon(c))+(.75*a*a)[...,None],0,1)
+    return png(np.dstack((col,np.clip(.06+1.9*a,0,.92))))
 
 class Builder:
     def __init__(self):
@@ -141,10 +147,13 @@ def surface(x,y):
 def face(d,mood):
     """Real tapering, interrupted pencil strokes mapped to the sphere.
     Stroke topology is invariant across expressions, including the speech morph.
-    No eye discs, pupil, iris or white fill are generated.
+    The eyes are solid filled ovals with no pupil, iris or inner marks (owner, 2026-12-15).
     """
     p=[];ix=[];c=[]
-    tint=rgb(d["color"])
+    tint=neon(rgb(d["color"]))
+    # glTF vertex colours are linear light: convert, or a solid fill shows washed-out instead of neon.
+    # Halfway to linear: saturated neon that still sits with the face's strokes instead of turning orange.
+    eye_tint=tuple(float(.5*v+.5*(v/12.92 if v<=.04045 else ((v+.055)/1.055)**2.4)) for v in tint)
     rng=np.random.default_rng(372)
     def stroke(fn,opacity=.75,width=.004,steps=64):
         start=len(p)
@@ -174,26 +183,27 @@ def face(d,mood):
             elif mood=="sad":y=y*.72+sign*x*.22
             elif mood=="neutral":y*=.85
             return sign*.31+x,.25+y
-        # Uneven, partly retraced outline marks instead of a clean ellipse.
-        for k in range(13):
-            scale=rng.uniform(.83,1.08)
-            begin=rng.uniform(-.65,.65)
-            length=rng.uniform(4.7,7.4)
-            phase=rng.uniform(0,math.tau)
-            def contour(u):
-                a=begin+u*length
-                q=scale+.035*math.sin(a*3+phase)+.021*math.sin(a*7+phase)
-                return eye(ew*q*math.cos(a),eh*q*math.sin(a))
-            stroke(contour,rng.uniform(.32,.74),rng.uniform(.0017,.005),80)
-        # Diagonal pencil hatching: open space between visible individual marks.
-        for k in range(31):
-            q=(k-15)/16
-            half=math.sqrt(max(0,1-q*q))*.94
-            bend=rng.uniform(-.08,.08)
-            def hatch(u):
-                v=(2*u-1)*half
-                return eye(ew*(q*.77+v*.64),eh*(v*.77-q*.64+bend*math.sin(math.pi*u)))
-            stroke(hatch,rng.uniform(.22,.60),rng.uniform(.0015,.0038),36)
+        # A solid, filled oval: no pupil, iris or inner marks (the owner, 2026-12-15: "No pupil",
+        # "filled in dots, well, ovals"). A fixed polar grid, so every expression and the speech
+        # morph keep the same vertices; a thin outer band fades out so the edge glows.
+        rings,segments=10,64
+        centre=len(p)
+        p.append(surface(*eye(0.,0.)));c.append((*eye_tint,1.))
+        for r in range(1,rings+1):
+            q=r/rings*1.06
+            fade=1. if q<=.94 else max(0.,(1.06-q)/.12)
+            for k in range(segments):
+                a=math.tau*k/segments
+                p.append(surface(*eye(ew*q*math.cos(a),eh*q*math.sin(a))))
+                c.append((*eye_tint,float(fade)))
+        for k in range(segments):
+            k2=(k+1)%segments
+            ix.extend((centre,centre+1+k,centre+1+k2))
+        for r in range(1,rings):
+            a0=centre+1+(r-1)*segments;a1=centre+1+r*segments
+            for k in range(segments):
+                k2=(k+1)%segments
+                ix.extend((a0+k,a1+k,a1+k2,a0+k,a1+k2,a0+k2))
     w={"classic":.59,"small":.43,"wide":.67}[d["mouth"]]
     for lower in (False,True):
         for k in range(16):
@@ -213,7 +223,7 @@ def face(d,mood):
                     elif mood=="laugh":y+=(-.25 if lower else .055)*arc
                     elif mood=="vis_open_ah":y+=(-.15 if lower else .035)*arc
                 return x,y+offset*(.3+.7*arc)+.005*math.sin(u*17+phase)
-            stroke(mouth,rng.uniform(.28,.72),rng.uniform(.002,.005),96)
+            stroke(mouth,rng.uniform(.62,1.),rng.uniform(.0026,.0058),96)
     # Raised, hand-sketched smile corners; collapse into other expressions.
     for sign in (-1,1):
         for k in range(6):
@@ -225,7 +235,7 @@ def face(d,mood):
                     return sign*x,-.31 if mood=="surprised" else (-.29 if mood=="neutral" else -.37)
                 a=(u-.5)*math.pi
                 return sign*(w+.08*math.sin(a)), -.15+.045*math.cos(a)+delta
-            stroke(corner,.42,.003,30)
+            stroke(corner,.85,.0036,30)
     return np.array(p),ix,np.array(c)
 
 def accessory(d):
@@ -275,7 +285,7 @@ def forge(value):
         pressure=(.12+.88*np.sin(np.pi*u)**.4)*(.24+.76*(.5+.5*np.sin(t*37+phase+.7*np.sin(t*19)))**.65)
         start=len(rp)
         for j,angle in enumerate(t):
-            alpha=float(pressure[j]*rng_ring.uniform(.22,.68))
+            alpha=float(pressure[j]*rng_ring.uniform(.55,1.))
             for side in (-1,1):
                 rr=min(1.36,r[j]+side*width*pressure[j])
                 rp.append((rr*math.cos(angle),rr*math.sin(angle),-1.08+.022*math.sin(angle*4+i)))
@@ -291,13 +301,33 @@ def forge(value):
                 rc.append((1.,1.,1.,float(.08*math.sin(math.pi*j/40))))
         for j in range(len(t)-1):
             k=start+2*j;ri.extend((k,k+1,k+2,k+1,k+3,k+2))
-    ring=b.mesh("RearEnergyRing",np.array(rp)*radius,ri,b.mat("Rear ring energy",(*rgb(d["halo"]),.75),alpha=True),colors=rc)
+    # Soft glow under the strokes (owner, 2026-12-15: "The halo needs to be a little more glowy"): wide bands
+    # whose brightness peaks in the middle and fades to nothing at both edges, uneven around the circle so the
+    # turning shows. Same mesh and material as the strokes, so it turns and pulses with them.
+    rng_glow=np.random.default_rng(611)
+    for i in range(7):
+        centre=rng_glow.uniform(1.16,1.31);half=rng_glow.uniform(.035,.085);peak=rng_glow.uniform(.10,.22)
+        phase=rng_glow.uniform(0,math.tau);n=257
+        t=np.linspace(0,math.tau,n)
+        start=len(rp)
+        for j,angle in enumerate(t):
+            k=peak*(.45+.55*(.5+.5*math.sin(angle*2+phase))*(.6+.4*math.sin(angle*5+i)))
+            for offset,weight in ((-half,0.),(0.,1.),(half,0.)):
+                r=min(1.36,centre+offset)
+                rp.append((r*math.cos(angle),r*math.sin(angle),-1.09))
+                rc.append((1.,1.,1.,float(k*weight)))
+        for j in range(n-1):
+            k0=start+3*j
+            for row in (0,1):
+                a0=k0+row;b0=k0+3+row
+                ri.extend((a0,a0+1,b0,a0+1,b0+1,b0))
+    ring=b.mesh("RearEnergyRing",np.array(rp)*radius,ri,b.mat("Rear ring energy",(*neon(rgb(d["halo"])),.95),alpha=True),colors=rc)
     # Pivot is in the ring plane: rotate around local Z without changing offset.
     children.append(ring)
     # Hand-drawn surface flow: real curved ribbon strokes of varying lengths,
     # pressure and thickness. Each follows the sphere, not a flat face plane.
     rng=np.random.default_rng(71);p=[];ix=[];colors=[]
-    tint=rgb(d["color"])
+    tint=neon(rgb(d["color"]))
     for i in range(104):
         begin=rng.uniform(0,math.tau);length=rng.uniform(.7,5.5)
         t=np.linspace(begin,begin+length,129);u=np.linspace(0,1,len(t))
@@ -318,7 +348,7 @@ def forge(value):
                 z=q[2]
                 xyz=np.array([x*math.cos(yaw)-z*math.sin(yaw),y,x*math.sin(yaw)+z*math.cos(yaw)])
                 p.append(xyz*radius_local[j])
-                colors.append((*tint,float(pressure[j]*rng.uniform(.12,.46))))
+                colors.append((*tint,float(pressure[j]*rng.uniform(.38,.88))))
         for j in range(len(t)-1):
             k=start+j*2;ix.extend((k,k+1,k+2,k+1,k+3,k+2))
     children.append(b.mesh("EnergyThreads",np.array(p)*radius,ix,b.mat("Threads",alpha=True),colors=colors))

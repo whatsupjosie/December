@@ -114,7 +114,34 @@ export function createLivingEnergyDriver(root,meta){
         const amount=isFace?".32":".43";
         shader.fragmentShader=shader.fragmentShader.replace("#include <color_fragment>","#include <color_fragment>\n"+pressure+"\nfloat grain=sin(dot(vAlphaStroke,vec3(113.0,157.0,73.0))+alphaLivingClock*5.1); diffuseColor.a *= 0.90+"+amount+"*flow+0.09*grain; diffuseColor.a=clamp(diffuseColor.a,0.0,0.95);");
       };
-      material.customProgramCacheKey=()=>key+"|alpha-living-v1|"+material.name;
+      if(material.name==="Face filaments"){
+        // The eyes are filled ovals whose surface is flowing energy (the owner, 2026-12-15: "The surface
+        // of them has to flow and move. It's an energy state thing."). Drawn in rest coordinates, so the
+        // flow stays inside the eye through every expression and the speech shape.
+        const sizes={oval:[.118,.186],round:[.145,.145],slim:[.084,.19]}[meta.recipe?.eyes]||[.118,.186];
+        const eyeSize={value:new THREE.Vector2(sizes[0],sizes[1])};
+        const living=material.onBeforeCompile;
+        material.onBeforeCompile=function(shader,renderer){
+          living.call(this,shader,renderer);
+          shader.uniforms.alphaEyeSize=eyeSize;
+          shader.fragmentShader=shader.fragmentShader.replace("uniform float alphaLivingPattern;","uniform float alphaLivingPattern; uniform vec2 alphaEyeSize;");
+          shader.fragmentShader=shader.fragmentShader.replace("diffuseColor.a=clamp(diffuseColor.a,0.0,0.95);",
+            "diffuseColor.a=clamp(diffuseColor.a,0.0,0.95);\n"+
+            "vec2 eyeL=(vAlphaStroke.xy-vec2(-0.31,0.25))/alphaEyeSize, eyeR=(vAlphaStroke.xy-vec2(0.31,0.25))/alphaEyeSize;\n"+
+            "vec2 eyeD=dot(eyeL,eyeL)<dot(eyeR,eyeR)?eyeL:eyeR; float eyeQ=length(eyeD);\n"+
+            "if(eyeQ<1.08){\n"+
+            "  float side=sign(vAlphaStroke.x); float t=alphaLivingClock; vec2 d=eyeD;\n"+
+            "  float q=d.y*0.85+d.x*0.5*side+0.18*sin(2.3*d.x*side+1.7*d.y+t*0.9)+0.07*sin(7.0*d.y-t*1.6);\n"+
+            "  float lines=pow(0.5+0.5*sin(32.0*q-t*3.2),7.0);\n"+
+            "  float fine=0.45*pow(0.5+0.5*sin(61.0*q+9.0*d.x*side-t*4.6),12.0)*smoothstep(0.35,1.0,sin(11.0*d.y-4.0*d.x*side+t*3.1+2.0*sin(7.0*q)));\n"+
+            "  float broken=smoothstep(-0.1,0.9,sin(5.0*d.x*side-3.0*d.y+t*2.3+2.0*sin(13.0*q)));\n"+
+            "  float e=0.5+0.5*sin(3.0*eyeQ+2.0*q-t*1.7);\n"+
+            "  diffuseColor.rgb=mix(diffuseColor.rgb*(0.72+0.38*e),vec3(1.0,0.96,0.70),clamp(0.75*lines*broken+fine,0.0,0.78));\n"+
+            "  diffuseColor.a=mix(diffuseColor.a,0.90+0.08*e,1.0-smoothstep(0.90,1.0,eyeQ));\n"+
+            "}");
+        };
+      }
+      material.customProgramCacheKey=()=>key+"|alpha-living-v2|"+material.name;
       material.needsUpdate=true;
     }
   });
