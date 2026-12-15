@@ -1,0 +1,62 @@
+From 3205654bfceed7408bc87079f2cc55bab9b81b62 Mon Sep 17 00:00:00 2001
+From: whatsupjosie <whatsupjosie@gmail.com>
+Date: Wed, 9 Dec 2026 02:12:30 -0800
+Subject: [PATCH 13/21] Keep verbatim prompts out of persisted PubPartner turn
+ logs
+
+Reconcile Horizon's source-restore regression with the owner-scoped turn log. Preserve prompt formatting for live callers and retain the source reference and hash for exact restore.
+---
+ modules/pubpartner_core.py            | 12 ++++--------
+ tests/horizon_ref_pubpartner_spine.py | 11 ++++++++---
+ 2 files changed, 12 insertions(+), 11 deletions(-)
+
+diff --git a/modules/pubpartner_core.py b/modules/pubpartner_core.py
+index 704d3ed5..6467cceb 100644
+--- a/modules/pubpartner_core.py
++++ b/modules/pubpartner_core.py
+@@ -2307,14 +2307,10 @@ class PubPartnerSpine:
+                 notes["items"] = [{"id": item.get("id"), "kind": item.get("kind")}
+                                   for item in notes["items"] if isinstance(item, dict)]
+                 notes["text_status"] = "omitted_turn_log_ref_only"
+-        if "fcp1_text" in light:
+-            light["fcp1_text"] = _clip(light["fcp1_text"], 4000)
+-        if "fcp1_json" in light:
+-            light["fcp1_json"] = _clip(light["fcp1_json"], 4000)
+-        if "llm_prompt_text" in light:
+-            light["llm_prompt_text"] = _clip(light["llm_prompt_text"], 4000)
+-        if "llm_prompt_json" in light:
+-            light["llm_prompt_json"] = _clip(light["llm_prompt_json"], 4000)
++        # These live/debug renderings can contain the exact source and attached
++        # private context even after the structured packet has been trimmed.
++        for field in ("fcp1_text", "fcp1_json", "llm_prompt_text", "llm_prompt_json"):
++            light.pop(field, None)
+         # default=str: one value that JSON cannot encode (a Path, a dataclass) must not cost the whole turn row.
+         row = json.dumps(light, ensure_ascii=False, default=str) + "\n"
+         append_row(path, row)
+diff --git a/tests/horizon_ref_pubpartner_spine.py b/tests/horizon_ref_pubpartner_spine.py
+index 6f5f99bb..9125dcd0 100644
+--- a/tests/horizon_ref_pubpartner_spine.py
++++ b/tests/horizon_ref_pubpartner_spine.py
+@@ -193,11 +193,16 @@ async def test_restore_source_span_is_exact_and_turn_log_does_not_duplicate_full
+     assert span["span"]["text"] == exact[start:end]
+     assert span["span"]["sha256"]
+ 
+-    log_path = tmp_path / "pubpartner" / "sessions" / "josie_spanlog_turns.jsonl"
+-    logged = json.loads(log_path.read_text(encoding="utf-8").splitlines()[-1])
++    log_path = tmp_path / "pubpartner" / "sessions" / "josie" / "spanlog_turns.jsonl"
++    log_text = log_path.read_text(encoding="utf-8")
++    logged = json.loads(log_text.splitlines()[-1])
+     assert logged["fcp1"]["msg"]["text_status"] == "omitted_turn_log_ref_only"
++    assert logged["fcp1"]["msg"]["ref"]["id"] == turn["source"]["id"]
+     assert "text" not in logged["fcp1"]["msg"]
+-    assert exact not in log_path.read_text(encoding="utf-8")
++    for field in ("fcp1_text", "fcp1_json", "llm_prompt_text", "llm_prompt_json"):
++        assert field in turn
++        assert field not in logged
++    assert "βeta line" not in log_text
+ 
+ 
+ def test_compact_text_contains_source_policy_when_ref_only(tmp_path):
+-- 
+2.43.0
+

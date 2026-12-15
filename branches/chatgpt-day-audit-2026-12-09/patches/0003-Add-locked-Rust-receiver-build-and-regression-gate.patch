@@ -1,0 +1,44 @@
+From 4b673dd2acc2e92a81d951c523c8e9ece33344ad Mon Sep 17 00:00:00 2001
+From: whatsupjosie <whatsupjosie@gmail.com>
+Date: Sat, 5 Dec 2026 08:10:52 -0800
+Subject: [PATCH 03/21] Add locked Rust receiver build and regression gate
+
+---
+ .../rust-receiver-authority-gate.yml          | 25 +++++++++++++++++++
+ 1 file changed, 25 insertions(+)
+ create mode 100644 .github/workflows/rust-receiver-authority-gate.yml
+
+diff --git a/.github/workflows/rust-receiver-authority-gate.yml b/.github/workflows/rust-receiver-authority-gate.yml
+new file mode 100644
+index 00000000..d8e0be77
+--- /dev/null
++++ b/.github/workflows/rust-receiver-authority-gate.yml
+@@ -0,0 +1,25 @@
++name: Rust receiver authority gate
++on:
++  push:
++    branches: [rust-receiver-authority-2026-12-05]
++  workflow_dispatch:
++permissions:
++  contents: read
++jobs:
++  receiver:
++    runs-on: ubuntu-latest
++    timeout-minutes: 25
++    steps:
++      - uses: actions/checkout@v4
++      - name: Use installed stable Rust
++        run: |
++          rustup toolchain install stable --profile minimal
++          rustup override set stable
++      - name: Use online dependencies in disposable checkout
++        run: |
++          mv rust_crate/.cargo/config.toml "$RUNNER_TEMP/pubcast-vendor-config.toml"
++          cargo fetch --manifest-path rust_crate/Cargo.toml --locked
++      - name: Compile and test receiver authority
++        run: cargo test --manifest-path rust_crate/Cargo.toml --locked --bin ws_renderer camera_control::tests -- --test-threads=1
++      - name: Build renderer binary
++        run: cargo build --manifest-path rust_crate/Cargo.toml --locked --bin ws_renderer
+-- 
+2.43.0
+

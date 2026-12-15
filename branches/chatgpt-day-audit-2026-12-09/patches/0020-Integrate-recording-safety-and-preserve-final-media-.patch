@@ -1,0 +1,2993 @@
+From 8b38946742d50b98cfef612b6b06ce39beedee15 Mon Sep 17 00:00:00 2001
+From: whatsupjosie <whatsupjosie@gmail.com>
+Date: Wed, 9 Dec 2026 14:15:31 -0800
+Subject: [PATCH 20/21] Integrate recording safety and preserve final media
+ evidence [skip ci]
+
+Retain capture and mode ownership through interrupted starts, failed stops and registration retries. Preserve measured timing with portable takes; recheck privacy and microphone/storage admission; serialize performer sends and close/rebind their lifecycle; wait for the browser's real final media event.
+
+Select generic fixes on efe6255. Keep the target's native raw-media refusal and original renderer; the full native candidate remains Parts work. Preserve original assets and concurrent target changes. The accompanying audit handoff records actual runs, the pre-existing cut-overlap failure, and untested behavior.
+
+Prepared by ChatGPT (OpenAI).
+Co-authored-by: ChatGPT <chatgpt@openai.com>
+---
+ main.py                                       |  24 +-
+ modules/avatar_performer.py                   |  81 +++--
+ modules/capture.py                            |  93 +++--
+ modules/production_routes.py                  | 108 ++++--
+ modules/recording.py                          |  59 +++-
+ modules/recording_modes.py                    | 184 ++++++----
+ modules/studio_camera_preflight.py            |  42 ++-
+ static/production25d_app.js                   |   5 +-
+ tests/test_capture_engine_safety.py           |  54 +++
+ tests/test_capture_report_portability.py      | 207 +++++++++++
+ tests/test_capture_start_lifecycle.py         | 173 ++++++++++
+ tests/test_performer_host_lifecycle.py        | 103 ++++++
+ tests/test_performer_streamer_lifecycle.py    | 115 +++++++
+ tests/test_recording_assembly_safety.py       | 286 ++++++++++++++++
+ tests/test_recording_faults_e2e.py            |  77 ++++-
+ tests/test_recording_integration_browser.py   | 113 ++++++
+ .../test_recording_mode_failure_lifecycle.py  | 321 ++++++++++++++++++
+ tests/test_recording_mode_start_lifecycle.py  | 127 +++++++
+ tests/test_recording_modes_e2e.py             |  24 +-
+ tests/test_recording_start_gate.py            |  10 +-
+ 20 files changed, 2041 insertions(+), 165 deletions(-)
+ create mode 100644 tests/test_capture_report_portability.py
+ create mode 100644 tests/test_capture_start_lifecycle.py
+ create mode 100644 tests/test_performer_host_lifecycle.py
+ create mode 100644 tests/test_performer_streamer_lifecycle.py
+ create mode 100644 tests/test_recording_assembly_safety.py
+ create mode 100644 tests/test_recording_mode_failure_lifecycle.py
+ create mode 100644 tests/test_recording_mode_start_lifecycle.py
+
+diff --git a/main.py b/main.py
+index 629426bb..2155185d 100644
+--- a/main.py
++++ b/main.py
+@@ -838,6 +838,20 @@ async def _finish_recordings_at_shutdown(application: FastAPI) -> None:
+         await service.shutdown()
+ 
+ 
++async def _stop_performer_link(application: FastAPI) -> None:
++    """End the owned sender and reconnect task before stopping its renderer."""
++    task = getattr(application.state, "avatar_performer_connect_task", None)
++    if task is not None and not task.done():
++        task.cancel()
++        await asyncio.gather(task, return_exceptions=True)
++    manager = getattr(application.state, "avatar_performer_manager", None)
++    if manager is not None:
++        try:
++            await manager.stop()
++        except Exception:
++            logger.debug("AvatarPerformerManager shutdown failed", exc_info=True)
++
++
+ @asynccontextmanager
+ async def lifespan(application: FastAPI):
+     global hub, bot_manager, room_manager, inference, cameras, recording, blackbox_witness
+@@ -944,6 +958,9 @@ async def lifespan(application: FastAPI):
+                 await rearmed_rust_camera.start()
+             except Exception:
+                 logger.exception("Rust camera re-entry unavailable")
++        rearmed_performer = getattr(application.state, "avatar_performer_manager", None)
++        if rearmed_performer is not None:
++            application.state.avatar_performer_connect_task = asyncio.create_task(rearmed_performer.start())
+         rearmed_cadet = getattr(application.state, "camera_cadet", None)
+         if rearmed_cadet is not None:
+             try:
+@@ -964,6 +981,7 @@ async def lifespan(application: FastAPI):
+             await _finish_recordings_at_shutdown(application)
+             if rearmed_camera_broadcast is not None:
+                 await rearmed_camera_broadcast.stop()
++            await _stop_performer_link(application)
+             if rearmed_rust_camera is not None:
+                 try:
+                     await rearmed_rust_camera.stop()
+@@ -1228,7 +1246,9 @@ async def lifespan(application: FastAPI):
+     else:
+         logger.info("[5b/12] IRM engine monitor — not available")
+     if _HAS_AVATAR_PERFORMER and AvatarPerformerManager is not None:
+-        performer_manager = AvatarPerformerManager()
++        # Use the same configured endpoint as the existing Rust camera runtime.
++        performer_manager = AvatarPerformerManager(
++            ws_url=os.getenv("PUBCAST_RUST_CAMERA_CONTROL_URL", "ws://127.0.0.1:8765"))
+         # Fire-and-forget: PerformerStreamer.connect() already retries forever
+         # with backoff (see modules/avatar_performer.py). Awaiting it directly
+         # here would block boot indefinitely whenever no Rust renderer is
+@@ -2132,6 +2152,8 @@ async def lifespan(application: FastAPI):
+             await pete_enhanced.shutdown_twin_engine_system()
+         except Exception:
+             logger.debug("e-PETE shutdown failed", exc_info=True)
++    # Stop the sender/reconnect task before the renderer it talks to.
++    await _stop_performer_link(application)
+     rust_camera_runtime = getattr(application.state, "rust_camera_runtime", None)
+     camera_pool = getattr(application.state, "camera_pool", None)
+     if camera_pool is not None:
+diff --git a/modules/avatar_performer.py b/modules/avatar_performer.py
+index b10dd959..6a27841f 100644
+--- a/modules/avatar_performer.py
++++ b/modules/avatar_performer.py
+@@ -644,8 +644,8 @@ class ProceduralIdle:
+ class PerformerStreamer:
+     """
+     Manages the WebSocket connection to the Rust renderer.
+-    Buffers frames during reconnect; deque(maxlen=90) is thread-safe for
+-    append/popleft from separate coroutines under asyncio.
++    Buffers frames during reconnect. One sender drains the queue at a time,
++    including while a socket send yields to another performer.
+     """
+ 
+     MAX_BUFFER = 90   # ~3s at 30fps
+@@ -656,6 +656,9 @@ class PerformerStreamer:
+         self._buf:       Deque[str] = deque(maxlen=self.MAX_BUFFER)
+         self._connected = False
+         self._reconnect_delay = 2.0
++        self._reconnect_task: Optional[asyncio.Task] = None
++        self._closed = False   # set by close(): no reconnect may start afterwards
++        self._send_lock = asyncio.Lock()
+ 
+     async def connect(self, max_attempts: Optional[int] = None):
+         """
+@@ -670,13 +673,20 @@ class PerformerStreamer:
+                              is running, which is the normal case.
+         """
+         attempt = 0
+-        while True:
++        while not self._closed:
+             try:
+-                self._ws = await websockets.connect(self._url)
++                socket = await websockets.connect(self._url)
++                if self._closed:
++                    # A handshake may finish after stop() closed this sender.
++                    await socket.close()
++                    raise ConnectionError("PerformerStreamer closed while connecting")
++                self._ws = socket
+                 self._connected = True
+                 logger.info(f"PerformerStreamer connected to {self._url}")
+                 return
+             except Exception as e:
++                if self._closed:
++                    raise
+                 attempt += 1
+                 if max_attempts is not None and attempt >= max_attempts:
+                     logger.info(
+@@ -689,6 +699,7 @@ class PerformerStreamer:
+                     f"retry in {self._reconnect_delay}s"
+                 )
+                 await asyncio.sleep(self._reconnect_delay)
++        raise ConnectionError("PerformerStreamer was closed before it connected")
+ 
+     async def send_frame(self, frame: PerformedFrame):
+         payload = {
+@@ -699,33 +710,58 @@ class PerformerStreamer:
+         }
+         msg = json.dumps(payload)
+ 
+-        if not self._connected or self._ws is None:
+-            self._buf.append(msg)
+-            return
++        async with self._send_lock:
++            if self._closed:
++                return
++            if not self._connected or self._ws is None:
++                self._buf.append(msg)
++                return
+ 
+-        while self._buf:
++            # Keep the drain and the new send together: two performers must not
++            # both send and remove the same buffered frame across an await.
++            while self._buf and not self._closed:
++                try:
++                    await self._ws.send(self._buf[0])
++                except Exception:
++                    self._connected = False
++                    if not self._closed:
++                        self._buf.append(msg)
++                        self._schedule_reconnect()
++                    return
++                self._buf.popleft()
++
++            if self._closed:
++                return
+             try:
+-                await self._ws.send(self._buf.popleft())
+-            except (websockets.exceptions.ConnectionClosed, Exception):
++                await self._ws.send(msg)
++            except Exception:
+                 self._connected = False
+-                self._buf.appendleft(msg)
+-                self._reconnect_task = asyncio.create_task(self._reconnect())
+-                return
++                if not self._closed:
++                    self._buf.append(msg)
++                    self._schedule_reconnect()
+ 
+-        try:
+-            await self._ws.send(msg)
+-        except (websockets.exceptions.ConnectionClosed, Exception):
+-            self._connected = False
+-            self._buf.append(msg)
+-            self._reconnect_task = asyncio.create_task(self._reconnect())
++    def _schedule_reconnect(self) -> None:
++        """One reconnect at a time, and none once closed."""
++        if self._closed or (self._reconnect_task is not None and not self._reconnect_task.done()):
++            return
++        self._reconnect_task = asyncio.create_task(self._reconnect())
+ 
+     async def _reconnect(self):
+         await asyncio.sleep(self._reconnect_delay)
+         await self.connect()
+ 
+     async def close(self):
++        """Close the socket and end any reconnect still trying, so shutdown leaves nothing running."""
++        self._closed = True
++        task, self._reconnect_task = self._reconnect_task, None
++        if task is not None and not task.done() and task is not asyncio.current_task():
++            task.cancel()
++            await asyncio.gather(task, return_exceptions=True)
+         if self._ws:
+-            await self._ws.close()
++            try:
++                await self._ws.close()
++            except Exception:
++                logger.debug("PerformerStreamer socket close failed", exc_info=True)
+         self._connected = False
+ 
+ 
+@@ -906,6 +942,11 @@ class AvatarPerformerManager:
+         Pass max_attempts when calling from app startup so boot can't hang.
+         """
+         self._streamer = PerformerStreamer(self._url)
++        # A stopped host can re-enter its lifespan with the same manager and
++        # performers. Their old sender is closed; keep the performers and bind
++        # them to the new connection before accepting another pose.
++        for performer in list(self._performers.values()):
++            performer.streamer = self._streamer
+         try:
+             await self._streamer.connect(max_attempts=max_attempts)
+         except Exception:
+diff --git a/modules/capture.py b/modules/capture.py
+index 6b419f6e..8c8cb5fd 100644
+--- a/modules/capture.py
++++ b/modules/capture.py
+@@ -535,7 +535,11 @@ class _CaptureProcess:
+         return True
+ 
+     async def terminate(self) -> None:
+-        self.stopped_at = time.time()
++        # A failed/cancelled start may already have ended this encoder while
++        # retaining its handle for artifact registration. That later stop must
++        # not extend the capture window after the process finished.
++        if self.stopped_at is None or self.proc.returncode is None:
++            self.stopped_at = time.time()
+         if self.paused:
+             # Nothing is running: the last piece was finished when the take was paused.
+             self.paused_seconds += self.stopped_at - (self.paused_since or self.stopped_at)
+@@ -612,7 +616,10 @@ class FFmpegCaptureEngine:
+         synthetic_paths: List[Path] = []
+         spawn_failures: List[dict] = []
+         reserved_names = self._reserved_names(session_dir)
++        commands = []
+ 
++        # Validate every source command before opening the first encoder. A
++        # later unsupported source must not strand encoders that started earlier.
+         for src in sources:
+             ext = profile.container.value          # mp4 / webm / wav / mov
+             out_path = _reserve_output_path(session_dir, _file_stem(src.source_id), ext, reserved_names)
+@@ -628,25 +635,34 @@ class FFmpegCaptureEngine:
+ 
+             # -n: FFmpeg refuses to write over a file that is already there, so no recording is ever replaced.
+             cmd = [self._bin, "-n", "-hide_banner"] + input_args + output_args
+-            cp = await self._spawn(cmd, src.source_id, out_path)
+-            if cp is None:
+-                spawn_failures.append({"source_id": src.source_id, "returncode": None,
+-                                       "error": "FFmpeg could not be started for this source; see the server log"})
+-            else:
+-                procs.append(cp)
+-                output_paths.append(out_path)
+-                if src.transport.value.lower() == "virtual":
+-                    synthetic_paths.append(out_path)
+-                    logger.warning(
+-                        "Source %s is a virtual camera: %s will contain an FFmpeg test pattern, not rendered PubWorld video.",
+-                        src.source_id, out_path,
+-                    )
+-
+-        await self._register_started(session_id, procs, spawn_failures)
++            commands.append((src, out_path, cmd))
++
++        try:
++            for src, out_path, cmd in commands:
++                cp = await self._spawn(cmd, src.source_id, out_path)
++                if cp is None:
++                    spawn_failures.append({"source_id": src.source_id, "returncode": None,
++                                           "error": "FFmpeg could not be started for this source; see the server log"})
++                else:
++                    procs.append(cp)
++                    output_paths.append(out_path)
++                    if src.transport.value.lower() == "virtual":
++                        synthetic_paths.append(out_path)
++                        logger.warning(
++                            "Source %s is a virtual camera: %s will contain an FFmpeg test pattern, not rendered PubWorld video.",
++                            src.source_id, out_path,
++                        )
++
++            await self._register_started(session_id, procs, spawn_failures)
++        except BaseException:
++            if synthetic_paths:
++                self._synthetic[session_id] = synthetic_paths
++                self._bound(self._synthetic)
++            await self._finish_interrupted_start(session_id, procs)
++            raise
+         if synthetic_paths:
+             self._synthetic[session_id] = synthetic_paths
+-            while len(self._synthetic) > 50:   # bounded: drop the oldest session's record
+-                self._synthetic.pop(next(iter(self._synthetic)))
++            self._bound(self._synthetic)
+ 
+         return output_paths
+ 
+@@ -673,12 +689,42 @@ class FFmpegCaptureEngine:
+         if "-vn" not in args:
+             args = ["-vn"] + args
+         cmd = [self._bin, "-n", "-hide_banner"] + audio_input.ffmpeg_args() + args
+-        cp = await self._spawn(cmd, safe_name, out_path)
+-        failures = [] if cp is not None else [{"source_id": safe_name, "returncode": None,
+-                                               "error": "FFmpeg could not be started for the microphone; see the server log"}]
+-        await self._register_started(session_id, [cp] if cp is not None else [], failures)
++        cp = None
++        try:
++            cp = await self._spawn(cmd, safe_name, out_path)
++            failures = [] if cp is not None else [{"source_id": safe_name, "returncode": None,
++                                                   "error": "FFmpeg could not be started for the microphone; see the server log"}]
++            await self._register_started(session_id, [cp] if cp is not None else [], failures)
++        except BaseException:
++            await self._finish_interrupted_start(session_id, [cp] if cp is not None else [])
++            raise
+         return [out_path] if cp is not None else []
+ 
++    async def _finish_interrupted_start(self, session_id: str, procs: List["_CaptureProcess"]) -> None:
++        """End opened encoders after a start error, retaining their files for the normal stop path.
++
++        A later source or the startup check can be cancelled after earlier encoders are already live.
++        Keep every handle owned even when termination fails. Do not consume ``stop()``'s output paths
++        here: the caller handling the original error still needs to register those partial files with
++        the take. Repeated cancellation cannot interrupt this cleanup or replace the original error.
++        """
++        if not procs:
++            return
++        self._active[session_id] = procs
++        finishing = asyncio.gather(*(cp.terminate() for cp in procs), return_exceptions=True)
++        while True:
++            try:
++                results = await asyncio.shield(finishing)
++                break
++            except asyncio.CancelledError:
++                if finishing.cancelled():
++                    logger.error("Capture cleanup for %s was cancelled; the encoders remain owned for retry", session_id)
++                    return
++        for cp, result in zip(procs, results):
++            if isinstance(result, BaseException):
++                logger.error("Capture cleanup for %s/%s failed; retained for retry: %s",
++                             session_id, cp.source_id, result)
++
+     def _reserved_names(self, session_dir: Path) -> set:
+         """Names nobody may record to in ``session_dir``: files already there, and every file a running
+         encoder is writing into that folder (its file may not exist yet in the first moments)."""
+@@ -835,7 +881,8 @@ class FFmpegCaptureEngine:
+         elif cp.join.get("state") == "unchecked":
+             warnings.append(f"The pieces of this paused recording were joined, but {cp.join.get('error')}, "
+                             "so each piece is kept beside the joined file")
+-        report = {"source_id": cp.source_id, "returncode": cp.proc.returncode, "output_bytes": size,
++        report = {"source_id": cp.source_id, "output_file": cp.output_path.name,
++                  "returncode": cp.proc.returncode, "output_bytes": size,
+                   "wall_seconds": round(end - cp.started_at, 2), "encoded_seconds": encoded, "speed": speed,
+                   "warnings": warnings, "log": cp.log_path.as_posix() if cp.log_path else None}
+         # Measured file time is independent of the legacy active-window total,
+diff --git a/modules/production_routes.py b/modules/production_routes.py
+index b14a92f9..f109541c 100644
+--- a/modules/production_routes.py
++++ b/modules/production_routes.py
+@@ -48,7 +48,7 @@ from modules.program_audio_routes import create_program_audio_router
+ from modules.participant_audio import create_participant_audio_router
+ from starlette.requests import HTTPConnection
+ from modules.studio_console_actions import confirmed_stop_session_id, execute_studio_action, list_studio_actions
+-from modules.recording_modes import MODES as RECORDING_MODE_DESCRIPTIONS, ModeRequestError, RecordingModeController, default_sources
++from modules.recording_modes import MODES as RECORDING_MODE_DESCRIPTIONS, ModeFinalizationError, ModeRequestError, RecordingModeController, default_sources
+ 
+ logger = logging.getLogger("pubcast.production")
+ 
+@@ -92,6 +92,17 @@ def _bool_field(body: Dict[str, Any], key: str, *, default: bool = False) -> boo
+     return value
+ 
+ 
++def _microphone_input(body: Dict[str, Any]):
++    """Use the same validated microphone choice for readiness and actual start."""
++    text = _string_field(body, "audio_input", default="", max_length=300)
++    if not text:
++        return None
++    try:
++        return parse_audio_input(text)
++    except AudioInputError as exc:
++        raise HTTPException(400, str(exc))
++
++
+ def _numeric_field(body: Dict[str, Any], key: str, *, default: float | int, minimum: float | None = None) -> float:
+     value = body.get(key, default)
+     if isinstance(value, bool) or not isinstance(value, (int, float)):
+@@ -212,6 +223,16 @@ def create_production_router(
+         items = failures(session_id) if callable(failures) else []
+         return [item for item in items if phase is None or item.get("phase") == phase]
+ 
++    def _capture_report(session_id: str) -> List[Dict[str, Any]]:
++        report = getattr(capture_engine, "report", lambda _session_id: [])(session_id) or []
++        if report:
++            return report
++        read_saved = getattr(recording, "capture_report", None)
++        try:
++            return read_saved(session_id) if callable(read_saved) else []
++        except (OSError, ValueError) as exc:
++            raise CaptureNotFinished(f"Capture timing could not be read: {exc}. The original files are kept.") from exc
++
+     def _start_errors(session) -> List[Dict[str, Any]]:
+         """What could not start, for the start reply: the camcorder path's failures, then the mode's."""
+         items = [dict(item) for item in getattr(session, "capture_errors", []) or [] if item.get("phase") == "start"]
+@@ -221,12 +242,11 @@ def create_production_router(
+                 items.append(item)
+         return items
+ 
+-    async def _start_capture_for_session(session) -> List[str]:
++    async def _open_capture_for_session(session, microphone, mode_options) -> List[str]:
+         # The mode starts first: the show data needs no FFmpeg, and data-only and main-camera
+         # takes decide their own picture and sound.
+         if session.state == RecordingState.ACTIVE:
+-            mode_paths = await recording_modes.begin(session, audio_input=session_audio_inputs.get(session.session_id),
+-                                                     **session_mode_options.pop(session.session_id, {}))
++            mode_paths = await recording_modes.begin(session, audio_input=microphone, **mode_options)
+             if recording_modes.owns_capture(session.session_id):
+                 return [str(path) for path in mode_paths]
+         if session.state != RecordingState.ACTIVE:
+@@ -246,14 +266,26 @@ def create_production_router(
+             return []
+         profile = recording.get_profile(session.profile_id)
+         session_dir = recording._session_dir(session_id)
+-        microphone = session_audio_inputs.get(session_id)
++        # The microphone is passed only when one was chosen, so capture engines without the keyword keep working.
++        paths = await (
++            capture_engine.start(session_id, source_objects, profile, session_dir, audio_input=microphone)
++            if microphone is not None else
++            capture_engine.start(session_id, source_objects, profile, session_dir))
++        return [str(path) for path in paths]
++
++    async def _start_capture_for_session(session) -> List[str]:
++        if session.state != RecordingState.ACTIVE:
++            return []
++        session_id = session.session_id
+         task = capture_start_tasks.get(session_id)
+         if task is None:
+-            # The microphone is passed only when one was chosen, so capture engines without the keyword keep working.
+-            task = asyncio.create_task(
+-                capture_engine.start(session_id, source_objects, profile, session_dir, audio_input=microphone)
+-                if microphone is not None else
+-                capture_engine.start(session_id, source_objects, profile, session_dir))
++            # Own the mode's picture/sound startup as well as camcorder startup.
++            # A disconnected request cannot cancel it before the mode records
++            # its output keys; stop/PANIC waits for those keys before finalizing.
++            # Capture the admitted choices before yielding: a canceled start
++            # request releases its route bookkeeping while this task continues.
++            task = asyncio.create_task(_open_capture_for_session(
++                session, session_audio_inputs.get(session_id), session_mode_options.pop(session_id, {})))
+             capture_start_tasks[session_id] = task
+             task.add_done_callback(lambda _: capture_start_tasks.pop(session_id, None))
+         paths = await asyncio.shield(task)
+@@ -263,16 +295,19 @@ def create_production_router(
+         return [str(path) for path in paths]
+ 
+     async def _collect_capture_artifacts(session_id: str) -> List[Dict[str, Any]]:
++        starting = capture_start_tasks.get(session_id)
++        if starting is not None:
++            await asyncio.shield(starting)
+         session_audio_inputs.pop(session_id, None)
+         session_mode_options.pop(session_id, None)
+-        mode_artifacts = await recording_modes.end(session_id)
++        try:
++            mode_artifacts = await recording_modes.end(session_id)
++        except ModeFinalizationError as exc:
++            raise CaptureNotFinished(str(exc)) from exc
+         if mode_artifacts is not None:      # data only / main camera: the mode recorded and registered its own media
+             return mode_artifacts
+         if capture_engine is None or not getattr(capture_engine, "available", False):
+             return []
+-        starting = capture_start_tasks.get(session_id)
+-        if starting is not None:
+-            await asyncio.shield(starting)
+         pending = unregistered_outputs.setdefault(session_id, [])
+         if capture_engine.is_capturing(session_id):
+             paths = await capture_engine.stop(session_id)
+@@ -282,6 +317,17 @@ def create_production_router(
+             queued = {item["path"].as_posix() for item in pending}
+             pending.extend({"path": Path(path), "synthetic": Path(path).as_posix() in synthetic}
+                            for path in paths if Path(path).as_posix() not in queued)
++        reports = getattr(capture_engine, "report", lambda _session_id: [])(session_id) or []
++        persist_report = getattr(recording, "write_capture_report", None)
++        if reports and callable(persist_report):
++            try:
++                persist_report(session_id, reports)
++            except (OSError, ValueError) as exc:
++                # The stopped media is still queued above. A subsequent stop can
++                # retry the timing write and registration without losing files.
++                raise CaptureNotFinished(
++                    f"Recorded media is kept, but capture timing could not be saved: {exc}. Stop again to retry."
++                ) from exc
+         artifacts: List[Dict[str, Any]] = []
+         not_saved: List[str] = []
+         for item in list(pending):
+@@ -353,7 +399,7 @@ def create_production_router(
+         Returns the stopped session, its registered artifacts and the capture engine's warnings."""
+         artifacts = await _stop_capture_for_session(session_id)
+         session = recording.stop_session(session_id)
+-        warnings = [w for item in (getattr(capture_engine, "report", lambda _s: [])(session_id) or []) for w in item.get("warnings", [])]
++        warnings = [w for item in _capture_report(session_id) for w in item.get("warnings", [])]
+         if hub:
+             await hub.broadcast_system_event({
+                 "type": "recording_stopped",
+@@ -378,13 +424,18 @@ def create_production_router(
+ 
+         async def finish(session) -> None:
+             session_id = session.session_id
+-            capturing = session_id in capture_start_tasks or bool(capture_engine and capture_engine.is_capturing(session_id))
++            camcorder_start = session_id in capture_start_tasks and not recording_modes.owns_capture(session_id)
++            capturing = camcorder_start or bool(capture_engine and capture_engine.is_capturing(session_id))
+             try:
+                 artifacts = await _stop_capture_for_session(session_id)
+                 if capturing and not artifacts:
+                     errors.append({"session_id": session_id, "error": "Capture produced no registered media"})
+             except Exception as exc:
+                 errors.append({"session_id": session_id, "error": str(exc)})
++                # The encoder or its retained files still need finalization.
++                # Keep the session pending so PANIC/shutdown cannot report it
++                # stopped and a subsequent Stop can retry the same work.
++                return
+             for item in getattr(session, "capture_errors", []) or []:
+                 errors.append({"session_id": session_id, "source_id": item.get("source_id"), "error": item.get("error")})
+             if session.state in active_states:
+@@ -625,7 +676,8 @@ def create_production_router(
+             raise HTTPException(400, "mode must be text")
+         planned = _numeric_field(body, "planned_minutes", default=30, minimum=0)
+         report = recording_preflight(cameras, recording, sources=sources, profile_id=profile_id, host_override=host_override,
+-                                     mode=mode, record_data=body.get("record_data", True), planned_minutes=planned)
++                                     mode=mode, record_data=body.get("record_data", True), planned_minutes=planned,
++                                     audio_input=_microphone_input(body))
+         _blackbox_event(
+             "recording.preflight",
+             source="recording",
+@@ -698,8 +750,7 @@ def create_production_router(
+             session_id = str(session_data.get("session_id") or body.get("session_id"))
+             if stop_artifacts:
+                 session_data["artifacts"] = stop_artifacts
+-            report = getattr(capture_engine, "report", None)
+-            capture_report = report(session_id) if callable(report) else []
++            capture_report = _capture_report(session_id)
+             if capture_report:
+                 session_data["capture_report"] = capture_report
+             try:
+@@ -749,13 +800,7 @@ def create_production_router(
+         session_id = _string_field(body, "session_id", default="", max_length=128) or None
+         countdown = int(_numeric_field(body, "countdown_seconds", default=5, minimum=0))
+         host_override = _bool_field(body, "host_override", default=False)
+-        microphone = None
+-        audio_text = _string_field(body, "audio_input", default="", max_length=300)
+-        if audio_text:
+-            try:
+-                microphone = parse_audio_input(audio_text)
+-            except AudioInputError as exc:
+-                raise HTTPException(400, str(exc))
++        microphone = _microphone_input(body)
+ 
+         try:
+             session = recording.start_session(
+@@ -767,6 +812,7 @@ def create_production_router(
+                 host_override=host_override,
+                 mode=mode,
+                 record_data=record_data,
++                audio_input=microphone,
+             )
+         except PreflightRefusal as exc:
+             raise HTTPException(409, {"message": str(exc), "refusals": exc.report["gate"]["refusals"],
+@@ -838,7 +884,7 @@ def create_production_router(
+         """Activate a recording session (transition from countdown to active)."""
+         try:
+             session = recording.activate_session(session_id)
+-        except (KeyError, ValueError) as exc:
++        except (KeyError, ValueError, PermissionError) as exc:
+             raise HTTPException(400, str(exc))
+ 
+         capture_paths = await _start_capture_for_session(session)
+@@ -870,8 +916,7 @@ def create_production_router(
+             raise HTTPException(409, str(exc))
+ 
+         response = session.to_dict()
+-        report = getattr(capture_engine, "report", None)
+-        capture_report = report(session_id) if callable(report) else []
++        capture_report = _capture_report(session_id)
+         if capture_report:
+             response["capture_report"] = capture_report
+         return response
+@@ -898,6 +943,9 @@ def create_production_router(
+             return list(result or [])
+ 
+         try:
++            if live and not paused:
++                # Check current room permission before reopening any media.
++                recording._validate_sources(session.sources, host_override=session.host_override)
+             # The camcorder path's cameras (every chosen camera, for the whole take) ...
+             if live and capture_engine is not None and capture_engine.is_capturing(session_id):
+                 problems += await engine_pause(paused)
+@@ -918,7 +966,7 @@ def create_production_router(
+         _note_capture_errors(session_id, problems)
+         try:
+             session = recording.pause_session(session_id, paused)
+-        except (KeyError, ValueError) as exc:
++        except (KeyError, ValueError, PermissionError) as exc:
+             try:
+                 if engine_changed:
+                     await engine_pause(not paused)
+diff --git a/modules/recording.py b/modules/recording.py
+index e6848c5f..665d980b 100644
+--- a/modules/recording.py
++++ b/modules/recording.py
+@@ -320,6 +320,7 @@ class RecordingService:
+         countdown_seconds: int = 5,
+         mode: str = "camcorder",
+         record_data: bool = True,
++        audio_input: Any = None,
+     ) -> RecordingSession:
+         from .recording_modes import validate_mode_request  # recording_modes imports this module
+ 
+@@ -343,7 +344,8 @@ class RecordingService:
+             # gate cannot be skipped by any of them. It refuses only what would certainly lose the take.
+             from .studio_camera_preflight import start_gate  # it imports this module
+             preflight = start_gate(self.cameras, self, sources=sources, profile_id=profile_id,
+-                                   host_override=host_override, mode=mode, record_data=record_data)
++                                   host_override=host_override, mode=mode, record_data=record_data,
++                                   audio_input=audio_input)
+         else:
+             preflight = None
+ 
+@@ -435,6 +437,9 @@ class RecordingService:
+         session = self.get_session(session_id)
+         if session.state not in {RecordingState.REQUESTED, RecordingState.COUNTDOWN}:
+             raise ValueError(f"Cannot activate session in state {session.state}")
++        # A countdown can outlive a room policy change. The
++        # permission checked when the take was requested is not current proof.
++        self._validate_sources(session.sources, host_override=session.host_override)
+         self._commit_metadata(session, state=RecordingState.ACTIVE, updated_at=time.time())
+         self._blackbox_event("recording.state", actor=session.operator, data={"session_id": session.session_id, "state": "active"})
+         logger.info("Recording session %s is now active", session_id)
+@@ -579,6 +584,8 @@ class RecordingService:
+         session = self.get_session(session_id)
+         if session.state not in {RecordingState.ACTIVE, RecordingState.PAUSED}:
+             raise ValueError("Cannot pause a session that is not active")
++        if not paused:
++            self._validate_sources(session.sources, host_override=session.host_override)
+         self._commit_metadata(session, state=RecordingState.PAUSED if paused else RecordingState.ACTIVE, updated_at=time.time())
+         self._blackbox_event("recording.state", actor=session.operator, data={"session_id": session.session_id, "state": session.state.value, "paused": paused})
+         logger.info("Recording session %s %s", session_id, "paused" if paused else "resumed")
+@@ -695,12 +702,54 @@ class RecordingService:
+             raise ValueError(f"Data file must be a regular file in the session folder: {path.name}")
+         if path.name == f"{session_id}.json" or not _DATA_FILE_NAME.fullmatch(path.name):
+             raise ValueError(f"Not a valid data file name: {path.name}")
+-        if path.name not in session.data_files:
+-            session.data_files.append(path.name)
+-        session.updated_at = time.time()
+-        self._write_metadata(session)
++        files = list(session.data_files)
++        if path.name not in files:
++            files.append(path.name)
++        self._commit_metadata(session, data_files=files, updated_at=time.time())
+         return path.name
+ 
++    def _capture_report_path(self, session_id: str) -> Path:
++        # A valid take ID can itself be "capture_report". Never use its session
++        # metadata filename for the timing sidecar.
++        name = "capture_report.data.json" if session_id == "capture_report" else "capture_report.json"
++        return self._session_dir(session_id) / name
++
++    @staticmethod
++    def _read_capture_report(path: Path, session_id: str) -> Dict[str, Any]:
++        if path.is_symlink():
++            raise ValueError("Capture timing must be a regular owned data file")
++        payload = json.loads(path.read_text(encoding="utf-8"))
++        if (not isinstance(payload, dict) or payload.get("schema") != "pubcast-capture-report/1"
++                or payload.get("session_id") != session_id or not isinstance(payload.get("sources"), list)
++                or not all(isinstance(source, dict) for source in payload["sources"])):
++            raise ValueError("Capture timing filename is occupied by an unrelated or invalid file")
++        return payload
++
++    def write_capture_report(self, session_id: str, reports: List[Dict[str, Any]]) -> str:
++        """Keep measured piece clocks and feed accounting with the portable take.
++
++        This records evidence from the capture engine; it does not manufacture
++        synchronization or recover frames a source never supplied. An existing
++        unrelated file is preserved, and a failed write leaves stop retryable.
++        """
++        self.get_session(session_id)
++        if not isinstance(reports, list) or not all(isinstance(source, dict) for source in reports):
++            raise ValueError("Capture timing reports must be a list of source reports")
++        path = self._capture_report_path(session_id)
++        if path.exists() or path.is_symlink():
++            self._read_capture_report(path, session_id)
++        write_json(path, {"schema": "pubcast-capture-report/1", "session_id": session_id,
++                          "updated_at": time.time(), "sources": reports})
++        return self.attach_data_file(session_id, path)
++
++    def capture_report(self, session_id: str) -> List[Dict[str, Any]]:
++        """Read the saved capture evidence after restart or portable import."""
++        session = self.get_session(session_id)
++        path = self._capture_report_path(session_id)
++        if path.name not in session.data_files:
++            return []
++        return self._read_capture_report(path, session_id)["sources"]
++
+     # ------------------------------------------------------------------
+     # Import / export
+     @staticmethod
+diff --git a/modules/recording_modes.py b/modules/recording_modes.py
+index 5c8de0a2..b0084080 100644
+--- a/modules/recording_modes.py
++++ b/modules/recording_modes.py
+@@ -157,6 +157,10 @@ class ModeRequestError(ValueError):
+     """A recording request asks for something its mode cannot do."""
+ 
+ 
++class ModeFinalizationError(RuntimeError):
++    """A mode still owns encoders or finished media that Stop must retry."""
++
++
+ # ── Request validation ─────────────────────────────────────────────────────────────────────────────────────────
+ def _is_listener(camera) -> bool:
+     try:
+@@ -573,6 +577,9 @@ class ModeTake:
+         self._busy = asyncio.Lock()
+         self._closing: Dict[int, asyncio.Task] = {}   # segments closing in the background (see _close_later)
+         self._paused_keys: Dict[str, str] = {}
++        # The take owns completed outputs until each artifact reaches session
++        # metadata. Stop and registration failures must leave them retryable.
++        self._pending_media: Dict[Path, Dict[str, Any]] = {}
+ 
+     # -- start ---------------------------------------------------------------------------------------------
+     async def begin(self) -> List[str]:
+@@ -589,7 +596,11 @@ class ModeTake:
+         if self.mode in ("data_only", "main_camera"):
+             jobs.append(self._start_sound())
+         async with self._busy:
+-            for result in await asyncio.gather(*jobs):
++            # A failure must not detach a sibling that is still opening media.
++            results = await asyncio.gather(*jobs, return_exceptions=True)
++            for result in results:
++                if isinstance(result, BaseException):
++                    raise result
+                 paths += result
+         if self.mode == "main_camera":
+             self._worker = asyncio.create_task(self._work(), name=f"recording-mode-{self.session_id}")
+@@ -660,14 +671,23 @@ class ModeTake:
+                     return None
+             key = f"{self.session_id}~sound~{source_id}"
+             source = dataclasses.replace(camera, source_id="sound_" + re.sub(r"[^A-Za-z0-9._-]", "_", source_id))
+-            out = await engine.start(key, [source], profile, self.dir)
++            # The engine can retain a partial file even when start raises. Own
++            # its key before yielding, so the normal stop can collect it.
++            entry.update(key=key, state="starting")
++            try:
++                out = await engine.start(key, [source], profile, self.dir)
++            except BaseException as exc:
++                entry.update(state="failed", note=str(exc)[:400] or "sound startup interrupted")
++                raise
++            if out:
++                entry["file"] = Path(out[0]).name
+             failures = engine.startup_failures(key) if hasattr(engine, "startup_failures") else []
+             if failures:
+                 text = " ".join(str(f.get("error", "")) for f in failures)
+                 silent = bool(_NO_AUDIO_STREAM.search(text))
+                 entry.update(state="none" if silent else ("failed" if self.sources_named else "unavailable"),
+                              note="this source has no sound" if silent else text[:400])
+-                await engine.stop(key)
++                await self._stop_encoder(key)
+                 if not silent and not self.sources_named:
+                     self.notes.append(f"Sound of {source_id} could not be opened, so it is not recorded: {text[:200]}")
+                 return None
+@@ -678,21 +698,31 @@ class ModeTake:
+ 
+         async def microphone() -> Optional[str]:
+             key = f"{self.session_id}~microphone"
+-            out = await engine.start_audio_input(key, self.audio_input, profile, self.dir, name="microphone")
+-            failures = engine.startup_failures(key)
+             self.microphone = {"input": self.audio_input.describe(), "key": key,
+-                               "file": Path(out[0]).name if out else None,
+-                               "state": "failed" if failures or not out else "recording",
+-                               "note": " ".join(str(f.get("error", "")) for f in failures)[:400] or None}
++                               "file": None, "state": "starting", "note": None}
++            try:
++                out = await engine.start_audio_input(key, self.audio_input, profile, self.dir, name="microphone")
++            except BaseException as exc:
++                self.microphone.update(state="failed", note=str(exc)[:400] or "microphone startup interrupted")
++                raise
++            failures = engine.startup_failures(key)
++            self.microphone.update(file=Path(out[0]).name if out else None,
++                                   state="failed" if failures or not out else "recording",
++                                   note=" ".join(str(f.get("error", "")) for f in failures)[:400] or None)
+             if failures:
+-                await engine.stop(key)
++                await self._stop_encoder(key)
+                 return None
+             return str(out[0]) if out else None
+ 
+         jobs = [one(source_id) for source_id in self.session.sources]
+         if self.audio_input is not None:
+             jobs.append(microphone())
+-        paths += [path for path in await asyncio.gather(*jobs) if path]
++        results = await asyncio.gather(*jobs, return_exceptions=True)
++        for result in results:
++            if isinstance(result, BaseException):
++                raise result
++            if result:
++                paths.append(result)
+         return paths
+ 
+     async def _start_program(self) -> List[str]:
+@@ -732,18 +762,24 @@ class ModeTake:
+         source = dataclasses.replace(camera, source_id=f"{PROGRAM_STEM}_{index:04d}_{safe}")
+         profile = self.controller.recording.get_profile(self.session.profile_id)
+         spawned = time.time()
+-        out = await engine.start(key, [source], profile, self.dir)
+         seg = Segment(index=index, source_id=source_id, key=key,
+-                      file=Path(out[0]) if out else self.dir / f"{source.source_id}.{profile.container.value}",
++                      file=self.dir / f"{source.source_id}.{profile.container.value}",
+                       synthetic=camera.transport.value == "virtual", spawned_at=spawned, roles=[(role, spawned)])
++        self.segments[index] = seg
++        try:
++            out = await engine.start(key, [source], profile, self.dir)
++        except BaseException as exc:
++            seg.state, seg.error = "failed", str(exc)[:400] or "picture startup interrupted"
++            raise
++        if out:
++            seg.file = Path(out[0])
+         failures = engine.startup_failures(key) if hasattr(engine, "startup_failures") else []
+         if not out or failures:
+             seg.state = "failed"
+             seg.error = " ".join(str(f.get("error", "")) for f in failures)[:400] or "FFmpeg could not be started"
+-            await engine.stop(key)
++            await self._stop_encoder(key, synthetic=seg.synthetic)
+         else:
+             seg.state = "running"
+-        self.segments[index] = seg
+         self.controller._witness(self.session, "segment_started" if seg.state == "running" else "segment_failed",
+                                  source_id=source_id, segment=index, role=role)
+         return seg
+@@ -765,11 +801,14 @@ class ModeTake:
+         if index is None:
+             return
+         seg = self.segments.get(index)
+-        if seg is None or seg.state not in ("running", "closing"):
++        if seg is None or seg.state not in ("running", "closing", "failed"):
+             return
+         engine = self.controller.capture_engine
+         seg.stop_requested_at = seg.stop_requested_at or time.time()
+-        await engine.stop(seg.key)
++        paths = await self._stop_encoder(seg.key, synthetic=seg.synthetic)
++        # A failed start may have reserved a new name beside an existing original.
++        if paths:
++            seg.file = paths[0]
+         report = engine.report(seg.key) if hasattr(engine, "report") else []
+         seg.report = report[0] if report else {}
+         seg.state = "stopped"
+@@ -933,7 +972,7 @@ class ModeTake:
+                 await self._close_segment(index)
+             except Exception as exc:  # noqa: BLE001 — one camera's close must not take the take down
+                 logger.exception("Recording mode %s could not close segment %s", self.session_id, index)
+-                seg.state, seg.error = "stopped", seg.error or f"closing failed: {exc}"
++                seg.state, seg.error = "closing", seg.error or f"closing failed: {exc}"
+             finally:
+                 self._closing.pop(index, None)
+                 self._write_record()
+@@ -1086,13 +1125,52 @@ class ModeTake:
+             return problems
+ 
+     # -- stop ----------------------------------------------------------------------------------------------
++    async def _stop_encoder(self, key: str, *, synthetic: bool = False) -> List[Path]:
++        """Retain every completed file, even if another process for this key cannot stop."""
++        engine = self.controller.capture_engine
++        if engine is None:
++            raise ModeFinalizationError(f"Capture engine is unavailable for {key}")
++        paths = [Path(path) for path in (await engine.stop(key) or [])]
++        for path in paths:
++            self._pending_media.setdefault(path, {"path": path, "synthetic": synthetic, "key": key})
++        is_capturing = getattr(engine, "is_capturing", None)
++        if callable(is_capturing) and is_capturing(key):
++            raise ModeFinalizationError(f"Encoder for {key} is still recording; Stop again to retry")
++        return [item["path"] for item in self._pending_media.values() if item["key"] == key]
++
++    async def _stop_sound(self, entry: Dict[str, Any], *, microphone: bool = False) -> None:
++        key = entry.get("key")
++        if not key:
++            return
++        if microphone:
++            entry.setdefault("_stop_at", time.time())
++        paths = await self._stop_encoder(key)
++        report = self.controller.capture_engine.report(key)
++        entry["report"] = report[0] if report else {}
++        path = self.dir / entry["file"] if entry.get("file") else None
++        if paths and (path is None or not path.is_file()):
++            path = paths[0]
++            entry["file"] = path.name
++        if path is not None and path.is_file() and path.stat().st_size > 0:
++            entry["state"] = "recorded"
++            if microphone:
++                info = await asyncio.to_thread(probe_media, path)
++                entry["duration"] = info.get("duration")
++        else:
++            entry["state"] = "empty"
++        # Only successful finalization releases this key. A failed stop keeps
++        # both the handle and any completed outputs for the next attempt.
++        entry.pop("key", None)
++
+     async def end(self) -> List[Dict[str, Any]]:
+         """Stop everything this mode started; returns the media files to register."""
++        if self.state == "stopped":
++            return list(self._pending_media.values())
+         self.state = "stopping"
+-        self.stopped_at = time.time()
++        self.stopped_at = self.stopped_at or time.time()
+         if self.pauses and self.pauses[-1][1] is None:
+             self.pauses[-1][1] = self.stopped_at      # stopped while paused: the pause lasts to the stop
+-        if self._worker is not None:
++        if self._worker is not None and not self._worker.done():
+             self._queue.put_nowait(None)
+             try:
+                 await asyncio.wait_for(self._worker, timeout=60)
+@@ -1102,47 +1180,24 @@ class ModeTake:
+         await self._busy.acquire()          # a pause or resume still running finishes first
+         self._busy.release()
+         self._end_current(at=self.stopped_at)
+-        engine = self.controller.capture_engine
+-        media: List[Dict[str, Any]] = []
+         await self._closes_finished()
+-        for index in list(self.segments):
+-            await self._close_segment(index)
+-        for seg in self.segments.values():
+-            if seg.state == "stopped" and seg.file.is_file() and seg.file.stat().st_size > 0:
+-                media.append({"path": seg.file, "synthetic": seg.synthetic})
+-        for entry in self.sound:
+-            key = entry.pop("key", None)
+-            if key and engine is not None:
+-                await engine.stop(key)
+-                report = engine.report(key)
+-                entry["report"] = report[0] if report else {}
+-                path = self.dir / entry["file"] if entry.get("file") else None
+-                if path is not None and path.is_file() and path.stat().st_size > 0:
+-                    entry["state"] = "recorded"
+-                    media.append({"path": path, "synthetic": False})
+-                else:
+-                    entry["state"] = "empty"
+-        if self.microphone and self.microphone.get("state") == "recording":
+-            stop_at = time.time()
+-            await engine.stop(self.microphone["key"])
+-            report = engine.report(self.microphone["key"])
+-            self.microphone["report"] = report[0] if report else {}
+-            path = self.dir / self.microphone["file"]
+-            if path.is_file() and path.stat().st_size > 0:
+-                self.microphone["state"] = "recorded"
+-                self.microphone["_stop_at"] = stop_at
+-                info = await asyncio.to_thread(probe_media, path)
+-                self.microphone["duration"] = info.get("duration")
+-                media.append({"path": path, "synthetic": False})
+-            else:
+-                self.microphone["state"] = "empty"
++        # One broken encoder must not prevent the other stems from finishing.
++        jobs = [self._close_segment(index) for index in self.segments]
++        jobs += [self._stop_sound(entry) for entry in self.sound]
++        if self.microphone:
++            jobs.append(self._stop_sound(self.microphone, microphone=True))
++        results = await asyncio.gather(*jobs, return_exceptions=True)
+         if self.data is not None:
+             self.data.close()
++        errors = [str(result) or type(result).__name__ for result in results if isinstance(result, BaseException)]
++        if errors:
++            self._write_record()
++            raise ModeFinalizationError("; ".join(errors))
+         self.state = "stopped"
+         if self.mode == "main_camera":
+             self.assembly = {"state": "pending"}
+         self._write_record()
+-        return media
++        return list(self._pending_media.values())
+ 
+     # -- the program file ----------------------------------------------------------------------------------
+     async def assemble(self) -> Dict[str, Any]:
+@@ -1561,30 +1616,37 @@ class RecordingModeController:
+ 
+     async def end(self, session_id: str) -> Optional[List[Dict[str, Any]]]:
+         """The take is stopping. Returns the registered media of a mode that owns capture, else None."""
+-        take = self._takes.pop(session_id, None)
++        take = self._takes.get(session_id)
+         if take is None:
+             return None
+-        self._unsubscribe_if_idle()
+         try:
+             media = await take.end()
+-        except Exception:
++        except Exception as exc:
+             logger.exception("Recording mode %s could not stop cleanly", session_id)
+-            take.notes.append("The recording mode did not stop cleanly; see the server log")
++            take.notes.append("The recording mode did not stop cleanly; Stop again to retry")
+             take._write_record()
+-            media = []
+-        self._finished[session_id] = take
+-        while len(self._finished) > 50:
+-            self._finished.pop(next(iter(self._finished)))
++            raise ModeFinalizationError(f"Recording mode still needs finalization: {exc}") from exc
+         artifacts: List[Dict[str, Any]] = []
++        not_saved: List[str] = []
+         for item in media:
+             try:
+                 artifact = self.recording.register_artifact(session_id, item["path"], synthetic=item["synthetic"])
+             except Exception as exc:
+                 logger.warning("Could not register %s for %s: %s", item["path"], session_id, exc)
++                not_saved.append(f"{item['path'].name} ({exc})")
+                 continue
++            take._pending_media.pop(item["path"], None)
+             artifacts.append({"name": artifact.name, "format": artifact.format.value,
+                               "file_path": artifact.file_path.as_posix(), "size_bytes": artifact.size_bytes,
+                               "synthetic": bool(item["synthetic"])})
++        if not_saved:
++            raise ModeFinalizationError(
++                "Recorded media is kept but not yet registered: " + "; ".join(not_saved) + ". Stop again to retry.")
++        self._takes.pop(session_id, None)
++        self._unsubscribe_if_idle()
++        self._finished[session_id] = take
++        while len(self._finished) > 50:
++            self._finished.pop(next(iter(self._finished)))
+         self._witness(take.session, "mode_stopped", artifacts=len(artifacts))
+         if take.mode == "main_camera":
+             task = asyncio.create_task(take.assemble(), name=f"program-join-{session_id}")
+diff --git a/modules/studio_camera_preflight.py b/modules/studio_camera_preflight.py
+index 47dc7eda..e60c39b2 100644
+--- a/modules/studio_camera_preflight.py
++++ b/modules/studio_camera_preflight.py
+@@ -156,6 +156,7 @@ def recording_preflight(
+     record_data: Any = True,
+     planned_minutes: float = PLANNED_MINUTES,
+     default_cameras: bool = True,
++    audio_input: Any = None,
+ ) -> Dict[str, Any]:
+     """``default_cameras=False`` judges exactly the cameras given (the start gate: the start has already chosen)."""
+     selected = [str(item).strip() for item in (sources or []) if str(item).strip()]
+@@ -220,7 +221,8 @@ def recording_preflight(
+         elif rule == "host_policy":
+             warnings.append(_issue("host_policy", f"Recording policy for {camera.location} is host-defined.", "warning"))
+ 
+-    machine = machine_report(recording, mode_name or "camcorder", selected, profile_id, planned_minutes)
++    machine = machine_report(recording, mode_name or "camcorder", selected, profile_id, planned_minutes,
++                             audio_input=audio_input)
+     issues.extend(machine.pop("issues"))
+     warnings.extend(machine.pop("warnings"))
+     ready = not issues
+@@ -240,9 +242,10 @@ def recording_preflight(
+     }
+ 
+ 
+-def _outputs(recording: RecordingService, mode: str, sources: List[str], profile_id: str) -> List[Dict[str, Any]]:
++def _outputs(recording: RecordingService, mode: str, sources: List[str], profile_id: str,
++             *, audio_input: Any = None) -> List[Dict[str, Any]]:
+     """What the take will encode, one entry per output file, with its bitrate (None: the profile does not say)."""
+-    from .recording_modes import SOUND_PROFILE_ID
++    from .recording_modes import SOUND_PROFILE_ID, _NO_SOUND_TRANSPORTS
+     try:
+         profile = recording.get_profile(profile_id)
+     except KeyError:
+@@ -260,19 +263,38 @@ def _outputs(recording: RecordingService, mode: str, sources: List[str], profile
+         sound = None
+     if mode not in ("data_only", "main_camera"):
+         return [{"output": f"{s} ({profile_id})", "bps": rate(profile)} for s in sources]
+-    out = [{"output": f"{s} sound ({SOUND_PROFILE_ID})", "bps": rate(sound) if sound else None} for s in sources]
++    # Match ModeTake._start_sound: only sources with enabled sound and a
++    # sound-capable transport produce stems.
++    sound_sources = [s for s in sources if (camera := recording.cameras.get(s)) is not None
++                     and camera.audio_enabled and camera.transport.value not in _NO_SOUND_TRANSPORTS]
++    out = [{"output": f"{s} sound ({SOUND_PROFILE_ID})", "bps": rate(sound) if sound else None}
++           for s in sound_sources]
++    if audio_input is not None:
++        # These modes record a separate microphone WAV; camcorder embeds it in
++        # its first source instead and already budgets that file above.
++        out.append({"output": f"microphone ({SOUND_PROFILE_ID})", "bps": rate(sound) if sound else None})
+     if mode == "main_camera":
+         out.append({"output": f"program ({profile_id})", "bps": rate(profile)})
+     return out
+ 
+ 
+ def machine_report(recording: RecordingService, mode: str, sources: List[str], profile_id: str,
+-                   planned_minutes: float = PLANNED_MINUTES) -> Dict[str, Any]:
++                   planned_minutes: float = PLANNED_MINUTES, *, ffmpeg: Optional[str] = None,
++                   audio_input: Any = None) -> Dict[str, Any]:
+     """Can this machine keep the take: tools, a writable folder, and disk. Returns findings in 'issues'/'warnings'."""
+     issues: List[Dict[str, str]] = []
+     warnings: List[Dict[str, str]] = []
+-    outputs = _outputs(recording, mode, sources, profile_id)
+-    report: Dict[str, Any] = {"ffmpeg": shutil.which("ffmpeg"), "ffprobe": shutil.which("ffprobe"),
++    outputs = _outputs(recording, mode, sources, profile_id, audio_input=audio_input)
++    # The recorder supports configured binaries as well as PATH. The gate must
++    # judge the tools capture will actually use.
++    from .capture import _ffmpeg_bin
++    from .recording_modes import _ffprobe_bin
++    if ffmpeg is None:
++        try:
++            ffmpeg = _ffmpeg_bin()
++        except EnvironmentError:
++            ffmpeg = None
++    report: Dict[str, Any] = {"ffmpeg": ffmpeg, "ffprobe": _ffprobe_bin(),
+                               "outputs": outputs, "encodes": bool(outputs)}
+     if outputs and not report["ffmpeg"]:
+         issues.append(_issue("no_ffmpeg", "FFmpeg is not installed, and this take encodes: nothing would be recorded."))
+@@ -305,6 +327,7 @@ def machine_report(recording: RecordingService, mode: str, sources: List[str], p
+     bytes_per_minute = sum(known) * DISK_MARGIN / 8 * 60 if known else None
+     report["estimated_bytes_per_minute"] = round(bytes_per_minute) if bytes_per_minute else None
+     report["minutes_of_disk"] = None
++    report["disk_below_minimum"] = False
+     planned = max(0.0, float(planned_minutes))
+     report["planned_minutes"] = planned
+     if unknown:
+@@ -312,6 +335,9 @@ def machine_report(recording: RecordingService, mode: str, sources: List[str], p
+     if report["free_bytes"] is not None and bytes_per_minute:
+         minutes = report["free_bytes"] / bytes_per_minute
+         report["minutes_of_disk"] = round(minutes, 1)
++        # The displayed estimate is rounded; admission must use the actual
++        # capacity so 1.96 minutes cannot round up past the two-minute gate.
++        report["disk_below_minimum"] = minutes < GATE_MINUTES
+         if minutes < GATE_MINUTES:
+             issues.append(_issue("disk_full", f"The disk holds about {minutes:.1f} minutes of this take; "
+                                               f"at least {GATE_MINUTES:.0f} are needed to roll."))
+@@ -329,7 +355,7 @@ def gate_findings(machine: Mapping[str, Any]) -> Dict[str, Any]:
+     if machine.get("writable") is False:
+         refusals.append(_issue("not_writable", "The recordings folder cannot be written."))
+     minutes = machine.get("minutes_of_disk")
+-    if minutes is not None and minutes < GATE_MINUTES:
++    if machine.get("disk_below_minimum", minutes is not None and minutes < GATE_MINUTES):
+         refusals.append(_issue("disk_full", f"The disk holds about {minutes:.1f} minutes of this take; "
+                                             f"at least {GATE_MINUTES:.0f} are needed."))
+     return {"pass": not refusals, "refusals": refusals}
+diff --git a/static/production25d_app.js b/static/production25d_app.js
+index 4c75c847..229bc06e 100644
+--- a/static/production25d_app.js
++++ b/static/production25d_app.js
+@@ -689,7 +689,10 @@ async function stopRecording(options){
+  state.recordingPromise=completion;setControls();
+  try{
+   if(!state.recordingStopImmediate&&rec.state==="recording")await waitForFirstData(rec,3000);
+-  if(rec.state==="inactive")rec.onstop();else rec.stop();
++  // stop() inactivates synchronously, before its final dataavailable and stop
++  // events. PANIC may already have stopped this encoder while ordinary Stop
++  // waited; only the native stop event can finalize its complete journal.
++  if(rec.state!=="inactive")rec.stop();
+  }catch(e){state.mediaError=e;rec.onstop();}
+  return completion;
+ }
+diff --git a/tests/test_capture_engine_safety.py b/tests/test_capture_engine_safety.py
+index 3a624524..f93869c0 100644
+--- a/tests/test_capture_engine_safety.py
++++ b/tests/test_capture_engine_safety.py
+@@ -61,6 +61,7 @@ def test_a_file_already_in_the_take_folder_is_never_written_over(tmp_path):
+ 
+     engine, paths = asyncio.run(run())
+     assert [p.name for p in paths] == ["cam_a-2.wav", "cam_b-2.wav"]
++    assert [item["output_file"] for item in engine.report("take")] == [p.name for p in paths]
+     assert earlier.read_bytes() == b"earlier recording"
+     assert all(p.stat().st_size > 0 for p in paths)
+     assert engine.failures("take") == []
+@@ -339,3 +340,56 @@ def test_failed_sources_are_kept_with_the_saved_take_and_read_back(tmp_path):
+     older = dict(saved, capture_errors={sources[0]: "no input"})        # the codex/main-debug shape
+     assert service._session_from_dict(older).capture_errors == [{"source_id": sources[0], "error": "no input",
+                                                                  "phase": "unknown"}]
++
++
++@pytest.mark.skipif(shutil.which("ffprobe") is None, reason="ffprobe is not installed")
++def test_cancelled_multisource_start_finishes_real_encoder_and_retains_decodable_audio(tmp_path, monkeypatch):
++    tone = _tone(tmp_path / "tone.wav", 15)
++    take = tmp_path / "take"
++    take.mkdir()
++
++    async def run():
++        engine = _engine()
++        spawn = engine._spawn
++        second_waiting = asyncio.Event()
++        opened = []
++
++        async def held_second(command, name, path):
++            if name == "second":
++                second_waiting.set()
++                await asyncio.Event().wait()
++            cp = await spawn(command, name, path)
++            opened.append(cp)
++            return cp
++
++        monkeypatch.setattr(engine, "_spawn", held_second)
++        task = asyncio.create_task(engine.start("take", [_file_source("first", tone), _file_source("second", tone)],
++                                                _audio_profile(tmp_path), take))
++        try:
++            await asyncio.wait_for(second_waiting.wait(), timeout=10)
++            path = take / "first.wav"
++            deadline = time.monotonic() + 10
++            while time.monotonic() < deadline and (not path.exists() or path.stat().st_size <= 4096):
++                await asyncio.sleep(0.05)
++            assert path.exists() and path.stat().st_size > 4096
++            task.cancel("cancel after first source wrote audio")
++            with pytest.raises(asyncio.CancelledError):
++                await task
++            assert len(opened) == 1 and opened[0].proc.returncode == 0
++            assert await engine.stop("take") == [path]
++            assert not engine.is_capturing("take")
++            return path
++        finally:
++            if not task.done():
++                task.cancel()
++            await asyncio.gather(task, return_exceptions=True)
++            for cp in opened:
++                if cp.proc.returncode is None:
++                    cp.proc.kill()
++                    await cp.proc.wait()
++
++    path = asyncio.run(run())
++    assert _probe(path)["duration"] > 0
++    decoded = subprocess.run([FFMPEG, "-v", "error", "-nostdin", "-i", str(path), "-f", "null", "-"],
++                             capture_output=True, text=True, timeout=30)
++    assert decoded.returncode == 0 and not decoded.stderr.strip(), decoded.stderr
+diff --git a/tests/test_capture_report_portability.py b/tests/test_capture_report_portability.py
+new file mode 100644
+index 00000000..59795ddd
+--- /dev/null
++++ b/tests/test_capture_report_portability.py
+@@ -0,0 +1,207 @@
++"""Capture timing must survive the real session store and portable export.
++
++The capture engine is a controlled completed-source boundary; persistence,
++artifact registration, restart, export and import use the real implementations.
++"""
++import asyncio
++import hashlib
++import json
++import wave
++from pathlib import Path
++from types import SimpleNamespace
++from zipfile import ZipFile
++
++import pytest
++
++from modules.cameras import create_default_cameras
++from modules.production_routes import CaptureNotFinished, create_production_router
++from modules.recording import ContainerFormat, RecordingState, create_recording_service
++
++
++def take_with_completed_capture(tmp_path, monkeypatch, session_id="timed_take"):
++    service = create_recording_service(tmp_path / "host", create_default_cameras())
++    session = service.start_session(session_id, ["wide_shot"], profile_id="audio_only",
++                                    operator="fixture", countdown_seconds=0, record_data=False)
++    media = service._session_dir(session_id) / "wide_shot.wav"
++    with wave.open(str(media), "wb") as output:
++        output.setparams((1, 2, 8000, 0, "NONE", "not compressed"))
++        output.writeframes(b"\x12\x00" * 8000)
++    reports = [{"source_id": "wide_shot", "output_file": media.name, "media_seconds": 1.0,
++                "returncode": 0, "warnings": [], "timing": [
++                    {"piece": 1, "file": media.name, "media_seconds": 1.0,
++                     "start": 1000.125, "end": 1001.125, "anchored": True}],
++                "renderer": {"take": session_id, "pieces": [
++                    {"first_slot_unix": 1000.1, "fps": 30, "written": 30}]}}]
++
++    class Engine:
++        available = True
++        active = True
++        stop_calls = 0
++
++        def is_capturing(self, _session_id):
++            return self.active
++
++        async def stop(self, _session_id):
++            self.stop_calls += 1
++            self.active = False
++            return [media]
++
++        def report(self, _session_id):
++            return reports
++
++    engine = Engine()
++    monkeypatch.setattr("modules.capture.FFmpegCaptureEngine", lambda: engine)
++    router = create_production_router(service.cameras, service, None)
++    return service, session, media, reports, engine, router
++
++
++@pytest.mark.parametrize("session_id", ["timed_take", "capture_report"])
++def test_timing_survives_stop_restart_and_portable_export(tmp_path, monkeypatch, session_id):
++    service, session, media, reports, _, router = take_with_completed_capture(tmp_path, monkeypatch, session_id)
++    original = media.read_bytes()
++    asyncio.run(router.end_take(session_id))
++    restored = create_recording_service(service.base_dir, create_default_cameras())
++    saved_session = restored.get_session(session_id)
++    report_name = "capture_report.data.json" if session_id == "capture_report" else "capture_report.json"
++    assert report_name in saved_session.data_files, "stop discarded its capture-clock and native feed evidence"
++    payload = json.loads((media.parent / report_name).read_text())
++    assert payload["schema"] == "pubcast-capture-report/1"
++    assert payload["sources"] == reports
++    assert restored.capture_report(session_id) == reports
++    assert saved_session.state == RecordingState.STOPPED
++    monkeypatch.setattr(restored, "_find_ffmpeg", lambda: None)
++    archive = restored.export_session(session_id, container=ContainerFormat.WAV)
++    with ZipFile(archive) as bundle:
++        archived_report = bundle.read("data/" + report_name)
++        assert json.loads(archived_report)["sources"] == reports
++        manifest = json.loads(bundle.read("EXPORT_MANIFEST.json"))
++        assert manifest["files"]["data/" + report_name]["sha256"] == hashlib.sha256(archived_report).hexdigest()
++    destination = create_recording_service(tmp_path / "other_host", create_default_cameras())
++    imported = destination.import_session(archive)
++    assert destination.capture_report(imported.session_id) == reports
++    # Import prefixes physical media filenames; metadata retains the original
++    # artifact name that links the preserved report to that media and its hash.
++    assert imported.artifacts[0].name == reports[0]["output_file"]
++    assert imported.artifacts[0].file_path.read_bytes() == original
++    assert media.read_bytes() == original
++
++
++def test_failed_timing_write_keeps_media_pending_for_the_next_stop(tmp_path, monkeypatch):
++    service, session, media, reports, engine, router = take_with_completed_capture(tmp_path, monkeypatch)
++    from modules import recording as recording_module
++    write = recording_module.write_json
++    fail_once = [True]
++
++    def write_report(path, value):
++        if Path(path).name == "capture_report.json" and fail_once[0]:
++            fail_once[0] = False
++            raise OSError("fixture: timing disk write failed")
++        return write(path, value)
++
++    monkeypatch.setattr(recording_module, "write_json", write_report)
++    with pytest.raises(CaptureNotFinished, match="timing"):
++        asyncio.run(router.end_take(session.session_id))
++    assert session.state == RecordingState.ACTIVE
++    assert media.is_file() and not session.artifacts
++    stopped, artifacts, _ = asyncio.run(router.end_take(session.session_id))
++    assert stopped.state == RecordingState.STOPPED and len(artifacts) == 1
++    assert engine.stop_calls == 1, "retry should register preserved media without another encoder stop"
++    assert service.capture_report(session.session_id) == reports
++
++
++def test_capture_report_does_not_replace_an_unrelated_file(tmp_path, monkeypatch):
++    service, session, media, _, _, router = take_with_completed_capture(tmp_path, monkeypatch)
++    unrelated = media.parent / "capture_report.json"
++    original = b'{"owner_data":"keep this original"}'
++    unrelated.write_bytes(original)
++    with pytest.raises(CaptureNotFinished, match="timing"):
++        asyncio.run(router.end_take(session.session_id))
++    assert unrelated.read_bytes() == original
++    assert session.state == RecordingState.ACTIVE
++
++
++def test_failed_attachment_metadata_write_does_not_claim_success_in_memory(tmp_path, monkeypatch):
++    service, session, media, reports, _, _ = take_with_completed_capture(tmp_path, monkeypatch)
++    metadata = media.parent / (session.session_id + ".json")
++    original_metadata = metadata.read_bytes()
++    original_updated = session.updated_at
++
++    def cannot_commit(_session):
++        raise OSError("fixture: session metadata disk write failed")
++
++    monkeypatch.setattr(service, "_write_metadata", cannot_commit)
++    with pytest.raises(OSError, match="metadata disk write"):
++        service.write_capture_report(session.session_id, reports)
++    assert session.data_files == [], "memory claims data attachment that never reached session metadata"
++    assert session.updated_at == original_updated
++    assert metadata.read_bytes() == original_metadata
++    assert (media.parent / "capture_report.json").is_file(), "the recoverable timing file must remain"
++
++
++def test_capture_report_rejects_a_symlink_without_touching_its_target(tmp_path, monkeypatch):
++    service, session, media, _, _, router = take_with_completed_capture(tmp_path, monkeypatch)
++    original = tmp_path / "outside.json"
++    original.write_bytes(b"preserve outside file")
++    link = media.parent / "capture_report.json"
++    link.symlink_to(original)
++    with pytest.raises(CaptureNotFinished, match="timing"):
++        asyncio.run(router.end_take(session.session_id))
++    assert link.is_symlink() and original.read_bytes() == b"preserve outside file"
++
++
++@pytest.mark.parametrize("failure", ["encoder", "timing"])
++def test_panic_keeps_failed_finalization_pending_and_retries(tmp_path, monkeypatch, failure):
++    service, session, media, _, engine, router = take_with_completed_capture(tmp_path, monkeypatch)
++    panic = next(route.endpoint for route in router.routes if route.path == "/api/production/panic")
++    if failure == "encoder":
++        original = engine.stop
++
++        async def cannot_stop(_session_id):
++            raise RuntimeError("fixture: encoder has not stopped")
++
++        monkeypatch.setattr(engine, "stop", cannot_stop)
++        restore = lambda: monkeypatch.setattr(engine, "stop", original)
++    else:
++        original = service.write_capture_report
++
++        def cannot_save(_session_id, reports):
++            raise OSError("fixture: timing disk write failed")
++
++        monkeypatch.setattr(service, "write_capture_report", cannot_save)
++        restore = lambda: monkeypatch.setattr(service, "write_capture_report", original)
++
++    result = asyncio.run(panic({"user_id": "fixture"}))
++    assert not result["ok"] and result["capture_errors"]
++    assert result["sessions_stopped"] == []
++    assert session.state == RecordingState.ACTIVE, "failed finalization must remain retryable, not claim stopped"
++    assert engine.active is (failure == "encoder")
++    assert media.is_file()
++    restore()
++    result = asyncio.run(panic({"user_id": "fixture"}))
++    assert result["ok"] and not result["capture_errors"]
++    assert result["sessions_stopped"] == [session.session_id]
++    assert session.state == RecordingState.STOPPED and not engine.active
++    assert len(session.artifacts) == 1
++
++
++@pytest.mark.parametrize("entry_point", ["stop", "studio_action"])
++def test_both_stop_entry_points_restore_saved_reports_after_restart(tmp_path, monkeypatch, entry_point):
++    service, session, _, reports, engine, router = take_with_completed_capture(tmp_path, monkeypatch)
++    asyncio.run(router.end_take(session.session_id))
++    restored = create_recording_service(service.base_dir, create_default_cameras())
++    monkeypatch.setattr(engine, "report", lambda _session_id: [])
++    restarted = create_production_router(restored.cameras, restored, None)
++
++    async def request_json():
++        return {"session_id": session.session_id, "confirm": True}
++
++    if entry_point == "stop":
++        endpoint = next(route.endpoint for route in restarted.routes if route.path == "/api/recording/{session_id}/stop")
++        result = asyncio.run(endpoint(session.session_id, identity={"user_id": "fixture"}))
++    else:
++        endpoint = next(route.endpoint for route in restarted.routes if route.path == "/api/studio/actions/{action_id}")
++        response = asyncio.run(endpoint("recording.stop", SimpleNamespace(json=request_json),
++                                        identity={"user_id": "fixture"}))
++        assert response["ok"]
++        result = response["result"]
++    assert result["capture_report"] == reports
+diff --git a/tests/test_capture_start_lifecycle.py b/tests/test_capture_start_lifecycle.py
+new file mode 100644
+index 00000000..4ec7b329
+--- /dev/null
++++ b/tests/test_capture_start_lifecycle.py
+@@ -0,0 +1,173 @@
++"""Interrupted start keeps ownership of encoders and of their partial recordings.
++
++These are controlled process-boundary tests, not media acceptance: process creation,
++process exit and ffprobe results are substituted. The capture engine's startup,
++termination, reporting and subsequent stop paths execute normally.
++"""
++from __future__ import annotations
++
++import asyncio
++from pathlib import Path
++from types import SimpleNamespace
++
++import pytest
++
++from modules import capture
++
++
++class ControlledProcess:
++    def __init__(self):
++        self.returncode = None
++        self.stdin = None
++        self.wait_calls = 0
++        self.stopping = asyncio.Event()
++        self.release = None
++        self.fail_once = False
++
++    async def wait(self):
++        self.wait_calls += 1
++        self.stopping.set()
++        if self.fail_once:
++            self.fail_once = False
++            raise RuntimeError("injected stop failure")
++        if self.release is not None:
++            await self.release.wait()
++        self.returncode = 0
++        return 0
++
++
++@pytest.fixture
++def engine(monkeypatch):
++    monkeypatch.setattr(capture, "_ffmpeg_bin", lambda: "controlled-ffmpeg")
++    monkeypatch.setattr(capture, "_probe", lambda _: {"duration": 1.0, "streams": ["audio"]})
++    return capture.FFmpegCaptureEngine()
++
++
++def profile():
++    return SimpleNamespace(container=SimpleNamespace(value="wav"), video_codec=None,
++                           is_audio_only=True, audio_codec="pcm_s16le", audio_bitrate=None)
++
++
++def source(name):
++    return SimpleNamespace(source_id=name, transport=SimpleNamespace(value="file"), endpoint="tone.wav")
++
++
++def handle(name: str, path: Path, command, process: ControlledProcess):
++    path.write_bytes(b"partial media fixture; no real encoder was run")
++    return capture._CaptureProcess(name, path, process, cmd=command)
++
++
++@pytest.mark.parametrize("failure", [asyncio.CancelledError, RuntimeError])
++def test_later_spawn_failure_stops_earlier_encoder_and_keeps_its_output(engine, tmp_path, monkeypatch, failure):
++    async def run():
++        process = ControlledProcess()
++
++        async def spawn(command, name, path):
++            if name == "second":
++                raise failure("injected later-spawn interruption")
++            return handle(name, path, command, process)
++
++        monkeypatch.setattr(engine, "_spawn", spawn)
++        first_source = source("first")
++        first_source.transport.value = "virtual"
++        with pytest.raises(failure, match="injected later-spawn interruption"):
++            await engine.start("take", [first_source, source("second")], profile(), tmp_path)
++        assert process.returncode == 0, "the earlier encoder survived the interrupted start"
++        assert engine.is_capturing("take"), "the partial output still needs normal take finalization"
++        assert engine.synthetic_outputs("take") == [tmp_path / "first.wav"]
++        cp = engine._active["take"][0]
++        finished_at = cp.stopped_at
++        assert await engine.stop("take") == [tmp_path / "first.wav"]
++        assert cp.stopped_at == finished_at, "registering an already-ended file extended its capture window"
++        assert not engine.is_capturing("take")
++        assert engine.report("take")[0]["output_file"] == "first.wav"
++        assert engine.report("take")[0]["media_seconds"] == 1.0
++
++    asyncio.run(run())
++
++
++@pytest.mark.parametrize("microphone", [False, True])
++def test_cancel_during_startup_check_finishes_encoder_and_keeps_file(engine, tmp_path, monkeypatch, microphone):
++    async def run():
++        process = ControlledProcess()
++        opened = asyncio.Event()
++
++        async def spawn(command, name, path):
++            cp = handle(name, path, command, process)
++            opened.set()
++            return cp
++
++        monkeypatch.setattr(engine, "_spawn", spawn)
++        monkeypatch.setattr(capture, "_STARTUP_CHECK_SECONDS", 60)
++        if microphone:
++            mic = SimpleNamespace(ffmpeg_args=lambda: ["-f", "lavfi", "-i", "sine=frequency=440"])
++            operation = engine.start_audio_input("take", mic, profile(), tmp_path)
++            expected = tmp_path / "microphone.wav"
++        else:
++            operation = engine.start("take", [source("first")], profile(), tmp_path)
++            expected = tmp_path / "first.wav"
++        starting = asyncio.create_task(operation)
++        await opened.wait()
++        starting.cancel("startup request cancelled")
++        with pytest.raises(asyncio.CancelledError, match="startup request cancelled"):
++            await starting
++        assert process.returncode == 0
++        assert await engine.stop("take") == [expected]
++        assert not engine.is_capturing("take")
++
++    asyncio.run(run())
++
++
++def test_repeated_cancellation_waits_for_cleanup_and_preserves_original_error(engine, tmp_path, monkeypatch):
++    async def run():
++        process = ControlledProcess()
++        process.release = asyncio.Event()
++
++        async def spawn(command, name, path):
++            if name == "second":
++                raise RuntimeError("original spawn failure")
++            return handle(name, path, command, process)
++
++        monkeypatch.setattr(engine, "_spawn", spawn)
++        starting = asyncio.create_task(engine.start("take", [source("first"), source("second")], profile(), tmp_path))
++        try:
++            await asyncio.wait_for(process.stopping.wait(), timeout=1)
++            starting.cancel("cancel during cleanup")
++            await asyncio.sleep(0)
++            assert not starting.done()
++            process.release.set()
++            with pytest.raises(RuntimeError, match="original spawn failure"):
++                await starting
++            assert process.returncode == 0
++            assert await engine.stop("take") == [tmp_path / "first.wav"]
++        finally:
++            process.release.set()
++            if not starting.done():
++                starting.cancel()
++            await asyncio.gather(starting, return_exceptions=True)
++
++    asyncio.run(run())
++
++
++def test_failed_abort_cleanup_keeps_encoder_owned_for_next_stop(engine, tmp_path, monkeypatch, caplog):
++    async def run():
++        process = ControlledProcess()
++        process.fail_once = True
++
++        async def spawn(command, name, path):
++            if name == "second":
++                raise RuntimeError("original spawn failure")
++            return handle(name, path, command, process)
++
++        monkeypatch.setattr(engine, "_spawn", spawn)
++        with pytest.raises(RuntimeError, match="original spawn failure"):
++            await engine.start("take", [source("first"), source("second")], profile(), tmp_path)
++        assert process.returncode is None
++        assert engine.is_capturing("take")
++        assert "injected stop failure" in caplog.text
++        assert await engine.stop("take") == [tmp_path / "first.wav"]
++        assert process.returncode == 0
++        assert process.wait_calls == 2
++        assert not engine.is_capturing("take")
++
++    asyncio.run(run())
+diff --git a/tests/test_performer_host_lifecycle.py b/tests/test_performer_host_lifecycle.py
+new file mode 100644
+index 00000000..528283a9
+--- /dev/null
++++ b/tests/test_performer_host_lifecycle.py
+@@ -0,0 +1,103 @@
++"""Real-host performer re-entry through the target's existing renderer/control path.
++
++The original packaged renderer is used explicitly. This test checks real snapshot
++pixels after sender replacement; it does not enable native video recording.
++"""
++import json
++import os
++import secrets
++import socket
++import subprocess
++import sys
++from pathlib import Path
++
++import pytest
++
++ROOT = Path(__file__).resolve().parents[1]
++
++LIFESPAN_SCENARIO = r"""
++import json
++import time
++
++from fastapi.testclient import TestClient
++
++import main
++from modules.auth import create_access_token
++
++headers = {'Authorization': 'Bearer ' + create_access_token({'sub': 'lifespan_fixture', 'role': 'mod'})}
++
++def connected(manager, phase):
++    deadline = time.monotonic() + 10
++    while time.monotonic() < deadline:
++        if manager._running and manager._streamer and manager._streamer._connected:
++            return
++        time.sleep(0.05)
++    raise AssertionError(f'{phase} lifespan performer did not reconnect: '
++                         f'running={manager._running}, '
++                         f'connected={manager._streamer._connected}, '
++                         f'closed={manager._streamer._closed}')
++
++with TestClient(main.app) as first:
++    manager = main.app.state.avatar_performer_manager
++    connected(manager, 'first')
++    performer = manager.create_performer('lifespan_fixture')
++    first_streamer = manager._streamer
++    assert performer.streamer is first_streamer and not first_streamer._closed
++    response = first.post('/api/cameras/switch', headers=headers,
++                          json={'target': 'program', 'source_id': 'rust_cam_1'})
++    assert response.status_code == 200, response.text
++    first.portal.call(performer.feed_dropout)
++
++assert not manager._running and first_streamer._closed and not first_streamer._connected
++assert not main.app.state.rust_camera_runtime.status()['connected']
++with TestClient(main.app) as second:
++    assert main.app.state.avatar_performer_manager is manager
++    assert manager.get_performer('lifespan_fixture') is performer
++    connected(manager, 'second')
++    assert performer.streamer is manager._streamer, 'the registered performer kept its closed streamer'
++    assert not performer.streamer._closed and performer.streamer._connected
++    second.portal.call(performer.feed_dropout)
++    deadline = time.monotonic() + 10
++    while time.monotonic() < deadline:
++        response = second.get('/api/camera/rust-control/snapshot', headers=headers)
++        if response.status_code == 200 and response.json().get('frame_path_proven'):
++            frame = response.json()['frame']
++            break
++        time.sleep(0.05)
++    else:
++        raise AssertionError('restarted performer produced no native frame: ' + response.text)
++    assert frame['camera_id'] == 'rust_cam_1' and frame['instance_count'] > 0, frame
++    assert not performer.streamer._buf, 'the restarted performer buffered instead of sending'
++
++assert not manager._running and manager._streamer._closed and not manager._streamer._connected
++assert not main.app.state.rust_camera_runtime.status()['connected']
++print('LIFESPAN_HOST_RESULT ' + json.dumps({'same_manager': True, 'same_performer': True,
++      'streamer_replaced': manager._streamer is not first_streamer, 'native_frame_after_restart': True,
++      'camera_id': frame['camera_id'], 'instance_count': frame['instance_count']}))
++"""
++
++
++def test_reentered_host_reconnects_existing_performer_using_packaged_pose_renderer(tmp_path):
++    binary = ROOT / "bin" / ("ws_renderer.exe" if os.name == "nt" else "ws_renderer")
++    if not binary.is_file():
++        pytest.skip("needs the target branch's packaged renderer")
++    with socket.socket() as listener:
++        listener.bind(("127.0.0.1", 0))
++        port = listener.getsockname()[1]
++    env = dict(os.environ,
++        PUBCAST_DATA_DIR=str(tmp_path / "data"), PUBCAST_ASSETS_DIR=str(tmp_path / "assets"),
++        PUBCAST_ENFORCE_AUTH="1", PUBCAST_JWT_SECRET=secrets.token_urlsafe(48),
++        PUBCAST_ENABLE_RUST_CAMERA_CONTROL="1", PUBCAST_AUTO_START_RUST_RENDERER="1",
++        PUBCAST_CAMERA_CONTROL_TOKEN=secrets.token_hex(32), PUBCAST_RENDERER_BINARY=str(binary.resolve()),
++        PUBCAST_RUST_CAMERA_CONTROL_URL=f"ws://127.0.0.1:{port}",
++    )
++    run = subprocess.run([sys.executable, "-c", LIFESPAN_SCENARIO], cwd=ROOT, env=env,
++                         capture_output=True, text=True, timeout=180)
++    (tmp_path / "performer-host.stdout.log").write_text(run.stdout, encoding="utf-8")
++    (tmp_path / "performer-host.stderr.log").write_text(run.stderr, encoding="utf-8")
++    assert run.returncode == 0, run.stderr[-8000:] + run.stdout[-3000:]
++    lines = [line for line in run.stdout.splitlines() if line.startswith("LIFESPAN_HOST_RESULT ")]
++    assert len(lines) == 1, run.stdout[-3000:]
++    result = json.loads(lines[0].split(" ", 1)[1])
++    assert result["same_manager"] and result["same_performer"] and result["native_frame_after_restart"]
++    (tmp_path / "performer-host-result.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
+diff --git a/tests/test_performer_streamer_lifecycle.py b/tests/test_performer_streamer_lifecycle.py
+new file mode 100644
+index 00000000..70ea330e
+--- /dev/null
++++ b/tests/test_performer_streamer_lifecycle.py
+@@ -0,0 +1,115 @@
++"""Regression checks for the performer's shared sender and shutdown boundary."""
++import asyncio
++import json
++from types import SimpleNamespace
++
++from modules.avatar_performer import PerformerStreamer
++
++
++def frame(number):
++    return SimpleNamespace(avatar_id="performer", timestamp=number,
++                           motion_data={}, layer_info={})
++
++
++def test_concurrent_frames_drain_the_reconnect_buffer_once_in_order():
++    async def scenario():
++        streamer = PerformerStreamer("ws://unused")
++        await streamer.send_frame(frame(1))
++        entered = asyncio.Event()
++        release = asyncio.Event()
++        sent = []
++
++        class Socket:
++            async def send(self, message):
++                sent.append(json.loads(message)["timestamp"])
++                entered.set()
++                await release.wait()
++
++        streamer._ws = Socket()
++        streamer._connected = True
++        first = asyncio.create_task(streamer.send_frame(frame(2)))
++        await entered.wait()
++        second = asyncio.create_task(streamer.send_frame(frame(3)))
++        await asyncio.sleep(0)
++        release.set()
++        results = await asyncio.gather(first, second, return_exceptions=True)
++        assert results == [None, None], results
++        assert sent == [1, 2, 3], sent
++        assert not streamer._buf
++
++    asyncio.run(scenario())
++
++
++def test_a_socket_connected_after_close_is_closed_instead_of_reviving_the_sender(monkeypatch):
++    async def scenario():
++        streamer = PerformerStreamer("ws://unused")
++        entered = asyncio.Event()
++        release = asyncio.Event()
++
++        class Socket:
++            closed = False
++
++            async def close(self):
++                self.closed = True
++
++        socket = Socket()
++
++        async def connect(_url):
++            entered.set()
++            await release.wait()
++            return socket
++
++        monkeypatch.setattr("modules.avatar_performer.websockets.connect", connect)
++        connecting = asyncio.create_task(streamer.connect(max_attempts=1))
++        await entered.wait()
++        await streamer.close()
++        release.set()
++        result = await asyncio.gather(connecting, return_exceptions=True)
++        assert isinstance(result[0], ConnectionError), result
++        assert socket.closed
++        assert not streamer._connected
++        assert streamer._ws is None
++
++    asyncio.run(scenario())
++
++
++def test_closed_sender_does_not_buffer_or_reconnect():
++    async def scenario():
++        streamer = PerformerStreamer("ws://unused")
++        await streamer.close()
++        await streamer.send_frame(frame(1))
++        assert not streamer._buf
++        assert streamer._reconnect_task is None
++
++    asyncio.run(scenario())
++
++
++def test_restarted_manager_rebinds_existing_performers_to_its_new_sender(monkeypatch):
++    from modules.avatar_performer import AvatarPerformerManager
++
++    class Socket:
++        async def close(self):
++            pass
++
++    async def connect(_url):
++        return Socket()
++
++    monkeypatch.setattr("modules.avatar_performer.websockets.connect", connect)
++
++    async def scenario():
++        manager = AvatarPerformerManager("ws://fixture")
++        assert await manager.start(max_attempts=1)
++        old = manager._streamer
++        performer = SimpleNamespace(streamer=old)
++        manager._performers["fixture"] = performer
++        await manager.stop()
++        assert old._closed
++        assert await manager.start(max_attempts=1)
++        try:
++            assert manager._streamer is not old
++            assert performer.streamer is manager._streamer
++            assert not performer.streamer._closed
++        finally:
++            await manager.stop()
++
++    asyncio.run(scenario())
+diff --git a/tests/test_recording_assembly_safety.py b/tests/test_recording_assembly_safety.py
+new file mode 100644
+index 00000000..fcca6810
+--- /dev/null
++++ b/tests/test_recording_assembly_safety.py
+@@ -0,0 +1,286 @@
++"""Recording admission and safety using existing non-native camera paths.
++
++Tool/disk/process inputs are controlled here. Actual media verification remains
++in the capture and mode lifecycle tests; these cases do not open a microphone.
++"""
++from __future__ import annotations
++
++import asyncio
++from collections import namedtuple
++from pathlib import Path
++from types import SimpleNamespace
++
++import pytest
++
++from modules import capture
++from modules import studio_camera_preflight as preflight
++from modules.audio_input_spec import parse_audio_input
++from modules.cameras import CameraManager, CameraSource, CameraTransport
++from modules.recording import create_recording_service
++
++Usage = namedtuple("Usage", "total used free")
++
++
++@pytest.fixture
++def service(tmp_path, monkeypatch):
++    monkeypatch.delenv("PUBCAST_FFMPEG", raising=False)
++    monkeypatch.delenv("PUBCAST_FFPROBE", raising=False)
++    monkeypatch.setattr(preflight.shutil, "which", lambda name: "/test-bin/" + str(name))
++    monkeypatch.setattr(preflight.shutil, "disk_usage", lambda path: Usage(2**40, 0, 2**40))
++    cameras = CameraManager()
++    cameras.register(CameraSource(
++        source_id="virtual_camera", name="Virtual fixture", location="pubworld", description="",
++        transport=CameraTransport.VIRTUAL, endpoint="virtual://fixture", audio_enabled=False,
++    ))
++    cameras.set_program_source("virtual_camera")
++    return create_recording_service(tmp_path, cameras)
++
++
++def test_rounding_capacity_never_allows_less_than_two_minutes(service, monkeypatch):
++    # The broadcast profile is 50 Mbps picture plus 320 kbps sound. Its display
++    # rounds 1.96 minutes to 2.0, but the gate still owes the full two minutes.
++    bytes_per_minute = (50_000_000 + 320_000) * 1.25 / 8 * 60
++    available = int(bytes_per_minute * 1.96)
++    monkeypatch.setattr(preflight.shutil, "disk_usage", lambda path: Usage(available, 0, available))
++    report = preflight.recording_preflight(
++        service.cameras, service, sources=["virtual_camera"], mode="camcorder",
++    )
++    assert any(item["code"] == "disk_full" for item in report["issues"])
++    assert report["gate"]["pass"] is False
++    with pytest.raises(preflight.PreflightRefusal):
++        service.start_session(
++            "nearly_enough", ["virtual_camera"], profile_id="broadcast_mp4", operator="test", countdown_seconds=0,
++        )
++    assert service.list_sessions() == []
++    assert not (service.recordings_dir / "nearly_enough").exists()
++
++
++def test_virtual_data_only_take_without_sound_does_not_require_an_encoder(service, monkeypatch):
++    monkeypatch.setattr(preflight.shutil, "which", lambda name: None)
++    report = preflight.recording_preflight(
++        service.cameras, service, sources=["virtual_camera"], mode="data_only",
++    )
++    assert report["machine"]["outputs"] == []
++    assert report["machine"]["encodes"] is False
++    assert report["gate"]["pass"] is True
++    assert report["ready"] is True, report["issues"]
++    session = service.start_session(
++        "virtual_data", ["virtual_camera"], profile_id="broadcast_mp4", operator="test",
++        countdown_seconds=0, mode="data_only",
++    )
++    assert session.mode == "data_only"
++
++
++@pytest.mark.parametrize("transport,audio_enabled,stems", [
++    (CameraTransport.SRT, True, 1), (CameraTransport.SRT, False, 0),
++    (CameraTransport.VIRTUAL, True, 0), (CameraTransport.WEBCAM, True, 0),
++])
++def test_sound_budget_matches_actual_transport_and_audio_flag(service, transport, audio_enabled, stems):
++    camera = service.cameras.get("virtual_camera")
++    camera.transport, camera.audio_enabled = transport, audio_enabled
++    outputs = preflight._outputs(service, "data_only", [camera.source_id], "broadcast_mp4")
++    assert len(outputs) == stems
++    assert all(item["output"].endswith("sound (audio_only)") for item in outputs)
++
++
++@pytest.mark.parametrize("transition", ["activate", "resume"])
++def test_activation_and_resume_recheck_changed_room_policy(service, transition):
++    session = service.start_session(
++        "policy_transition", ["virtual_camera"], profile_id="broadcast_mp4", operator="test",
++        countdown_seconds=5 if transition == "activate" else 0,
++    )
++    if transition == "resume":
++        service.pause_session(session.session_id, True)
++    previous = session.state
++    metadata = service.recordings_dir / session.session_id / (session.session_id + ".json")
++    previous_bytes = metadata.read_bytes()
++    service.configure_room_privacy({"pubworld": {"recording": "never"}})
++    with pytest.raises(PermissionError, match="forbidden"):
++        if transition == "activate":
++            service.activate_session(session.session_id)
++        else:
++            service.pause_session(session.session_id, False)
++    assert session.state == previous
++    assert metadata.read_bytes() == previous_bytes
++
++
++def test_resume_endpoint_rechecks_permission_before_reopening_media(service, monkeypatch):
++    from fastapi import HTTPException
++    from modules.production_routes import create_production_router
++
++    changes = []
++
++    class Capture:
++        available = True
++
++        def is_capturing(self, session_id):
++            return True
++
++        async def set_paused(self, session_id, paused):
++            changes.append((session_id, paused))
++            return []
++
++    monkeypatch.setattr(capture, "FFmpegCaptureEngine", Capture)
++    session = service.start_session(
++        "policy_resume", ["virtual_camera"], profile_id="broadcast_mp4", operator="test", countdown_seconds=0,
++    )
++    service.pause_session(session.session_id, True)
++    router = create_production_router(service.cameras, service, None)
++    endpoint = next(route.endpoint for route in router.routes if route.path == "/api/recording/{session_id}/pause")
++    service.configure_room_privacy({"pubworld": {"recording": "never"}})
++
++    async def body():
++        return {"paused": False}
++
++    with pytest.raises(HTTPException) as refusal:
++        asyncio.run(endpoint(session.session_id, SimpleNamespace(json=body), {"user_id": "test-director"}))
++    assert refusal.value.status_code == 409
++    assert "forbidden" in str(refusal.value.detail)
++    assert changes == []
++    assert session.state.value == "paused"
++
++
++def test_native_pose_only_refusal_is_preserved_at_admission_and_capture(service, monkeypatch, tmp_path):
++    camera = CameraSource("pose_only", "Pose only", "pubworld", "", CameraTransport.VOXEL_3D,
++                          "rust://pose_only", audio_enabled=False)
++    service.cameras.register(camera)
++    report = preflight.recording_preflight(service.cameras, service, sources=[camera.source_id])
++    assert not report["ready"]
++    assert any(issue["code"] == "native_media_unavailable" for issue in report["camera_reports"][0]["issues"])
++    with pytest.raises(ValueError, match="pose control only"):
++        service.start_session("native_refused", [camera.source_id], profile_id="broadcast_mp4",
++                              operator="test", host_override=True, countdown_seconds=0)
++
++    engine = capture.FFmpegCaptureEngine()
++    opened = []
++
++    async def forbidden_spawn(*args):
++        opened.append(args)
++        raise AssertionError("an encoder started before the later source was validated")
++
++    monkeypatch.setattr(engine, "_spawn", forbidden_spawn)
++    with pytest.raises(ValueError, match="pose control only"):
++        asyncio.run(engine.start("refused_capture", [service.cameras.get("virtual_camera"), camera],
++                                 service.get_profile("broadcast_mp4"), tmp_path))
++    assert opened == []
++    assert not engine.is_capturing("refused_capture")
++
++
++def test_virtual_main_camera_take_budgets_program_picture_without_phantom_sound(service):
++    report = preflight.recording_preflight(
++        service.cameras, service, sources=["virtual_camera"], mode="main_camera",
++    )
++    assert [output["output"] for output in report["machine"]["outputs"]] == ["program (broadcast_mp4)"]
++    assert report["machine"]["encodes"] is True
++    assert report["ready"] is True, report["issues"]
++
++
++def test_requested_microphone_is_gated_before_reserving_virtual_data_take(service, monkeypatch):
++    from fastapi import HTTPException
++    from modules.production_routes import create_production_router
++
++    monkeypatch.setattr(preflight.shutil, "which", lambda name: None)
++    router = create_production_router(service.cameras, service, None)
++    endpoint = next(route.endpoint for route in router.routes if route.path == "/api/recording/start")
++
++    async def body():
++        return {
++            "session_id": "virtual_data_with_microphone", "sources": ["virtual_camera"],
++            "mode": "data_only", "audio_input": "alsa:default", "countdown_seconds": 5,
++        }
++
++    # A countdown exercises reservation without opening a microphone.
++    # The requested sound still needs an encoder before this take may be reserved.
++    with pytest.raises(HTTPException) as refusal:
++        asyncio.run(endpoint(
++            SimpleNamespace(json=body, headers={}),
++            {"user_id": "test-director", "role": "mod", "authenticated": True},
++        ))
++    assert refusal.value.status_code == 409
++    assert "no_ffmpeg" in {item["code"] for item in refusal.value.detail["refusals"]}
++    assert service.list_sessions() == []
++    assert not (service.recordings_dir / "virtual_data_with_microphone").exists()
++
++
++@pytest.mark.parametrize("audio_input,encodes", [("", False), ("alsa:default", True)])
++def test_preflight_route_counts_only_the_requested_microphone_for_virtual_data(
++    service, monkeypatch, audio_input, encodes,
++):
++    from modules.production_routes import create_production_router
++
++    monkeypatch.setattr(preflight.shutil, "which", lambda name: None)
++    router = create_production_router(service.cameras, service, None)
++    endpoint = next(route.endpoint for route in router.routes if route.path == "/api/recording/preflight")
++
++    async def body():
++        return {"sources": ["virtual_camera"], "mode": "data_only", "audio_input": audio_input}
++
++    report = asyncio.run(endpoint(SimpleNamespace(json=body, headers={}), {"user_id": "test-director"}))
++    assert report["machine"]["encodes"] is encodes
++    assert report["ready"] is (not encodes), report["issues"]
++    assert report["gate"]["pass"] is (not encodes)
++    assert report["machine"]["outputs"] == (
++        [{"output": "microphone (audio_only)", "bps": 1_000_000}] if encodes else []
++    )
++    assert {item["code"] for item in report["gate"]["refusals"]} == ({"no_ffmpeg"} if encodes else set())
++    assert service.list_sessions() == []
++
++
++def test_requested_microphone_disk_capacity_is_gated_before_reserving_virtual_data_take(
++    service, monkeypatch,
++):
++    # The default lossless sound stem is budgeted at 1 Mbps plus the 25% disk
++    # margin. A picture-free take still needs the full two minutes for this mic.
++    microphone = parse_audio_input("alsa:default")
++    bytes_per_minute = 1_000_000 * 1.25 / 8 * 60
++    available = int(bytes_per_minute * 1.9)
++    monkeypatch.setattr(preflight.shutil, "disk_usage", lambda path: Usage(available, 0, available))
++    report = preflight.recording_preflight(
++        service.cameras, service, sources=["virtual_camera"], mode="data_only",
++        audio_input=microphone,
++    )
++    assert report["machine"]["estimated_bytes_per_minute"] == bytes_per_minute
++    assert report["machine"]["minutes_of_disk"] == pytest.approx(1.9)
++    assert report["gate"]["pass"] is False
++    assert {item["code"] for item in report["gate"]["refusals"]} == {"disk_full"}
++    with pytest.raises(preflight.PreflightRefusal):
++        service.start_session(
++            "virtual_mic_disk_short", ["virtual_camera"], profile_id="broadcast_mp4", operator="test",
++            countdown_seconds=5, mode="data_only", audio_input=microphone,
++        )
++    assert service.list_sessions() == []
++    assert not (service.recordings_dir / "virtual_mic_disk_short").exists()
++
++
++@pytest.mark.parametrize("mode,extra_bps", [("main_camera", 1_000_000), ("camcorder", 0)])
++def test_microphone_stem_budget_matches_the_selected_recording_mode(service, mode, extra_bps):
++    # Main-camera mode writes a separate microphone stem; camcorder embeds the
++    # microphone in its already-budgeted camera output instead of another file.
++    common = {"sources": ["virtual_camera"], "mode": mode}
++    without_mic = preflight.recording_preflight(service.cameras, service, **common)
++    with_mic = preflight.recording_preflight(
++        service.cameras, service, **common, audio_input=parse_audio_input("alsa:default"),
++    )
++    before = without_mic["machine"]
++    after = with_mic["machine"]
++    assert sum(output["bps"] for output in after["outputs"]) - sum(
++        output["bps"] for output in before["outputs"]
++    ) == extra_bps
++    assert after["estimated_bytes_per_minute"] - before["estimated_bytes_per_minute"] == extra_bps * 1.25 / 8 * 60
++    assert len(after["outputs"]) == len(before["outputs"]) + (1 if extra_bps else 0)
++    assert with_mic["ready"] is True, with_mic["issues"]
++
++
++def test_virtual_preflight_recognizes_explicit_encoder_tools_outside_path(service, tmp_path, monkeypatch):
++    for name in ("ffmpeg", "ffprobe"):
++        tool = tmp_path / name
++        tool.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
++        tool.chmod(0o700)
++        monkeypatch.setenv("PUBCAST_" + name.upper(), str(tool))
++    monkeypatch.setattr(preflight.shutil, "which", lambda name: str(name) if Path(name).is_file() else None)
++    report = preflight.recording_preflight(
++        service.cameras, service, sources=["virtual_camera"], mode="camcorder",
++    )
++    assert report["machine"]["ffmpeg"] == str(tmp_path / "ffmpeg")
++    assert report["machine"]["ffprobe"] == str(tmp_path / "ffprobe")
++    assert report["ready"] is True, report["issues"]
+diff --git a/tests/test_recording_faults_e2e.py b/tests/test_recording_faults_e2e.py
+index 63ff3c2d..5feef475 100644
+--- a/tests/test_recording_faults_e2e.py
++++ b/tests/test_recording_faults_e2e.py
+@@ -15,6 +15,7 @@ Skips without ffmpeg/ffprobe, multicast on the loopback interface, or (for the d
+ """
+ from __future__ import annotations
+ 
++import json
+ import os
+ import signal
+ import subprocess
+@@ -26,7 +27,7 @@ import httpx
+ import pytest
+ 
+ from tests.test_intercom_real_host import _start, _stop
+-from tests.test_recording_modes_e2e import CAMERAS, FPS, RAMP, _multicast_works, mode_record, probe, start, stop
++from tests.test_recording_modes_e2e import CAMERAS, FPS, RAMP, _multicast_works, frames, mode_record, probe, start, stop
+ 
+ PROFILE = "web_stream"
+ 
+@@ -38,6 +39,40 @@ def decodes(path: Path) -> bool:
+     return done.returncode == 0 and not done.stderr.strip()
+ 
+ 
++def wait_for_recorded_frame(path: Path, kind: str, *, timeout: float = 30.0) -> dict:
++    """The deliberate mid-take kill needs media on disk, not just a file header.
++
++    A cold or busy encoder can still have written zero frames after three
++    seconds. Inspect actual decoded video/audio from its live output; a timeout
++    is an explicit readiness failure and never weakens the final decode check.
++    """
++    started = time.monotonic()
++    deadline = started + timeout
++    last = {"error": "output file not created"}
++    while time.monotonic() < deadline:
++        if path.is_file():
++            command = ["ffprobe", "-v", "error", "-select_streams", "a:0" if kind == "audio" else "v:0",
++                       "-read_intervals", "%+1", "-show_frames", "-show_entries",
++                       "frame=media_type,pts_time,nb_samples", "-of", "json", str(path)]
++            try:
++                result = subprocess.run(command, capture_output=True, text=True,
++                                        timeout=min(3.0, max(0.01, deadline - time.monotonic())))
++                try:
++                    decoded = json.loads(result.stdout).get("frames", [])
++                except (ValueError, AttributeError):
++                    decoded = []
++                frames = [frame for frame in decoded if frame.get("media_type") == kind]
++                last = {"returncode": result.returncode, "stderr": result.stderr[-1000:],
++                        "bytes": path.stat().st_size, "decoded_frames": len(frames)}
++                if result.returncode == 0 and frames:
++                    return {**last, "kind": kind, "first_frame": frames[0],
++                            "wait_seconds": round(time.monotonic() - started, 3)}
++            except subprocess.TimeoutExpired:
++                last = {"error": "ffprobe did not finish within its bounded inspection"}
++        time.sleep(min(0.1, max(0.0, deadline - time.monotonic())))
++    pytest.fail(f"No recorded {kind} frame reached {path} within {timeout:.1f}s before the planned kill: {last}")
++
++
+ def playable_seconds(path: Path) -> float:
+     """How much of the file decodes, read from FFmpeg's own progress (a file cut short by a full disk ends early)."""
+     done = subprocess.run(["ffmpeg", "-nostdin", "-i", str(path), "-f", "null", "-"], capture_output=True, text=True,
+@@ -76,7 +111,7 @@ def _senders(work: Path, host):
+              "-f", "lavfi", "-i", f"color=c=black:s=160x90:r={FPS},geq={rb}:g='mod(T*{RAMP}\\,{RAMP * 10})'",
+              "-f", "lavfi", "-i", f"sine=frequency={hz}:sample_rate=48000",
+              "-c:v", "libx264", "-preset", "ultrafast", "-tune", "zerolatency", "-g", "10", "-pix_fmt", "yuv420p",
+-             "-c:a", "aac", "-f", "mpegts", url + "?ttl=0&pkt_size=1316"],
++             "-c:a", "aac", "-f", "mpegts", url + "?ttl=0&pkt_size=1316&localaddr=127.0.0.1"],
+             stdout=subprocess.DEVNULL, stderr=open(work / f"{camera}.log", "w"))
+         register(host, camera, url)
+     time.sleep(1.5)
+@@ -85,7 +120,7 @@ def _senders(work: Path, host):
+ 
+ def register(host, camera, url):
+     r = host.client.post("/api/cameras/register", json={"source_id": camera, "name": camera, "transport": "srt",
+-                                                        "endpoint": url + "?reuse=1", "location": "studio"})
++                                                        "endpoint": url + "?reuse=1&localaddr=127.0.0.1", "location": "studio"})
+     assert r.status_code == 200, r.text
+ 
+ 
+@@ -131,7 +166,6 @@ def test_an_encoder_killed_mid_take_is_named_and_everything_handed_over_decodes(
+     sid = f"kill_{mode}"
+     start(h, sid, mode, sources=["live_red", "live_blue"])
+     folder = session_dir(h, sid)
+-    time.sleep(3)
+     pids = encoders_for(folder)
+     assert len(pids) >= 2, pids
+     # the one that matters most in each mode: the live screen's picture in main camera, a camera elsewhere
+@@ -139,6 +173,20 @@ def test_an_encoder_killed_mid_take_is_named_and_everything_handed_over_decodes(
+     cmds = {pid: Path(f"/proc/{pid}/cmdline").read_bytes().split(b"\0") for pid in pids}
+     victim = next(pid for pid, cmd in cmds.items() if any(wanted in part for part in cmd))
+     victim_cmd = cmds[victim]
++    victim_file = next(Path(part.decode()) for part in reversed(victim_cmd) if part.startswith(str(folder).encode()))
++    try:
++        readiness = wait_for_recorded_frame(victim_file, "audio" if mode == "data_only" else "video")
++    except BaseException:
++        # The module shares this host. A readiness failure must stop its take
++        # before another fault case can start on the same cameras.
++        try:
++            stop(h, sid)
++        except Exception as exc:
++            print(f"Readiness cleanup for {sid} also failed: {exc}")
++        raise
++    time.sleep(3)  # inject this fault into an established take, after observed media
++    (rig.work / f"{sid}-before-kill.json").write_text(json.dumps(
++        {"mode": mode, "file": str(victim_file), "readiness": readiness, "kill_at": time.time()}, indent=2))
+     os.kill(victim, signal.SIGKILL)
+     time.sleep(3)
+     stopped = stop(h, sid)
+@@ -156,15 +204,30 @@ def test_an_encoder_killed_mid_take_is_named_and_everything_handed_over_decodes(
+         assembly = record["assembly"]
+         take_seconds = record["stopped_at"]
+         assert assembly["state"] == "complete", assembly
+-        # the program covers the whole take: black where the dead encoder left off, and it says so
+-        assert abs(assembly["duration"] - take_seconds) < 0.6, (assembly["duration"], take_seconds)
++        # Program starts at the first available picture, at its reported origin.
++        # It must then cover the rest of the take, including black after the
++        # killed encoder, exactly as the ordinary main-camera acceptance checks.
++        path = folder / assembly["file"]
++        info = probe(path)
++        assert info["video"] and info["audio"]
++        assert info["seconds"] == pytest.approx(assembly["duration"], abs=0.01)
++        assert assembly["origin"] == pytest.approx(record["program"]["cuts"][0]["effective_at"], abs=0.001)
++        assert abs(info["seconds"] + assembly["origin"] - take_seconds) < 0.6, (info, assembly, take_seconds)
+         assert any("stopped" in w for w in assembly["warnings"]), assembly["warnings"]
++        assert decodes(path), "the assembled fault recovery program does not fully decode"
++        assert assembly["pieces"][-1]["kind"] == "black", assembly["pieces"]
++        tail_start = sum(p["duration"] if p["kind"] == "black" else p["out"] - p["in"]
++                         for p in assembly["pieces"][:-1])
++        sampled = frames(path)
++        before = [colour for t, colour, _ in sampled if t < tail_start - 0.2]
++        tail = [colour for t, colour, _ in sampled if tail_start + 0.2 < t < info["seconds"] - 0.2]
++        assert before and set(before) == {"R"}, "the saved live-red camera picture is absent"
++        assert tail and set(tail) == {"K"}, "the recovery file did not preserve the missing interval as black"
+     handed = [Path(a["file_path"]) for a in stopped.get("artifacts") or []]
+     assert handed, stopped
+     for f in handed:
+         assert decodes(f), f"{f.name} is handed over but does not decode"
+     # the killed camera's three seconds are not lost: its file was written as it went, and it is handed over
+-    victim_file = next(Path(part.decode()) for part in reversed(victim_cmd) if part.startswith(str(folder).encode()))
+     assert victim_file.exists() and victim_file.stat().st_size > 0, f"{victim_file.name}: the killed camera lost everything"
+     assert any(victim_file.stem.split(".")[0] in f.name for f in handed), (victim_file.name, [f.name for f in handed])
+ 
+diff --git a/tests/test_recording_integration_browser.py b/tests/test_recording_integration_browser.py
+index 1a9ab758..d2e81d41 100644
+--- a/tests/test_recording_integration_browser.py
++++ b/tests/test_recording_integration_browser.py
+@@ -1,4 +1,6 @@
+ """Integrated journal keeps ordinary short-stop and immediate PANIC contracts."""
++import json
++
+ from tests.test_production25d_browser import production_browser, production_server, studio, wait_for_actors
+ 
+ 
+@@ -9,6 +11,8 @@ def delay_first_delivery(page, timeslice):
+       const Native = MediaRecorder;
+       window.MediaRecorder = class extends Native {
+         constructor(...args) { super(...args); window.integrationRecorder = this;
++          this.__nativeStartSeen = false;
++          this.addEventListener('start', () => { this.__nativeStartSeen = true; });
+           (window.integrationRecorders = window.integrationRecorders || []).push(this); }
+         start() { return super.start(timeslice); }
+         requestData() {}
+@@ -18,6 +22,11 @@ def delay_first_delivery(page, timeslice):
+     page.click('#start')
+     page.click('#record')
+     page.wait_for_function('PubCast25DStudio.state().recording')
++    if timeslice == 60000:
++        # The synchronous recording state can precede actual encoder startup.
++        # Exercise PANIC on a started encoder with no delivered chunks.
++        page.wait_for_function("integrationRecorders.find(r => r.stream.getVideoTracks().length).__nativeStartSeen")
++        assert page.evaluate("window.__recorderChunks") == 0
+ 
+ 
+ def test_short_stop_waits_for_native_media_and_commits_journal(studio):
+@@ -88,3 +97,107 @@ def test_panic_stops_the_encoder_without_waiting_for_any_timer(studio):
+     assert set(result['after']) == {'inactive'}
+     assert result['sessions'] == 1 and result['bytes'] > 1000
+     assert page.problems == []
++
++
++def test_panic_waits_for_native_final_data_before_finishing_the_journal(studio, tmp_path):
++    """Run the waiting Stop poll before the real encoder's queued final events.
++
++    This controls task order, not encoder output: the real MediaRecorder supplies
++    the final bytes, and Chromium independently decodes the saved take afterward.
++    PANIC must inactivate every encoder synchronously while journal finalization
++    remains owned by the browser's real stop event.
++    """
++    page, _ = studio
++    delay_first_delivery(page, 60000)
++    # Establish real video input, rather than guessing that a fixed sleep gave
++    # the canvas capture stream time to produce a frame.
++    page.evaluate("""async () => {
++      const recorder = integrationRecorders.find(r => r.stream.getVideoTracks().length);
++      const video = document.createElement('video');
++      video.muted = true; video.srcObject = new MediaStream(recorder.stream.getVideoTracks());
++      document.body.append(video);
++      try {
++        const frames = new Promise(resolve => {
++          let count = 0;
++          const next = () => video.requestVideoFrameCallback(() => ++count >= 3 ? resolve() : next());
++          next();
++        });
++        await video.play(); await frames;
++      } finally { video.pause(); video.srcObject = null; video.remove(); }
++    }""")
++    result = page.evaluate("""async () => {
++      const recorder = integrationRecorders.find(r => r.stream.getVideoTracks().length);
++      const events = [];
++      recorder.addEventListener('dataavailable', e => events.push({event:'dataavailable',bytes:e.data.size,trusted:e.isTrusted}));
++      recorder.addEventListener('stop', e => events.push({event:'stop',trusted:e.isTrusted}));
++      const finish = recorder.onstop;
++      recorder.onstop = event => {
++        events.push({event:'finish',native:event?.type === 'stop',trusted:!!event?.isTrusted});
++        return finish.call(recorder,event);
++      };
++      const nativeTimeout = window.setTimeout, polls = [];
++      let ordinary;
++      window.setTimeout = (fn, ms, ...args) => {
++        if (ms === 100) { polls.push(() => fn(...args)); return 0; }
++        return nativeTimeout(fn, ms, ...args);
++      };
++      try { ordinary = PubCast25DStudio.stopRecording(); }
++      finally { window.setTimeout = nativeTimeout; }
++      if (polls.length !== 1) throw Error('ordinary Stop did not enter its initial media wait');
++      const immediate = PubCast25DStudio.stopRecording({immediate:true});
++      const states = integrationRecorders.map(r => r.state);
++      // The platform has synchronously inactivated the real encoder. Run the
++      // already-scheduled ordinary Stop poll before native final-event delivery.
++      polls[0]();
++      await Promise.resolve(); await Promise.resolve();
++      const beforeDelivery = events.slice();
++      const outcomes = await Promise.allSettled([ordinary, immediate]);
++      const sessions = await PubCast25DStore.list();
++      const result = {states,beforeDelivery,events,outcomes:outcomes.map(o=>({status:o.status,error:o.reason?.message})),
++        sessions:sessions.length,bytes:0,decoded:null};
++      const saved = sessions[0] && await PubCast25DStore.read(sessions[0].id);
++      if (!saved?.blob?.size) return result;
++      const video = document.createElement('video'), url = URL.createObjectURL(saved.blob);
++      video.muted = true; video.src = url; document.body.append(video);
++      let decoded;
++      try {
++        const frame = new Promise(resolve => video.requestVideoFrameCallback((_,metadata) => resolve(metadata)));
++        await video.play(); await frame;
++        decoded = {width:video.videoWidth,height:video.videoHeight};
++      } finally { video.pause(); video.removeAttribute('src'); video.load(); video.remove(); URL.revokeObjectURL(url); }
++      return {...result,bytes:saved.blob.size,decoded};
++    }""")
++    (tmp_path / 'panic-native-event-order.json').write_text(json.dumps(result, indent=2))
++    assert len(result['states']) >= 2 and set(result['states']) == {'inactive'}
++    assert result['beforeDelivery'] == [], 'journal finalization preceded the real native final events'
++    assert len(result['events']) == 3 and result['events'][0]['event'] == 'dataavailable'
++    assert result['events'][0]['bytes'] > 1000 and result['events'][0]['trusted'] is True
++    assert [event for event in result['events'] if event['event'] == 'finish'] == [
++        {'event': 'finish', 'native': True, 'trusted': True}]
++    assert [event for event in result['events'] if event['event'] == 'stop'] == [
++        {'event': 'stop', 'trusted': True}]
++    assert all(outcome['status'] == 'fulfilled' for outcome in result['outcomes'])
++    assert result['sessions'] == 1 and result['bytes'] > 1000
++    assert result['decoded'] == {'width': 1280, 'height': 720}
++    assert page.problems == []
++
++
++def test_an_empty_durable_capture_journal_remains_an_explicit_failure(studio):
++    """A stop with no encoded media must never become a successful empty take."""
++    page, _ = studio
++    result = page.evaluate("""async () => {
++      const id = 'zero-media-' + crypto.randomUUID(), owner = 'empty-journal-test';
++      await PubCast25DStore.beginCapture({id,owner,session:{id:'empty-session'},mime:'video/webm'});
++      const record = await PubCast25DStore.readCapture(id);
++      let error = null;
++      try { await PubCast25DCapture.assemble(record); }
++      catch (caught) { error = caught.message; }
++      await PubCast25DStore.releaseCapture(id,owner);
++      return {error,bytes:record.capture.bytes,chunks:record.chunks.length,
++        sessions:(await PubCast25DStore.list()).length,
++        retained:(await PubCast25DStore.listCaptures()).some(c=>c.id===id)};
++    }""")
++    assert result['error'] == "No encoded media reached this take's journal"
++    assert result['bytes'] == 0 and result['chunks'] == 0
++    assert result['sessions'] == 0 and result['retained'] is True
++    assert page.problems == []
+diff --git a/tests/test_recording_mode_failure_lifecycle.py b/tests/test_recording_mode_failure_lifecycle.py
+new file mode 100644
+index 00000000..a7c1cfc9
+--- /dev/null
++++ b/tests/test_recording_mode_failure_lifecycle.py
+@@ -0,0 +1,321 @@
++"""Mode failure ownership with controlled encoder boundaries, not media acceptance.
++
++Real session storage, route stop/PANIC, and artifact registration are exercised.
++The engine writes small PCM fixtures directly; no FFmpeg, renderer or network runs.
++"""
++import asyncio
++import json
++from collections import Counter
++from pathlib import Path
++from types import SimpleNamespace
++import wave
++
++from fastapi import HTTPException
++import pytest
++
++from modules.cameras import CameraManager, CameraSource, CameraTransport
++from modules.production_routes import create_production_router
++from modules.recording import RecordingState, create_recording_service
++from modules.recording_modes import ModeFinalizationError, ModeTake, RecordingModeController
++
++
++class ControlledEngine:
++    available = True
++
++    def __init__(self):
++        self.live = set()
++        self.paths = {}
++        self.start_errors = set()
++        self.stop_errors = {}
++        self.stop_calls = []
++
++    def _open(self, key, path):
++        with wave.open(str(path), "wb") as output:
++            output.setparams((1, 2, 8000, 0, "NONE", "not compressed"))
++            output.writeframes(b"\x12\x00" * 80)
++        self.paths[key] = path
++        self.live.add(key)
++        if key in self.start_errors:
++            raise OSError("fixture: startup failed after retaining partial media")
++        return [path]
++
++    async def start(self, key, sources, profile, folder, **kwargs):
++        return self._open(key, folder / (sources[0].source_id + ".wav"))
++
++    async def start_audio_input(self, key, audio_input, profile, folder, *, name):
++        return self._open(key, folder / (name + ".wav"))
++
++    async def stop(self, key):
++        self.stop_calls.append(key)
++        failure = self.stop_errors.pop(key, None)
++        if failure == "exception":
++            raise RuntimeError("fixture: encoder did not stop")
++        if failure == "still_running":
++            return []
++        self.live.discard(key)
++        return [self.paths[key]] if key in self.paths else []
++
++    def is_capturing(self, key):
++        return key in self.live
++
++    def startup_failures(self, key):
++        return []
++
++    def report(self, key):
++        path = self.paths.get(key)
++        return ([{"source_id": path.stem, "output_file": path.name, "returncode": 0,
++                  "encoded_seconds": 0.01, "warnings": []}] if path else [])
++
++
++def setup_mode(tmp_path, monkeypatch, *, kind="sound", names=("sound",), router=False):
++    cameras = CameraManager()
++    for name in names if kind != "microphone" else ():
++        cameras.register(CameraSource(
++            source_id=name, name=name, location="pubworld", description="controlled encoder fixture",
++            transport=CameraTransport.RTSP, endpoint="rtsp://unused/" + name,
++            audio_enabled=kind != "program"))
++    if kind == "program":
++        cameras.set_program_source(names[0])
++    recording = create_recording_service(tmp_path, cameras)
++    session = recording.start_session(
++        "failure_take", [camera.source_id for camera in cameras.list_sources()], profile_id="broadcast_mp4",
++        operator="fixture", countdown_seconds=0, mode="main_camera" if kind == "program" else "data_only",
++        record_data=True)
++    engine = ControlledEngine()
++    # Segment/media inspection is another explicit controlled boundary here.
++    monkeypatch.setattr("modules.recording_modes.probe_media",
++                        lambda _path: {"duration": 0.01, "audio": True, "video": False})
++    monkeypatch.setattr(ModeTake, "_render_program",
++                        lambda _take, _profile: {"state": "failed", "error": "controlled assembly boundary"})
++    microphone = SimpleNamespace(describe=lambda: "fixture microphone") if kind == "microphone" else None
++    if router:
++        monkeypatch.setattr("modules.capture.FFmpegCaptureEngine", lambda: engine)
++        owner = create_production_router(cameras, recording, None)
++        controller = owner.recording_modes
++    else:
++        controller = RecordingModeController(cameras=cameras, recording=recording, capture_engine=engine)
++        owner = None
++    return recording, session, engine, controller, microphone, owner
++
++
++def test_a_failed_sound_start_waits_for_its_sibling_before_stop(tmp_path, monkeypatch):
++    async def scenario():
++        recording, session, engine, controller, _, _ = setup_mode(tmp_path, monkeypatch, names=("bad", "late"))
++        entered, release = asyncio.Event(), asyncio.Event()
++        original = engine.start
++
++        async def start(key, *args, **kwargs):
++            if key.endswith("~bad"):
++                raise OSError("fixture: first source cannot start")
++            entered.set()
++            await release.wait()
++            return await original(key, *args, **kwargs)
++
++        monkeypatch.setattr(engine, "start", start)
++        starting = asyncio.create_task(controller.begin(session))
++        try:
++            await entered.wait()
++            for _ in range(6):
++                await asyncio.sleep(0)
++            assert not starting.done(), "a failed sibling detached a still-running source start"
++        finally:
++            release.set()
++            await starting
++            artifacts = await controller.end(session.session_id)
++        assert not engine.live
++        assert session.session_id + "~sound~late" in engine.stop_calls
++        assert len(artifacts) == len(recording.get_session(session.session_id).artifacts) == 1
++
++    asyncio.run(scenario())
++
++
++def test_a_failed_program_start_waits_for_its_sound_job(tmp_path, monkeypatch):
++    async def scenario():
++        _, session, _, controller, _, _ = setup_mode(tmp_path, monkeypatch, kind="program")
++        entered, release = asyncio.Event(), asyncio.Event()
++
++        async def broken_program(_take):
++            raise OSError("fixture: program failed")
++
++        async def slow_sound(_take):
++            entered.set()
++            await release.wait()
++            return []
++
++        monkeypatch.setattr(ModeTake, "_start_program", broken_program)
++        monkeypatch.setattr(ModeTake, "_start_sound", slow_sound)
++        starting = asyncio.create_task(controller.begin(session))
++        try:
++            await entered.wait()
++            for _ in range(6):
++                await asyncio.sleep(0)
++            assert not starting.done(), "picture failure detached the still-running sound startup"
++        finally:
++            release.set()
++            await starting
++            await controller.end(session.session_id)
++
++    asyncio.run(scenario())
++
++
++@pytest.mark.parametrize("kind", ["sound", "microphone", "program"])
++def test_failed_start_retains_its_partial_encoder_key_and_media(tmp_path, monkeypatch, kind):
++    async def scenario():
++        recording, session, engine, controller, microphone, _ = setup_mode(tmp_path, monkeypatch, kind=kind)
++        suffix = {"sound": "~sound~sound", "microphone": "~microphone", "program": "~pgm0001"}[kind]
++        key = session.session_id + suffix
++        engine.start_errors.add(key)
++        await controller.begin(session, audio_input=microphone)
++        original = engine.paths[key].read_bytes()
++        artifacts = await controller.end(session.session_id)
++        assert not engine.live, "the failed start's retained process key was forgotten"
++        assert engine.stop_calls == [key]
++        assert len(artifacts) == len(recording.get_session(session.session_id).artifacts) == 1
++        assert Path(artifacts[0]["file_path"]).read_bytes() == original
++
++    asyncio.run(scenario())
++
++
++@pytest.mark.parametrize("kind", ["sound", "microphone", "program"])
++@pytest.mark.parametrize("failure", ["exception", "still_running"])
++def test_failed_mode_stop_preserves_ownership_for_retry(tmp_path, monkeypatch, kind, failure):
++    async def scenario():
++        recording, session, engine, controller, microphone, _ = setup_mode(tmp_path, monkeypatch, kind=kind)
++        await controller.begin(session, audio_input=microphone)
++        key, = engine.live
++        engine.stop_errors[key] = failure
++        with pytest.raises(ModeFinalizationError):
++            await controller.end(session.session_id)
++        assert session.session_id in controller._takes
++        assert session.session_id not in controller._finished
++        assert key in engine.live
++        artifacts = await controller.end(session.session_id)
++        assert not engine.live and engine.stop_calls == [key, key]
++        assert session.session_id not in controller._takes
++        assert len(artifacts) == len(recording.get_session(session.session_id).artifacts) == 1
++
++    asyncio.run(scenario())
++
++
++def test_mode_artifact_registration_failure_retries_only_pending_media(tmp_path, monkeypatch):
++    async def scenario():
++        recording, session, engine, controller, _, _ = setup_mode(tmp_path, monkeypatch, names=("a", "b"))
++        await controller.begin(session)
++        originals = {path: path.read_bytes() for path in engine.paths.values()}
++        register = recording.register_artifact
++        attempts = Counter()
++
++        def flaky_registration(session_id, path, **kwargs):
++            attempts[path.name] += 1
++            if path.name == "sound_b.wav" and attempts[path.name] == 1:
++                raise OSError("fixture: artifact metadata disk write failed")
++            return register(session_id, path, **kwargs)
++
++        monkeypatch.setattr(recording, "register_artifact", flaky_registration)
++        with pytest.raises(ModeFinalizationError):
++            await controller.end(session.session_id)
++        assert not engine.live and len(session.artifacts) == 1
++        assert session.session_id in controller._takes
++        artifacts = await controller.end(session.session_id)
++        assert len(artifacts) == 1 and len(session.artifacts) == 2
++        assert attempts == {"sound_a.wav": 1, "sound_b.wav": 2}
++        assert len(engine.stop_calls) == 2, "retry restarted source finalization instead of registering kept media"
++        assert all(path.read_bytes() == content for path, content in originals.items())
++
++    asyncio.run(scenario())
++
++
++def test_one_failed_stop_keeps_the_finished_siblings_media_for_retry(tmp_path, monkeypatch):
++    async def scenario():
++        _, session, engine, controller, _, _ = setup_mode(tmp_path, monkeypatch, names=("a", "b"))
++        await controller.begin(session)
++        failed_key = session.session_id + "~sound~a"
++        completed_key = session.session_id + "~sound~b"
++        original = engine.paths[completed_key].read_bytes()
++        engine.stop_errors[failed_key] = "exception"
++        with pytest.raises(ModeFinalizationError):
++            await controller.end(session.session_id)
++        assert engine.live == {failed_key}, "one stop failure prevented the other source from stopping"
++        assert Counter(engine.stop_calls) == {failed_key: 1, completed_key: 1}
++        artifacts = await controller.end(session.session_id)
++        assert not engine.live and len(artifacts) == len(session.artifacts) == 2
++        assert Counter(engine.stop_calls) == {failed_key: 2, completed_key: 1}
++        assert engine.paths[completed_key].read_bytes() == original
++
++    asyncio.run(scenario())
++
++
++@pytest.mark.parametrize("entry_point", ["stop", "panic"])
++def test_failed_mode_finalization_keeps_route_active_then_retries(tmp_path, monkeypatch, entry_point):
++    async def scenario():
++        _, session, engine, _, _, router = setup_mode(tmp_path, monkeypatch, router=True)
++        await router.begin_take(session)
++        key, = engine.live
++        engine.stop_errors[key] = "exception"
++        path = "/api/recording/{session_id}/stop" if entry_point == "stop" else "/api/production/panic"
++        endpoint = next(route.endpoint for route in router.routes if route.path == path)
++
++        async def invoke():
++            return await (endpoint(session.session_id, identity={"user_id": "fixture"}) if entry_point == "stop"
++                          else endpoint(identity={"user_id": "fixture"}))
++
++        if entry_point == "stop":
++            with pytest.raises(HTTPException) as error:
++                await invoke()
++            assert error.value.status_code == 409
++        else:
++            result = await invoke()
++            assert not result["ok"] and result["capture_errors"] and not result["sessions_stopped"]
++        assert session.state == RecordingState.ACTIVE and key in engine.live
++        await invoke()
++        assert session.state == RecordingState.STOPPED and not engine.live
++        assert len(session.artifacts) == 1 and engine.stop_calls == [key, key]
++
++    asyncio.run(scenario())
++
++
++def test_background_program_stop_failure_keeps_the_segment_retryable(tmp_path, monkeypatch):
++    async def scenario():
++        _, session, engine, controller, _, _ = setup_mode(tmp_path, monkeypatch, kind="program")
++        await controller.begin(session)
++        take = controller._takes[session.session_id]
++        segment, = take.segments.values()
++        engine.stop_errors[segment.key] = "exception"
++        take._close_later(segment.index)
++        await take._closes_finished()
++        assert segment.state == "closing", "a failed background stop claimed the live encoder was stopped"
++        artifacts = await controller.end(session.session_id)
++        assert not engine.live and engine.stop_calls == [segment.key, segment.key]
++        assert len(artifacts) == 1
++
++    asyncio.run(scenario())
++
++
++def test_failed_program_start_uses_reserved_output_without_touching_an_existing_file(tmp_path, monkeypatch):
++    async def scenario():
++        recording, session, engine, controller, _, _ = setup_mode(tmp_path, monkeypatch, kind="program")
++        folder = recording._session_dir(session.session_id)
++        predicted = folder / "program_0001_sound.mp4"
++        original = b"previous original must remain untouched"
++        predicted.write_bytes(original)
++        actual = folder / "program_0001_sound-2.mp4"
++        key = session.session_id + "~pgm0001"
++        engine.start_errors.add(key)
++
++        async def interrupted_start(start_key, *args, **kwargs):
++            return engine._open(start_key, actual)
++
++        monkeypatch.setattr(engine, "start", interrupted_start)
++        await controller.begin(session)
++        partial = actual.read_bytes()
++        segment, = controller._takes[session.session_id].segments.values()
++        artifacts = await controller.end(session.session_id)
++        assert predicted.read_bytes() == original
++        assert actual.read_bytes() == partial and not engine.live
++        assert len(artifacts) == 1 and Path(artifacts[0]["file_path"]) == actual
++        assert segment.file == actual, "predicted filename selected an unrelated preserved original"
++        assert segment.report["output_file"] == actual.name
++        saved = json.loads((folder / "recording_mode.json").read_text())
++        assert saved["program"]["segments"][0]["file"] == actual.name
++
++    asyncio.run(scenario())
+diff --git a/tests/test_recording_mode_start_lifecycle.py b/tests/test_recording_mode_start_lifecycle.py
+new file mode 100644
+index 00000000..a33e5410
+--- /dev/null
++++ b/tests/test_recording_mode_start_lifecycle.py
+@@ -0,0 +1,127 @@
++"""A canceled request must not detach a mode's picture/sound startup from stop."""
++import asyncio
++import math
++import shutil
++import struct
++import subprocess
++import wave
++
++import pytest
++
++from modules.cameras import CameraManager, CameraSource, CameraTransport
++from modules.production_routes import create_production_router
++from modules.recording import RecordingState, create_recording_service
++
++
++@pytest.mark.parametrize("cancel_request", [False, True])
++def test_stop_waits_for_the_whole_mode_start_before_finalizing(tmp_path, monkeypatch, cancel_request):
++    async def scenario():
++        cameras = CameraManager()
++        recording = create_recording_service(tmp_path, cameras)
++        session = recording.start_session(
++            "mode_start", [], profile_id="broadcast_mp4", operator="fixture", countdown_seconds=0,
++            mode="data_only", record_data=True,
++        )
++        router = create_production_router(cameras, recording, None)
++        entered = asyncio.Event()
++        release = asyncio.Event()
++        completed = asyncio.Event()
++        ended = asyncio.Event()
++        canceled = []
++
++        async def begin(_session, **kwargs):
++            entered.set()
++            try:
++                await release.wait()
++                completed.set()
++                return []
++            except asyncio.CancelledError:
++                canceled.append(True)
++                raise
++
++        async def end(_session_id):
++            assert completed.is_set(), "mode stop raced past its unfinished media start"
++            ended.set()
++            return []
++
++        monkeypatch.setattr(router.recording_modes, "begin", begin)
++        monkeypatch.setattr(router.recording_modes, "end", end)
++        request = asyncio.create_task(router.begin_take(session))
++        await entered.wait()
++        if cancel_request:
++            request.cancel()
++            await asyncio.gather(request, return_exceptions=True)
++            assert not canceled, "request cancellation canceled the mode's owned media start"
++        stopping = asyncio.create_task(router.shutdown_captures())
++        await asyncio.sleep(0)
++        await asyncio.sleep(0)
++        assert not ended.is_set(), "stop finalized mode before start returned its outputs"
++        release.set()
++        await asyncio.wait_for(stopping, timeout=2)
++        await asyncio.gather(request, return_exceptions=True)
++        assert completed.is_set() and ended.is_set()
++        assert session.state == RecordingState.STOPPED
++
++    asyncio.run(scenario())
++
++
++@pytest.mark.skipif(not shutil.which("ffmpeg") or not shutil.which("ffprobe"),
++                    reason="real mode-media regression requires FFmpeg and ffprobe")
++def test_canceled_mode_request_still_registers_and_decodes_its_started_sound(tmp_path, monkeypatch):
++    source = tmp_path / "fixture.wav"
++    with wave.open(str(source), "wb") as output:
++        output.setparams((1, 2, 16000, 0, "NONE", "not compressed"))
++        output.writeframes(b"".join(struct.pack("<h", int(12000 * math.sin(2 * math.pi * 440 * i / 16000)))
++                                    for i in range(16000 * 4)))
++
++    async def scenario():
++        cameras = CameraManager()
++        cameras.register(CameraSource(
++            source_id="tone", name="Synthetic tone file", location="pubworld", description="test fixture",
++            transport=CameraTransport.FILE, endpoint=str(source), audio_enabled=True,
++        ))
++        recording = create_recording_service(tmp_path / "data", cameras)
++        session = recording.start_session(
++            "mode_sound", ["tone"], profile_id="broadcast_mp4", operator="fixture",
++            countdown_seconds=0, mode="data_only", record_data=True,
++        )
++        router = create_production_router(cameras, recording, None)
++        engine = router.recording_modes.capture_engine
++        spawn = engine._spawn
++        opened = asyncio.Event()
++        release = asyncio.Event()
++        children = []
++
++        async def delayed_return(*args):
++            child = await spawn(*args)
++            assert child is not None
++            children.append(child)
++            opened.set()
++            await release.wait()
++            return child
++
++        monkeypatch.setattr(engine, "_spawn", delayed_return)
++        request = asyncio.create_task(router.begin_take(session))
++        try:
++            await asyncio.wait_for(opened.wait(), timeout=10)
++            request.cancel()
++            await asyncio.gather(request, return_exceptions=True)
++            # The owned start must finish recording its output key before stop.
++            release.set()
++            await asyncio.sleep(0.6)
++            stopped, artifacts, _ = await asyncio.wait_for(router.end_take(session.session_id), timeout=15)
++            assert stopped.state == RecordingState.STOPPED
++            sounds = [item for item in artifacts if item["format"] == "wav"]
++            assert len(sounds) == 1 and sounds[0]["size_bytes"] > 1000, artifacts
++            assert all(child.proc.returncode is not None for child in children)
++            assert engine.active_sessions() == []
++            return sounds[0]["file_path"]
++        finally:
++            release.set()
++            await router.shutdown_captures()
++            await engine.shutdown()
++
++    path = asyncio.run(scenario())
++    decoded = subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-f", "null", "-"],
++                             capture_output=True, timeout=20)
++    assert decoded.returncode == 0 and not decoded.stderr, decoded.stderr.decode(errors="replace")
+diff --git a/tests/test_recording_modes_e2e.py b/tests/test_recording_modes_e2e.py
+index ae0ebcb9..ef65dd11 100644
+--- a/tests/test_recording_modes_e2e.py
++++ b/tests/test_recording_modes_e2e.py
+@@ -100,12 +100,16 @@ def _free_port():
+ 
+ 
+ def _multicast_works(tmp):
++    # The rig is local: select loopback explicitly. An isolated host can have no
++    # default multicast interface even though multicast on 127.0.0.1 works.
+     group = "udp://239.255.7.250:5004"
+     sender = subprocess.Popen(["ffmpeg", "-v", "error", "-nostdin", "-re", "-f", "lavfi", "-i", "color=c=red:s=64x36:r=10",
+-                               "-t", "6", "-c:v", "libx264", "-g", "5", "-f", "mpegts", group + "?ttl=0&pkt_size=1316"],
++                               "-t", "6", "-c:v", "libx264", "-g", "5", "-f", "mpegts",
++                               group + "?ttl=0&pkt_size=1316&localaddr=127.0.0.1"],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+     try:
+-        got = subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-i", group + "?reuse=1", "-t", "1", "-f", "null", "-"],
++        got = subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-i", group + "?reuse=1&localaddr=127.0.0.1",
++                              "-t", "1", "-f", "null", "-"],
+                              capture_output=True, timeout=8)
+         return got.returncode == 0
+     except subprocess.TimeoutExpired:
+@@ -160,10 +164,10 @@ def host(tmp_path_factory):
+              "-f", "lavfi", "-i", f"color=c=black:s=160x90:r={FPS},geq={rb}:g='mod(T*{RAMP}\\,{RAMP * WRAP})'",
+              "-f", "lavfi", "-i", f"sine=frequency={hz}:sample_rate=48000",
+              "-c:v", "libx264", "-preset", "ultrafast", "-tune", "zerolatency", "-g", "10", "-pix_fmt", "yuv420p",
+-             "-c:a", "aac", "-f", "mpegts", url + "?ttl=0&pkt_size=1316"],
++             "-c:a", "aac", "-f", "mpegts", url + "?ttl=0&pkt_size=1316&localaddr=127.0.0.1"],
+             stdout=subprocess.DEVNULL, stderr=open(work / f"{camera}.log", "w")))
+         reg = h.client.post("/api/cameras/register", json={"source_id": camera, "name": camera, "transport": "srt",
+-                                                            "endpoint": url + "?reuse=1", "location": "studio"})
++                                                            "endpoint": url + "?reuse=1&localaddr=127.0.0.1", "location": "studio"})
+         assert reg.status_code == 200, reg.text
+     dressing = work / "dressing.mp4"
+     subprocess.run(["ffmpeg", "-y", "-v", "error", "-nostdin", "-f", "lavfi", "-i", "color=c=green:s=160x90:r=30:d=120",
+@@ -273,7 +277,11 @@ def test_camcorder_records_as_before_and_keeps_the_show_data(host):
+     assert names == ["live_red.webm"], names
+     info = probe(session_dir(host, "mode_camcorder") / "live_red.webm")
+     assert info["video"] and info["audio"] and 3.0 <= info["seconds"] <= 5.5
+-    assert sorted(stopped["data_files"]) == ["recording_mode.json", "show_data.jsonl.gz"]
++    assert sorted(stopped["data_files"]) == ["capture_report.json", "recording_mode.json", "show_data.jsonl.gz"]
++    timing = json.loads((session_dir(host, "mode_camcorder") / "capture_report.json").read_text())
++    assert timing["schema"] == "pubcast-capture-report/1"
++    assert timing["sources"] == stopped["capture_report"]
++    assert {item["output_file"] for item in timing["sources"]} == set(names)
+     header, events, footer = show_data(session_dir(host, "mode_camcorder") / "show_data.jsonl.gz")
+     assert header["mode"] == "camcorder" and footer["footer"] and footer["events"] == len(events)
+     switches = [e for e in events if e["kind"] == "camera.switch"]
+@@ -519,9 +527,13 @@ def test_a_paused_main_camera_take_leaves_the_pause_out_of_the_program(host):
+     program(host, "live_blue")
+     at(t0, 6.0)
+     pause(host, "pause_main")
++    # Pause can wait for an in-flight cut to finish. Hold the promised four
++    # seconds from its actual admission, rather than shortening it by that wait.
++    admitted = mode_record(host, "pause_main")
++    pause_started = admitted["take_started_utc"] + admitted["pauses"][-1]["paused_at"]
+     at(t0, 7.0)
+     program(host, "live_red")                  # cut while paused: red is on the live screen when it resumes
+-    at(t0, 10.0)
++    at(pause_started, 4.0)
+     pause(host, "pause_main", False)
+     at(t0, 14.0)
+     stop(host, "pause_main")
+diff --git a/tests/test_recording_start_gate.py b/tests/test_recording_start_gate.py
+index b92439cd..ba18a8be 100644
+--- a/tests/test_recording_start_gate.py
++++ b/tests/test_recording_start_gate.py
+@@ -5,7 +5,7 @@ from pathlib import Path
+ import pytest
+ 
+ import modules.studio_camera_preflight as pf
+-from modules.cameras import create_default_cameras
++from modules.cameras import CameraSource, CameraTransport, create_default_cameras
+ from modules.recording import create_recording_service
+ from modules.studio_camera_preflight import PreflightRefusal, bits_per_second, recording_preflight
+ 
+@@ -31,8 +31,12 @@ def test_the_machine_report_counts_each_output_the_mode_makes(tmp_path):
+     per_minute = (50e6 + 320e3) * 2 * pf.DISK_MARGIN / 8 * 60
+     assert cam["machine"]["estimated_bytes_per_minute"] == round(per_minute)
+     assert cam["machine"]["writable"] and cam["gate"]["pass"] and cam["ready"]
+-    data = recording_preflight(cameras, recording, sources=["wide_shot"], profile_id="broadcast_mp4", mode="data_only")
+-    assert [o["output"] for o in data["machine"]["outputs"]] == ["wide_shot sound (audio_only)"]
++    # The default wide_shot is a virtual picture with no sound. Budget a real
++    # audio-bearing transport, and verify the virtual camera adds no phantom stem.
++    cameras.register(CameraSource("guest", "Guest", "pubworld", "", CameraTransport.SRT,
++                                  "srt://127.0.0.1:12000", audio_enabled=True))
++    data = recording_preflight(cameras, recording, sources=["wide_shot", "guest"], profile_id="broadcast_mp4", mode="data_only")
++    assert [o["output"] for o in data["machine"]["outputs"]] == ["guest sound (audio_only)"]
+     assert not list(Path(recording.recordings_dir).glob(".preflight-*"))       # its test write is cleaned up
+ 
+ 
+-- 
+2.43.0
+

@@ -1,0 +1,1150 @@
+[
+  {
+    "picture": "full",
+    "at_seconds": 5.4,
+    "capture": "Saved locally: 110565 bytes in 4 checkpoints \u00b7 checkpoint at 4.3 seconds",
+    "driven": [
+      "Pelvis->Spine_03",
+      "Spine_03->Ears",
+      "Clavicle_L->UpperArm_L",
+      "Clavicle_R->UpperArm_R",
+      "UpperArm_L->LowerArm_L",
+      "UpperArm_R->LowerArm_R",
+      "Thigh_L->Calf_L",
+      "Thigh_R->Calf_R",
+      "Calf_L->Foot_L",
+      "Calf_R->Foot_R",
+      "Foot_L->Toe_L",
+      "Foot_R->Toe_R"
+    ],
+    "upper_arm": {
+      "L": [
+        0.24,
+        -0.93,
+        -0.28
+      ],
+      "R": [
+        -0.34,
+        -0.91,
+        -0.23
+      ]
+    },
+    "applied": {
+      "body": 12,
+      "face": 0,
+      "turnDegrees": 3,
+      "limbs": {
+        "Pelvis->Spine_03": [
+          0,
+          0.9,
+          0.43
+        ],
+        "Spine_03->Ears": [
+          -0.07,
+          0.87,
+          0.5
+        ],
+        "Clavicle_L->UpperArm_L": [
+          0.24,
+          -0.93,
+          -0.28
+        ],
+        "Clavicle_R->UpperArm_R": [
+          -0.34,
+          -0.91,
+          -0.23
+        ],
+        "UpperArm_L->LowerArm_L": [
+          0.15,
+          -0.94,
+          0.31
+        ],
+        "UpperArm_R->LowerArm_R": [
+          -0.08,
+          -0.96,
+          0.26
+        ],
+        "Thigh_L->Calf_L": [
+          -0.17,
+          -0.98,
+          0.12
+        ],
+        "Thigh_R->Calf_R": [
+          0.04,
+          -1,
+          0.07
+        ],
+        "Calf_L->Foot_L": [
+          0.01,
+          -0.99,
+          -0.16
+        ],
+        "Calf_R->Foot_R": [
+          0.08,
+          -0.98,
+          -0.16
+        ],
+        "Foot_L->Toe_L": [
+          0.07,
+          -0.58,
+          0.81
+        ],
+        "Foot_R->Toe_R": [
+          -0.06,
+          -0.62,
+          0.78
+        ]
+      }
+    },
+    "held": {
+      "frames": 8,
+      "L": {
+        "driven": 8,
+        "upper_arm": [
+          0.24,
+          -0.93,
+          -0.28
+        ]
+      },
+      "R": {
+        "driven": 8,
+        "upper_arm": [
+          -0.34,
+          -0.91,
+          -0.23
+        ]
+      }
+    }
+  },
+  {
+    "picture": "desk",
+    "at_seconds": 11.7,
+    "capture": "Saved locally: 364312 bytes in 10 checkpoints \u00b7 checkpoint at 10.8 seconds",
+    "driven": [
+      "Pelvis->Spine_03",
+      "Spine_03->Ears",
+      "Clavicle_L->UpperArm_L",
+      "Clavicle_R->UpperArm_R",
+      "UpperArm_L->LowerArm_L",
+      "UpperArm_R->LowerArm_R"
+    ],
+    "upper_arm": {
+      "L": [
+        0.25,
+        -0.94,
+        -0.21
+      ],
+      "R": [
+        -0.31,
+        -0.93,
+        -0.2
+      ]
+    },
+    "applied": {
+      "body": 6,
+      "face": 0,
+      "turnDegrees": 6,
+      "limbs": {
+        "Pelvis->Spine_03": [
+          0.02,
+          0.93,
+          0.36
+        ],
+        "Spine_03->Ears": [
+          -0.02,
+          0.9,
+          0.43
+        ],
+        "Clavicle_L->UpperArm_L": [
+          0.25,
+          -0.94,
+          -0.21
+        ],
+        "Clavicle_R->UpperArm_R": [
+          -0.31,
+          -0.93,
+          -0.2
+        ],
+        "UpperArm_L->LowerArm_L": [
+          0.15,
+          -0.95,
+          0.27
+        ],
+        "UpperArm_R->LowerArm_R": [
+          -0.13,
+          -0.97,
+          0.21
+        ]
+      }
+    },
+    "held": {
+      "frames": 9,
+      "L": {
+        "driven": 9,
+        "upper_arm": [
+          0.25,
+          -0.94,
+          -0.22
+        ]
+      },
+      "R": {
+        "driven": 9,
+        "upper_arm": [
+          -0.3,
+          -0.93,
+          -0.2
+        ]
+      }
+    }
+  },
+  {
+    "picture": "full",
+    "at_seconds": 16.7,
+    "capture": "Saved locally: 569843 bytes in 14 checkpoints \u00b7 checkpoint at 15.0 seconds",
+    "driven": [
+      "Pelvis->Spine_03",
+      "Spine_03->Ears",
+      "Clavicle_L->UpperArm_L",
+      "Clavicle_R->UpperArm_R",
+      "UpperArm_L->LowerArm_L",
+      "UpperArm_R->LowerArm_R",
+      "Thigh_L->Calf_L",
+      "Thigh_R->Calf_R",
+      "Calf_L->Foot_L",
+      "Calf_R->Foot_R",
+      "Foot_L->Toe_L",
+      "Foot_R->Toe_R"
+    ],
+    "upper_arm": {
+      "L": [
+        0.24,
+        -0.93,
+        -0.27
+      ],
+      "R": [
+        -0.35,
+        -0.9,
+        -0.26
+      ]
+    },
+    "applied": {
+      "body": 12,
+      "face": 0,
+      "turnDegrees": 3,
+      "limbs": {
+        "Pelvis->Spine_03": [
+          0.01,
+          0.87,
+          0.49
+        ],
+        "Spine_03->Ears": [
+          -0.08,
+          0.83,
+          0.55
+        ],
+        "Clavicle_L->UpperArm_L": [
+          0.24,
+          -0.93,
+          -0.27
+        ],
+        "Clavicle_R->UpperArm_R": [
+          -0.35,
+          -0.9,
+          -0.26
+        ],
+        "UpperArm_L->LowerArm_L": [
+          0.13,
+          -0.93,
+          0.33
+        ],
+        "UpperArm_R->LowerArm_R": [
+          -0.06,
+          -0.96,
+          0.26
+        ],
+        "Thigh_L->Calf_L": [
+          -0.16,
+          -0.98,
+          0.15
+        ],
+        "Thigh_R->Calf_R": [
+          0.05,
+          -0.99,
+          0.09
+        ],
+        "Calf_L->Foot_L": [
+          0,
+          -0.99,
+          -0.14
+        ],
+        "Calf_R->Foot_R": [
+          0.07,
+          -0.99,
+          -0.12
+        ],
+        "Foot_L->Toe_L": [
+          0.08,
+          -0.59,
+          0.81
+        ],
+        "Foot_R->Toe_R": [
+          -0.05,
+          -0.64,
+          0.77
+        ]
+      }
+    },
+    "held": {
+      "frames": 9,
+      "L": {
+        "driven": 9,
+        "upper_arm": [
+          0.24,
+          -0.93,
+          -0.27
+        ]
+      },
+      "R": {
+        "driven": 9,
+        "upper_arm": [
+          -0.35,
+          -0.9,
+          -0.26
+        ]
+      }
+    }
+  },
+  {
+    "picture": "side_rest",
+    "at_seconds": 21.8,
+    "capture": "Saved locally: 837486 bytes in 20 checkpoints \u00b7 checkpoint at 21.3 seconds",
+    "driven": [
+      "Pelvis->Spine_03",
+      "Spine_03->Ears",
+      "Clavicle_R->UpperArm_R",
+      "UpperArm_R->LowerArm_R",
+      "Thigh_R->Calf_R",
+      "Calf_R->Foot_R",
+      "Foot_L->Toe_L",
+      "Foot_R->Toe_R"
+    ],
+    "upper_arm": {
+      "L": null,
+      "R": [
+        -0.1,
+        -0.95,
+        0.29
+      ]
+    },
+    "applied": {
+      "body": 8,
+      "face": 0,
+      "turnDegrees": 83,
+      "limbs": {
+        "Pelvis->Spine_03": [
+          -0.17,
+          0.98,
+          0.08
+        ],
+        "Spine_03->Ears": [
+          -0.13,
+          0.98,
+          0.13
+        ],
+        "Clavicle_R->UpperArm_R": [
+          -0.3,
+          -0.95,
+          -0.07
+        ],
+        "UpperArm_R->LowerArm_R": [
+          0.07,
+          -0.99,
+          0.08
+        ],
+        "Thigh_R->Calf_R": [
+          0.05,
+          -0.99,
+          0.1
+        ],
+        "Calf_R->Foot_R": [
+          0.07,
+          -1,
+          0.02
+        ],
+        "Foot_L->Toe_L": [
+          -0.3,
+          -0.57,
+          0.76
+        ],
+        "Foot_R->Toe_R": [
+          -0.48,
+          -0.48,
+          0.73
+        ]
+      }
+    },
+    "held": {
+      "frames": 8,
+      "L": {
+        "driven": 2,
+        "upper_arm": [
+          -0.17,
+          -0.94,
+          -0.29
+        ]
+      },
+      "R": {
+        "driven": 8,
+        "upper_arm": [
+          -0.11,
+          -0.95,
+          0.3
+        ]
+      }
+    }
+  },
+  {
+    "picture": "side_L_up",
+    "at_seconds": 26.9,
+    "capture": "Saved locally: 1064117 bytes in 24 checkpoints \u00b7 checkpoint at 25.5 seconds",
+    "driven": [
+      "Pelvis->Spine_03",
+      "Spine_03->Ears",
+      "Clavicle_L->UpperArm_L",
+      "Clavicle_R->UpperArm_R",
+      "UpperArm_L->LowerArm_L",
+      "UpperArm_R->LowerArm_R",
+      "Thigh_L->Calf_L",
+      "Thigh_R->Calf_R",
+      "Calf_L->Foot_L",
+      "Calf_R->Foot_R",
+      "Foot_L->Toe_L",
+      "Foot_R->Toe_R"
+    ],
+    "upper_arm": {
+      "L": [
+        -0.13,
+        0.96,
+        -0.25
+      ],
+      "R": [
+        -0.09,
+        -0.95,
+        0.31
+      ]
+    },
+    "applied": {
+      "body": 12,
+      "face": 0,
+      "turnDegrees": 87,
+      "limbs": {
+        "Pelvis->Spine_03": [
+          -0.04,
+          1,
+          -0.02
+        ],
+        "Spine_03->Ears": [
+          0.01,
+          0.99,
+          0.15
+        ],
+        "Clavicle_L->UpperArm_L": [
+          0.25,
+          0.96,
+          -0.14
+        ],
+        "Clavicle_R->UpperArm_R": [
+          -0.31,
+          -0.95,
+          -0.07
+        ],
+        "UpperArm_L->LowerArm_L": [
+          -0.17,
+          0.99,
+          0.01
+        ],
+        "UpperArm_R->LowerArm_R": [
+          -0.02,
+          -1,
+          0.01
+        ],
+        "Thigh_L->Calf_L": [
+          0.14,
+          -0.99,
+          -0.07
+        ],
+        "Thigh_R->Calf_R": [
+          0,
+          -1,
+          0.08
+        ],
+        "Calf_L->Foot_L": [
+          0.14,
+          -0.99,
+          -0.02
+        ],
+        "Calf_R->Foot_R": [
+          0.03,
+          -1,
+          -0.01
+        ],
+        "Foot_L->Toe_L": [
+          -0.18,
+          -0.79,
+          0.59
+        ],
+        "Foot_R->Toe_R": [
+          -0.41,
+          -0.76,
+          0.5
+        ]
+      }
+    },
+    "held": {
+      "frames": 9,
+      "L": {
+        "driven": 9,
+        "upper_arm": [
+          -0.15,
+          0.96,
+          -0.25
+        ]
+      },
+      "R": {
+        "driven": 9,
+        "upper_arm": [
+          -0.11,
+          -0.94,
+          0.31
+        ]
+      }
+    }
+  },
+  {
+    "picture": "side_rest",
+    "at_seconds": 31.8,
+    "capture": "Saved locally: 1300951 bytes in 29 checkpoints \u00b7 checkpoint at 30.8 seconds",
+    "driven": [
+      "Pelvis->Spine_03",
+      "Spine_03->Ears",
+      "Clavicle_R->UpperArm_R",
+      "UpperArm_R->LowerArm_R",
+      "Thigh_R->Calf_R",
+      "Calf_R->Foot_R",
+      "Foot_R->Toe_R"
+    ],
+    "upper_arm": {
+      "L": null,
+      "R": [
+        -0.12,
+        -0.95,
+        0.3
+      ]
+    },
+    "applied": {
+      "body": 7,
+      "face": 0,
+      "turnDegrees": 82,
+      "limbs": {
+        "Pelvis->Spine_03": [
+          -0.15,
+          0.99,
+          0.07
+        ],
+        "Spine_03->Ears": [
+          -0.12,
+          0.98,
+          0.12
+        ],
+        "Clavicle_R->UpperArm_R": [
+          -0.31,
+          -0.95,
+          -0.08
+        ],
+        "UpperArm_R->LowerArm_R": [
+          0.05,
+          -0.99,
+          0.09
+        ],
+        "Thigh_R->Calf_R": [
+          0.04,
+          -0.99,
+          0.11
+        ],
+        "Calf_R->Foot_R": [
+          0.08,
+          -1,
+          0
+        ],
+        "Foot_R->Toe_R": [
+          -0.48,
+          -0.48,
+          0.74
+        ]
+      }
+    },
+    "held": {
+      "frames": 9,
+      "L": {
+        "driven": 2,
+        "upper_arm": [
+          -0.16,
+          -0.95,
+          -0.26
+        ]
+      },
+      "R": {
+        "driven": 9,
+        "upper_arm": [
+          -0.1,
+          -0.95,
+          0.31
+        ]
+      }
+    }
+  },
+  {
+    "picture": "side_R_up",
+    "at_seconds": 36.7,
+    "capture": "Saved locally: 1483805 bytes in 33 checkpoints \u00b7 checkpoint at 34.9 seconds",
+    "driven": [
+      "Pelvis->Spine_03",
+      "Spine_03->Ears",
+      "Clavicle_R->UpperArm_R",
+      "UpperArm_R->LowerArm_R",
+      "Thigh_R->Calf_R",
+      "Calf_R->Foot_R",
+      "Foot_R->Toe_R"
+    ],
+    "upper_arm": {
+      "L": null,
+      "R": [
+        0.07,
+        0.66,
+        0.75
+      ]
+    },
+    "applied": {
+      "body": 7,
+      "face": 0,
+      "turnDegrees": 80,
+      "limbs": {
+        "Pelvis->Spine_03": [
+          -0.08,
+          1,
+          0.05
+        ],
+        "Spine_03->Ears": [
+          0.04,
+          0.98,
+          0.2
+        ],
+        "Clavicle_R->UpperArm_R": [
+          -0.72,
+          0.66,
+          0.2
+        ],
+        "UpperArm_R->LowerArm_R": [
+          -0.13,
+          0.99,
+          -0.11
+        ],
+        "Thigh_R->Calf_R": [
+          -0.03,
+          -1,
+          0.06
+        ],
+        "Calf_R->Foot_R": [
+          0.04,
+          -1,
+          -0.02
+        ],
+        "Foot_R->Toe_R": [
+          -0.46,
+          -0.72,
+          0.52
+        ]
+      }
+    },
+    "held": {
+      "frames": 8,
+      "L": {
+        "driven": 0,
+        "upper_arm": null
+      },
+      "R": {
+        "driven": 8,
+        "upper_arm": [
+          0.05,
+          0.66,
+          0.75
+        ]
+      }
+    }
+  },
+  {
+    "picture": "side_rest",
+    "at_seconds": 41.6,
+    "capture": "Saved locally: 1755515 bytes in 38 checkpoints \u00b7 checkpoint at 40.4 seconds",
+    "driven": [
+      "Pelvis->Spine_03",
+      "Spine_03->Ears",
+      "Clavicle_R->UpperArm_R",
+      "UpperArm_R->LowerArm_R",
+      "Thigh_R->Calf_R",
+      "Calf_R->Foot_R",
+      "Foot_R->Toe_R"
+    ],
+    "upper_arm": {
+      "L": null,
+      "R": [
+        -0.12,
+        -0.95,
+        0.28
+      ]
+    },
+    "applied": {
+      "body": 7,
+      "face": 0,
+      "turnDegrees": 82,
+      "limbs": {
+        "Pelvis->Spine_03": [
+          -0.16,
+          0.98,
+          0.08
+        ],
+        "Spine_03->Ears": [
+          -0.13,
+          0.98,
+          0.12
+        ],
+        "Clavicle_R->UpperArm_R": [
+          -0.3,
+          -0.95,
+          -0.08
+        ],
+        "UpperArm_R->LowerArm_R": [
+          0.07,
+          -0.99,
+          0.11
+        ],
+        "Thigh_R->Calf_R": [
+          0.04,
+          -0.99,
+          0.11
+        ],
+        "Calf_R->Foot_R": [
+          0.07,
+          -1,
+          0.01
+        ],
+        "Foot_R->Toe_R": [
+          -0.48,
+          -0.48,
+          0.73
+        ]
+      }
+    },
+    "held": {
+      "frames": 9,
+      "L": {
+        "driven": 0,
+        "upper_arm": null
+      },
+      "R": {
+        "driven": 9,
+        "upper_arm": [
+          -0.11,
+          -0.95,
+          0.28
+        ]
+      }
+    }
+  },
+  {
+    "picture": "side_L_fwd",
+    "at_seconds": 46.3,
+    "capture": "Saved locally: 1976853 bytes in 43 checkpoints \u00b7 checkpoint at 45.5 seconds",
+    "driven": [
+      "Pelvis->Spine_03",
+      "Spine_03->Ears",
+      "Clavicle_L->UpperArm_L",
+      "Clavicle_R->UpperArm_R",
+      "UpperArm_L->LowerArm_L",
+      "UpperArm_R->LowerArm_R",
+      "Thigh_L->Calf_L",
+      "Thigh_R->Calf_R",
+      "Calf_L->Foot_L",
+      "Calf_R->Foot_R",
+      "Foot_L->Toe_L",
+      "Foot_R->Toe_R"
+    ],
+    "upper_arm": {
+      "L": [
+        0.8,
+        -0.27,
+        -0.54
+      ],
+      "R": [
+        -0.01,
+        -0.95,
+        0.32
+      ]
+    },
+    "applied": {
+      "body": 12,
+      "face": 0,
+      "turnDegrees": 70,
+      "limbs": {
+        "Pelvis->Spine_03": [
+          0.06,
+          1,
+          0.07
+        ],
+        "Spine_03->Ears": [
+          -0.05,
+          1,
+          0.05
+        ],
+        "Clavicle_L->UpperArm_L": [
+          0.78,
+          -0.27,
+          0.57
+        ],
+        "Clavicle_R->UpperArm_R": [
+          -0.3,
+          -0.95,
+          0.1
+        ],
+        "UpperArm_L->LowerArm_L": [
+          0.36,
+          -0.04,
+          0.93
+        ],
+        "UpperArm_R->LowerArm_R": [
+          0.08,
+          -1,
+          0.03
+        ],
+        "Thigh_L->Calf_L": [
+          -0.06,
+          -0.99,
+          -0.12
+        ],
+        "Thigh_R->Calf_R": [
+          0.02,
+          -0.99,
+          0.14
+        ],
+        "Calf_L->Foot_L": [
+          0.03,
+          -1,
+          -0.07
+        ],
+        "Calf_R->Foot_R": [
+          0.05,
+          -1,
+          -0.04
+        ],
+        "Foot_L->Toe_L": [
+          -0.21,
+          -0.6,
+          0.77
+        ],
+        "Foot_R->Toe_R": [
+          -0.38,
+          -0.52,
+          0.76
+        ]
+      }
+    },
+    "held": {
+      "frames": 9,
+      "L": {
+        "driven": 9,
+        "upper_arm": [
+          0.8,
+          -0.28,
+          -0.54
+        ]
+      },
+      "R": {
+        "driven": 9,
+        "upper_arm": [
+          -0.02,
+          -0.95,
+          0.31
+        ]
+      }
+    }
+  },
+  {
+    "picture": "side_rest",
+    "at_seconds": 51.2,
+    "capture": "Saved locally: 2190874 bytes in 47 checkpoints \u00b7 checkpoint at 49.8 seconds",
+    "driven": [
+      "Pelvis->Spine_03",
+      "Spine_03->Ears",
+      "Clavicle_R->UpperArm_R",
+      "UpperArm_R->LowerArm_R",
+      "Thigh_R->Calf_R",
+      "Calf_R->Foot_R",
+      "Foot_R->Toe_R"
+    ],
+    "upper_arm": {
+      "L": null,
+      "R": [
+        -0.11,
+        -0.95,
+        0.3
+      ]
+    },
+    "applied": {
+      "body": 7,
+      "face": 0,
+      "turnDegrees": 83,
+      "limbs": {
+        "Pelvis->Spine_03": [
+          -0.15,
+          0.99,
+          0.07
+        ],
+        "Spine_03->Ears": [
+          -0.13,
+          0.98,
+          0.13
+        ],
+        "Clavicle_R->UpperArm_R": [
+          -0.31,
+          -0.95,
+          -0.07
+        ],
+        "UpperArm_R->LowerArm_R": [
+          0.05,
+          -0.99,
+          0.1
+        ],
+        "Thigh_R->Calf_R": [
+          0.03,
+          -0.99,
+          0.12
+        ],
+        "Calf_R->Foot_R": [
+          0.07,
+          -1,
+          -0.01
+        ],
+        "Foot_R->Toe_R": [
+          -0.48,
+          -0.49,
+          0.73
+        ]
+      }
+    },
+    "held": {
+      "frames": 9,
+      "L": {
+        "driven": 2,
+        "upper_arm": [
+          -0.14,
+          -0.94,
+          -0.29
+        ]
+      },
+      "R": {
+        "driven": 9,
+        "upper_arm": [
+          -0.11,
+          -0.95,
+          0.3
+        ]
+      }
+    }
+  },
+  {
+    "picture": "side_R_fwd",
+    "at_seconds": 56.0,
+    "capture": "Saved locally: 2406322 bytes in 52 checkpoints \u00b7 checkpoint at 55.0 seconds",
+    "driven": [
+      "Pelvis->Spine_03",
+      "Spine_03->Ears",
+      "Clavicle_L->UpperArm_L",
+      "Clavicle_R->UpperArm_R",
+      "UpperArm_L->LowerArm_L",
+      "UpperArm_R->LowerArm_R",
+      "Thigh_L->Calf_L",
+      "Thigh_R->Calf_R",
+      "Calf_L->Foot_L",
+      "Calf_R->Foot_R",
+      "Foot_L->Toe_L",
+      "Foot_R->Toe_R"
+    ],
+    "upper_arm": {
+      "L": [
+        0.93,
+        -0.02,
+        -0.38
+      ],
+      "R": [
+        0.79,
+        -0.14,
+        0.6
+      ]
+    },
+    "applied": {
+      "body": 10,
+      "face": 0,
+      "turnDegrees": 73,
+      "limbs": {
+        "Pelvis->Spine_03": [
+          0,
+          1,
+          0.08
+        ],
+        "Spine_03->Ears": [
+          -0.05,
+          1,
+          0.06
+        ],
+        "Clavicle_R->UpperArm_R": [
+          -0.34,
+          -0.14,
+          0.93
+        ],
+        "UpperArm_R->LowerArm_R": [
+          0.09,
+          -0.08,
+          0.99
+        ],
+        "Thigh_L->Calf_L": [
+          -0.06,
+          -0.99,
+          -0.15
+        ],
+        "Thigh_R->Calf_R": [
+          -0.0,
+          -1,
+          0.07
+        ],
+        "Calf_L->Foot_L": [
+          0.08,
+          -1,
+          -0.04
+        ],
+        "Calf_R->Foot_R": [
+          0.04,
+          -1,
+          -0.01
+        ],
+        "Foot_L->Toe_L": [
+          -0.19,
+          -0.64,
+          0.74
+        ],
+        "Foot_R->Toe_R": [
+          -0.39,
+          -0.61,
+          0.69
+        ]
+      }
+    },
+    "held": {
+      "frames": 9,
+      "L": {
+        "driven": 7,
+        "upper_arm": [
+          0.93,
+          -0.02,
+          -0.37
+        ]
+      },
+      "R": {
+        "driven": 9,
+        "upper_arm": [
+          0.79,
+          -0.16,
+          0.59
+        ]
+      }
+    }
+  },
+  {
+    "picture": "side_rest",
+    "at_seconds": 60.8,
+    "capture": "Saved locally: 2650213 bytes in 56 checkpoints \u00b7 checkpoint at 59.4 seconds",
+    "driven": [
+      "Pelvis->Spine_03",
+      "Spine_03->Ears",
+      "Clavicle_R->UpperArm_R",
+      "UpperArm_R->LowerArm_R",
+      "Thigh_R->Calf_R",
+      "Calf_R->Foot_R",
+      "Foot_R->Toe_R"
+    ],
+    "upper_arm": {
+      "L": null,
+      "R": [
+        -0.12,
+        -0.95,
+        0.29
+      ]
+    },
+    "applied": {
+      "body": 7,
+      "face": 0,
+      "turnDegrees": 83,
+      "limbs": {
+        "Pelvis->Spine_03": [
+          -0.14,
+          0.99,
+          0.07
+        ],
+        "Spine_03->Ears": [
+          -0.13,
+          0.98,
+          0.14
+        ],
+        "Clavicle_R->UpperArm_R": [
+          -0.31,
+          -0.95,
+          -0.08
+        ],
+        "UpperArm_R->LowerArm_R": [
+          0.06,
+          -0.99,
+          0.11
+        ],
+        "Thigh_R->Calf_R": [
+          0.04,
+          -0.99,
+          0.11
+        ],
+        "Calf_R->Foot_R": [
+          0.07,
+          -1,
+          0
+        ],
+        "Foot_R->Toe_R": [
+          -0.47,
+          -0.51,
+          0.72
+        ]
+      }
+    },
+    "held": {
+      "frames": 9,
+      "L": {
+        "driven": 0,
+        "upper_arm": null
+      },
+      "R": {
+        "driven": 9,
+        "upper_arm": [
+          -0.11,
+          -0.95,
+          0.3
+        ]
+      }
+    }
+  }
+]

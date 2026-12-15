@@ -1,0 +1,1914 @@
+From fa7bd631d5c086887440c1743d28307366721ab7 Mon Sep 17 00:00:00 2001
+From: whatsupjosie <whatsupjosie@gmail.com>
+Date: Wed, 9 Dec 2026 03:37:59 -0800
+Subject: [PATCH 15/21] Record reconciliation evidence, current tips, and
+ explicit verification limits
+
+Prepared by ChatGPT (OpenAI). This publication has the exact tree of local validated head 7684b37c4f92de6e63681efbb3472a2401778cd7. The combined suite has 265 passes, one retained failure, zero skips; the unchanged pause test also fails on untouched baseline at a different assertion. Six separate network fault tests were skipped. No all-pass or production-acceptance claim.
+
+Co-authored-by: ChatGPT <chatgpt@openai.com>
+---
+ ...ORDING_BRANCH_RECONCILIATION_2026-12-09.md |  90 ++++++++++
+ .../README.md                                 |  44 +++++
+ .../baseline-focused.txt                      |  15 ++
+ .../baseline-focused.xml                      |   1 +
+ .../baseline-pause-media-proof.json           |  93 ++++++++++
+ .../baseline-pause.txt                        | 125 +++++++++++++
+ .../baseline-pause.xml                        |  88 +++++++++
+ .../chromium-browser.json                     |   4 +
+ .../chromium-downloads.json                   |  21 +++
+ .../chromium-readiness.png                    | Bin 0 -> 7771 bytes
+ .../chromium-readiness.txt                    |  33 ++++
+ .../concurrent-target.txt                     |  15 ++
+ .../concurrent-target.xml                     |   1 +
+ .../consolidated-command.json                 |  91 ++++++++++
+ .../consolidated.txt                          |  65 +++++++
+ .../consolidated.xml                          |  42 +++++
+ .../environment.json                          |  18 ++
+ .../evidence-manifest.json                    | 168 ++++++++++++++++++
+ .../fault-suite-skips.txt                     |  20 +++
+ .../fault-suite-skips.xml                     |   1 +
+ .../history-verification.json                 |  53 ++++++
+ .../integration-pause-retry.txt               |  68 +++++++
+ .../integration-pause-retry.xml               |  42 +++++
+ .../microphone-before.txt                     |  52 ++++++
+ .../native-host-media-proof.json              |  79 ++++++++
+ .../native-lifecycle-privacy-before.txt       | 124 +++++++++++++
+ .../native-resume-before.txt                  | 110 ++++++++++++
+ .../node-contracts.txt                        |  23 +++
+ .../performer-reentry-before.txt              | 148 +++++++++++++++
+ .../reconciliation-unit.txt                   |  15 ++
+ .../reconciliation-unit.xml                   |   1 +
+ 31 files changed, 1650 insertions(+)
+ create mode 100644 handoffs/RECORDING_BRANCH_RECONCILIATION_2026-12-09.md
+ create mode 100644 handoffs/evidence/recording-reconciliation-2026-12-09/README.md
+ create mode 100644 handoffs/evidence/recording-reconciliation-2026-12-09/baseline-focused.txt
+ create mode 100644 handoffs/evidence/recording-reconciliation-2026-12-09/baseline-focused.xml
+ create mode 100644 handoffs/evidence/recording-reconciliation-2026-12-09/baseline-pause-media-proof.json
+ create mode 100644 handoffs/evidence/recording-reconciliation-2026-12-09/baseline-pause.txt
+ create mode 100644 handoffs/evidence/recording-reconciliation-2026-12-09/baseline-pause.xml
+ create mode 100644 handoffs/evidence/recording-reconciliation-2026-12-09/chromium-browser.json
+ create mode 100644 handoffs/evidence/recording-reconciliation-2026-12-09/chromium-downloads.json
+ create mode 100644 handoffs/evidence/recording-reconciliation-2026-12-09/chromium-readiness.png
+ create mode 100644 handoffs/evidence/recording-reconciliation-2026-12-09/chromium-readiness.txt
+ create mode 100644 handoffs/evidence/recording-reconciliation-2026-12-09/concurrent-target.txt
+ create mode 100644 handoffs/evidence/recording-reconciliation-2026-12-09/concurrent-target.xml
+ create mode 100644 handoffs/evidence/recording-reconciliation-2026-12-09/consolidated-command.json
+ create mode 100644 handoffs/evidence/recording-reconciliation-2026-12-09/consolidated.txt
+ create mode 100644 handoffs/evidence/recording-reconciliation-2026-12-09/consolidated.xml
+ create mode 100644 handoffs/evidence/recording-reconciliation-2026-12-09/environment.json
+ create mode 100644 handoffs/evidence/recording-reconciliation-2026-12-09/evidence-manifest.json
+ create mode 100644 handoffs/evidence/recording-reconciliation-2026-12-09/fault-suite-skips.txt
+ create mode 100644 handoffs/evidence/recording-reconciliation-2026-12-09/fault-suite-skips.xml
+ create mode 100644 handoffs/evidence/recording-reconciliation-2026-12-09/history-verification.json
+ create mode 100644 handoffs/evidence/recording-reconciliation-2026-12-09/integration-pause-retry.txt
+ create mode 100644 handoffs/evidence/recording-reconciliation-2026-12-09/integration-pause-retry.xml
+ create mode 100644 handoffs/evidence/recording-reconciliation-2026-12-09/microphone-before.txt
+ create mode 100644 handoffs/evidence/recording-reconciliation-2026-12-09/native-host-media-proof.json
+ create mode 100644 handoffs/evidence/recording-reconciliation-2026-12-09/native-lifecycle-privacy-before.txt
+ create mode 100644 handoffs/evidence/recording-reconciliation-2026-12-09/native-resume-before.txt
+ create mode 100644 handoffs/evidence/recording-reconciliation-2026-12-09/node-contracts.txt
+ create mode 100644 handoffs/evidence/recording-reconciliation-2026-12-09/performer-reentry-before.txt
+ create mode 100644 handoffs/evidence/recording-reconciliation-2026-12-09/reconciliation-unit.txt
+ create mode 100644 handoffs/evidence/recording-reconciliation-2026-12-09/reconciliation-unit.xml
+
+diff --git a/handoffs/RECORDING_BRANCH_RECONCILIATION_2026-12-09.md b/handoffs/RECORDING_BRANCH_RECONCILIATION_2026-12-09.md
+new file mode 100644
+index 00000000..a8cb18dc
+--- /dev/null
++++ b/handoffs/RECORDING_BRANCH_RECONCILIATION_2026-12-09.md
+@@ -0,0 +1,90 @@
++# Recording branch reconciliation — 2026-12-09
++
++Prepared by ChatGPT (OpenAI), branch `chatgpt/recording-reconciliation-2026-12-09`.
++
++**Status: prepared for review, with a retained failing check.** The combined run produced **265 passes and one failure**, with zero skips. The unchanged failing test also fails on the untouched target baseline at a different assertion. Six separate network fault cases were skipped. No merge to `main` or `main-assembly`, deployment or production acceptance is included.
++
++## Pinned source history
++
++- Initial target: `main-assembly` at `3205654bfceed7408bc87079f2cc55bab9b81b62`.
++- Latest target incorporated during this task: `f35c922f987b8928289b8747e0927ecc608aebe3`.
++- Donor: `claude/studio-multicam-recording-2026-12-06` at `02f13b7ecf3e95c36ddd259dae51dad46f200459`.
++- Common ancestor: `92e44a6a50046c3e346b20d31709921d7d3f37a0`.
++- Initial remote `main`: `d4c9c30fb3c6e5ac083bd255a210d9b5e6f14063`.
++- Current comparison at start: donor has 14 unique commits, target has 33 (the December 8 report had 29). Both GitHub compare and `git ls-remote` were queried; local full-history `git rev-list --left-right --count` returned `33 14`.
++- While verification ran, `main-assembly` advanced by one commit to `f35c922`, making the live comparison **14 donor-only / 34 target-only commits**. That commit fixes imported PubPartner workspace appearance across reload. Both changed files are retained byte-for-byte, and its new browser regression passed after integration.
++- All changes are in a new checkout with independent index/refs; existing worktrees were not edited. The initial target, latest target and donor tips are verified ancestors of this branch. No remote source/target branch was updated.
++- Published code merge: `923dedd2ca0cbfa2bbac011769a5b0ff97ba7c49`, parents `3205654` and `02f13b7`; its tree exactly matches local validation commit `2c736fcc96d921b4a4f2f7b6f57f882e41463163`.
++- Published concurrent-work merge: `c5194fb2a970b6e70b6cea89af38bede38fc5d14`, parents `923dedd` and `f35c922`; its tree exactly matches local validation merge `3de4c37a90671d73aa4be8ca1da4486a7b0e9e70`.
++- A following documentation commit contains this handoff and the executed evidence.
++
++The command-line Git client had no write credentials. Publication used the connected GitHub app's Git-object API, checking every new blob and complete tree against local Git hashes before creating the new branch. API commit metadata gives these published commits different IDs from the local validation commits; their source trees and ordered source parents are preserved. Commit messages identify ChatGPT as the preparer and co-author. No existing branch ref is moved by this publication.
++
++## Integration decisions
++
++A source overlay would discard current target fixes. Picking only the visible recording commits would omit their renderer/stage/authority dependencies. A three-way merge preserves both histories and exposes the small textual conflicts while allowing targeted behavioral corrections.
++
++| Area | Decision |
++| --- | --- |
++| `main.py` | Preserve current intercom, avatar, provider and runtime wiring; add donor renderer/stage/Program recorder lifecycle and shared emergency finalization. Both lifespan paths reconnect/stop the performer link in the correct order. Existing performers are rebound to the fresh streamer in `avatar_performer.py`. |
++| `modules/capture.py` | Keep target 50 ms progress, bounded pre-spawn content clock, crash-safe live muxing, child-process ownership and pause/join behavior; add native profile/take feed selection, key redaction/refresh and renderer accounting. Validate all input commands before any encoder starts. |
++| `modules/recording.py` | Preserve the centralized start gate and session safety; check native availability and actual on-air room at request, countdown activation and resume. The requested microphone reaches admission before reserving the session. |
++| `modules/studio_camera_preflight.py` | Preserve machine/storage/tool/health reporting; reconcile native readiness, on-air privacy and actual sound outputs. No phantom native/virtual sound stems; a requested microphone still counts in data-only/main-camera modes. Use the capture tool resolvers. Gate disk using actual capacity before display rounding. |
++| `modules/production_routes.py` | PANIC/shutdown also stop the separate Native Program recorder, including a pending start, and report stop failures. Validate resume before reopening media. Share strict microphone parsing between preflight and start. |
++| `modules/rust_program_recorder.py` | Preserve video-only Program output and per-frame privacy filtering. Add the shared machine gate, configured FFmpeg, non-overwrite output, child ownership, crash-safe muxing and bounded known-PNG probing so early frames reach the live file. |
++| `modules/rust_camera_runtime.py` | Preserve canonical Program/Preview authority and acknowledgments. Mark room changes uncertain before awaiting them; refuse overlapping changes. Complete resource teardown after recorder failure/cancellation while preserving its exception. |
++| Existing renderer attachment | The protocol has no read-only room query. An attachment without a known scene stays unconfirmed and refuses recording; it does not clear the existing scene. A fresh owned renderer establishes its initial blank scene. Known-stage restore becomes trusted only after acknowledgment; stop invalidates trust. |
++| Renderer source and binaries | Retain donor Rust source and packaged binaries. Source compilation and binary runtime tests are separate claims. |
++| Manual | Preserve both branches' signed entries and append this integration's scoped verification. |
++| Workflow | Preserve donor `rust-receiver-authority-gate.yml` in `saved-workflows-inactive/`; no active workflow is introduced. |
++
++Rust source and both packaged binaries are byte-for-byte identical to the donor. The canonical tracked Alex vessel remains blob `96fa66a728d07d5ff43b0d3d7fc17a466765cec1`. No original asset edit, data migration or private runtime database is included. Tests used disposable data and assets.
++
++## Executed verification
++
++Commands, environment, JUnit, original failure logs and media hashes are in [the evidence directory](evidence/recording-reconciliation-2026-12-09/README.md). Subset counts overlap the combined run and must not be added together.
++
++| Run | Actual result | Scope |
++| --- | --- | --- |
++| Exact initial-target baseline, seven files | **39 passed, 0 skipped**, 19.01 s | Capture clock/crash safety, start gate, preflight, native route/authority and cleanup. Initial missing-Jinja2 setup failures were resolved by installing repository requirements into an isolated environment before this successful rerun. |
++| Combined integration suite, 24 files | **265 passed, 1 failed, 0 skipped**, 185.57 s | Includes all new reconciliation cases, actual renderer/FFmpeg, full authenticated host, and recording browser tests. The failure is described below. |
++| New reconciliation file, included above | **28 passed** | Gate, microphone budget, capture command/clock integration, privacy, activation/resume and PANIC/shutdown orchestration, with simulated tool/disk/process/recorder inputs where documented. |
++| Native Program recorder file, included above | **7 passed, 0 skipped** | Actual cuts/gaps, renderer failure, token refusal, shutdown, and early decodable media after encoder kill; also storage refusal. Encoder-kill input is synthetic. |
++| Room/stage file, included above | **34 passed, 0 skipped** | Includes real room pixels and attachment to an existing private scene, plus policy/concurrency/cleanup cases. |
++| New authenticated full-host tests, included above | **2 passed, 0 skipped** | Real FastAPI lifespans, login and unsigned refusal, packaged renderer, FFmpeg, PANIC, two-camera files, full decode/nonflat pixels, cleanup, and repeat-lifespan performer delivery. |
++| Existing recording browser tests, included above | **3 passed, 0 skipped** | Chromium MediaRecorder/IndexedDB short stop, immediate stop interrupting ordinary stop, and immediate encoder stop despite delayed timers. |
++| Node contracts, five files | **12 passed, 0 skipped** | Native confidence-frame routing, capture storage/recovery, recording controls and session ownership; logic tests, not browser acceptance. |
++| Concurrent target commit's new browser test | **1 passed, 0 skipped**, 14.01 s | PubPartner import/reload appearance and invalid partial-layout refusal, after preserving the new target commit. |
++| Separate host fault suite | **0 passed, 6 skipped** | Loopback multicast prerequisite unavailable. These skips provide no fault-injection acceptance. |
++
++All hashed code/test files remained unchanged during the combined run and after the concurrent merge. That merge touched only the two unrelated PubPartner files, then checked by their new browser test. All tests ran locally; no GitHub Actions test run was requested.
++
++### Real native media and reproduced defects
++
++The combined full-host test wrote and fully decoded a 640×360 VP8 Program WebM and two 640×360 H.264 camera MP4s. Retained independent probes count **33, 75 and 78 frames**, with durations **1.1, 2.5 and 2.6 seconds**. The Program summary records 31 received frames, two repeated frames, zero black frames, completed state and no audio. Tests check actual nonflat pixels and process cleanup, not only successful HTTP responses. The two camera durations differ; this host test alone does not establish frame-exact synchronization. Separate native-feed tests exercise encoded-picture timing under their small synthetic workloads.
++
++Before correction, red regressions exposed phantom sound budgets, private/unknown-room readiness, an earlier encoder orphaned by an invalid later native input, missing Native Program PANIC/shutdown, disk rounding, activation/resume on an uncertain room, teardown skipped after recorder failure/cancellation, uncertain existing-renderer attachment, and microphone admission. A real lifespan reentry test failed with the performer manager stopped/disconnected and the existing performer holding a closed streamer. The same test passed after reconnection/rebinding. Selected original failures are retained with the final results.
++
++## Known failing check — retained, not hidden
++
++`test_capture_engine_safety.py::test_a_paused_stretch_is_not_in_a_live_cameras_file` failed in the combined run: joined media was **12.928 s**, while `recorded_seconds` reported **15.24 s**, exceeding its existing 1.5-second tolerance. An isolated unchanged integration rerun reached the later no-warning assertion and failed on a **0.95×** warning.
++
++The exact unchanged test on untouched `3205654` also failed, at the no-warning assertion: media **13.94 s**, `recorded_seconds` **15.25 s**, warning **0.89×**. That baseline file fully decoded without errors. This establishes a baseline failure in this environment; it does not establish identical failures or prove every timing discrepancy has one cause.
++
++The report sums spawn-to-stop windows for `recorded_seconds`; measured media duration and content-clock placement are separate fields. The test supplies an unknown `udp` transport fallback, which misses bounded probing for supported network transports. Its logs show initial H.264 parameter/keyframe acquisition trouble. The relevant clock, pause, join and report implementations and this test are unchanged from the target. Assertions that the file stopped growing while paused, joined successfully and excluded the pause passed before the later failure.
++
++No tolerance was widened, warning suppressed, test skipped or reporting semantics redefined to obtain a pass. This transport/startup/reporting check remains unresolved and is not counted as verified.
++
++## Explicit verification boundary
++
++No full repository suite, Windows/macOS execution, physical camera/microphone/phone, hardware GPU performance, multi-computer test, 30-minute production soak, sustained 4K/high-rate throughput, network-loss acceptance or DaVinci Resolve import is claimed. Rust source was not rebuilt; successful native tests used the donor's packaged Linux binary. The Windows binary is preserved but unexecuted.
++
++The browser tests verify genuine nonempty blobs, journals and encoder state, not independent blob decode or playback after reload. Their readiness screenshot is setup evidence, not manual whole-app acceptance. The microphone budget cases simulate tool/disk state and do not capture a physical microphone. The standalone Native Program recorder remains video-only. Small synthetic-performer tests prove their stated path only.
++
++## Review and rollback
++
++Review against current `main-assembly` and inspect the merge parents. Recheck source tips before any later merge. This proposal adds code, documentation and scoped evidence, with tests using disposable data. No data migration or deployment is included. Leaving the target unchanged discards the proposal without changing existing takes or assets.
++
++Three preexisting workflow files remain. Their branch filters do not match this integration branch and none has a pull-request trigger. A later push to `main-assembly` could trigger its existing camera gate; that is separate from this review. The donor workflow was moved to the inactive directory before any publication, preserving its bytes.
++
++*Signed: ChatGPT (OpenAI), December 9, 2026.*
+diff --git a/handoffs/evidence/recording-reconciliation-2026-12-09/README.md b/handoffs/evidence/recording-reconciliation-2026-12-09/README.md
+new file mode 100644
+index 00000000..789183f8
+--- /dev/null
++++ b/handoffs/evidence/recording-reconciliation-2026-12-09/README.md
+@@ -0,0 +1,44 @@
++# Executed recording reconciliation evidence
++
++These observed outputs accompany the [integration handoff](../../RECORDING_BRANCH_RECONCILIATION_2026-12-09.md). The handoff distinguishes executed checks, a retained failing test, six skipped fault cases and untested behavior. Counts from subsets overlap; do not add them together.
++
++Copied test text/XML has only trailing whitespace normalized for the patch. The evidence manifest retains the original copy's hash and the committed artifact's hash; assertions, results, timings and messages are unchanged.
++
++## Primary records
++
++- `consolidated.txt` / `consolidated.xml`: **265 passed, one failed, zero skipped**, 266 cases across 24 files, 185.57 s. Do not relabel this an all-pass run. `consolidated-command.json` records exact arguments, selected environment and SHA-256 of the exercised code/test files.
++- `baseline-focused.txt` / `.xml`: **39 passed** at exact target `3205654`, across seven focused files before integration.
++- `reconciliation-unit.txt` / `.xml`: **28 passed**, included in the combined result.
++- `concurrent-target.txt` / `.xml`: the new browser test from concurrent target `f35c922` **passed unchanged** after that commit was incorporated.
++- `node-contracts.txt`: **12 passed**, five files covering native confidence and recording/capture logic.
++- `fault-suite-skips.txt` / `.xml`: **six skips, no passes**, because loopback multicast was unavailable.
++- `native-host-media-proof.json`: hashes, independent probes and scoped summary of the three actual native files from the combined full-host run. The executed tests fully decoded them and checked nonflat pixels.
++- `environment.json`: executed Python, pytest, framework, WebSocket, Playwright, Node, FFmpeg and ffprobe versions; `pip check` found no broken requirements.
++- `history-verification.json`: source/merge commits, comparison counts, preserved-file hashes and code-hash verification after the concurrent merge.
++
++`baseline-pause.txt`, `.xml` and `baseline-pause-media-proof.json` retain the failing unchanged test on the untouched target, including independent successful full decode. `integration-pause-retry.txt` / `.xml` retain a separate integration rerun that also failed. The baseline and integration fail at different assertions/values; the handoff describes them explicitly.
++
++## Before-repair evidence
++
++`microphone-before.txt`, `performer-reentry-before.txt`, `native-lifecycle-privacy-before.txt` and `native-resume-before.txt` retain genuine failures before the respective repairs. These are historical red results, not additional current failures or passes. The final tests retain their substantive safety assertions.
++
++## Browser setup and limits
++
++`chromium-readiness.txt`, `chromium-browser.json` and `chromium-readiness.png` document actual local page interaction in Chrome for Testing 151.0.7922.34. Playwright's CDN returned 403; the exact official Google distribution worked. `chromium-downloads.json` records provenance and hashes. No repository browser behavior was changed. The recording fixtures retained their existing headless SwiftShader arguments; the concurrent target test retained its sandbox-enabled launch.
++
++The screenshot contains only the setup button and response. It is not PubCast manual acceptance. Application recording browser cases are in the combined JUnit and check MediaRecorder/IndexedDB stop contracts, not physical capture, independent blob decode, playback after reload or whole-application acceptance.
++
++## Reproduction
++
++The exact isolated Linux command is a structured argument list in `consolidated-command.json`. Its `tests/...` arguments can be passed to `python -m pytest` with repository/test dependencies installed. `PUBCAST_TEST_RENDERER` must name the tested renderer or opt-in tests may skip. The combined run explicitly set it to the donor's packaged Linux binary. Paths in the command describe this executed environment; they are not assumed to exist on another computer.
++
++Other executed selections:
++
++- `python -m pytest -q tests/test_capture_clock_probe.py tests/test_capture_crash_safety.py tests/test_recording_start_gate.py tests/test_studio_camera_preflight.py tests/test_rust_native_frame_route.py tests/test_rust_program_authority.py tests/test_camera_capture_cleanup.py` at `3205654`.
++- `python -m pytest -q tests/test_recording_branch_reconciliation.py`.
++- `python -m pytest -q -rs tests/test_recording_faults_e2e.py`.
++- `python -m pytest -q -rs tests/test_capture_engine_safety.py::test_a_paused_stretch_is_not_in_a_live_cameras_file` separately on baseline and integration.
++- `python -m pytest -q -rs tests/test_pubpartner_menus_browser.py::test_workspace_import_restores_appearance_and_rejects_partial_layout` after preserving the concurrent commit.
++- `node --test tests/test_studio25d_confidence.cjs tests/test_production25d_capture.cjs tests/test_capture_browser_contracts_node.js tests/test_operator_recording_controls_node.js tests/test_operator_recording_session_node.js`.
++
++All application runs used disposable data/assets and generated credentials. Runtime databases, session stores, browser caches/downloads and unaudited server logs are excluded. No GitHub Actions test run was requested. Short synthetic input and software rendering do not establish physical-device, long-take, Windows or source-build acceptance.
+diff --git a/handoffs/evidence/recording-reconciliation-2026-12-09/baseline-focused.txt b/handoffs/evidence/recording-reconciliation-2026-12-09/baseline-focused.txt
+new file mode 100644
+index 00000000..e50028ff
+--- /dev/null
++++ b/handoffs/evidence/recording-reconciliation-2026-12-09/baseline-focused.txt
+@@ -0,0 +1,15 @@
++/workspace/scratch/7b1ba44565f8/recording-test-env/lib/python3.12/site-packages/pytest_asyncio/plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
++The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
++
++  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
++.......................................                                  [100%]
++=============================== warnings summary ===============================
++../../../../opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/anyio/pytest_plugin.py:14
++  /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/anyio/pytest_plugin.py:14: PytestRemovedIn10Warning: _pytest.python.CallSpec2 has been renamed to CallSpec.
++  The CallSpec2 alias will be removed in pytest 10.
++  Update imports to use CallSpec instead.
++  See https://docs.pytest.org/en/stable/deprecations.html#callspec2-renamed
++    from _pytest.python import CallSpec2
++
++-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
++39 passed, 1 warning in 19.01s
+diff --git a/handoffs/evidence/recording-reconciliation-2026-12-09/baseline-focused.xml b/handoffs/evidence/recording-reconciliation-2026-12-09/baseline-focused.xml
+new file mode 100644
+index 00000000..9d1faf26
+--- /dev/null
++++ b/handoffs/evidence/recording-reconciliation-2026-12-09/baseline-focused.xml
+@@ -0,0 +1 @@
++<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="0" skipped="0" tests="39" time="19.015" timestamp="2026-12-09T02:57:18.413500-08:00" hostname="f9c73c47ae18"><testcase classname="tests.test_capture_clock_probe" name="test_the_start_can_fall_before_the_spawn_when_the_first_packet_held_earlier_sound" time="2.073" /><testcase classname="tests.test_capture_clock_probe" name="test_a_start_further_back_than_any_packet_is_not_believed" time="0.000" /><testcase classname="tests.test_capture_clock_probe" name="test_reports_before_anything_was_written_say_nothing" time="0.000" /><testcase classname="tests.test_capture_clock_probe" name="test_ffmpeg_accepts_the_progress_arguments_and_reports_often" time="1.622" /><testcase classname="tests.test_capture_crash_safety" name="test_live_mp4_is_written_in_fragments_and_live_webm_closes_a_cluster_each_second" time="0.000" /><testcase classname="tests.test_capture_crash_safety" name="test_an_offline_render_is_an_ordinary_file" time="0.000" /><testcase classname="tests.test_capture_crash_safety" name="test_wav_keeps_flushing_every_packet" time="0.000" /><testcase classname="tests.test_capture_crash_safety" name="test_a_fragmented_mp4_killed_mid_write_still_plays" time="3.264" /><testcase classname="tests.test_capture_crash_safety" name="test_on_linux_a_child_gets_sigterm_when_its_parent_dies" time="0.102" /><testcase classname="tests.test_recording_start_gate" name="test_bitrates_are_read_the_way_profiles_write_them" time="0.001" /><testcase classname="tests.test_recording_start_gate" name="test_the_machine_report_counts_each_output_the_mode_makes" time="0.002" /><testcase classname="tests.test_recording_start_gate" name="test_a_mode_the_start_would_refuse_is_reported_by_the_same_rule" time="0.001" /><testcase classname="tests.test_recording_start_gate" name="test_disk_short_of_the_plan_warns_and_disk_for_under_two_minutes_refuses" time="0.002" /><testcase classname="tests.test_recording_start_gate" name="test_the_start_itself_refuses_and_leaves_nothing_behind" time="0.001" /><testcase classname="tests.test_recording_start_gate" name="test_no_ffmpeg_refuses_a_take_that_encodes_but_not_one_that_only_keeps_show_data" time="0.002" /><testcase classname="tests.test_recording_start_gate" name="test_a_folder_that_cannot_be_written_refuses" time="0.003" /><testcase classname="tests.test_recording_start_gate" name="test_a_started_take_carries_what_the_director_should_know" time="0.003" /><testcase classname="tests.test_recording_start_gate" name="test_every_start_path_goes_through_the_gate" time="0.002" /><testcase classname="tests.test_recording_start_gate" name="test_the_start_route_refuses_with_the_reason_and_the_preflight_route_explains" time="5.670" /><testcase classname="tests.test_studio_camera_preflight" name="test_default_cameras_are_visible_and_recordable" time="0.003" /><testcase classname="tests.test_studio_camera_preflight" name="test_recording_preflight_blocks_unknown_offline_and_private_policy" time="0.002" /><testcase classname="tests.test_studio_camera_preflight" name="test_studio_readiness_uses_program_camera_and_profiles" time="0.002" /><testcase classname="tests.test_studio_camera_preflight" name="test_mounted_camera_reports_do_not_count_registration_as_a_health_check" time="4.803" /><testcase classname="tests.test_rust_native_frame_route" name="test_verified_native_frame_route_returns_checked_png_and_headers" time="0.007" /><testcase classname="tests.test_rust_native_frame_route" name="test_runtime_only_claims_frame_after_stage_three_payload" time="0.003" /><testcase classname="tests.test_rust_program_authority.NativeProgramAuthorityTests" name="test_cut_away_and_back_during_readback_rejects_old_epoch" time="0.019" /><testcase classname="tests.test_rust_program_authority.NativeProgramAuthorityTests" name="test_direct_program_cut_demotes_old_native_camera" time="0.005" /><testcase classname="tests.test_rust_program_authority.NativeProgramAuthorityTests" name="test_non_native_program_demotes_native_and_rejects_snapshot" time="0.005" /><testcase classname="tests.test_rust_program_authority.NativeProgramAuthorityTests" name="test_pose_update_invalidates_old_proof_and_snapshot_uses_latest_revision" time="0.007" /><testcase classname="tests.test_rust_program_authority.NativeProgramAuthorityTests" name="test_rapid_cuts_reconcile_latest_canonical_selection" time="0.006" /><testcase classname="tests.test_rust_program_authority.NativeProgramAuthorityTests" name="test_reconnect_reconciles_known_slots" time="0.006" /><testcase classname="tests.test_rust_program_authority.NativeProgramAuthorityTests" name="test_rejected_demotion_fails_closed" time="0.004" /><testcase classname="tests.test_rust_program_authority.NativeProgramAuthorityTests" name="test_removed_program_invalidates_cached_proof_and_demotes_on_snapshot" time="0.003" /><testcase classname="tests.test_rust_program_authority.NativeProgramAuthorityTests" name="test_same_camera_in_both_buses_stays_program" time="0.004" /><testcase classname="tests.test_rust_program_authority.NativeProgramAuthorityTests" name="test_snapshot_rejects_wrong_frame_id_or_revision" time="0.004" /><testcase classname="tests.test_rust_program_authority.NativeProgramAuthorityTests" name="test_startup_reconciles_existing_program_and_preview" time="0.004" /><testcase classname="tests.test_rust_program_authority.NativeProgramAuthorityTests" name="test_take_swaps_native_roles_without_duplicate_modes" time="0.005" /><testcase classname="tests.test_camera_capture_cleanup" name="test_capture_closes_owned_pipes_even_when_process_already_exited" time="0.001" /><testcase classname="tests.test_camera_capture_cleanup" name="test_capture_reaps_forced_kill_and_closes_pipes" time="0.002" /></testsuite></testsuites>
+diff --git a/handoffs/evidence/recording-reconciliation-2026-12-09/baseline-pause-media-proof.json b/handoffs/evidence/recording-reconciliation-2026-12-09/baseline-pause-media-proof.json
+new file mode 100644
+index 00000000..ad244751
+--- /dev/null
++++ b/handoffs/evidence/recording-reconciliation-2026-12-09/baseline-pause-media-proof.json
+@@ -0,0 +1,93 @@
++{
++  "baseline_commit": "3205654bfceed7408bc87079f2cc55bab9b81b62",
++  "test": "tests/test_capture_engine_safety.py::test_a_paused_stretch_is_not_in_a_live_cameras_file",
++  "test_file_sha256": "9bdcc2d6c387e9baaadc37f0079dd1030b1c51a2a26304b5ebe3d25e3ed2ec49",
++  "pytest_result": "1 failed, 0 skipped in 25.86s",
++  "failed_assertion": "assert not report[\"warnings\"]",
++  "media_at_assertion": {
++    "duration": 13.94,
++    "streams": [
++      "audio",
++      "video"
++    ]
++  },
++  "duration_difference": 1.31,
++  "duration_tolerance_assertion_passed": true,
++  "report_at_assertion": {
++    "encoded_seconds": 13.58,
++    "join": {
++      "file": "cam.webm",
++      "pieces": [
++        "cam.part001.webm",
++        "cam.part002.webm"
++      ],
++      "state": "joined"
++    },
++    "log": "/workspace/scratch/7b1ba44565f8/recording-verification/baseline-pause-work/test_a_paused_stretch_is_not_i0/take/cam.part002.webm.ffmpeg.log",
++    "output_bytes": 9878205,
++    "paused_seconds": 5.39,
++    "pieces": 2,
++    "recorded_seconds": 15.25,
++    "returncode": 0,
++    "source_id": "cam",
++    "speed": 0.89,
++    "timing": [
++      {
++        "anchored": "measured",
++        "end": 1796815383.6057,
++        "ended_early": false,
++        "file": "cam.part001.webm",
++        "media_seconds": 8.0,
++        "piece": 1,
++        "spawned_at": 1796815375.3792,
++        "start": 1796815375.6057,
++        "startup_seconds": 0.2265,
++        "tail_lost_seconds": 0.0
++      },
++      {
++        "anchored": "measured",
++        "end": 1796815396.941,
++        "ended_early": false,
++        "file": "cam.part002.webm",
++        "media_seconds": 5.933,
++        "piece": 2,
++        "spawned_at": 1796815388.3811,
++        "start": 1796815391.008,
++        "startup_seconds": 2.6269,
++        "tail_lost_seconds": 0.0
++      }
++    ],
++    "wall_seconds": 20.62,
++    "warnings": [
++      "Encoder ran at 0.89x real time: this recording is shorter than the take and the missing footage is not recoverable. Use a lighter profile or a faster preset (PUBCAST_CAPTURE_X264_PRESET)."
++    ]
++  },
++  "media_file": "/workspace/scratch/7b1ba44565f8/recording-verification/baseline-pause-work/test_a_paused_stretch_is_not_i0/take/cam.webm",
++  "media_sha256": "2279f1d0f43fd1448d685e6c891e05a76fdc4edb5b8b1d4ace17ff1d76a7bd68",
++  "probe": {
++    "programs": [],
++    "stream_groups": [],
++    "streams": [
++      {
++        "codec_name": "vp9",
++        "codec_type": "video",
++        "width": 1280,
++        "height": 720,
++        "r_frame_rate": "30/1",
++        "nb_read_frames": "418"
++      },
++      {
++        "codec_name": "opus",
++        "codec_type": "audio",
++        "r_frame_rate": "0/0",
++        "nb_read_frames": "680"
++      }
++    ],
++    "format": {
++      "duration": "13.940000",
++      "size": "9878205"
++    }
++  },
++  "full_decode_returncode": 0,
++  "full_decode_stderr": ""
++}
+\ No newline at end of file
+diff --git a/handoffs/evidence/recording-reconciliation-2026-12-09/baseline-pause.txt b/handoffs/evidence/recording-reconciliation-2026-12-09/baseline-pause.txt
+new file mode 100644
+index 00000000..a7ff7165
+--- /dev/null
++++ b/handoffs/evidence/recording-reconciliation-2026-12-09/baseline-pause.txt
+@@ -0,0 +1,125 @@
++/workspace/scratch/7b1ba44565f8/recording-test-env/lib/python3.12/site-packages/pytest_asyncio/plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
++The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
++
++  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
++============================= test session starts ==============================
++platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /workspace/scratch/7b1ba44565f8/recording-test-env/bin/python
++cachedir: .pytest_cache
++rootdir: /workspace/scratch/7b1ba44565f8/December-recording-baseline
++configfile: pytest.ini
++plugins: asyncio-1.5.0, playwright-0.10.0, anyio-4.14.2
++asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
++collecting ... collected 1 item
++
++tests/test_capture_engine_safety.py::test_a_paused_stretch_is_not_in_a_live_cameras_file FAILED [100%]
++
++=================================== FAILURES ===================================
++_____________ test_a_paused_stretch_is_not_in_a_live_cameras_file ______________
++
++tmp_path = PosixPath('/workspace/scratch/7b1ba44565f8/recording-verification/baseline-pause-work/test_a_paused_stretch_is_not_i0')
++
++    @pytest.mark.skipif(shutil.which("ffprobe") is None, reason="ffprobe is not installed")
++    def test_a_paused_stretch_is_not_in_a_live_cameras_file(tmp_path):
++        # Suspending FFmpeg left a 5 s pause in the file: the stream waited and was written on resume.
++        port = 24000 + os.getpid() % 1000
++        camera = _live_camera(port)
++        take = tmp_path / "take"
++        take.mkdir()
++
++        async def run():
++            engine = _engine()
++            [path] = await engine.start("take", [_udp_source("cam", port)], _video_profile(tmp_path), take)
++            await asyncio.sleep(7.0)
++            assert await engine.pause("take") == []
++            assert engine.is_paused("take")
++            await asyncio.sleep(1.0)
++            held = path.stat().st_size
++            await asyncio.sleep(4.0)
++            assert path.stat().st_size == held, "the file grew while the take was paused"
++            assert await engine.resume("take") == []
++            await asyncio.sleep(7.0)
++            await engine.stop("take")
++            return engine, path
++
++        try:
++            engine, path = asyncio.run(run())
++        finally:
++            camera.terminate()
++        [report] = engine.report("take")
++        media = _probe(path)
++        assert report["join"]["state"] == "joined", report
++        assert report["paused_seconds"] >= 5.0
++        assert media["streams"] == ["audio", "video"]
++        # 14 s recorded around a 5 s pause: the file holds the recorded time, not the wall time.
++        assert media["duration"] <= report["wall_seconds"] - 4.0, (media, report)
++        assert abs(media["duration"] - report["recorded_seconds"]) < 1.5, (media, report)
++>       assert not report["warnings"], report["warnings"]
++E       AssertionError: ['Encoder ran at 0.89x real time: this recording is shorter than the take and the missing footage is not recoverable. Use a lighter profile or a faster preset (PUBCAST_CAPTURE_X264_PRESET).']
++E       assert not ['Encoder ran at 0.89x real time: this recording is shorter than the take and the missing footage is not recoverable. Use a lighter profile or a faster preset (PUBCAST_CAPTURE_X264_PRESET).']
++
++camera     = <Popen: returncode: None args: ['/usr/bin/ffmpeg', '-v', 'error', '-re', '-f...>
++engine     = <modules.capture.FFmpegCaptureEngine object at 0x7f97a0bab8c0>
++media      = {'duration': 13.94, 'streams': ['audio', 'video']}
++path       = PosixPath('/workspace/scratch/7b1ba44565f8/recording-verification/baseline-pause-work/test_a_paused_stretch_is_not_i0/take/cam.webm')
++port       = 24005
++report     = {'encoded_seconds': 13.58,
++ 'join': {'file': 'cam.webm',
++          'pieces': ['cam.part001.webm', 'cam.part002.webm'],
++          'state': 'joined'},
++ 'log': '/workspace/scratch/7b1ba44565f8/recording-verification/baseline-pause-work/test_a_paused_stretch_is_not_i0/take/cam.part002.webm.ffmpeg.log',
++ 'output_bytes': 9878205,
++ 'paused_seconds': 5.39,
++ 'pieces': 2,
++ 'recorded_seconds': 15.25,
++ 'returncode': 0,
++ 'source_id': 'cam',
++ 'speed': 0.89,
++ 'timing': [{'anchored': 'measured',
++             'end': 1796815383.6057,
++             'ended_early': False,
++             'file': 'cam.part001.webm',
++             'media_seconds': 8.0,
++             'piece': 1,
++             'spawned_at': 1796815375.3792,
++             'start': 1796815375.6057,
++             'startup_seconds': 0.2265,
++             'tail_lost_seconds': 0.0},
++            {'anchored': 'measured',
++             'end': 1796815396.941,
++             'ended_early': False,
++             'file': 'cam.part002.webm',
++             'media_seconds': 5.933,
++             'piece': 2,
++             'spawned_at': 1796815388.3811,
++             'start': 1796815391.008,
++             'startup_seconds': 2.6269,
++             'tail_lost_seconds': 0.0}],
++ 'wall_seconds': 20.62,
++ 'warnings': ['Encoder ran at 0.89x real time: this recording is shorter than '
++              'the take and the missing footage is not recoverable. Use a '
++              'lighter profile or a faster preset '
++              '(PUBCAST_CAPTURE_X264_PRESET).']}
++run        = <function test_a_paused_stretch_is_not_in_a_live_cameras_file.<locals>.run at 0x7f979ef74fe0>
++take       = PosixPath('/workspace/scratch/7b1ba44565f8/recording-verification/baseline-pause-work/test_a_paused_stretch_is_not_i0/take')
++tmp_path   = PosixPath('/workspace/scratch/7b1ba44565f8/recording-verification/baseline-pause-work/test_a_paused_stretch_is_not_i0')
++
++tests/test_capture_engine_safety.py:128: AssertionError
++------------------------------ Captured log setup ------------------------------
++WARNING  modules.auth:auth.py:65 PUBCAST_JWT_SECRET is not set — using a secure process-local secret. Tokens will not survive restart. Launch through run_pubpartner.py for a persistent secret.
++WARNING  modules.audio_devices:audio_devices.py:67 sounddevice unavailable (ModuleNotFoundError: No module named 'sounddevice'). Server-side audio device enumeration disabled; browser-side enumeration is unaffected.
++WARNING  modules.evo.facial_performance:facial_performance.py:65 DeepFace not available — facial analysis in simulation mode
++WARNING  modules.evo.facial_performance:facial_performance.py:77 MediaPipe not available — landmark analysis disabled
++WARNING  pubcast:main.py:641 CORS: '*' origin with credentials is not allowed by browsers - allow_credentials forced False. Set PUBCAST_ALLOWED_ORIGINS to specific origin.
++------------------------------ Captured log call -------------------------------
++WARNING  modules.capture:capture.py:123 Unknown transport 'udp' for endpoint 'udp://127.0.0.1:24005?fifo_size=100000&overrun_nonfatal=1' — using raw -i
++=============================== warnings summary ===============================
++../../../../opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/anyio/pytest_plugin.py:14
++  /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/anyio/pytest_plugin.py:14: PytestRemovedIn10Warning: _pytest.python.CallSpec2 has been renamed to CallSpec.
++  The CallSpec2 alias will be removed in pytest 10.
++  Update imports to use CallSpec instead.
++  See https://docs.pytest.org/en/stable/deprecations.html#callspec2-renamed
++    from _pytest.python import CallSpec2
++
++-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
++- generated xml file: /workspace/scratch/7b1ba44565f8/recording-verification/baseline-pause.xml -
++======================== 1 failed, 1 warning in 25.86s =========================
+diff --git a/handoffs/evidence/recording-reconciliation-2026-12-09/baseline-pause.xml b/handoffs/evidence/recording-reconciliation-2026-12-09/baseline-pause.xml
+new file mode 100644
+index 00000000..f81b9b5f
+--- /dev/null
++++ b/handoffs/evidence/recording-reconciliation-2026-12-09/baseline-pause.xml
+@@ -0,0 +1,88 @@
++<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="1" time="25.865" timestamp="2026-12-09T03:22:52.401386-08:00" hostname="f9c73c47ae18"><testcase classname="tests.test_capture_engine_safety" name="test_a_paused_stretch_is_not_in_a_live_cameras_file" time="25.525"><failure message="AssertionError: ['Encoder ran at 0.89x real time: this recording is shorter than the take and the missing footage is not recoverable. Use a lighter profile or a faster preset (PUBCAST_CAPTURE_X264_PRESET).']&#10;assert not ['Encoder ran at 0.89x real time: this recording is shorter than the take and the missing footage is not recoverable. Use a lighter profile or a faster preset (PUBCAST_CAPTURE_X264_PRESET).']">tmp_path = PosixPath('/workspace/scratch/7b1ba44565f8/recording-verification/baseline-pause-work/test_a_paused_stretch_is_not_i0')
++
++    @pytest.mark.skipif(shutil.which("ffprobe") is None, reason="ffprobe is not installed")
++    def test_a_paused_stretch_is_not_in_a_live_cameras_file(tmp_path):
++        # Suspending FFmpeg left a 5 s pause in the file: the stream waited and was written on resume.
++        port = 24000 + os.getpid() % 1000
++        camera = _live_camera(port)
++        take = tmp_path / "take"
++        take.mkdir()
++
++        async def run():
++            engine = _engine()
++            [path] = await engine.start("take", [_udp_source("cam", port)], _video_profile(tmp_path), take)
++            await asyncio.sleep(7.0)
++            assert await engine.pause("take") == []
++            assert engine.is_paused("take")
++            await asyncio.sleep(1.0)
++            held = path.stat().st_size
++            await asyncio.sleep(4.0)
++            assert path.stat().st_size == held, "the file grew while the take was paused"
++            assert await engine.resume("take") == []
++            await asyncio.sleep(7.0)
++            await engine.stop("take")
++            return engine, path
++
++        try:
++            engine, path = asyncio.run(run())
++        finally:
++            camera.terminate()
++        [report] = engine.report("take")
++        media = _probe(path)
++        assert report["join"]["state"] == "joined", report
++        assert report["paused_seconds"] &gt;= 5.0
++        assert media["streams"] == ["audio", "video"]
++        # 14 s recorded around a 5 s pause: the file holds the recorded time, not the wall time.
++        assert media["duration"] &lt;= report["wall_seconds"] - 4.0, (media, report)
++        assert abs(media["duration"] - report["recorded_seconds"]) &lt; 1.5, (media, report)
++&gt;       assert not report["warnings"], report["warnings"]
++E       AssertionError: ['Encoder ran at 0.89x real time: this recording is shorter than the take and the missing footage is not recoverable. Use a lighter profile or a faster preset (PUBCAST_CAPTURE_X264_PRESET).']
++E       assert not ['Encoder ran at 0.89x real time: this recording is shorter than the take and the missing footage is not recoverable. Use a lighter profile or a faster preset (PUBCAST_CAPTURE_X264_PRESET).']
++
++camera     = &lt;Popen: returncode: None args: ['/usr/bin/ffmpeg', '-v', 'error', '-re', '-f...&gt;
++engine     = &lt;modules.capture.FFmpegCaptureEngine object at 0x7f97a0bab8c0&gt;
++media      = {'duration': 13.94, 'streams': ['audio', 'video']}
++path       = PosixPath('/workspace/scratch/7b1ba44565f8/recording-verification/baseline-pause-work/test_a_paused_stretch_is_not_i0/take/cam.webm')
++port       = 24005
++report     = {'encoded_seconds': 13.58,
++ 'join': {'file': 'cam.webm',
++          'pieces': ['cam.part001.webm', 'cam.part002.webm'],
++          'state': 'joined'},
++ 'log': '/workspace/scratch/7b1ba44565f8/recording-verification/baseline-pause-work/test_a_paused_stretch_is_not_i0/take/cam.part002.webm.ffmpeg.log',
++ 'output_bytes': 9878205,
++ 'paused_seconds': 5.39,
++ 'pieces': 2,
++ 'recorded_seconds': 15.25,
++ 'returncode': 0,
++ 'source_id': 'cam',
++ 'speed': 0.89,
++ 'timing': [{'anchored': 'measured',
++             'end': 1796815383.6057,
++             'ended_early': False,
++             'file': 'cam.part001.webm',
++             'media_seconds': 8.0,
++             'piece': 1,
++             'spawned_at': 1796815375.3792,
++             'start': 1796815375.6057,
++             'startup_seconds': 0.2265,
++             'tail_lost_seconds': 0.0},
++            {'anchored': 'measured',
++             'end': 1796815396.941,
++             'ended_early': False,
++             'file': 'cam.part002.webm',
++             'media_seconds': 5.933,
++             'piece': 2,
++             'spawned_at': 1796815388.3811,
++             'start': 1796815391.008,
++             'startup_seconds': 2.6269,
++             'tail_lost_seconds': 0.0}],
++ 'wall_seconds': 20.62,
++ 'warnings': ['Encoder ran at 0.89x real time: this recording is shorter than '
++              'the take and the missing footage is not recoverable. Use a '
++              'lighter profile or a faster preset '
++              '(PUBCAST_CAPTURE_X264_PRESET).']}
++run        = &lt;function test_a_paused_stretch_is_not_in_a_live_cameras_file.&lt;locals&gt;.run at 0x7f979ef74fe0&gt;
++take       = PosixPath('/workspace/scratch/7b1ba44565f8/recording-verification/baseline-pause-work/test_a_paused_stretch_is_not_i0/take')
++tmp_path   = PosixPath('/workspace/scratch/7b1ba44565f8/recording-verification/baseline-pause-work/test_a_paused_stretch_is_not_i0')
++
++tests/test_capture_engine_safety.py:128: AssertionError</failure></testcase></testsuite></testsuites>
+diff --git a/handoffs/evidence/recording-reconciliation-2026-12-09/chromium-browser.json b/handoffs/evidence/recording-reconciliation-2026-12-09/chromium-browser.json
+new file mode 100644
+index 00000000..ec693350
+--- /dev/null
++++ b/handoffs/evidence/recording-reconciliation-2026-12-09/chromium-browser.json
+@@ -0,0 +1,4 @@
++{
++  "browser_version": "151.0.7922.34",
++  "user_agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/151.0.7922.34 Safari/537.36"
++}
+\ No newline at end of file
+diff --git a/handoffs/evidence/recording-reconciliation-2026-12-09/chromium-downloads.json b/handoffs/evidence/recording-reconciliation-2026-12-09/chromium-downloads.json
+new file mode 100644
+index 00000000..36fa8c28
+--- /dev/null
++++ b/handoffs/evidence/recording-reconciliation-2026-12-09/chromium-downloads.json
+@@ -0,0 +1,21 @@
++{
++  "reason": "Playwright CDN returned HTTP 403; exact corresponding official Google distribution returned 200",
++  "version": "151.0.7922.34",
++  "playwright_revision": "1234",
++  "files": [
++    {
++      "file": "/workspace/scratch/7b1ba44565f8/recording-browser-downloads/chrome-headless-shell-linux64.zip",
++      "bytes": 120231126,
++      "sha256": "3cfc2bd00d1bafcf8a68dc74c9c92bb7150ddc8d26ade948a776316e1cec4f14",
++      "md5": "792047b3c2625d7d4b0fc7c4fc67d7ad",
++      "source": "https://storage.googleapis.com/chrome-for-testing-public/151.0.7922.34/linux64/chrome-headless-shell-linux64.zip"
++    },
++    {
++      "file": "/workspace/scratch/7b1ba44565f8/recording-browser-downloads/chrome-linux64.zip",
++      "bytes": 193282658,
++      "sha256": "ae8736ac28bc69278551500f219fc749575648263c43ec5990749eff43b9fcf8",
++      "md5": "d0396d5ed8a9977fc1d359c279734fc7",
++      "source": "https://storage.googleapis.com/chrome-for-testing-public/151.0.7922.34/linux64/chrome-linux64.zip"
++    }
++  ]
++}
+\ No newline at end of file
+diff --git a/handoffs/evidence/recording-reconciliation-2026-12-09/chromium-readiness.png b/handoffs/evidence/recording-reconciliation-2026-12-09/chromium-readiness.png
+new file mode 100644
+index 00000000..17a095a7
+Binary files /dev/null and b/handoffs/evidence/recording-reconciliation-2026-12-09/chromium-readiness.png differ
+diff --git a/handoffs/evidence/recording-reconciliation-2026-12-09/chromium-readiness.txt b/handoffs/evidence/recording-reconciliation-2026-12-09/chromium-readiness.txt
+new file mode 100644
+index 00000000..fb1e1fa1
+--- /dev/null
++++ b/handoffs/evidence/recording-reconciliation-2026-12-09/chromium-readiness.txt
+@@ -0,0 +1,33 @@
++Testing environment: /workspace/scratch/7b1ba44565f8/recording-test-env
++{
++  "pytest": true,
++  "playwright": true,
++  "pytest_playwright": true,
++  "chromium_executable": "/workspace/scratch/7b1ba44565f8/recording-browsers/chromium-1234/chrome-linux64/chrome",
++  "chromium_binary_present": true
++}
+++ /workspace/scratch/7b1ba44565f8/recording-test-env/bin/python -m pytest -c /tmp/curtsey-chromium-mehkla38/pytest.ini /tmp/curtsey-chromium-mehkla38/test_chromium_smoke.py --browser chromium --tracing retain-on-failure --screenshot only-on-failure --output /workspace/scratch/7b1ba44565f8/recording-verification/chromium-smoke/pytest -q
++/workspace/scratch/7b1ba44565f8/recording-test-env/lib/python3.12/site-packages/pytest_asyncio/plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
++The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
++
++  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
++.                                                                        [100%]
++=============================== warnings summary ===============================
++../../opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/anyio/pytest_plugin.py:14
++  /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/anyio/pytest_plugin.py:14: PytestRemovedIn10Warning: _pytest.python.CallSpec2 has been renamed to CallSpec.
++  The CallSpec2 alias will be removed in pytest 10.
++  Update imports to use CallSpec instead.
++  See https://docs.pytest.org/en/stable/deprecations.html#callspec2-renamed
++    from _pytest.python import CallSpec2
++
++test_chromium_smoke.py::test_real_chromium[chromium]
++  /workspace/scratch/7b1ba44565f8/recording-test-env/lib/python3.12/site-packages/_pytest/fixtures.py:1392: PytestRemovedIn10Warning: Session-scoped fixtures defined as instance methods are deprecated.
++  Instance attributes set in the 'base_url' fixture will NOT be visible to test methods,
++  as each test gets a new instance while the fixture runs only once per class.
++  Use a @classmethod decorator below @pytest.fixture and set attributes on cls instead.
++  See https://docs.pytest.org/en/stable/deprecations.html#class-scoped-fixture-as-instance-method
++    fixturefunc = resolve_fixture_function(fixturedef, request)
++
++-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
++1 passed, 2 warnings in 1.48s
++Chromium launched and interaction passed. This verifies the environment, not the application.
+diff --git a/handoffs/evidence/recording-reconciliation-2026-12-09/concurrent-target.txt b/handoffs/evidence/recording-reconciliation-2026-12-09/concurrent-target.txt
+new file mode 100644
+index 00000000..6a5f8f75
+--- /dev/null
++++ b/handoffs/evidence/recording-reconciliation-2026-12-09/concurrent-target.txt
+@@ -0,0 +1,15 @@
++/workspace/scratch/7b1ba44565f8/recording-test-env/lib/python3.12/site-packages/pytest_asyncio/plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
++The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
++
++  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
++.                                                                        [100%]
++=============================== warnings summary ===============================
++../../../../opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/anyio/pytest_plugin.py:14
++  /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/anyio/pytest_plugin.py:14: PytestRemovedIn10Warning: _pytest.python.CallSpec2 has been renamed to CallSpec.
++  The CallSpec2 alias will be removed in pytest 10.
++  Update imports to use CallSpec instead.
++  See https://docs.pytest.org/en/stable/deprecations.html#callspec2-renamed
++    from _pytest.python import CallSpec2
++
++-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
++1 passed, 1 warning in 14.01s
+diff --git a/handoffs/evidence/recording-reconciliation-2026-12-09/concurrent-target.xml b/handoffs/evidence/recording-reconciliation-2026-12-09/concurrent-target.xml
+new file mode 100644
+index 00000000..8c5aa258
+--- /dev/null
++++ b/handoffs/evidence/recording-reconciliation-2026-12-09/concurrent-target.xml
+@@ -0,0 +1 @@
++<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="0" skipped="0" tests="1" time="14.017" timestamp="2026-12-09T03:24:31.445670-08:00" hostname="f9c73c47ae18"><testcase classname="tests.test_pubpartner_menus_browser" name="test_workspace_import_restores_appearance_and_rejects_partial_layout" time="13.891" /></testsuite></testsuites>
+diff --git a/handoffs/evidence/recording-reconciliation-2026-12-09/consolidated-command.json b/handoffs/evidence/recording-reconciliation-2026-12-09/consolidated-command.json
+new file mode 100644
+index 00000000..0445260e
+--- /dev/null
++++ b/handoffs/evidence/recording-reconciliation-2026-12-09/consolidated-command.json
+@@ -0,0 +1,91 @@
++{
++  "started_utc": "2026-12-09T11:18:46.901189+00:00",
++  "cwd": "/workspace/scratch/7b1ba44565f8/December-recording-integration",
++  "command": [
++    "/workspace/scratch/7b1ba44565f8/recording-test-env/bin/python",
++    "-m",
++    "pytest",
++    "-q",
++    "-rs",
++    "tests/test_recording_branch_reconciliation.py",
++    "tests/test_capture_clock_probe.py",
++    "tests/test_capture_crash_safety.py",
++    "tests/test_recording_start_gate.py",
++    "tests/test_studio_camera_preflight.py",
++    "tests/test_camera_capture_cleanup.py",
++    "tests/test_native_video_recording.py",
++    "tests/test_rust_program_recorder.py",
++    "tests/test_rust_stage_2026_12_05.py",
++    "tests/test_rust_native_frame_route.py",
++    "tests/test_rust_program_authority.py",
++    "tests/test_rust_native_renderer_launcher.py",
++    "tests/test_camera_cadet_renderer_gate.py",
++    "tests/test_camera_cadet_runtime.py",
++    "tests/test_camera_cadet_canonical_manager.py",
++    "tests/test_camera_fixes_2026_11_21.py",
++    "tests/test_mocap_parent_space_2026_12_05.py",
++    "tests/test_recording_modes_unit.py",
++    "tests/test_studio25d_recording_guard.py",
++    "tests/test_capture_engine_safety.py",
++    "tests/test_recording_portable_bundle.py",
++    "tests/test_recording_integrity_audit.py",
++    "tests/test_native_recording_host_integration.py",
++    "tests/test_recording_integration_browser.py",
++    "--browser",
++    "chromium",
++    "--tracing",
++    "retain-on-failure",
++    "--screenshot",
++    "only-on-failure",
++    "--output",
++    "/workspace/scratch/7b1ba44565f8/recording-verification/consolidated-browser-artifacts",
++    "--basetemp",
++    "/workspace/scratch/7b1ba44565f8/recording-verification/consolidated-work",
++    "--junitxml",
++    "/workspace/scratch/7b1ba44565f8/recording-verification/consolidated-final.xml"
++  ],
++  "environment": {
++    "PUBCAST_DATA_DIR": "/workspace/scratch/7b1ba44565f8/recording-verification/final-data",
++    "PUBCAST_ASSETS_DIR": "/workspace/scratch/7b1ba44565f8/recording-verification/final-assets",
++    "PUBCAST_TEST_RENDERER": "/workspace/scratch/7b1ba44565f8/December-recording-integration/bin/ws_renderer",
++    "PLAYWRIGHT_BROWSERS_PATH": "/workspace/scratch/7b1ba44565f8/recording-browsers"
++  },
++  "files_sha256": {
++    "tests/test_recording_branch_reconciliation.py": "7f32fbe23e37654780036d63ab264f7fb3c80c45a2d5b0923f8a4d8a9124f93a",
++    "tests/test_capture_clock_probe.py": "851b8e5ddd1c9d84dd08b0d5d47a6f4a1225ed02878201e2f975217a062808ce",
++    "tests/test_capture_crash_safety.py": "17688aeebd2f7bdbd3069e9f10794fbebee391277ac5a983d9269dbd3fa078c2",
++    "tests/test_recording_start_gate.py": "71fbbcb2326d084218a46f244a6c315bc4e7bbe5571310c00ac394c58539f367",
++    "tests/test_studio_camera_preflight.py": "c2b2c8b8ac7aeb34f7e0618150e78670e69de505ff8de922fce411610b9209b8",
++    "tests/test_camera_capture_cleanup.py": "dd3075b265d450c90fd6817d305bd131b1dd309fe02a1f09185eac2ce84bd960",
++    "tests/test_native_video_recording.py": "8c0c75cdf569dad6e14be26abc018c34bbd545c56a38d9c5d85c187afacaf448",
++    "tests/test_rust_program_recorder.py": "1a27d72c8d799590dcea1d9759c14298a49ace99990aaee81b5d289a4f6ecf20",
++    "tests/test_rust_stage_2026_12_05.py": "2c55a6b8be6f9db6766a299f51d76a9c676e9d5460a5f3a1994c0fca8eaf513f",
++    "tests/test_rust_native_frame_route.py": "981cf6d80f8dfdd7a088eab56107817695c876acb940ed945b69d840958ed7c0",
++    "tests/test_rust_program_authority.py": "60355bc4e153019dfa94e03bb1e02eab9f9f46652bea5bbc910a3ea2c1a39d05",
++    "tests/test_rust_native_renderer_launcher.py": "32206b537a268da692fa350024f605e70b657cf0362a64370c94fcee7c68b6d3",
++    "tests/test_camera_cadet_renderer_gate.py": "c13e87c18ba2380b3c0233464f9925c4ad6066bbfc525132121a871fd732ae18",
++    "tests/test_camera_cadet_runtime.py": "c7eadedbe4b11632b66259f988467269975691676da8fbf61bca5cc2cf396849",
++    "tests/test_camera_cadet_canonical_manager.py": "57793607b038e28cbf278a041d33fdf1409db0f355aaf189b08e011e54f70140",
++    "tests/test_camera_fixes_2026_11_21.py": "a01a1dd38952a08d2ad79e4a6e06b34c820f5a90e2b1de474352863b28b886b6",
++    "tests/test_mocap_parent_space_2026_12_05.py": "679137d83f8637d819e9542a055ee28ed708c31d39db3b4c5a415a8843b9c640",
++    "tests/test_recording_modes_unit.py": "f926a006b906194557c241fe4e090e227d5cad87c626517cc3117f20222c919c",
++    "tests/test_studio25d_recording_guard.py": "178eb0f610bed891071418215482095b178cf012143934ce10b3a8fceeea7723",
++    "tests/test_capture_engine_safety.py": "9bdcc2d6c387e9baaadc37f0079dd1030b1c51a2a26304b5ebe3d25e3ed2ec49",
++    "tests/test_recording_portable_bundle.py": "42143949446b57a8fd6a5e7c289d97afe376a3f38b325e8b321b400f655120a1",
++    "tests/test_recording_integrity_audit.py": "78e40b68cf3b3f35da65f60028876da0bb9b1277db0d9b88fb1a1c3304f2bb07",
++    "tests/test_native_recording_host_integration.py": "566b67f82503624ff04f77c63d0b7d93b2d861d7dfce5e107867e364d90a2682",
++    "tests/test_recording_integration_browser.py": "80176cf5386efc0b99258117e1c6bf642171db2a0b67c08b48de49eb8d34248a",
++    "main.py": "38f824f48254b141d476fd3a053ec177df688302a3ba0afcda586090272c86b4",
++    "modules/avatar_performer.py": "d6d7dc32f9647dd11de204ab41f815461bb3a8ac5e13d7af6ce93a54f93ba0b6",
++    "modules/capture.py": "b6346d613e14d512553b50b66dcaa0861bc77c79c0736163d475fd16268bc7e3",
++    "modules/production_routes.py": "0e69c00e456ea65393265dbe59ff027117aef456bd01017cd3d39ffd01676113",
++    "modules/recording.py": "5c8834a3809cc92c8b5b4fdc697627859a6945d2c94df816cff58452df3c8129",
++    "modules/rust_camera_runtime.py": "3ecd176f9e7c3f9e520e525b1205870352d617dcb8d841f4033065f806442173",
++    "modules/rust_program_recorder.py": "76595850081d399353df3953c416442d8937e9c443cdc9b5a3a06dff3cca55b2",
++    "modules/studio_camera_preflight.py": "4ca4ec80d23bef35b78712a94d9c5272e160561b819e9dc441fcefef02606774",
++    "modules/native_video.py": "84c4e18e3d4e0e310bdff33fa79424f36f6c8267a0b503ddf553457dd28e09d8"
++  },
++  "exit_code": 1,
++  "finished_utc": "2026-12-09T11:21:54.036829+00:00",
++  "files_unchanged_during_run": true
++}
+diff --git a/handoffs/evidence/recording-reconciliation-2026-12-09/consolidated.txt b/handoffs/evidence/recording-reconciliation-2026-12-09/consolidated.txt
+new file mode 100644
+index 00000000..9bf8effc
+--- /dev/null
++++ b/handoffs/evidence/recording-reconciliation-2026-12-09/consolidated.txt
+@@ -0,0 +1,65 @@
++/workspace/scratch/7b1ba44565f8/recording-test-env/lib/python3.12/site-packages/pytest_asyncio/plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
++The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
++
++  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
++........................................................................ [ 27%]
++........................................................................ [ 54%]
++........................................................................ [ 81%]
++................F.................................                       [100%]
++=================================== FAILURES ===================================
++_____________ test_a_paused_stretch_is_not_in_a_live_cameras_file ______________
++
++tmp_path = PosixPath('/workspace/scratch/7b1ba44565f8/recording-verification/consolidated-work/test_a_paused_stretch_is_not_i0')
++
++    @pytest.mark.skipif(shutil.which("ffprobe") is None, reason="ffprobe is not installed")
++    def test_a_paused_stretch_is_not_in_a_live_cameras_file(tmp_path):
++        # Suspending FFmpeg left a 5 s pause in the file: the stream waited and was written on resume.
++        port = 24000 + os.getpid() % 1000
++        camera = _live_camera(port)
++        take = tmp_path / "take"
++        take.mkdir()
++
++        async def run():
++            engine = _engine()
++            [path] = await engine.start("take", [_udp_source("cam", port)], _video_profile(tmp_path), take)
++            await asyncio.sleep(7.0)
++            assert await engine.pause("take") == []
++            assert engine.is_paused("take")
++            await asyncio.sleep(1.0)
++            held = path.stat().st_size
++            await asyncio.sleep(4.0)
++            assert path.stat().st_size == held, "the file grew while the take was paused"
++            assert await engine.resume("take") == []
++            await asyncio.sleep(7.0)
++            await engine.stop("take")
++            return engine, path
++
++        try:
++            engine, path = asyncio.run(run())
++        finally:
++            camera.terminate()
++        [report] = engine.report("take")
++        media = _probe(path)
++        assert report["join"]["state"] == "joined", report
++        assert report["paused_seconds"] >= 5.0
++        assert media["streams"] == ["audio", "video"]
++        # 14 s recorded around a 5 s pause: the file holds the recorded time, not the wall time.
++        assert media["duration"] <= report["wall_seconds"] - 4.0, (media, report)
++>       assert abs(media["duration"] - report["recorded_seconds"]) < 1.5, (media, report)
++E       AssertionError: ({'duration': 12.928, 'streams': ['audio', 'video']}, {'source_id': 'cam', 'returncode': 0, 'output_bytes': 9060700, 'wall_seconds': 20.91, ...})
++E       assert 2.3119999999999994 < 1.5
++E        +  where 2.3119999999999994 = abs((12.928 - 15.24))
++
++tests/test_capture_engine_safety.py:127: AssertionError
++------------------------------ Captured log call -------------------------------
++WARNING  modules.capture:capture.py:128 Unknown transport 'udp' for endpoint 'udp://127.0.0.1:24006?fifo_size=100000&overrun_nonfatal=1' — using raw -i
++=============================== warnings summary ===============================
++../../../../opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/anyio/pytest_plugin.py:14
++  /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/anyio/pytest_plugin.py:14: PytestRemovedIn10Warning: _pytest.python.CallSpec2 has been renamed to CallSpec.
++  The CallSpec2 alias will be removed in pytest 10.
++  Update imports to use CallSpec instead.
++  See https://docs.pytest.org/en/stable/deprecations.html#callspec2-renamed
++    from _pytest.python import CallSpec2
++
++-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
++1 failed, 265 passed, 1 warning in 185.57s (0:03:05)
+diff --git a/handoffs/evidence/recording-reconciliation-2026-12-09/consolidated.xml b/handoffs/evidence/recording-reconciliation-2026-12-09/consolidated.xml
+new file mode 100644
+index 00000000..26126c0d
+--- /dev/null
++++ b/handoffs/evidence/recording-reconciliation-2026-12-09/consolidated.xml
+@@ -0,0 +1,42 @@
++<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="266" time="185.570" timestamp="2026-12-09T03:18:47.605839-08:00" hostname="f9c73c47ae18"><testcase classname="tests.test_recording_branch_reconciliation" name="test_native_take_cannot_bypass_machine_gate_even_with_host_override[no_ffmpeg]" time="2.357" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_native_take_cannot_bypass_machine_gate_even_with_host_override[not_writable]" time="0.002" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_native_take_cannot_bypass_machine_gate_even_with_host_override[disk_full]" time="0.003" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_rounding_capacity_never_allows_less_than_two_minutes" time="0.004" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_native_data_only_take_without_sound_does_not_require_an_encoder" time="0.008" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_native_main_camera_take_budgets_program_picture_without_phantom_sound" time="0.004" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_requested_microphone_is_gated_before_reserving_native_data_take" time="0.048" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_preflight_route_counts_only_the_requested_microphone_for_native_data[-False]" time="0.047" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_preflight_route_counts_only_the_requested_microphone_for_native_data[alsa:default-True]" time="0.047" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_requested_microphone_disk_capacity_is_gated_before_reserving_native_data_take" time="0.005" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_microphone_stem_budget_matches_the_selected_recording_mode[main_camera-1000000]" time="0.007" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_microphone_stem_budget_matches_the_selected_recording_mode[camcorder-0]" time="0.004" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_native_preflight_recognizes_explicit_encoder_tools_outside_path" time="0.003" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_preflight_and_start_agree_on_the_native_room_actually_on_air[state0-True-forbidden]" time="0.003" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_preflight_and_start_agree_on_the_native_room_actually_on_air[state1-False-consent]" time="0.004" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_preflight_and_start_agree_on_the_native_room_actually_on_air[state2-True-set again]" time="0.003" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_preflight_and_start_agree_on_the_native_room_actually_on_air[state3-True-known recording rule]" time="0.003" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_native_launch_keeps_the_shared_clock_crash_safety_and_child_ownership" time="0.004" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_invalid_later_native_source_never_leaves_an_earlier_encoder_running" time="0.002" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_panic_finishes_standalone_native_recording_and_cues_black" time="0.035" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_panic_reports_native_stop_failure_instead_of_a_false_success[exception]" time="0.038" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_panic_reports_native_stop_failure_instead_of_a_false_success[still_running]" time="0.042" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_panic_reports_native_stop_failure_instead_of_a_false_success[failed]" time="0.046" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_panic_reports_native_stop_failure_instead_of_a_false_success[ended_early]" time="0.046" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_shutdown_uses_the_same_native_capture_stop_path" time="0.039" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_native_activation_and_resume_recheck_room_before_committing_state[activate]" time="0.007" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_native_activation_and_resume_recheck_room_before_committing_state[resume]" time="0.008" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_native_resume_endpoint_refuses_unknown_room_before_starting_media" time="0.048" /><testcase classname="tests.test_capture_clock_probe" name="test_the_start_can_fall_before_the_spawn_when_the_first_packet_held_earlier_sound" time="0.001" /><testcase classname="tests.test_capture_clock_probe" name="test_a_start_further_back_than_any_packet_is_not_believed" time="0.001" /><testcase classname="tests.test_capture_clock_probe" name="test_reports_before_anything_was_written_say_nothing" time="0.000" /><testcase classname="tests.test_capture_clock_probe" name="test_ffmpeg_accepts_the_progress_arguments_and_reports_often" time="1.663" /><testcase classname="tests.test_capture_crash_safety" name="test_live_mp4_is_written_in_fragments_and_live_webm_closes_a_cluster_each_second" time="0.001" /><testcase classname="tests.test_capture_crash_safety" name="test_an_offline_render_is_an_ordinary_file" time="0.000" /><testcase classname="tests.test_capture_crash_safety" name="test_wav_keeps_flushing_every_packet" time="0.001" /><testcase classname="tests.test_capture_crash_safety" name="test_a_fragmented_mp4_killed_mid_write_still_plays" time="3.236" /><testcase classname="tests.test_capture_crash_safety" name="test_on_linux_a_child_gets_sigterm_when_its_parent_dies" time="0.053" /><testcase classname="tests.test_recording_start_gate" name="test_bitrates_are_read_the_way_profiles_write_them" time="0.001" /><testcase classname="tests.test_recording_start_gate" name="test_the_machine_report_counts_each_output_the_mode_makes" time="0.008" /><testcase classname="tests.test_recording_start_gate" name="test_a_mode_the_start_would_refuse_is_reported_by_the_same_rule" time="0.003" /><testcase classname="tests.test_recording_start_gate" name="test_disk_short_of_the_plan_warns_and_disk_for_under_two_minutes_refuses" time="0.004" /><testcase classname="tests.test_recording_start_gate" name="test_the_start_itself_refuses_and_leaves_nothing_behind" time="0.003" /><testcase classname="tests.test_recording_start_gate" name="test_no_ffmpeg_refuses_a_take_that_encodes_but_not_one_that_only_keeps_show_data" time="0.007" /><testcase classname="tests.test_recording_start_gate" name="test_a_folder_that_cannot_be_written_refuses" time="0.001" /><testcase classname="tests.test_recording_start_gate" name="test_a_started_take_carries_what_the_director_should_know" time="0.006" /><testcase classname="tests.test_recording_start_gate" name="test_every_start_path_goes_through_the_gate" time="0.003" /><testcase classname="tests.test_recording_start_gate" name="test_the_start_route_refuses_with_the_reason_and_the_preflight_route_explains" time="6.113" /><testcase classname="tests.test_studio_camera_preflight" name="test_default_cameras_are_visible_and_recordable" time="0.004" /><testcase classname="tests.test_studio_camera_preflight" name="test_recording_preflight_blocks_unknown_offline_and_private_policy" time="0.006" /><testcase classname="tests.test_studio_camera_preflight" name="test_studio_readiness_uses_program_camera_and_profiles" time="0.004" /><testcase classname="tests.test_studio_camera_preflight" name="test_mounted_camera_reports_do_not_count_registration_as_a_health_check" time="4.689" /><testcase classname="tests.test_camera_capture_cleanup" name="test_capture_closes_owned_pipes_even_when_process_already_exited" time="0.002" /><testcase classname="tests.test_camera_capture_cleanup" name="test_capture_reaps_forced_kill_and_closes_pipes" time="0.002" /><testcase classname="tests.test_native_video_recording" name="test_a_rust_camera_is_refused_with_a_reason_until_the_renderer_video_is_connected" time="0.001" /><testcase classname="tests.test_native_video_recording" name="test_the_profile_sets_the_drawn_size_and_rate" time="0.001" /><testcase classname="tests.test_native_video_recording" name="test_impossible_requests_are_refused" time="0.001" /><testcase classname="tests.test_native_video_recording" name="test_the_renderer_answer_must_be_local_and_well_formed" time="0.001" /><testcase classname="tests.test_native_video_recording" name="test_the_key_never_reaches_a_log_and_a_resume_gets_the_current_one" time="0.001" /><testcase classname="tests.test_native_video_recording" name="test_recording_accepts_a_rust_camera_once_connected_and_keeps_room_privacy" time="0.001" /><testcase classname="tests.test_native_video_recording" name="test_an_unknown_room_on_air_fails_closed" time="0.001" /><testcase classname="tests.test_native_video_recording" name="test_a_room_change_the_renderer_did_not_confirm_is_in_doubt_until_set_again" time="0.001" /><testcase classname="tests.test_native_video_recording" name="test_each_feed_is_tagged_with_its_take_and_the_report_reads_only_that_take" time="0.001" /><testcase classname="tests.test_native_video_recording" name="test_preflight_says_a_connected_rust_camera_is_recordable" time="0.001" /><testcase classname="tests.test_native_video_recording" name="test_two_rust_cameras_record_in_step_and_pause_through_the_studio_capture_engine" time="9.108" /><testcase classname="tests.test_rust_program_recorder" name="test_records_continuous_program_through_cuts_and_a_gap" time="5.600" /><testcase classname="tests.test_rust_program_recorder" name="test_renderer_dying_mid_take_keeps_a_playable_file_and_says_so" time="2.517" /><testcase classname="tests.test_rust_program_recorder" name="test_stream_requires_the_token" time="0.117" /><testcase classname="tests.test_rust_program_recorder" name="test_refuses_without_ffmpeg_or_renderer" time="0.002" /><testcase classname="tests.test_rust_program_recorder" name="test_native_start_checks_writable_storage_before_opening_a_stream" time="0.002" /><testcase classname="tests.test_rust_program_recorder" name="test_killed_native_encoder_keeps_decodable_early_video" time="2.736" /><testcase classname="tests.test_rust_program_recorder" name="test_shutting_down_mid_take_finishes_the_file" time="1.564" /><testcase classname="tests.test_rust_stage_2026_12_05" name="test_green_room_matches_the_walker" time="0.469" /><testcase classname="tests.test_rust_stage_2026_12_05" name="test_saved_spot_and_size_adjustment_are_used_and_never_rewritten" time="0.514" /><testcase classname="tests.test_rust_stage_2026_12_05" name="test_cans_and_camera_adjustments_follow_the_walker" time="0.001" /><testcase classname="tests.test_rust_stage_2026_12_05" name="test_bad_requests_say_why[request_0-no room]" time="0.003" /><testcase classname="tests.test_rust_stage_2026_12_05" name="test_bad_requests_say_why[request_1-no picture]" time="0.003" /><testcase classname="tests.test_rust_stage_2026_12_05" name="test_bad_requests_say_why[request_2-not on the floor]" time="0.003" /><testcase classname="tests.test_rust_stage_2026_12_05" name="test_bad_requests_say_why[request_3-no avatar]" time="0.003" /><testcase classname="tests.test_rust_stage_2026_12_05" name="test_bad_requests_say_why[request_4-give two a spot]" time="0.023" /><testcase classname="tests.test_rust_stage_2026_12_05" name="test_bad_requests_say_why[request_5-wide, medium or close]" time="0.023" /><testcase classname="tests.test_rust_stage_2026_12_05" name="test_bad_requests_say_why[request_6-two numbers]" time="0.003" /><testcase classname="tests.test_rust_stage_2026_12_05" name="test_furniture_blocks_and_covers" time="0.362" /><testcase classname="tests.test_rust_stage_2026_12_05" name="test_every_room_with_a_floor_can_be_staged" time="8.636" /><testcase classname="tests.test_rust_stage_2026_12_05" name="test_recording_rules_hold_even_with_a_looser_privacy_table" time="0.001" /><testcase classname="tests.test_rust_stage_2026_12_05" name="test_recorder_refuses_private_rooms_and_blackens_unknown_ones" time="0.003" /><testcase classname="tests.test_rust_stage_2026_12_05" name="test_new_take_is_refused_while_the_renderer_changes_rooms[set]" time="0.002" /><testcase classname="tests.test_rust_stage_2026_12_05" name="test_new_take_is_refused_while_the_renderer_changes_rooms[clear]" time="0.001" /><testcase classname="tests.test_rust_stage_2026_12_05" name="test_definite_room_refusal_restores_the_previous_certainty[None-set]" time="0.001" /><testcase classname="tests.test_rust_stage_2026_12_05" name="test_definite_room_refusal_restores_the_previous_certainty[None-clear]" time="0.001" /><testcase classname="tests.test_rust_stage_2026_12_05" name="test_definite_room_refusal_restores_the_previous_certainty[an earlier room change was not confirmed-set]" time="0.001" /><testcase classname="tests.test_rust_stage_2026_12_05" name="test_definite_room_refusal_restores_the_previous_certainty[an earlier room change was not confirmed-clear]" time="0.001" /><testcase classname="tests.test_rust_stage_2026_12_05" name="test_overlapping_room_changes_are_refused_without_clearing_pending_doubt[set]" time="0.001" /><testcase classname="tests.test_rust_stage_2026_12_05" name="test_overlapping_room_changes_are_refused_without_clearing_pending_doubt[clear]" time="0.001" /><testcase classname="tests.test_rust_stage_2026_12_05" name="test_cancelled_room_change_keeps_recording_refused_until_reconfirmed" time="0.002" /><testcase classname="tests.test_rust_stage_2026_12_05" name="test_shared_rust_take_keeps_room_privacy_until_it_stops[countdown]" time="0.003" /><testcase classname="tests.test_rust_stage_2026_12_05" name="test_shared_rust_take_keeps_room_privacy_until_it_stops[active]" time="0.002" /><testcase classname="tests.test_rust_stage_2026_12_05" name="test_shared_rust_take_keeps_room_privacy_until_it_stops[paused]" time="0.001" /><testcase classname="tests.test_rust_stage_2026_12_05" name="test_runtime_stop_releases_every_resource_when_recorder_finalization_fails[False]" time="0.002" /><testcase classname="tests.test_rust_stage_2026_12_05" name="test_runtime_stop_releases_every_resource_when_recorder_finalization_fails[True]" time="0.001" /><testcase classname="tests.test_rust_stage_2026_12_05" name="test_connection_does_not_treat_an_unconfirmed_room_as_blank[existing]" time="0.004" /><testcase classname="tests.test_rust_stage_2026_12_05" name="test_connection_does_not_treat_an_unconfirmed_room_as_blank[fresh]" time="0.002" /><testcase classname="tests.test_rust_stage_2026_12_05" name="test_connection_does_not_treat_an_unconfirmed_room_as_blank[restore]" time="0.003" /><testcase classname="tests.test_rust_stage_2026_12_05" name="test_routes_exist_and_need_a_connected_renderer" time="0.491" /><testcase classname="tests.test_rust_stage_2026_12_05" name="test_real_renderer_draws_the_room_and_keeps_the_old_one_on_failure" time="3.849" /><testcase classname="tests.test_rust_stage_2026_12_05" name="test_attaching_to_an_existing_private_stage_keeps_it_private_and_untouched" time="1.360" /><testcase classname="tests.test_rust_native_frame_route" name="test_verified_native_frame_route_returns_checked_png_and_headers" time="0.003" /><testcase classname="tests.test_rust_native_frame_route" name="test_runtime_only_claims_frame_after_stage_three_payload" time="0.002" /><testcase classname="tests.test_rust_program_authority.NativeProgramAuthorityTests" name="test_cut_away_and_back_during_readback_rejects_old_epoch" time="0.012" /><testcase classname="tests.test_rust_program_authority.NativeProgramAuthorityTests" name="test_direct_program_cut_demotes_old_native_camera" time="0.006" /><testcase classname="tests.test_rust_program_authority.NativeProgramAuthorityTests" name="test_non_native_program_demotes_native_and_rejects_snapshot" time="0.007" /><testcase classname="tests.test_rust_program_authority.NativeProgramAuthorityTests" name="test_pose_update_invalidates_old_proof_and_snapshot_uses_latest_revision" time="0.007" /><testcase classname="tests.test_rust_program_authority.NativeProgramAuthorityTests" name="test_rapid_cuts_reconcile_latest_canonical_selection" time="0.005" /><testcase classname="tests.test_rust_program_authority.NativeProgramAuthorityTests" name="test_reconnect_reconciles_known_slots" time="0.008" /><testcase classname="tests.test_rust_program_authority.NativeProgramAuthorityTests" name="test_rejected_demotion_fails_closed" time="0.009" /><testcase classname="tests.test_rust_program_authority.NativeProgramAuthorityTests" name="test_removed_program_invalidates_cached_proof_and_demotes_on_snapshot" time="0.005" /><testcase classname="tests.test_rust_program_authority.NativeProgramAuthorityTests" name="test_same_camera_in_both_buses_stays_program" time="0.006" /><testcase classname="tests.test_rust_program_authority.NativeProgramAuthorityTests" name="test_snapshot_rejects_wrong_frame_id_or_revision" time="0.005" /><testcase classname="tests.test_rust_program_authority.NativeProgramAuthorityTests" name="test_startup_reconciles_existing_program_and_preview" time="0.004" /><testcase classname="tests.test_rust_program_authority.NativeProgramAuthorityTests" name="test_take_swaps_native_roles_without_duplicate_modes" time="0.005" /><testcase classname="tests.test_rust_native_renderer_launcher" name="test_launcher_starts_packaged_renderer_and_reads_program_pixels" time="0.130" /><testcase classname="tests.test_camera_cadet_renderer_gate.RendererControlGateTests" name="test_cancellation_during_receive_discards_ambiguous_socket" time="0.005" /><testcase classname="tests.test_camera_cadet_renderer_gate.RendererControlGateTests" name="test_connection_alone_is_not_registration" time="0.003" /><testcase classname="tests.test_camera_cadet_renderer_gate.RendererControlGateTests" name="test_mismatched_request_closes_and_invalidates_socket" time="0.003" /><testcase classname="tests.test_camera_cadet_renderer_gate.RendererControlGateTests" name="test_rejected_command_disables_cadet_control" time="0.003" /><testcase classname="tests.test_camera_cadet_renderer_gate.RendererControlGateTests" name="test_wrong_camera_ack_never_registers" time="0.003" /><testcase classname="tests.test_camera_cadet_renderer_gate.NewestStateMirrorTests" name="test_a_cut_during_a_pose_send_is_not_lost" time="0.005" /><testcase classname="tests.test_camera_cadet_renderer_gate.NewestStateMirrorTests" name="test_burst_of_moves_sends_only_the_newest_pose" time="0.005" /><testcase classname="tests.test_camera_cadet_renderer_gate.NewestStateMirrorTests" name="test_cut_away_tells_the_old_program_camera" time="0.004" /><testcase classname="tests.test_camera_cadet_renderer_gate.NewestStateMirrorTests" name="test_non_rust_cameras_create_no_renderer_work" time="0.003" /><testcase classname="tests.test_camera_cadet_renderer_gate.NewestStateMirrorTests" name="test_take_reports_both_rust_cameras_current_modes" time="0.005" /><testcase classname="tests.test_camera_cadet_runtime.CameraCadetRuntimeTests" name="test_cadet_never_waits_on_renderer_or_other_cameras" time="0.006" /><testcase classname="tests.test_camera_cadet_runtime.CameraCadetRuntimeTests" name="test_disabled_runtime_cannot_assign" time="0.002" /><testcase classname="tests.test_camera_cadet_runtime.CameraCadetRuntimeTests" name="test_disconnected_and_private_sources_are_refused" time="0.003" /><testcase classname="tests.test_camera_cadet_runtime.CameraCadetRuntimeTests" name="test_idempotent_manual_command_releases" time="0.005" /><testcase classname="tests.test_camera_cadet_runtime.CameraCadetRuntimeTests" name="test_invalid_command_is_atomic_and_does_not_release" time="0.003" /><testcase classname="tests.test_camera_cadet_runtime.CameraCadetRuntimeTests" name="test_lost_observer_still_revokes_on_manual_generation" time="0.003" /><testcase classname="tests.test_camera_cadet_runtime.CameraCadetRuntimeTests" name="test_lost_renderer_ack_revokes_before_next_pose" time="0.004" /><testcase classname="tests.test_camera_cadet_runtime.CameraCadetRuntimeTests" name="test_owner_dependency_fails_closed_even_in_relaxed_mode" time="0.003" /><testcase classname="tests.test_camera_cadet_runtime.CameraCadetRuntimeTests" name="test_parallel_rehearsal_and_native_axes" time="0.006" /><testcase classname="tests.test_camera_cadet_runtime.CameraCadetRuntimeTests" name="test_restart_releases_all_old_assignments" time="0.006" /><testcase classname="tests.test_camera_cadet_runtime.CameraCadetRuntimeTests" name="test_scene_reload_revokes_assignment" time="0.004" /><testcase classname="tests.test_camera_cadet_canonical_manager.CanonicalCameraCadetTests" name="test_external_edit_releases_assignment_and_external_feed_cannot_be_assigned" time="0.002" /><testcase classname="tests.test_camera_cadet_canonical_manager.CanonicalCameraCadetTests" name="test_human_take_and_manual_release_are_authoritative" time="0.003" /><testcase classname="tests.test_camera_cadet_canonical_manager.CanonicalCameraCadetTests" name="test_parallel_operation_preserves_program_preview_and_manual_camera" time="0.002" /><testcase classname="tests.test_camera_cadet_canonical_manager.CanonicalCameraCadetTests" name="test_removed_source_does_not_get_recreated" time="0.001" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_full_round_trip_restores_types_and_values[modules.cameras_advanced]" time="0.006" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_full_round_trip_restores_types_and_values[modules.evo.camera_manager]" time="0.015" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_restart_does_not_resurrect_a_live_status[modules.cameras_advanced-connecting]" time="0.005" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_restart_does_not_resurrect_a_live_status[modules.cameras_advanced-online]" time="0.004" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_restart_does_not_resurrect_a_live_status[modules.cameras_advanced-recording]" time="0.005" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_restart_does_not_resurrect_a_live_status[modules.evo.camera_manager-connecting]" time="0.004" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_restart_does_not_resurrect_a_live_status[modules.evo.camera_manager-online]" time="0.004" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_restart_does_not_resurrect_a_live_status[modules.evo.camera_manager-recording]" time="0.006" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_restart_keeps_statuses_that_are_not_live_connections[modules.cameras_advanced-error]" time="0.004" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_restart_keeps_statuses_that_are_not_live_connections[modules.cameras_advanced-maintenance]" time="0.005" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_restart_keeps_statuses_that_are_not_live_connections[modules.cameras_advanced-offline]" time="0.005" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_restart_keeps_statuses_that_are_not_live_connections[modules.evo.camera_manager-error]" time="0.005" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_restart_keeps_statuses_that_are_not_live_connections[modules.evo.camera_manager-maintenance]" time="0.005" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_restart_keeps_statuses_that_are_not_live_connections[modules.evo.camera_manager-offline]" time="0.006" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_from_dict_ignores_unknown_keys_and_accepts_enum_values[modules.cameras_advanced]" time="0.001" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_from_dict_ignores_unknown_keys_and_accepts_enum_values[modules.evo.camera_manager]" time="0.001" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_from_dict_rejects_records_that_cannot_describe_a_camera[modules.cameras_advanced-record0]" time="0.001" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_from_dict_rejects_records_that_cannot_describe_a_camera[modules.cameras_advanced-record1]" time="0.001" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_from_dict_rejects_records_that_cannot_describe_a_camera[modules.cameras_advanced-record2]" time="0.001" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_from_dict_rejects_records_that_cannot_describe_a_camera[modules.cameras_advanced-record3]" time="0.001" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_from_dict_rejects_records_that_cannot_describe_a_camera[modules.cameras_advanced-record4]" time="0.001" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_from_dict_rejects_records_that_cannot_describe_a_camera[modules.cameras_advanced-not an object]" time="0.001" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_from_dict_rejects_records_that_cannot_describe_a_camera[modules.evo.camera_manager-record0]" time="0.001" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_from_dict_rejects_records_that_cannot_describe_a_camera[modules.evo.camera_manager-record1]" time="0.001" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_from_dict_rejects_records_that_cannot_describe_a_camera[modules.evo.camera_manager-record2]" time="0.001" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_from_dict_rejects_records_that_cannot_describe_a_camera[modules.evo.camera_manager-record3]" time="0.001" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_from_dict_rejects_records_that_cannot_describe_a_camera[modules.evo.camera_manager-record4]" time="0.001" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_from_dict_rejects_records_that_cannot_describe_a_camera[modules.evo.camera_manager-not an object]" time="0.001" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_one_bad_camera_entry_does_not_discard_the_others[modules.cameras_advanced]" time="0.006" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_one_bad_camera_entry_does_not_discard_the_others[modules.evo.camera_manager]" time="0.006" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_corrupt_file_is_kept_aside_and_defaults_are_used[modules.cameras_advanced]" time="0.007" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_corrupt_file_is_kept_aside_and_defaults_are_used[modules.evo.camera_manager]" time="0.005" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_backup_never_overwrites_an_earlier_backup" time="0.002" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_usb_probe_uses_video4linux2_for_dev_paths[modules.cameras_advanced]" time="0.001" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_usb_probe_uses_video4linux2_for_dev_paths[modules.evo.camera_manager]" time="0.001" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_usb_probe_uses_dshow_for_named_windows_devices[modules.cameras_advanced]" time="0.001" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_usb_probe_uses_dshow_for_named_windows_devices[modules.evo.camera_manager]" time="0.001" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_ip_probe_encodes_credentials_that_would_break_the_url[modules.cameras_advanced]" time="0.001" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_ip_probe_encodes_credentials_that_would_break_the_url[modules.evo.camera_manager]" time="0.001" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_rtsp_url_leaves_plain_credentials_and_anonymous_urls_unchanged" time="0.001" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_advanced_capture_args_use_the_same_encoded_url" time="0.000" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_remove_camera_works_from_synchronous_code[modules.cameras_advanced]" time="0.004" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_remove_camera_works_from_synchronous_code[modules.evo.camera_manager]" time="0.005" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_remove_camera_still_disconnects_when_a_loop_is_running[modules.cameras_advanced]" time="0.004" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_remove_camera_still_disconnects_when_a_loop_is_running[modules.evo.camera_manager]" time="0.004" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_removing_program_or_preview_clears_it_and_take_refuses" time="0.001" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_removing_an_unrelated_camera_leaves_program_and_preview" time="0.001" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_update_pose_rejects_non_finite_values_without_changing_state[nan-position]" time="0.001" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_update_pose_rejects_non_finite_values_without_changing_state[nan-rotation]" time="0.001" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_update_pose_rejects_non_finite_values_without_changing_state[inf-position]" time="0.001" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_update_pose_rejects_non_finite_values_without_changing_state[inf-rotation]" time="0.001" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_update_pose_rejects_non_finite_values_without_changing_state[-inf-position]" time="0.001" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_update_pose_rejects_non_finite_values_without_changing_state[-inf-rotation]" time="0.001" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_update_pose_still_accepts_valid_values" time="0.001" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_pose_switch_and_register_all_carry_focus" time="0.001" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_mirror_failure_is_recorded_not_lost" time="0.001" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_runtime_keeps_a_reference_to_in_flight_mirror_tasks_and_stop_cancels_them" time="0.052" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_status_still_never_claims_frame_proof" time="0.001" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_renderer_snapshot_is_authenticated_stage_two_without_claiming_pixels" time="0.002" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_virtual_recordings_are_marked_synthetic_and_real_media_is_not" time="3.045" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_stop_route_marks_the_saved_artifact_of_a_virtual_camera_as_synthetic" time="3.396" /><testcase classname="tests.test_camera_fixes_2026_11_21" name="test_real_artifacts_keep_the_exact_old_record_shape" time="0.011" /><testcase classname="tests.test_mocap_parent_space_2026_12_05" name="test_arm_rotations_compose_back_to_what_was_seen[elbow0-wrist0]" time="0.003" /><testcase classname="tests.test_mocap_parent_space_2026_12_05" name="test_arm_rotations_compose_back_to_what_was_seen[elbow1-wrist1]" time="0.002" /><testcase classname="tests.test_mocap_parent_space_2026_12_05" name="test_arm_rotations_compose_back_to_what_was_seen[elbow2-wrist2]" time="0.001" /><testcase classname="tests.test_mocap_parent_space_2026_12_05" name="test_finger_parents" time="0.001" /><testcase classname="tests.test_mocap_parent_space_2026_12_05" name="test_leg_rotations_compose_back_to_what_was_seen[knee0-ankle0-toe0]" time="0.002" /><testcase classname="tests.test_mocap_parent_space_2026_12_05" name="test_leg_rotations_compose_back_to_what_was_seen[knee1-ankle1-toe1]" time="0.002" /><testcase classname="tests.test_mocap_parent_space_2026_12_05" name="test_the_performance_route_names_points_the_way_the_retargeter_reads_them" time="0.004" /><testcase classname="tests.test_recording_modes_unit" name="test_show_data_reads_back_and_verifies" time="0.004" /><testcase classname="tests.test_recording_modes_unit" name="test_a_crash_loses_at_most_the_last_second" time="0.006" /><testcase classname="tests.test_recording_modes_unit" name="test_an_altered_line_is_caught" time="0.003" /><testcase classname="tests.test_recording_modes_unit" name="test_a_take_never_overwrites_another_takes_data" time="0.001" /><testcase classname="tests.test_recording_modes_unit" name="test_cuts_become_exact_pieces_with_no_overlap" time="0.001" /><testcase classname="tests.test_recording_modes_unit" name="test_a_file_that_starts_early_is_used_from_the_cut_not_from_its_start" time="0.001" /><testcase classname="tests.test_recording_modes_unit" name="test_holes_and_short_files_become_black_of_exactly_their_length" time="0.001" /><testcase classname="tests.test_recording_modes_unit" name="test_slivers_shorter_than_a_frame_are_dropped" time="0.001" /><testcase classname="tests.test_recording_modes_unit" name="test_only_rooms_the_privacy_table_names_and_allows_enter_the_show_data" time="0.001" /><testcase classname="tests.test_recording_modes_unit" name="test_the_hub_reports_each_message_once_and_a_failing_listener_changes_nothing" time="0.007" /><testcase classname="tests.test_recording_modes_unit" name="test_mode_requests_are_checked_before_anything_starts" time="0.006" /><testcase classname="tests.test_recording_modes_unit" name="test_data_files_go_out_and_come_back_byte_for_byte" time="0.023" /><testcase classname="tests.test_recording_modes_unit" name="test_an_altered_or_missing_data_file_is_refused_and_leaves_nothing" time="0.023" /><testcase classname="tests.test_recording_modes_unit" name="test_a_take_from_before_modes_existed_still_loads_as_camcorder" time="0.011" /><testcase classname="tests.test_recording_modes_unit" name="test_a_stopped_take_can_be_joined_from_its_record_after_a_restart" time="1.952" /><testcase classname="tests.test_recording_modes_unit" name="test_cut_following_never_leaves_a_camera_recording_it_should_not" time="5.553" /><testcase classname="tests.test_studio25d_recording_guard" name="test_browser_confidence_feed_is_not_server_recordable" time="0.002" /><testcase classname="tests.test_capture_engine_safety" name="test_a_file_already_in_the_take_folder_is_never_written_over" time="2.016" /><testcase classname="tests.test_capture_engine_safety" name="test_a_paused_stretch_is_not_in_a_live_cameras_file" time="22.179"><failure message="AssertionError: ({'duration': 12.928, 'streams': ['audio', 'video']}, {'source_id': 'cam', 'returncode': 0, 'output_bytes': 9060700, 'wall_seconds': 20.91, ...})&#10;assert 2.3119999999999994 &lt; 1.5&#10; +  where 2.3119999999999994 = abs((12.928 - 15.24))">tmp_path = PosixPath('/workspace/scratch/7b1ba44565f8/recording-verification/consolidated-work/test_a_paused_stretch_is_not_i0')
++
++    @pytest.mark.skipif(shutil.which("ffprobe") is None, reason="ffprobe is not installed")
++    def test_a_paused_stretch_is_not_in_a_live_cameras_file(tmp_path):
++        # Suspending FFmpeg left a 5 s pause in the file: the stream waited and was written on resume.
++        port = 24000 + os.getpid() % 1000
++        camera = _live_camera(port)
++        take = tmp_path / "take"
++        take.mkdir()
++
++        async def run():
++            engine = _engine()
++            [path] = await engine.start("take", [_udp_source("cam", port)], _video_profile(tmp_path), take)
++            await asyncio.sleep(7.0)
++            assert await engine.pause("take") == []
++            assert engine.is_paused("take")
++            await asyncio.sleep(1.0)
++            held = path.stat().st_size
++            await asyncio.sleep(4.0)
++            assert path.stat().st_size == held, "the file grew while the take was paused"
++            assert await engine.resume("take") == []
++            await asyncio.sleep(7.0)
++            await engine.stop("take")
++            return engine, path
++
++        try:
++            engine, path = asyncio.run(run())
++        finally:
++            camera.terminate()
++        [report] = engine.report("take")
++        media = _probe(path)
++        assert report["join"]["state"] == "joined", report
++        assert report["paused_seconds"] &gt;= 5.0
++        assert media["streams"] == ["audio", "video"]
++        # 14 s recorded around a 5 s pause: the file holds the recorded time, not the wall time.
++        assert media["duration"] &lt;= report["wall_seconds"] - 4.0, (media, report)
++&gt;       assert abs(media["duration"] - report["recorded_seconds"]) &lt; 1.5, (media, report)
++E       AssertionError: ({'duration': 12.928, 'streams': ['audio', 'video']}, {'source_id': 'cam', 'returncode': 0, 'output_bytes': 9060700, 'wall_seconds': 20.91, ...})
++E       assert 2.3119999999999994 &lt; 1.5
++E        +  where 2.3119999999999994 = abs((12.928 - 15.24))
++
++tests/test_capture_engine_safety.py:127: AssertionError</failure></testcase><testcase classname="tests.test_capture_engine_safety" name="test_a_take_stopped_while_paused_keeps_what_was_recorded" time="4.952" /><testcase classname="tests.test_capture_engine_safety" name="test_a_join_that_cannot_be_checked_keeps_every_piece" time="6.842" /><testcase classname="tests.test_capture_engine_safety" name="test_a_file_camera_resumes_where_it_has_got_to" time="11.523" /><testcase classname="tests.test_capture_engine_safety" name="test_an_encoder_that_already_ended_does_not_block_the_pause" time="2.374" /><testcase classname="tests.test_capture_engine_safety" name="test_a_camera_that_cannot_come_back_after_a_pause_is_named" time="5.304" /><testcase classname="tests.test_capture_engine_safety" name="test_one_broken_camera_is_named_and_the_others_still_record" time="1.994" /><testcase classname="tests.test_capture_engine_safety" name="test_an_encoder_that_could_not_be_launched_is_reported_as_failed_to_start" time="0.018" /><testcase classname="tests.test_capture_engine_safety" name="test_every_camera_is_stopped_at_once" time="10.052" /><testcase classname="tests.test_capture_engine_safety" name="test_failed_sources_are_kept_with_the_saved_take_and_read_back" time="0.022" /><testcase classname="tests.test_recording_portable_bundle" name="test_source_hashes_and_relink_on_independent_data_tree" time="0.015" /><testcase classname="tests.test_recording_portable_bundle" name="test_conversion_is_separate_from_original_media" time="0.088" /><testcase classname="tests.test_recording_portable_bundle" name="test_missing_media_never_produces_a_successful_incomplete_archive" time="0.011" /><testcase classname="tests.test_recording_portable_bundle" name="test_tampered_bundle_is_rejected_without_partial_import" time="0.011" /><testcase classname="tests.test_recording_portable_bundle" name="test_same_named_sources_keep_distinct_bytes" time="0.016" /><testcase classname="tests.test_recording_portable_bundle" name="test_missing_encoder_never_renames_original_bytes_as_converted_media" time="0.008" /><testcase classname="tests.test_recording_portable_bundle" name="test_existing_take_directory_cannot_be_overwritten_after_restart" time="0.009" /><testcase classname="tests.test_recording_portable_bundle" name="test_interrupted_capture_is_restored_as_interrupted_not_live" time="0.006" /><testcase classname="tests.test_recording_portable_bundle" name="test_storage_reports_observed_disk_space_without_invented_cloud_status" time="0.001" /><testcase classname="tests.test_recording_portable_bundle" name="test_simultaneous_exports_have_independent_completed_archives" time="0.013" /><testcase classname="tests.test_recording_portable_bundle" name="test_metadata_write_failure_preserves_previous_complete_file" time="0.010" /><testcase classname="tests.test_recording_portable_bundle" name="test_legacy_windows_paths_relink_without_original_machine" time="0.003" /><testcase classname="tests.test_recording_portable_bundle" name="test_nonportable_archive_paths_are_rejected_before_publication[media/../dialogue.wav]" time="0.003" /><testcase classname="tests.test_recording_portable_bundle" name="test_nonportable_archive_paths_are_rejected_before_publication[media/sub/dialogue.wav]" time="0.002" /><testcase classname="tests.test_recording_portable_bundle" name="test_nonportable_archive_paths_are_rejected_before_publication[media/C:dialogue.wav]" time="0.002" /><testcase classname="tests.test_recording_portable_bundle" name="test_metadata_failure_preserves_retryable_session" time="0.010" /><testcase classname="tests.test_recording_portable_bundle" name="test_same_named_external_source_remains_distinct_after_restart" time="0.015" /><testcase classname="tests.test_recording_portable_bundle" name="test_legacy_collapsed_tracks_cannot_export_the_same_bytes_twice" time="0.010" /><testcase classname="tests.test_recording_integrity_audit" name="test_same_length_corruption_is_rejected_and_hash_mutation_is_detected" time="0.036" /><testcase classname="tests.test_native_recording_host_integration" name="test_authenticated_host_records_native_cameras_and_panic_stops_native_program" time="11.727" /><testcase classname="tests.test_native_recording_host_integration" name="test_reentered_host_reconnects_the_existing_performer_to_the_live_renderer" time="6.914" /><testcase classname="tests.test_recording_integration_browser" name="test_short_stop_waits_for_native_media_and_commits_journal" time="12.478" /><testcase classname="tests.test_recording_integration_browser" name="test_panic_interrupts_an_already_waiting_ordinary_stop" time="3.692" /><testcase classname="tests.test_recording_integration_browser" name="test_panic_stops_the_encoder_without_waiting_for_any_timer" time="9.808" /></testsuite></testsuites>
+diff --git a/handoffs/evidence/recording-reconciliation-2026-12-09/environment.json b/handoffs/evidence/recording-reconciliation-2026-12-09/environment.json
+new file mode 100644
+index 00000000..bff99040
+--- /dev/null
++++ b/handoffs/evidence/recording-reconciliation-2026-12-09/environment.json
+@@ -0,0 +1,18 @@
++{
++  "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
++  "python": "3.12.16",
++  "pytest": "9.2.0",
++  "pytest-asyncio": "1.5.0",
++  "fastapi": "0.115.14",
++  "starlette": "0.41.3",
++  "websockets": "16.0",
++  "playwright": "1.62.0",
++  "pytest-playwright": "0.10.0",
++  "ffmpeg": "ffmpeg version 7.1.6-0+deb13u1 Copyright (c) 2000-2026 the FFmpeg developers",
++  "ffprobe": "ffprobe version 7.1.6-0+deb13u1 Copyright (c) 2007-2026 the FFmpeg developers",
++  "node": "v24.22.3",
++  "pip_check": {
++    "exit_code": 0,
++    "output": "No broken requirements found."
++  }
++}
+diff --git a/handoffs/evidence/recording-reconciliation-2026-12-09/evidence-manifest.json b/handoffs/evidence/recording-reconciliation-2026-12-09/evidence-manifest.json
+new file mode 100644
+index 00000000..3e12afa6
+--- /dev/null
++++ b/handoffs/evidence/recording-reconciliation-2026-12-09/evidence-manifest.json
+@@ -0,0 +1,168 @@
++{
++  "scope": "Selected textual evidence; runtime stores and unaudited server logs excluded. No candidate values found by the listed patterns. Additional owned verification artifacts were manually reviewed by verification agent.",
++  "patterns": [
++    "jwt",
++    "bearer_value",
++    "credential_url",
++    "private_key",
++    "provider_token"
++  ],
++  "files": [
++    {
++      "file": "README.md",
++      "bytes": 5320,
++      "sha256": "27d47f5819c44b7d2b7cede6ba3d58627838b73969797ccbe761dfd81ea3d983",
++      "before_normalization_sha256": "585783dcc400170e4b9506b8088c69d85e750fa1f6c06dc2f401f560854e8d44"
++    },
++    {
++      "file": "baseline-focused.txt",
++      "bytes": 1521,
++      "sha256": "ecca4127553b5281b01596839860d85cd34a994db88f5a04fa38b63964b13a63"
++    },
++    {
++      "file": "baseline-focused.xml",
++      "bytes": 5837,
++      "sha256": "d222754900f4f7d73025abc9fc00c3c7110fd1fe410eeb3e02ddcfd46506c69c",
++      "before_normalization_sha256": "2b8f4ef592b1e4644eceaa76401a80264516dc241bec9dddf6e515e97be88e61"
++    },
++    {
++      "file": "baseline-pause-media-proof.json",
++      "bytes": 2811,
++      "sha256": "f5d5d8d0f37019b34086d85567f984a2d17fc8fdc0092315adf38d1282008609"
++    },
++    {
++      "file": "baseline-pause.txt",
++      "bytes": 8142,
++      "sha256": "98a6f2cf0efd537c8c16dbd297c6d4066eb19ac3e96b632d01bd4861931c3640",
++      "before_normalization_sha256": "534bef04b584314baa11c61fa3d045a4586e897554d24e102538b8571b1eda4b"
++    },
++    {
++      "file": "baseline-pause.xml",
++      "bytes": 5476,
++      "sha256": "792b85b62ee755054e6c38d8c21dd579afd886f853aec81dca629bbc92be00aa",
++      "before_normalization_sha256": "fd1167e66a25bde699e8786b86959d4b58ab5e686e44ef0153817b96d101d477"
++    },
++    {
++      "file": "chromium-browser.json",
++      "bytes": 173,
++      "sha256": "17056b413a12926001ed017cb8ec0305f73554351b5927e0d39073e456d4dd40"
++    },
++    {
++      "file": "chromium-downloads.json",
++      "bytes": 991,
++      "sha256": "3ecee14d633d7c8b9953eee71705adadce03892f6fa95977f0941e7b1b6a3768"
++    },
++    {
++      "file": "chromium-readiness.txt",
++      "bytes": 2914,
++      "sha256": "3f3df064ca1a290f837e8744df483ad73ad7aceecb25ef070e3ec4a0285e00cd"
++    },
++    {
++      "file": "concurrent-target.txt",
++      "bytes": 1520,
++      "sha256": "0018fc3455917ff81ee0f3da5d06eb7ef7d63680da7f6ea77670146b19d21a12"
++    },
++    {
++      "file": "concurrent-target.xml",
++      "bytes": 400,
++      "sha256": "69086dce9b047eca5f6349fe44fda24417100f7cbb080b96a43e188ee2419d0f",
++      "before_normalization_sha256": "32b566b8d5116149efd4b2b11e65cd7a0701116c2fa780d18d3a23c798536d9d"
++    },
++    {
++      "file": "consolidated-command.json",
++      "bytes": 5985,
++      "sha256": "6c816d007a873fe1237a511c0a3eb92c781e23dd50a1b255a5a1a4d649cc686a"
++    },
++    {
++      "file": "consolidated.txt",
++      "bytes": 4305,
++      "sha256": "3031417d6d145bae460ba1f6c294bb253661416bfed43ddabceee4ab70a17455",
++      "before_normalization_sha256": "dc1bbd57cd62f52aa5edbb5ef23d2a89b3d568414758602bdb1c317a4865ca7b"
++    },
++    {
++      "file": "consolidated.xml",
++      "bytes": 42197,
++      "sha256": "e675e9f13ce3f68c6e2ecf9b9b543ffd8f8fc41563b47aff9c02b9d219fadb76",
++      "before_normalization_sha256": "a212fd3390245dec9927d64c9bab9d57a80707e2d1b50cad43e7a962cc55a819"
++    },
++    {
++      "file": "environment.json",
++      "bytes": 558,
++      "sha256": "4595a55b89c80a85dc620decca3b677c1432f44a9efb11d841c911da6c04416b"
++    },
++    {
++      "file": "fault-suite-skips.txt",
++      "bytes": 2057,
++      "sha256": "3aabe0629262b4e4c038df42d8974e919fb8560484f60a4fdaad07b8210848a9"
++    },
++    {
++      "file": "fault-suite-skips.xml",
++      "bytes": 2890,
++      "sha256": "cffcbf4d6bba8894e4395f60f4401151491b36ef89d074c984f19b8346e9dd8e",
++      "before_normalization_sha256": "0e38a712326351efc085a5407fa6f74581f8cb0c318018d85921dcaa78f93a44"
++    },
++    {
++      "file": "history-verification.json",
++      "bytes": 2555,
++      "sha256": "c472334baaf693299ed9da960f40998d8de8b9a6a5af9d2b6769573495ebf73a"
++    },
++    {
++      "file": "integration-pause-retry.txt",
++      "bytes": 5166,
++      "sha256": "5f875436a3b404a43e7315b6ffc1ee49f901838fe122c02c373fff48a3d7a8ca",
++      "before_normalization_sha256": "66c95213334c89a8cac51f3e5052e264863fde33f83c4b8a59254e955c47385a"
++    },
++    {
++      "file": "integration-pause-retry.xml",
++      "bytes": 3181,
++      "sha256": "68f9bd519c6c7d29ea62f60ede04ba899d9725c969334b06594c3a01e94cf6c0",
++      "before_normalization_sha256": "93b5d59c6b49fbca1451fd05b7eb1e58563d82f51ea4d8f10d9a6aeb8b3ce115"
++    },
++    {
++      "file": "microphone-before.txt",
++      "bytes": 4362,
++      "sha256": "9841c67508ff9052c97326ddb088576d71f49ed443c2db06a67a793ba8860692",
++      "before_normalization_sha256": "8ce5028a75648b53752b6c699cf04b30c30ff292b0122fea2b62299101d90c55"
++    },
++    {
++      "file": "native-host-media-proof.json",
++      "bytes": 2023,
++      "sha256": "58cdb1f0fa35639224004151e776fb685cb0dff9ab13025cbdad1ff813ee014d"
++    },
++    {
++      "file": "native-lifecycle-privacy-before.txt",
++      "bytes": 8203,
++      "sha256": "980a0b2f355d97bfa0f0cdd3d87b270a64b6f4b173aa153ae59fbc64e5c22fa9",
++      "before_normalization_sha256": "3bbf889497e3d5e24a2f52c54f115225097698f946b31218443280b5dc235ff5"
++    },
++    {
++      "file": "native-resume-before.txt",
++      "bytes": 7133,
++      "sha256": "ccf3c43463c8afacdb9a7748d5c77cdeda5167d6353fe0568886cecdae56bf5f",
++      "before_normalization_sha256": "976209ab3a265eb165fa44bf74346a8e07b8c214cc34ccdc394c1a4b0d341e74"
++    },
++    {
++      "file": "node-contracts.txt",
++      "bytes": 1299,
++      "sha256": "4e058315fdc6b6a11c3952c09f8d78dad7ffe58211eed67d801b27b95453c701"
++    },
++    {
++      "file": "performer-reentry-before.txt",
++      "bytes": 14474,
++      "sha256": "d7c346cf6e61fb229bacde0774be8c6107a29fa4f9a04792b5f19988c78eb7fe",
++      "before_normalization_sha256": "d25935e504b94904c9875ea66c2a51a6a8673d16092af05a677cd301c5adb653"
++    },
++    {
++      "file": "reconciliation-unit.txt",
++      "bytes": 1520,
++      "sha256": "f3e0c1d26d792b3a5f1d49f6f09139365cbb54bcb461e6eba718085f0b480db0"
++    },
++    {
++      "file": "reconciliation-unit.xml",
++      "bytes": 4858,
++      "sha256": "8a9b911edf710acd2146b8529266f25abfcf1b4bff9285af52b32bf821785060",
++      "before_normalization_sha256": "747b77173be875bac4d0eeeb0a675aeefd7dd68503f938fe88b2b25a7fdc4ca3"
++    }
++  ],
++  "normalization": "Only copied .txt/.xml trailing whitespace was removed; all assertions/results/timings/messages retained. README was updated to document this."
++}
+diff --git a/handoffs/evidence/recording-reconciliation-2026-12-09/fault-suite-skips.txt b/handoffs/evidence/recording-reconciliation-2026-12-09/fault-suite-skips.txt
+new file mode 100644
+index 00000000..625b6676
+--- /dev/null
++++ b/handoffs/evidence/recording-reconciliation-2026-12-09/fault-suite-skips.txt
+@@ -0,0 +1,20 @@
++/workspace/scratch/7b1ba44565f8/recording-test-env/lib/python3.12/site-packages/pytest_asyncio/plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
++The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
++
++  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
++ssssss                                                                   [100%]
++=============================== warnings summary ===============================
++../../../../opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/anyio/pytest_plugin.py:14
++  /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/anyio/pytest_plugin.py:14: PytestRemovedIn10Warning: _pytest.python.CallSpec2 has been renamed to CallSpec.
++  The CallSpec2 alias will be removed in pytest 10.
++  Update imports to use CallSpec instead.
++  See https://docs.pytest.org/en/stable/deprecations.html#callspec2-renamed
++    from _pytest.python import CallSpec2
++
++-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
++=========================== short test summary info ============================
++SKIPPED [3] tests/test_recording_faults_e2e.py:127: UDP multicast on the loopback interface is not available here
++SKIPPED [1] tests/test_recording_faults_e2e.py:172: UDP multicast on the loopback interface is not available here
++SKIPPED [1] tests/test_recording_faults_e2e.py:183: UDP multicast on the loopback interface is not available here
++SKIPPED [1] tests/test_recording_faults_e2e.py:213: UDP multicast on the loopback interface is not available here
++6 skipped, 1 warning in 0.71s
+diff --git a/handoffs/evidence/recording-reconciliation-2026-12-09/fault-suite-skips.xml b/handoffs/evidence/recording-reconciliation-2026-12-09/fault-suite-skips.xml
+new file mode 100644
+index 00000000..8d5915d0
+--- /dev/null
++++ b/handoffs/evidence/recording-reconciliation-2026-12-09/fault-suite-skips.xml
+@@ -0,0 +1 @@
++<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="0" skipped="6" tests="6" time="0.719" timestamp="2026-12-09T03:12:23.771614-08:00" hostname="f9c73c47ae18"><testcase classname="tests.test_recording_faults_e2e" name="test_an_encoder_killed_mid_take_is_named_and_everything_handed_over_decodes[camcorder]" time="0.134"><skipped type="pytest.skip" message="UDP multicast on the loopback interface is not available here">/workspace/scratch/7b1ba44565f8/December-recording-integration/tests/test_recording_faults_e2e.py:127: UDP multicast on the loopback interface is not available here</skipped></testcase><testcase classname="tests.test_recording_faults_e2e" name="test_an_encoder_killed_mid_take_is_named_and_everything_handed_over_decodes[main_camera]" time="0.000"><skipped type="pytest.skip" message="UDP multicast on the loopback interface is not available here">/workspace/scratch/7b1ba44565f8/December-recording-integration/tests/test_recording_faults_e2e.py:127: UDP multicast on the loopback interface is not available here</skipped></testcase><testcase classname="tests.test_recording_faults_e2e" name="test_an_encoder_killed_mid_take_is_named_and_everything_handed_over_decodes[data_only]" time="0.000"><skipped type="pytest.skip" message="UDP multicast on the loopback interface is not available here">/workspace/scratch/7b1ba44565f8/December-recording-integration/tests/test_recording_faults_e2e.py:127: UDP multicast on the loopback interface is not available here</skipped></testcase><testcase classname="tests.test_recording_faults_e2e" name="test_the_next_take_records_normally_after_a_killed_encoder" time="0.000"><skipped type="pytest.skip" message="UDP multicast on the loopback interface is not available here">/workspace/scratch/7b1ba44565f8/December-recording-integration/tests/test_recording_faults_e2e.py:172: UDP multicast on the loopback interface is not available here</skipped></testcase><testcase classname="tests.test_recording_faults_e2e" name="test_killing_the_host_leaves_no_encoder_running_and_the_take_comes_back_interrupted" time="0.003"><skipped type="pytest.skip" message="UDP multicast on the loopback interface is not available here">/workspace/scratch/7b1ba44565f8/December-recording-integration/tests/test_recording_faults_e2e.py:183: UDP multicast on the loopback interface is not available here</skipped></testcase><testcase classname="tests.test_recording_faults_e2e" name="test_a_disk_that_fills_mid_take_ends_the_take_cleanly_and_keeps_what_was_written" time="0.000"><skipped type="pytest.skip" message="UDP multicast on the loopback interface is not available here">/workspace/scratch/7b1ba44565f8/December-recording-integration/tests/test_recording_faults_e2e.py:213: UDP multicast on the loopback interface is not available here</skipped></testcase></testsuite></testsuites>
+diff --git a/handoffs/evidence/recording-reconciliation-2026-12-09/history-verification.json b/handoffs/evidence/recording-reconciliation-2026-12-09/history-verification.json
+new file mode 100644
+index 00000000..0e89c54b
+--- /dev/null
++++ b/handoffs/evidence/recording-reconciliation-2026-12-09/history-verification.json
+@@ -0,0 +1,53 @@
++{
++  "checked_utc": "2026-12-09T11:30:06.006070+00:00",
++  "remote_refs": {
++    "refs/heads/claude/studio-multicam-recording-2026-12-06": "02f13b7ecf3e95c36ddd259dae51dad46f200459",
++    "refs/heads/main": "d4c9c30fb3c6e5ac083bd255a210d9b5e6f14063",
++    "refs/heads/main-assembly": "f35c922f987b8928289b8747e0927ecc608aebe3"
++  },
++  "branch": "chatgpt/recording-reconciliation-2026-12-09",
++  "first_merge": "2c736fcc96d921b4a4f2f7b6f57f882e41463163",
++  "initial_target": "3205654bfceed7408bc87079f2cc55bab9b81b62",
++  "comparison_target_only_donor_only": "34\t14",
++  "both_current_tips_are_ancestors": true,
++  "consolidated_files_unchanged_after_concurrent_merge": true,
++  "preserved_files": {
++    "bin/ws_renderer": {
++      "blob": "e41f0a930aac3d0b01378c92c8adf760d1187af0",
++      "sha256": "a91e6130fd486705213b862fbf8ee2ffd213494d0538151ae2e4b62779ef2fed",
++      "matches_ref": "02f13b7"
++    },
++    "bin/ws_renderer.exe": {
++      "blob": "562c295af0d08582671ac7baf6ef1588240dca5d",
++      "sha256": "451d4700fb20d7e285949d17e032740829501a55ac1aec0b29adbf67c7b37ac1",
++      "matches_ref": "02f13b7"
++    },
++    "data/pubpartner/vessels/alex.pubpartner": {
++      "blob": "96fa66a728d07d5ff43b0d3d7fc17a466765cec1",
++      "sha256": "f6b5d8901669ce8b8c27a7f06d11bd211e040c8de7c3bcb73a21b737dfa1a4a1",
++      "matches_ref": "3205654"
++    },
++    "static/pubpartner.js": {
++      "blob": "6c37c3e709e0eb23495509ab640f50151c3cbd97",
++      "sha256": "dde91c0e248b6cef112d1bfc3386892f85aec9574607e85351c56033bd0a2dd7",
++      "matches_ref": "f35c922"
++    },
++    "tests/test_pubpartner_menus_browser.py": {
++      "blob": "8076a81fd0dcea9672adcd71aa7d3c48673d40ee",
++      "sha256": "d43cac2a4690299bdb0fccacd3604988cb82e099256217be5d40e13db3eace4e",
++      "matches_ref": "f35c922"
++    },
++    "saved-workflows-inactive/rust-receiver-authority-gate.yml": {
++      "blob": "d8e0be7752cf7c0a3d050f318c76109a2ce5384c",
++      "matches_ref": "02f13b7:.github/workflows/rust-receiver-authority-gate.yml"
++    }
++  },
++  "rust_source_matches_donor": true,
++  "local_code_head": "3de4c37a90671d73aa4be8ca1da4486a7b0e9e70",
++  "published_code_merge": "923dedd2ca0cbfa2bbac011769a5b0ff97ba7c49",
++  "published_concurrent_merge": "c5194fb2a970b6e70b6cea89af38bede38fc5d14",
++  "published_code_tree": "5e0032db12090ef9b1dccbe7ed8194e5770736f3",
++  "published_concurrent_tree": "4ab35c990846fb5a8981da9bacade16c84549236",
++  "published_trees_match_local_validation_trees": true,
++  "publication": "Connected GitHub Git-object API; CLI lacked write credentials; only a new branch will be created."
++}
+diff --git a/handoffs/evidence/recording-reconciliation-2026-12-09/integration-pause-retry.txt b/handoffs/evidence/recording-reconciliation-2026-12-09/integration-pause-retry.txt
+new file mode 100644
+index 00000000..2c5c95d1
+--- /dev/null
++++ b/handoffs/evidence/recording-reconciliation-2026-12-09/integration-pause-retry.txt
+@@ -0,0 +1,68 @@
++/workspace/scratch/7b1ba44565f8/recording-test-env/lib/python3.12/site-packages/pytest_asyncio/plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
++The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
++
++  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
++F                                                                        [100%]
++=================================== FAILURES ===================================
++_____________ test_a_paused_stretch_is_not_in_a_live_cameras_file ______________
++
++tmp_path = PosixPath('/workspace/scratch/7b1ba44565f8/recording-verification/pause-retry-work/test_a_paused_stretch_is_not_i0')
++
++    @pytest.mark.skipif(shutil.which("ffprobe") is None, reason="ffprobe is not installed")
++    def test_a_paused_stretch_is_not_in_a_live_cameras_file(tmp_path):
++        # Suspending FFmpeg left a 5 s pause in the file: the stream waited and was written on resume.
++        port = 24000 + os.getpid() % 1000
++        camera = _live_camera(port)
++        take = tmp_path / "take"
++        take.mkdir()
++
++        async def run():
++            engine = _engine()
++            [path] = await engine.start("take", [_udp_source("cam", port)], _video_profile(tmp_path), take)
++            await asyncio.sleep(7.0)
++            assert await engine.pause("take") == []
++            assert engine.is_paused("take")
++            await asyncio.sleep(1.0)
++            held = path.stat().st_size
++            await asyncio.sleep(4.0)
++            assert path.stat().st_size == held, "the file grew while the take was paused"
++            assert await engine.resume("take") == []
++            await asyncio.sleep(7.0)
++            await engine.stop("take")
++            return engine, path
++
++        try:
++            engine, path = asyncio.run(run())
++        finally:
++            camera.terminate()
++        [report] = engine.report("take")
++        media = _probe(path)
++        assert report["join"]["state"] == "joined", report
++        assert report["paused_seconds"] >= 5.0
++        assert media["streams"] == ["audio", "video"]
++        # 14 s recorded around a 5 s pause: the file holds the recorded time, not the wall time.
++        assert media["duration"] <= report["wall_seconds"] - 4.0, (media, report)
++        assert abs(media["duration"] - report["recorded_seconds"]) < 1.5, (media, report)
++>       assert not report["warnings"], report["warnings"]
++E       AssertionError: ['Encoder ran at 0.95x real time: this recording is shorter than the take and the missing footage is not recoverable. Use a lighter profile or a faster preset (PUBCAST_CAPTURE_X264_PRESET).']
++E       assert not ['Encoder ran at 0.95x real time: this recording is shorter than the take and the missing footage is not recoverable. Use a lighter profile or a faster preset (PUBCAST_CAPTURE_X264_PRESET).']
++
++tests/test_capture_engine_safety.py:128: AssertionError
++------------------------------ Captured log setup ------------------------------
++WARNING  modules.auth:auth.py:65 PUBCAST_JWT_SECRET is not set — using a secure process-local secret. Tokens will not survive restart. Launch through run_pubpartner.py for a persistent secret.
++WARNING  modules.audio_devices:audio_devices.py:67 sounddevice unavailable (ModuleNotFoundError: No module named 'sounddevice'). Server-side audio device enumeration disabled; browser-side enumeration is unaffected.
++WARNING  modules.evo.facial_performance:facial_performance.py:65 DeepFace not available — facial analysis in simulation mode
++WARNING  modules.evo.facial_performance:facial_performance.py:77 MediaPipe not available — landmark analysis disabled
++WARNING  pubcast:main.py:641 CORS: '*' origin with credentials is not allowed by browsers - allow_credentials forced False. Set PUBCAST_ALLOWED_ORIGINS to specific origin.
++------------------------------ Captured log call -------------------------------
++WARNING  modules.capture:capture.py:128 Unknown transport 'udp' for endpoint 'udp://127.0.0.1:24005?fifo_size=100000&overrun_nonfatal=1' — using raw -i
++=============================== warnings summary ===============================
++../../../../opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/anyio/pytest_plugin.py:14
++  /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/anyio/pytest_plugin.py:14: PytestRemovedIn10Warning: _pytest.python.CallSpec2 has been renamed to CallSpec.
++  The CallSpec2 alias will be removed in pytest 10.
++  Update imports to use CallSpec instead.
++  See https://docs.pytest.org/en/stable/deprecations.html#callspec2-renamed
++    from _pytest.python import CallSpec2
++
++-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
++1 failed, 1 warning in 25.10s
+diff --git a/handoffs/evidence/recording-reconciliation-2026-12-09/integration-pause-retry.xml b/handoffs/evidence/recording-reconciliation-2026-12-09/integration-pause-retry.xml
+new file mode 100644
+index 00000000..d73bdcaa
+--- /dev/null
++++ b/handoffs/evidence/recording-reconciliation-2026-12-09/integration-pause-retry.xml
+@@ -0,0 +1,42 @@
++<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="1" time="25.109" timestamp="2026-12-09T03:22:34.524438-08:00" hostname="f9c73c47ae18"><testcase classname="tests.test_capture_engine_safety" name="test_a_paused_stretch_is_not_in_a_live_cameras_file" time="24.887"><failure message="AssertionError: ['Encoder ran at 0.95x real time: this recording is shorter than the take and the missing footage is not recoverable. Use a lighter profile or a faster preset (PUBCAST_CAPTURE_X264_PRESET).']&#10;assert not ['Encoder ran at 0.95x real time: this recording is shorter than the take and the missing footage is not recoverable. Use a lighter profile or a faster preset (PUBCAST_CAPTURE_X264_PRESET).']">tmp_path = PosixPath('/workspace/scratch/7b1ba44565f8/recording-verification/pause-retry-work/test_a_paused_stretch_is_not_i0')
++
++    @pytest.mark.skipif(shutil.which("ffprobe") is None, reason="ffprobe is not installed")
++    def test_a_paused_stretch_is_not_in_a_live_cameras_file(tmp_path):
++        # Suspending FFmpeg left a 5 s pause in the file: the stream waited and was written on resume.
++        port = 24000 + os.getpid() % 1000
++        camera = _live_camera(port)
++        take = tmp_path / "take"
++        take.mkdir()
++
++        async def run():
++            engine = _engine()
++            [path] = await engine.start("take", [_udp_source("cam", port)], _video_profile(tmp_path), take)
++            await asyncio.sleep(7.0)
++            assert await engine.pause("take") == []
++            assert engine.is_paused("take")
++            await asyncio.sleep(1.0)
++            held = path.stat().st_size
++            await asyncio.sleep(4.0)
++            assert path.stat().st_size == held, "the file grew while the take was paused"
++            assert await engine.resume("take") == []
++            await asyncio.sleep(7.0)
++            await engine.stop("take")
++            return engine, path
++
++        try:
++            engine, path = asyncio.run(run())
++        finally:
++            camera.terminate()
++        [report] = engine.report("take")
++        media = _probe(path)
++        assert report["join"]["state"] == "joined", report
++        assert report["paused_seconds"] &gt;= 5.0
++        assert media["streams"] == ["audio", "video"]
++        # 14 s recorded around a 5 s pause: the file holds the recorded time, not the wall time.
++        assert media["duration"] &lt;= report["wall_seconds"] - 4.0, (media, report)
++        assert abs(media["duration"] - report["recorded_seconds"]) &lt; 1.5, (media, report)
++&gt;       assert not report["warnings"], report["warnings"]
++E       AssertionError: ['Encoder ran at 0.95x real time: this recording is shorter than the take and the missing footage is not recoverable. Use a lighter profile or a faster preset (PUBCAST_CAPTURE_X264_PRESET).']
++E       assert not ['Encoder ran at 0.95x real time: this recording is shorter than the take and the missing footage is not recoverable. Use a lighter profile or a faster preset (PUBCAST_CAPTURE_X264_PRESET).']
++
++tests/test_capture_engine_safety.py:128: AssertionError</failure></testcase></testsuite></testsuites>
+diff --git a/handoffs/evidence/recording-reconciliation-2026-12-09/microphone-before.txt b/handoffs/evidence/recording-reconciliation-2026-12-09/microphone-before.txt
+new file mode 100644
+index 00000000..42954c79
+--- /dev/null
++++ b/handoffs/evidence/recording-reconciliation-2026-12-09/microphone-before.txt
+@@ -0,0 +1,52 @@
++/workspace/scratch/7b1ba44565f8/recording-test-env/lib/python3.12/site-packages/pytest_asyncio/plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
++The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
++
++  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
++F                                                                        [100%]
++=================================== FAILURES ===================================
++_____ test_requested_microphone_is_gated_before_reserving_native_data_take _____
++
++native_service = <modules.recording.RecordingService object at 0x7f6c25e68ad0>
++monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f6c25d39460>
++
++    def test_requested_microphone_is_gated_before_reserving_native_data_take(native_service, monkeypatch):
++        from fastapi import HTTPException
++        from modules.production_routes import create_production_router
++
++        monkeypatch.setattr(preflight.shutil, "which", lambda name: None)
++        router = create_production_router(native_service.cameras, native_service, None)
++        endpoint = next(route.endpoint for route in router.routes if route.path == "/api/recording/start")
++
++        async def body():
++            return {
++                "session_id": "native_data_with_microphone", "sources": ["rust_cam_1"],
++                "mode": "data_only", "audio_input": "alsa:default", "countdown_seconds": 5,
++            }
++
++        # A countdown exercises reservation without opening a microphone or renderer.
++        # The requested sound still needs an encoder before this take may be reserved.
++>       with pytest.raises(HTTPException) as refusal:
++             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
++E       Failed: DID NOT RAISE HTTPException
++
++tests/test_recording_branch_reconciliation.py:151: Failed
++------------------------------ Captured log setup ------------------------------
++WARNING  modules.auth:auth.py:65 PUBCAST_JWT_SECRET is not set — using a secure process-local secret. Tokens will not survive restart. Launch through run_pubpartner.py for a persistent secret.
++WARNING  modules.audio_devices:audio_devices.py:67 sounddevice unavailable (ModuleNotFoundError: No module named 'sounddevice'). Server-side audio device enumeration disabled; browser-side enumeration is unaffected.
++WARNING  modules.evo.facial_performance:facial_performance.py:65 DeepFace not available — facial analysis in simulation mode
++WARNING  modules.evo.facial_performance:facial_performance.py:77 MediaPipe not available — landmark analysis disabled
++WARNING  pubcast:main.py:641 CORS: '*' origin with credentials is not allowed by browsers - allow_credentials forced False. Set PUBCAST_ALLOWED_ORIGINS to specific origin.
++------------------------------ Captured log call -------------------------------
++WARNING  modules.capture:capture.py:585 FFmpegCaptureEngine: ffmpeg not found. Install ffmpeg and ensure it is on PATH, or set the PUBCAST_FFMPEG environment variable to the binary path.  —  capture disabled.
++=============================== warnings summary ===============================
++../../../../opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/anyio/pytest_plugin.py:14
++  /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/anyio/pytest_plugin.py:14: PytestRemovedIn10Warning: _pytest.python.CallSpec2 has been renamed to CallSpec.
++  The CallSpec2 alias will be removed in pytest 10.
++  Update imports to use CallSpec instead.
++  See https://docs.pytest.org/en/stable/deprecations.html#callspec2-renamed
++    from _pytest.python import CallSpec2
++
++-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
++=========================== short test summary info ============================
++FAILED tests/test_recording_branch_reconciliation.py::test_requested_microphone_is_gated_before_reserving_native_data_take
++1 failed, 22 deselected, 1 warning in 3.04s
+diff --git a/handoffs/evidence/recording-reconciliation-2026-12-09/native-host-media-proof.json b/handoffs/evidence/recording-reconciliation-2026-12-09/native-host-media-proof.json
+new file mode 100644
+index 00000000..40160fb6
+--- /dev/null
++++ b/handoffs/evidence/recording-reconciliation-2026-12-09/native-host-media-proof.json
+@@ -0,0 +1,79 @@
++{
++  "run": "consolidated-final",
++  "scope": "Generated performer; real authenticated host, packaged Linux renderer and FFmpeg. The executed test fully decoded and checked nonflat pixels for these files. Video only, not frame-exact synchronization or hardware acceptance.",
++  "native_summary": {
++    "state": "complete",
++    "fps": 30,
++    "video_frames": 33,
++    "frames_received": 31,
++    "repeated_frames": 2,
++    "black_frames": 0,
++    "error": null,
++    "audio": false
++  },
++  "media": [
++    {
++      "file": "20261209-032114-3db9ea.webm",
++      "bytes": 42169,
++      "sha256": "5500f6da9dbfe6ffcae2fec9a00bafcf36266cfc6f05cc3ead27a82dba9a233e",
++      "probe": {
++        "programs": [],
++        "stream_groups": [],
++        "streams": [
++          {
++            "codec_name": "vp8",
++            "codec_type": "video",
++            "width": 640,
++            "height": 360,
++            "nb_read_frames": "33"
++          }
++        ],
++        "format": {
++          "duration": "1.100000"
++        }
++      }
++    },
++    {
++      "file": "rust_cam_1.mp4",
++      "bytes": 77888,
++      "sha256": "6039c524da46f1a3856f09cb3b51c65f68856ea33edc0c1e71e65254ed1c279e",
++      "probe": {
++        "programs": [],
++        "stream_groups": [],
++        "streams": [
++          {
++            "codec_name": "h264",
++            "codec_type": "video",
++            "width": 640,
++            "height": 360,
++            "nb_read_frames": "75"
++          }
++        ],
++        "format": {
++          "duration": "2.500000"
++        }
++      }
++    },
++    {
++      "file": "rust_cam_2.mp4",
++      "bytes": 35632,
++      "sha256": "07de3192c498bf197ae0e392f6dedf2607cb79adae5c0459efaba6111261e11d",
++      "probe": {
++        "programs": [],
++        "stream_groups": [],
++        "streams": [
++          {
++            "codec_name": "h264",
++            "codec_type": "video",
++            "width": 640,
++            "height": 360,
++            "nb_read_frames": "78"
++          }
++        ],
++        "format": {
++          "duration": "2.600000"
++        }
++      }
++    }
++  ]
++}
+diff --git a/handoffs/evidence/recording-reconciliation-2026-12-09/native-lifecycle-privacy-before.txt b/handoffs/evidence/recording-reconciliation-2026-12-09/native-lifecycle-privacy-before.txt
+new file mode 100644
+index 00000000..849f6a84
+--- /dev/null
++++ b/handoffs/evidence/recording-reconciliation-2026-12-09/native-lifecycle-privacy-before.txt
+@@ -0,0 +1,124 @@
++Command: recording-test-env/bin/python -m pytest -q tests/test_rust_stage_2026_12_05.py -k 'finalization_fails or unconfirmed_room_as_blank' --tb=short
++FFFFF                                                                    [100%]
++=================================== FAILURES ===================================
++_ test_runtime_stop_releases_every_resource_when_recorder_finalization_fails[False] _
++tests/test_rust_stage_2026_12_05.py:308: in test_runtime_stop_releases_every_resource_when_recorder_finalization_fails
++    asyncio.run(scenario())
++/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:195: in run
++    return runner.run(main)
++           ^^^^^^^^^^^^^^^^
++/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:118: in run
++    return self._loop.run_until_complete(task)
++           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
++/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/base_events.py:691: in run_until_complete
++    return future.result()
++           ^^^^^^^^^^^^^^^
++tests/test_rust_stage_2026_12_05.py:303: in scenario
++    assert observed == {"socket_closed": True, "renderer_stopped": True}
++E   AssertionError: assert {'socket_clos...opped': False} == {'socket_clos...topped': True}
++E
++E     Differing items:
++E     {'socket_closed': False} != {'socket_closed': True}
++E     {'renderer_stopped': False} != {'renderer_stopped': True}
++E     Use -v to get more diff
++------------------------------ Captured log setup ------------------------------
++WARNING  modules.audio_devices:audio_devices.py:67 sounddevice unavailable (ModuleNotFoundError: No module named 'sounddevice'). Server-side audio device enumeration disabled; browser-side enumeration is unaffected.
++WARNING  modules.evo.facial_performance:facial_performance.py:65 DeepFace not available — facial analysis in simulation mode
++WARNING  modules.evo.facial_performance:facial_performance.py:77 MediaPipe not available — landmark analysis disabled
++WARNING  pubcast:main.py:641 CORS: '*' origin with credentials is not allowed by browsers - allow_credentials forced False. Set PUBCAST_ALLOWED_ORIGINS to specific origin.
++_ test_runtime_stop_releases_every_resource_when_recorder_finalization_fails[True] _
++tests/test_rust_stage_2026_12_05.py:308: in test_runtime_stop_releases_every_resource_when_recorder_finalization_fails
++    asyncio.run(scenario())
++/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:195: in run
++    return runner.run(main)
++           ^^^^^^^^^^^^^^^^
++/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:118: in run
++    return self._loop.run_until_complete(task)
++           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
++/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/base_events.py:691: in run_until_complete
++    return future.result()
++           ^^^^^^^^^^^^^^^
++tests/test_rust_stage_2026_12_05.py:303: in scenario
++    assert observed == {"socket_closed": True, "renderer_stopped": True}
++E   AssertionError: assert {'socket_clos...opped': False} == {'socket_clos...topped': True}
++E
++E     Differing items:
++E     {'socket_closed': False} != {'socket_closed': True}
++E     {'renderer_stopped': False} != {'renderer_stopped': True}
++E     Use -v to get more diff
++____ test_connection_does_not_treat_an_unconfirmed_room_as_blank[existing] _____
++tests/test_rust_stage_2026_12_05.py:379: in test_connection_does_not_treat_an_unconfirmed_room_as_blank
++    asyncio.run(scenario())
++/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:195: in run
++    return runner.run(main)
++           ^^^^^^^^^^^^^^^^
++/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:118: in run
++    return self._loop.run_until_complete(task)
++           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
++/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/base_events.py:691: in run_until_complete
++    return future.result()
++           ^^^^^^^^^^^^^^^
++tests/test_rust_stage_2026_12_05.py:363: in scenario
++    await runtime.start()
++modules/rust_camera_runtime.py:114: in start
++    await self._open_video()
++tests/test_rust_stage_2026_12_05.py:348: in open_video
++    with pytest.raises(PermissionError, match="not.*confirmed"):
++         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
++E   Failed: DID NOT RAISE PermissionError
++______ test_connection_does_not_treat_an_unconfirmed_room_as_blank[fresh] ______
++tests/test_rust_stage_2026_12_05.py:379: in test_connection_does_not_treat_an_unconfirmed_room_as_blank
++    asyncio.run(scenario())
++/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:195: in run
++    return runner.run(main)
++           ^^^^^^^^^^^^^^^^
++/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:118: in run
++    return self._loop.run_until_complete(task)
++           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
++/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/base_events.py:691: in run_until_complete
++    return future.result()
++           ^^^^^^^^^^^^^^^
++tests/test_rust_stage_2026_12_05.py:363: in scenario
++    await runtime.start()
++modules/rust_camera_runtime.py:114: in start
++    await self._open_video()
++tests/test_rust_stage_2026_12_05.py:348: in open_video
++    with pytest.raises(PermissionError, match="not.*confirmed"):
++         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
++E   Failed: DID NOT RAISE PermissionError
++_____ test_connection_does_not_treat_an_unconfirmed_room_as_blank[restore] _____
++tests/test_rust_stage_2026_12_05.py:379: in test_connection_does_not_treat_an_unconfirmed_room_as_blank
++    asyncio.run(scenario())
++/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:195: in run
++    return runner.run(main)
++           ^^^^^^^^^^^^^^^^
++/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py:118: in run
++    return self._loop.run_until_complete(task)
++           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
++/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/base_events.py:691: in run_until_complete
++    return future.result()
++           ^^^^^^^^^^^^^^^
++tests/test_rust_stage_2026_12_05.py:363: in scenario
++    await runtime.start()
++modules/rust_camera_runtime.py:114: in start
++    await self._open_video()
++tests/test_rust_stage_2026_12_05.py:348: in open_video
++    with pytest.raises(PermissionError, match="not.*confirmed"):
++         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
++E   Failed: DID NOT RAISE PermissionError
++=============================== warnings summary ===============================
++../../../../opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/anyio/pytest_plugin.py:14
++  /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/anyio/pytest_plugin.py:14: PytestRemovedIn10Warning: _pytest.python.CallSpec2 has been renamed to CallSpec.
++  The CallSpec2 alias will be removed in pytest 10.
++  Update imports to use CallSpec instead.
++  See https://docs.pytest.org/en/stable/deprecations.html#callspec2-renamed
++    from _pytest.python import CallSpec2
++
++-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
++=========================== short test summary info ============================
++FAILED tests/test_rust_stage_2026_12_05.py::test_runtime_stop_releases_every_resource_when_recorder_finalization_fails[False]
++FAILED tests/test_rust_stage_2026_12_05.py::test_runtime_stop_releases_every_resource_when_recorder_finalization_fails[True]
++FAILED tests/test_rust_stage_2026_12_05.py::test_connection_does_not_treat_an_unconfirmed_room_as_blank[existing]
++FAILED tests/test_rust_stage_2026_12_05.py::test_connection_does_not_treat_an_unconfirmed_room_as_blank[fresh]
++FAILED tests/test_rust_stage_2026_12_05.py::test_connection_does_not_treat_an_unconfirmed_room_as_blank[restore]
++5 failed, 28 deselected, 1 warning in 2.98s
+diff --git a/handoffs/evidence/recording-reconciliation-2026-12-09/native-resume-before.txt b/handoffs/evidence/recording-reconciliation-2026-12-09/native-resume-before.txt
+new file mode 100644
+index 00000000..e750319d
+--- /dev/null
++++ b/handoffs/evidence/recording-reconciliation-2026-12-09/native-resume-before.txt
+@@ -0,0 +1,110 @@
++/workspace/scratch/7b1ba44565f8/recording-test-env/lib/python3.12/site-packages/pytest_asyncio/plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
++The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
++
++  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
++FFF                                                                      [100%]
++=================================== FAILURES ===================================
++_ test_native_activation_and_resume_recheck_room_before_committing_state[activate] _
++
++native_service = <modules.recording.RecordingService object at 0x7f955fee2c00>
++transition = 'activate'
++
++    @pytest.mark.parametrize("transition", ["activate", "resume"])
++    def test_native_activation_and_resume_recheck_room_before_committing_state(native_service, transition):
++        session = native_service.start_session(
++            "native_transition", ["rust_cam_1"], profile_id="broadcast_mp4", operator="test",
++            host_override=True, countdown_seconds=5 if transition == "activate" else 0,
++        )
++        if transition == "resume":
++            native_service.pause_session(session.session_id, True)
++        previous = session.state
++        metadata = native_service.recordings_dir / session.session_id / (session.session_id + ".json")
++        previous_bytes = metadata.read_bytes()
++        native_video.set_room_source(lambda: {"on_air": None, "in_doubt": "renderer room was not confirmed on reconnect"})
++
++>       with pytest.raises(PermissionError, match="set again"):
++             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
++E       Failed: DID NOT RAISE PermissionError
++
++tests/test_recording_branch_reconciliation.py:351: Failed
++------------------------------ Captured log setup ------------------------------
++WARNING  modules.auth:auth.py:65 PUBCAST_JWT_SECRET is not set — using a secure process-local secret. Tokens will not survive restart. Launch through run_pubpartner.py for a persistent secret.
++WARNING  modules.audio_devices:audio_devices.py:67 sounddevice unavailable (ModuleNotFoundError: No module named 'sounddevice'). Server-side audio device enumeration disabled; browser-side enumeration is unaffected.
++WARNING  modules.evo.facial_performance:facial_performance.py:65 DeepFace not available — facial analysis in simulation mode
++WARNING  modules.evo.facial_performance:facial_performance.py:77 MediaPipe not available — landmark analysis disabled
++WARNING  pubcast:main.py:641 CORS: '*' origin with credentials is not allowed by browsers - allow_credentials forced False. Set PUBCAST_ALLOWED_ORIGINS to specific origin.
++_ test_native_activation_and_resume_recheck_room_before_committing_state[resume] _
++
++native_service = <modules.recording.RecordingService object at 0x7f955febe960>
++transition = 'resume'
++
++    @pytest.mark.parametrize("transition", ["activate", "resume"])
++    def test_native_activation_and_resume_recheck_room_before_committing_state(native_service, transition):
++        session = native_service.start_session(
++            "native_transition", ["rust_cam_1"], profile_id="broadcast_mp4", operator="test",
++            host_override=True, countdown_seconds=5 if transition == "activate" else 0,
++        )
++        if transition == "resume":
++            native_service.pause_session(session.session_id, True)
++        previous = session.state
++        metadata = native_service.recordings_dir / session.session_id / (session.session_id + ".json")
++        previous_bytes = metadata.read_bytes()
++        native_video.set_room_source(lambda: {"on_air": None, "in_doubt": "renderer room was not confirmed on reconnect"})
++
++>       with pytest.raises(PermissionError, match="set again"):
++             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
++E       Failed: DID NOT RAISE PermissionError
++
++tests/test_recording_branch_reconciliation.py:351: Failed
++____ test_native_resume_endpoint_refuses_unknown_room_before_starting_media ____
++
++native_service = <modules.recording.RecordingService object at 0x7f955fe02ba0>
++monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f955fe030b0>
++
++    def test_native_resume_endpoint_refuses_unknown_room_before_starting_media(native_service, monkeypatch):
++        from fastapi import HTTPException
++        from modules.production_routes import create_production_router
++
++        changes = []
++
++        class Capture:
++            available = True
++
++            def is_capturing(self, session_id):
++                return True
++
++            async def set_paused(self, session_id, paused):
++                changes.append((session_id, paused))
++                return []
++
++        monkeypatch.setattr(capture, "FFmpegCaptureEngine", Capture)
++        session = native_service.start_session(
++            "native_pause", ["rust_cam_1"], profile_id="broadcast_mp4", operator="test", countdown_seconds=0,
++        )
++        native_service.pause_session(session.session_id, True)
++        router = create_production_router(native_service.cameras, native_service, None)
++        endpoint = next(route.endpoint for route in router.routes if route.path == "/api/recording/{session_id}/pause")
++        native_video.set_room_source(lambda: {"on_air": None, "in_doubt": "renderer room was not confirmed on reconnect"})
++
++        async def body():
++            return {"paused": False}
++
++>       with pytest.raises(HTTPException) as refusal:
++             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
++E       Failed: DID NOT RAISE HTTPException
++
++tests/test_recording_branch_reconciliation.py:388: Failed
++=============================== warnings summary ===============================
++../../../../opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/anyio/pytest_plugin.py:14
++  /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/anyio/pytest_plugin.py:14: PytestRemovedIn10Warning: _pytest.python.CallSpec2 has been renamed to CallSpec.
++  The CallSpec2 alias will be removed in pytest 10.
++  Update imports to use CallSpec instead.
++  See https://docs.pytest.org/en/stable/deprecations.html#callspec2-renamed
++    from _pytest.python import CallSpec2
++
++-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
++=========================== short test summary info ============================
++FAILED tests/test_recording_branch_reconciliation.py::test_native_activation_and_resume_recheck_room_before_committing_state[activate]
++FAILED tests/test_recording_branch_reconciliation.py::test_native_activation_and_resume_recheck_room_before_committing_state[resume]
++FAILED tests/test_recording_branch_reconciliation.py::test_native_resume_endpoint_refuses_unknown_room_before_starting_media
++3 failed, 19 deselected, 1 warning in 3.07s
+diff --git a/handoffs/evidence/recording-reconciliation-2026-12-09/node-contracts.txt b/handoffs/evidence/recording-reconciliation-2026-12-09/node-contracts.txt
+new file mode 100644
+index 00000000..ff0aaa4e
+--- /dev/null
++++ b/handoffs/evidence/recording-reconciliation-2026-12-09/node-contracts.txt
+@@ -0,0 +1,23 @@
++PASS: PCM packets and final tail; tab verification; truthful video/audio labels; track cleanup
++✔ tests/test_capture_browser_contracts_node.js (148.696301ms)
++Operator recording options: 8 assertions passed
++✔ tests/test_operator_recording_controls_node.js (138.620298ms)
++Recording ownership and recovery assertions passed
++✔ tests/test_operator_recording_session_node.js (108.525857ms)
++✔ capture writer preserves byte order and releases committed chunks (13.360157ms)
++✔ failed disk writes retain the exact uncommitted suffix for a recovery download (3.743673ms)
++✔ backpressure stops once without dropping the threshold-crossing or stop chunk (4.195528ms)
++✔ recovery refuses corrupt or missing stored chunks while leaving originals intact (2.510977ms)
++✔ program and preview publish distinct acknowledged frames (4.427342ms)
++✔ remote monitor rejects stale content without pretending it is live (1.657562ms)
++✔ native Rust source uses only the verified GPU frame endpoint (1.184306ms)
++✔ delegated camera handover does not throttle unrelated camera feeds (2.5896ms)
++✔ a native picture of a room is shown although it is larger than a 2.5D preview may be (1.106851ms)
++ℹ tests 12
++ℹ suites 0
++ℹ pass 12
++ℹ fail 0
++ℹ cancelled 0
++ℹ skipped 0
++ℹ todo 0
++ℹ duration_ms 173.287605
+diff --git a/handoffs/evidence/recording-reconciliation-2026-12-09/performer-reentry-before.txt b/handoffs/evidence/recording-reconciliation-2026-12-09/performer-reentry-before.txt
+new file mode 100644
+index 00000000..d2901682
+--- /dev/null
++++ b/handoffs/evidence/recording-reconciliation-2026-12-09/performer-reentry-before.txt
+@@ -0,0 +1,148 @@
++/workspace/scratch/7b1ba44565f8/recording-test-env/lib/python3.12/site-packages/pytest_asyncio/plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
++The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
++
++  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
++F                                                                        [100%]
++=================================== FAILURES ===================================
++__ test_reentered_host_reconnects_the_existing_performer_to_the_live_renderer __
++
++tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-16/test_reentered_host_reconnects0')
++
++    def test_reentered_host_reconnects_the_existing_performer_to_the_live_renderer(tmp_path):
++>       run = _run_host(LIFESPAN_SCENARIO, tmp_path, "lifespan-host")
++              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
++
++tests/test_native_recording_host_integration.py:320:
++_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
++
++scenario = "\nimport json\nimport time\n\nfrom fastapi.testclient import TestClient\n\nimport main\nfrom modules.auth import crea...ive_frame_after_restart': True,\n      'camera_id': frame['camera_id'], 'instance_count': frame['instance_count']}))\n"
++tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-16/test_reentered_host_reconnects0')
++log_name = 'lifespan-host'
++
++    def _run_host(scenario: str, tmp_path: Path, log_name: str):
++        binary = Path(os.environ.get("PUBCAST_TEST_RENDERER") or (
++            ROOT / "bin" / ("ws_renderer.exe" if os.name == "nt" else "ws_renderer")))
++        if not binary.is_file() or not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
++            pytest.skip("needs a native ws_renderer binary, ffmpeg and ffprobe")
++        control_port, video_port = _ports()
++        env = dict(os.environ,
++            PUBCAST_DATA_DIR=str(tmp_path / "data"), PUBCAST_ASSETS_DIR=str(tmp_path / "assets"),
++            PUBCAST_ENFORCE_AUTH="1", PUBCAST_JWT_SECRET=secrets.token_urlsafe(48),
++            PUBCAST_ENABLE_RUST_CAMERA_CONTROL="1", PUBCAST_AUTO_START_RUST_RENDERER="1",
++            PUBCAST_CAMERA_CONTROL_TOKEN=secrets.token_hex(32), PUBCAST_RENDERER_BINARY=str(binary.resolve()),
++            PUBCAST_RUST_CAMERA_CONTROL_URL=f"ws://127.0.0.1:{control_port}", PUBCAST_VIDEO_PORT=str(video_port),
++        )
++        run = subprocess.run([sys.executable, "-c", scenario], cwd=ROOT, env=env,
++                             capture_output=True, text=True, timeout=180)
++        (tmp_path / f"{log_name}.stdout.log").write_text(run.stdout, encoding="utf-8")
++        (tmp_path / f"{log_name}.stderr.log").write_text(run.stderr, encoding="utf-8")
++>       assert run.returncode == 0, run.stderr[-8000:] + run.stdout[-3000:]
++E       AssertionError: 43 [INFO] pubcast:     Lighting Lab:  /static/pubcast_lighting_explorer.html
++E         2026-12-09 03:04:48,543 [INFO] pubcast:     Voxel API:     /api/voxel/assets  |  /api/voxel/generate
++E         2026-12-09 03:04:48,543 [INFO] pubcast:     Studio API:    /api/studio/status  |  /api/studio/preflight
++E         2026-12-09 03:04:48,543 [INFO] pubcast:     Unity WS:      /unity/ws/{client_id}
++E         2026-12-09 03:04:48,543 [INFO] pubcast:     Studio WS:     /studio/ws
++E         2026-12-09 03:04:48,543 [INFO] pubcast.timeline_routes: Registered handler for camera
++E         2026-12-09 03:04:48,543 [INFO] pubcast.timeline_routes: Registered handler for lighting
++E         2026-12-09 03:04:48,543 [INFO] pubcast.timeline_routes: Registered handler for chat
++E         2026-12-09 03:04:48,543 [INFO] pubcast.timeline_routes: Registered handler for record
++E         2026-12-09 03:04:48,543 [INFO] pubcast: [INIT] Timeline event handlers registered
++E         2026-12-09 03:04:48,544 [INFO] pubcast.hotspots: Registered handler for action type: transition
++E         2026-12-09 03:04:48,544 [INFO] pubcast: [INIT] Hotspot event handlers registered
++E         2026-12-09 03:04:48,544 [INFO] pubcast: [INIT] Camera logging enabled
++E         2026-12-09 03:04:48,853 [INFO] pubcast.performer: PerformerStreamer connected to ws://127.0.0.1:49567
++E         2026-12-09 03:04:48,853 [INFO] pubcast.performer: AvatarPerformerManager started
++E         2026-12-09 03:04:48,896 [INFO] pubcast.performer: AvatarPerformer created: lifespan_fixture [MANNY]
++E         2026-12-09 03:04:48,905 [INFO] httpx: HTTP Request: POST http://testserver/api/cameras/switch "HTTP/1.1 200 OK"
++E         2026-12-09 03:04:48,906 [INFO] pubcast: — PubCast AI shutting down —
++E         2026-12-09 03:04:48,907 [INFO] modules.evo.epete: [E-Pete] Stopped
++E         2026-12-09 03:04:48,907 [INFO] modules.evo.evo_integration: [EVO] Orchestrator stopped
++E         2026-12-09 03:04:48,910 [INFO] pubcast.pete_enhanced: e-PETE: Shutting down twin engine system...
++E         2026-12-09 03:04:48,914 [INFO] pubcast.pete_enhanced: e-PETE: twin engine diagnostics shutdown complete.
++E         2026-12-09 03:04:48,918 [INFO] pubcast.bridge: 🌉 VoxelBridge: closing...
++E         2026-12-09 03:04:48,919 [INFO] pubcast.bridge: ✅ VoxelBridge closed
++E         2026-12-09 03:04:48,919 [INFO] jeremy_cricket: 🦗 Jeremy Cricket has taken his final bow.
++E         2026-12-09 03:04:48,920 [INFO] pubcast: — PubCast AI stopped —
++E         2026-12-09 03:04:48,925 [INFO] thinking_context.memory: UniversalMemorySystem: no snapshot at /tmp/pytest-of-agent/pytest-16/test_reentered_host_reconnects0/data/memory_snapshot.json — starting fresh.
++E         2026-12-09 03:04:48,925 [INFO] thinking_context: 🆕 ThinkingContext: fresh session — no prior memory.
++E         2026-12-09 03:04:48,925 [INFO] jeremy_cricket: 🦗 Jeremy Cricket: Conversation Orchestra Conductor — ready.
++E         2026-12-09 03:04:48,926 [INFO] jeremy_cricket: ✅ JeremyCricket ready. 0 character(s) known.
++E         2026-12-09 03:04:48,926 [INFO] jeremy_cricket: 🦗 Jeremy now watching room 'studio'.
++E         2026-12-09 03:04:48,926 [INFO] thinking_context: ThinkingContext: watching room 'studio'
++E         2026-12-09 03:04:48,926 [INFO] jeremy_cricket: 🦗 Jeremy now watching room 'green_room'.
++E         2026-12-09 03:04:48,926 [INFO] thinking_context: ThinkingContext: watching room 'green_room'
++E         2026-12-09 03:04:48,926 [INFO] thinking_context: ✅ ThinkingContext: mounted and ready.
++E         2026-12-09 03:04:48,927 [INFO] modules.data_folder_lock: Data folder held by this PubCast (main.py): /tmp/pytest-of-agent/pytest-16/test_reentered_host_reconnects0/data
++E         2026-12-09 03:04:48,931 [INFO] pubcast.system_memory: SystemMemory ready at /tmp/pytest-of-agent/pytest-16/test_reentered_host_reconnects0/data/system/system_memory.db
++E         2026-12-09 03:04:48,931 [INFO] pubcast.pete_enhanced: e-PETE: Initializing internal twin-engine diagnostics...
++E         2026-12-09 03:04:48,931 [INFO] pubcast.pete_enhanced: e-PETE: Connecting to renderer bridge...
++E         2026-12-09 03:04:48,931 [INFO] pubcast.bridge: 🌉 VoxelBridge: establishing twin engine connection...
++E         2026-12-09 03:04:48,931 [WARNING] pubcast.bridge: 🌉 SHM segment not found
++E         2026-12-09 03:04:48,932 [ERROR] pubcast.bridge: ❌ TCP connection failed: [Errno 111] Connection refused
++E         2026-12-09 03:04:48,932 [ERROR] pubcast.bridge: 🚨 Bridge using Path C (File System) - severe performance impact
++E         2026-12-09 03:04:48,932 [INFO] pubcast.bridge: 🌉 Bridge background tasks started
++E         2026-12-09 03:04:48,932 [WARNING] pubcast.pete_enhanced: e-PETE: bridge fallback path accepted command test; primary bridge not active (status=emergency)
++E         2026-12-09 03:04:48,932 [INFO] pubcast.pete_enhanced: e-PETE: Setting up Rust renderer WebSocket adapter...
++E         2026-12-09 03:04:48,934 [INFO] pubcast.bridge: 🌉 Heartbeat started
++E         2026-12-09 03:04:48,934 [INFO] pubcast.bridge: 🌉 Command processor started
++E         2026-12-09 03:04:48,934 [INFO] pubcast.bridge: 🌉 Health monitor started
++E         2026-12-09 03:04:49,040 [INFO] pubcast.pete_enhanced: e-PETE: Rust renderer WebSocket connected
++E         2026-12-09 03:04:49,040 [INFO] pubcast.pete_enhanced: e-PETE: Starting internal runtime health monitoring...
++E         2026-12-09 03:04:49,040 [INFO] pubcast.pete_enhanced: e-PETE: Twin engine monitoring started
++E         2026-12-09 03:04:49,040 [INFO] pubcast.pete_enhanced: e-PETE: Running bridge/streaming integration check...
++E         2026-12-09 03:04:49,040 [INFO] pubcast.pete_enhanced: e-PETE: Testing current available renderer pipeline without claiming full WebRTC/SHM...
++E         2026-12-09 03:04:49,541 [INFO] pubcast.pete_enhanced: e-PETE: renderer transport test passed
++E         2026-12-09 03:04:49,541 [INFO] pubcast.pete_enhanced: e-PETE: renderer-path latency check passed: 16.9ms
++E         2026-12-09 03:04:49,541 [INFO] pubcast.pete_enhanced: e-PETE: voxel renderer connected over real Rust WebSocket; full browser WebRTC/SHM remains unavailable.
++E         2026-12-09 03:04:49,541 [INFO] pubcast.twin_engine: Twin engine startup complete: degraded
++E         2026-12-09 03:04:49,542 [INFO] pubcast: [14] Surface manager ready — reused existing owner
++E         2026-12-09 03:04:49,542 [INFO] pubcast: [16] Voxel asset manager ready — reused existing owner (0 assets)
++E         2026-12-09 03:04:49,542 [INFO] pubcast: [18] Studio Control ready — reused existing owner
++E         2026-12-09 03:04:49,542 [INFO] modules.evo.epete: [E-Pete] Engine node registered
++E         2026-12-09 03:04:49,542 [INFO] modules.evo.epete: [E-Pete] Switchblade registered
++E         2026-12-09 03:04:49,542 [INFO] modules.evo.epete: [E-Pete] Started
++E         2026-12-09 03:04:49,542 [INFO] modules.evo.evo_integration: [EVO] Orchestrator started — E-Pete online, Pete ready
++E         2026-12-09 03:04:59,750 [INFO] modules.evo.epete: [E-Pete] Stopped
++E         2026-12-09 03:04:59,750 [INFO] modules.evo.evo_integration: [EVO] Orchestrator stopped
++E         2026-12-09 03:04:59,750 [INFO] jeremy_cricket: 🦗 Jeremy Cricket has taken his final bow.
++E         2026-12-09 03:04:59,750 [INFO] pubcast.pete_enhanced: e-PETE: Shutting down twin engine system...
++E         2026-12-09 03:04:59,758 [INFO] pubcast.pete_enhanced: e-PETE: twin engine diagnostics shutdown complete.
++E         2026-12-09 03:04:59,758 [WARNING] modules.hub: BlackBox system event receipt failed: internal_pete_status
++E         2026-12-09 03:04:59,758 [INFO] pubcast.bridge: 🌉 VoxelBridge: closing...
++E         2026-12-09 03:04:59,758 [INFO] pubcast.bridge: ✅ VoxelBridge closed
++E         2026-12-09 03:04:59,760 [INFO] thinking_context: ThinkingContext: shutting down Jeremy...
++E         2026-12-09 03:04:59,760 [INFO] jeremy_cricket: 🦗 Jeremy released room 'studio'.
++E         2026-12-09 03:04:59,760 [INFO] jeremy_cricket: 🦗 Jeremy released room 'green_room'.
++E         2026-12-09 03:04:59,760 [INFO] jeremy_cricket: 🦗 Jeremy Cricket has taken his final bow.
++E         2026-12-09 03:04:59,760 [INFO] thinking_context: ThinkingContext: saving memory to /tmp/pytest-of-agent/pytest-16/test_reentered_host_reconnects0/data/memory_snapshot.json
++E         2026-12-09 03:04:59,760 [INFO] thinking_context.memory: UniversalMemorySystem: saved 0 character(s), 0 global entries -> /tmp/pytest-of-agent/pytest-16/test_reentered_host_reconnects0/data/memory_snapshot.json
++E         2026-12-09 03:04:59,760 [INFO] thinking_context: ThinkingContext: memory saved.
++E         Traceback (most recent call last):
++E           File "<string>", line 39, in <module>
++E           File "<string>", line 18, in connected
++E         AssertionError: second lifespan performer did not reconnect: running=False, connected=False, closed=True
++E         2026-12-09 03:04:47 [warning  ] CameraManager not available, using standalone mode
++E         2026-12-09 03:04:47 [info     ] vision_manager_init
++E
++E       assert 1 == 0
++E        +  where 1 = CompletedProcess(args=['/workspace/scratch/7b1ba44565f8/recording-test-env/bin/python', '-c', "\nimport json\nimport t...connected\nAssertionError: second lifespan performer did not reconnect: running=False, connected=False, closed=True\n').returncode
++
++tests/test_native_recording_host_integration.py:297: AssertionError
++------------------------------ Captured log setup ------------------------------
++WARNING  modules.auth:auth.py:65 PUBCAST_JWT_SECRET is not set — using a secure process-local secret. Tokens will not survive restart. Launch through run_pubpartner.py for a persistent secret.
++WARNING  modules.audio_devices:audio_devices.py:67 sounddevice unavailable (ModuleNotFoundError: No module named 'sounddevice'). Server-side audio device enumeration disabled; browser-side enumeration is unaffected.
++WARNING  modules.evo.facial_performance:facial_performance.py:65 DeepFace not available — facial analysis in simulation mode
++WARNING  modules.evo.facial_performance:facial_performance.py:77 MediaPipe not available — landmark analysis disabled
++WARNING  pubcast:main.py:641 CORS: '*' origin with credentials is not allowed by browsers - allow_credentials forced False. Set PUBCAST_ALLOWED_ORIGINS to specific origin.
++=============================== warnings summary ===============================
++../../../../opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/anyio/pytest_plugin.py:14
++  /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/anyio/pytest_plugin.py:14: PytestRemovedIn10Warning: _pytest.python.CallSpec2 has been renamed to CallSpec.
++  The CallSpec2 alias will be removed in pytest 10.
++  Update imports to use CallSpec instead.
++  See https://docs.pytest.org/en/stable/deprecations.html#callspec2-renamed
++    from _pytest.python import CallSpec2
++
++-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
++=========================== short test summary info ============================
++FAILED tests/test_native_recording_host_integration.py::test_reentered_host_reconnects_the_existing_performer_to_the_live_renderer
++1 failed, 1 warning in 20.48s
+diff --git a/handoffs/evidence/recording-reconciliation-2026-12-09/reconciliation-unit.txt b/handoffs/evidence/recording-reconciliation-2026-12-09/reconciliation-unit.txt
+new file mode 100644
+index 00000000..b1eea391
+--- /dev/null
++++ b/handoffs/evidence/recording-reconciliation-2026-12-09/reconciliation-unit.txt
+@@ -0,0 +1,15 @@
++/workspace/scratch/7b1ba44565f8/recording-test-env/lib/python3.12/site-packages/pytest_asyncio/plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
++The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
++
++  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
++............................                                             [100%]
++=============================== warnings summary ===============================
++../../../../opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/anyio/pytest_plugin.py:14
++  /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/anyio/pytest_plugin.py:14: PytestRemovedIn10Warning: _pytest.python.CallSpec2 has been renamed to CallSpec.
++  The CallSpec2 alias will be removed in pytest 10.
++  Update imports to use CallSpec instead.
++  See https://docs.pytest.org/en/stable/deprecations.html#callspec2-renamed
++    from _pytest.python import CallSpec2
++
++-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
++28 passed, 1 warning in 3.28s
+diff --git a/handoffs/evidence/recording-reconciliation-2026-12-09/reconciliation-unit.xml b/handoffs/evidence/recording-reconciliation-2026-12-09/reconciliation-unit.xml
+new file mode 100644
+index 00000000..6a75bcb8
+--- /dev/null
++++ b/handoffs/evidence/recording-reconciliation-2026-12-09/reconciliation-unit.xml
+@@ -0,0 +1 @@
++<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="0" skipped="0" tests="28" time="3.281" timestamp="2026-12-09T03:18:09.028478-08:00" hostname="f9c73c47ae18"><testcase classname="tests.test_recording_branch_reconciliation" name="test_native_take_cannot_bypass_machine_gate_even_with_host_override[no_ffmpeg]" time="2.577" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_native_take_cannot_bypass_machine_gate_even_with_host_override[not_writable]" time="0.002" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_native_take_cannot_bypass_machine_gate_even_with_host_override[disk_full]" time="0.002" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_rounding_capacity_never_allows_less_than_two_minutes" time="0.002" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_native_data_only_take_without_sound_does_not_require_an_encoder" time="0.003" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_native_main_camera_take_budgets_program_picture_without_phantom_sound" time="0.001" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_requested_microphone_is_gated_before_reserving_native_data_take" time="0.041" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_preflight_route_counts_only_the_requested_microphone_for_native_data[-False]" time="0.038" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_preflight_route_counts_only_the_requested_microphone_for_native_data[alsa:default-True]" time="0.041" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_requested_microphone_disk_capacity_is_gated_before_reserving_native_data_take" time="0.002" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_microphone_stem_budget_matches_the_selected_recording_mode[main_camera-1000000]" time="0.003" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_microphone_stem_budget_matches_the_selected_recording_mode[camcorder-0]" time="0.002" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_native_preflight_recognizes_explicit_encoder_tools_outside_path" time="0.002" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_preflight_and_start_agree_on_the_native_room_actually_on_air[state0-True-forbidden]" time="0.002" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_preflight_and_start_agree_on_the_native_room_actually_on_air[state1-False-consent]" time="0.002" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_preflight_and_start_agree_on_the_native_room_actually_on_air[state2-True-set again]" time="0.001" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_preflight_and_start_agree_on_the_native_room_actually_on_air[state3-True-known recording rule]" time="0.002" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_native_launch_keeps_the_shared_clock_crash_safety_and_child_ownership" time="0.002" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_invalid_later_native_source_never_leaves_an_earlier_encoder_running" time="0.001" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_panic_finishes_standalone_native_recording_and_cues_black" time="0.032" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_panic_reports_native_stop_failure_instead_of_a_false_success[exception]" time="0.038" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_panic_reports_native_stop_failure_instead_of_a_false_success[still_running]" time="0.039" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_panic_reports_native_stop_failure_instead_of_a_false_success[failed]" time="0.040" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_panic_reports_native_stop_failure_instead_of_a_false_success[ended_early]" time="0.140" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_shutdown_uses_the_same_native_capture_stop_path" time="0.033" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_native_activation_and_resume_recheck_room_before_committing_state[activate]" time="0.003" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_native_activation_and_resume_recheck_room_before_committing_state[resume]" time="0.003" /><testcase classname="tests.test_recording_branch_reconciliation" name="test_native_resume_endpoint_refuses_unknown_room_before_starting_media" time="0.035" /></testsuite></testsuites>
+-- 
+2.43.0
+

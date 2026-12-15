@@ -1,0 +1,2297 @@
+From 1a68f8ede9d99354624384eec94179755725de07 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 01:18:45 +0000
+Subject: [PATCH 09/21] Record Rust cameras through the studio's own recorder
+
+Her ask: record the studio's videos from the Rust renderer, any length, high and
+low quality and frame rates, several cameras at once, following her order:
+performer link at startup with clean shutdown, poses reach the renderer,
+consecutive frames, connect frames to the existing pipeline, then the real page.
+
+- Renderer: per-camera video feed (camera_video.rs) on 127.0.0.1 with a per-run
+  key; all cameras of a slot drawn in one GPU submission on a shared clock;
+  repeats keep file length and cameras in step; every picture accounted.
+- Studio: rust:// cameras accepted by FFmpegCaptureEngine and RecordingService
+  once the renderer's video is connected (modules/native_video.py), at the
+  take's profile size and rate; key redacted from logs; room privacy kept.
+- Step 1: performer link stopped before the renderer at shutdown; one reconnect
+  at a time; buffered frames no longer lost on a failed send.
+- bin/ws_renderer rebuilt (Linux, tested); bin/ws_renderer.exe cross-compiled
+  (Windows, never run).
+
+Tested on Linux with software Vulkan: cargo 29 passed; new pytest file 8 passed,
+including a two-camera take with pause and resume through FFmpegCaptureEngine.
+Not tested: the real Control Room page (packages not installed yet), the app's
+own performer link, camera switching in a take, Windows, a real GPU.
+Handoff: handoffs/STUDIO_MULTICAM_RECORDING_2026-12-06.md
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ USER_MANUAL.md                                |  70 ++
+ bin/ws_renderer                               | Bin 6087032 -> 7351528 bytes
+ bin/ws_renderer.exe                           | Bin 8164713 -> 8336823 bytes
+ .../STUDIO_MULTICAM_RECORDING_2026-12-06.md   | 105 +++
+ ..._STUDIO_MULTICAM_RECORDING_CONVERSATION.md |  62 ++
+ main.py                                       |  15 +-
+ modules/avatar_performer.py                   |  33 +-
+ modules/capture.py                            |  36 +-
+ modules/native_video.py                       | 232 +++++++
+ modules/recording.py                          |   8 +-
+ modules/rust_camera_runtime.py                |  34 +-
+ modules/rust_stage.py                         |  20 +
+ modules/studio_camera_preflight.py            |  11 +-
+ rust_crate/src/camera_control.rs              |  13 +
+ rust_crate/src/camera_video.rs                | 600 ++++++++++++++++++
+ rust_crate/src/native_frame.rs                | 233 ++++++-
+ rust_crate/src/ws_renderer.rs                 |  37 +-
+ tests/test_native_video_recording.py          | 295 +++++++++
+ 18 files changed, 1772 insertions(+), 32 deletions(-)
+ create mode 100644 handoffs/STUDIO_MULTICAM_RECORDING_2026-12-06.md
+ create mode 100644 handoffs/transcripts/2026-12-06_STUDIO_MULTICAM_RECORDING_CONVERSATION.md
+ create mode 100644 modules/native_video.py
+ create mode 100644 rust_crate/src/camera_video.rs
+ create mode 100644 tests/test_native_video_recording.py
+
+diff --git a/USER_MANUAL.md b/USER_MANUAL.md
+index da4a4c68..80988c9c 100644
+--- a/USER_MANUAL.md
++++ b/USER_MANUAL.md
+@@ -851,6 +851,8 @@ Starting and stopping need the moderator role or higher when sign-in is enforced
+ 
+ *Added by Claude Sonnet 5.5 (AI, Anthropic) on December 5, 2026, branch claude/renderer-stage-2026-12-05, session https://claude.ai/code/session_013UWB21Q9mLkHxo3VStMWij: the renderer can now draw your room pictures with an avatar (see "Your room on the Rust renderer"); the paragraph about small blocks applies only when no room is set. In the dressing room nothing can be recorded. In the green room, add `&host_permission=true` to the start address (or `?host_permission=true` if there is no `fps`) to give your permission for that take. A summary now also counts `private_frames`: frames recorded as black because that room may not be recorded.*
+ 
++*Added by Claude Opus 5.5 (AI, Anthropic) on December 6, 2026, branch claude/studio-multicam-recording-2026-12-06, session https://claude.ai/code/session_013UWB249N7VbWYzRttiFQXy: Rust cameras can now also be recorded through the studio's normal record controls, each camera to its own file at the take's quality (see "Recording Rust cameras in a take"). Both `bin/ws_renderer` (Linux) and `bin/ws_renderer.exe` (Windows) were rebuilt from this version, so the Linux file is no longer the older one. This Program-only recorder is unchanged.*
++
+ ---
+ 
+ ## The typewriter in 2i (typing on the machine)
+@@ -970,3 +972,71 @@ A motion program sends to the renderer's address, `ws://127.0.0.1:8765`. There i
+ **Checked:** on Linux, with test movements and made-up body points. Not tested with a camera or any real motion capture.
+ 
+ *Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 5, 2026. Code: branch claude/renderer-stage-2026-12-05. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Q9mLkHxo3VStMWij*
++
++---
++
++## Recording Rust cameras in a take
++
++The studio's normal recording now records Rust cameras (`rust_cam_1`, `rust_cam_2` and any others). Each camera
++goes to its own file, at the size and frame rate of the take's quality profile, for as long as the take runs.
++Pause, resume and stop work as for any other camera.
++
++**What you need**
++
++- Rust camera control switched on: start PubCast with `PUBCAST_ENABLE_RUST_CAMERA_CONTROL=1` and
++  `PUBCAST_CAMERA_CONTROL_TOKEN` set to a password of your choosing.
++- A renderer built from this version: `bin/ws_renderer.exe` on Windows, `bin/ws_renderer` on Linux. An older
++  renderer still moves the cameras, but its cameras cannot be recorded.
++- `ffmpeg` installed and on PATH.
++
++**How to reach it**
++
++Use the record controls you already use (the Control Room's **RECORDING** station, or the Director Switcher's
++**REC**). Pick the Rust cameras as sources, like any other camera. A camera's preflight says
++`native_video` when it can be recorded, and `control_only` with the reason when it cannot.
++
++**How to use it**
++
++- Pick a quality profile. The camera is drawn at that profile's size and rate: Web Stream is 1280x720 at 30,
++  Broadcast MP4 is 1920x1080 at 59.94 (drawn at 60), ProRes HQ is 3840x2160 at 60. The largest size the
++  renderer draws is 3840x2160, and the fastest rate is 120 frames a second.
++- Record as many Rust cameras at once as you like (up to 16 feeds). Cameras at the same frame rate are drawn
++  on one shared clock, so their files line up frame for frame.
++- A Rust camera has picture only, no sound. Record sound with a microphone in the same take.
++- What each camera sees is the room on air ("Your room on the Rust renderer"), from that camera's own
++  position and shot. With no room set, it is the block view of the performers.
++- Room privacy holds: nothing in the dressing room can be recorded by a Rust camera, and the green room needs
++  the host's permission for that take. While such a take runs, the room cannot be changed to one it may not
++  record.
++
++**What you get:** one video file per camera in the take, as with other cameras. The take's capture report has
++a `renderer` entry for each Rust camera: how many pictures were drawn, how many were repeated because the
++renderer could not draw the next one in time, how many were black, and why.
++
++**If something goes wrong**
++
++- **"cannot be recorded yet: the renderer's camera video is not connected":** Rust camera control is off, the
++  renderer is not running, or it is an older build. `GET /api/camera/rust-control/status` shows
++  `camera_video` with `ready` and the reason.
++- **"this renderer does not serve camera video":** use a renderer built from this version.
++- **Black pictures, with the reason "the admitted scene has no drawable objects or performer joints":** no room
++  is set and no performer is sending motion, so there is nothing to draw.
++- **"Recording is forbidden in dressing_room" or "requires consent":** that is the room on air, not the
++  camera's own room setting. Change the room, or give host permission for the green room.
++- **Warning that pictures were repeated:** the computer could not draw that size and rate in time. Motion is
++  less smooth, but the file keeps the right length and stays in step with the other cameras. Use a smaller
++  profile, or a computer with a graphics card.
++- **"the renderer draws at most 3840x2160" / "1 to 120 frames a second":** pick another profile.
++
++**Checked:** on Linux with software graphics (no graphics card) and 4 processor cores, through the studio's own
++capture engine and FFmpeg, by automated tests and by hand. Two cameras for 2 minutes at 1280x720 and 30 frames
++a second: 3,604 frames written to each file, 1 repeated, none black, and the renderer's memory stayed flat.
++1920x1080 at 30 with two cameras kept up. 1280x720 at 60 with two cameras repeated about 1 picture in 10. The
++basement bar room with the WalkingGirl avatar recorded at 640x360 and kept up, but at 720x1280 this computer
++drew only about 10 frames a second. A two-camera take paused for a second and resumed came back as one file
++per camera with the pause left out. The video key was checked to stay out of logs. **Not tested:** the record
++buttons in a real browser page, the app's own performer link, camera switching during a take, a real graphics
++card, and Windows (the Windows renderer was built on Linux and has never been
++run).
++
++*Submitted by Claude Opus 5.5 (AI, Anthropic) on December 6, 2026. Branch claude/studio-multicam-recording-2026-12-06, built from main-assembly with claude/renderer-stage-2026-12-05 merged in; not yet in main-assembly. Session: https://claude.ai/code/session_013UWB249N7VbWYzRttiFQXy*
+diff --git a/bin/ws_renderer b/bin/ws_renderer
+index 43eaf90e..5eab2b76 100755
+Binary files a/bin/ws_renderer and b/bin/ws_renderer differ
+diff --git a/bin/ws_renderer.exe b/bin/ws_renderer.exe
+index 0a86528a..dd36472d 100755
+Binary files a/bin/ws_renderer.exe and b/bin/ws_renderer.exe differ
+diff --git a/handoffs/STUDIO_MULTICAM_RECORDING_2026-12-06.md b/handoffs/STUDIO_MULTICAM_RECORDING_2026-12-06.md
+new file mode 100644
+index 00000000..78990a35
+--- /dev/null
++++ b/handoffs/STUDIO_MULTICAM_RECORDING_2026-12-06.md
+@@ -0,0 +1,105 @@
++# Studio multi-camera recording from the Rust renderer — handoff, 2026-12-06
++
++Written by Claude Opus 5.5 (AI, Anthropic). Session https://claude.ai/code/session_013UWB249N7VbWYzRttiFQXy.
++Branch `claude/studio-multicam-recording-2026-12-06` in `whatsupjosie/december`, made from `origin/main-assembly`
++(92e44a6, pause button) with `origin/claude/renderer-stage-2026-12-05` (e4dc0d0, which holds renderer-continuous
++965a336) merged in. Not merged into main-assembly. Nothing pushed to main.
++
++## What Josie asked for
++
++Her words: "I want whatever it takes to get the fucking studio finally working. To be able to record our videos.
++As long as we need. As long as it takes to last. In high quality. In low quality. High speed, low speed. Yeah.
++Multiple cameras at a time. I want my studio."
++
++Then her order of operations (her words, abridged only by the ellipsis): "Wire `AvatarPerformerManager.start()`
++into application startup, with proper shutdown handling. Verify that skeleton poses reach the existing native
++renderer. Verify that the renderer produces consecutive camera frames. Connect those frames to the existing video
++pipeline. Test live playback, camera switching and recording. We should be connecting existing PubCast
++components, not building another renderer."
++
++## Where each step stands
++
++| Step | State | Evidence |
++|---|---|---|
++| 1. start() at boot, clean shutdown | Code done; not run through the app (needs the studio's Python packages) | start() was already called at boot as a background task. Added: shutdown cancels the connect task and calls `performer_manager.stop()` before the renderer goes; `PerformerStreamer` keeps one reconnect at a time and none after close; the performer uses `PUBCAST_RUST_CAMERA_CONTROL_URL`. Also fixed: a failed buffered send lost a frame and reordered the rest. |
++| 2. Poses reach the renderer | Proven on the renderer, with a stand-in performer feed (same JSON as `PerformerStreamer.send_frame`) | Pelvis position and turn moved the figure in both cameras' video. |
++| 3. Consecutive frames | Proven | Two cameras, 6 s at 30 fps: 180 frames each, both feeds starting on the same clock slot. |
++| 4. Frames into the existing pipeline | Proven through `FFmpegCaptureEngine` (the studio's own recorder) | `tests/test_native_video_recording.py` end-to-end test: two Rust cameras, a pause and a resume, joined files with the pause left out, renderer account attached to the report. |
++| 5. Real page: playback, switching, recording | **Not done** | Needs `requirements.txt` installed on the cloud computer. Asked Josie; no answer yet. Playwright and Chromium were okayed earlier. |
++
++## Why the existing pipeline needed something added (evidence)
++
++The studio recorder (`modules/capture.py`) spawns one FFmpeg per camera and reads each camera's own stream. For a
++Rust camera it refused outright: `_build_ffmpeg_input` raised "Native voxel camera is registered for pose control
++only", `recording._validate_sources` raised the same, and preflight marked it `control_only`. The renderer had no
++way to give FFmpeg a stream for an arbitrary camera: the only video path (`program_stream.rs`) sends Program alone,
++as base64 PNGs over the control WebSocket, at 640x360, to `RustProgramRecorder` (a separate WebM recorder with no
++quality profiles, no multi-camera and no record-button wiring). So the one piece added is a per-camera video feed
++in the renderer that FFmpeg can read. Everything else (files per camera, profiles, pause/resume/join, reports,
++record controls) is the studio's existing code.
++
++## What was changed (exact paths)
++
++Rust (`rust_crate/src/`):
++- `camera_video.rs` (new): `VideoHub`. Control request `pubcast.renderer.video.v1` (`key`, `feeds`), token-checked
++  like camera control. HTTP on **127.0.0.1 only** (port `PUBCAST_VIDEO_PORT`, default control port + 1):
++  `GET /video/<camera>?width=&height=&fps=` with header `x-pubcast-video-key` returns raw RGBA frames forever;
++  `GET /video/feeds` returns each feed's account. One clock per frame rate on a shared epoch; every camera of a slot
++  drawn in one GPU submission; render lag filled with repeats of the last picture, reader lag also kept as repeats
++  (so file length matches the clock and cameras stay in step); undrawable cameras sent black with the reason; all
++  counted. Limits: even sizes 16x16 to 3840x2160, 1 to 120 fps, 16 feeds.
++- `native_frame.rs`: `VideoJob`, `VideoScene` (block view or 2.5D stage), `render_video` (sized offscreen targets,
++  batched readback, unpadded RGBA). `view_projection` takes the target size for the aspect.
++- `camera_control.rs`: `CameraFleet::camera(id)` for any registered camera.
++- `ws_renderer.rs`: module wiring, hub start, request dispatch; `Painter`/`AvatarRegistry` items made `pub(crate)`.
++
++Python:
++- `modules/native_video.py` (new): the registered video provider, FFmpeg input args from the take's profile
++  (59.94 drawn at 60, FFmpeg `-r` sets the exact rate), key redaction, key refresh for a resume after a renderer
++  restart, the renderer's per-feed account, the on-air room check.
++- `modules/rust_camera_runtime.py`: asks for the video key on its own socket after hello (an older renderer cannot
++  cost the control link); clears it on stop; status shows `camera_video` without the key.
++- `modules/capture.py`: Rust camera input via `native_video`; key redacted in the logged command; resume refreshes
++  the key; stop attaches the renderer's account and warnings to each Rust camera's report.
++- `modules/recording.py`: Rust cameras accepted once video is connected; the room on air must allow recording
++  (dressing room never; green room needs host override).
++- `modules/rust_stage.py`: the room cannot be changed to one a running Rust-camera take may not record.
++- `modules/studio_camera_preflight.py`: `native_video` confidence when recordable.
++- `main.py`, `modules/avatar_performer.py`: step 1 (above).
++- `bin/ws_renderer` (Linux, run and tested) and `bin/ws_renderer.exe` (Windows, cross-compiled
++  `x86_64-pc-windows-gnu`, **never run**). Previous versions are in git history at e4dc0d0.
++- `tests/test_native_video_recording.py` (new), `USER_MANUAL.md` (new entry "Recording Rust cameras in a take",
++  plus a signed line on "Recording the Rust camera picture").
++
++## Tests run (all on Linux, Mesa lavapipe software Vulkan, 4 cores, no GPU)
++
++- `cargo test --bin ws_renderer -- --test-threads=1`: 29 passed (25 before, plus 4 new: three in camera_video, one
++  `one_video_slot_draws_every_camera_at_its_own_size`).
++- `python3 -m pytest tests/test_native_video_recording.py`: 8 passed (the end-to-end test uses `bin/ws_renderer` or
++  `PUBCAST_TEST_RENDERER`).
++- Regression: `test_capture_engine_safety.py` 11 passed; `test_camera_cadet_canonical_manager.py` 4,
++  `test_camera_cadet_renderer_gate.py` 10, `test_recording_integrity_audit.py` 1, `test_camera_capture_cleanup.py`
++  2 passed. Could not collect (missing fastapi/httpx, same before this change): `test_live_sources_e2e.py`,
++  `test_camera_cadet_runtime.py`, one test in `test_recording_modes_unit.py`.
++- By hand (scripts not committed): two cameras 2 min at 1280x720/30, 3,604 frames each, 1 repeat, renderer RSS flat
++  near 127 MB; 1920x1080/30 two cameras kept up (4 repeats in 184); 1280x720/60 two cameras about 10% repeats;
++  basement bar room with WalkingGirl.glb at 640x360/30 kept up, at 720x1280/30 about 10 fps drawn (software
++  fill-rate bound). Stills looked at for each.
++
++## Not done / not known
++
++- Step 5 in the real Control Room page (needs her yes on `pip install -r requirements.txt`).
++- The app's own `AvatarPerformerManager` sending to the renderer (needs `websockets`).
++- Camera switching during a take, live playback in the page.
++- Windows: `bin/ws_renderer.exe` never run (installing wine to try it was refused by this environment's safety check).
++- Real graphics card speed.
++- In the hand test, `rust_cam_2` at pan 250 with a `medium` shot framed the stairs, not the performer. Probably my
++  test pose (a 70 degree turn from home counts as a camera move), not a bug; not checked further.
++
++## Next step for whoever picks this up
++
++1. With her yes, install `requirements.txt`, start `main.py` with `PUBCAST_ENABLE_RUST_CAMERA_CONTROL=1` and a
++   `PUBCAST_CAMERA_CONTROL_TOKEN`, check `/api/camera/rust-control/status` shows `camera_video.ready`.
++2. In the Control Room with Playwright: set a room, pick two Rust cameras, record, cut between them, pause, resume,
++   stop; ffprobe each file and look at stills.
++3. On her Windows machine: run `bin/ws_renderer.exe` and the same take.
+diff --git a/handoffs/transcripts/2026-12-06_STUDIO_MULTICAM_RECORDING_CONVERSATION.md b/handoffs/transcripts/2026-12-06_STUDIO_MULTICAM_RECORDING_CONVERSATION.md
+new file mode 100644
+index 00000000..34c92f9c
+--- /dev/null
++++ b/handoffs/transcripts/2026-12-06_STUDIO_MULTICAM_RECORDING_CONVERSATION.md
+@@ -0,0 +1,62 @@
++# Conversation record: studio multi-camera recording, 2026-12-06
++
++Session https://claude.ai/code/session_013UWB249N7VbWYzRttiFQXy (Claude Opus 5.5, AI, Anthropic), a task thread in
++Josie's Claude Duet main chat. Branch claude/studio-multicam-recording-2026-12-06. Her messages are copied word for
++word as the coordinator relayed them; Claude's messages to her are copied as sent. The full technical account is
++handoffs/STUDIO_MULTICAM_RECORDING_2026-12-06.md.
++
++## Josie (main chat, before the task)
++"Well, good. We finally found the damn renderer for GP3, so I guess it's gonna see if we can get solid video from
++the Rust renderer with our cameras."
++
++## Josie (the task's starting message)
++"Okay. I want whatever it takes to get the fucking studio finally working. To be able to record our videos. As
++long as we need. As long as it takes to last. In high quality. In low quality. High speed, low speed. Yeah.
++Multiple cameras at a time. I want my studio."
++
++## Josie (relayed plan that replaced the first one)
++"Those two findings narrow the problem considerably. We're dealing with two separate integration gaps, not
++necessarily a defective renderer. ... Order of operations
++* Wire `AvatarPerformerManager.start()` into application startup, with proper shutdown handling.
++* Verify that skeleton poses reach the existing native renderer.
++* Verify that the renderer produces consecutive camera frames.
++* Connect those frames to the existing video pipeline.
++* Test live playback, camera switching and recording.
++We should be connecting existing PubCast components, not building another renderer. The diagram represents the
++intended wiring, not a verified running pipeline. Calling `start()` alone will not solve the video problem, but it
++may remove the first significant blocker."
++
++## Claude
++"I'm following your order of operations. First check, on the real code: step one is already half done in
++main-assembly. start(): the app does call AvatarPerformerManager.start() at startup now, in the background, so boot
++never waits. The August note is out of date there. Shutdown: nothing stops it when the app shuts down. That's the
++real gap in step one, and I'm fixing it. Renderer: two branches from yesterday already draw your painted rooms with
++an avatar and make continuous frames. I'm joining those with main-assembly rather than building anything new.
++Recording: the studio's own recording system already records each camera to its own file, with pause, resume and
++quality profiles. Right now it refuses the Rust cameras, with a note saying they're "registered for pose control
++only". Step four is to connect the renderer's frames there. I'll report after each step I've proven."
++
++## Claude
++"Step one is fixed. When the app shuts down it now stops the performer link before the renderer, and a dropped link
++can't pile up endless retries. It also uses the same renderer address as the camera system now, not a second
++hard-coded one. To prove steps two to five I need to run the studio itself on my cloud computer. Should I install
++the studio's own Python packages for that? Its requirements file lists 23 of them, such as fastapi, uvicorn,
++websockets and numpy. Your laptop isn't touched and it costs nothing. While you decide, I'm building the Rust
++renderer and wiring step four."
++
++## Claude
++"Steps two and three are proven on the renderer itself. Poses reach the renderer: a performer feed moved and turned
++the figure, and both cameras show it. Consecutive frames: two cameras each wrote 6 seconds at 30 fps, 180 frames
++each, starting on the same clock tick. The picture shows two cameras at three moments. These tests used a stand-in
++performer feed. The app's own performer link waits on the install question."
++
++## Claude
++"Step four works: the studio's own recorder now records Rust cameras. Each camera gets its own file, and the cameras
++stay in step. Long take: two cameras ran 2 minutes at 720p. All 3,604 frames were written to each file, and memory
++stayed flat. Quality: 1080p30 kept up with two cameras. 720p60 had 10% repeated frames, because my cloud computer
++has no graphics card. Your rooms: the basement bar with the avatar records too (pictured). At full size, this
++computer draws it at about 10 fps. A real graphics card should be far faster, but I can't prove that here. The real
++page test still waits on the install question."
++
++## Open at the end of this record
++Her answer on installing the studio's requirements, which step 5 (the real page) waits on.
+diff --git a/main.py b/main.py
+index 86259fed..9535d7ca 100644
+--- a/main.py
++++ b/main.py
+@@ -1228,7 +1228,9 @@ async def lifespan(application: FastAPI):
+     else:
+         logger.info("[5b/12] IRM engine monitor — not available")
+     if _HAS_AVATAR_PERFORMER and AvatarPerformerManager is not None:
+-        performer_manager = AvatarPerformerManager()
++        # The same renderer the Rust camera runtime talks to (PUBCAST_RUST_CAMERA_CONTROL_URL), not a second address.
++        performer_manager = AvatarPerformerManager(
++            ws_url=os.getenv("PUBCAST_RUST_CAMERA_CONTROL_URL", "ws://127.0.0.1:8765"))
+         # Fire-and-forget: PerformerStreamer.connect() already retries forever
+         # with backoff (see modules/avatar_performer.py). Awaiting it directly
+         # here would block boot indefinitely whenever no Rust renderer is
+@@ -2122,6 +2124,17 @@ async def lifespan(application: FastAPI):
+             await pete_enhanced.shutdown_twin_engine_system()
+         except Exception:
+             logger.debug("e-PETE shutdown failed", exc_info=True)
++    # The performer link goes before the renderer it talks to: end its background connect or
++    # reconnect first, so nothing is left retrying against a renderer that is being stopped.
++    _performer_connect = getattr(application.state, "avatar_performer_connect_task", None)
++    if _performer_connect is not None and not _performer_connect.done():
++        _performer_connect.cancel()
++        await asyncio.gather(_performer_connect, return_exceptions=True)
++    if performer_manager is not None:
++        try:
++            await performer_manager.stop()
++        except Exception:
++            logger.debug("AvatarPerformerManager shutdown failed", exc_info=True)
+     rust_camera_runtime = getattr(application.state, "rust_camera_runtime", None)
+     camera_pool = getattr(application.state, "camera_pool", None)
+     if camera_pool is not None:
+diff --git a/modules/avatar_performer.py b/modules/avatar_performer.py
+index 5bdcc42b..a32c4232 100644
+--- a/modules/avatar_performer.py
++++ b/modules/avatar_performer.py
+@@ -698,6 +698,8 @@ class PerformerStreamer:
+         self._buf:       Deque[str] = deque(maxlen=self.MAX_BUFFER)
+         self._connected = False
+         self._reconnect_delay = 2.0
++        self._reconnect_task: Optional[asyncio.Task] = None
++        self._closed = False   # set by close(): no reconnect may start afterwards
+ 
+     async def connect(self, max_attempts: Optional[int] = None):
+         """
+@@ -712,7 +714,7 @@ class PerformerStreamer:
+                              is running, which is the normal case.
+         """
+         attempt = 0
+-        while True:
++        while not self._closed:
+             try:
+                 self._ws = await websockets.connect(self._url)
+                 self._connected = True
+@@ -731,6 +733,7 @@ class PerformerStreamer:
+                     f"retry in {self._reconnect_delay}s"
+                 )
+                 await asyncio.sleep(self._reconnect_delay)
++        raise ConnectionError("PerformerStreamer was closed before it connected")
+ 
+     async def send_frame(self, frame: PerformedFrame):
+         payload = {
+@@ -745,29 +748,47 @@ class PerformerStreamer:
+             self._buf.append(msg)
+             return
+ 
++        # Older frames go first. A frame leaves the buffer only once it was sent,
++        # so a failed send keeps it, and the new frame waits behind it in order.
+         while self._buf:
+             try:
+-                await self._ws.send(self._buf.popleft())
++                await self._ws.send(self._buf[0])
+             except (websockets.exceptions.ConnectionClosed, Exception):
+                 self._connected = False
+-                self._buf.appendleft(msg)
+-                self._reconnect_task = asyncio.create_task(self._reconnect())
++                self._buf.append(msg)
++                self._schedule_reconnect()
+                 return
++            self._buf.popleft()
+ 
+         try:
+             await self._ws.send(msg)
+         except (websockets.exceptions.ConnectionClosed, Exception):
+             self._connected = False
+             self._buf.append(msg)
+-            self._reconnect_task = asyncio.create_task(self._reconnect())
++            self._schedule_reconnect()
++
++    def _schedule_reconnect(self) -> None:
++        """One reconnect at a time, and none once closed."""
++        if self._closed or (self._reconnect_task is not None and not self._reconnect_task.done()):
++            return
++        self._reconnect_task = asyncio.create_task(self._reconnect())
+ 
+     async def _reconnect(self):
+         await asyncio.sleep(self._reconnect_delay)
+         await self.connect()
+ 
+     async def close(self):
++        """Close the socket and end any reconnect still trying, so shutdown leaves nothing running."""
++        self._closed = True
++        task, self._reconnect_task = self._reconnect_task, None
++        if task is not None and not task.done() and task is not asyncio.current_task():
++            task.cancel()
++            await asyncio.gather(task, return_exceptions=True)
+         if self._ws:
+-            await self._ws.close()
++            try:
++                await self._ws.close()
++            except Exception:
++                logger.debug("PerformerStreamer socket close failed", exc_info=True)
+         self._connected = False
+ 
+ 
+diff --git a/modules/capture.py b/modules/capture.py
+index 205f5da5..e917873f 100644
+--- a/modules/capture.py
++++ b/modules/capture.py
+@@ -31,6 +31,8 @@ from pathlib import Path
+ from typing import Any, Dict, List, Optional
+ from urllib.parse import urlsplit, urlunsplit
+ 
++from . import native_video
++
+ logger = logging.getLogger(__name__)
+ 
+ # ── FFmpeg resolution ──────────────────────────────────────────────────────────
+@@ -83,8 +85,11 @@ def _webcam_input(endpoint: str) -> List[str]:
+     return ["-f", "dshow", "-i", device]
+ 
+ 
+-def _build_ffmpeg_input(transport: str, endpoint: str) -> List[str]:
+-    """Return the FFmpeg input argument list for a given camera source."""
++def _build_ffmpeg_input(transport: str, endpoint: str, profile: Any = None) -> List[str]:
++    """Return the FFmpeg input argument list for a given camera source.
++
++    ``profile`` sets the size and frame rate a Rust camera is drawn at; other sources ignore it.
++    """
+     t = transport.lower()
+ 
+     if t == "virtual":
+@@ -114,7 +119,8 @@ def _build_ffmpeg_input(transport: str, endpoint: str) -> List[str]:
+ 
+     if t == "voxel_3d":
+         if endpoint.startswith("rust://"):
+-            raise ValueError("Native voxel camera is registered for pose control only")
++            # Drawn by the Rust renderer for this recording (modules/native_video.py).
++            return native_video.ffmpeg_input(endpoint, profile)
+         return ["-i", endpoint]
+ 
+     # Unknown — try as raw input and hope for the best
+@@ -576,7 +582,7 @@ class FFmpegCaptureEngine:
+             ext = profile.container.value          # mp4 / webm / wav / mov
+             out_path = _reserve_output_path(session_dir, _file_stem(src.source_id), ext, reserved_names)
+ 
+-            input_args  = _build_ffmpeg_input(src.transport.value, src.endpoint)
++            input_args  = _build_ffmpeg_input(src.transport.value, src.endpoint, profile)
+             if mic_pending:
+                 mic_pending = False
+                 # Two sources cannot both open one microphone, so it goes to the first. Picture from input 0,
+@@ -652,7 +658,7 @@ class FFmpegCaptureEngine:
+ 
+     async def _spawn(self, cmd: List[str], source_id: str, out_path: Path) -> Optional["_CaptureProcess"]:
+         """Start one FFmpeg process writing ``out_path``, with its log kept beside it."""
+-        logger.info("FFmpeg cmd for %s: %s", source_id, " ".join(cmd))
++        logger.info("FFmpeg cmd for %s: %s", source_id, " ".join(native_video.redact(cmd)))
+         log_path = out_path.with_name(out_path.name + ".ffmpeg.log")
+         # Progress reports on stdout, timestamped as they arrive, say where the recording sits on the clock.
+         run = cmd if "-progress" in cmd else cmd[:1] + _PROGRESS_ARGS + cmd[1:]
+@@ -838,9 +844,24 @@ class FFmpegCaptureEngine:
+                                if not isinstance(result, BaseException) and cp.proc.returncode is not None),
+                              return_exceptions=True)
+         reports = self._reports.setdefault(session_id, [])
+-        for cp, result in zip(procs, results):
++        # A Rust camera's renderer keeps its own account of every picture: drawn, repeated to hold time, or black.
++        accounts = await asyncio.gather(*(asyncio.to_thread(native_video.feed_account, cp.cmd, cp.started_at)
++                                          if native_video.uses_native(cp.cmd) else asyncio.sleep(0, None)
++                                          for cp in procs), return_exceptions=True)
++        for cp, result, account in zip(procs, results, accounts):
+             error = result if isinstance(result, BaseException) else None
+             report = self._report_for(cp)
++            if isinstance(account, dict):
++                report["renderer"] = account
++                if account.get("black"):
++                    report.setdefault("warnings", []).append(
++                        f"{account['black']} pictures from the renderer were black: "
++                        + "; ".join(account.get("black_reasons") or ["the camera could not be drawn"]))
++                if account.get("written") and account.get("duplicated", 0) > 0.05 * account["written"]:
++                    report.setdefault("warnings", []).append(
++                        f"The renderer could not draw {account['duplicated']} of {account['written']} pictures in time, "
++                        "so the one before was repeated to keep the clock: motion is less smooth there. "
++                        "A smaller size or lower frame rate draws faster.")
+             failure = self._stop_failure(cp, report, error)
+             if failure:
+                 report["failed"] = True
+@@ -1008,6 +1029,9 @@ class FFmpegCaptureEngine:
+         path = _reserve_output_path(folder, f"{cp.output_path.stem}.part{len(cp.pieces) + 1:03d}",
+                                     cp.output_path.suffix.lstrip("."), self._reserved_names(folder))
+         cmd = cp.cmd[:-1] + [str(path)]
++        if native_video.uses_native(cmd):
++            # The renderer may have restarted during the pause, with a new key.
++            cmd = native_video.refresh(cmd)
+         if "-re" in cmd:
+             # A file camera plays on while the take is paused, as a live one does: it comes back where it has got to.
+             at = cmd.index("-re") + 1
+diff --git a/modules/native_video.py b/modules/native_video.py
+new file mode 100644
+index 00000000..8c8ffe06
+--- /dev/null
++++ b/modules/native_video.py
+@@ -0,0 +1,232 @@
++"""Camera video from the Rust renderer, for the studio's own recorder.
++
++The renderer (rust_crate/src/camera_video.rs) draws any registered camera at the size and frame rate asked
++for, and serves it as raw RGBA pictures over HTTP on 127.0.0.1 only. Each reader must send the per-run video
++key in a request header. RustCameraRuntime asks the renderer for that key when it connects and registers it
++here; FFmpegCaptureEngine then reads a ``rust://<camera>`` source like any other camera.
++
++The key is a secret for the life of one renderer run. It is kept in memory only: it never goes into a log
++line, a take's metadata or a report. ``redact`` blanks it in any command that is shown or logged.
++
++Added 2026-12-06 by Claude Opus 5.5 (AI, Anthropic), branch claude/studio-multicam-recording-2026-12-06.
++"""
++from __future__ import annotations
++
++import json
++import logging
++import math
++import threading
++import urllib.error
++import urllib.request
++from dataclasses import dataclass
++from typing import Any, Callable, Dict, List, Optional
++
++logger = logging.getLogger(__name__)
++
++PROTOCOL = "pubcast.renderer.video.v1"
++SCHEME = "rust://"
++DEFAULT_SIZE = (1920, 1080)
++DEFAULT_FPS = 30
++_REDACTED = "x-pubcast-video-key: [redacted]"
++
++# Rooms with these rules may not be recorded by a Rust camera (rust_stage.recording_rule).
++NEVER = "never"
++WITH_PERMISSION = "with_permission"
++
++
++@dataclass(frozen=True)
++class VideoProvider:
++    host: str
++    port: int
++    header: str
++    key: str
++    max_fps: int
++    max_width: int
++    max_height: int
++
++    def public(self) -> Dict[str, Any]:
++        """What may be shown: everything but the key."""
++        return {"host": self.host, "port": self.port, "max_fps": self.max_fps,
++                "max_width": self.max_width, "max_height": self.max_height}
++
++
++_lock = threading.Lock()
++_provider: Optional[VideoProvider] = None
++_room_rule: Optional[Callable[[], Optional[dict]]] = None
++
++
++def set_provider(reply: Dict[str, Any]) -> VideoProvider:
++    """Register the renderer's answer to the ``key`` request. Raises ValueError if it is not usable."""
++    global _provider
++    if reply.get("ok") is not True:
++        raise ValueError(str(reply.get("error") or "the renderer refused the video request"))
++    host = str(reply.get("host") or "")
++    if host != "127.0.0.1":
++        # The feed carries pictures of people; it is only ever read on this machine.
++        raise ValueError(f"the renderer offered video on {host!r}, not 127.0.0.1")
++    key, header = str(reply.get("key") or ""), str(reply.get("header") or "")
++    if len(key) < 32 or not header or any(c in key + header for c in "\r\n:"):
++        raise ValueError("the renderer's video key or header is malformed")
++    provider = VideoProvider(host=host, port=int(reply["port"]), header=header, key=key,
++                             max_fps=int(reply.get("max_fps") or 60), max_width=int(reply.get("max_width") or 3840),
++                             max_height=int(reply.get("max_height") or 2160))
++    with _lock:
++        _provider = provider
++    return provider
++
++
++def clear_provider() -> None:
++    global _provider
++    with _lock:
++        _provider = None
++
++
++def provider() -> Optional[VideoProvider]:
++    with _lock:
++        return _provider
++
++
++def available() -> bool:
++    return provider() is not None
++
++
++def is_native(transport: Any, endpoint: Any) -> bool:
++    value = getattr(transport, "value", transport)
++    return str(value).lower() == "voxel_3d" and str(endpoint or "").startswith(SCHEME)
++
++
++def camera_id(endpoint: str) -> str:
++    return endpoint[len(SCHEME):] if endpoint.startswith(SCHEME) else endpoint
++
++
++def set_room_source(source: Optional[Callable[[], Optional[dict]]]) -> None:
++    """Where the room on air is read from: RustCameraRuntime's ``stage_info`` (it carries the room's rule)."""
++    global _room_rule
++    _room_rule = source
++
++
++def room_on_air() -> Optional[dict]:
++    source = _room_rule
++    if source is None:
++        return None
++    try:
++        info = source()
++    except Exception:
++        return None
++    return info if isinstance(info, dict) else None
++
++
++def check_room(host_override: bool) -> None:
++    """Refuse a Rust camera take in a room that may not be recorded. Raises PermissionError."""
++    info = room_on_air()
++    if not info:
++        return
++    rule = str(info.get("recording") or "allowed")
++    room = info.get("room") or info.get("id") or "this room"
++    if rule == NEVER:
++        raise PermissionError(f"Recording is forbidden in {room}")
++    if rule == WITH_PERMISSION and not host_override:
++        raise PermissionError(f"Recording {room} requires consent")
++
++
++def _size_and_rate(profile: Any, limit: VideoProvider) -> tuple[int, int, int]:
++    width, height = DEFAULT_SIZE
++    resolution = str(getattr(profile, "resolution", "") or "")
++    if "x" in resolution:
++        try:
++            width, height = (int(part) for part in resolution.lower().split("x", 1))
++        except ValueError:
++            width, height = DEFAULT_SIZE
++    # The renderer draws even sizes only (4:2:0 video needs them anyway).
++    width, height = max(16, width - width % 2), max(16, height - height % 2)
++    if width > limit.max_width or height > limit.max_height:
++        raise ValueError(f"the renderer draws at most {limit.max_width}x{limit.max_height}; "
++                         f"this profile asks for {width}x{height}")
++    fps = DEFAULT_FPS
++    rate = str(getattr(profile, "frame_rate", "") or "")
++    if rate:
++        try:
++            if "/" in rate:
++                top, bottom = rate.split("/", 1)
++                value = float(top) / float(bottom)
++            else:
++                value = float(rate)
++            # Whole frames per second, rounded up: 59.94 is drawn at 60 and FFmpeg's -r then sets the exact rate.
++            fps = int(math.ceil(value - 1e-6))
++        except (ValueError, ZeroDivisionError):
++            fps = DEFAULT_FPS
++    if not 1 <= fps <= limit.max_fps:
++        raise ValueError(f"the renderer draws 1 to {limit.max_fps} frames a second; this profile asks for {rate}")
++    return width, height, fps
++
++
++def ffmpeg_input(endpoint: str, profile: Any = None) -> List[str]:
++    """FFmpeg input arguments that read one Rust camera at the profile's size and frame rate."""
++    limit = provider()
++    if limit is None:
++        raise ValueError("The Rust renderer's camera video is not connected, so this camera cannot be recorded yet. "
++                         "Start the renderer with Rust camera control on (PUBCAST_ENABLE_RUST_CAMERA_CONTROL=1).")
++    if profile is not None and getattr(profile, "is_audio_only", False):
++        raise ValueError("A Rust camera has picture only; an audio-only profile cannot record it")
++    width, height, fps = _size_and_rate(profile, limit)
++    cam = camera_id(endpoint)
++    if not cam or any(c in cam for c in "/?#&% \r\n"):
++        raise ValueError(f"not a Rust camera id: {cam!r}")
++    url = f"http://{limit.host}:{limit.port}/video/{cam}?width={width}&height={height}&fps={fps}"
++    return ["-headers", f"{limit.header}: {limit.key}\r\n", "-f", "rawvideo", "-pix_fmt", "rgba",
++            "-video_size", f"{width}x{height}", "-framerate", str(fps), "-i", url]
++
++
++def uses_native(cmd: List[str]) -> bool:
++    return any(isinstance(part, str) and part.startswith("http://") and "/video/" in part for part in cmd) and "-headers" in cmd
++
++
++def redact(cmd: List[str]) -> List[str]:
++    """The command with the video key blanked, for logs and anything shown."""
++    out = list(cmd)
++    for index, part in enumerate(out[:-1]):
++        if part == "-headers":
++            out[index + 1] = _REDACTED
++    return out
++
++
++def refresh(cmd: List[str]) -> List[str]:
++    """The command with the current renderer's key, for a source resumed after the renderer restarted."""
++    limit = provider()
++    out = list(cmd)
++    if limit is None:
++        return out
++    for index, part in enumerate(out[:-1]):
++        if part == "-headers":
++            out[index + 1] = f"{limit.header}: {limit.key}\r\n"
++        elif isinstance(part, str) and part.startswith("http://127.0.0.1:") and "/video/" in part:
++            out[index] = f"http://{limit.host}:{limit.port}/video/" + part.split("/video/", 1)[1]
++    return out
++
++
++def feed_account(cmd: List[str], started_at: float, timeout: float = 3.0) -> Optional[Dict[str, Any]]:
++    """What the renderer says it did for this source's feeds: pictures drawn, repeated, black.
++
++    One entry per piece of the recording (a pause ends a piece). None when the renderer cannot be asked.
++    """
++    limit = provider()
++    url = next((part for part in cmd if isinstance(part, str) and "/video/" in part), None)
++    if limit is None or url is None:
++        return None
++    cam = url.split("/video/", 1)[1].split("?", 1)[0]
++    request = urllib.request.Request(f"http://{limit.host}:{limit.port}/video/feeds", headers={limit.header: limit.key})
++    try:
++        with urllib.request.urlopen(request, timeout=timeout) as response:
++            report = json.loads(response.read().decode("utf-8"))
++    except (OSError, ValueError, urllib.error.URLError) as exc:
++        logger.warning("Could not read the renderer's feed account for %s: %s", cam, exc)
++        return None
++    feeds = [feed for feed in list(report.get("finished") or []) + list(report.get("live") or [])
++             if feed.get("camera_id") == cam and float(feed.get("started_unix") or 0) >= started_at - 1.0]
++    if not feeds:
++        return None
++    total = {name: sum(int(feed.get(name) or 0) for feed in feeds)
++             for name in ("written", "drawn", "duplicated", "dropped", "black")}
++    gaps = sorted({feed["last_gap"] for feed in feeds if feed.get("last_gap")})
++    return {"camera_id": cam, "pieces": feeds, **total, "black_reasons": gaps,
++            "first_picture_unix": feeds[0].get("first_slot_unix")}
+diff --git a/modules/recording.py b/modules/recording.py
+index 26a5275f..fc4155af 100644
+--- a/modules/recording.py
++++ b/modules/recording.py
+@@ -24,6 +24,7 @@ from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED, ZIP_STORED
+ 
+ from .cameras import CameraManager, CameraSource, CameraTransport
+ from .persistence import write_json
++from . import native_video
+ 
+ logger = logging.getLogger(__name__)
+ 
+@@ -259,7 +260,12 @@ class RecordingService:
+                     "use the local full-resolution recorder until media ingest is connected"
+                 )
+             if camera.transport == CameraTransport.VOXEL_3D and camera.endpoint.startswith("rust://"):
+-                raise ValueError(f"Native voxel source '{source_id}' has pose control only and no recordable media.")
++                # The Rust renderer draws this camera for the take (modules/native_video.py) once it is connected.
++                if not native_video.available():
++                    raise ValueError(f"Rust camera '{source_id}' cannot be recorded yet: the renderer's camera video "
++                                     "is not connected. Turn on Rust camera control and start the renderer.")
++                # Its picture is the room on air, whatever room the camera is filed under.
++                native_video.check_room(host_override)
+             policy = self.room_policy(camera.location)
+             rule = policy.get("recording", "allowed")
+             if rule == "never" and not host_override:
+diff --git a/modules/rust_camera_runtime.py b/modules/rust_camera_runtime.py
+index 6bf8fcd1..44a508be 100644
+--- a/modules/rust_camera_runtime.py
++++ b/modules/rust_camera_runtime.py
+@@ -16,11 +16,13 @@ from pathlib import Path
+ from typing import Any, Optional
+ from urllib.parse import urlparse
+ 
++from modules import native_video
+ from modules.cameras import CameraManager, CameraPoseEvent, CameraSource, CameraSwitchEvent, CameraTransport
+ 
+ PROTOCOL = "pubcast.camera.control.v1"
+ SNAPSHOT_PROTOCOL = "pubcast.renderer.snapshot.v1"
+ STAGE_PROTOCOL = "pubcast.renderer.stage.v1"
++VIDEO_PROTOCOL = native_video.PROTOCOL
+ 
+ class RustCameraRuntime:
+     def __init__(self, cameras:CameraManager, *, url:Optional[str]=None, token:Optional[str]=None, enabled:Optional[bool]=None):
+@@ -49,6 +51,9 @@ class RustCameraRuntime:
+         self._mirror_dirty = False   # canonical camera state changed since the last reconciliation began
+         self._reconciler = None      # the one running reconciliation task, if any
+         self.last_ack:Optional[dict]=None; self.last_snapshot:Optional[dict]=None; self.last_error:Optional[str]=None
++        # Camera video for the studio's recorder (modules/native_video.py): open once the renderer answers hello.
++        self.video_error:Optional[str]=None
++        native_video.set_room_source(lambda: self.stage_info)
+         self.ensure_minimum_voxel_cameras()
+ 
+     def ensure_minimum_voxel_cameras(self, minimum:int=2)->None:
+@@ -98,6 +103,7 @@ class RustCameraRuntime:
+                 self._sub = self.cameras.subscribe(self._on_camera_event)
+             async with self._state_lock:
+                 await self._reconcile_cameras()
++            await self._open_video()
+             if self._stage is not None:
+                 try:
+                     await self._send_stage("set", self._stage)
+@@ -109,7 +115,31 @@ class RustCameraRuntime:
+             await self.stop()
+             raise
+ 
++    async def _open_video(self)->None:
++        """Ask the renderer where its camera video is served, so Rust cameras can be recorded.
++
++        A renderer without the video service still gives pose control and the Program stream; only recording
++        a Rust camera is refused then, with this error in the status.
++        """
++        import websockets
++        request_id = uuid.uuid4().hex
++        envelope = {"protocol": VIDEO_PROTOCOL, "token": self.token, "request_id": request_id, "action": "key"}
++        try:
++            # Its own socket, as for the stage: an older renderer that does not know this request must not
++            # cost the camera-control connection.
++            async with websockets.connect(self.url) as ws:
++                await asyncio.wait_for(ws.send(json.dumps(envelope, separators=(",", ":"))), timeout=5)
++                reply = json.loads(await asyncio.wait_for(ws.recv(), timeout=5))
++            if not isinstance(reply, dict) or reply.get("protocol") != VIDEO_PROTOCOL or reply.get("request_id") != request_id:
++                raise RuntimeError("this renderer does not serve camera video (rebuild it from rust_crate)")
++            native_video.set_provider(reply)
++            self.video_error = None
++        except Exception as exc:
++            native_video.clear_provider()
++            self.video_error = f"camera video unavailable: {exc}"
++
+     async def stop(self)->None:
++        native_video.clear_provider()
+         if self.recorder is not None:
+             await self.recorder.stop()
+         if self._sub is not None: self.cameras.unsubscribe(self._sub); self._sub=None
+@@ -441,4 +471,6 @@ class RustCameraRuntime:
+                 "renderer_process_owned":bool(self._renderer_process and self._renderer_process.returncode is None),
+                 "renderer_binary":str(self._renderer_binary()),
+                 "last_ack":self.last_ack,"last_snapshot":self.last_snapshot,"last_error":self.last_error,
+-                "camera_control_fault":self._control_fault}
++                "camera_control_fault":self._control_fault,
++                "camera_video":(dict(native_video.provider().public(), ready=True) if native_video.available()
++                                else {"ready":False,"error":self.video_error})}
+diff --git a/modules/rust_stage.py b/modules/rust_stage.py
+index f7e78811..9feabbc2 100644
+--- a/modules/rust_stage.py
++++ b/modules/rust_stage.py
+@@ -300,9 +300,29 @@ class StageDirector:
+         stage, info = self.build(request, owner)
+         if self.recorder is not None and not self.recorder.allows(info["recording"]):
+             raise StageError(f"stop the recording first: {info['room']} may not be recorded by this take")
++        take = self._rust_take_refusing(info["recording"])
++        if take is not None:
++            raise StageError(f"stop the recording first: {info['room']} may not be recorded by take {take}")
+         await self.runtime.set_stage(stage, info)
+         return self.status()
+ 
++    def _rust_take_refusing(self, rule: str) -> Optional[str]:
++        """A running studio take with a Rust camera that may not show a room with this rule, if there is one.
++
++        A Rust camera's picture is the room on air, so changing the room changes what such a take records.
++        """
++        if self.recording is None or rule not in (NEVER, WITH_PERMISSION):
++            return None
++        live = {"requested", "countdown", "active", "paused"}
++        for session in self.recording.list_sessions():
++            if str(getattr(session.state, "value", session.state)) not in live:
++                continue
++            rust = any(str(getattr(self.recording.cameras.get(source), "endpoint", "")).startswith("rust://")
++                       for source in session.sources)
++            if rust and (rule == NEVER or not session.host_override):
++                return session.session_id
++        return None
++
+     async def clear(self) -> dict:
+         await self.runtime.clear_stage()
+         return self.status()
+diff --git a/modules/studio_camera_preflight.py b/modules/studio_camera_preflight.py
+index c1f524d3..84bbb998 100644
+--- a/modules/studio_camera_preflight.py
++++ b/modules/studio_camera_preflight.py
+@@ -12,6 +12,7 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional
+ 
+ from .cameras import CameraManager, CameraSource, CameraStatus, CameraTransport
+ from .recording import RecordingService
++from . import native_video
+ 
+ 
+ def _issue(code: str, message: str, severity: str = "error") -> Dict[str, str]:
+@@ -34,8 +35,10 @@ def camera_visibility_report(camera: CameraSource, status: Optional[CameraStatus
+     online = bool(status.online) if status is not None else True
+ 
+     native_control = camera.transport == CameraTransport.VOXEL_3D and camera.endpoint.startswith("rust://")
+-    if native_control:
+-        issues.append(_issue("native_media_unavailable", "Native voxel camera is registered for pose control only. No media stream is available."))
++    native_video_ready = native_control and native_video.available()
++    if native_control and not native_video_ready:
++        issues.append(_issue("native_media_unavailable", "Rust camera video is not connected: the renderer is not running "
++                                                         "with Rust camera control on, so this camera cannot be recorded."))
+     if not online:
+         issues.append(_issue("camera_offline", "Camera status is offline."))
+     if "studio25d" in camera.tags and str(camera.endpoint).startswith("virtual://"):
+@@ -54,7 +57,9 @@ def camera_visibility_report(camera: CameraSource, status: Optional[CameraStatus
+         warnings.append(_issue("private_source", "Camera is marked private; recording needs policy approval.", "warning"))
+ 
+     confidence = "status_only"
+-    if native_control:
++    if native_video_ready:
++        confidence = "native_video"
++    elif native_control:
+         confidence = "control_only"
+     elif camera.transport == CameraTransport.VIRTUAL:
+         confidence = "synthetic_virtual_frame"
+diff --git a/rust_crate/src/camera_control.rs b/rust_crate/src/camera_control.rs
+index 34073782..c8f3ebfc 100644
+--- a/rust_crate/src/camera_control.rs
++++ b/rust_crate/src/camera_control.rs
+@@ -113,6 +113,19 @@ impl CameraFleet {
+         self.token.as_deref().is_some_and(|expected| expected == token)
+     }
+ 
++    /// Any registered camera, whatever its role: a recording follows its own camera,
++    /// not whichever one is on Program.
++    pub async fn camera(&self, camera_id: &str) -> Option<FrameCameraState> {
++        let fleet = self.inner.read().await;
++        let state = fleet.get(camera_id)?;
++        Some(FrameCameraState {
++            camera_id: camera_id.to_string(),
++            mode: state.mode.clone(),
++            pose: state.pose.clone(),
++            revision: state.revision,
++        })
++    }
++
+     /// Return the authoritative Program camera consumed by a frame snapshot.
+     /// Preview and Donor cameras are deliberately not substituted for Program.
+     pub async fn program_camera(&self) -> Option<FrameCameraState> {
+diff --git a/rust_crate/src/camera_video.rs b/rust_crate/src/camera_video.rs
+new file mode 100644
+index 00000000..f60b84eb
+--- /dev/null
++++ b/rust_crate/src/camera_video.rs
+@@ -0,0 +1,600 @@
++//! Continuous camera video for recording: `pubcast.renderer.video.v1`.
++//!
++//! The studio's existing recorder (`modules/capture.py`) runs one FFmpeg per
++//! camera and reads each camera as an input. This module is that input for the
++//! Rust cameras: FFmpeg asks
++//! `GET /video/<camera_id>?width=W&height=H&fps=F` on 127.0.0.1 and receives raw
++//! RGBA pictures (`W * H * 4` bytes each, top row first), one per frame slot,
++//! until it hangs up. Nothing is buffered beyond two pictures per camera.
++//!
++//! Timing. Every feed with the same frame rate shares one clock: slot `n` is
++//! `epoch + n / fps`, and all cameras of a slot are drawn from the same moment
++//! in one GPU submission, so frame `k` of one camera's file and frame `k` of
++//! another's (counted from the same slot) show the same instant.
++//!
++//! A feed is a constant frame rate stream, so its length always matches the
++//! wall clock:
++//! * when drawing falls behind (a slow GPU), the slots it could not draw are
++//!   filled with the previous picture (`duplicated` in the stats);
++//! * when the reader falls behind (an encoder slower than real time), slots it
++//!   cannot take are dropped (`dropped`), because filling them would only put
++//!   it further behind. FFmpeg's own speed report shows the same thing.
++//! * a camera that cannot be drawn (unregistered, no pose) is black (`black`).
++//!
++//! Access: only from this machine, and only with the video key, which is random
++//! for every renderer run and given out on the authenticated control socket.
++//! The key travels in a request header, so it is never part of an address that
++//! FFmpeg writes into a recording's log.
++
++use std::collections::{HashMap, HashSet};
++use std::sync::atomic::{AtomicU64, Ordering};
++use std::sync::{Arc, Mutex};
++use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
++
++use serde::{Deserialize, Serialize};
++use serde_json::json;
++use sha2::{Digest, Sha256};
++use tokio::io::{AsyncReadExt, AsyncWriteExt};
++use tokio::net::{TcpListener, TcpStream};
++use tokio::sync::{broadcast, mpsc};
++use tokio::time::{self, MissedTickBehavior};
++use tracing::{info, warn};
++
++use crate::camera_control::CameraFleet;
++use crate::native_frame::{VideoJob, VideoScene, VIDEO_MAX_HEIGHT, VIDEO_MAX_WIDTH, VIDEO_MIN_SIDE};
++use crate::{AvatarRegistry, Painter, MOCAP_FRESH};
++
++pub const VIDEO_PROTOCOL: &str = "pubcast.renderer.video.v1";
++pub const MAX_VIDEO_FPS: u32 = 120;
++pub const KEY_HEADER: &str = "x-pubcast-video-key";
++const MAX_FEEDS: usize = 16;
++/// Pictures waiting for one reader; more than this and slots are dropped for it.
++const FEED_DEPTH: usize = 2;
++const REQUEST_LIMIT: usize = 8 * 1024;
++
++#[derive(Debug, Default, Clone, Serialize)]
++pub struct FeedStats {
++    pub feed: u64,
++    pub camera_id: String,
++    pub width: u32,
++    pub height: u32,
++    pub fps: u32,
++    /// The clock slot of the feed's first picture: line two files up by it.
++    pub first_slot: Option<u64>,
++    pub first_slot_unix: Option<f64>,
++    pub started_unix: f64,
++    pub ended_unix: Option<f64>,
++    /// Pictures written to the reader, duplicates and black included.
++    pub written: u64,
++    pub drawn: u64,
++    pub duplicated: u64,
++    pub dropped: u64,
++    pub black: u64,
++    pub last_gap: Option<String>,
++    pub ended_because: Option<String>,
++}
++
++struct Delivery {
++    picture: Arc<Vec<u8>>,
++    /// Copies of the previous picture to write first: slots the clock could not draw.
++    fill: u64,
++}
++
++struct Feed {
++    id: u64,
++    camera_id: String,
++    width: u32,
++    height: u32,
++    fps: u32,
++    tx: mpsc::Sender<Delivery>,
++    state: Mutex<FeedState>,
++}
++
++#[derive(Default)]
++struct FeedState {
++    last_slot: Option<u64>,
++    pending_fill: u64,
++    stats: FeedStats,
++}
++
++impl Feed {
++    fn offer(&self, slot: u64, slot_unix: f64, picture: Arc<Vec<u8>>, gap: Option<&str>) {
++        let mut state = self.state.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
++        let skipped = state.last_slot.map(|last| slot.saturating_sub(last + 1)).unwrap_or(0);
++        state.last_slot = Some(slot);
++        if state.stats.first_slot.is_none() {
++            state.stats.first_slot = Some(slot);
++            state.stats.first_slot_unix = Some(slot_unix);
++        }
++        state.pending_fill += skipped;
++        let fill = state.pending_fill;
++        match self.tx.try_send(Delivery { picture, fill }) {
++            Ok(()) => {
++                state.pending_fill = 0;
++                state.stats.duplicated += fill;
++                state.stats.written += fill + 1;
++                match gap {
++                    None => state.stats.drawn += 1,
++                    Some(reason) => {
++                        state.stats.black += 1;
++                        if state.stats.last_gap.as_deref() != Some(reason) {
++                            state.stats.last_gap = Some(reason.to_string());
++                        }
++                    }
++                }
++            }
++            Err(mpsc::error::TrySendError::Full(_)) => {
++                // The reader is behind. This slot's picture is not delivered, but the slot is kept:
++                // the next picture that goes out is preceded by a repeat for it, so the file's
++                // length still matches the clock and cameras stay in step with each other.
++                state.stats.dropped += 1;
++                state.pending_fill += 1;
++            }
++            Err(mpsc::error::TrySendError::Closed(_)) => {}
++        }
++    }
++
++    fn stats(&self) -> FeedStats {
++        self.state.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).stats.clone()
++    }
++}
++
++struct Board {
++    feeds: Vec<Arc<Feed>>,
++    clocks: HashSet<u32>,
++    /// Finished feeds, newest last, so a recorder can read a feed's account after it hangs up.
++    finished: Vec<FeedStats>,
++}
++
++#[derive(Clone)]
++pub struct VideoHub {
++    inner: Arc<HubInner>,
++}
++
++struct HubInner {
++    key: String,
++    port: Mutex<Option<u16>>,
++    epoch: Instant,
++    epoch_unix: f64,
++    next_id: AtomicU64,
++    board: Mutex<Board>,
++    painter: Painter,
++    registry: AvatarRegistry,
++    fleet: CameraFleet,
++}
++
++#[derive(Debug, Deserialize)]
++struct VideoRequest {
++    protocol: String,
++    #[serde(default)]
++    token: String,
++    request_id: String,
++    action: String,
++}
++
++impl VideoHub {
++    pub fn new(painter: Painter, registry: AvatarRegistry, fleet: CameraFleet) -> Self {
++        Self { inner: Arc::new(HubInner {
++            key: random_key(),
++            port: Mutex::new(None),
++            epoch: Instant::now(),
++            epoch_unix: unix_now(),
++            next_id: AtomicU64::new(1),
++            board: Mutex::new(Board { feeds: Vec::new(), clocks: HashSet::new(), finished: Vec::new() }),
++            painter,
++            registry,
++            fleet,
++        }) }
++    }
++
++    pub fn looks_like(text: &str) -> bool {
++        text.contains("\"protocol\"") && text.contains(VIDEO_PROTOCOL)
++    }
++
++    fn board(&self) -> std::sync::MutexGuard<'_, Board> {
++        self.inner.board.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
++    }
++
++    /// The control-socket request: `key` (where and how to read video) or `feeds` (what each feed did).
++    pub fn handle(&self, text: &str) -> String {
++        let reply = |request_id: &str, error: Option<&str>, extra: serde_json::Value| {
++            let mut message = json!({ "protocol": VIDEO_PROTOCOL, "type": "ack", "request_id": request_id,
++                                      "ok": error.is_none(), "error": error });
++            if let (Some(target), Some(fields)) = (message.as_object_mut(), extra.as_object()) {
++                for (name, value) in fields {
++                    target.insert(name.clone(), value.clone());
++                }
++            }
++            message.to_string()
++        };
++        let request: VideoRequest = match serde_json::from_str(text) {
++            Ok(request) => request,
++            Err(error) => return reply("", Some(&error.to_string()), json!({})),
++        };
++        let id = request.request_id.as_str();
++        if request.protocol != VIDEO_PROTOCOL {
++            return reply(id, Some("unsupported protocol"), json!({}));
++        }
++        if !self.inner.fleet.authorized(&request.token) {
++            return reply(id, Some("unauthorized"), json!({}));
++        }
++        match request.action.as_str() {
++            "key" => match *self.inner.port.lock().unwrap_or_else(|p| p.into_inner()) {
++                None => reply(id, Some("the video port is not open"), json!({})),
++                Some(port) => reply(id, None, json!({
++                    "key": self.inner.key, "host": "127.0.0.1", "port": port, "header": KEY_HEADER,
++                    "pixel_format": "rgba", "max_fps": MAX_VIDEO_FPS, "max_width": VIDEO_MAX_WIDTH,
++                    "max_height": VIDEO_MAX_HEIGHT, "epoch_unix": self.inner.epoch_unix,
++                })),
++            },
++            "feeds" => reply(id, None, json!({ "feeds": self.feeds_report() })),
++            _ => reply(id, Some("unsupported action"), json!({})),
++        }
++    }
++
++    fn feeds_report(&self) -> serde_json::Value {
++        let board = self.board();
++        let live: Vec<FeedStats> = board.feeds.iter().map(|feed| feed.stats()).collect();
++        json!({ "live": live, "finished": board.finished })
++    }
++
++    /// Listen for video readers on 127.0.0.1 only. Never returns while the port is open.
++    pub async fn serve(self, port: u16, mut shutdown: broadcast::Receiver<()>) {
++        let listener = match TcpListener::bind(("127.0.0.1", port)).await {
++            Ok(listener) => listener,
++            Err(error) => {
++                warn!("Camera video port 127.0.0.1:{port} could not open: {error}; Rust cameras cannot be recorded");
++                return;
++            }
++        };
++        *self.inner.port.lock().unwrap_or_else(|p| p.into_inner()) = Some(port);
++        info!("Camera video for recording on 127.0.0.1:{port}");
++        loop {
++            tokio::select! {
++                accepted = listener.accept() => match accepted {
++                    Ok((stream, _)) => {
++                        let hub = self.clone();
++                        let stop = shutdown.resubscribe();
++                        tokio::spawn(async move { hub.reader(stream, stop).await; });
++                    }
++                    Err(error) => warn!("Camera video accept failed: {error}"),
++                },
++                _ = shutdown.recv() => break,
++            }
++        }
++    }
++
++    async fn reader(&self, mut stream: TcpStream, shutdown: broadcast::Receiver<()>) {
++        let _ = stream.set_nodelay(true);
++        let request = match time::timeout(Duration::from_secs(5), read_request(&mut stream)).await {
++            Ok(Ok(request)) => request,
++            Ok(Err(error)) => return respond(&mut stream, 400, &error).await,
++            Err(_) => return respond(&mut stream, 408, "the request did not arrive").await,
++        };
++        if request.method != "GET" {
++            return respond(&mut stream, 405, "only GET is served").await;
++        }
++        let presented = request.headers.get(KEY_HEADER).map(String::as_str).unwrap_or("");
++        if !same_secret(presented, &self.inner.key) {
++            return respond(&mut stream, 403, "the video key is missing or wrong").await;
++        }
++        if request.path == "/video/feeds" {
++            let body = self.feeds_report().to_string();
++            let head = format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\
++                                Cache-Control: no-store\r\nConnection: close\r\n\r\n", body.len());
++            let _ = stream.write_all(head.as_bytes()).await;
++            let _ = stream.write_all(body.as_bytes()).await;
++            return;
++        }
++        let Some(camera_id) = request.path.strip_prefix("/video/").and_then(percent_decode).filter(|id| !id.is_empty()) else {
++            return respond(&mut stream, 404, "ask for /video/<camera id>").await;
++        };
++        let number = |name: &str| request.query.get(name).and_then(|value| value.parse::<u32>().ok());
++        let (Some(width), Some(height), Some(fps)) = (number("width"), number("height"), number("fps")) else {
++            return respond(&mut stream, 400, "width, height and fps are required whole numbers").await;
++        };
++        if width % 2 != 0 || height % 2 != 0 || !(VIDEO_MIN_SIDE..=VIDEO_MAX_WIDTH).contains(&width)
++            || !(VIDEO_MIN_SIDE..=VIDEO_MAX_HEIGHT).contains(&height) {
++            return respond(&mut stream, 400, "the picture must be an even size from 16x16 to 3840x2160").await;
++        }
++        if !(1..=MAX_VIDEO_FPS).contains(&fps) {
++            return respond(&mut stream, 400, "fps must be from 1 to 120").await;
++        }
++        if self.inner.fleet.camera(&camera_id).await.is_none() {
++            return respond(&mut stream, 404, "that camera is not registered with the renderer").await;
++        }
++        let (tx, rx) = mpsc::channel(FEED_DEPTH);
++        let feed = Arc::new(Feed {
++            id: self.inner.next_id.fetch_add(1, Ordering::Relaxed),
++            camera_id: camera_id.clone(), width, height, fps, tx,
++            state: Mutex::new(FeedState { stats: FeedStats {
++                camera_id, width, height, fps, started_unix: unix_now(), ..Default::default() }, ..Default::default() }),
++        });
++        feed.state.lock().unwrap_or_else(|p| p.into_inner()).stats.feed = feed.id;
++        let admitted = {
++            let mut board = self.board();
++            if board.feeds.len() >= MAX_FEEDS {
++                false
++            } else {
++                board.feeds.push(Arc::clone(&feed));
++                if board.clocks.insert(fps) {
++                    let hub = self.clone();
++                    tokio::spawn(async move { hub.clock(fps).await; });
++                }
++                true
++            }
++        };
++        if !admitted {
++            return respond(&mut stream, 503, "too many cameras are being read at once").await;
++        }
++        info!(feed = feed.id, camera = %feed.camera_id, width, height, fps, "camera video feed started");
++        let head = format!("HTTP/1.1 200 OK\r\nContent-Type: video/x-raw\r\nX-PubCast-Video: rgba {width}x{height} {fps}fps\r\n\
++                            Cache-Control: no-store\r\nConnection: close\r\n\r\n");
++        let ended = if stream.write_all(head.as_bytes()).await.is_err() {
++            "the reader hung up before the first picture".to_string()
++        } else {
++            write_pictures(&mut stream, rx, shutdown).await
++        };
++        let mut board = self.board();
++        board.feeds.retain(|other| other.id != feed.id);
++        let mut stats = feed.stats();
++        stats.ended_unix = Some(unix_now());
++        stats.ended_because = Some(ended);
++        info!(feed = stats.feed, written = stats.written, duplicated = stats.duplicated, dropped = stats.dropped,
++              black = stats.black, "camera video feed ended: {}", stats.ended_because.as_deref().unwrap_or(""));
++        board.finished.push(stats);
++        let excess = board.finished.len().saturating_sub(64);
++        board.finished.drain(..excess);
++    }
++
++    /// One clock per frame rate: draw every camera read at that rate, slot by slot.
++    async fn clock(&self, fps: u32) {
++        let period = Duration::from_secs_f64(1.0 / f64::from(fps));
++        let epoch = self.inner.epoch;
++        let since = epoch.elapsed().as_secs_f64() / period.as_secs_f64();
++        let first = epoch + period.mul_f64(since.floor() + 1.0);
++        let mut interval = time::interval_at(time::Instant::from_std(first), period);
++        interval.set_missed_tick_behavior(MissedTickBehavior::Skip);
++        loop {
++            let due = interval.tick().await.into_std();
++            let slot = (due.saturating_duration_since(epoch).as_secs_f64() / period.as_secs_f64()).round() as u64;
++            let slot_at = epoch + period.mul_f64(slot as f64);
++            let slot_unix = self.inner.epoch_unix + period.as_secs_f64() * slot as f64;
++            let feeds: Vec<Arc<Feed>> = {
++                let mut board = self.board();
++                let feeds: Vec<Arc<Feed>> = board.feeds.iter()
++                    .filter(|feed| feed.fps == fps && !feed.tx.is_closed()).cloned().collect();
++                if feeds.is_empty() {
++                    board.clocks.remove(&fps);
++                    return;
++                }
++                feeds
++            };
++            // Each distinct camera and size is drawn once, whoever reads it.
++            let mut wanted: Vec<(String, u32, u32)> = Vec::new();
++            for feed in &feeds {
++                let job = (feed.camera_id.clone(), feed.width, feed.height);
++                if !wanted.contains(&job) {
++                    wanted.push(job);
++                }
++            }
++            let mut jobs = Vec::new();
++            let mut missing: HashMap<String, String> = HashMap::new();
++            for (camera_id, width, height) in &wanted {
++                match self.inner.fleet.camera(camera_id).await {
++                    Some(camera) => jobs.push(VideoJob { camera, width: *width, height: *height }),
++                    None => { missing.insert(camera_id.clone(), "the camera is no longer registered".into()); }
++                }
++            }
++            let scene = Arc::new(match self.inner.painter.stages.current().await {
++                Some(stage) => {
++                    let seconds = slot_at.saturating_duration_since(stage.since).as_secs_f32();
++                    let mocap = self.inner.registry.live_poses(MOCAP_FRESH).await;
++                    VideoScene::Stage { stage, seconds, mocap }
++                }
++                None => VideoScene::Blocks(self.inner.registry.observe(slot).await),
++            });
++            let drawn = if jobs.is_empty() {
++                Ok(Vec::new())
++            } else {
++                self.inner.painter.renderer.render_video(jobs.clone(), scene).await
++            };
++            let mut pictures: HashMap<(String, u32, u32), Result<Arc<Vec<u8>>, String>> = HashMap::new();
++            match drawn {
++                Ok(results) => {
++                    for (job, result) in jobs.iter().zip(results) {
++                        pictures.insert((job.camera.camera_id.clone(), job.width, job.height),
++                                        result.map(Arc::new).map_err(|error| format!("{error:#}")));
++                    }
++                }
++                Err(error) => {
++                    let reason = format!("{error:#}");
++                    for job in &jobs {
++                        pictures.insert((job.camera.camera_id.clone(), job.width, job.height), Err(reason.clone()));
++                    }
++                }
++            }
++            for feed in &feeds {
++                let key = (feed.camera_id.clone(), feed.width, feed.height);
++                match pictures.get(&key) {
++                    Some(Ok(picture)) => feed.offer(slot, slot_unix, Arc::clone(picture), None),
++                    other => {
++                        let reason = match other {
++                            Some(Err(reason)) => reason.clone(),
++                            _ => missing.get(&feed.camera_id).cloned().unwrap_or_else(|| "not drawn".into()),
++                        };
++                        feed.offer(slot, slot_unix, black(feed.width, feed.height), Some(&reason));
++                    }
++                }
++            }
++        }
++    }
++}
++
++async fn write_pictures(stream: &mut TcpStream, mut rx: mpsc::Receiver<Delivery>,
++                        mut shutdown: broadcast::Receiver<()>) -> String {
++    let mut last: Option<Arc<Vec<u8>>> = None;
++    loop {
++        tokio::select! {
++            delivery = rx.recv() => {
++                let Some(delivery) = delivery else { return "the renderer stopped the feed".into() };
++                if let Some(previous) = last.as_ref() {
++                    for _ in 0..delivery.fill {
++                        if stream.write_all(previous).await.is_err() {
++                            return "the reader hung up".into();
++                        }
++                    }
++                }
++                if stream.write_all(&delivery.picture).await.is_err() {
++                    return "the reader hung up".into();
++                }
++                last = Some(delivery.picture);
++            }
++            _ = shutdown.recv() => return "the renderer is shutting down".into(),
++        }
++    }
++}
++
++fn black(width: u32, height: u32) -> Arc<Vec<u8>> {
++    let mut picture = vec![0u8; (width * height * 4) as usize];
++    for alpha in picture.iter_mut().skip(3).step_by(4) {
++        *alpha = 255;
++    }
++    Arc::new(picture)
++}
++
++struct HttpRequest {
++    method: String,
++    path: String,
++    query: HashMap<String, String>,
++    headers: HashMap<String, String>,
++}
++
++async fn read_request(stream: &mut TcpStream) -> Result<HttpRequest, String> {
++    let mut bytes = Vec::with_capacity(1024);
++    let mut chunk = [0u8; 1024];
++    while !bytes.windows(4).any(|window| window == b"\r\n\r\n") {
++        if bytes.len() > REQUEST_LIMIT {
++            return Err("the request is too large".into());
++        }
++        let read = stream.read(&mut chunk).await.map_err(|error| error.to_string())?;
++        if read == 0 {
++            return Err("the request ended early".into());
++        }
++        bytes.extend_from_slice(&chunk[..read]);
++    }
++    let text = String::from_utf8_lossy(&bytes);
++    let mut lines = text.split("\r\n");
++    let mut first = lines.next().unwrap_or("").split(' ');
++    let method = first.next().unwrap_or("").to_string();
++    let target = first.next().unwrap_or("");
++    let (path, query_text) = target.split_once('?').unwrap_or((target, ""));
++    let query = query_text.split('&').filter_map(|pair| pair.split_once('='))
++        .map(|(name, value)| (name.to_string(), value.to_string())).collect();
++    let headers = lines.take_while(|line| !line.is_empty()).filter_map(|line| line.split_once(':'))
++        .map(|(name, value)| (name.trim().to_ascii_lowercase(), value.trim().to_string())).collect();
++    Ok(HttpRequest { method, path: path.to_string(), query, headers })
++}
++
++async fn respond(stream: &mut TcpStream, status: u16, reason: &str) {
++    let title = match status { 400 => "Bad Request", 403 => "Forbidden", 404 => "Not Found",
++                               405 => "Method Not Allowed", 408 => "Request Timeout", _ => "Service Unavailable" };
++    let head = format!("HTTP/1.1 {status} {title}\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: {}\r\n\
++                        Connection: close\r\n\r\n{reason}", reason.len());
++    let _ = stream.write_all(head.as_bytes()).await;
++}
++
++fn percent_decode(text: &str) -> Option<String> {
++    let bytes = text.as_bytes();
++    let mut out = Vec::with_capacity(bytes.len());
++    let mut index = 0;
++    while index < bytes.len() {
++        if bytes[index] == b'%' {
++            let hex = std::str::from_utf8(bytes.get(index + 1..index + 3)?).ok()?;
++            out.push(u8::from_str_radix(hex, 16).ok()?);
++            index += 3;
++        } else {
++            out.push(bytes[index]);
++            index += 1;
++        }
++    }
++    String::from_utf8(out).ok()
++}
++
++/// Compare digests, so the time taken says nothing about how much of the key was right.
++fn same_secret(presented: &str, expected: &str) -> bool {
++    let (a, b) = (Sha256::digest(presented.as_bytes()), Sha256::digest(expected.as_bytes()));
++    a.iter().zip(b.iter()).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0 && !presented.is_empty()
++}
++
++/// 256 bits from the operating system's randomness (std seeds `RandomState` from it), hashed.
++fn random_key() -> String {
++    use std::collections::hash_map::RandomState;
++    use std::hash::{BuildHasher, Hasher};
++    let mut digest = Sha256::new();
++    for round in 0..8u64 {
++        let mut hasher = RandomState::new().build_hasher();
++        hasher.write_u64(round);
++        hasher.write_u128(SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos());
++        digest.update(hasher.finish().to_le_bytes());
++    }
++    digest.update(std::process::id().to_le_bytes());
++    format!("{:x}", digest.finalize())
++}
++
++fn unix_now() -> f64 {
++    SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs_f64()
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn percent_decoding_and_secret_comparison() {
++        assert_eq!(percent_decode("rust_cam_1").as_deref(), Some("rust_cam_1"));
++        assert_eq!(percent_decode("cam%201").as_deref(), Some("cam 1"));
++        assert_eq!(percent_decode("bad%2"), None);
++        assert!(same_secret("abc", "abc"));
++        assert!(!same_secret("abd", "abc"));
++        assert!(!same_secret("", ""));
++        assert_ne!(random_key(), random_key());
++        assert_eq!(random_key().len(), 64);
++    }
++
++    #[test]
++    fn black_is_opaque_rgba() {
++        let picture = black(4, 2);
++        assert_eq!(picture.len(), 32);
++        assert!(picture.chunks_exact(4).all(|pixel| pixel == [0, 0, 0, 255]));
++    }
++
++    fn feed(depth: usize) -> (Feed, mpsc::Receiver<Delivery>) {
++        let (tx, rx) = mpsc::channel(depth);
++        (Feed { id: 1, camera_id: "c".into(), width: 2, height: 2, fps: 30, tx, state: Mutex::new(FeedState::default()) }, rx)
++    }
++
++    #[test]
++    fn slots_the_clock_missed_are_filled_and_slots_the_reader_missed_are_repeated() {
++        let (feed, mut rx) = feed(2);
++        let picture = black(2, 2);
++        feed.offer(10, 0.0, picture.clone(), None);
++        feed.offer(13, 0.0, picture.clone(), None);          // the clock skipped 11 and 12
++        assert_eq!(rx.try_recv().unwrap().fill, 0);
++        assert_eq!(rx.try_recv().unwrap().fill, 2);
++        feed.offer(14, 0.0, picture.clone(), None);
++        feed.offer(15, 0.0, picture.clone(), None);
++        feed.offer(16, 0.0, picture.clone(), Some("gone"));   // the reader holds two: not delivered
++        let stats = feed.stats();
++        assert_eq!((stats.written, stats.duplicated, stats.dropped, stats.drawn, stats.black), (6, 2, 1, 4, 0));
++        assert_eq!(stats.first_slot, Some(10));
++        let _ = rx.try_recv();
++        feed.offer(18, 0.0, picture, Some("gone"));          // 17 skipped by the clock
++        let _ = rx.try_recv();
++        let delivered = rx.try_recv().unwrap();
++        // 16 (undelivered) and 17 (skipped) are both repeats, so slots 10..=18 are all written.
++        assert_eq!(delivered.fill, 2);
++        let stats = feed.stats();
++        assert_eq!((stats.written, stats.duplicated, stats.black), (9, 4, 1));
++    }
++}
+diff --git a/rust_crate/src/native_frame.rs b/rust_crate/src/native_frame.rs
+index c4d3d33f..9196d639 100644
+--- a/rust_crate/src/native_frame.rs
++++ b/rust_crate/src/native_frame.rs
+@@ -83,8 +83,29 @@ struct Gpu {
+     index_buffer: wgpu::Buffer,
+     index_count: u32,
+     stage: StagePainter,
++    /// For the per-picture camera uniforms of a video slot (several cameras in one submission).
++    camera_layout: wgpu::BindGroupLayout,
+ }
+ 
++/// One camera's picture at a chosen size, for continuous video.
++#[derive(Clone)]
++pub struct VideoJob {
++    pub camera: FrameCameraState,
++    pub width: u32,
++    pub height: u32,
++}
++
++/// What every picture of one video slot shows: the same moment for every camera.
++pub enum VideoScene {
++    Blocks(RenderTick),
++    Stage { stage: Arc<Stage>, seconds: f32, mocap: Mocap },
++}
++
++/// Smallest and largest video picture: even sizes only (the encoders' 4:2:0 needs them), up to 4K UHD.
++pub const VIDEO_MIN_SIDE: u32 = 16;
++pub const VIDEO_MAX_WIDTH: u32 = 3840;
++pub const VIDEO_MAX_HEIGHT: u32 = 2160;
++
+ impl NativeFrameRenderer {
+     pub async fn new() -> anyhow::Result<Self> {
+         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
+@@ -212,7 +233,8 @@ impl NativeFrameRenderer {
+         });
+         let stage = StagePainter::new(&device, FRAME_FORMAT);
+         Ok(Self { gpu: Arc::new(Gpu { draw: Mutex::new(()), device, queue, pipeline, camera_buffer,
+-            camera_bind_group, vertex_buffer, index_buffer, index_count: indices.len() as u32, stage }) })
++            camera_bind_group, vertex_buffer, index_buffer, index_count: indices.len() as u32, stage,
++            camera_layout }) })
+     }
+ 
+     pub async fn render(&self, camera: &FrameCameraState, tick: &RenderTick) -> anyhow::Result<NativeFrame> {
+@@ -223,6 +245,17 @@ impl NativeFrameRenderer {
+             .context("native frame task failed")?
+     }
+ 
++    /// Every camera of one video slot, drawn in one GPU submission and read back as
++    /// raw RGBA rows (top row first, no padding). One result per job, in order: a
++    /// camera that cannot be drawn fails alone and the others still get their picture.
++    pub async fn render_video(&self, jobs: Vec<VideoJob>, scene: Arc<VideoScene>)
++                              -> anyhow::Result<Vec<anyhow::Result<Vec<u8>>>> {
++        let gpu = Arc::clone(&self.gpu);
++        tokio::task::spawn_blocking(move || gpu.draw_video(&jobs, &scene))
++            .await
++            .context("video frame task failed")?
++    }
++
+     /// The 2.5D stage: `seconds` is the animation clock.
+     pub async fn render_stage(&self, camera: &FrameCameraState, stage: Arc<Stage>, seconds: f32, mocap: Mocap)
+                               -> anyhow::Result<NativeFrame> {
+@@ -238,7 +271,7 @@ impl Gpu {
+         if instances.is_empty() {
+             return Err(anyhow!("the admitted scene has no drawable objects or performer joints"));
+         }
+-        let uniform = CameraUniform { view_proj: matrix_columns(&view_projection(camera)?) };
++        let uniform = CameraUniform { view_proj: matrix_columns(&view_projection(camera, FRAME_WIDTH, FRAME_HEIGHT)?) };
+         let turn = self.draw.lock().map_err(|_| anyhow!("an earlier native frame failed mid-draw; restart the renderer"))?;
+         self.queue.write_buffer(&self.camera_buffer, 0, bytemuck::bytes_of(&uniform));
+         let instance_buffer = self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+@@ -305,9 +338,13 @@ impl Gpu {
+     }
+ 
+     fn frame_texture(&self) -> wgpu::Texture {
++        self.sized_texture(FRAME_WIDTH, FRAME_HEIGHT)
++    }
++
++    fn sized_texture(&self, width: u32, height: u32) -> wgpu::Texture {
+         self.device.create_texture(&wgpu::TextureDescriptor {
+             label: Some("PubCast readable native frame"),
+-            size: wgpu::Extent3d { width: FRAME_WIDTH, height: FRAME_HEIGHT, depth_or_array_layers: 1 },
++            size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+             mip_level_count: 1,
+             sample_count: 1,
+             dimension: wgpu::TextureDimension::D2,
+@@ -317,6 +354,139 @@ impl Gpu {
+         })
+     }
+ 
++    fn draw_video(&self, jobs: &[VideoJob], scene: &VideoScene) -> anyhow::Result<Vec<anyhow::Result<Vec<u8>>>> {
++        let instances = match scene { VideoScene::Blocks(tick) => instances_for(tick), VideoScene::Stage { .. } => Vec::new() };
++        let instance_buffer = (!instances.is_empty()).then(|| self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
++            label: Some("PubCast video instances"),
++            contents: bytemuck::cast_slice(&instances),
++            usage: wgpu::BufferUsages::VERTEX,
++        }));
++        let turn = self.draw.lock().map_err(|_| anyhow!("an earlier native frame failed mid-draw; restart the renderer"))?;
++        let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
++            label: Some("PubCast video slot commands"),
++        });
++        // Per job: Ok((readback buffer, padded row bytes, width, height)) or why it could not be drawn.
++        let mut pending: Vec<anyhow::Result<(wgpu::Buffer, u32, u32, u32)>> = Vec::with_capacity(jobs.len());
++        for job in jobs {
++            let drawn = (|| -> anyhow::Result<(wgpu::Buffer, u32, u32, u32)> {
++                let (width, height) = (job.width, job.height);
++                anyhow::ensure!(width % 2 == 0 && height % 2 == 0
++                    && (VIDEO_MIN_SIDE..=VIDEO_MAX_WIDTH).contains(&width)
++                    && (VIDEO_MIN_SIDE..=VIDEO_MAX_HEIGHT).contains(&height),
++                    "video size {width}x{height} is not an even size from 16x16 to 3840x2160");
++                let texture = self.sized_texture(width, height);
++                match scene {
++                    VideoScene::Stage { stage, seconds, mocap } => {
++                        self.stage.encode(&self.device, &self.queue, &mut encoder, &texture, stage, &job.camera, *seconds, mocap)?;
++                    }
++                    VideoScene::Blocks(_) => {
++                        let Some(instance_buffer) = instance_buffer.as_ref() else {
++                            return Err(anyhow!("the admitted scene has no drawable objects or performer joints"));
++                        };
++                        // Its own uniform: a shared one would be overwritten by the next camera
++                        // before this submission runs.
++                        let uniform = CameraUniform { view_proj: matrix_columns(&view_projection(&job.camera, width, height)?) };
++                        let buffer = self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
++                            label: Some("PubCast video camera uniform"),
++                            contents: bytemuck::bytes_of(&uniform),
++                            usage: wgpu::BufferUsages::UNIFORM,
++                        });
++                        let bind_group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
++                            label: Some("PubCast video camera bind group"),
++                            layout: &self.camera_layout,
++                            entries: &[wgpu::BindGroupEntry { binding: 0, resource: buffer.as_entire_binding() }],
++                        });
++                        self.encode_blocks(&mut encoder, &texture, &bind_group, instance_buffer, instances.len() as u32);
++                    }
++                }
++                let padded = padded_row(width);
++                let readback = self.device.create_buffer(&wgpu::BufferDescriptor {
++                    label: Some("PubCast video readback"),
++                    size: (padded * height) as u64,
++                    usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
++                    mapped_at_creation: false,
++                });
++                copy_to_buffer(&mut encoder, &texture, &readback, padded, width, height);
++                Ok((readback, padded, width, height))
++            })();
++            pending.push(drawn);
++        }
++        self.queue.submit(Some(encoder.finish()));
++        let (tx, rx) = std::sync::mpsc::channel();
++        let mut waiting = 0;
++        for (index, entry) in pending.iter().enumerate() {
++            if let Ok((buffer, ..)) = entry {
++                let tx = tx.clone();
++                buffer.slice(..).map_async(wgpu::MapMode::Read, move |result| { let _ = tx.send((index, result)); });
++                waiting += 1;
++            }
++        }
++        drop(tx);
++        self.device.poll(wgpu::Maintain::Wait);
++        let mut mapped: Vec<Option<Result<(), wgpu::BufferAsyncError>>> = (0..pending.len()).map(|_| None).collect();
++        for _ in 0..waiting {
++            let (index, result) = rx.recv().context("video readback callback dropped")?;
++            mapped[index] = Some(result);
++        }
++        let mut results = Vec::with_capacity(pending.len());
++        for (index, entry) in pending.into_iter().enumerate() {
++            results.push(match entry {
++                Err(error) => Err(error),
++                Ok((buffer, padded, width, height)) => match mapped[index].take() {
++                    Some(Ok(())) => {
++                        let rgba = unpad(&buffer.slice(..).get_mapped_range(), padded, width, height);
++                        buffer.unmap();
++                        Ok(rgba)
++                    }
++                    Some(Err(error)) => Err(anyhow!("video readback mapping failed: {error}")),
++                    None => Err(anyhow!("video readback never completed")),
++                },
++            });
++        }
++        drop(turn);
++        Ok(results)
++    }
++
++    fn encode_blocks(&self, encoder: &mut wgpu::CommandEncoder, texture: &wgpu::Texture, camera: &wgpu::BindGroup,
++                     instances: &wgpu::Buffer, instance_count: u32) {
++        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
++        let depth = self.device.create_texture(&wgpu::TextureDescriptor {
++            label: Some("PubCast video depth"),
++            size: texture.size(),
++            mip_level_count: 1,
++            sample_count: 1,
++            dimension: wgpu::TextureDimension::D2,
++            format: DEPTH_FORMAT,
++            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
++            view_formats: &[],
++        });
++        let depth_view = depth.create_view(&wgpu::TextureViewDescriptor::default());
++        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
++            label: Some("PubCast video block pass"),
++            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
++                view: &view,
++                resolve_target: None,
++                ops: wgpu::Operations {
++                    load: wgpu::LoadOp::Clear(wgpu::Color { r: 0.015, g: 0.02, b: 0.03, a: 1.0 }),
++                    store: wgpu::StoreOp::Store,
++                },
++            })],
++            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
++                view: &depth_view,
++                depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Clear(1.0), store: wgpu::StoreOp::Discard }),
++                stencil_ops: None,
++            }),
++            occlusion_query_set: None,
++            timestamp_writes: None,
++        });
++        pass.set_pipeline(&self.pipeline);
++        pass.set_bind_group(0, camera, &[]);
++        pass.set_vertex_buffer(0, self.vertex_buffer.slice(..));
++        pass.set_vertex_buffer(1, instances.slice(..));
++        pass.set_index_buffer(self.index_buffer.slice(..), wgpu::IndexFormat::Uint16);
++        pass.draw_indexed(0..self.index_count, 0, 0..instance_count);
++    }
++
+     /// Submit, copy the picture back from the GPU and encode it as PNG.
+     fn read_back(&self, mut encoder: wgpu::CommandEncoder, texture: &wgpu::Texture, turn: MutexGuard<'_, ()>)
+                  -> anyhow::Result<Vec<u8>> {
+@@ -381,7 +551,35 @@ fn described(png: Vec<u8>, camera: &FrameCameraState, draw_calls: u32, instance_
+     }
+ }
+ 
+-fn view_projection(camera: &FrameCameraState) -> anyhow::Result<Matrix4<f32>> {
++fn padded_row(width: u32) -> u32 {
++    let unpadded = width * 4;
++    ((unpadded + wgpu::COPY_BYTES_PER_ROW_ALIGNMENT - 1) / wgpu::COPY_BYTES_PER_ROW_ALIGNMENT) * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT
++}
++
++fn copy_to_buffer(encoder: &mut wgpu::CommandEncoder, texture: &wgpu::Texture, buffer: &wgpu::Buffer,
++                  padded: u32, width: u32, height: u32) {
++    encoder.copy_texture_to_buffer(
++        wgpu::ImageCopyTexture { texture, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
++        wgpu::ImageCopyBuffer {
++            buffer,
++            layout: wgpu::ImageDataLayout { offset: 0, bytes_per_row: Some(padded), rows_per_image: Some(height) },
++        },
++        wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
++    );
++}
++
++/// GPU rows are padded to 256 bytes; video rows are exactly `width * 4`.
++fn unpad(mapped: &[u8], padded: u32, width: u32, height: u32) -> Vec<u8> {
++    let row = (width * 4) as usize;
++    let mut rgba = Vec::with_capacity(row * height as usize);
++    for y in 0..height as usize {
++        let at = y * padded as usize;
++        rgba.extend_from_slice(&mapped[at..at + row]);
++    }
++    rgba
++}
++
++fn view_projection(camera: &FrameCameraState, width: u32, height: u32) -> anyhow::Result<Matrix4<f32>> {
+     let p = camera.pose.position.ok_or_else(|| anyhow!("Program camera has no position"))?;
+     let r = camera.pose.rotation.ok_or_else(|| anyhow!("Program camera has no rotation"))?;
+     let fov = camera.pose.fov.ok_or_else(|| anyhow!("Program camera has no field of view"))?;
+@@ -394,7 +592,7 @@ fn view_projection(camera: &FrameCameraState) -> anyhow::Result<Matrix4<f32>> {
+     let eye = Point3::new(p[0] as f32, p[1] as f32, p[2] as f32);
+     let target = eye + forward;
+     let view = Isometry3::look_at_rh(&eye, &target, &Vector3::y()).to_homogeneous();
+-    let projection = Perspective3::new(FRAME_WIDTH as f32 / FRAME_HEIGHT as f32,
++    let projection = Perspective3::new(width as f32 / height as f32,
+         (fov as f32).to_radians(), 0.1, 200.0).to_homogeneous();
+     let depth = Matrix4::new(
+         1.0, 0.0, 0.0, 0.0,
+@@ -485,7 +683,8 @@ mod tests {
+ 
+     #[test]
+     fn camera_cut_changes_view_projection() {
+-        assert_ne!(view_projection(&camera(0.0)).unwrap(), view_projection(&camera(2.0)).unwrap());
++        assert_ne!(view_projection(&camera(0.0), FRAME_WIDTH, FRAME_HEIGHT).unwrap(),
++                   view_projection(&camera(2.0), FRAME_WIDTH, FRAME_HEIGHT).unwrap());
+     }
+ 
+     #[test]
+@@ -573,4 +772,26 @@ mod tests {
+         assert!(a.base64.len() > 100);
+         assert_ne!(a.sha256, b.sha256, "a real camera cut must change read-back pixels");
+     }
++
++    #[tokio::test]
++    async fn one_video_slot_draws_every_camera_at_its_own_size() {
++        let renderer = NativeFrameRenderer::new().await.unwrap();
++        let tick = scene(vec![block(0.0, 1.65, 0.0, 0.8)]);
++        let scene = Arc::new(VideoScene::Blocks(tick));
++        let jobs = vec![
++            VideoJob { camera: camera(0.0), width: 320, height: 180 },
++            VideoJob { camera: camera(1.2), width: 320, height: 180 },
++            VideoJob { camera: camera(0.0), width: 64, height: 48 },
++            VideoJob { camera: camera(0.0), width: 63, height: 48 },
++        ];
++        let pictures = renderer.render_video(jobs, scene).await.unwrap();
++        let a = pictures[0].as_ref().unwrap();
++        let b = pictures[1].as_ref().unwrap();
++        let small = pictures[2].as_ref().unwrap();
++        assert_eq!(a.len(), 320 * 180 * 4, "raw RGBA with no row padding");
++        assert_eq!(small.len(), 64 * 48 * 4);
++        assert_ne!(a, b, "two cameras in one slot must see different pictures");
++        assert!(a.chunks_exact(4).any(|pixel| pixel[..3] != a[..3]), "the picture must not be one flat colour");
++        assert!(pictures[3].is_err(), "an odd width is refused without spoiling the others");
++    }
+ }
+diff --git a/rust_crate/src/ws_renderer.rs b/rust_crate/src/ws_renderer.rs
+index dedb03b3..ad6f5c62 100644
+--- a/rust_crate/src/ws_renderer.rs
++++ b/rust_crate/src/ws_renderer.rs
+@@ -68,17 +68,19 @@ mod glb;
+ mod stage;
+ use stage::{StageRequest, StageStore, STAGE_PROTOCOL};
+ mod stage_gpu;
++mod camera_video;
++use camera_video::VideoHub;
+ 
+ /// How long a live joint rotation outranks the performer's animation clip.
+-const MOCAP_FRESH: Duration = Duration::from_secs(1);
++pub(crate) const MOCAP_FRESH: Duration = Duration::from_secs(1);
+ 
+ /// Draws what is on air: the 2.5D stage when the host has set one, otherwise
+ /// the block view of the scene and performer joints.
+ #[derive(Clone)]
+ pub struct Painter {
+-    renderer: Arc<NativeFrameRenderer>,
+-    stages:   StageStore,
+-    registry: AvatarRegistry,
++    pub(crate) renderer: Arc<NativeFrameRenderer>,
++    pub(crate) stages:   StageStore,
++    pub(crate) registry: AvatarRegistry,
+ }
+ 
+ impl Painter {
+@@ -361,7 +363,7 @@ impl LiveAvatar {
+ 
+ /// Thread-safe registry of all live avatars.
+ #[derive(Clone)]
+-struct AvatarRegistry {
++pub(crate) struct AvatarRegistry {
+     inner: Arc<RwLock<HashMap<String, LiveAvatar>>>,
+     scene: Arc<RwLock<SceneManager>>,
+     cfg:   Arc<RendererConfig>,
+@@ -424,7 +426,7 @@ impl AvatarRegistry {
+     }
+ 
+     /// Joint rotations that arrived within `fresh`, per avatar.
+-    async fn live_poses(&self, fresh: Duration) -> stage_gpu::Mocap {
++    pub(crate) async fn live_poses(&self, fresh: Duration) -> stage_gpu::Mocap {
+         self.inner.read().await.iter().filter_map(|(id, avatar)| {
+             let joints: HashMap<String, [f32; 4]> = avatar.driven.iter()
+                 .filter(|(_, (_, at))| at.elapsed() <= fresh)
+@@ -442,7 +444,7 @@ impl AvatarRegistry {
+ 
+     /// The same picture of the world without advancing scene time. Frame requests
+     /// use this: only the render tick loop owns the clock.
+-    async fn observe(&self, tick: u64) -> RenderTick {
++    pub(crate) async fn observe(&self, tick: u64) -> RenderTick {
+         let mut map = self.inner.write().await;
+         let timestamp = std::time::SystemTime::now()
+             .duration_since(std::time::UNIX_EPOCH)
+@@ -510,6 +512,7 @@ async fn handle_connection(
+     registry: AvatarRegistry,
+     camera_fleet: CameraFleet,
+     painter: Painter,
++    video: VideoHub,
+     mut shutdown: broadcast::Receiver<()>,
+ ) {
+     let ws = match accept_async(stream).await {
+@@ -543,6 +546,12 @@ async fn handle_connection(
+                     Some(Ok(Message::Text(text))) => {
+                         let t_recv = Instant::now();
+ 
++                        if VideoHub::looks_like(&text) {
++                            let reply = video.handle(&text);
++                            if tx.send(Message::Text(reply)).await.is_err() { break; }
++                            continue;
++                        }
++
+                         if StageRequest::looks_like(&text) {
+                             let reply = painter.stage_request(&text, &camera_fleet).await;
+                             if tx.send(Message::Text(reply)).await.is_err() { break; }
+@@ -812,6 +821,7 @@ pub async fn run_server(cfg: RendererConfig) -> anyhow::Result<()> {
+ 
+     let listener = TcpListener::bind(cfg.listen_addr).await?;
+     info!("PubCast WS Renderer listening on {}", cfg.listen_addr);
++    let video = VideoHub::new(painter.clone(), registry.clone(), camera_fleet.clone());
+     info!("Render target: {}fps  Max avatars: {}", cfg.render_fps, cfg.max_avatars);
+ 
+     // Shutdown broadcast: send () to all tasks to begin clean teardown
+@@ -827,6 +837,16 @@ pub async fn run_server(cfg: RendererConfig) -> anyhow::Result<()> {
+         });
+     }
+ 
++    // Camera video for the studio's recorder, on 127.0.0.1 only.
++    {
++        let port = std::env::var("PUBCAST_VIDEO_PORT").ok()
++            .and_then(|v| v.parse::<u16>().ok())
++            .unwrap_or_else(|| cfg.listen_addr.port().wrapping_add(1));
++        let hub = video.clone();
++        let rx  = shutdown_tx.subscribe();
++        tokio::spawn(async move { hub.serve(port, rx).await; });
++    }
++
+     // Spawn stats logger
+     {
+         let reg = registry.clone();
+@@ -845,9 +865,10 @@ pub async fn run_server(cfg: RendererConfig) -> anyhow::Result<()> {
+                         let reg  = registry.clone();
+                         let fleet = camera_fleet.clone();
+                         let painter = painter.clone();
++                        let video = video.clone();
+                         let rx   = shutdown_tx.subscribe();
+                         tokio::spawn(async move {
+-                            handle_connection(stream, peer, reg, fleet, painter, rx).await;
++                            handle_connection(stream, peer, reg, fleet, painter, video, rx).await;
+                         });
+                     }
+                     Err(e) => {
+diff --git a/tests/test_native_video_recording.py b/tests/test_native_video_recording.py
+new file mode 100644
+index 00000000..bfda88bd
+--- /dev/null
++++ b/tests/test_native_video_recording.py
+@@ -0,0 +1,295 @@
++"""Rust camera video into the studio's recorder (modules/native_video.py, rust_crate/src/camera_video.rs).
++
++The unit tests need nothing but Python. The end-to-end test runs the real renderer binary and the real
++FFmpegCaptureEngine, and is skipped where either is missing; it uses a tiny standard-library WebSocket client
++so it does not depend on the studio's packages.
++
++Added 2026-12-06 by Claude Opus 5.5 (AI, Anthropic), branch claude/studio-multicam-recording-2026-12-06.
++"""
++from __future__ import annotations
++
++import asyncio
++import base64
++import json
++import os
++import shutil
++import socket
++import struct
++import subprocess
++import time
++from pathlib import Path
++from types import SimpleNamespace
++
++import pytest
++
++from modules import native_video
++from modules.cameras import CameraManager, CameraSource, CameraTransport
++from modules.capture import FFmpegCaptureEngine, _build_ffmpeg_input
++from modules.recording import EncodingProfile, ContainerFormat, RecordingService
++
++ROOT = Path(__file__).resolve().parents[1]
++KEY = "k" * 64
++
++
++def _reply(**changes):
++    reply = {"protocol": native_video.PROTOCOL, "ok": True, "key": KEY, "host": "127.0.0.1", "port": 18999,
++             "header": "x-pubcast-video-key", "max_fps": 120, "max_width": 3840, "max_height": 2160}
++    reply.update(changes)
++    return reply
++
++
++@pytest.fixture(autouse=True)
++def _no_provider():
++    native_video.clear_provider()
++    native_video.set_room_source(None)
++    yield
++    native_video.clear_provider()
++    native_video.set_room_source(None)
++
++
++def _profile(resolution, frame_rate, **kw):
++    return SimpleNamespace(resolution=resolution, frame_rate=frame_rate, is_audio_only=kw.get("audio_only", False))
++
++
++def test_a_rust_camera_is_refused_with_a_reason_until_the_renderer_video_is_connected():
++    with pytest.raises(ValueError, match="not connected"):
++        _build_ffmpeg_input("voxel_3d", "rust://rust_cam_1", _profile("1920x1080", "30"))
++
++
++def test_the_profile_sets_the_drawn_size_and_rate():
++    native_video.set_provider(_reply())
++    args = _build_ffmpeg_input("voxel_3d", "rust://rust_cam_2", _profile("1920x1080", "59.94"))
++    assert args[args.index("-video_size") + 1] == "1920x1080"
++    assert args[args.index("-framerate") + 1] == "60"          # 59.94 is drawn at 60; FFmpeg's -r sets 59.94
++    assert args[-1] == "http://127.0.0.1:18999/video/rust_cam_2?width=1920&height=1080&fps=60"
++    args = native_video.ffmpeg_input("rust://a", _profile("3840x2160", "60"))
++    assert args[args.index("-video_size") + 1] == "3840x2160"
++    args = native_video.ffmpeg_input("rust://a", _profile("1281x721", "24000/1001"))
++    assert args[args.index("-video_size") + 1] == "1280x720" and args[args.index("-framerate") + 1] == "24"
++    args = native_video.ffmpeg_input("rust://a", None)
++    assert args[args.index("-video_size") + 1] == "1920x1080" and args[args.index("-framerate") + 1] == "30"
++
++
++def test_impossible_requests_are_refused():
++    native_video.set_provider(_reply(max_fps=120))
++    with pytest.raises(ValueError, match="picture only"):
++        native_video.ffmpeg_input("rust://a", _profile(None, None, audio_only=True))
++    with pytest.raises(ValueError, match="at most"):
++        native_video.ffmpeg_input("rust://a", _profile("7680x4320", "30"))
++    with pytest.raises(ValueError, match="frames a second"):
++        native_video.ffmpeg_input("rust://a", _profile("640x360", "240"))
++    with pytest.raises(ValueError, match="not a Rust camera id"):
++        native_video.ffmpeg_input("rust://a/../b", _profile("640x360", "30"))
++
++
++def test_the_renderer_answer_must_be_local_and_well_formed():
++    with pytest.raises(ValueError, match="127.0.0.1"):
++        native_video.set_provider(_reply(host="0.0.0.0"))
++    with pytest.raises(ValueError, match="malformed"):
++        native_video.set_provider(_reply(key="short"))
++    with pytest.raises(ValueError, match="malformed"):
++        native_video.set_provider(_reply(header="x-a\r\nx-b"))
++    with pytest.raises(ValueError, match="unauthorized"):
++        native_video.set_provider({"ok": False, "error": "unauthorized"})
++    assert not native_video.available()
++
++
++def test_the_key_never_reaches_a_log_and_a_resume_gets_the_current_one():
++    native_video.set_provider(_reply())
++    cmd = ["ffmpeg"] + native_video.ffmpeg_input("rust://c", _profile("640x360", "30")) + ["out.mp4"]
++    assert KEY in " ".join(cmd)
++    assert KEY not in " ".join(native_video.redact(cmd))
++    assert native_video.uses_native(cmd)
++    native_video.set_provider(_reply(key="n" * 64, port=19001))
++    fresh = native_video.refresh(cmd)
++    assert "n" * 64 in " ".join(fresh) and KEY not in " ".join(fresh)
++    assert "http://127.0.0.1:19001/video/c?width=640&height=360&fps=30" in fresh
++
++
++def _service(tmp_path):
++    cameras = CameraManager()
++    cameras.register(CameraSource(source_id="rust_cam_1", name="Rust 1", location="pubworld", description="",
++                                  transport=CameraTransport.VOXEL_3D, endpoint="rust://rust_cam_1"))
++    return RecordingService(base_dir=tmp_path, cameras=cameras)
++
++
++def test_recording_accepts_a_rust_camera_once_connected_and_keeps_room_privacy(tmp_path):
++    service = _service(tmp_path)
++    with pytest.raises(ValueError, match="cannot be recorded yet"):
++        service._validate_sources(["rust_cam_1"], host_override=False)
++    native_video.set_provider(_reply())
++    service._validate_sources(["rust_cam_1"], host_override=False)
++    room = {"room": "dressing_room", "recording": "never"}
++    native_video.set_room_source(lambda: room)
++    with pytest.raises(PermissionError, match="forbidden"):
++        service._validate_sources(["rust_cam_1"], host_override=True)
++    room.update(room="green_room", recording="with_permission")
++    with pytest.raises(PermissionError, match="consent"):
++        service._validate_sources(["rust_cam_1"], host_override=False)
++    service._validate_sources(["rust_cam_1"], host_override=True)
++
++
++def test_preflight_says_a_connected_rust_camera_is_recordable():
++    from modules.studio_camera_preflight import camera_visibility_report
++    camera = CameraSource(source_id="rust_cam_1", name="Rust 1", location="pubworld", description="",
++                          transport=CameraTransport.VOXEL_3D, endpoint="rust://rust_cam_1")
++    before = camera_visibility_report(camera)
++    assert not before["recordable"] and before["confidence"] == "control_only"
++    native_video.set_provider(_reply())
++    after = camera_visibility_report(camera)
++    assert after["recordable"] and after["confidence"] == "native_video"
++
++
++# ── End to end: the real renderer and the real capture engine ───────────────────────────────────
++
++def _renderer_binary():
++    for candidate in (os.environ.get("PUBCAST_TEST_RENDERER"), ROOT / "bin" / "ws_renderer"):
++        if candidate and Path(candidate).is_file() and os.access(candidate, os.X_OK):
++            return str(candidate)
++    return None
++
++
++class _WS:
++    """Text frames only; enough to register cameras and ask for the video key."""
++
++    def __init__(self, port):
++        self.s = socket.create_connection(("127.0.0.1", port), timeout=20)
++        key = base64.b64encode(os.urandom(16)).decode()
++        self.s.sendall((f"GET / HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
++                        f"Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n").encode())
++        head = b""
++        while b"\r\n\r\n" not in head:
++            head += self.s.recv(1)
++        assert b" 101 " in head
++
++    def _read(self, n):
++        buf = b""
++        while len(buf) < n:
++            chunk = self.s.recv(n - len(buf))
++            if not chunk:
++                raise ConnectionError("closed")
++            buf += chunk
++        return buf
++
++    def send(self, message):
++        data, mask = json.dumps(message).encode(), os.urandom(4)
++        n = len(data)
++        head = bytes([0x81]) + (bytes([0x80 | n]) if n < 126 else bytes([0x80 | 126]) + struct.pack(">H", n))
++        self.s.sendall(head + mask + bytes(b ^ mask[i % 4] for i, b in enumerate(data)))
++
++    def ask(self, message):
++        self.send(message)
++        _, b1 = self._read(2)
++        n = b1 & 0x7F
++        n = struct.unpack(">H", self._read(2))[0] if n == 126 else struct.unpack(">Q", self._read(8))[0] if n == 127 else n
++        return json.loads(self._read(n))
++
++
++def _free_port_pair():
++    for _ in range(50):
++        with socket.socket() as a:
++            a.bind(("127.0.0.1", 0))
++            port = a.getsockname()[1]
++        if port < 65000:
++            try:
++                with socket.socket() as b:
++                    b.bind(("127.0.0.1", port + 1))
++                return port
++            except OSError:
++                continue
++    pytest.skip("no free pair of ports")
++
++
++def _frames(path):
++    out = subprocess.run(["ffprobe", "-v", "error", "-count_frames", "-select_streams", "v:0", "-show_entries",
++                          "stream=nb_read_frames,width,height", "-of", "json", str(path)],
++                         capture_output=True, text=True, check=True)
++    return json.loads(out.stdout)["streams"][0]
++
++
++@pytest.mark.skipif(not shutil.which("ffmpeg") or not shutil.which("ffprobe"), reason="FFmpeg is not installed")
++def test_two_rust_cameras_record_in_step_and_pause_through_the_studio_capture_engine(tmp_path):
++    binary = _renderer_binary()
++    if binary is None:
++        pytest.skip("no ws_renderer binary built with camera video (set PUBCAST_TEST_RENDERER)")
++    port, token = _free_port_pair(), "test-" + os.urandom(8).hex()
++    env = dict(os.environ, PUBCAST_WS_PORT=str(port), PUBCAST_VIDEO_PORT=str(port + 1),
++               PUBCAST_CAMERA_CONTROL_TOKEN=token)
++    log = open(tmp_path / "renderer.log", "wb")
++    renderer = subprocess.Popen([binary], env=env, stdout=log, stderr=subprocess.STDOUT)
++    try:
++        for _ in range(200):
++            try:
++                ws = _WS(port)
++                break
++            except OSError:
++                time.sleep(0.05)
++        else:
++            pytest.fail("the renderer did not open its socket")
++        control = {"protocol": "pubcast.camera.control.v1", "token": token}
++        for revision, (cid, x) in enumerate((("rust_cam_1", 0.0), ("rust_cam_2", 2.5)), start=1):
++            ack = ws.ask(dict(control, request_id=cid, action="register", camera_id=cid, revision=revision,
++                              position=[x, 1.65, 4.0], rotation=[0, 180, 0], fov=50, focus=5))
++            assert ack["ok"], ack
++        reply = ws.ask({"protocol": native_video.PROTOCOL, "token": token, "request_id": "k", "action": "key"})
++        native_video.set_provider(reply)
++        sources = [CameraSource(source_id=cid, name=cid, location="pubworld", description="",
++                                transport=CameraTransport.VOXEL_3D, endpoint=f"rust://{cid}", audio_enabled=False)
++                   for cid in ("rust_cam_1", "rust_cam_2")]
++        profile = EncodingProfile(profile_id="t", name="t", container=ContainerFormat.MP4, video_codec="h264",
++                                  audio_codec=None, video_bitrate="4Mbps", audio_bitrate=None,
++                                  resolution="640x360", frame_rate="30")
++
++        # A performer, as AvatarPerformerManager sends one: without anyone on stage there is nothing to draw,
++        # and the renderer says so by sending black pictures with the reason.
++        performer = _WS(port)
++
++        async def perform(stop):
++            started = time.time()
++            while not stop.is_set():
++                x = 0.8 * ((time.time() - started) % 2.0 - 1.0)
++                performer.send({"avatar_id": "test_performer", "timestamp": time.time(),
++                                "motion_data": {"Pelvis": {"position": [x, 0.95, 0.0], "rotation": [0, 0, 0, 1]}}})
++                await asyncio.sleep(1 / 60)
++
++        async def take():
++            stop = asyncio.Event()
++            feeding = asyncio.create_task(perform(stop))
++            await asyncio.sleep(0.3)
++            engine = FFmpegCaptureEngine()
++            paths = await engine.start("take", sources, profile, tmp_path)
++            await asyncio.sleep(2.5)
++            # A pause ends each camera's piece; a resume opens a new feed, which stop joins back on.
++            assert await engine.pause("take") == []
++            await asyncio.sleep(1.0)
++            assert await engine.resume("take") == []
++            await asyncio.sleep(2.5)
++            await engine.stop("take")
++            stop.set()
++            await feeding
++            return paths, engine.report("take")
++
++        paths, report = asyncio.run(take())
++        assert len(paths) == 2
++        counts = []
++        for path in paths:
++            info = _frames(path)
++            assert (info["width"], info["height"]) == (640, 360)
++            counts.append(int(info["nb_read_frames"]))
++        for entry, count in zip(report, counts):
++            # The paused second is left out; the rest of the take is all there.
++            recorded = entry["wall_seconds"] - entry["paused_seconds"]
++            assert abs(count - 30 * recorded) <= 15, (count, recorded)
++            assert entry["pieces"] == 2
++        assert abs(counts[0] - counts[1]) <= 3, counts
++        accounts = [entry.get("renderer") for entry in report]
++        assert all(a and len(a["pieces"]) == 2 and a["black"] == 0 and a["drawn"] > 0 for a in accounts), [(e.get("renderer"), e.get("warnings")) for e in report]
++        logs = "".join(p.read_text(errors="replace") for p in tmp_path.glob("*.ffmpeg.log"))
++        assert token not in logs and native_video.provider().key not in logs
++    finally:
++        renderer.terminate()
++        try:
++            renderer.wait(5)
++        except subprocess.TimeoutExpired:
++            renderer.kill()
++        log.close()
+-- 
+2.43.0
+

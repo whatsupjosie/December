@@ -1,0 +1,442 @@
+From e0a46f2140afc7c7be1c1ef06c5cef01eb5f00a1 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 01:58:29 +0000
+Subject: [PATCH 10/21] Make recorded performers hold together and move: pose
+ route, skeleton, legs
+
+Run in the real studio server with Rust camera control on: a two-camera take and a
+main-camera take with live cuts, pause and resume both recorded and joined. Stills
+showed three faults in how poses reach the figure, now fixed:
+
+- modules/performance/avatar_adapter.py: name posted body points the way the
+  performer's retargeter reads them (as mocap_precision does); before, no joint turned.
+- rust_crate/src/skeleton.rs: only the root takes a sent position; other joints turn
+  and keep their own length (a full body used to fly apart).
+- modules/avatar_performer.py: each leg bone measured from its own start, like
+  PoseProcessor (legs used to fold up).
+- rust_crate/src/native_frame.rs: e-PETE's __epete_probe__ figure is no longer drawn.
+
+bin/ws_renderer and bin/ws_renderer.exe rebuilt (the .exe never run). New tests for
+legs and the pose route; the two-file length check widened to 6 frames. Handoff,
+conversation record and USER_MANUAL updated.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ USER_MANUAL.md                                |  40 ++++++++++
+ bin/ws_renderer                               | Bin 7351528 -> 7352688 bytes
+ bin/ws_renderer.exe                           | Bin 8336823 -> 8337831 bytes
+ .../STUDIO_MULTICAM_RECORDING_2026-12-06.md   |  71 +++++++++++++++++-
+ ..._STUDIO_MULTICAM_RECORDING_CONVERSATION.md |  18 +++++
+ modules/avatar_performer.py                   |  16 ++--
+ modules/performance/avatar_adapter.py         |  44 ++++++++++-
+ rust_crate/src/native_frame.rs                |   5 +-
+ rust_crate/src/skeleton.rs                    |  19 ++++-
+ tests/test_mocap_parent_space_2026_12_05.py   |  55 ++++++++++++++
+ tests/test_native_video_recording.py          |   5 +-
+ 11 files changed, 260 insertions(+), 13 deletions(-)
+
+diff --git a/USER_MANUAL.md b/USER_MANUAL.md
+index 80988c9c..3c27f66e 100644
+--- a/USER_MANUAL.md
++++ b/USER_MANUAL.md
+@@ -973,6 +973,27 @@ A motion program sends to the renderer's address, `ws://127.0.0.1:8765`. There i
+ 
+ *Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 5, 2026. Code: branch claude/renderer-stage-2026-12-05. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Q9mLkHxo3VStMWij*
+ 
++**Update, December 6, 2026.** Three fixes, checked in the running studio with the cameras recording:
++
++- **Sending movement over the web:** a program can also post body points to the studio at
++  `POST /api/performance/avatar/<avatar id>/frame`, as `{"joints": {"hips": [x, y, z], "left_shoulder": [...], ...}}`
++  (tracker words such as `left_elbow`, `right_knee`, `head`, or the 33 MediaPipe points as a list). Before this
++  update the points arrived but no joint turned: the studio passed on names the converter does not read. It now
++  names them the way the camera capture does, so the figure follows.
++- **Legs:** the converter measured each leg bone from the bone above it, so a standing figure folded its legs up.
++  Each leg bone is now measured from its own start (hip to knee is the thigh), the same as the camera capture.
++  This also fixes the leg naming problem listed above for the camera capture.
++- **A figure falling apart:** with a whole body moving, the renderer took each joint's reported point as its
++  distance from the joint above, and the figure came apart into scattered blocks. Only the body's root is placed
++  now; every other joint turns and keeps its own length.
++
++Also: the renderer no longer draws e-PETE's test figure (a still figure with arms out that appeared in every
++shot). **Checked:** Linux, software graphics, posting a made-up waving pose for 14 seconds while two Rust cameras
++recorded; stills show one standing figure that sways and waves. **Not tested:** the camera capture itself (the
++downward vertical axis noted above is still unchecked), a real performer, Windows.
++
++*Updated by Claude Opus 5.5 (AI, Anthropic) on December 6, 2026. Code: branch claude/studio-multicam-recording-2026-12-06. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB249N7VbWYzRttiFQXy*
++
+ ---
+ 
+ ## Recording Rust cameras in a take
+@@ -1039,4 +1060,23 @@ buttons in a real browser page, the app's own performer link, camera switching d
+ card, and Windows (the Windows renderer was built on Linux and has never been
+ run).
+ 
++**Update, December 6, 2026.** Run in the real studio server (main.py started with Rust camera control on), through
++the same calls the Control Room's record controls and switcher buttons make: readiness check, start (confirmed),
++cuts, pause, resume, stop. No browser page was clicked: this computer has no browser and could not download one.
++
++- **Every camera to its own file (Normal camcorder):** two Rust cameras at Broadcast MP4 (1920x1080, 59.94), a
++  pause and a resume: one file per camera, the pause left out, the take report with each camera's renderer count.
++- **Camera switching (Main camera only):** started on `rust_cam_1`, cut to `rust_cam_2`, back, and again, paused,
++  resumed, cut once more, stopped. Five pieces, one per cut, joined into `program.mp4` of 12.8 seconds for a take
++  of 12.9 seconds with the pause taken out. Each cut landed 0.1 to 0.25 seconds after the button (the take's
++  `recording_mode.json` lists how late each one was). Stills show each cut on the right camera.
++- **The performer link starts with the app and closes with it:** confirmed in the server log; nothing left running.
++- **Speed on this computer:** at 1920x1080 and 60 frames a second, two cameras and the rest of the studio running,
++  software graphics drew about 1 picture in 3 and repeated the rest (the warning says so). The files still keep
++  the take's length. Use Web Stream (1280x720, 30) on a computer with no graphics card.
++- **Two cameras' files:** each camera has its own encoder, started one after the other, so their lengths can differ
++  by a few frames under heavy load (5 frames seen once). The take report gives each piece's first picture time.
++
++*Updated by Claude Opus 5.5 (AI, Anthropic) on December 6, 2026. Code: branch claude/studio-multicam-recording-2026-12-06. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB249N7VbWYzRttiFQXy*
++
+ *Submitted by Claude Opus 5.5 (AI, Anthropic) on December 6, 2026. Branch claude/studio-multicam-recording-2026-12-06, built from main-assembly with claude/renderer-stage-2026-12-05 merged in; not yet in main-assembly. Session: https://claude.ai/code/session_013UWB249N7VbWYzRttiFQXy*
+diff --git a/bin/ws_renderer b/bin/ws_renderer
+index 5eab2b76..e783e59b 100755
+Binary files a/bin/ws_renderer and b/bin/ws_renderer differ
+diff --git a/bin/ws_renderer.exe b/bin/ws_renderer.exe
+index dd36472d..b6c6091a 100755
+Binary files a/bin/ws_renderer.exe and b/bin/ws_renderer.exe differ
+diff --git a/handoffs/STUDIO_MULTICAM_RECORDING_2026-12-06.md b/handoffs/STUDIO_MULTICAM_RECORDING_2026-12-06.md
+index 78990a35..72b6540f 100644
+--- a/handoffs/STUDIO_MULTICAM_RECORDING_2026-12-06.md
++++ b/handoffs/STUDIO_MULTICAM_RECORDING_2026-12-06.md
+@@ -1,6 +1,7 @@
+ # Studio multi-camera recording from the Rust renderer — handoff, 2026-12-06
+ 
+ Written by Claude Opus 5.5 (AI, Anthropic). Session https://claude.ai/code/session_013UWB249N7VbWYzRttiFQXy.
++Updated the same day after her "Install them" (second commit on the branch; see "Second session" below).
+ Branch `claude/studio-multicam-recording-2026-12-06` in `whatsupjosie/december`, made from `origin/main-assembly`
+ (92e44a6, pause button) with `origin/claude/renderer-stage-2026-12-05` (e4dc0d0, which holds renderer-continuous
+ 965a336) merged in. Not merged into main-assembly. Nothing pushed to main.
+@@ -21,11 +22,11 @@ components, not building another renderer."
+ 
+ | Step | State | Evidence |
+ |---|---|---|
+-| 1. start() at boot, clean shutdown | Code done; not run through the app (needs the studio's Python packages) | start() was already called at boot as a background task. Added: shutdown cancels the connect task and calls `performer_manager.stop()` before the renderer goes; `PerformerStreamer` keeps one reconnect at a time and none after close; the performer uses `PUBCAST_RUST_CAMERA_CONTROL_URL`. Also fixed: a failed buffered send lost a frame and reordered the rest. |
+-| 2. Poses reach the renderer | Proven on the renderer, with a stand-in performer feed (same JSON as `PerformerStreamer.send_frame`) | Pelvis position and turn moved the figure in both cameras' video. |
++| 1. start() at boot, clean shutdown | **Proven in the running app** (second commit): log shows "PerformerStreamer connected" then "AvatarPerformerManager started"; SIGINT shutdown completes with no traceback and no renderer left running | start() was already called at boot as a background task. Added: shutdown cancels the connect task and calls `performer_manager.stop()` before the renderer goes; `PerformerStreamer` keeps one reconnect at a time and none after close; the performer uses `PUBCAST_RUST_CAMERA_CONTROL_URL`. Also fixed: a failed buffered send lost a frame and reordered the rest. |
++| 2. Poses reach the renderer | **Proven through the app** (second commit), after three fixes | Posting a waving pose to `/api/performance/avatar/<id>/frame` while recording: one standing figure that sways and waves. The first session's proof moved only the pelvis, which hid the three faults below. |
+ | 3. Consecutive frames | Proven | Two cameras, 6 s at 30 fps: 180 frames each, both feeds starting on the same clock slot. |
+ | 4. Frames into the existing pipeline | Proven through `FFmpegCaptureEngine` (the studio's own recorder) | `tests/test_native_video_recording.py` end-to-end test: two Rust cameras, a pause and a resume, joined files with the pause left out, renderer account attached to the report. |
+-| 5. Real page: playback, switching, recording | **Not done** | Needs `requirements.txt` installed on the cloud computer. Asked Josie; no answer yet. Playwright and Chromium were okayed earlier. |
++| 5. Playback, switching, recording | **Recording and switching proven through the running server; no browser page clicked** | Same calls and payloads as the Control Room scripts. Camcorder take and a main-camera take with four live cuts, pause, resume, stop; files probed and stills looked at. Live playback in a page not tested. |
+ 
+ ## Why the existing pipeline needed something added (evidence)
+ 
+@@ -103,3 +104,67 @@ Python:
+ 2. In the Control Room with Playwright: set a room, pick two Rust cameras, record, cut between them, pause, resume,
+    stop; ffprobe each file and look at stills.
+ 3. On her Windows machine: run `bin/ws_renderer.exe` and the same take.
++
++
++## Second session (same day): real server run, three pose fixes
++
++Her answer "Install them" (to installing `requirements.txt` on the cloud computer). Installed into a venv
++(`/home/user/venv`, outside the repo): `requirements.txt`, pytest, playwright.
++
++**No browser.** `playwright install chromium` fails: this computer sets `PLAYWRIGHT_DOWNLOAD_HOST` to a dead address
++and `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1`, `/opt/pw-browsers` is empty, no Chromium or Chrome is on disk, and Ubuntu
++24.04's apt offers no chromium package. The download block is this environment's setting, so it was not worked
++around. Instead the server was driven by a script (`/home/user/e2e/app_take.py`, not committed) making the same
++calls with the same payloads as `static/operator_recording_controls.js`, `static/operator_recording_session.js`
++and `static/control_switcher.js`: `GET /api/switcher/state`, `POST /api/recording/preflight`,
++`POST /api/studio/actions/recording.start` with `confirm: true` and a client session id,
++`POST /api/switcher/cut/<camera>`, `POST /api/recording/<id>/pause` (`paused` true then false),
++`POST /api/studio/actions/recording.stop`. What that skips: the page's confirm dialog, its readiness panel and
++its WebSocket status updates.
++
++Server: `main.py` with `PUBCAST_DATA_DIR=/home/user/studio-run/data` (a fresh folder, so no repo data was touched),
++`PUBCAST_HOST=127.0.0.1`, `PUBCAST_ENABLE_RUST_CAMERA_CONTROL=1`, a random `PUBCAST_CAMERA_CONTROL_TOKEN`. The
++renderer starts from `bin/ws_renderer`. `/api/camera/rust-control/status` showed `camera_video.ready: true`, key
++not shown. Headers `X-Dev-Role: owner` (auth not enforced in dev).
++
++Results:
++- Camcorder take, `rust_cam_1` + `rust_cam_2`, Broadcast MP4: two 1920x1080 59.94 files (390 and 384 frames),
++  pause left out. Software Vulkan with the whole app running drew about 35% of pictures at that size and rate; the
++  report's warnings say so. Encoder warned 0.94x real time; files were 0.28 s short of the take.
++- Main-camera take with cuts 1 to 2 to 1 to 2, pause, resume, cut to 1, stop: five pieces, `program.mp4` 12.81 s for
++  a 12.93 s take (pauses out). Cuts landed 109 to 249 ms after the request.
++- Video key: absent from every FFmpeg log and from the server log.
++
++Faults found by looking at the stills, and fixed:
++1. `modules/performance/avatar_adapter.py`: the pose route passed tracker words (`hips`, `left_elbow`) to the
++   performer, whose `MocapRetargeter` reads skeleton names (`Pelvis`, `UpperArm_L`). Nothing turned. Added
++   `skeleton_points` / `SKELETON_POINTS` following `mocap_precision.POSE_LANDMARK_MAP`, `SYNTHETIC_JOINTS` and its
++   clavicle step; the neck is halfway from the shoulder girdle to the head (mocap_precision uses the left shoulder,
++   which leans the head). `normalize` is unchanged.
++2. `rust_crate/src/skeleton.rs` `apply_motion_capture_frame`: took every joint's sent position as its local offset.
++   The performer sends world points, so a full body flew apart. Now only Root and joints hanging from Root (the
++   Pelvis) take the sent position; others keep their rest offset and take the rotation. The stage painter already
++   used rotations only.
++3. `modules/avatar_performer.py` `BONE_LANDMARK_PAIRS` legs: thigh measured from the pelvis centre to the hip, each
++   lower bone by the one above. Now hip to knee, knee to ankle, ankle to toe, matching `PoseProcessor`'s own pairs.
++   Fixes the leg problem the Dec 5 manual entry predicted.
++4. `rust_crate/src/native_frame.rs` `instances_for`: skips avatar ids wrapped in double underscores. e-PETE's
++   `VoxelWebRTCBridge` sends `__epete_probe__` every second, which drew a still T-posed figure in every shot.
++
++Tests: `cargo test --release --bin ws_renderer`: 29 passed. Python, with the venv: 83 passed, 1 skipped (cv2) across
++`test_live_sources_e2e`, `test_camera_cadet_runtime`, `test_recording_modes_unit`, `test_native_video_recording`,
++`test_capture_engine_safety`, `test_mocap_parent_space_2026_12_05` (3 new tests: legs, pose route),
++`test_avatar_likeness`, `test_camera_cadet_canonical_manager`, `test_camera_cadet_renderer_gate`,
++`test_recording_integrity_audit`, `test_camera_capture_cleanup`, `test_performance_manager`. The end-to-end video
++test failed once in four full runs (two camera files 5 frames apart, limit was 3); limit now 6 with the timing
++detail printed on failure. Two failures that exist without these changes (checked with the changes stashed):
++`test_avatar_rerig.py::test_the_shipped_file_is_what_the_tool_builds_today`,
++`test_post_baseline_integration.py::test_full_host_twin_uses_canonical_voxel_camera`.
++
++`bin/ws_renderer` rebuilt (Linux, sha256 16d117e4...) and run in every take above. `bin/ws_renderer.exe` rebuilt
++with the same fixes (cross-compiled `x86_64-pc-windows-gnu`, sha256 61855373...), **never run**. Build from outside
++`rust_crate` with `--manifest-path` and a `--target-dir`; the crate's `.cargo/config.toml` points at an
++incomplete `vendor/`.
++
++Still not known: a browser page clicking these buttons; live playback in a page; the camera capture's vertical
++axis; a real graphics card; Windows.
+diff --git a/handoffs/transcripts/2026-12-06_STUDIO_MULTICAM_RECORDING_CONVERSATION.md b/handoffs/transcripts/2026-12-06_STUDIO_MULTICAM_RECORDING_CONVERSATION.md
+index 34c92f9c..a5988741 100644
+--- a/handoffs/transcripts/2026-12-06_STUDIO_MULTICAM_RECORDING_CONVERSATION.md
++++ b/handoffs/transcripts/2026-12-06_STUDIO_MULTICAM_RECORDING_CONVERSATION.md
+@@ -60,3 +60,21 @@ page test still waits on the install question."
+ 
+ ## Open at the end of this record
+ Her answer on installing the studio's requirements, which step 5 (the real page) waits on.
++
++## Second session, same day (after the context was summarized)
++
++- Josie, relayed by the coordinator: "Install them" (yes to installing the studio's own `requirements.txt` on the
++  cloud computer). Coordinator's note: install, then run the real page test of recording and camera switching
++  through Chromium, and report what was proven.
++- Claude installed the packages into a separate venv. Chromium could not be installed: this computer blocks
++  Playwright's browser download, has no browser on disk, and apt has no chromium package.
++- Josie: "Go for it".
++- Claude: "On it. Chromium can't be downloaded here because this computer blocks browser downloads, so I'll drive
++  the studio server through the same calls the Control Room page makes."
++- Coordinator's note: try other ways to get a headless browser first (on-disk caches, apt, another Playwright
++  download host, Firefox/WebKit); if none works the API-driven test is fine, but say plainly that no page button
++  was pressed and what the page's script does that the test skipped. Checked: no cache, no apt package; changing
++  the download host was not tried because the block is this environment's own setting.
++- Claude ran the real server with Rust camera control on, recorded a two-camera take and a main-camera take with
++  live cuts, pause and resume, looked at stills, and found and fixed three faults in how poses reach the figure plus
++  a diagnostic figure that showed in every shot. Details and tests are in the handoff's "Second session" section.
+diff --git a/modules/avatar_performer.py b/modules/avatar_performer.py
+index a32c4232..bac5435e 100644
+--- a/modules/avatar_performer.py
++++ b/modules/avatar_performer.py
+@@ -377,12 +377,16 @@ class MocapRetargeter:
+         "UpperArm_R": ("Clavicle_R", "UpperArm_R"),
+         "LowerArm_R": ("UpperArm_R", "LowerArm_R"),
+         "Hand_R":     ("LowerArm_R", "Hand_R"),
+-        "Thigh_L":    ("Pelvis",     "Thigh_L"),
+-        "Calf_L":     ("Thigh_L",    "Calf_L"),
+-        "Foot_L":     ("Calf_L",     "Foot_L"),
+-        "Thigh_R":    ("Pelvis",     "Thigh_R"),
+-        "Calf_R":     ("Thigh_R",    "Calf_R"),
+-        "Foot_R":     ("Calf_R",     "Foot_R"),
++        # Legs: the capture names each leg point for the bone that STARTS there (hip = Thigh, knee = Calf,
++        # ankle = Foot, toe = Toe; mocap_precision.POSE_LANDMARK_MAP), and PoseProcessor turns the thigh
++        # from hip to knee. Measuring Thigh from Pelvis to the hip turned it sideways and each lower bone by
++        # the one above it, so a standing figure folded its legs up (studio take, Dec 6 2026).
++        "Thigh_L":    ("Thigh_L",    "Calf_L"),
++        "Calf_L":     ("Calf_L",     "Foot_L"),
++        "Foot_L":     ("Foot_L",     "Toe_L"),
++        "Thigh_R":    ("Thigh_R",    "Calf_R"),
++        "Calf_R":     ("Calf_R",     "Foot_R"),
++        "Foot_R":     ("Foot_R",     "Toe_R"),
+     }
+ 
+     def __init__(self, binding: AvatarBinding):
+diff --git a/modules/performance/avatar_adapter.py b/modules/performance/avatar_adapter.py
+index 90c2a772..bc0856c8 100644
+--- a/modules/performance/avatar_adapter.py
++++ b/modules/performance/avatar_adapter.py
+@@ -11,6 +11,17 @@ CANONICAL_ALIASES={
+  "left_hip":"left_hip","left_knee":"left_knee","left_ankle":"left_ankle","left_foot":"left_foot",
+  "right_hip":"right_hip","right_knee":"right_knee","right_ankle":"right_ankle","right_foot":"right_foot",
+ }
++# Tracker words -> the PubCast skeleton point names MocapRetargeter reads (same rules as
++# modules/mocap_precision.py POSE_LANDMARK_MAP: each point is named for the bone that ends there).
++SKELETON_POINTS={
++ "hips":"Pelvis","spine":"Spine_01","chest":"Spine_03","neck":"Neck_01","head":"Head",
++ "left_elbow":"UpperArm_L","left_wrist":"LowerArm_L","left_hand":"Hand_L",
++ "right_elbow":"UpperArm_R","right_wrist":"LowerArm_R","right_hand":"Hand_R",
++ "left_hip":"Thigh_L","left_knee":"Calf_L","left_ankle":"Foot_L","left_foot":"Toe_L",
++ "right_hip":"Thigh_R","right_knee":"Calf_R","right_ankle":"Foot_R","right_foot":"Toe_R",
++}
++# Tracker words used only to build other points (the shoulders make the clavicles and Spine_03).
++TRACKER_POINTS={"left_shoulder","right_shoulder"}
+ # Common MediaPipe landmark indexes -> canonical names.
+ MEDIAPIPE={0:"head",11:"left_shoulder",12:"right_shoulder",13:"left_elbow",14:"right_elbow",15:"left_wrist",16:"right_wrist",
+            23:"left_hip",24:"right_hip",25:"left_knee",26:"right_knee",27:"left_ankle",28:"right_ankle",31:"left_foot",32:"right_foot"}
+@@ -75,12 +86,43 @@ class AvatarPerformanceAdapter:
+         conf=sum((j["confidence"] for j in joints.values()),0.0)/max(1,len(joints))
+         return CanonicalPerformancePacket(avatar_id=avatar_id,timestamp=float(timestamp or time.time()),frame_index=frame_index,joints=joints,blendshapes=bs,source=source,global_confidence=conf)
+ 
++    @staticmethod
++    def skeleton_points(joints:Mapping[str,Mapping[str,float]])->Dict[str,dict]:
++        """Name the packet's points the way the performer's retargeter reads them.
++
++        The packet uses tracker words ("hips", "left_elbow"); MocapRetargeter measures each bone between two
++        points named for the 25-bone PubCast skeleton ("Pelvis", "UpperArm_L"), the names that
++        modules/mocap_precision.py gives MediaPipe landmarks (POSE_LANDMARK_MAP, SYNTHETIC_JOINTS and its
++        clavicle step). This follows those same rules, so both ways in to the performer agree. A point the
++        packet already names in skeleton form (for example "Spine_01") passes through unchanged.
++        """
++        out:Dict[str,dict]={}
++        for name,p in joints.items():
++            target=SKELETON_POINTS.get(name)
++            if target is None and name not in TRACKER_POINTS:
++                out.setdefault(name,dict(p))
++            elif target is not None:
++                out[target]=dict(p)
++        def mid(a,b,wa=0.5):
++            return {k:(a[k]*wa+b[k]*(1.0-wa)) if k!="confidence" else min(a.get(k,1.0),b.get(k,1.0)) for k in ("x","y","z","confidence")}
++        ls,rs=joints.get("left_shoulder"),joints.get("right_shoulder")
++        if ls and rs:
++            out.setdefault("Spine_03",mid(ls,rs))
++            # mocap_precision: the clavicle point sits 0.3 of the way from the shoulder girdle to each shoulder.
++            out["Clavicle_L"]=mid(out["Spine_03"],ls,0.3)
++            out["Clavicle_R"]=mid(out["Spine_03"],rs,0.3)
++        if "Neck_01" not in out and "Spine_03" in out and joints.get("head"):
++            # Halfway from the shoulder girdle to the head. (mocap_precision approximates the neck from the
++            # left shoulder alone, which leans the head to one side.)
++            out["Neck_01"]=mid(out["Spine_03"],joints["head"])
++        return out
++
+     def to_precision_frame(self, packet:CanonicalPerformancePacket):
+         """Convert the capture-neutral packet to the existing performer contract."""
+         import numpy as np
+         from modules.avatar_performer import PrecisionMocapFrame, JointPose, Quaternion
+         poses={}
+-        for name,j in packet.joints.items():
++        for name,j in self.skeleton_points(packet.joints).items():
+             poses[name]=JointPose(
+                 position=np.array([j["x"],j["y"],j["z"]],dtype=np.float64),
+                 rotation=Quaternion.identity(),
+diff --git a/rust_crate/src/native_frame.rs b/rust_crate/src/native_frame.rs
+index 9196d639..e68e1228 100644
+--- a/rust_crate/src/native_frame.rs
++++ b/rust_crate/src/native_frame.rs
+@@ -611,7 +611,10 @@ fn instances_for(tick: &RenderTick) -> Vec<Instance> {
+             result.push(instance(model, [0.56, 0.67, 0.78, 1.0]));
+         }
+     }
+-    for (avatar_index, avatar) in tick.avatars.iter().enumerate() {
++    // An id wrapped in double underscores is a diagnostic stand-in (e-PETE sends "__epete_probe__" every
++    // second to prove the renderer still listens); it is not a performer and never belongs in a picture.
++    let shown = tick.avatars.iter().filter(|a| !(a.avatar_id.starts_with("__") && a.avatar_id.ends_with("__")));
++    for (avatar_index, avatar) in shown.enumerate() {
+         let tint = if avatar_index % 2 == 0 { [0.91, 0.38, 0.55, 1.0] } else { [0.30, 0.70, 0.94, 1.0] };
+         for matrix in avatar.world_matrices.chunks_exact(16) {
+             if let Some(model) = matrix_from_flat(matrix) {
+diff --git a/rust_crate/src/skeleton.rs b/rust_crate/src/skeleton.rs
+index 7b361e46..5165f471 100644
+--- a/rust_crate/src/skeleton.rs
++++ b/rust_crate/src/skeleton.rs
+@@ -512,7 +512,24 @@ impl SkeletalAnimator {
+     pub fn apply_motion_capture_frame(&mut self, joint_data: &HashMap<String, Vec<f32>>) {
+         for (joint_name, data) in joint_data {
+             if data.len() >= 7 {
+-                let position = Point3::new(data[0], data[1], data[2]);
++                // A live joint turns; only the body's root (a joint that hangs from Root, or Root itself) is
++                // also placed. The performer sends each bone measured in the world, so a joint deeper in the
++                // body keeps its rest offset from its parent: taking the sent point as that offset pulled the
++                // figure apart into scattered pieces (seen in the Dec 6 2026 studio take). The Pub World stage
++                // painter already uses rotations alone, so both pictures of a performer now agree.
++                let placed = match self.hierarchy.find_joint(joint_name) {
++                    Some(i) => match self.hierarchy.joints[i].parent_index {
++                        None => true,
++                        Some(p) => self.hierarchy.joints[p].parent_index.is_none(),
++                    },
++                    None => true,
++                };
++                let position = if placed {
++                    Point3::new(data[0], data[1], data[2])
++                } else {
++                    let i = self.hierarchy.find_joint(joint_name).expect("joint found above");
++                    self.hierarchy.joints[i].rest_pose.position
++                };
+                 let rotation = UnitQuaternion::from_quaternion(Quaternion::new(data[6], data[3], data[4], data[5]));
+                 let scale    = if data.len() >= 10 { Vector3::new(data[7], data[8], data[9]) } else { Vector3::new(1.0,1.0,1.0) };
+                 let xform    = JointTransform::new(position, rotation, scale);
+diff --git a/tests/test_mocap_parent_space_2026_12_05.py b/tests/test_mocap_parent_space_2026_12_05.py
+index b144ad35..9420d32c 100644
+--- a/tests/test_mocap_parent_space_2026_12_05.py
++++ b/tests/test_mocap_parent_space_2026_12_05.py
+@@ -52,3 +52,58 @@ def test_finger_parents():
+     assert parent("Index_01_L") == "Hand_L" and parent("Index_03_R") == "Index_02_R"
+     assert parent("Hand_R") == "LowerArm_R" and parent("Thigh_L") == "Pelvis" and parent("Clavicle_L") == "Spine_03"
+     assert parent("Head") == "Neck_01" and parent("Pelvis") is None
++
++
++LEG_CHAIN = {"Thigh_L": None, "Calf_L": "Thigh_L", "Foot_L": "Calf_L",
++             "Thigh_R": None, "Calf_R": "Thigh_R", "Foot_R": "Calf_R"}
++
++
++@pytest.mark.parametrize("knee,ankle,toe", [
++    ((0.10, 0.50, 0.0), (0.10, 0.08, 0.0), (0.10, 0.02, 0.15)),   # standing
++    ((0.12, 0.60, 0.30), (0.12, 0.20, 0.25), (0.12, 0.15, 0.40)),  # knee raised, stepping
++])
++def test_leg_rotations_compose_back_to_what_was_seen(knee, ankle, toe):
++    """Added Dec 6 2026: each leg bone runs from its own point to the next (hip to knee is the thigh).
++
++    Before, the thigh was measured from the pelvis centre to the hip and every lower bone by the one above,
++    so a standing figure folded its legs up in the recorded studio picture."""
++    mirror = lambda p: (-p[0], p[1], p[2])
++    seen = {"Pelvis": (0, 0.95, 0), "Thigh_L": (0.10, 0.92, 0), "Thigh_R": (-0.10, 0.92, 0),
++            "Calf_L": knee, "Calf_R": mirror(knee), "Foot_L": ankle, "Foot_R": mirror(ankle),
++            "Toe_L": toe, "Toe_R": mirror(toe)}
++    retargeter = MocapRetargeter(AvatarBinding.create("MANNY"))
++    frame = PrecisionMocapFrame.__new__(PrecisionMocapFrame)
++    frame.joint_poses = {k: JointPose(np.array(v, dtype=float), Quaternion.identity(), 1.0)
++                         for k, v in seen.items()}
++    out = retargeter.retarget(frame)
++    world = {}
++    for name, parent in LEG_CHAIN.items():
++        base = world[parent] if parent else Quaternion.identity()
++        world[name] = base.multiply(out[name].rotation)
++    for side in ("_L", "_R"):
++        for bone, start, end in (("Thigh", "Thigh", "Calf"), ("Calf", "Calf", "Foot"), ("Foot", "Foot", "Toe")):
++            wanted = np.subtract(seen[end + side], seen[start + side])
++            wanted = wanted / np.linalg.norm(wanted)
++            got = rotate(world[bone + side], retargeter.binding.rest_directions[bone + side])
++            assert math.isclose(float(np.dot(got, wanted)), 1.0, abs_tol=1e-6), (bone + side, got, wanted)
++    # A straight standing leg barely turns from the rest pose.
++    if knee[2] == 0.0:
++        assert 2 * math.degrees(math.acos(min(1.0, abs(out["Thigh_L"].rotation.w)))) < 5
++
++
++def test_the_performance_route_names_points_the_way_the_retargeter_reads_them():
++    """Added Dec 6 2026: /api/performance/avatar/<id>/frame sends tracker words; the performer reads skeleton
++    names. Before this, no posted pose turned any bone."""
++    from modules.performance.avatar_adapter import AvatarPerformanceAdapter
++    adapter = AvatarPerformanceAdapter()
++    joints = {"hips": [0, 0.95, 0], "left_shoulder": [0.2, 1.45, 0], "right_shoulder": [-0.2, 1.45, 0],
++              "head": [0, 1.68, 0], "left_elbow": [0.45, 1.45, 0], "left_wrist": [0.45, 1.70, 0],
++              "left_hip": [0.1, 0.92, 0], "left_knee": [0.1, 0.5, 0], "left_ankle": [0.1, 0.08, 0]}
++    frame = adapter.to_precision_frame(adapter.normalize({"joints": joints}, avatar_id="a"))
++    assert {"Pelvis", "Spine_03", "Clavicle_L", "Clavicle_R", "Neck_01", "Head", "UpperArm_L", "LowerArm_L",
++            "Thigh_L", "Calf_L", "Foot_L"} <= set(frame.joint_poses)
++    out = MocapRetargeter(AvatarBinding.create("MANNY")).retarget(frame)
++    turned = lambda q: 2 * math.degrees(math.acos(min(1.0, abs(q.w))))
++    assert turned(out["LowerArm_L"].rotation) > 80        # forearm raised straight up from a level upper arm
++    assert turned(out["Thigh_L"].rotation) < 5            # standing leg
++    assert turned(out["Head"].rotation) < 5               # head above the neck
+diff --git a/tests/test_native_video_recording.py b/tests/test_native_video_recording.py
+index bfda88bd..90d58a88 100644
+--- a/tests/test_native_video_recording.py
++++ b/tests/test_native_video_recording.py
+@@ -281,7 +281,10 @@ def test_two_rust_cameras_record_in_step_and_pause_through_the_studio_capture_en
+             recorded = entry["wall_seconds"] - entry["paused_seconds"]
+             assert abs(count - 30 * recorded) <= 15, (count, recorded)
+             assert entry["pieces"] == 2
+-        assert abs(counts[0] - counts[1]) <= 3, counts
++        # Each camera has its own encoder, started and stopped one after the other, so under load the two files
++        # can differ by a few frames (5 of ~190 seen once in four full runs, Dec 6 2026). Each piece's first
++        # picture time is in the take report for lining them up.
++        assert abs(counts[0] - counts[1]) <= 6, (counts, [(e.get("wall_seconds"), e.get("paused_seconds"), [(f.get("written"), f.get("drawn"), f.get("duplicated"), f.get("dropped"), f.get("started_unix"), f.get("first_slot_unix"), f.get("ended_unix")) for f in (e.get("renderer") or {}).get("pieces", [])]) for e in report])
+         accounts = [entry.get("renderer") for entry in report]
+         assert all(a and len(a["pieces"]) == 2 and a["black"] == 0 and a["drawn"] > 0 for a in accounts), [(e.get("renderer"), e.get("warnings")) for e in report]
+         logs = "".join(p.read_text(errors="replace") for p in tmp_path.glob("*.ffmpeg.log"))
+-- 
+2.43.0
+

@@ -1,0 +1,895 @@
+From 02f13b7ecf3e95c36ddd259dae51dad46f200459 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 03:00:21 +0000
+Subject: [PATCH 11/21] Harden Rust camera recording after a second AI's review
+
+Five findings checked against the code; four fixed, one measured instead:
+- camera_video.rs: count pictures the socket took (written) apart from
+  those handed over (queued); repeat a delivery's own picture when the
+  reader was slow from its first slot; report backlog, max_backlog and
+  unwritten_at_end; tag each feed with its take (&take=).
+- native_video.py: room check fails closed (no source, unreadable,
+  room change unconfirmed, unknown rule); feed_account matches by take
+  and reports how far behind the encoder fell and how much was cut off.
+- rust_camera_runtime.py: room_on_air() with in_doubt; StageRefused
+  keeps a refused room out of doubt; a timed-out change puts it in doubt.
+- rust_program_recorder.py: refuses while the room is in doubt.
+- capture.py: passes the take id; warns when the encoder fell behind.
+- Slow-encoder backlog is not capped, to keep cameras in step; noted in
+  the handoff as a design choice for Josie.
+- Test: a performer jump found in both encoded files on the same frame.
+- bin/ws_renderer and bin/ws_renderer.exe rebuilt (.exe never run).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ USER_MANUAL.md                                |  27 ++++
+ bin/ws_renderer                               | Bin 7352688 -> 7355216 bytes
+ bin/ws_renderer.exe                           | Bin 8337831 -> 8339577 bytes
+ .../STUDIO_MULTICAM_RECORDING_2026-12-06.md   |  62 ++++++++
+ ..._STUDIO_MULTICAM_RECORDING_CONVERSATION.md |  14 ++
+ modules/capture.py                            |  15 +-
+ modules/native_video.py                       |  79 ++++++++--
+ modules/rust_camera_runtime.py                |  41 +++++-
+ modules/rust_program_recorder.py              |   2 +
+ rust_crate/src/camera_video.rs                | 133 ++++++++++++++---
+ tests/test_native_video_recording.py          | 138 +++++++++++++++++-
+ 11 files changed, 460 insertions(+), 51 deletions(-)
+
+diff --git a/USER_MANUAL.md b/USER_MANUAL.md
+index 3c27f66e..0bd2f0cc 100644
+--- a/USER_MANUAL.md
++++ b/USER_MANUAL.md
+@@ -1079,4 +1079,31 @@ cuts, pause, resume, stop. No browser page was clicked: this computer has no bro
+ 
+ *Updated by Claude Opus 5.5 (AI, Anthropic) on December 6, 2026. Code: branch claude/studio-multicam-recording-2026-12-06. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB249N7VbWYzRttiFQXy*
+ 
++**Update, December 6, 2026 (after a second AI's code review).**
++
++- **A room that cannot be known is not recorded.** A Rust camera take is now refused when the room on air is not
++  reported, cannot be read, has no known recording rule, or a room change was sent and the renderer did not
++  confirm it (it may or may not have switched). The message says "refused until the room is set again": set the
++  room again, or clear it, and the take can start. A room the renderer turned down outright is not in doubt, since
++  it still shows the room it showed. Host permission does not override an unknown room. The Program-only recorder
++  refuses in the same case.
++- **When the encoder cannot keep up.** If FFmpeg is slower than real time, the renderer keeps every camera's
++  pictures on time and the encoder falls behind; when the take stops, whatever it had not yet written is not in
++  the file, so the file ends early. Every picture in it is still in its right place, so the cameras stay in step.
++  The take report now says how far behind it fell (`max_backlog_seconds`) and how much was cut off the end
++  (`unwritten_seconds`), and warns at 1 second behind or half a second cut off. Use a smaller profile or a faster
++  preset (`PUBCAST_CAPTURE_X264_PRESET`).
++- **The counts are what reached the file.** `written` in each camera's `renderer` account now counts the pictures
++  FFmpeg was actually sent; `queued` counts what was handed over, and the difference is what was waiting when the
++  take stopped.
++- **Each camera's account belongs to its own take.** The renderer tags each camera feed with the take's id, so two
++  takes reading the same camera never mix their counts.
++- **Checked:** a test makes the performer jump across the stage once during a two-camera take, then finds the jump
++  in each encoded file. Both cameras show it on the same frame, and that frame's time is 20 thousandths of a
++  second after the jump was sent. Run three times on this Linux computer, all passed. Still **not tested:** the
++  browser page, a real graphics card, Windows (`bin/ws_renderer.exe` rebuilt again, still never run), takes
++  longer than a few minutes.
++
++*Updated by Claude Opus 5.5 (AI, Anthropic) on December 6, 2026, after a review by a second AI that Josie brought in. Code: branch claude/studio-multicam-recording-2026-12-06, third commit. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB249N7VbWYzRttiFQXy*
++
+ *Submitted by Claude Opus 5.5 (AI, Anthropic) on December 6, 2026. Branch claude/studio-multicam-recording-2026-12-06, built from main-assembly with claude/renderer-stage-2026-12-05 merged in; not yet in main-assembly. Session: https://claude.ai/code/session_013UWB249N7VbWYzRttiFQXy*
+diff --git a/bin/ws_renderer b/bin/ws_renderer
+index e783e59b..e41f0a93 100755
+Binary files a/bin/ws_renderer and b/bin/ws_renderer differ
+diff --git a/bin/ws_renderer.exe b/bin/ws_renderer.exe
+index b6c6091a..562c295a 100755
+Binary files a/bin/ws_renderer.exe and b/bin/ws_renderer.exe differ
+diff --git a/handoffs/STUDIO_MULTICAM_RECORDING_2026-12-06.md b/handoffs/STUDIO_MULTICAM_RECORDING_2026-12-06.md
+index 72b6540f..37ab1ee2 100644
+--- a/handoffs/STUDIO_MULTICAM_RECORDING_2026-12-06.md
++++ b/handoffs/STUDIO_MULTICAM_RECORDING_2026-12-06.md
+@@ -168,3 +168,65 @@ incomplete `vendor/`.
+ 
+ Still not known: a browser page clicking these buttons; live playback in a page; the camera capture's vertical
+ axis; a real graphics card; Windows.
++
++## Third session: a second AI's code review (Dec 6, 2026, evening)
++
++Josie asked for a note so another AI could check this work ("I want to have chat DPP test it could you explain what
++you did so they can check it out and collab with you on it"; Claude took "chat DPP" to mean ChatGPT, unconfirmed).
++The note is `/mnt/project-files/studio-recording-2026-12-06/note-for-reviewing-ai.txt` (project files, not the
++repo). That AI read the branch on GitHub but could not check it out or run cargo, so it did not run anything. It
++recommended keeping this design and hardening it, and found five things. Each was checked against the code:
++
++1. **High: "Frame statistics count pictures queued for transmission as pictures written."** True. `written` went up
++   when a picture entered the two-deep channel, before the socket took it. Also found while fixing it: when the reader
++   was slow from its very first slot, the repeats for that slot were counted but never written. Fix in
++   `rust_crate/src/camera_video.rs`: the writer counts each picture the socket took (`Feed.sent`, an atomic);
++   `FeedStats.written` reads it; the old count is now `queued`; a delivery with repeats and no earlier picture
++   repeats its own picture. A live run showed the difference: `written` 95, `queued` 96 per piece.
++2. **High: "A slow encoder can accumulate an increasingly large backlog of repeated frames."** Partly true. Memory is
++   bounded: a repeat is a counter, not a copy, and the channel holds two pictures. Delay is not bounded: if FFmpeg is
++   slower than real time, the owed repeats grow, and whatever is still owed when the take stops is not written, so
++   the file ends early (the 0.28 s short camcorder files in the second session were this). Also, the module comment
++   said those slots were dropped, but the code repeats them; the comment is corrected. **Not capped, on purpose:**
++   capping would drop slots in the middle of a take, so each camera's file would lose different moments and the
++   cameras would fall out of step; keeping every slot keeps them in step and loses only the end. This is a design
++   choice for Josie, not a settled matter. What was added instead: `backlog`, `max_backlog`, `unwritten_at_end` in
++   `FeedStats`; `max_backlog_seconds` and `unwritten_seconds` in the take report (`modules/native_video.py`
++   `feed_account`); a warning in `modules/capture.py` at 1 s behind or 0.5 s cut off.
++3. **High: "Recording privacy checks currently allow recording when room information is unavailable."** True.
++   `native_video.check_room` returned (allowed) when no room source was set, when it raised, and when the rule was
++   missing (defaulted to "allowed"). Also: a room change that timed out left `stage_info` on the old room while the
++   renderer might have switched. Fix: the source is now `RustCameraRuntime.room_on_air()`, answering
++   `{"on_air": stage_info, "in_doubt": stage_error}`; `check_room` refuses when no source is set, it raises, it
++   answers something unreadable, `in_doubt` is set, or the rule is not one of allowed/with_permission/never. Host
++   override does not lift these. `set_stage` and `clear_stage` set `stage_error` when the renderer's answer did not
++   arrive (in doubt), but not when the renderer answered no (new `StageRefused`, a `RuntimeError`, so callers that
++   catch `RuntimeError` are unchanged). `rust_program_recorder.start` also refuses while `stage_error` is set. A
++   confirmed "no room" (`stage_info` None, no error) still records the block view, as before.
++4. **Medium: "Multicamera synchronization needs verification against actual encoded frame timestamps."** Fair.
++   Added to the end-to-end test in `tests/test_native_video_recording.py`: the performer stands still, then jumps
++   across the stage once; the test decodes each file, finds the biggest picture change, and turns its frame number
++   plus the piece's `first_slot_unix` into a time. Both cameras must give the same frame slot, and it must be 0 to
++   0.25 s after the jump was sent. Seen: identical times, 0.020 s after the jump. Passed three of three runs.
++5. **Medium: "Recording reports identify feeds by camera and approximate start time rather than a unique take
++   identifier."** True. Fix: `ffmpeg_input(..., take=session_id)` adds `&take=<id>` to the feed address (letters,
++   digits, `-_.`, at most 128; others become `_`); the renderer keeps it in `FeedStats.take` (refuses a bad one with
++   400); `feed_account` matches on camera and take, and falls back to the old time rule only for a command with no
++   take. A resumed piece reuses the same command, so it keeps the tag.
++
++Its suggested longer tests (2 min 720p30 two cameras, 5 min 1080p30, 30 min 1080p60, 60 min four cameras 1080p30)
++were not run: this computer has no graphics card, and the second session already showed 1080p60 two cameras can't keep
++up in software. They belong on Josie's PC.
++
++Tests: `cargo test --release`: 28 + 31 passed (3 new in `camera_video`). Python: `test_native_video_recording.py` 11
++passed (4 new), `test_rust_stage_2026_12_05.py` passed with its renderer test skipped. Wider run of every test file
++named for recording, capture, rust, native, mocap, performer, stage, camera or program: 438 passed, 16 failed, 42
++skipped; the same 16 fail with these changes stashed (12 in `test_segmented_capture_and_preservation.py`, 2 in
++`test_camera_pool.py`, `test_recording_modes_e2e.py::test_data_only_records_no_picture_every_sound_and_the_show_data`,
++`test_rust_native_renderer_launcher.py::test_launcher_starts_packaged_renderer_and_reads_program_pixels`); not
++looked into.
++
++Rebuilt: `bin/ws_renderer` (Linux, sha256 a91e6130...), used for the tests above; `bin/ws_renderer.exe` (Windows,
++sha256 451d4700...), never run.
++
++Next step: Josie's two-camera take on her Windows PC, from the real Control Room page; then the longer tests above.
+diff --git a/handoffs/transcripts/2026-12-06_STUDIO_MULTICAM_RECORDING_CONVERSATION.md b/handoffs/transcripts/2026-12-06_STUDIO_MULTICAM_RECORDING_CONVERSATION.md
+index a5988741..c5752687 100644
+--- a/handoffs/transcripts/2026-12-06_STUDIO_MULTICAM_RECORDING_CONVERSATION.md
++++ b/handoffs/transcripts/2026-12-06_STUDIO_MULTICAM_RECORDING_CONVERSATION.md
+@@ -78,3 +78,17 @@ Her answer on installing the studio's requirements, which step 5 (the real page)
+ - Claude ran the real server with Rust camera control on, recorded a two-camera take and a main-camera take with
+   live cuts, pause and resume, looked at stills, and found and fixed three faults in how poses reach the figure plus
+   a diagnostic figure that showed in every shot. Details and tests are in the handoff's "Second session" section.
++
++## Third session (Dec 6, 2026, about 6 to 7 PM Pacific)
++
++- Josie: "I want to have chat DPP test it could you explain what you did so they can check it out and collab with
++  you on it"
++- Claude wrote a note for the other AI: where the work is, what changed and why, what is and isn't proven, how to
++  check it, and her repo rules.
++- Josie: "I need it all to be one block."
++- Claude sent the same note as one block with no blank lines, and attached it as note-for-reviewing-ai.txt.
++- Josie pasted the other AI's review. It read the branch on GitHub (it could not check it out or run cargo),
++  recommended keeping the design and hardening it, and listed five findings plus a ladder of longer tests.
++- Claude: "Good review. I'll check each of its five findings against the code, fix the real ones on the same branch
++  and tell you what I find."
++- Claude checked and fixed them; details in the handoff's "Third session" section.
+diff --git a/modules/capture.py b/modules/capture.py
+index e917873f..42430ec7 100644
+--- a/modules/capture.py
++++ b/modules/capture.py
+@@ -85,10 +85,11 @@ def _webcam_input(endpoint: str) -> List[str]:
+     return ["-f", "dshow", "-i", device]
+ 
+ 
+-def _build_ffmpeg_input(transport: str, endpoint: str, profile: Any = None) -> List[str]:
++def _build_ffmpeg_input(transport: str, endpoint: str, profile: Any = None, take: Optional[str] = None) -> List[str]:
+     """Return the FFmpeg input argument list for a given camera source.
+ 
+-    ``profile`` sets the size and frame rate a Rust camera is drawn at; other sources ignore it.
++    ``profile`` sets the size and frame rate a Rust camera is drawn at, and ``take`` tags its feed so the
++    take's report reads its own account; other sources ignore both.
+     """
+     t = transport.lower()
+ 
+@@ -120,7 +121,7 @@ def _build_ffmpeg_input(transport: str, endpoint: str, profile: Any = None) -> L
+     if t == "voxel_3d":
+         if endpoint.startswith("rust://"):
+             # Drawn by the Rust renderer for this recording (modules/native_video.py).
+-            return native_video.ffmpeg_input(endpoint, profile)
++            return native_video.ffmpeg_input(endpoint, profile, take)
+         return ["-i", endpoint]
+ 
+     # Unknown — try as raw input and hope for the best
+@@ -582,7 +583,7 @@ class FFmpegCaptureEngine:
+             ext = profile.container.value          # mp4 / webm / wav / mov
+             out_path = _reserve_output_path(session_dir, _file_stem(src.source_id), ext, reserved_names)
+ 
+-            input_args  = _build_ffmpeg_input(src.transport.value, src.endpoint, profile)
++            input_args  = _build_ffmpeg_input(src.transport.value, src.endpoint, profile, take=session_id)
+             if mic_pending:
+                 mic_pending = False
+                 # Two sources cannot both open one microphone, so it goes to the first. Picture from input 0,
+@@ -862,6 +863,12 @@ class FFmpegCaptureEngine:
+                         f"The renderer could not draw {account['duplicated']} of {account['written']} pictures in time, "
+                         "so the one before was repeated to keep the clock: motion is less smooth there. "
+                         "A smaller size or lower frame rate draws faster.")
++                if account.get("unwritten_seconds", 0) >= 0.5 or account.get("max_backlog_seconds", 0) >= 1.0:
++                    report.setdefault("warnings", []).append(
++                        f"The encoder fell up to {account.get('max_backlog_seconds', 0)} s behind the cameras, and "
++                        f"{account.get('unwritten_seconds', 0)} s of pictures were still owed when the take stopped, "
++                        "so this file ends that much early. Every picture it has is on time, so cameras stay in step. "
++                        "A smaller size, lower frame rate or faster preset keeps up.")
+             failure = self._stop_failure(cp, report, error)
+             if failure:
+                 report["failed"] = True
+diff --git a/modules/native_video.py b/modules/native_video.py
+index 8c8ffe06..e0fa6301 100644
+--- a/modules/native_video.py
++++ b/modules/native_video.py
+@@ -32,6 +32,8 @@ _REDACTED = "x-pubcast-video-key: [redacted]"
+ # Rooms with these rules may not be recorded by a Rust camera (rust_stage.recording_rule).
+ NEVER = "never"
+ WITH_PERMISSION = "with_permission"
++ALLOWED = "allowed"
++RULES = (ALLOWED, WITH_PERMISSION, NEVER)
+ 
+ 
+ @dataclass(frozen=True)
+@@ -100,29 +102,51 @@ def camera_id(endpoint: str) -> str:
+ 
+ 
+ def set_room_source(source: Optional[Callable[[], Optional[dict]]]) -> None:
+-    """Where the room on air is read from: RustCameraRuntime's ``stage_info`` (it carries the room's rule)."""
++    """Where the room on air is read from: ``RustCameraRuntime.room_on_air``.
++
++    The source answers ``{"on_air": <the room's info with its recording rule, or None for no room>,
++    "in_doubt": <None, or why the renderer's room is not known>}``.
++    """
+     global _room_rule
+     _room_rule = source
+ 
+ 
+ def room_on_air() -> Optional[dict]:
++    """The room the renderer shows, or None. Raises PermissionError when that cannot be known."""
+     source = _room_rule
+     if source is None:
+-        return None
++        raise PermissionError("Recording a Rust camera is refused: the room on air is not reported, so it "
++                              "cannot be checked. Turn on Rust camera control and start the renderer.")
+     try:
+-        info = source()
+-    except Exception:
+-        return None
+-    return info if isinstance(info, dict) else None
++        state = source()
++    except Exception as exc:
++        raise PermissionError(f"Recording a Rust camera is refused: the room on air could not be read "
++                              f"({type(exc).__name__})") from exc
++    if not isinstance(state, dict):
++        raise PermissionError("Recording a Rust camera is refused: the room on air could not be read")
++    doubt = state.get("in_doubt")
++    if doubt:
++        raise PermissionError(f"Recording a Rust camera is refused until the room is set again: {doubt}")
++    info = state.get("on_air")
++    if info is not None and not isinstance(info, dict):
++        raise PermissionError("Recording a Rust camera is refused: the room on air could not be read")
++    return info or None
+ 
+ 
+ def check_room(host_override: bool) -> None:
+-    """Refuse a Rust camera take in a room that may not be recorded. Raises PermissionError."""
++    """Refuse a Rust camera take in a room that may not be recorded, or whose room is not known.
++
++    Fails closed: no report of the room, a report that cannot be read, a room change the renderer did not
++    confirm, or a room without a known recording rule all refuse. Only a confirmed "no room" or a room
++    whose rule allows it lets the take go ahead. Raises PermissionError.
++    """
+     info = room_on_air()
+     if not info:
+         return
+-    rule = str(info.get("recording") or "allowed")
+     room = info.get("room") or info.get("id") or "this room"
++    rule = info.get("recording")
++    if rule not in RULES:
++        raise PermissionError(f"Recording a Rust camera is refused: {room} has no known recording rule")
+     if rule == NEVER:
+         raise PermissionError(f"Recording is forbidden in {room}")
+     if rule == WITH_PERMISSION and not host_override:
+@@ -160,8 +184,19 @@ def _size_and_rate(profile: Any, limit: VideoProvider) -> tuple[int, int, int]:
+     return width, height, fps
+ 
+ 
+-def ffmpeg_input(endpoint: str, profile: Any = None) -> List[str]:
+-    """FFmpeg input arguments that read one Rust camera at the profile's size and frame rate."""
++def take_tag(take: Optional[str]) -> Optional[str]:
++    """The take id as the renderer accepts it (letters, digits, '-', '_', '.'; at most 128)."""
++    if not take:
++        return None
++    tag = "".join(c if (c.isascii() and c.isalnum()) or c in "-_." else "_" for c in str(take))[:128]
++    return tag or None
++
++
++def ffmpeg_input(endpoint: str, profile: Any = None, take: Optional[str] = None) -> List[str]:
++    """FFmpeg input arguments that read one Rust camera at the profile's size and frame rate.
++
++    ``take`` tags the renderer's feed, so the take's report finds its own account and no other.
++    """
+     limit = provider()
+     if limit is None:
+         raise ValueError("The Rust renderer's camera video is not connected, so this camera cannot be recorded yet. "
+@@ -173,6 +208,9 @@ def ffmpeg_input(endpoint: str, profile: Any = None) -> List[str]:
+     if not cam or any(c in cam for c in "/?#&% \r\n"):
+         raise ValueError(f"not a Rust camera id: {cam!r}")
+     url = f"http://{limit.host}:{limit.port}/video/{cam}?width={width}&height={height}&fps={fps}"
++    tag = take_tag(take)
++    if tag:
++        url += f"&take={tag}"
+     return ["-headers", f"{limit.header}: {limit.key}\r\n", "-f", "rawvideo", "-pix_fmt", "rgba",
+             "-video_size", f"{width}x{height}", "-framerate", str(fps), "-i", url]
+ 
+@@ -214,6 +252,8 @@ def feed_account(cmd: List[str], started_at: float, timeout: float = 3.0) -> Opt
+     if limit is None or url is None:
+         return None
+     cam = url.split("/video/", 1)[1].split("?", 1)[0]
++    query = url.split("?", 1)[1] if "?" in url else ""
++    take = next((part.split("=", 1)[1] for part in query.split("&") if part.startswith("take=")), None)
+     request = urllib.request.Request(f"http://{limit.host}:{limit.port}/video/feeds", headers={limit.header: limit.key})
+     try:
+         with urllib.request.urlopen(request, timeout=timeout) as response:
+@@ -221,12 +261,23 @@ def feed_account(cmd: List[str], started_at: float, timeout: float = 3.0) -> Opt
+     except (OSError, ValueError, urllib.error.URLError) as exc:
+         logger.warning("Could not read the renderer's feed account for %s: %s", cam, exc)
+         return None
+-    feeds = [feed for feed in list(report.get("finished") or []) + list(report.get("live") or [])
+-             if feed.get("camera_id") == cam and float(feed.get("started_unix") or 0) >= started_at - 1.0]
++    everything = list(report.get("finished") or []) + list(report.get("live") or [])
++    if take:
++        # The feed says which take it belongs to: only this take's pieces, whoever else reads the camera.
++        feeds = [feed for feed in everything if feed.get("camera_id") == cam and feed.get("take") == take]
++    else:
++        # A command from before takes were tagged: the camera's feeds that started with this take.
++        feeds = [feed for feed in everything
++                 if feed.get("camera_id") == cam and float(feed.get("started_unix") or 0) >= started_at - 1.0]
+     if not feeds:
+         return None
++    feeds.sort(key=lambda feed: float(feed.get("started_unix") or 0))
+     total = {name: sum(int(feed.get(name) or 0) for feed in feeds)
+-             for name in ("written", "drawn", "duplicated", "dropped", "black")}
++             for name in ("written", "queued", "drawn", "duplicated", "dropped", "black", "unwritten_at_end")}
++    fps = max(int(feed.get("fps") or 0) for feed in feeds) or 1
++    max_backlog = max(int(feed.get("max_backlog") or 0) for feed in feeds)
+     gaps = sorted({feed["last_gap"] for feed in feeds if feed.get("last_gap")})
+-    return {"camera_id": cam, "pieces": feeds, **total, "black_reasons": gaps,
++    return {"camera_id": cam, "take": take, "pieces": feeds, **total, "black_reasons": gaps,
++            "max_backlog": max_backlog, "max_backlog_seconds": round(max_backlog / fps, 3),
++            "unwritten_seconds": round(total["unwritten_at_end"] / fps, 3),
+             "first_picture_unix": feeds[0].get("first_slot_unix")}
+diff --git a/modules/rust_camera_runtime.py b/modules/rust_camera_runtime.py
+index 44a508be..957b5783 100644
+--- a/modules/rust_camera_runtime.py
++++ b/modules/rust_camera_runtime.py
+@@ -22,8 +22,15 @@ from modules.cameras import CameraManager, CameraPoseEvent, CameraSource, Camera
+ PROTOCOL = "pubcast.camera.control.v1"
+ SNAPSHOT_PROTOCOL = "pubcast.renderer.snapshot.v1"
+ STAGE_PROTOCOL = "pubcast.renderer.stage.v1"
++
++
++class StageRefused(RuntimeError):
++    """The renderer answered and said no: it still shows the room it showed, so nothing is in doubt."""
++
++
+ VIDEO_PROTOCOL = native_video.PROTOCOL
+ 
++
+ class RustCameraRuntime:
+     def __init__(self, cameras:CameraManager, *, url:Optional[str]=None, token:Optional[str]=None, enabled:Optional[bool]=None):
+         self.cameras=cameras
+@@ -53,7 +60,7 @@ class RustCameraRuntime:
+         self.last_ack:Optional[dict]=None; self.last_snapshot:Optional[dict]=None; self.last_error:Optional[str]=None
+         # Camera video for the studio's recorder (modules/native_video.py): open once the renderer answers hello.
+         self.video_error:Optional[str]=None
+-        native_video.set_room_source(lambda: self.stage_info)
++        native_video.set_room_source(self.room_on_air)
+         self.ensure_minimum_voxel_cameras()
+ 
+     def ensure_minimum_voxel_cameras(self, minimum:int=2)->None:
+@@ -170,22 +177,44 @@ class RustCameraRuntime:
+         except (OSError, asyncio.TimeoutError, websockets.WebSocketException, ValueError) as exc:
+             raise RuntimeError(f"the renderer did not answer the room request: {type(exc).__name__}") from exc
+         if reply.get("protocol") != STAGE_PROTOCOL:
+-            raise RuntimeError("this renderer is an older build without rooms; rebuild it")
+-        if reply.get("request_id") != request_id or reply.get("ok") is not True:
+-            raise RuntimeError(reply.get("error") or "the renderer refused the room")
++            raise StageRefused("this renderer is an older build without rooms; rebuild it")
++        if reply.get("request_id") != request_id:
++            raise RuntimeError("the renderer's answer was for another room request")
++        if reply.get("ok") is not True:
++            raise StageRefused(reply.get("error") or "the renderer refused the room")
++
++    def room_on_air(self)->dict:
++        """For the recorder (modules/native_video.py): the room the renderer shows, and whether that is in doubt.
++
++        In doubt after a room change the renderer did not confirm (it may or may not have switched) and after a
++        room that could not be restored on reconnect, until a room is set or cleared again.
++        """
++        return {"on_air": self.stage_info, "in_doubt": self.stage_error}
+ 
+     async def set_stage(self, stage:dict, info:dict)->None:
+         if not self.enabled or not self.status().get("connected"):
+             raise RuntimeError("The Rust renderer is not connected")
+         # Known before it can appear on a frame, so the recorder can never meet an unlabelled room.
+         self.stage_rules[stage["id"]] = info["recording"]
+-        await self._send_stage("set", stage)
++        try:
++            await self._send_stage("set", stage)
++        except StageRefused:
++            raise                     # the renderer said no: it still shows what it showed
++        except Exception as exc:
++            self.stage_error = f"the change to {info.get('room') or stage.get('id')} was not confirmed ({exc})"
++            raise
+         self._stage, self.stage_info, self.stage_error = stage, info, None
+ 
+     async def clear_stage(self)->None:
+         if not self.enabled or not self.status().get("connected"):
+             raise RuntimeError("The Rust renderer is not connected")
+-        await self._send_stage("clear", None)
++        try:
++            await self._send_stage("clear", None)
++        except StageRefused:
++            raise
++        except Exception as exc:
++            self.stage_error = f"clearing the room was not confirmed ({exc})"
++            raise
+         self._stage = self.stage_info = self.stage_error = None
+ 
+     def _renderer_binary(self)->Path:
+diff --git a/modules/rust_program_recorder.py b/modules/rust_program_recorder.py
+index a86c8753..a4bab4fc 100644
+--- a/modules/rust_program_recorder.py
++++ b/modules/rust_program_recorder.py
+@@ -74,6 +74,8 @@ class RustProgramRecorder:
+                 raise RuntimeError("A native Program recording is already running")
+             if not isinstance(fps, int) or not 1 <= fps <= 60:
+                 raise ValueError("fps must be a whole number from 1 to 60")
++            if getattr(self.runtime, "stage_error", None):
++                raise RuntimeError(f"The room on air is not known, so it cannot be recorded: {self.runtime.stage_error}")
+             room = self.runtime.stage_info if getattr(self.runtime, "stage_info", None) else None
+             if room and room["recording"] == "never":
+                 raise RuntimeError("The dressing room is never recorded")
+diff --git a/rust_crate/src/camera_video.rs b/rust_crate/src/camera_video.rs
+index f60b84eb..9236bea3 100644
+--- a/rust_crate/src/camera_video.rs
++++ b/rust_crate/src/camera_video.rs
+@@ -16,11 +16,24 @@
+ //! wall clock:
+ //! * when drawing falls behind (a slow GPU), the slots it could not draw are
+ //!   filled with the previous picture (`duplicated` in the stats);
+-//! * when the reader falls behind (an encoder slower than real time), slots it
+-//!   cannot take are dropped (`dropped`), because filling them would only put
+-//!   it further behind. FFmpeg's own speed report shows the same thing.
++//! * when the reader falls behind (an encoder slower than real time), a slot
++//!   it cannot take now (`dropped`, its picture not delivered) is still kept:
++//!   the previous picture is written for it later, so every camera's file has
++//!   one picture per slot and the cameras stay in step. The cost is delay, not
++//!   memory (a repeat is a count, not a copy): `backlog` is how many slots the
++//!   reader is behind now, `max_backlog` the most it ever was, and
++//!   `unwritten_at_end` the slots still owed when the reader hung up, which is
++//!   how much shorter than the clock the file came out.
+ //! * a camera that cannot be drawn (unregistered, no pose) is black (`black`).
+ //!
++//! `written` counts pictures the reader was actually sent (the socket took
++//! them), counted where they are written; `queued` counts what the clock
++//! handed to the writer, repeats included. They differ by what was still
++//! waiting when the feed ended.
++//!
++//! A reader may tag its feed with `&take=<id>` so the recorder can find the
++//! account of its own take, not just of a camera.
++//!
+ //! Access: only from this machine, and only with the video key, which is random
+ //! for every renderer run and given out on the authenticated control socket.
+ //! The key travels in a request header, so it is never part of an address that
+@@ -62,10 +75,19 @@ pub struct FeedStats {
+     /// The clock slot of the feed's first picture: line two files up by it.
+     pub first_slot: Option<u64>,
+     pub first_slot_unix: Option<f64>,
++    /// The recorder's take this feed belongs to (`&take=`), if it said.
++    pub take: Option<String>,
+     pub started_unix: f64,
+     pub ended_unix: Option<f64>,
+-    /// Pictures written to the reader, duplicates and black included.
++    /// Pictures the reader was actually sent, repeats and black included.
+     pub written: u64,
++    /// Pictures handed to the writer, repeats included (`written` plus what was still waiting).
++    pub queued: u64,
++    /// Slots the reader is behind the clock now, and the most it ever was.
++    pub backlog: u64,
++    pub max_backlog: u64,
++    /// Slots owed when the feed ended: how much shorter than the clock the file is.
++    pub unwritten_at_end: Option<u64>,
+     pub drawn: u64,
+     pub duplicated: u64,
+     pub dropped: u64,
+@@ -87,6 +109,8 @@ struct Feed {
+     height: u32,
+     fps: u32,
+     tx: mpsc::Sender<Delivery>,
++    /// Pictures the writer got onto the socket. Counted by the writer, read by the clock.
++    sent: AtomicU64,
+     state: Mutex<FeedState>,
+ }
+ 
+@@ -108,11 +132,15 @@ impl Feed {
+         }
+         state.pending_fill += skipped;
+         let fill = state.pending_fill;
++        let due = state.stats.first_slot.map(|first| slot.saturating_sub(first) + 1).unwrap_or(1);
++        let behind = due.saturating_sub(self.sent.load(Ordering::Relaxed));
++        state.stats.backlog = behind;
++        state.stats.max_backlog = state.stats.max_backlog.max(behind);
+         match self.tx.try_send(Delivery { picture, fill }) {
+             Ok(()) => {
+                 state.pending_fill = 0;
+                 state.stats.duplicated += fill;
+-                state.stats.written += fill + 1;
++                state.stats.queued += fill + 1;
+                 match gap {
+                     None => state.stats.drawn += 1,
+                     Some(reason) => {
+@@ -135,7 +163,24 @@ impl Feed {
+     }
+ 
+     fn stats(&self) -> FeedStats {
+-        self.state.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).stats.clone()
++        let state = self.state.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
++        let mut stats = state.stats.clone();
++        stats.written = self.sent.load(Ordering::Relaxed);
++        stats
++    }
++
++    /// The account when the reader is gone: every slot from the first to the last is owed a picture.
++    fn final_stats(&self) -> FeedStats {
++        let state = self.state.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
++        let mut stats = state.stats.clone();
++        stats.written = self.sent.load(Ordering::Relaxed);
++        let due = match (stats.first_slot, state.last_slot) {
++            (Some(first), Some(last)) => last.saturating_sub(first) + 1,
++            _ => 0,
++        };
++        stats.unwritten_at_end = Some(due.saturating_sub(stats.written));
++        stats.backlog = 0;
++        stats
+     }
+ }
+ 
+@@ -303,12 +348,17 @@ impl VideoHub {
+         if self.inner.fleet.camera(&camera_id).await.is_none() {
+             return respond(&mut stream, 404, "that camera is not registered with the renderer").await;
+         }
++        let take = match request.query.get("take").map(|value| percent_decode(value)) {
++            None => None,
++            Some(Some(take)) if valid_take(&take) => Some(take),
++            Some(_) => return respond(&mut stream, 400, "take must be 1 to 128 letters, digits, '-', '_' or '.'").await,
++        };
+         let (tx, rx) = mpsc::channel(FEED_DEPTH);
+         let feed = Arc::new(Feed {
+             id: self.inner.next_id.fetch_add(1, Ordering::Relaxed),
+-            camera_id: camera_id.clone(), width, height, fps, tx,
++            camera_id: camera_id.clone(), width, height, fps, tx, sent: AtomicU64::new(0),
+             state: Mutex::new(FeedState { stats: FeedStats {
+-                camera_id, width, height, fps, started_unix: unix_now(), ..Default::default() }, ..Default::default() }),
++                camera_id, width, height, fps, take, started_unix: unix_now(), ..Default::default() }, ..Default::default() }),
+         });
+         feed.state.lock().unwrap_or_else(|p| p.into_inner()).stats.feed = feed.id;
+         let admitted = {
+@@ -333,15 +383,17 @@ impl VideoHub {
+         let ended = if stream.write_all(head.as_bytes()).await.is_err() {
+             "the reader hung up before the first picture".to_string()
+         } else {
+-            write_pictures(&mut stream, rx, shutdown).await
++            write_pictures(&mut stream, rx, &feed.sent, shutdown).await
+         };
+         let mut board = self.board();
+         board.feeds.retain(|other| other.id != feed.id);
+-        let mut stats = feed.stats();
++        let mut stats = feed.final_stats();
+         stats.ended_unix = Some(unix_now());
+         stats.ended_because = Some(ended);
+-        info!(feed = stats.feed, written = stats.written, duplicated = stats.duplicated, dropped = stats.dropped,
+-              black = stats.black, "camera video feed ended: {}", stats.ended_because.as_deref().unwrap_or(""));
++        info!(feed = stats.feed, written = stats.written, queued = stats.queued, duplicated = stats.duplicated,
++              dropped = stats.dropped, black = stats.black, max_backlog = stats.max_backlog,
++              unwritten_at_end = stats.unwritten_at_end.unwrap_or(0),
++              "camera video feed ended: {}", stats.ended_because.as_deref().unwrap_or(""));
+         board.finished.push(stats);
+         let excess = board.finished.len().saturating_sub(64);
+         board.finished.drain(..excess);
+@@ -431,23 +483,27 @@ impl VideoHub {
+     }
+ }
+ 
+-async fn write_pictures(stream: &mut TcpStream, mut rx: mpsc::Receiver<Delivery>,
++/// Write each delivery (its repeats first) and count every picture the socket took.
++async fn write_pictures(stream: &mut TcpStream, mut rx: mpsc::Receiver<Delivery>, sent: &AtomicU64,
+                         mut shutdown: broadcast::Receiver<()>) -> String {
+     let mut last: Option<Arc<Vec<u8>>> = None;
+     loop {
+         tokio::select! {
+             delivery = rx.recv() => {
+                 let Some(delivery) = delivery else { return "the renderer stopped the feed".into() };
+-                if let Some(previous) = last.as_ref() {
+-                    for _ in 0..delivery.fill {
+-                        if stream.write_all(previous).await.is_err() {
+-                            return "the reader hung up".into();
+-                        }
++                // Repeats stand for slots before this one. With nothing sent yet (the reader was slow from its
++                // very first slot) this picture stands in for them, so the file still has one per slot.
++                let repeat = Arc::clone(last.as_ref().unwrap_or(&delivery.picture));
++                for _ in 0..delivery.fill {
++                    if stream.write_all(&repeat).await.is_err() {
++                        return "the reader hung up".into();
+                     }
++                    sent.fetch_add(1, Ordering::Relaxed);
+                 }
+                 if stream.write_all(&delivery.picture).await.is_err() {
+                     return "the reader hung up".into();
+                 }
++                sent.fetch_add(1, Ordering::Relaxed);
+                 last = Some(delivery.picture);
+             }
+             _ = shutdown.recv() => return "the renderer is shutting down".into(),
+@@ -542,6 +598,10 @@ fn random_key() -> String {
+     format!("{:x}", digest.finalize())
+ }
+ 
++fn valid_take(take: &str) -> bool {
++    (1..=128).contains(&take.len()) && take.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
++}
++
+ fn unix_now() -> f64 {
+     SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs_f64()
+ }
+@@ -571,7 +631,8 @@ mod tests {
+ 
+     fn feed(depth: usize) -> (Feed, mpsc::Receiver<Delivery>) {
+         let (tx, rx) = mpsc::channel(depth);
+-        (Feed { id: 1, camera_id: "c".into(), width: 2, height: 2, fps: 30, tx, state: Mutex::new(FeedState::default()) }, rx)
++        (Feed { id: 1, camera_id: "c".into(), width: 2, height: 2, fps: 30, tx, sent: AtomicU64::new(0),
++                state: Mutex::new(FeedState::default()) }, rx)
+     }
+ 
+     #[test]
+@@ -586,7 +647,8 @@ mod tests {
+         feed.offer(15, 0.0, picture.clone(), None);
+         feed.offer(16, 0.0, picture.clone(), Some("gone"));   // the reader holds two: not delivered
+         let stats = feed.stats();
+-        assert_eq!((stats.written, stats.duplicated, stats.dropped, stats.drawn, stats.black), (6, 2, 1, 4, 0));
++        assert_eq!((stats.queued, stats.duplicated, stats.dropped, stats.drawn, stats.black), (6, 2, 1, 4, 0));
++        assert_eq!(stats.written, 0, "nothing has reached a socket yet, so nothing counts as written");
+         assert_eq!(stats.first_slot, Some(10));
+         let _ = rx.try_recv();
+         feed.offer(18, 0.0, picture, Some("gone"));          // 17 skipped by the clock
+@@ -595,6 +657,35 @@ mod tests {
+         // 16 (undelivered) and 17 (skipped) are both repeats, so slots 10..=18 are all written.
+         assert_eq!(delivered.fill, 2);
+         let stats = feed.stats();
+-        assert_eq!((stats.written, stats.duplicated, stats.black), (9, 4, 1));
++        assert_eq!((stats.queued, stats.duplicated, stats.black), (9, 4, 1));
++        // Nothing was written, and slots 10..=18 were due: the reader is nine behind.
++        assert_eq!((stats.backlog, stats.max_backlog), (9, 9));
++        let ended = feed.final_stats();
++        assert_eq!((ended.written, ended.unwritten_at_end), (0, Some(9)));
++    }
++
++    #[test]
++    fn written_counts_what_the_socket_took_and_backlog_follows_the_reader() {
++        let (feed, _rx) = feed(64);
++        let picture = black(2, 2);
++        feed.offer(0, 0.0, picture.clone(), None);
++        feed.offer(1, 0.0, picture.clone(), None);
++        feed.sent.store(2, Ordering::Relaxed);               // the writer got both out
++        feed.offer(2, 0.0, picture.clone(), None);
++        assert_eq!(feed.stats().backlog, 1, "slot 2 is due and not yet written");
++        feed.offer(5, 0.0, picture, None);                   // two slots repeated before slot 5
++        let stats = feed.stats();
++        assert_eq!((stats.written, stats.queued, stats.backlog, stats.max_backlog), (2, 6, 4, 4));
++        feed.sent.store(6, Ordering::Relaxed);
++        let ended = feed.final_stats();
++        assert_eq!((ended.written, ended.unwritten_at_end), (6, Some(0)));
++    }
++
++    #[test]
++    fn take_tags_are_plain_names() {
++        assert!(valid_take("claude-take_2026.12.06"));
++        assert!(!valid_take(""));
++        assert!(!valid_take("a/b"));
++        assert!(!valid_take(&"x".repeat(129)));
+     }
+ }
+diff --git a/tests/test_native_video_recording.py b/tests/test_native_video_recording.py
+index 90d58a88..3c6baf1d 100644
+--- a/tests/test_native_video_recording.py
++++ b/tests/test_native_video_recording.py
+@@ -118,9 +118,14 @@ def test_recording_accepts_a_rust_camera_once_connected_and_keeps_room_privacy(t
+     with pytest.raises(ValueError, match="cannot be recorded yet"):
+         service._validate_sources(["rust_cam_1"], host_override=False)
+     native_video.set_provider(_reply())
+-    service._validate_sources(["rust_cam_1"], host_override=False)
++    # Nobody reports the room on air: that is not known, so it is refused.
++    with pytest.raises(PermissionError, match="not reported"):
++        service._validate_sources(["rust_cam_1"], host_override=True)
++    state = {"on_air": None, "in_doubt": None}
++    native_video.set_room_source(lambda: state)
++    service._validate_sources(["rust_cam_1"], host_override=False)      # confirmed: no room on air
+     room = {"room": "dressing_room", "recording": "never"}
+-    native_video.set_room_source(lambda: room)
++    state["on_air"] = room
+     with pytest.raises(PermissionError, match="forbidden"):
+         service._validate_sources(["rust_cam_1"], host_override=True)
+     room.update(room="green_room", recording="with_permission")
+@@ -129,6 +134,93 @@ def test_recording_accepts_a_rust_camera_once_connected_and_keeps_room_privacy(t
+     service._validate_sources(["rust_cam_1"], host_override=True)
+ 
+ 
++def test_an_unknown_room_on_air_fails_closed(tmp_path):
++    service = _service(tmp_path)
++    native_video.set_provider(_reply())
++    allowed = {"room": "lobby", "recording": "allowed"}
++
++    def broken():
++        raise ConnectionError("renderer gone")
++
++    for source, reason in [
++        (broken, "could not be read"),
++        (lambda: "lobby", "could not be read"),
++        (lambda: {"on_air": allowed, "in_doubt": "the change to dressing_room was not confirmed"}, "set again"),
++        (lambda: {"on_air": {"room": "lobby"}, "in_doubt": None}, "no known recording rule"),
++        (lambda: {"on_air": {"room": "lobby", "recording": "sometimes"}, "in_doubt": None}, "no known recording rule"),
++    ]:
++        native_video.set_room_source(source)
++        for host in (False, True):
++            with pytest.raises(PermissionError, match=reason):
++                service._validate_sources(["rust_cam_1"], host_override=host)
++    native_video.set_room_source(lambda: {"on_air": allowed, "in_doubt": None})
++    service._validate_sources(["rust_cam_1"], host_override=False)
++
++
++def test_a_room_change_the_renderer_did_not_confirm_is_in_doubt_until_set_again():
++    from modules.rust_camera_runtime import RustCameraRuntime, StageRefused
++    runtime = RustCameraRuntime(CameraManager(), enabled=True, token="t")
++    runtime.status = lambda: {"connected": True}
++    lobby, lobby_info = {"id": "lobby"}, {"room": "lobby", "recording": "allowed"}
++    dressing, dressing_info = {"id": "dressing_room"}, {"room": "dressing_room", "recording": "never"}
++    answers = []
++
++    async def send(action, stage):
++        answer = answers.pop(0)
++        if answer is not None:
++            raise answer
++
++    runtime._send_stage = send
++    answers.append(None)
++    asyncio.run(runtime.set_stage(lobby, lobby_info))
++    assert runtime.room_on_air() == {"on_air": lobby_info, "in_doubt": None}
++    # The renderer answered no: it still shows the lobby, so nothing is in doubt.
++    answers.append(StageRefused("no such room"))
++    with pytest.raises(StageRefused):
++        asyncio.run(runtime.set_stage(dressing, dressing_info))
++    assert runtime.room_on_air() == {"on_air": lobby_info, "in_doubt": None}
++    # No answer: it may now show the dressing room. Recording is refused until a room is confirmed.
++    answers.append(RuntimeError("the renderer did not answer the room request: TimeoutError"))
++    with pytest.raises(RuntimeError):
++        asyncio.run(runtime.set_stage(dressing, dressing_info))
++    assert "dressing_room" in runtime.room_on_air()["in_doubt"]
++    native_video.set_room_source(runtime.room_on_air)
++    with pytest.raises(PermissionError, match="set again"):
++        native_video.check_room(host_override=True)
++    answers.append(None)
++    asyncio.run(runtime.clear_stage())
++    assert runtime.room_on_air() == {"on_air": None, "in_doubt": None}
++    native_video.check_room(host_override=False)
++
++
++def test_each_feed_is_tagged_with_its_take_and_the_report_reads_only_that_take(monkeypatch):
++    native_video.set_provider(_reply())
++    args = native_video.ffmpeg_input("rust://rust_cam_1", _profile("1280x720", "30"), take="claude take/1")
++    url = args[args.index("-i") + 1]
++    assert url.endswith("&take=claude_take_1")
++    feeds = {"finished": [
++        {"camera_id": "rust_cam_1", "take": "other_take", "fps": 30, "started_unix": 100.0, "written": 999},
++        {"camera_id": "rust_cam_1", "take": "claude_take_1", "fps": 30, "started_unix": 101.0, "written": 60,
++         "queued": 60, "max_backlog": 45, "unwritten_at_end": 15, "first_slot_unix": 101.5},
++        {"camera_id": "rust_cam_2", "take": "claude_take_1", "fps": 30, "started_unix": 101.0, "written": 7},
++    ], "live": []}
++
++    class Answer:
++        def __enter__(self):
++            return self
++
++        def __exit__(self, *exc):
++            return False
++
++        def read(self):
++            return json.dumps(feeds).encode()
++
++    monkeypatch.setattr(native_video.urllib.request, "urlopen", lambda request, timeout: Answer())
++    account = native_video.feed_account(args + ["out.mp4"], started_at=0.0)
++    assert account["take"] == "claude_take_1" and account["written"] == 60 and len(account["pieces"]) == 1
++    assert (account["max_backlog_seconds"], account["unwritten_seconds"]) == (1.5, 0.5)
++
++
+ def test_preflight_says_a_connected_rust_camera_is_recordable():
+     from modules.studio_camera_preflight import camera_visibility_report
+     camera = CameraSource(source_id="rust_cam_1", name="Rust 1", location="pubworld", description="",
+@@ -200,6 +292,20 @@ def _free_port_pair():
+     pytest.skip("no free pair of ports")
+ 
+ 
++def _gray_frames(path, size=(64, 36)):
++    """Every encoded picture of the file, shrunk to grey, in order."""
++    w, h = size
++    out = subprocess.run(["ffmpeg", "-v", "error", "-i", str(path), "-vf", f"scale={w}:{h},format=gray",
++                          "-f", "rawvideo", "-"], capture_output=True, check=True).stdout
++    return [out[i:i + w * h] for i in range(0, len(out) - w * h + 1, w * h)]
++
++
++def _biggest_change(frames):
++    """Index of the encoded picture that differs most from the one before it."""
++    diffs = [sum(abs(a - b) for a, b in zip(frames[i - 1], frames[i])) for i in range(1, len(frames))]
++    return 1 + max(range(len(diffs)), key=diffs.__getitem__)
++
++
+ def _frames(path):
+     out = subprocess.run(["ffprobe", "-v", "error", "-count_frames", "-select_streams", "v:0", "-show_entries",
+                           "stream=nb_read_frames,width,height", "-of", "json", str(path)],
+@@ -244,13 +350,16 @@ def test_two_rust_cameras_record_in_step_and_pause_through_the_studio_capture_en
+         # and the renderer says so by sending black pictures with the reason.
+         performer = _WS(port)
+ 
++        # The performer stands still, then jumps across the stage once, like a clapperboard: the encoded
++        # picture where each camera sees the jump says whether the cameras' files are in step.
++        jump = {"at": None}
++
+         async def perform(stop):
+-            started = time.time()
+             while not stop.is_set():
+-                x = 0.8 * ((time.time() - started) % 2.0 - 1.0)
++                x = -0.8 if jump["at"] is None or time.time() < jump["at"] else 0.8
+                 performer.send({"avatar_id": "test_performer", "timestamp": time.time(),
+                                 "motion_data": {"Pelvis": {"position": [x, 0.95, 0.0], "rotation": [0, 0, 0, 1]}}})
+-                await asyncio.sleep(1 / 60)
++                await asyncio.sleep(1 / 120)
+ 
+         async def take():
+             stop = asyncio.Event()
+@@ -258,7 +367,9 @@ def test_two_rust_cameras_record_in_step_and_pause_through_the_studio_capture_en
+             await asyncio.sleep(0.3)
+             engine = FFmpegCaptureEngine()
+             paths = await engine.start("take", sources, profile, tmp_path)
+-            await asyncio.sleep(2.5)
++            await asyncio.sleep(1.2)
++            jump["at"] = time.time()
++            await asyncio.sleep(1.3)
+             # A pause ends each camera's piece; a resume opens a new feed, which stop joins back on.
+             assert await engine.pause("take") == []
+             await asyncio.sleep(1.0)
+@@ -287,6 +398,21 @@ def test_two_rust_cameras_record_in_step_and_pause_through_the_studio_capture_en
+         assert abs(counts[0] - counts[1]) <= 6, (counts, [(e.get("wall_seconds"), e.get("paused_seconds"), [(f.get("written"), f.get("drawn"), f.get("duplicated"), f.get("dropped"), f.get("started_unix"), f.get("first_slot_unix"), f.get("ended_unix")) for f in (e.get("renderer") or {}).get("pieces", [])]) for e in report])
+         accounts = [entry.get("renderer") for entry in report]
+         assert all(a and len(a["pieces"]) == 2 and a["black"] == 0 and a["drawn"] > 0 for a in accounts), [(e.get("renderer"), e.get("warnings")) for e in report]
++        # Each feed's account belongs to this take, and counts what reached FFmpeg, not just what was queued.
++        for account in accounts:
++            assert account["take"] == "take"
++            for piece in account["pieces"]:
++                assert piece["take"] == "take" and piece["written"] <= piece["queued"]
++                assert piece["unwritten_at_end"] is not None
++        # Sync, from the encoded pictures themselves: the jump is in the first piece. Its encoded frame number
++        # plus that piece's first clock slot gives the moment each camera shows it; both must be the same slot,
++        # and that slot must be when the jump was sent.
++        seen = []
++        for path, account in zip(paths, accounts):
++            index = _biggest_change(_gray_frames(path))
++            seen.append(account["pieces"][0]["first_slot_unix"] + index / 30)
++        assert round((seen[0] - seen[1]) * 30) == 0, ("the cameras show the jump on different frames", seen)
++        assert 0.0 <= seen[0] - jump["at"] <= 0.25, ("the jump is not where the clock says", seen, jump["at"])
+         logs = "".join(p.read_text(errors="replace") for p in tmp_path.glob("*.ffmpeg.log"))
+         assert token not in logs and native_video.provider().key not in logs
+     finally:
+-- 
+2.43.0
+

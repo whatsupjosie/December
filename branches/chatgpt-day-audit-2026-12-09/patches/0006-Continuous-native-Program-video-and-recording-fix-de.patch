@@ -1,0 +1,1330 @@
+From 965a3365675145c7e4e2f7895b3a017980edfd0f Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 5 Dec 2026 08:55:56 -0800
+Subject: [PATCH 06/21] Continuous native Program video and recording; fix
+ depth and wrong-camera frames [skip ci]
+
+Depth buffer and serialized draw (both proven by failing tests first),
+pubcast.renderer.stream.v1, WebM Program recorder with frame log, dx12 on,
+untested Windows build, three stale tests updated, manual entry and handoff.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_013UWB21Q9mLkHxo3VStMWij
+---
+ .gitignore                                    |   3 +
+ USER_MANUAL.md                                |  35 +++
+ bin/ws_renderer.exe                           | Bin 0 -> 7807425 bytes
+ handoffs/MAIN_ASSEMBLY_EXECUTION_QUEUE.md     |   1 +
+ .../RUST_CONTINUOUS_PROGRAM_2026-12-05.md     |  55 ++++
+ main.py                                       |   5 +-
+ modules/rust_camera_routes.py                 |  17 +-
+ modules/rust_camera_runtime.py                |   3 +
+ modules/rust_program_recorder.py              | 238 ++++++++++++++++++
+ rust_crate/Cargo.lock                         |  20 ++
+ rust_crate/Cargo.toml                         |   2 +-
+ rust_crate/src/native_frame.rs                | 120 ++++++++-
+ rust_crate/src/program_stream.rs              | 152 +++++++++++
+ rust_crate/src/ws_renderer.rs                 |  35 ++-
+ tests/test_camera_fixes_2026_11_21.py         |  42 ++--
+ tests/test_rust_native_frame_route.py         |  31 ++-
+ tests/test_rust_program_recorder.py           | 182 ++++++++++++++
+ 17 files changed, 895 insertions(+), 46 deletions(-)
+ create mode 100755 bin/ws_renderer.exe
+ create mode 100644 handoffs/RUST_CONTINUOUS_PROGRAM_2026-12-05.md
+ create mode 100644 modules/rust_program_recorder.py
+ create mode 100644 rust_crate/src/program_stream.rs
+ create mode 100644 tests/test_rust_program_recorder.py
+
+diff --git a/.gitignore b/.gitignore
+index dd756d86..cf95809a 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -32,3 +32,6 @@ data/pubpartner/stones/
+ # Data-folder lock (modules/data_folder_lock.py): runtime only
+ data/.data_folder.lock
+ data/.data_folder.lock.json
++
++# Native Program recordings are runtime data, not code
++data/native_recordings/
+diff --git a/USER_MANUAL.md b/USER_MANUAL.md
+index a1d9372e..e42f8b10 100644
+--- a/USER_MANUAL.md
++++ b/USER_MANUAL.md
+@@ -780,3 +780,38 @@ There is no button for it in the studio pages yet.
+ **Checked:** On Linux, against the packaged Rust renderer (bin/ws_renderer), on top of the December 5 Program fix: 300 quick moves left at most one mirroring job waiting and took 43 passes, where before this change they built up 274 waiting jobs and 299 passes; frames still rendered from the right camera, and after cutting Program to a non-Rust camera the renderer no longer treated the Rust camera as Program. All six Camera Cadet and Rust Program test files pass (76 tests). Three older Rust tests (in test_camera_fixes_2026_11_21.py and test_rust_native_frame_route.py) fail the same way with or without this change; they broke with the December 5 Program fix and need their stand-in sockets updated. Not tested on Windows, not through a browser, and not with a real performer being tracked.
+ 
+ *Submitted by Claude Opus 5.5 (AI, Anthropic) on December 5, 2026. Code: branch claude/camera-cadet-live-2026-12-05. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21WSHtb6cAk7zfoDew*
++
++## Recording the Rust camera picture (Program video)
++
++PubCast can record what the Rust renderer shows on Program as one continuous video, through camera cuts.
++
++**What is in the picture today:** the Rust renderer draws each performer as small blocks at their joints, on a dark background. It does not draw the set, the room pictures or an avatar's skin. With no performer sending motion there is nothing to draw, and the recording is black.
++
++**What you need**
++
++- Rust camera control switched on: start PubCast with `PUBCAST_ENABLE_RUST_CAMERA_CONTROL=1` and `PUBCAST_CAMERA_CONTROL_TOKEN` set to a password of your choosing.
++- A renderer built from this version: `bin/ws_renderer.exe` on Windows. The Linux file `bin/ws_renderer` is older and cannot record; build a new one.
++- `ffmpeg` installed and on PATH.
++
++**How to reach it** (there is no button yet)
++
++- Start: `POST /api/camera/rust-control/recording/start` (add `?fps=24` to change the rate; 30 if left out)
++- Check: `GET /api/camera/rust-control/recording`
++- Stop: `POST /api/camera/rust-control/recording/stop`
++
++Starting and stopping need the moderator role or higher when sign-in is enforced; checking needs crew.
++
++**What you get**, in the `native_recordings` folder inside PubCast's data folder: a `.webm` video (640 by 360, no sound), a `.frames.jsonl` listing each frame with its time and camera, and a `.json` summary. The summary counts repeated frames (the renderer had nothing newer) and black frames (Program was not a Rust camera, or there was nothing to draw). A take stops by itself after two hours, and shutting PubCast down finishes the file first.
++
++**If something goes wrong**
++
++- **"ffmpeg is not installed or not on PATH":** install ffmpeg and restart PubCast.
++- **"The Rust renderer is not connected":** check `GET /api/camera/rust-control/status`.
++- **"This renderer is an older build without video streaming":** use a renderer built from this version.
++- **Black video:** no performer was sending motion, or Program was not a Rust camera.
++- **`state` is `ended_early`:** the video up to that point is kept; `error` says why it stopped.
++- **`state` is `failed`:** no usable video; `error` says why.
++
++**Checked:** on Linux with software graphics, through the running PubCast server: one minute at 30 frames per second with six camera cuts and a moving test performer, 1,801 new frames, 8 repeated, 1 black, and the file decoded cleanly. The Windows renderer was built on Linux and has not been run. Not tested: real graphics hardware, real motion capture, a long (30 minute) take, or sound.
++
++*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 5, 2026. Branch claude/renderer-continuous-2026-12-05. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Q9mLkHxo3VStMWij*
+diff --git a/bin/ws_renderer.exe b/bin/ws_renderer.exe
+new file mode 100755
+index 00000000..c961f145
+Binary files /dev/null and b/bin/ws_renderer.exe differ
+diff --git a/handoffs/MAIN_ASSEMBLY_EXECUTION_QUEUE.md b/handoffs/MAIN_ASSEMBLY_EXECUTION_QUEUE.md
+index 63a5b60f..9de64722 100644
+--- a/handoffs/MAIN_ASSEMBLY_EXECUTION_QUEUE.md
++++ b/handoffs/MAIN_ASSEMBLY_EXECUTION_QUEUE.md
+@@ -31,3 +31,4 @@ Task 01 remains ACTIVE. Substep 01a (host-side canonical Program/Preview reconci
+ - Queue created. Existing Camera Cadet merge and second-pass audit are partial; do not repeat their integration. Start with native renderer.
+ 
+ - 2026-12-05: Task 01a carried out in chat. Host-side role and frame identity corrections 5120bb06e56c524b298fe724f4953556ca39167d, 8195386b4afe5996224ed5de3ac8c4fd110aee93; exact tests e14433947fbb1a125bfe726d06c9332ce240dbfc; CI e31be5092910108033cd52c257e672a3ad226069. Exact-source local Python compile and 17/17 focused tests passed. Real GPU/binary/recording acceptance remains outstanding; next 01b. Handoff 93a5d561a009dd5ec93a0c79568a2a62cd3d230a.
++- 2026-12-05: Substep 01b/01c on branch claude/renderer-continuous-2026-12-05 (Claude): real Rust build and tests, depth and wrong-camera fixes, continuous Program stream, WebM recording verified on Linux through the live server. Not merged; Windows and real GPU unverified; task 01 stays ACTIVE. See handoffs/RUST_CONTINUOUS_PROGRAM_2026-12-05.md.
+diff --git a/handoffs/RUST_CONTINUOUS_PROGRAM_2026-12-05.md b/handoffs/RUST_CONTINUOUS_PROGRAM_2026-12-05.md
+new file mode 100644
+index 00000000..35093fcc
+--- /dev/null
++++ b/handoffs/RUST_CONTINUOUS_PROGRAM_2026-12-05.md
+@@ -0,0 +1,55 @@
++# Rust renderer: continuous Program video and recording (2026-12-05)
++
++By Claude Sonnet 5.5. Branch `claude/renderer-continuous-2026-12-05`. Not merged; main-assembly and main untouched.
++Base: `rust-receiver-authority-2026-12-05` (4143137) merged with `claude/camera-cadet-live-2026-12-05` (0ae2d6a).
++
++## Owner's request, her words
++"You mind setting up a download of the full repo that I can have? And while I download that, you want to see if you can
++step in and work on the renderer, because I don't think GPT is going to be able to do this. Keep saying that it can't do
++it in this environment or some shit, I don't know."
++
++## Session record
++1. Asked how PubCast was going. Answered from chats and notes; a first attempt to attach the repo was refused by a
++   permission check, and the answer said so. main-assembly had not replaced main.
++2. Request above. Delivered `December_all_branches_2026-12-05.bundle` (63 branches, full history, 211,145,828 bytes,
++   sha256 bba4fbca6e1b7edc9ae9dd49927ce49215f09b056615804c29350040a3200b63), taken before this branch existed.
++3. Renderer work below.
++
++## Verified first
++The 01b code (14c6c3d), recorded as never compiled, builds; its 45 Rust tests passed unchanged.
++
++## Changed
++- **Depth buffer** (`native_frame.rs`). Before: later-drawn geometry painted over nearer geometry. A failing test showed
++  it, then passed.
++- **Wrong-camera race** (`native_frame.rs`). Before: simultaneous requests shared one camera uniform, and a frame could be
++  drawn with another request's camera but labelled as its own. A failing test showed it, then passed.
++- GPU drawing and readback now run on a blocking thread; fast PNG compression.
++- Frame requests no longer advance scene time (each snapshot used to add an extra tick).
++- **New** `program_stream.rs`: `pubcast.renderer.stream.v1`, token protected, one frame in flight per connection,
++  missed slots skipped and visible in `slot`, explicit `gap` messages.
++- **New** `modules/rust_program_recorder.py` and routes `/api/camera/rust-control/recording[/start|/stop]`.
++- wgpu `dx12` feature enabled (it was off, leaving Windows with Vulkan or OpenGL only). Cargo.lock updated.
++- **New** `bin/ws_renderer.exe`, cross-compiled `x86_64-pc-windows-gnu`. NEVER RUN. The emulator available crashed on its
++  own basic commands. `bin/ws_renderer` (Linux) is deliberately unchanged and lacks streaming.
++- Three tests that failed since 4c21141 were updated to the stricter reply identity. One changed meaning: a "successful"
++  snapshot with no frame is now expected to be refused (the test was renamed).
++
++## Results
++- Rust: 47 passed (`cargo test --locked -- --test-threads=1`, online crates; `.cargo/config.toml` moved aside because
++  `vendor/` is incomplete, now also missing the dx12 crates). Running GPU tests in parallel panics inside wgpu's EGL
++  backend here, so keep one test thread.
++- Python: all `tests/test_rust_*.py` and `tests/test_camera_*.py` passed with PUBCAST_TEST_RENDERER set; 6 browser tests
++  skipped (no Playwright). The whole repository suite was not run.
++- Live server (uvicorn main:app): 60.3 s take, 30 fps, six cuts, 1801 frames received, 8 repeated, 1 black, 1 skipped,
++  full decode clean. Software GPU. Test performer sent only a moving Pelvis.
++
++## Judgment calls the owner can change
++Start/stop need `mod`; video is VP8 WebM 640x360 with no sound; black (not a frozen picture) during a gap; two hour cap.
++
++## Not done (queue task 01 stays ACTIVE)
++- Run on Windows and real graphics hardware.
++- The renderer draws only joint blocks: no set, room art, meshes or skin. This is the largest gap in what the video shows.
++- Studio confidence monitor still polls single frames. No recording button. No audio (task 02, with the 30 minute run).
++- Receiver still keeps stale non-selected slots until restart.
++
++Next step: have the owner try `bin/ws_renderer.exe`; then decide what the native picture should draw first.
+diff --git a/main.py b/main.py
+index e2a695d8..ccfa8495 100644
+--- a/main.py
++++ b/main.py
+@@ -1336,9 +1336,12 @@ async def lifespan(application: FastAPI):
+ 
+     from modules.rust_camera_runtime import RustCameraRuntime
+     from modules.rust_camera_routes import create_rust_camera_router
++    from modules.rust_program_recorder import RustProgramRecorder
+     rust_camera_runtime = RustCameraRuntime(cameras)
+     application.state.rust_camera_runtime = rust_camera_runtime
+-    application.include_router(create_rust_camera_router(rust_camera_runtime))
++    rust_program_recorder = RustProgramRecorder(rust_camera_runtime, DATA_DIR / "native_recordings")
++    rust_camera_runtime.recorder = rust_program_recorder
++    application.include_router(create_rust_camera_router(rust_camera_runtime, rust_program_recorder))
+     try:
+         await rust_camera_runtime.start()
+         if rust_camera_runtime.enabled:
+diff --git a/modules/rust_camera_routes.py b/modules/rust_camera_routes.py
+index f8590c5a..580cf108 100644
+--- a/modules/rust_camera_routes.py
++++ b/modules/rust_camera_routes.py
+@@ -5,7 +5,7 @@ import hashlib
+ from fastapi import APIRouter, Depends, HTTPException, Response
+ from .route_security import require_role
+ 
+-def create_rust_camera_router(runtime):
++def create_rust_camera_router(runtime, recorder=None):
+     r=APIRouter(prefix="/api/camera/rust-control",tags=["Rust Camera Control"])
+     @r.get("/status")
+     async def status(identity=Depends(require_role("crew"))):
+@@ -44,4 +44,19 @@ def create_rust_camera_router(runtime):
+             "X-PubCast-Camera-Revision":str(native.get("camera_revision") or ""),
+             "X-PubCast-Frame-Sha256":digest,
+         })
++    if recorder is not None:
++        @r.get("/recording")
++        async def recording_status(identity=Depends(require_role("crew"))):
++            return recorder.status()
++        @r.post("/recording/start")
++        async def recording_start(fps: int = 30, identity=Depends(require_role("mod"))):
++            try:
++                return await recorder.start(fps)
++            except ValueError as exc:
++                raise HTTPException(status_code=422,detail=str(exc)) from exc
++            except (RuntimeError, OSError) as exc:
++                raise HTTPException(status_code=503,detail=str(exc)) from exc
++        @r.post("/recording/stop")
++        async def recording_stop(identity=Depends(require_role("mod"))):
++            return await recorder.stop()
+     return r
+diff --git a/modules/rust_camera_runtime.py b/modules/rust_camera_runtime.py
+index 0719cbf6..011ab052 100644
+--- a/modules/rust_camera_runtime.py
++++ b/modules/rust_camera_runtime.py
+@@ -31,6 +31,7 @@ class RustCameraRuntime:
+             raise RuntimeError("PUBCAST_CAMERA_CONTROL_TOKEN is required when Rust camera control is enabled")
+         self._ws=None; self._lock=asyncio.Lock(); self._sub=None; self._last_revision=0
+         self._renderer_process=None
++        self.recorder=None   # finalized before the renderer it reads from goes away
+         self._registered_sources = {}
+         self._mirrored_modes = {}
+         self._mirrored_poses = {}
+@@ -97,6 +98,8 @@ class RustCameraRuntime:
+             raise
+ 
+     async def stop(self)->None:
++        if self.recorder is not None:
++            await self.recorder.stop()
+         if self._sub is not None: self.cameras.unsubscribe(self._sub); self._sub=None
+         pending=list(self._tasks)
+         for task in pending: task.cancel()
+diff --git a/modules/rust_program_recorder.py b/modules/rust_program_recorder.py
+new file mode 100644
+index 00000000..acdf1e01
+--- /dev/null
++++ b/modules/rust_program_recorder.py
+@@ -0,0 +1,238 @@
++"""Record the native Rust Program as continuous video with timestamps.
++
++The renderer pushes ``pubcast.renderer.stream.v1`` frames on a socket of its
++own; ffmpeg encodes them to WebM at a constant frame rate. The clock is the
++renderer's: a frame lands at the video position matching its ``elapsed_ms``.
++Slots with no new frame repeat the previous picture, and a reported gap (no
++native Program) records black. Both are counted, never hidden.
++
++Beside every video are ``.frames.jsonl`` (one line per received frame or gap)
++and ``.json`` (the summary, including why recording ended).
++
++Video only. Audio and the other recording modes are not handled here.
++"""
++from __future__ import annotations
++
++import asyncio
++import base64
++import hashlib
++import json
++import os
++import shutil
++import time
++import uuid
++from pathlib import Path
++from typing import Any, Optional
++
++STREAM_PROTOCOL = "pubcast.renderer.stream.v1"
++PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
++MAX_SECONDS = 2 * 60 * 60
++SILENCE_LIMIT = 10.0          # seconds without any message while a Program exists
++MIN_FREE_BYTES = 256 * 1024 ** 2
++_BLACK_PNG: dict[tuple[int, int], bytes] = {}
++
++
++def black_png(width: int, height: int) -> bytes:
++    """A plain black RGBA PNG, built without image libraries."""
++    import struct
++    import zlib
++
++    if (width, height) not in _BLACK_PNG:
++        def chunk(kind: bytes, data: bytes) -> bytes:
++            return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
++
++        rows = (b"\x00" + b"\x00\x00\x00\xff" * width) * height
++        _BLACK_PNG[(width, height)] = (
++            PNG_MAGIC + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0))
++            + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
++    return _BLACK_PNG[(width, height)]
++
++
++class RustProgramRecorder:
++    def __init__(self, runtime: Any, output_dir: Path, *, ffmpeg: Optional[str] = None):
++        self.runtime = runtime
++        self.output_dir = Path(output_dir)
++        self._ffmpeg = ffmpeg
++        self._lock = asyncio.Lock()
++        self._task: Optional[asyncio.Task] = None
++        self._stop = asyncio.Event()
++        self._summary: Optional[dict] = None
++
++    def status(self) -> dict:
++        active = self._task is not None and not self._task.done()
++        return {"recording": active, "take": dict(self._summary) if self._summary else None}
++
++    async def start(self, fps: int = 30) -> dict:
++        async with self._lock:
++            if self._task is not None and not self._task.done():
++                raise RuntimeError("A native Program recording is already running")
++            if not isinstance(fps, int) or not 1 <= fps <= 60:
++                raise ValueError("fps must be a whole number from 1 to 60")
++            ffmpeg = self._ffmpeg or shutil.which("ffmpeg")
++            if not ffmpeg:
++                raise RuntimeError("ffmpeg is not installed or not on PATH; nothing was recorded")
++            if not self.runtime.enabled or not self.runtime.status().get("connected"):
++                raise RuntimeError("The Rust renderer is not connected")
++            self.output_dir.mkdir(parents=True, exist_ok=True)
++            if shutil.disk_usage(self.output_dir).free < MIN_FREE_BYTES:
++                raise RuntimeError("Less than 256 MB of disk space is free; nothing was recorded")
++
++            import websockets
++            ws = await websockets.connect(self.runtime.url, max_size=8 * 1024 ** 2)
++            try:
++                request_id = uuid.uuid4().hex
++                await ws.send(json.dumps({"protocol": STREAM_PROTOCOL, "token": self.runtime.token,
++                                          "request_id": request_id, "action": "start", "fps": fps}))
++                reply = json.loads(await asyncio.wait_for(ws.recv(), timeout=5))
++                if reply.get("protocol") != STREAM_PROTOCOL:
++                    raise RuntimeError("This renderer is an older build without video streaming; rebuild it")
++                if reply.get("request_id") != request_id or reply.get("ok") is not True:
++                    raise RuntimeError(reply.get("error") or "renderer refused to start a stream")
++            except asyncio.TimeoutError:
++                await ws.close()
++                raise RuntimeError("This renderer does not answer stream requests; rebuild it")
++            except BaseException:
++                await ws.close()
++                raise
++
++            take = time.strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:6]
++            self._summary = {
++                "take": take, "fps": fps, "state": "recording", "started_unix": time.time(),
++                "video": str(self.output_dir / f"{take}.webm"),
++                "frame_log": str(self.output_dir / f"{take}.frames.jsonl"),
++                "frames_received": 0, "video_frames": 0, "repeated_frames": 0,
++                "black_frames": 0, "skipped_frames": 0, "cameras": [], "error": None,
++                "audio": False,
++            }
++            self._stop = asyncio.Event()
++            self._task = asyncio.create_task(self._record(ws, ffmpeg, fps, self._summary))
++            return self.status()
++
++    async def stop(self) -> dict:
++        async with self._lock:
++            if self._task is not None:
++                self._stop.set()
++                await self._task
++                self._task = None
++            return self.status()
++
++    async def _record(self, ws: Any, ffmpeg: str, fps: int, summary: dict) -> None:
++        video = Path(summary["video"])
++        partial = video.with_suffix(".part.webm")
++        encoder = None
++        last = None           # picture shown since the previous position
++        pending_black = False
++        written = 0           # video frames handed to ffmpeg
++        started = time.monotonic()
++
++        async def write(png: bytes, count: int) -> None:
++            nonlocal written
++            for _ in range(count):
++                encoder.stdin.write(png)
++                await encoder.stdin.drain()
++                written += 1
++
++        try:
++            encoder = await asyncio.create_subprocess_exec(
++                ffmpeg, "-hide_banner", "-loglevel", "error", "-nostdin", "-y",
++                "-f", "image2pipe", "-framerate", str(fps), "-c:v", "png", "-i", "pipe:0",
++                "-c:v", "libvpx", "-deadline", "realtime", "-cpu-used", "8",
++                "-b:v", "2M", "-pix_fmt", "yuv420p", str(partial),
++                stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.DEVNULL,
++                stderr=asyncio.subprocess.DEVNULL)
++            size = (640, 360)
++            with open(summary["frame_log"], "a", encoding="utf-8") as log:
++                last_message = time.monotonic()
++                position = 0
++                while not self._stop.is_set() and time.monotonic() - started < MAX_SECONDS:
++                    try:
++                        raw = await asyncio.wait_for(ws.recv(), timeout=0.25)
++                    except asyncio.TimeoutError:
++                        if pending_black:
++                            # A gap is reported once. Keep the video clock moving
++                            # as it lasts instead of writing it all at the end.
++                            due = int((time.monotonic() - started - 0.5) * fps) - written
++                            if due > 0:
++                                await write(black_png(*size), due)
++                                summary["black_frames"] += due
++                                summary["video_frames"] = written
++                        elif time.monotonic() - last_message > SILENCE_LIMIT:
++                            raise RuntimeError("the renderer stopped sending frames")
++                        continue
++                    last_message = time.monotonic()
++                    message = json.loads(raw)
++                    if message.get("protocol") != STREAM_PROTOCOL or message.get("type") not in {"frame", "gap"}:
++                        continue
++                    position = max(position, round(float(message["elapsed_ms"]) * fps / 1000.0))
++                    entry = {key: message.get(key) for key in ("type", "seq", "slot", "elapsed_ms", "captured_unix", "reason")}
++                    picture = None
++                    if message["type"] == "frame":
++                        frame = message["frame"]
++                        picture = base64.b64decode(frame["base64"], validate=True)
++                        if not picture.startswith(PNG_MAGIC) or hashlib.sha256(picture).hexdigest() != frame["sha256"]:
++                            raise RuntimeError("a frame failed its checksum")
++                        size = (frame["width"], frame["height"])
++                        program = self.runtime.cameras.get_program_source()
++                        entry.update(camera_id=frame["camera_id"], camera_revision=frame["camera_revision"], sha256=frame["sha256"])
++                        if program is None or program.source_id != frame["camera_id"]:
++                            # Drawn before the renderer heard of a cut: not Program any more.
++                            entry["type"] = "superseded"
++                            picture = None
++                    # Everything before this position still shows what came before.
++                    filler = black_png(*size) if pending_black or last is None else last
++                    missing = max(0, position - written)
++                    if missing:
++                        await write(filler, missing)
++                        summary["black_frames" if filler is not last else "repeated_frames"] += missing
++                    if message["type"] == "gap":
++                        pending_black, last = True, None
++                    elif picture is not None:
++                        pending_black, last = False, picture
++                        summary["frames_received"] += 1
++                        if entry["camera_id"] not in summary["cameras"]:
++                            summary["cameras"].append(entry["camera_id"])
++                        if position >= written:
++                            await write(picture, 1)
++                        else:
++                            summary["skipped_frames"] += 1
++                    summary["video_frames"] = written
++                    entry["video_frame"] = position
++                    log.write(json.dumps(entry) + "\n")
++                    log.flush()
++                    if summary["frames_received"] % (fps * 10) == 0 and shutil.disk_usage(self.output_dir).free < MIN_FREE_BYTES:
++                        raise RuntimeError("disk space ran low")
++
++            # Hold the last state up to the moment of stopping.
++            end = round((time.monotonic() - started) * fps)
++            if end > written:
++                filler = black_png(*size) if last is None else last
++                summary["black_frames" if last is None else "repeated_frames"] += end - written
++                await write(filler, end - written)
++        except Exception as exc:
++            summary["error"] = f"{type(exc).__name__}: {exc}"
++        finally:
++            try:
++                await asyncio.wait_for(ws.close(), timeout=3)
++            except Exception:
++                pass
++            code = None
++            if encoder is not None:
++                try:
++                    encoder.stdin.close()
++                    code = await asyncio.wait_for(encoder.wait(), timeout=60)
++                except Exception:
++                    if encoder.returncode is None:
++                        encoder.kill()
++                    await encoder.wait()
++                    code = encoder.returncode
++            summary["video_frames"] = written
++            playable = code == 0 and summary["frames_received"] > 0 and partial.is_file() and partial.stat().st_size > 0
++            if playable:
++                os.replace(partial, video)
++            else:
++                summary["video"] = str(partial) if partial.is_file() else None
++                summary["error"] = summary["error"] or (
++                    "no Program frame arrived" if summary["frames_received"] == 0 else f"ffmpeg exited with {code}")
++            summary["state"] = "failed" if not playable else ("ended_early" if summary["error"] else "complete")
++            summary["ended_unix"] = time.time()
++            video.with_suffix(".json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+diff --git a/rust_crate/Cargo.lock b/rust_crate/Cargo.lock
+index 2b6bd936..71065cc8 100644
+--- a/rust_crate/Cargo.lock
++++ b/rust_crate/Cargo.lock
+@@ -285,6 +285,17 @@ dependencies = [
+  "typenum",
+ ]
+ 
++[[package]]
++name = "d3d12"
++version = "0.19.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "3e3d747f100290a1ca24b752186f61f6637e1deffe3bf6320de6fcb29510a307"
++dependencies = [
++ "bitflags 2.11.0",
++ "libloading 0.7.4",
++ "winapi",
++]
++
+ [[package]]
+ name = "data-encoding"
+ version = "2.10.0"
+@@ -1073,6 +1084,12 @@ dependencies = [
+  "getrandom 0.2.17",
+ ]
+ 
++[[package]]
++name = "range-alloc"
++version = "0.1.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "ca45419789ae5a7899559e9512e58ca889e41f04f1f2445e9f4b290ceccd1d08"
++
+ [[package]]
+ name = "raw-window-handle"
+ version = "0.6.2"
+@@ -1661,9 +1678,11 @@ dependencies = [
+  "android_system_properties",
+  "arrayvec",
+  "ash",
++ "bit-set",
+  "bitflags 2.11.0",
+  "cfg_aliases",
+  "core-graphics-types",
++ "d3d12",
+  "glow",
+  "glutin_wgl_sys",
+  "gpu-alloc",
+@@ -1682,6 +1701,7 @@ dependencies = [
+  "once_cell",
+  "parking_lot",
+  "profiling",
++ "range-alloc",
+  "raw-window-handle",
+  "renderdoc-sys",
+  "rustc-hash",
+diff --git a/rust_crate/Cargo.toml b/rust_crate/Cargo.toml
+index 3f61c188..1e8a8898 100644
+--- a/rust_crate/Cargo.toml
++++ b/rust_crate/Cargo.toml
+@@ -20,7 +20,7 @@ base64            = "0.22"
+ bytemuck          = { version = "1.18", features = ["derive"] }
+ png               = "0.17"
+ sha2              = "0.10"
+-wgpu              = { version = "0.19", default-features = false, features = ["wgsl"] }
++wgpu              = { version = "0.19", default-features = false, features = ["wgsl", "dx12"] }
+ 
+ [dev-dependencies]
+ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+diff --git a/rust_crate/src/native_frame.rs b/rust_crate/src/native_frame.rs
+index d6f511b6..71d34dec 100644
+--- a/rust_crate/src/native_frame.rs
++++ b/rust_crate/src/native_frame.rs
+@@ -11,7 +11,7 @@ use bytemuck::{Pod, Zeroable};
+ use nalgebra::{Isometry3, Matrix4, Perspective3, Point3, Vector3};
+ use serde::Serialize;
+ use sha2::{Digest, Sha256};
+-use tokio::sync::oneshot;
++use std::sync::{Arc, Mutex};
+ use wgpu::util::DeviceExt;
+ 
+ use crate::camera_control::FrameCameraState;
+@@ -20,6 +20,7 @@ use crate::RenderTick;
+ pub const FRAME_WIDTH: u32 = 640;
+ pub const FRAME_HEIGHT: u32 = 360;
+ const FRAME_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
++const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
+ 
+ #[derive(Debug, Clone, Serialize)]
+ pub struct NativeFrame {
+@@ -58,7 +59,16 @@ struct CameraUniform {
+     view_proj: [[f32; 4]; 4],
+ }
+ 
++/// Cheap handle to the GPU state. Drawing happens on a blocking thread so a slow
++/// GPU readback never stalls the socket and mocap tasks.
+ pub struct NativeFrameRenderer {
++    gpu: Arc<Gpu>,
++}
++
++struct Gpu {
++    /// One frame at a time: the camera uniform is shared, so writing it and
++    /// submitting the pass that reads it must not interleave with another request.
++    draw: Mutex<()>,
+     device: wgpu::Device,
+     queue: wgpu::Queue,
+     pipeline: wgpu::RenderPipeline,
+@@ -172,7 +182,13 @@ impl NativeFrameRenderer {
+                 front_face: wgpu::FrontFace::Ccw,
+                 ..Default::default()
+             },
+-            depth_stencil: None,
++            depth_stencil: Some(wgpu::DepthStencilState {
++                format: DEPTH_FORMAT,
++                depth_write_enabled: true,
++                depth_compare: wgpu::CompareFunction::Less,
++                stencil: wgpu::StencilState::default(),
++                bias: wgpu::DepthBiasState::default(),
++            }),
+             multisample: wgpu::MultisampleState::default(),
+             multiview: None,
+         });
+@@ -187,20 +203,30 @@ impl NativeFrameRenderer {
+             contents: bytemuck::cast_slice(&indices),
+             usage: wgpu::BufferUsages::INDEX,
+         });
+-        Ok(Self { device, queue, pipeline, camera_buffer, camera_bind_group,
+-            vertex_buffer, index_buffer, index_count: indices.len() as u32 })
++        Ok(Self { gpu: Arc::new(Gpu { draw: Mutex::new(()), device, queue, pipeline, camera_buffer,
++            camera_bind_group, vertex_buffer, index_buffer, index_count: indices.len() as u32 }) })
+     }
+ 
+     pub async fn render(&self, camera: &FrameCameraState, tick: &RenderTick) -> anyhow::Result<NativeFrame> {
+         let instances = instances_for(tick);
++        let (gpu, camera) = (Arc::clone(&self.gpu), camera.clone());
++        tokio::task::spawn_blocking(move || gpu.draw_frame(&camera, &instances))
++            .await
++            .context("native frame task failed")?
++    }
++}
++
++impl Gpu {
++    fn draw_frame(&self, camera: &FrameCameraState, instances: &[Instance]) -> anyhow::Result<NativeFrame> {
+         if instances.is_empty() {
+             return Err(anyhow!("the admitted scene has no drawable objects or performer joints"));
+         }
+         let uniform = CameraUniform { view_proj: matrix_columns(&view_projection(camera)?) };
++        let turn = self.draw.lock().map_err(|_| anyhow!("an earlier native frame failed mid-draw; restart the renderer"))?;
+         self.queue.write_buffer(&self.camera_buffer, 0, bytemuck::bytes_of(&uniform));
+         let instance_buffer = self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+             label: Some("PubCast frame instances"),
+-            contents: bytemuck::cast_slice(&instances),
++            contents: bytemuck::cast_slice(instances),
+             usage: wgpu::BufferUsages::VERTEX,
+         });
+         let texture = self.device.create_texture(&wgpu::TextureDescriptor {
+@@ -214,6 +240,17 @@ impl NativeFrameRenderer {
+             view_formats: &[],
+         });
+         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
++        let depth = self.device.create_texture(&wgpu::TextureDescriptor {
++            label: Some("PubCast native frame depth"),
++            size: texture.size(),
++            mip_level_count: 1,
++            sample_count: 1,
++            dimension: wgpu::TextureDimension::D2,
++            format: DEPTH_FORMAT,
++            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
++            view_formats: &[],
++        });
++        let depth_view = depth.create_view(&wgpu::TextureViewDescriptor::default());
+         let unpadded = FRAME_WIDTH * 4;
+         let padded = ((unpadded + wgpu::COPY_BYTES_PER_ROW_ALIGNMENT - 1)
+             / wgpu::COPY_BYTES_PER_ROW_ALIGNMENT) * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
+@@ -237,7 +274,11 @@ impl NativeFrameRenderer {
+                         store: wgpu::StoreOp::Store,
+                     },
+                 })],
+-                depth_stencil_attachment: None,
++                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
++                    view: &depth_view,
++                    depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Clear(1.0), store: wgpu::StoreOp::Discard }),
++                    stencil_ops: None,
++                }),
+                 occlusion_query_set: None,
+                 timestamp_writes: None,
+             });
+@@ -267,10 +308,10 @@ impl NativeFrameRenderer {
+         );
+         self.queue.submit(Some(encoder.finish()));
+         let slice = readback.slice(..);
+-        let (tx, rx) = oneshot::channel();
++        let (tx, rx) = std::sync::mpsc::channel();
+         slice.map_async(wgpu::MapMode::Read, move |result| { let _ = tx.send(result); });
+         self.device.poll(wgpu::Maintain::Wait);
+-        rx.await.context("native frame readback callback dropped")?
++        rx.recv().context("native frame readback callback dropped")?
+             .context("native frame readback mapping failed")?;
+         let mapped = slice.get_mapped_range();
+         let mut rgba = vec![0u8; (unpadded * FRAME_HEIGHT) as usize];
+@@ -280,6 +321,7 @@ impl NativeFrameRenderer {
+         }
+         drop(mapped);
+         readback.unmap();
++        drop(turn); // PNG encoding does not touch the GPU; let the next frame start.
+         let png = encode_png(&rgba)?;
+         let sha256 = format!("{:x}", Sha256::digest(&png));
+         Ok(NativeFrame {
+@@ -362,6 +404,7 @@ fn encode_png(rgba: &[u8]) -> anyhow::Result<Vec<u8>> {
+         let mut encoder = png::Encoder::new(&mut encoded, FRAME_WIDTH, FRAME_HEIGHT);
+         encoder.set_color(png::ColorType::Rgba);
+         encoder.set_depth(png::BitDepth::Eight);
++        encoder.set_compression(png::Compression::Fast);
+         let mut writer = encoder.write_header().context("PNG header failed")?;
+         writer.write_image_data(rgba).context("PNG encoding failed")?;
+     }
+@@ -411,6 +454,67 @@ mod tests {
+         assert_eq!(instances_for(&tick).len(), 1);
+     }
+ 
++    fn block(x: f32, y: f32, z: f32, size: f32) -> crate::SceneRenderObject {
++        let mut model = Matrix4::<f32>::new_nonuniform_scaling(&Vector3::new(size, size, size));
++        model[(0, 3)] = x;
++        model[(1, 3)] = y;
++        model[(2, 3)] = z;
++        crate::SceneRenderObject { object_id: format!("b{z}"), kind: "static_mesh".into(), mesh_id: None,
++            material_id: None, model_matrix: model.as_slice().to_vec() }
++    }
++
++    fn scene(objects: Vec<crate::SceneRenderObject>) -> RenderTick {
++        RenderTick { tick: 1, timestamp: 0.0, avatars: vec![],
++            scene: SceneRenderQueue { scene_name: Some("test".into()), objects } }
++    }
++
++    fn centre_pixel(frame: &NativeFrame) -> [u8; 4] {
++        let png = base64::engine::general_purpose::STANDARD.decode(&frame.base64).unwrap();
++        let mut reader = png::Decoder::new(png.as_slice()).read_info().unwrap();
++        let mut pixels = vec![0u8; reader.output_buffer_size()];
++        reader.next_frame(&mut pixels).unwrap();
++        let at = ((FRAME_HEIGHT / 2) * FRAME_WIDTH + FRAME_WIDTH / 2) as usize * 4;
++        [pixels[at], pixels[at + 1], pixels[at + 2], pixels[at + 3]]
++    }
++
++    #[tokio::test]
++    async fn a_performer_behind_a_set_piece_stays_hidden() {
++        let renderer = NativeFrameRenderer::new().await.unwrap();
++        // Camera at z = 4 looking toward -z: the set piece at z = 1 is nearer than
++        // the performer joint at z = -2. Joints are drawn last and in another colour.
++        let near = block(0.0, 1.65, 1.0, 0.8);
++        let mut joint = Matrix4::<f32>::new_scaling(1.2 / 0.07);
++        joint[(1, 3)] = 1.65;
++        joint[(2, 3)] = -2.0;
++        let mut both = scene(vec![near.clone()]);
++        both.avatars.push(RenderedAvatar { avatar_id: "behind".into(), timestamp: 0.0,
++            world_matrices: joint.as_slice().to_vec(), blendshapes: Default::default(),
++            joint_count: 1, joint_names: vec!["Pelvis".into()] });
++        let alone = renderer.render(&camera(0.0), &scene(vec![near])).await.unwrap();
++        let covered = renderer.render(&camera(0.0), &both).await.unwrap();
++        assert_eq!(centre_pixel(&covered), centre_pixel(&alone), "the far performer painted over the near set piece");
++    }
++
++    #[tokio::test(flavor = "multi_thread", worker_threads = 8)]
++    async fn simultaneous_requests_each_get_their_own_cameras_picture() {
++        let renderer = std::sync::Arc::new(NativeFrameRenderer::new().await.unwrap());
++        let tick = scene(vec![block(0.0, 1.65, 0.0, 0.8)]);
++        let positions = [0.0, 0.6, -0.6, 1.2];
++        let mut expected = Vec::new();
++        for x in positions {
++            expected.push(renderer.render(&camera(x), &tick).await.unwrap().sha256);
++        }
++        for _round in 0..25 {
++            let jobs: Vec<_> = positions.iter().map(|&x| {
++                let (renderer, tick) = (renderer.clone(), tick.clone());
++                tokio::spawn(async move { renderer.render(&camera(x), &tick).await.unwrap().sha256 })
++            }).collect();
++            for (index, job) in jobs.into_iter().enumerate() {
++                assert_eq!(job.await.unwrap(), expected[index], "a frame was drawn with another request's camera");
++            }
++        }
++    }
++
+     #[tokio::test]
+     async fn gpu_readback_is_png_and_camera_cut_changes_pixels() {
+         let renderer = NativeFrameRenderer::new().await.unwrap();
+diff --git a/rust_crate/src/program_stream.rs b/rust_crate/src/program_stream.rs
+new file mode 100644
+index 00000000..5e5bbb91
+--- /dev/null
++++ b/rust_crate/src/program_stream.rs
+@@ -0,0 +1,152 @@
++//! Continuous Program video: `pubcast.renderer.stream.v1`.
++//!
++//! A client sends `{"protocol","token","request_id","action":"start","fps":N}`
++//! and then receives one message per frame slot until it sends `"stop"` or
++//! disconnects. Buffering is bounded by construction: the connection draws the
++//! next frame only after the previous one is handed to its socket, and slots
++//! missed meanwhile are skipped. `slot` numbers reveal every skip.
++//!
++//! Message types: `frame` (a GPU-read PNG with camera identity and timestamps)
++//! and `gap` (no frame exists and why; sent once when the reason changes).
++
++use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
++
++use serde::Deserialize;
++use serde_json::json;
++use tokio::time::{self, MissedTickBehavior};
++
++use crate::camera_control::{CameraFleet, FrameCameraState};
++use crate::native_frame::NativeFrameRenderer;
++use crate::RenderTick;
++
++pub const STREAM_PROTOCOL: &str = "pubcast.renderer.stream.v1";
++pub const MAX_STREAM_FPS: u32 = 60;
++
++#[derive(Debug, Deserialize)]
++pub struct StreamRequest {
++    protocol: String,
++    #[serde(default)]
++    token: String,
++    request_id: String,
++    action: String,
++    #[serde(default)]
++    fps: Option<u32>,
++}
++
++impl StreamRequest {
++    pub fn looks_like(text: &str) -> bool {
++        text.contains("\"protocol\"") && text.contains(STREAM_PROTOCOL)
++    }
++}
++
++pub struct ProgramStream {
++    id: String,
++    interval: time::Interval,
++    period: Duration,
++    started: Instant,
++    sent: u64,
++    last_gap: Option<String>,
++}
++
++impl ProgramStream {
++    fn new(id: String, fps: u32) -> Self {
++        let period = Duration::from_secs_f64(1.0 / f64::from(fps));
++        let mut interval = time::interval(period);
++        interval.set_missed_tick_behavior(MissedTickBehavior::Skip);
++        Self { id, interval, period, started: Instant::now(), sent: 0, last_gap: None }
++    }
++
++    /// The message for this slot, or `None` while an already reported gap continues.
++    pub async fn frame_message(
++        &mut self,
++        slot: u64,
++        program: Option<FrameCameraState>,
++        world: &RenderTick,
++        renderer: &NativeFrameRenderer,
++    ) -> Option<String> {
++        let elapsed_ms = self.started.elapsed().as_secs_f64() * 1000.0;
++        let drawn = match program {
++            None => Err("no Program camera registered".to_string()),
++            Some(camera) => renderer
++                .render(&camera, world)
++                .await
++                .map_err(|error| format!("native frame render failed: {error:#}")),
++        };
++        match drawn {
++            Ok(frame) => {
++                self.last_gap = None;
++                self.sent += 1;
++                Some(json!({
++                    "protocol": STREAM_PROTOCOL, "type": "frame", "stream_id": self.id,
++                    "seq": self.sent, "slot": slot, "elapsed_ms": elapsed_ms,
++                    "captured_unix": unix_now(), "frame": frame,
++                }).to_string())
++            }
++            Err(reason) => {
++                if self.last_gap.as_deref() == Some(reason.as_str()) {
++                    return None;
++                }
++                self.last_gap = Some(reason.clone());
++                Some(json!({
++                    "protocol": STREAM_PROTOCOL, "type": "gap", "stream_id": self.id,
++                    "slot": slot, "elapsed_ms": elapsed_ms, "captured_unix": unix_now(),
++                    "reason": reason,
++                }).to_string())
++            }
++        }
++    }
++}
++
++fn unix_now() -> f64 {
++    SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs_f64()
++}
++
++/// Wait for the next frame slot, or forever while not streaming. Slot numbers
++/// count from the stream start, so a skipped slot shows as a jump.
++pub async fn next_slot(stream: &mut Option<ProgramStream>) -> u64 {
++    match stream {
++        Some(active) => {
++            let due = active.interval.tick().await;
++            let since = due.into_std().saturating_duration_since(active.started);
++            (since.as_secs_f64() / active.period.as_secs_f64()).round() as u64
++        }
++        None => std::future::pending().await,
++    }
++}
++
++/// Apply a start or stop request and return the single reply for it.
++pub fn handle(text: &str, fleet: &CameraFleet, stream: &mut Option<ProgramStream>) -> String {
++    let reply = |request_id: &str, error: Option<&str>, fps: Option<u32>| {
++        json!({ "protocol": STREAM_PROTOCOL, "type": "ack", "request_id": request_id,
++                "ok": error.is_none(), "error": error, "fps": fps }).to_string()
++    };
++    let request: StreamRequest = match serde_json::from_str(text) {
++        Ok(request) => request,
++        Err(error) => return reply("", Some(&error.to_string()), None),
++    };
++    let id = request.request_id.as_str();
++    if request.protocol != STREAM_PROTOCOL {
++        return reply(id, Some("unsupported protocol"), None);
++    }
++    if !fleet.authorized(&request.token) {
++        return reply(id, Some("unauthorized"), None);
++    }
++    match request.action.as_str() {
++        "start" => {
++            let fps = request.fps.unwrap_or(30);
++            if !(1..=MAX_STREAM_FPS).contains(&fps) {
++                return reply(id, Some("fps must be within 1..60"), None);
++            }
++            if stream.is_some() {
++                return reply(id, Some("a stream is already running on this connection"), None);
++            }
++            *stream = Some(ProgramStream::new(request.request_id.clone(), fps));
++            reply(id, None, Some(fps))
++        }
++        "stop" => {
++            *stream = None;
++            reply(id, None, None)
++        }
++        _ => reply(id, Some("unsupported action"), None),
++    }
++}
+diff --git a/rust_crate/src/ws_renderer.rs b/rust_crate/src/ws_renderer.rs
+index 9f255fa4..d2226ecc 100644
+--- a/rust_crate/src/ws_renderer.rs
++++ b/rust_crate/src/ws_renderer.rs
+@@ -62,6 +62,8 @@ mod camera_control;
+ use camera_control::{CameraControlEnvelope, CameraFleet};
+ mod native_frame;
+ use native_frame::{NativeFrame, NativeFrameRenderer};
++mod program_stream;
++use program_stream::{ProgramStream, StreamRequest};
+ 
+ // Re-use types from the animation crate
+ use pubcast_animation::{BridgeMotionPayload, SkeletalAnimator, SkeletonHierarchy};
+@@ -369,6 +371,13 @@ impl AvatarRegistry {
+ 
+     /// Build render tick output — world matrices for all avatars.
+     async fn render_tick(&self, tick: u64) -> RenderTick {
++        self.scene.write().await.update(1.0 / self.cfg.render_fps as f32);
++        self.observe(tick).await
++    }
++
++    /// The same picture of the world without advancing scene time. Frame requests
++    /// use this: only the render tick loop owns the clock.
++    async fn observe(&self, tick: u64) -> RenderTick {
+         let mut map = self.inner.write().await;
+         let timestamp = std::time::SystemTime::now()
+             .duration_since(std::time::UNIX_EPOCH)
+@@ -394,8 +403,7 @@ impl AvatarRegistry {
+ 
+         drop(map);
+ 
+-        let mut manager = self.scene.write().await;
+-        manager.update(1.0 / self.cfg.render_fps as f32);
++        let manager = self.scene.read().await;
+         let scene = manager.get_active_scene().map(|active| {
+             let objects = active.get_visible_objects().into_iter().map(|object| {
+                 let (kind, mesh_id, material_id) = match &object.object_type {
+@@ -449,14 +457,33 @@ async fn handle_connection(
+ 
+     info!("WebSocket connected: {peer}");
+     let (mut tx, mut rx) = ws.split();
++    let mut stream: Option<ProgramStream> = None;
+ 
+     loop {
+         tokio::select! {
++            // One frame is in flight at most: the next is not drawn until this
++            // one is handed to the socket, and missed slots are skipped.
++            slot = program_stream::next_slot(&mut stream) => {
++                let Some(active) = stream.as_mut() else { continue };
++                let world = registry.observe(slot).await;
++                let program = camera_fleet.program_camera().await;
++                let message = active.frame_message(slot, program, &world, &native_renderer).await;
++                if let Some(message) = message {
++                    if tx.send(Message::Text(message)).await.is_err() { break; }
++                }
++            }
++
+             msg = rx.next() => {
+                 match msg {
+                     Some(Ok(Message::Text(text))) => {
+                         let t_recv = Instant::now();
+ 
++                        if StreamRequest::looks_like(&text) {
++                            let reply = program_stream::handle(&text, &camera_fleet, &mut stream);
++                            if tx.send(Message::Text(reply)).await.is_err() { break; }
++                            continue;
++                        }
++
+                         if SnapshotRequest::looks_like(&text) {
+                             let response = match serde_json::from_str::<SnapshotRequest>(&text) {
+                                 Ok(req) if req.protocol != SNAPSHOT_PROTOCOL => SnapshotResponse {
+@@ -493,7 +520,7 @@ async fn handle_connection(
+                                     error: Some("unsupported action".to_string()),
+                                 },
+                                 Ok(req) => {
+-                                    let render = registry.render_tick(0).await;
++                                    let render = registry.observe(0).await;
+                                     match camera_fleet.program_camera().await {
+                                         None => SnapshotResponse {
+                                             protocol: SNAPSHOT_PROTOCOL,
+@@ -943,7 +970,7 @@ mod tests {
+         let reg = AvatarRegistry::new(cfg);
+ 
+         // Feed 10 frames
+-        for i in 0..10 {
++        for _ in 0..10 {
+             reg.apply_payload(&make_payload("av_inc")).await;
+         }
+ 
+diff --git a/tests/test_camera_fixes_2026_11_21.py b/tests/test_camera_fixes_2026_11_21.py
+index e2b31d3a..8c5163e8 100644
+--- a/tests/test_camera_fixes_2026_11_21.py
++++ b/tests/test_camera_fixes_2026_11_21.py
+@@ -304,8 +304,11 @@ class _FakeSocket:
+         self.sent.append(self._last)
+ 
+     async def recv(self):
+-        return json.dumps({"protocol": PROTOCOL, "request_id": self._last["request_id"], "ok": True,
+-                           "stage": 1, "frame_path_proven": False})
++        reply = {"protocol": PROTOCOL, "request_id": self._last["request_id"], "ok": True,
++                 "stage": 1, "frame_path_proven": False}
++        # The receiver echoes identity; the runtime refuses an ACK that does not.
++        reply.update({key: self._last[key] for key in ("camera_id", "revision") if key in self._last})
++        return json.dumps(reply)
+ 
+     async def close(self):
+         pass
+@@ -324,14 +327,12 @@ def test_pose_switch_and_register_all_carry_focus():
+         runtime._ws = _FakeSocket()
+         cameras.update_pose("rust_cam_1", focus=7.5)
+         cameras.set_program_source("rust_cam_1")
+-        await runtime._register(cameras.get("rust_cam_1"))
+-        for _ in range(3):
+-            await asyncio.sleep(0)
+-        await asyncio.gather(*list(runtime._tasks))
++        await asyncio.gather(*list(runtime._tasks))   # register, then promote
++        cameras.update_pose("rust_cam_1", fov=40)
++        await asyncio.gather(*list(runtime._tasks))   # pose-only change
+         return runtime._ws.sent
+-    sent = asyncio.run(scenario())
+-    by_action = {m["action"]: m for m in sent}
+-    assert {"update_pose", "set_mode", "register"} <= set(by_action)
++    sent = [m for m in asyncio.run(scenario()) if m["camera_id"] == "rust_cam_1"]
++    assert {m["action"] for m in sent} == {"register", "set_mode", "update_pose"}
+     assert all(m["focus"] == 7.5 for m in sent)
+ 
+ 
+@@ -368,28 +369,29 @@ def test_status_still_never_claims_frame_proof():
+     assert runtime.status()["frame_path_proven"] is False
+ 
+ 
+-def test_renderer_snapshot_is_authenticated_stage_two_without_claiming_pixels():
++def test_renderer_snapshot_is_authenticated_and_frameless_success_is_refused():
+     class SnapshotSocket(_FakeSocket):
+         async def recv(self):
++            if self._last["protocol"] != SNAPSHOT_PROTOCOL:
++                return await super().recv()
+             return json.dumps({"protocol": SNAPSHOT_PROTOCOL,
+                                "request_id": self._last["request_id"], "ok": True,
+                                "stage": 2, "frame_path_proven": False,
+-                               "camera": {"camera_id": "rust_cam_1", "mode": "Program"},
+-                               "render": {"scene": {"scene_name": "Studio", "objects": []},
+-                                          "avatars": []}})
++                               "camera": {"camera_id": "rust_cam_1", "mode": "Program"}})
+ 
+     async def scenario():
+-        _, runtime = _runtime()
++        cameras, runtime = _runtime()
+         runtime._ws = SnapshotSocket()
+-        result = await runtime.snapshot()
+-        return runtime, result, runtime._ws.sent[-1]
++        cameras.set_program_source("rust_cam_1")
++        await asyncio.gather(*list(runtime._tasks))
++        with pytest.raises(RuntimeError, match="does not match"):
++            await runtime.snapshot()
++        return runtime, runtime._ws.sent[-1]
+ 
+-    runtime, result, sent = asyncio.run(scenario())
++    runtime, sent = asyncio.run(scenario())
+     assert sent["protocol"] == SNAPSHOT_PROTOCOL
+     assert sent["token"] == "t"
+-    assert result["render"]["scene"]["scene_name"] == "Studio"
+-    assert runtime.status()["scene_queue_proven"] is True
+-    assert runtime.status()["stage"] == 2
++    assert runtime.status()["scene_queue_proven"] is False
+     assert runtime.status()["frame_path_proven"] is False
+ 
+ 
+diff --git a/tests/test_rust_native_frame_route.py b/tests/test_rust_native_frame_route.py
+index 0466c084..393419a5 100644
+--- a/tests/test_rust_native_frame_route.py
++++ b/tests/test_rust_native_frame_route.py
+@@ -44,24 +44,33 @@ def test_verified_native_frame_route_returns_checked_png_and_headers():
+ 
+ 
+ def test_runtime_only_claims_frame_after_stage_three_payload():
++    # The stand-in answers the way the receiver does: control ACKs echo identity,
++    # and a frame names the Program camera and revision it was drawn from.
+     class Socket:
+-        sent = []
++        def __init__(self):
++            self.sent = []
++            self.program = None
+         async def send(self, text):
+             self.sent.append(json.loads(text))
+         async def recv(self):
+             request = self.sent[-1]
+-            return json.dumps({
+-                "protocol": SNAPSHOT_PROTOCOL,
+-                "request_id": request["request_id"],
+-                "ok": True,
+-                "stage": 3,
+-                "frame_path_proven": True,
+-                "render": {"scene": {"scene_name": "Studio", "objects": []}, "avatars": []},
+-                "frame": {"mime": "image/png", "base64": "AA=="},
+-            })
++            reply = {key: request[key] for key in ("protocol", "request_id", "camera_id", "revision") if key in request}
++            reply["ok"] = True
++            if request.get("mode") == "Program":
++                self.program = (request["camera_id"], request["revision"])
++            if request["protocol"] == SNAPSHOT_PROTOCOL:
++                camera_id, revision = self.program
++                reply.update(stage=3, frame_path_proven=True,
++                             camera={"camera_id": camera_id, "mode": "Program", "revision": revision},
++                             render={"scene": {"scene_name": "Studio", "objects": []}, "avatars": []},
++                             frame={"mime": "image/png", "base64": "AA==",
++                                    "camera_id": camera_id, "camera_revision": revision})
++            return json.dumps(reply)
+ 
+     async def scenario():
+-        runtime = RustCameraRuntime(CameraManager(), enabled=True, token="t")
++        cameras = CameraManager()
++        runtime = RustCameraRuntime(cameras, enabled=True, token="t")
++        cameras.set_program_source("rust_cam_1")
+         runtime._ws = Socket()
+         await runtime.snapshot()
+         return runtime.status()
+diff --git a/tests/test_rust_program_recorder.py b/tests/test_rust_program_recorder.py
+new file mode 100644
+index 00000000..cfd6167f
+--- /dev/null
++++ b/tests/test_rust_program_recorder.py
+@@ -0,0 +1,182 @@
++"""Native Program recorder against the real Rust renderer and real ffmpeg.
++
++Set PUBCAST_TEST_RENDERER to a ws_renderer built from the current source:
++    cargo build --release --manifest-path rust_crate/Cargo.toml --bin ws_renderer
++The tests skip, rather than pretend, when it or ffmpeg is absent.
++"""
++import asyncio
++import json
++import os
++import shutil
++import socket
++import subprocess
++from pathlib import Path
++
++import pytest
++
++from modules.cameras import CameraManager, CameraSource, CameraTransport
++from modules.rust_camera_runtime import RustCameraRuntime
++from modules.rust_program_recorder import RustProgramRecorder
++
++RENDERER = os.getenv("PUBCAST_TEST_RENDERER", "")
++needs_real = pytest.mark.skipif(
++    not (RENDERER and Path(RENDERER).is_file() and shutil.which("ffmpeg") and shutil.which("ffprobe")),
++    reason="needs PUBCAST_TEST_RENDERER, ffmpeg and ffprobe")
++
++
++def _free_port():
++    with socket.socket() as s:
++        s.bind(("127.0.0.1", 0))
++        return s.getsockname()[1]
++
++
++async def _perform(runtime, stop):
++    """Stream a walking pelvis, as a live performer would. Without one the native
++    renderer has nothing to draw and honestly reports a gap."""
++    import websockets
++    async with websockets.connect(runtime.url) as ws:
++        step = 0
++        while not stop.is_set():
++            step += 1
++            bone = {"position": [((step % 40) - 20) / 40, 1.4, 0.0], "rotation": [0, 0, 0, 1], "confidence": 1.0}
++            await ws.send(json.dumps({"avatar_id": "walker", "timestamp": step / 30, "motion_data": {"Pelvis": bone}}))
++            await ws.recv()
++            await asyncio.sleep(1 / 30)
++
++
++async def _runtime(monkeypatch, binary):
++    monkeypatch.setenv("PUBCAST_RENDERER_BINARY", binary)
++    cameras = CameraManager()
++    runtime = RustCameraRuntime(cameras, url=f"ws://127.0.0.1:{_free_port()}", enabled=True, token="t")
++    await runtime.start()
++    return cameras, runtime
++
++
++def _decoded_frames(path):
++    out = subprocess.run(["ffprobe", "-v", "error", "-count_frames", "-select_streams", "v:0",
++                          "-show_entries", "stream=nb_read_frames,width,height", "-of", "json", str(path)],
++                         capture_output=True, text=True, check=True)
++    return json.loads(out.stdout)["streams"][0]
++
++
++@needs_real
++def test_records_continuous_program_through_cuts_and_a_gap(tmp_path, monkeypatch):
++    async def scenario():
++        cameras, runtime = await _runtime(monkeypatch, RENDERER)
++        cameras.register(CameraSource(source_id="webcam", name="Webcam", location="x",
++                                      description="not native", transport=CameraTransport.WEBCAM, endpoint="0"))
++        recorder = RustProgramRecorder(runtime, tmp_path)
++        runtime.recorder = recorder
++        stop = asyncio.Event()
++        performer = asyncio.create_task(_perform(runtime, stop))
++        try:
++            cameras.set_program_source("rust_cam_1")
++            await asyncio.sleep(0.3)
++            await recorder.start(30)
++            with pytest.raises(RuntimeError, match="already running"):
++                await recorder.start(30)
++            await asyncio.sleep(1.5)
++            cameras.set_program_source("rust_cam_2")
++            await asyncio.sleep(1.5)
++            cameras.set_program_source("webcam")          # no native Program
++            await asyncio.sleep(1.0)
++            cameras.set_program_source("rust_cam_1")
++            await asyncio.sleep(1.0)
++            return (await recorder.stop())["take"]
++        finally:
++            stop.set()
++            await asyncio.gather(performer, return_exceptions=True)
++            await runtime.stop()
++
++    take = asyncio.run(scenario())
++    assert take["state"] == "complete", take
++    info = _decoded_frames(take["video"])
++    assert (info["width"], info["height"]) == (640, 360)
++    assert int(info["nb_read_frames"]) == take["video_frames"]
++    assert 130 <= take["video_frames"] <= 165          # about five seconds at 30 fps
++    assert take["cameras"] == ["rust_cam_1", "rust_cam_2"]
++    assert take["frames_received"] >= 90               # new pictures, not one held still
++    assert take["black_frames"] >= 20                  # the second without a native Program
++    log = [json.loads(line) for line in Path(take["frame_log"]).read_text().splitlines()]
++    frames = [e for e in log if e["type"] == "frame"]
++    assert any(e["type"] == "gap" for e in log)
++    assert [e["elapsed_ms"] for e in log] == sorted(e["elapsed_ms"] for e in log)
++    order = [e["camera_id"] for i, e in enumerate(frames) if i == 0 or frames[i - 1]["camera_id"] != e["camera_id"]]
++    assert order == ["rust_cam_1", "rust_cam_2", "rust_cam_1"]
++
++
++@needs_real
++def test_renderer_dying_mid_take_keeps_a_playable_file_and_says_so(tmp_path, monkeypatch):
++    async def scenario():
++        cameras, runtime = await _runtime(monkeypatch, RENDERER)
++        recorder = RustProgramRecorder(runtime, tmp_path)
++        stop = asyncio.Event()
++        performer = asyncio.create_task(_perform(runtime, stop))
++        try:
++            cameras.set_program_source("rust_cam_1")
++            await asyncio.sleep(0.3)
++            await recorder.start(30)
++            await asyncio.sleep(1.0)
++            runtime._renderer_process.kill()
++            await asyncio.sleep(1.0)
++            return (await recorder.stop())["take"]
++        finally:
++            stop.set()
++            await asyncio.gather(performer, return_exceptions=True)
++            await runtime.stop()
++
++    take = asyncio.run(scenario())
++    assert take["state"] == "ended_early" and take["error"], json.dumps(take)
++    assert int(_decoded_frames(take["video"])["nb_read_frames"]) > 15
++
++
++@needs_real
++def test_stream_requires_the_token(tmp_path, monkeypatch):
++    async def scenario():
++        _, runtime = await _runtime(monkeypatch, RENDERER)
++        recorder = RustProgramRecorder(runtime, tmp_path)
++        try:
++            runtime.token = "wrong"
++            with pytest.raises(RuntimeError, match="unauthorized"):
++                await recorder.start(30)
++        finally:
++            await runtime.stop()
++
++    asyncio.run(scenario())
++    assert not list(tmp_path.glob("*.webm"))
++
++
++def test_refuses_without_ffmpeg_or_renderer(tmp_path, monkeypatch):
++    runtime = RustCameraRuntime(CameraManager(), enabled=True, token="t")
++    monkeypatch.setattr("modules.rust_program_recorder.shutil.which", lambda name: None)
++    with pytest.raises(RuntimeError, match="ffmpeg"):
++        asyncio.run(RustProgramRecorder(runtime, tmp_path).start())
++    with pytest.raises(RuntimeError, match="not connected"):
++        asyncio.run(RustProgramRecorder(runtime, tmp_path, ffmpeg="ffmpeg").start())
++    with pytest.raises(ValueError):
++        asyncio.run(RustProgramRecorder(runtime, tmp_path).start(0))
++
++
++@needs_real
++def test_shutting_down_mid_take_finishes_the_file(tmp_path, monkeypatch):
++    async def scenario():
++        cameras, runtime = await _runtime(monkeypatch, RENDERER)
++        recorder = RustProgramRecorder(runtime, tmp_path)
++        runtime.recorder = recorder
++        stop = asyncio.Event()
++        performer = asyncio.create_task(_perform(runtime, stop))
++        try:
++            cameras.set_program_source("rust_cam_1")
++            await asyncio.sleep(0.3)
++            await recorder.start(30)
++            await asyncio.sleep(1.0)
++            await runtime.stop()                 # what PubCast does on exit
++            return recorder.status()
++        finally:
++            stop.set()
++            await asyncio.gather(performer, return_exceptions=True)
++            await runtime.stop()
++
++    status = asyncio.run(scenario())
++    assert status["recording"] is False and status["take"]["state"] == "complete", json.dumps(status)
++    assert int(_decoded_frames(status["take"]["video"])["nb_read_frames"]) > 15
+-- 
+2.43.0
+

@@ -1,0 +1,138 @@
+From 665a665fe2ee09aa59c3c3984322b9dca8deaed1 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 5 Dec 2026 09:58:56 -0800
+Subject: [PATCH 3/4] Let typewriter presses reach the bottom-row keys; handoff
+ for this pass
+
+In the compact typewriter view the caption strip along the bottom of the
+machine lay over the A row and below and caught the press, so those keys
+did nothing. The caption now has pointer-events:none. It still shows and
+still overlaps the keys visually; moving it is left to the owner.
+
+Found by tracing tests/test_foresight_tray_typewriter_browser.py: the click
+landed at the A key's position but FIGCAPTION was the topmost element there.
+Before: 1 of 6 runs passed. After: 8 of 8 with the test unchanged. All 351
+2i, typewriter and tray tests and the five 2i typewriter node checks pass.
+
+User manual: new signed entry for the typewriter in 2i.
+Handoff: handoffs/CAMERA_CADET_LIVE_AND_TEST_REPAIR_2026-12-05.md, including
+measured evidence that the two remaining recording browser failures come from
+this machine's software 3D starving the page (frozen 21 of 25 seconds).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_013UWB21WSHtb6cAk7zfoDew
+---
+ 2i/2i-assets/studio-desk.css                  |  3 +-
+ USER_MANUAL.md                                | 35 ++++++++++++++++
+ ...A_CADET_LIVE_AND_TEST_REPAIR_2026-12-05.md | 42 +++++++++++++++++++
+ 3 files changed, 79 insertions(+), 1 deletion(-)
+ create mode 100644 handoffs/CAMERA_CADET_LIVE_AND_TEST_REPAIR_2026-12-05.md
+
+diff --git a/2i/2i-assets/studio-desk.css b/2i/2i-assets/studio-desk.css
+index d7bdbc44..c7265871 100644
+--- a/2i/2i-assets/studio-desk.css
++++ b/2i/2i-assets/studio-desk.css
+@@ -16,7 +16,8 @@ body[data-twoi-desk="typewriter"] .solo-textarea,body[data-twoi-desk="typewriter
+ #twoiDeskScene.is-expanded{position:fixed!important;inset:0!important;width:100vw!important;height:100dvh!important;max-width:none!important;max-height:none!important;aspect-ratio:auto!important;z-index:10050!important;margin:0!important;border-radius:0!important;background:#080a0d!important}
+ #twoiDeskScene.is-expanded figcaption{display:none}
+ #twoiDeskScene.is-expanded iframe{height:100dvh}
+-#twoiDeskScene figcaption{position:absolute;inset:auto 0 0;background:#15100cde;color:#f5e3b8;font:10px/1.3 system-ui;padding:3px 6px;text-align:center}
++/* The caption lies over the machine's lowest keys; presses must reach the keys, not the label. */
++#twoiDeskScene figcaption{position:absolute;inset:auto 0 0;background:#15100cde;color:#f5e3b8;font:10px/1.3 system-ui;padding:3px 6px;text-align:center;pointer-events:none}
+ #twoiPaperPreview{position:absolute;top:31.9%;left:39.1%;width:16.4%;height:11%;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere;font:400 1.05cqw/1.3 "Courier New",monospace;color:#2b2118;pointer-events:none}
+ #twoiStudioControls{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+ #twoiStudioControls .mc-btn{min-height:36px;flex:1 1 auto}
+diff --git a/USER_MANUAL.md b/USER_MANUAL.md
+index 1fac2683..5ab70f6f 100644
+--- a/USER_MANUAL.md
++++ b/USER_MANUAL.md
+@@ -782,3 +782,38 @@ There is no button for it in the studio pages yet.
+ **Checked:** On Linux, against the packaged Rust renderer (bin/ws_renderer), on top of the December 5 Program fix: 300 quick moves left at most one mirroring job waiting and took 43 passes, where before this change they built up 274 waiting jobs and 299 passes; frames still rendered from the right camera, and after cutting Program to a non-Rust camera the renderer no longer treated the Rust camera as Program. All six Camera Cadet and Rust Program test files pass (76 tests). Three older Rust tests (in test_camera_fixes_2026_11_21.py and test_rust_native_frame_route.py) broke with the December 5 Program fix because their stand-in renderers answered in a way the real renderer no longer does; on this branch they now answer like the real renderer (checked against ws_renderer.rs and camera_control.rs) and pass. Asked for a snapshot it cannot draw, the real renderer answers "not ok" with the reason, and PubCast passes that reason on (for example, "the admitted scene has no drawable objects or performer joints" means no performer or set piece has reached the renderer yet). Not tested on Windows, not through a browser, and not with a real performer being tracked.
+ 
+ *Submitted by Claude Opus 5.5 (AI, Anthropic) on December 5, 2026. Code: branch claude/camera-cadet-live-2026-12-05. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21WSHtb6cAk7zfoDew*
++
++---
++
++## The typewriter in 2i (typing on the machine)
++
++**What it is**
++
++A blue and brass typewriter you can type on. Each key you press goes into the manuscript you are editing, through the same save path as typing in the page itself. The machine is a picture with live keys; the words always belong to the manuscript.
++
++**How to reach it**
++
++In a file opened in a Foresight tray: use the **View** menu at the top of the tray and choose **Typewriter** (the other choices are Document and Notebook). The machine appears under the manuscript.
++
++This entry covers the file tray. The typewriter in a studio seat uses the same machine, but its controls were not checked for this entry.
++
++**How to use it**
++
++- Click or tap a key, or type on your own keyboard. Either way the letter goes into the manuscript.
++- **Shift** lasts for one key, like a real typewriter. Tap it again to cancel it.
++- **Expand keys** (top right of the machine) fills the screen with the keys. **Collapse keys** or Escape brings it back.
++- **Key clicks** and **Line-end bell** (top left of the machine) are off until you tick them. Your choice is remembered in this browser.
++- Your edit is saved with the file's own save (for example Control+S). The original file is kept as it was.
++
++**If something goes wrong**
++
++- **"Finish opening this Foresight file before using the typewriter."** The file is still loading. Wait a moment and press the key again.
++- **"Finish the active edit or request before using the typewriter keys."** A line edit or an AI request is still open. Finish or close it first.
++- **"Typewriter input is unavailable; write in the manuscript instead."** The typing part of the page did not load. Reload the tray.
++- **Keys on the bottom rows did nothing.** Fixed December 5, 2026 (see below). If it happens again, use Expand keys, where nothing covers the keys.
++
++**Fixed:** In the normal (not expanded) view, the caption strip along the bottom of the machine ("Typewriter view · keys edit this manuscript") lay over the lowest keys, including the A row, and caught the press. The caption now lets presses through to the keys underneath. It still shows, and still covers part of those keys visually; whether to move it is left to the owner.
++
++**Checked:** In headless Chromium on Linux, through the real Counter: open a text file in a tray, switch the View to Typewriter, click the machine's A key. Before the fix the letter arrived in 1 of 6 runs; after, in 8 of 8, with the original test unchanged (tests/test_foresight_tray_typewriter_browser.py). All 351 2i, typewriter and tray tests and the five 2i typewriter wiring checks pass. Not tested on Windows, on a touch screen, or in the studio seat.
++
++*Submitted by Claude Opus 5.5 (AI, Anthropic) on December 5, 2026. Code: branch claude/camera-cadet-live-2026-12-05 (2i/2i-assets/studio-desk.css). Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21WSHtb6cAk7zfoDew*
+diff --git a/handoffs/CAMERA_CADET_LIVE_AND_TEST_REPAIR_2026-12-05.md b/handoffs/CAMERA_CADET_LIVE_AND_TEST_REPAIR_2026-12-05.md
+new file mode 100644
+index 00000000..6fcb9bc9
+--- /dev/null
++++ b/handoffs/CAMERA_CADET_LIVE_AND_TEST_REPAIR_2026-12-05.md
+@@ -0,0 +1,42 @@
++# Camera Cadet live mirroring, Rust test repair, typewriter keys — 2026-12-05
++
++Written by Claude Opus 5.5 (session https://claude.ai/code/session_013UWB21WSHtb6cAk7zfoDew).
++Branch: `claude/camera-cadet-live-2026-12-05`, built on main-assembly `4c21141`. Not merged.
++
++## The owner's words this session
++
++- On the Camera Cadet: "It needs to run on its own and the camera move can't interrupt the bot unless the camera move is the bot actively executing the move and that is why it's busy" and "It doesn't have to wait on anyone."
++- On how to choose: "Do it the way the results show is the best."
++- On this pass: "address this and straighten it out. So we are working flawlessly with all departments connected, functional, effective, and hopefully fun."
++
++## Done and verified
++
++1. **Camera Cadet never waits** (`modules/camera_cadet_runtime.py`). The `camera_mirror_busy()` check before each tick is removed; `camera_mirror_busy()` in `modules/rust_camera_runtime.py` is now report-only.
++2. **One reconciler, newest state wins** (`modules/rust_camera_runtime.py`, `_on_camera_event` / `_mirror`). Built on top of the other AI's Program authority fix (`4c21141`, handoff `handoffs/RUST_PROGRAM_AUTHORITY_2026-12-05.md`), not replacing it. That handoff listed this as open: "Existing per-event mirror tasks ... still require bounded/coalesced control."
++   - Evidence, real packaged renderer `bin/ws_renderer`, 300 rapid moves: 4c21141 alone peaked at 274 waiting tasks and 299 reconcile passes; with this change, 1 task and 43 passes. Frames still render from the Program camera; after a cut to a non-Rust camera the renderer no longer treats the Rust camera as Program.
++   - Why not have the renderer glide: `rust_crate/src/camera_control.rs` keeps only the latest pose per camera and cannot interpolate. Read, not run as Rust (no cargo here).
++3. **Three Rust tests repaired** (`tests/test_camera_fixes_2026_11_21.py`, `tests/test_rust_native_frame_route.py`). They broke at 4c21141 because their stand-in sockets replied "ok" without camera_id/revision. Stand-ins now answer like `camera_control.rs` and `ws_renderer.rs` (read; and checked against the real binary: a snapshot it cannot draw returns ok=false, stage 2, with the reason). Each test keeps its purpose. Previous versions are in git history at 4c21141.
++4. **Typewriter bottom-row keys** (`2i/2i-assets/studio-desk.css`, one rule: `pointer-events:none` on `#twoiDeskScene figcaption`). The caption strip lay over the A row and below in the compact view and caught presses. Found by tracing `tests/test_foresight_tray_typewriter_browser.py`: the click reached the tray at the A key's position, but the topmost element there was FIGCAPTION. Before: 1 of 6 runs passed. After: 8 of 8, test file unchanged. The caption still covers those keys visually; moving it is the owner's design call and was NOT done.
++5. **User manual**: Camera Cadet entry and a new typewriter entry, both signed.
++
++## Test ledger (this machine: Linux, 2 CPUs, no GPU)
++
++- Camera Cadet + Rust Program files: 76 pass. Older Rust files: 74 of 74 pass.
++- Full suite without browser tests, side by side with 4c21141: no new failures on the branch.
++- Browser tests (Playwright Chromium headless shell): 349 pass, 3 fail; 2i/typewriter/tray set: 351 pass after the fix.
++- **Not tested:** Windows, PowerShell, a real GPU, touch screens, the typewriter in a studio seat, Rust compiled from source.
++
++## Still failing here, and why (not fixed)
++
++- `test_admitted_guest_recording_browser.py::test_independently_admitted_guests_mix_record_reconnect_and_export` and `test_participant_audio_browser.py::test_two_peers_mix_controls_separate_durable_stems_and_original_server_export`. The studio stops with "Local saving cannot keep up" (`static/production25d_capture.js`, more than 8 chunks waiting). Measured with nothing else running: the studio page was frozen 21.2 of ~25 seconds (software 3D via SwiftShader on 2 CPUs); IndexedDB stalls only during those freezes, and a separate probe database stalled at the same moments. The capture code behaves as designed (stop rather than drop video). These fail the same way on 4c21141 and were already listed as failing in `handoffs/SESSION_CHECKPOINT_2026-11-13_FABLE_INTEGRATION.md` and `handoffs/PARTS_TUNEUP_2026-11-29.md`. Whether they pass on the owner's laptop is unknown to me.
++- Recording tests that failed during a heavily loaded full run pass alone: 42 of 42.
++
++## Open items, not touched
++
++- `.github/workflows/camera-cadet-integration-gate.yml` still runs on every push to main-assembly, and 4c21141 added its own branch to that list. The owner's standing rule is not to use GitHub Actions; she also said "It needs to run on its own", which I read as the Cadet. Not changed; needs her answer.
++- Rust control has no reconnect after a fault short of restarting PubCast.
++- Version labels disagree (startup log v5.6, app version 5.5). "Rearview Foresight LLC" vs "Rear View Foresight LLC" in headers; the LLC is still forming.
++
++## Next step
++
++Owner decides whether to merge `claude/camera-cadet-live-2026-12-05` into main-assembly, whether to move the typewriter caption, and what to do with the workflow trigger.
+-- 
+2.43.0
+

@@ -1,0 +1,238 @@
+From a1d99f6ba0d5db40325f98fc29a620dc08611ece Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 5 Dec 2026 08:48:42 -0800
+Subject: [PATCH 2/4] Update three Rust tests to answer like the real v1
+ renderer
+
+The Program authority fix (4c21141) correctly refuses renderer replies that
+do not name the camera and revision. Three older tests still used stand-in
+renderers that replied "ok" without them, which the real renderer never does,
+so they failed. Each stand-in now answers as camera_control.rs and
+ws_renderer.rs do (acks echo camera_id and revision; a snapshot that cannot be
+drawn answers ok=false at stage 2 with the reason). Each test keeps its
+original purpose: focus travels with register, set_mode and update_pose; a
+refused snapshot is authenticated and claims no proof; frame proof only after
+a stage 3 frame from the Program camera.
+
+Checked: real packaged renderer gives the same "not ok, stage 2, no drawable
+objects" answer when nothing is in the scene. Full suite (browser tests
+excluded), run side by side with main-assembly 4c21141: no new failures; the
+three tests now pass. Recording tests that failed in both under that load
+pass when run alone (42 of 42).
+
+User manual: Camera Cadet entry corrected and two troubleshooting lines added.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_013UWB21WSHtb6cAk7zfoDew
+---
+ USER_MANUAL.md                        |  4 +-
+ tests/test_camera_fixes_2026_11_21.py | 68 ++++++++++++++++++---------
+ tests/test_rust_native_frame_route.py | 35 +++++++++++---
+ 3 files changed, 79 insertions(+), 28 deletions(-)
+
+diff --git a/USER_MANUAL.md b/USER_MANUAL.md
+index a1d9372e..1fac2683 100644
+--- a/USER_MANUAL.md
++++ b/USER_MANUAL.md
+@@ -774,9 +774,11 @@ There is no button for it in the studio pages yet.
+ - **"Load the assigned rehearsal scene first" or "An unambiguous authored blocking mark is required":** the scene id or mark id does not match the loaded scene.
+ - **The Cadet stopped moving and its assignment is gone:** someone moved that camera by hand, the scene changed, or the renderer connection failed. Give it the camera again.
+ - **401 or 403:** sign in as the owner. Other roles are refused, even in relaxed development mode.
++- **"native frame render failed: the admitted scene has no drawable objects or performer joints":** the renderer is connected and knows its Program camera, but nothing in the scene can be drawn yet. Bring a performer or set piece into the scene and ask again.
++- **"Canonical Program is not a native camera":** Program is on a non-Rust camera, so there is no Rust frame to show. Cut a Rust camera to Program.
+ 
+ **Not built yet:** following live performers (it frames fixed marks only), moving cameras on dollies or drones, a director's button in the studio, and a reconnect for the Rust renderer without a restart.
+ 
+-**Checked:** On Linux, against the packaged Rust renderer (bin/ws_renderer), on top of the December 5 Program fix: 300 quick moves left at most one mirroring job waiting and took 43 passes, where before this change they built up 274 waiting jobs and 299 passes; frames still rendered from the right camera, and after cutting Program to a non-Rust camera the renderer no longer treated the Rust camera as Program. All six Camera Cadet and Rust Program test files pass (76 tests). Three older Rust tests (in test_camera_fixes_2026_11_21.py and test_rust_native_frame_route.py) fail the same way with or without this change; they broke with the December 5 Program fix and need their stand-in sockets updated. Not tested on Windows, not through a browser, and not with a real performer being tracked.
++**Checked:** On Linux, against the packaged Rust renderer (bin/ws_renderer), on top of the December 5 Program fix: 300 quick moves left at most one mirroring job waiting and took 43 passes, where before this change they built up 274 waiting jobs and 299 passes; frames still rendered from the right camera, and after cutting Program to a non-Rust camera the renderer no longer treated the Rust camera as Program. All six Camera Cadet and Rust Program test files pass (76 tests). Three older Rust tests (in test_camera_fixes_2026_11_21.py and test_rust_native_frame_route.py) broke with the December 5 Program fix because their stand-in renderers answered in a way the real renderer no longer does; on this branch they now answer like the real renderer (checked against ws_renderer.rs and camera_control.rs) and pass. Asked for a snapshot it cannot draw, the real renderer answers "not ok" with the reason, and PubCast passes that reason on (for example, "the admitted scene has no drawable objects or performer joints" means no performer or set piece has reached the renderer yet). Not tested on Windows, not through a browser, and not with a real performer being tracked.
+ 
+ *Submitted by Claude Opus 5.5 (AI, Anthropic) on December 5, 2026. Code: branch claude/camera-cadet-live-2026-12-05. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21WSHtb6cAk7zfoDew*
+diff --git a/tests/test_camera_fixes_2026_11_21.py b/tests/test_camera_fixes_2026_11_21.py
+index e2b31d3a..5ae8fe81 100644
+--- a/tests/test_camera_fixes_2026_11_21.py
++++ b/tests/test_camera_fixes_2026_11_21.py
+@@ -295,22 +295,38 @@ def test_update_pose_still_accepts_valid_values():
+ # --- Rust camera runtime --------------------------------------------------------
+ 
+ class _FakeSocket:
++    """Answer control commands like the v1 receiver (camera_control.rs): echo camera_id and revision."""
+     def __init__(self):
+         self.sent = []
+         self._last = None
++        self.cameras = {}   # camera_id -> {"mode", "revision"} as the receiver would hold them
+ 
+     async def send(self, text):
+         self._last = json.loads(text)
+         self.sent.append(self._last)
+ 
++    def _control_ack(self, req):
++        camera_id = req.get("camera_id")
++        if camera_id is not None:
++            held = self.cameras.setdefault(camera_id, {"mode": "Donor"})
++            held["revision"] = req["revision"]
++            if req["action"] == "set_mode":
++                held["mode"] = req["mode"]
++        return {"protocol": PROTOCOL, "request_id": req["request_id"], "ok": True, "stage": 1,
++                "frame_path_proven": False, "camera_id": camera_id, "revision": req.get("revision")}
++
+     async def recv(self):
+-        return json.dumps({"protocol": PROTOCOL, "request_id": self._last["request_id"], "ok": True,
+-                           "stage": 1, "frame_path_proven": False})
++        return json.dumps(self._control_ack(self._last))
+ 
+     async def close(self):
+         pass
+ 
+ 
++async def _drain(runtime):
++    while runtime._tasks:
++        await asyncio.gather(*list(runtime._tasks))
++
++
+ def _runtime():
+     cameras = CameraManager()
+     runtime = RustCameraRuntime(cameras, enabled=True, token="t")
+@@ -323,12 +339,11 @@ def test_pose_switch_and_register_all_carry_focus():
+         cameras, runtime = _runtime()
+         runtime._ws = _FakeSocket()
+         cameras.update_pose("rust_cam_1", focus=7.5)
+-        cameras.set_program_source("rust_cam_1")
+-        await runtime._register(cameras.get("rust_cam_1"))
+-        for _ in range(3):
+-            await asyncio.sleep(0)
+-        await asyncio.gather(*list(runtime._tasks))
+-        return runtime._ws.sent
++        cameras.set_program_source("rust_cam_1")       # registers the fleet, then promotes Program
++        await _drain(runtime)
++        cameras.update_pose("rust_cam_1", position=[0.5, 1.65, 4.0])   # a move after the cut
++        await _drain(runtime)
++        return [m for m in runtime._ws.sent if m.get("camera_id") == "rust_cam_1"]
+     sent = asyncio.run(scenario())
+     by_action = {m["action"]: m for m in sent}
+     assert {"update_pose", "set_mode", "register"} <= set(by_action)
+@@ -369,27 +384,38 @@ def test_status_still_never_claims_frame_proof():
+ 
+ 
+ def test_renderer_snapshot_is_authenticated_stage_two_without_claiming_pixels():
++    # The v1 renderer (ws_renderer.rs) answers a snapshot it cannot draw with ok=false at
++    # stage 2, naming the Program camera and the reason. That must reach the caller as an
++    # error and must never be counted as frame or scene proof.
+     class SnapshotSocket(_FakeSocket):
+         async def recv(self):
+-            return json.dumps({"protocol": SNAPSHOT_PROTOCOL,
+-                               "request_id": self._last["request_id"], "ok": True,
+-                               "stage": 2, "frame_path_proven": False,
+-                               "camera": {"camera_id": "rust_cam_1", "mode": "Program"},
+-                               "render": {"scene": {"scene_name": "Studio", "objects": []},
+-                                          "avatars": []}})
++            req = self._last
++            if req["protocol"] != SNAPSHOT_PROTOCOL:
++                return json.dumps(self._control_ack(req))
++            held = self.cameras["rust_cam_1"]
++            return json.dumps({"protocol": SNAPSHOT_PROTOCOL, "request_id": req["request_id"],
++                               "ok": False, "stage": 2, "frame_path_proven": False,
++                               "camera": {"camera_id": "rust_cam_1", "mode": held["mode"],
++                                          "revision": held["revision"]},
++                               "render": {"scene": {"scene_name": "Studio", "objects": []}, "avatars": []},
++                               "frame": None,
++                               "error": "native frame render failed: the admitted scene has no drawable objects or performer joints"})
+ 
+     async def scenario():
+-        _, runtime = _runtime()
++        cameras, runtime = _runtime()
+         runtime._ws = SnapshotSocket()
+-        result = await runtime.snapshot()
+-        return runtime, result, runtime._ws.sent[-1]
++        cameras.set_program_source("rust_cam_1")
++        await _drain(runtime)
++        with pytest.raises(RuntimeError, match="no drawable objects"):
++            await runtime.snapshot()
++        return runtime, runtime._ws.sent[-1]
+ 
+-    runtime, result, sent = asyncio.run(scenario())
++    runtime, sent = asyncio.run(scenario())
+     assert sent["protocol"] == SNAPSHOT_PROTOCOL
+     assert sent["token"] == "t"
+-    assert result["render"]["scene"]["scene_name"] == "Studio"
+-    assert runtime.status()["scene_queue_proven"] is True
+-    assert runtime.status()["stage"] == 2
++    assert "no drawable objects" in runtime.status()["last_error"]
++    assert runtime.status()["scene_queue_proven"] is False
++    assert runtime.status()["stage"] == 1      # a refused snapshot proves nothing
+     assert runtime.status()["frame_path_proven"] is False
+ 
+ 
+diff --git a/tests/test_rust_native_frame_route.py b/tests/test_rust_native_frame_route.py
+index 0466c084..85319d68 100644
+--- a/tests/test_rust_native_frame_route.py
++++ b/tests/test_rust_native_frame_route.py
+@@ -4,7 +4,7 @@ import hashlib
+ import json
+ 
+ from modules.rust_camera_routes import create_rust_camera_router
+-from modules.rust_camera_runtime import RustCameraRuntime, SNAPSHOT_PROTOCOL
++from modules.rust_camera_runtime import PROTOCOL, RustCameraRuntime, SNAPSHOT_PROTOCOL
+ from modules.cameras import CameraManager
+ 
+ 
+@@ -44,29 +44,52 @@ def test_verified_native_frame_route_returns_checked_png_and_headers():
+ 
+ 
+ def test_runtime_only_claims_frame_after_stage_three_payload():
++    # Answers modelled on the v1 renderer (camera_control.rs acks echo camera_id and revision;
++    # ws_renderer.rs stage 3 snapshots name the Program camera and the revision the frame used).
+     class Socket:
+-        sent = []
++        def __init__(self):
++            self.sent = []
++            self.cameras = {}
+         async def send(self, text):
+             self.sent.append(json.loads(text))
+         async def recv(self):
+             request = self.sent[-1]
++            if request["protocol"] == PROTOCOL:
++                held = self.cameras.setdefault(request["camera_id"], {"mode": "Donor"})
++                held["revision"] = request["revision"]
++                if request["action"] == "set_mode":
++                    held["mode"] = request["mode"]
++                return json.dumps({"protocol": PROTOCOL, "request_id": request["request_id"], "ok": True,
++                                   "stage": 1, "frame_path_proven": False,
++                                   "camera_id": request["camera_id"], "revision": request["revision"]})
++            camera_id, held = next((cid, c) for cid, c in self.cameras.items() if c["mode"] == "Program")
+             return json.dumps({
+                 "protocol": SNAPSHOT_PROTOCOL,
+                 "request_id": request["request_id"],
+                 "ok": True,
+                 "stage": 3,
+                 "frame_path_proven": True,
++                "camera": {"camera_id": camera_id, "mode": "Program", "revision": held["revision"]},
+                 "render": {"scene": {"scene_name": "Studio", "objects": []}, "avatars": []},
+-                "frame": {"mime": "image/png", "base64": "AA=="},
++                "frame": {"mime": "image/png", "base64": "AA==", "camera_id": camera_id,
++                          "camera_revision": held["revision"]},
+             })
++        async def close(self):
++            pass
+ 
+     async def scenario():
+-        runtime = RustCameraRuntime(CameraManager(), enabled=True, token="t")
++        cameras = CameraManager()
++        runtime = RustCameraRuntime(cameras, enabled=True, token="t")
+         runtime._ws = Socket()
++        before = runtime.status()
++        cameras.set_program_source("rust_cam_1")
++        async with runtime._state_lock:          # what the mirror does on a cut
++            await runtime._reconcile_cameras()
+         await runtime.snapshot()
+-        return runtime.status()
++        return before, runtime.status()
+ 
+-    status = asyncio.run(scenario())
++    before, status = asyncio.run(scenario())
++    assert before["frame_path_proven"] is False and before["stage"] == 1
+     assert status["stage"] == 3
+     assert status["frame_path_proven"] is True
+     assert status["scene_queue_proven"] is True
+-- 
+2.43.0
+

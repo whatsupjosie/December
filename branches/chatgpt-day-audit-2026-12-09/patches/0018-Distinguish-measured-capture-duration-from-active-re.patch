@@ -1,0 +1,120 @@
+From a5f8d21434a821d918a559ad08638f467c8bc9c5 Mon Sep 17 00:00:00 2001
+From: whatsupjosie <whatsupjosie@gmail.com>
+Date: Wed, 9 Dec 2026 10:14:19 -0800
+Subject: [PATCH 18/21] Distinguish measured capture duration from active
+ recording time
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Reconciles pre-dec Studio Line capture diagnostics at 890b24d with December’s current FFmpeg clock and measured piece data.
+---
+ USER_MANUAL.md                      |  2 ++
+ modules/capture.py                  | 28 ++++++++++++++++++++++------
+ tests/test_capture_engine_safety.py | 11 +++++++++--
+ 3 files changed, 33 insertions(+), 8 deletions(-)
+
+diff --git a/USER_MANUAL.md b/USER_MANUAL.md
+index d749f867..5629eb60 100644
+--- a/USER_MANUAL.md
++++ b/USER_MANUAL.md
+@@ -785,6 +785,8 @@ Two places, once a take is recording:
+ 
+ *Updated by Claude (AI, Anthropic) on December 7, 2026: with FFmpeg 7 and 8, **PAUSE** and **STOP** now take effect within about a twentieth of a second. Before, those versions could take up to half a second to act on it, so a little more was recorded after the button was pressed. Measured in a Linux cloud sandbox with FFmpeg 8.1: a live camera paused and stopped by the same test kept 15.7 to 16.0 seconds with this change and 16.1 seconds without it. FFmpeg 6.1 already stopped promptly. The recording tests pass with FFmpeg 8.1 and 7.1. Still not pressed in a real browser; not tried on Windows. Branch claude/reconstruction-resolution-2026-12-06, commit 5753797. Session: https://claude.ai/code/session_013UWB21bMDekieT3A15MoRK*
+ 
++*Updated by Codex (AI, OpenAI) on December 9, 2026, in `harvest/capture-report-2026-12-09`: if a short resumed take is flagged in the recording station, check how long the camera took to reconnect as well as encoder speed. The stop response lists measured footage under `media_seconds` and keeps the active capture window under `recorded_seconds` for paused sources. An unavailable file measurement is reported as null. Checked on Linux with Reach and FFmpeg. Windows and physical cameras were not tested.*
++
+ ---
+ 
+ ## Muting someone for yourself
+diff --git a/modules/capture.py b/modules/capture.py
+index 409febfc..6b419f6e 100644
+--- a/modules/capture.py
++++ b/modules/capture.py
+@@ -794,15 +794,19 @@ class FFmpegCaptureEngine:
+         pieces = cp.all_pieces(end)
+         speed, encoded, any_unopened, recorded = None, None, False, 0.0
+         warnings: List[str] = []
++        measured_durations: List[Optional[float]] = []
+         for piece in pieces:
+             piece_speed, piece_encoded, text = self._log_stats(piece.log_path)
+             if piece_encoded is not None:
+                 encoded = (encoded or 0.0) + piece_encoded
+             speed = piece_speed if len(pieces) == 1 else speed
+-            if piece.path.exists() and piece.path.stat().st_size > 0:
++            media_duration = cp.piece_seconds.get(piece.path.name)
++            in_join = cp.join.get("state") == "joined" and piece.path.name in cp.join.get("pieces", [])
++            if (piece.path.exists() and piece.path.stat().st_size > 0) or (
++                in_join and (media_duration is not None or piece_encoded)
++            ):
+                 recorded += max(0.0, (piece.stopped_at or end) - piece.started_at)
+-            elif cp.join.get("state") == "joined" and piece.path.name in cp.join.get("pieces", []) and piece_encoded:
+-                recorded += max(0.0, (piece.stopped_at or end) - piece.started_at)   # its file is now in the joined one
++                measured_durations.append(media_duration)
+             if text and "Input #0" not in text:
+                 any_unopened = True
+             if piece.returncode not in _STOPPED_CLEANLY + (None,):
+@@ -819,9 +823,13 @@ class FFmpegCaptureEngine:
+         if size == 0:
+             warnings.append("No media was written for this source")
+         if speed is not None and speed < _LAG_SPEED and recorded >= 3.0:
+-            warnings.append(f"Encoder ran at {speed:.2f}x real time: this recording is shorter than the take "
+-                            "and the missing footage is not recoverable. Use a lighter profile or a faster preset "
+-                            "(PUBCAST_CAPTURE_X264_PRESET).")
++            if len(pieces) > 1:
++                warnings.append(f"Capture covered {speed:.0%} of its active window: this recording is shorter "
++                                "than the take. Check camera startup or reconnect delays and encoder load.")
++            else:
++                warnings.append(f"Encoder ran at {speed:.2f}x real time: this recording is shorter than the take "
++                                "and the missing footage is not recoverable. Use a lighter profile or a faster preset "
++                                "(PUBCAST_CAPTURE_X264_PRESET).")
+         if cp.join.get("state") == "failed":
+             warnings.append(f"The pieces of this paused recording could not be joined, so each is kept: {cp.join.get('error')}")
+         elif cp.join.get("state") == "unchecked":
+@@ -830,6 +838,14 @@ class FFmpegCaptureEngine:
+         report = {"source_id": cp.source_id, "returncode": cp.proc.returncode, "output_bytes": size,
+                   "wall_seconds": round(end - cp.started_at, 2), "encoded_seconds": encoded, "speed": speed,
+                   "warnings": warnings, "log": cp.log_path.as_posix() if cp.log_path else None}
++        # Measured file time is independent of the legacy active-window total,
++        # which also includes time spent waiting for the encoder or source.
++        durations = [duration for duration in measured_durations if duration is not None]
++        report["media_seconds"] = (
++            round(sum(durations), 4)
++            if durations and len(durations) == len(measured_durations) and cp.proc.returncode is not None
++            else None
++        )
+         suspended = cp.suspended_seconds(end)
+         if suspended > 0 or len(pieces) > 1:
+             report["paused_seconds"] = round(suspended, 2)
+diff --git a/tests/test_capture_engine_safety.py b/tests/test_capture_engine_safety.py
+index c2093fa1..3a624524 100644
+--- a/tests/test_capture_engine_safety.py
++++ b/tests/test_capture_engine_safety.py
+@@ -124,8 +124,13 @@ def test_a_paused_stretch_is_not_in_a_live_cameras_file(tmp_path):
+     assert media["streams"] == ["audio", "video"]
+     # 14 s recorded around a 5 s pause: the file holds the recorded time, not the wall time.
+     assert media["duration"] <= report["wall_seconds"] - 4.0, (media, report)
+-    assert abs(media["duration"] - report["recorded_seconds"]) < 1.5, (media, report)
+-    assert not report["warnings"], report["warnings"]
++    assert media["duration"] == pytest.approx(report["media_seconds"], abs=0.3), (media, report)
++    assert report["media_seconds"] == pytest.approx(
++        sum(piece["media_seconds"] for piece in report["timing"]), abs=0.01
++    )
++    # Source startup and encoder load can shorten the file even when the pause was removed.
++    if report["speed"] < 0.97:
++        assert any("startup or reconnect delays" in warning for warning in report["warnings"])
+     assert sorted(p.name for p in take.iterdir() if not p.name.endswith(".log")) == ["cam.webm"]
+     assert engine.failures("take") == []
+ 
+@@ -172,6 +177,8 @@ def test_a_join_that_cannot_be_checked_keeps_every_piece(tmp_path, monkeypatch):
+     engine, path, outputs = asyncio.run(run())
+     [report] = engine.report("take")
+     assert report["join"]["state"] == "unchecked", report["join"]
++    assert report["media_seconds"] is None
++    assert report["recorded_seconds"] > 0
+     pieces = [Path(p) for p in report["join"]["kept"]]
+     assert len(pieces) == 2 and all(p.stat().st_size > 0 for p in pieces), pieces
+     assert path.stat().st_size > 0 and path not in pieces
+-- 
+2.43.0
+

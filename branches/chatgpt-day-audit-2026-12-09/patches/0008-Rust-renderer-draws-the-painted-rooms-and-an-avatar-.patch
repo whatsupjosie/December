@@ -1,0 +1,3014 @@
+From e4dc0d0a9228b19522f1f2a4ecfa3b00ae753c27 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 5 Dec 2026 13:31:23 -0800
+Subject: [PATCH 08/21] Rust renderer draws the painted rooms and an avatar
+ [skip ci]
+
+Uses the World Walker floor zones, furniture cut-outs and size rule. Adds
+room recording privacy, fixes mocap parent-space conversion and the native
+monitor frame limit. Windows executable cross-built, not run on Windows.
+Details and untested list: handoffs/RUST_ROOM_STAGE_2026-12-05.md
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_013UWB21Q9mLkHxo3VStMWij
+---
+ STATUS.md                                   |   4 +
+ USER_MANUAL.md                              |  87 ++++
+ bin/ws_renderer.exe                         | Bin 7807425 -> 8164713 bytes
+ handoffs/RUST_ROOM_STAGE_2026-12-05.md      |  73 +++
+ main.py                                     |   4 +-
+ modules/avatar_performer.py                 |  52 +-
+ modules/rust_camera_routes.py               |  32 +-
+ modules/rust_camera_runtime.py              |  48 +-
+ modules/rust_program_recorder.py            |  33 +-
+ modules/rust_stage.py                       | 308 ++++++++++++
+ rust_crate/src/glb.rs                       | 532 ++++++++++++++++++++
+ rust_crate/src/native_frame.rs              | 115 +++--
+ rust_crate/src/program_stream.rs            |   9 +-
+ rust_crate/src/stage.rs                     | 486 ++++++++++++++++++
+ rust_crate/src/stage_frame.wgsl             |  46 ++
+ rust_crate/src/stage_gpu.rs                 | 331 ++++++++++++
+ rust_crate/src/ws_renderer.rs               |  87 +++-
+ static/studio25d_remote_feed.js             |   3 +-
+ tests/test_mocap_parent_space_2026_12_05.py |  54 ++
+ tests/test_rust_program_authority.py        |   2 +-
+ tests/test_rust_stage_2026_12_05.py         | 193 +++++++
+ tests/test_studio25d_confidence.cjs         |  11 +
+ 22 files changed, 2445 insertions(+), 65 deletions(-)
+ create mode 100644 handoffs/RUST_ROOM_STAGE_2026-12-05.md
+ create mode 100644 modules/rust_stage.py
+ create mode 100644 rust_crate/src/glb.rs
+ create mode 100644 rust_crate/src/stage.rs
+ create mode 100644 rust_crate/src/stage_frame.wgsl
+ create mode 100644 rust_crate/src/stage_gpu.rs
+ create mode 100644 tests/test_mocap_parent_space_2026_12_05.py
+ create mode 100644 tests/test_rust_stage_2026_12_05.py
+
+diff --git a/STATUS.md b/STATUS.md
+index bce8a055..8f4738d1 100644
+--- a/STATUS.md
++++ b/STATUS.md
+@@ -19,6 +19,10 @@ Check the release candidate across Studio and Control Room, capture and export,
+ 
+ Local synthesized speech drives the bundled Pete rig through the Studio's dialogue mixer. Chromium with local Flite has verified rendered mouth movement, signal on the Program mixer, and neutral reset on Stop, normal completion, and production shutdown. This is audio-level mouth movement. Phoneme timing, phoneme-specific shapes, real device checks, and casting through the shared camera pool remain open. The original Studio cast remains the default.
+ 
++## 2026-12-05: the Rust renderer draws the painted rooms and Walking girl
++
++Handoff: `handoffs/RUST_ROOM_STAGE_2026-12-05.md`. Branch `claude/renderer-stage-2026-12-05`. Her words: "just make sure to use the lessons we have from the World Walker." Integrated on Linux through the real host (not Finished): room picture, avatar, furniture cut-outs, built-in animations, live joints, Control Room monitor, video recording, dressing/green room recording rules. Open: Windows and real GPU unrun, no button, no sound, camera-capture conventions look wrong (unreproduced), not in main-assembly.
++
+ ## 2026-12-01: two decisions recorded: chat into the VDI, and the Nov 22 memory path
+ 
+ Record: `handoffs/decisions/DECISION_2026-12-01_VDI_CHAT_AND_NOV22_MEMORY.md`. Branch `claude/vdi-chat-and-memory-decision-2026-12-01`. Her words: "Just make sure within the program to make special note of this particular moment and this decision, so we can explore other avenues if there are other problems, because it'll come back to this choice." Search the code for `DECISION-2026-12-01-VDI-CHAT` and `DECISION-2026-12-01-NOV22-MEMORY`; each note is a comment block and the files' code was checked identical before and after the note.
+diff --git a/USER_MANUAL.md b/USER_MANUAL.md
+index 660430fd..28605167 100644
+--- a/USER_MANUAL.md
++++ b/USER_MANUAL.md
+@@ -818,6 +818,8 @@ Starting and stopping need the moderator role or higher when sign-in is enforced
+ 
+ *Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 5, 2026. Branch claude/renderer-continuous-2026-12-05. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Q9mLkHxo3VStMWij*
+ 
++*Added by Claude Sonnet 5.5 (AI, Anthropic) on December 5, 2026, branch claude/renderer-stage-2026-12-05, session https://claude.ai/code/session_013UWB21Q9mLkHxo3VStMWij: the renderer can now draw your room pictures with an avatar (see "Your room on the Rust renderer"); the paragraph about small blocks applies only when no room is set. In the dressing room nothing can be recorded. In the green room, add `&host_permission=true` to the start address (or `?host_permission=true` if there is no `fps`) to give your permission for that take. A summary now also counts `private_frames`: frames recorded as black because that room may not be recorded.*
++
+ ---
+ 
+ ## The typewriter in 2i (typing on the machine)
+@@ -852,3 +854,88 @@ This entry covers the file tray. The typewriter in a studio seat uses the same m
+ **Checked:** In headless Chromium on Linux, through the real Counter: open a text file in a tray, switch the View to Typewriter, click the machine's A key. Before the fix the letter arrived in 1 of 6 runs; after, in 8 of 8, with the original test unchanged (tests/test_foresight_tray_typewriter_browser.py). All 351 2i, typewriter and tray tests and the five 2i typewriter wiring checks pass. Not tested on Windows, on a touch screen, or in the studio seat.
+ 
+ *Submitted by Claude Opus 5.5 (AI, Anthropic) on December 5, 2026. Code: branch claude/camera-cadet-live-2026-12-05 (2i/2i-assets/studio-desk.css). Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21WSHtb6cAk7zfoDew*
++
++---
++
++## Your room on the Rust renderer
++
++**What it is**
++
++The Rust renderer draws one of your painted studio pictures with an avatar standing on its floor, and that is what shows on Program and in a recording. It uses the same floor, furniture cut-outs and size rule as the walking studio, including any size adjustments you saved there. Walking girl is the avatar unless you name another one.
++
++**What you need**
++
++- The renderer built from this version, `bin/ws_renderer.exe`.
++- Rust camera control switched on before you start PubCast. In PowerShell, in the PubCast folder:
++
++```powershell
++$env:PUBCAST_ENABLE_RUST_CAMERA_CONTROL = "1"
++$env:PUBCAST_CAMERA_CONTROL_TOKEN = "choose-any-password"
++python run_reach.py
++```
++
++**How to reach it** (there is no button yet)
++
++Open a second PowerShell window and sign in with your PubCast name and password:
++
++```powershell
++$base = "http://127.0.0.1:8000"
++$login = @{ username = "YOUR NAME"; password = "YOUR PASSWORD" } | ConvertTo-Json
++$me = Invoke-RestMethod -Method Post -Uri "$base/api/auth/login" -ContentType "application/json" -Body $login
++$h = @{ Authorization = "Bearer $($me.access_token)" }
++```
++
++Put the green room on the renderer, then put camera 1 on Program:
++
++```powershell
++Invoke-RestMethod -Method Post -Uri "$base/api/camera/rust-control/stage" -Headers $h -ContentType "application/json" -Body '{"room":"green_room"}'
++Invoke-RestMethod -Method Post -Uri "$base/api/cameras/switch" -Headers $h -ContentType "application/json" -Body '{"target":"program","source_id":"rust_cam_1"}'
++```
++
++The picture shows on the Program monitor in the Control Room (/static/control_room.html). Putting a room up needs the moderator role or higher.
++
++**How to use it**
++
++- **Cameras:** `rust_cam_1` shows the whole picture. `rust_cam_2` follows the first avatar more closely. Switch with the second command above, changing the camera name. These are flat paintings, so a camera pans and zooms across the picture; it cannot orbit around the avatar.
++- **Where she stands:** stand there in the walking studio first, then put the room up without naming a spot; your saved spot is used. Or give a point on the picture: `'{"room":"green_room","performers":[{"pos":[642,580]}]}'`. A point off the floor or inside furniture is refused, never moved.
++- **Which way she faces and what she does:** `'{"room":"green_room","performers":[{"clip":"Talking","facing_deg":30}]}'`. Names include Idle, Talking, Walk, Dance, Arms_Folded, Sit_Idle, Yes, No and Mocap_Wave. She stays on her spot; Walk does not carry her across the floor.
++- **More than one:** give each performer its own `id` and every one after the first a `pos`.
++- **Framing:** add `"shots":{"rust_cam_1":"medium","rust_cam_2":"close"}`. The choices are wide, medium and close.
++- **Which rooms:** `Invoke-RestMethod -Uri "$base/api/camera/rust-control/stage/rooms" -Headers $h` lists them, with each one's recording rule.
++- **Take the room down:** `Invoke-RestMethod -Method Delete -Uri "$base/api/camera/rust-control/stage" -Headers $h`
++- **Recording:** see "Recording the Rust camera picture". The dressing room is never recorded. The green room needs your permission for each take. You cannot switch a recording into a room it may not record.
++
++**If something goes wrong**
++
++- **"this renderer is an older build without rooms":** use the renderer built from this version.
++- **"The Rust renderer is not connected":** check `Invoke-RestMethod -Uri "$base/api/camera/rust-control/status" -Headers $h`.
++- **"is not on the floor" or "inside a piece of furniture":** choose another point, or leave `pos` out.
++- **"has no animation named":** check the spelling, including capital letters. The room already up stays up.
++- **An imported avatar is refused:** this renderer reads GLB avatars with one skeleton and PNG textures, and they need an animation with the name you ask for (Idle if you ask for none); the message says what it could not read.
++- **Still blocks on a dark background:** no room is set. After PubCast restarts, put the room up again.
++- **Furniture covers her oddly:** the renderer follows the traced outlines, like the walking studio. For example, behind the green room coffee table a leg can draw over the decanter.
++- **A raised arm leaves the top of the picture on camera 2:** use camera 1, or set that camera to wide.
++
++**Checked:** on Linux with software graphics. Through the running PubCast server without sign-in: all 15 pictures that have a floor drew; in the green room her spot and height matched the walking studio in Chrome; the Control Room monitor showed the picture; a 31 second recording with camera cuts, animations and test motion played back; the privacy refusals above worked. Through your launcher with sign-in on: signing in, putting up the green room at a saved spot, cutting, a short recording and taking the room down. These commands were written for PowerShell 5 and have not been run on Windows; the same requests were sent from a test script. Not tested: Windows, real graphics hardware, imported avatars, real motion capture, a long take. There is no sound.
++
++*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 5, 2026. Code: branch claude/renderer-stage-2026-12-05 (modules/rust_stage.py, rust_crate/src/stage.rs, stage_gpu.rs, glb.rs). Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Q9mLkHxo3VStMWij*
++
++---
++
++## Live motion moving an avatar
++
++**What it is**
++
++Joint movements sent to the renderer move the avatar on the Rust stage. While movements keep arriving they take over those joints; about a second after they stop, her own animation takes over again. The sender must use the same avatar id as the performer on the stage (Walking girl is `walking-girl`).
++
++**How to reach it**
++
++A motion program sends to the renderer's address, `ws://127.0.0.1:8765`. There is no button for it.
++
++**Fixed:** the converter that turns tracked body points into joint turns (modules/avatar_performer.py) applied each upper arm's turn a second time to the forearm. Arms hanging straight down came out with the forearms folded across the ribs.
++
++**Known problems, found by reading the code and not yet tried with a camera:** the camera capture does not appear to flip the camera model's downward vertical axis, and it names leg points differently from arm points, so legs from a real camera are likely to come out wrong.
++
++**Checked:** on Linux, with test movements and made-up body points. Not tested with a camera or any real motion capture.
++
++*Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 5, 2026. Code: branch claude/renderer-stage-2026-12-05. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Q9mLkHxo3VStMWij*
+diff --git a/bin/ws_renderer.exe b/bin/ws_renderer.exe
+index c961f145..0a86528a 100755
+Binary files a/bin/ws_renderer.exe and b/bin/ws_renderer.exe differ
+diff --git a/handoffs/RUST_ROOM_STAGE_2026-12-05.md b/handoffs/RUST_ROOM_STAGE_2026-12-05.md
+new file mode 100644
+index 00000000..53e53e29
+--- /dev/null
++++ b/handoffs/RUST_ROOM_STAGE_2026-12-05.md
+@@ -0,0 +1,73 @@
++# The 2.5D room stage on the Rust renderer, 2026-12-05
++
++Branch `claude/renderer-stage-2026-12-05`, written by Claude Sonnet 5.5.
++Session: https://claude.ai/code/session_013UWB21Q9mLkHxo3VStMWij
++
++## Why
++The native Program picture was a figure of small cubes on a dark background. The World Walker already
++shows her painted rooms with an acceptable avatar, so the renderer now follows it.
++
++## Base and provenance
++- From `claude/renderer-continuous-2026-12-05` (965a336), merged with `claude/camera-cadet-live-2026-12-05` (665a665).
++- Floor, cut-outs and size rule: `static/world/world.json` and `static/world_walk.html` (read, not changed).
++- Lights and the 8 degree view: `static/world_walk_glb.js`. Avatar: `static/world/test_avatars/WalkingGirl.glb`
++  (CC-BY, see its CREDITS.md). No picture, boundary or saved record is edited.
++
++## Design
++Three approaches were considered: Python computes the 2.5D layout and Rust draws (chosen: one source of truth
++for the verified rules); reimplementing the rules in Rust (a second source of truth); capturing the walker in a
++browser (needs a browser open). Flat paintings get a pan and zoom camera, not an orbit.
++
++Defaults chosen by Claude, open to her change: `rust_cam_1` wide, `rust_cam_2` medium; medium and close framing
++amounts; picture starting spot when there is no saved one.
++
++## Paths
++- New: `modules/rust_stage.py`, `rust_crate/src/{glb,stage,stage_gpu}.rs`, `rust_crate/src/stage_frame.wgsl`,
++  `tests/test_rust_stage_2026_12_05.py`, `tests/test_mocap_parent_space_2026_12_05.py`.
++- Changed: `main.py`, `modules/{rust_camera_runtime,rust_camera_routes,rust_program_recorder,avatar_performer}.py`,
++  `rust_crate/src/{ws_renderer,native_frame,program_stream}.rs`, `static/studio25d_remote_feed.js`,
++  `tests/test_studio25d_confidence.cjs`, `tests/test_rust_program_authority.py` (its stand-in connect now accepts the
++  larger frame limit the host passes; a 1,000,000 byte picture is over the library default once encoded),
++  `USER_MANUAL.md`, `STATUS.md`, `bin/ws_renderer.exe`.
++- Previous versions: the parent commit.
++
++## Two faults found and fixed on the way
++1. `MocapRetargeter` sent world rotations as parent-relative ones. Reproduced with the real converter and the
++   real renderer (arms hanging down drew with forearms folded across the ribs); the new test fails on the old file.
++2. The Control Room native monitor refused frames over 240,000 bytes; room frames are about 380,000 to 520,000.
++   The native limit is now 1,000,000, matching the server. The 2.5D preview limit is unchanged.
++
++## Tested (RAN, Linux, Mesa software Vulkan)
++- Rust: 53 tests passed (single thread).
++- Python, files matching rust/camera/record/avatar/mocap/world/studio_progress/integrity, browser files excluded:
++  596 passed, 19 skipped, 1 failed; the failure was a wrong method name in the new test, then 16 of 16 passed.
++  The whole repository suite was not run. Node: 10 of 10 confidence monitor tests.
++- Green room against the World Walker in Chrome: same spot (642, 579.6), same height (411.71 picture pixels),
++  silhouette boxes within 4 pixels at 1260 wide. Same cut-out behaviour at the coffee table.
++- All 15 views with a floor drew. Control Room in Chrome. (Both with sign-in off.)
++- Separately, via `run_reach.py` with sign-in on: sign in, saved spot, stage, cut, frame, short take, clear.
++- Recording: 31 s take, 935 frames, 0 black. Dressing room refused; green room refused without permission;
++  switching a take into the dressing room refused; a room set on the renderer behind the host's back recorded black.
++- Windows executable cross-built.
++
++## Untested or open (UNKNOWN)
++- The Windows executable has never run. No real GPU. The manual's PowerShell was not executed.
++- Imported avatars (only GLB, one skin, PNG textures, linear or step animation are read).
++- No button, no sound, no movement across the floor, nothing but the first performer is followed.
++- The dressing room may be shown on Program and the monitor; only recording is blocked. Her call.
++- Camera Cadet moves are applied as pan and zoom; its framing of 3D marks was not tuned for paintings.
++- Preview monitor for a native camera shows the Program frame (existing behaviour). Control Room overlay
++  text sits on top of the picture (existing).
++- Camera capture to avatar: MediaPipe's downward y axis is not visibly flipped, and `POSE_LANDMARK_MAP` names
++  leg points by where a bone starts but arm points by where it ends. Read in code, not reproduced.
++- The coffee table cut-out in the green room leaves the decanter and glass out. Traced data left unchanged.
++- The renderer listens on all network interfaces and accepts motion without a token (existing). Stage and camera
++  requests do need the token.
++
++## Session record
++She asked how PubCast was doing; then for a full download and for Claude to take over the renderer because GPT
++kept saying it could not do it in its environment. Claude delivered continuous native video (965a336) and asked
++whether to draw a real avatar and set next. She answered: "just make sure to use the lessons we have from the
++World Walker." This branch is that work. No further reply from her arrived while it was done. Her standing
++preference in force: "stop lying to me and ruining what im trying to do. If the first way you try to do
++something doesn't work don't just give up think about the problem and try to think of another way".
+diff --git a/main.py b/main.py
+index ccfa8495..86259fed 100644
+--- a/main.py
++++ b/main.py
+@@ -1341,7 +1341,9 @@ async def lifespan(application: FastAPI):
+     application.state.rust_camera_runtime = rust_camera_runtime
+     rust_program_recorder = RustProgramRecorder(rust_camera_runtime, DATA_DIR / "native_recordings")
+     rust_camera_runtime.recorder = rust_program_recorder
+-    application.include_router(create_rust_camera_router(rust_camera_runtime, rust_program_recorder))
++    from modules.rust_stage import StageDirector
++    rust_stage = StageDirector(rust_camera_runtime, DATA_DIR, recording=recording, recorder=rust_program_recorder)
++    application.include_router(create_rust_camera_router(rust_camera_runtime, rust_program_recorder, rust_stage))
+     try:
+         await rust_camera_runtime.start()
+         if rust_camera_runtime.enabled:
+diff --git a/modules/avatar_performer.py b/modules/avatar_performer.py
+index b10dd959..5bdcc42b 100644
+--- a/modules/avatar_performer.py
++++ b/modules/avatar_performer.py
+@@ -348,6 +348,13 @@ class AvatarBinding:
+ # MOCAP RETARGETER
+ # ─────────────────────────────────────────────────────────────────────────────
+ 
++_FINGERS = ("Thumb_", "Index_", "Middle_", "Ring_", "Pinky_")
++_SPINE_PARENTS = {"Spine_01": "Pelvis", "Spine_02": "Spine_01", "Spine_03": "Spine_02",
++                  "Neck_01": "Spine_03", "Head": "Neck_01"}
++_LIMB_PARENTS = {"Clavicle": "Spine_03", "UpperArm": "Clavicle", "LowerArm": "UpperArm", "Hand": "LowerArm",
++                 "Thigh": "Pelvis", "Calf": "Thigh", "Foot": "Calf"}
++
++
+ class MocapRetargeter:
+     """
+     Converts world-space MediaPipe landmark positions into LOCAL-space
+@@ -434,6 +441,14 @@ class MocapRetargeter:
+             )
+ 
+         retargeted = self._apply_clavicle_correction(retargeted, poses)
++        # Finger bones arrive with their own world-measured turns.
++        for joint_name, pose in poses.items():
++            if joint_name.startswith(_FINGERS):
++                retargeted[joint_name] = pose
++        # The directions above are measured in the world. The skeleton applies
++        # each rotation on top of its parent's, so express them that way.
++        pelvis = poses["Pelvis"].rotation if "Pelvis" in poses else Quaternion.identity()
++        retargeted = self._to_parent_space(retargeted, pelvis)
+ 
+         if "Pelvis" in poses:
+             p = poses["Pelvis"]
+@@ -443,13 +458,40 @@ class MocapRetargeter:
+                 confidence=p.confidence,
+             )
+ 
+-        # Pass finger bones through
+-        for joint_name, pose in poses.items():
+-            if joint_name.startswith(("Thumb_", "Index_", "Middle_", "Ring_", "Pinky_")):
+-                retargeted[joint_name] = pose
+-
+         return retargeted
+ 
++    @staticmethod
++    def _parent_of(joint_name: str) -> Optional[str]:
++        """The joint this one hangs from in the 25-bone PubCast skeleton."""
++        if joint_name in _SPINE_PARENTS:
++            return _SPINE_PARENTS[joint_name]
++        bone, _, side = joint_name.rpartition("_")
++        if joint_name.startswith(_FINGERS):
++            finger, number, side = joint_name.split("_")
++            return f"Hand_{side}" if number == "01" else f"{finger}_{int(number) - 1:02d}_{side}"
++        parent = _LIMB_PARENTS.get(bone)
++        if parent is None:
++            return None
++        return parent if parent in ("Pelvis", "Spine_03") else f"{parent}_{side}"
++
++    def _to_parent_space(self, turns: Dict[str, JointPose], pelvis: Quaternion) -> Dict[str, JointPose]:
++        """World rotations in, rotations relative to each joint's parent out. A bone
++        that was not seen is taken to follow its parent."""
++        def world(name: Optional[str]) -> Quaternion:
++            while name is not None and name != "Pelvis":
++                if name in turns:
++                    return turns[name].rotation
++                name = self._parent_of(name)
++            return pelvis
++
++        local: Dict[str, JointPose] = {}
++        for name, pose in turns.items():
++            p = world(self._parent_of(name))
++            inverse = Quaternion(-p.x, -p.y, -p.z, p.w)
++            local[name] = JointPose(pose.position, inverse.multiply(pose.rotation),
++                                    pose.confidence, pose.is_mirrored)
++        return local
++
+     def _compute_scale_factor(self, poses: Dict[str, JointPose]) -> float:
+         """Derive world→avatar scale from live shoulder width."""
+         lc = poses.get("Clavicle_L")
+diff --git a/modules/rust_camera_routes.py b/modules/rust_camera_routes.py
+index 580cf108..e452dbde 100644
+--- a/modules/rust_camera_routes.py
++++ b/modules/rust_camera_routes.py
+@@ -2,10 +2,11 @@ from __future__ import annotations
+ import base64
+ import binascii
+ import hashlib
+-from fastapi import APIRouter, Depends, HTTPException, Response
++from fastapi import APIRouter, Body, Depends, HTTPException, Response
+ from .route_security import require_role
++from .rust_stage import StageError
+ 
+-def create_rust_camera_router(runtime, recorder=None):
++def create_rust_camera_router(runtime, recorder=None, stage=None):
+     r=APIRouter(prefix="/api/camera/rust-control",tags=["Rust Camera Control"])
+     @r.get("/status")
+     async def status(identity=Depends(require_role("crew"))):
+@@ -49,9 +50,10 @@ def create_rust_camera_router(runtime, recorder=None):
+         async def recording_status(identity=Depends(require_role("crew"))):
+             return recorder.status()
+         @r.post("/recording/start")
+-        async def recording_start(fps: int = 30, identity=Depends(require_role("mod"))):
++        async def recording_start(fps: int = 30, host_permission: bool = False,
++                                  identity=Depends(require_role("mod"))):
+             try:
+-                return await recorder.start(fps)
++                return await recorder.start(fps, host_permission=host_permission)
+             except ValueError as exc:
+                 raise HTTPException(status_code=422,detail=str(exc)) from exc
+             except (RuntimeError, OSError) as exc:
+@@ -59,4 +61,26 @@ def create_rust_camera_router(runtime, recorder=None):
+         @r.post("/recording/stop")
+         async def recording_stop(identity=Depends(require_role("mod"))):
+             return await recorder.stop()
++    if stage is not None:
++        @r.get("/stage/rooms")
++        async def stage_rooms(identity=Depends(require_role("crew"))):
++            return {"rooms": stage.rooms()}
++        @r.get("/stage")
++        async def stage_status(identity=Depends(require_role("crew"))):
++            return stage.status()
++        @r.post("/stage")
++        async def stage_set(request: dict = Body(...), identity=Depends(require_role("mod"))):
++            owner = str(identity.get("user_id") or identity.get("sub") or "local").strip() or "local"
++            try:
++                return await stage.set(request, owner)
++            except StageError as exc:
++                raise HTTPException(status_code=422,detail=str(exc)) from exc
++            except (RuntimeError, OSError) as exc:
++                raise HTTPException(status_code=503,detail=str(exc)) from exc
++        @r.delete("/stage")
++        async def stage_clear(identity=Depends(require_role("mod"))):
++            try:
++                return await stage.clear()
++            except (RuntimeError, OSError) as exc:
++                raise HTTPException(status_code=503,detail=str(exc)) from exc
+     return r
+diff --git a/modules/rust_camera_runtime.py b/modules/rust_camera_runtime.py
+index 011ab052..6bf8fcd1 100644
+--- a/modules/rust_camera_runtime.py
++++ b/modules/rust_camera_runtime.py
+@@ -20,6 +20,7 @@ from modules.cameras import CameraManager, CameraPoseEvent, CameraSource, Camera
+ 
+ PROTOCOL = "pubcast.camera.control.v1"
+ SNAPSHOT_PROTOCOL = "pubcast.renderer.snapshot.v1"
++STAGE_PROTOCOL = "pubcast.renderer.stage.v1"
+ 
+ class RustCameraRuntime:
+     def __init__(self, cameras:CameraManager, *, url:Optional[str]=None, token:Optional[str]=None, enabled:Optional[bool]=None):
+@@ -32,6 +33,11 @@ class RustCameraRuntime:
+         self._ws=None; self._lock=asyncio.Lock(); self._sub=None; self._last_revision=0
+         self._renderer_process=None
+         self.recorder=None   # finalized before the renderer it reads from goes away
++        # The 2.5D stage the host asked for (modules/rust_stage.py); sent again after a reconnect.
++        self._stage = None
++        self.stage_info:Optional[dict]=None
++        self.stage_error:Optional[str]=None
++        self.stage_rules:dict={}   # stage id -> recording rule, for the recorder
+         self._registered_sources = {}
+         self._mirrored_modes = {}
+         self._mirrored_poses = {}
+@@ -70,12 +76,12 @@ class RustCameraRuntime:
+         self.last_ack = self.last_snapshot = self.last_error = None
+         import websockets
+         try:
+-            self._ws=await websockets.connect(self.url)
++            self._ws=await websockets.connect(self.url, max_size=8*1024**2)
+         except OSError:
+             await self._start_local_renderer()
+             for _ in range(100):
+                 try:
+-                    self._ws=await websockets.connect(self.url)
++                    self._ws=await websockets.connect(self.url, max_size=8*1024**2)
+                     break
+                 except OSError:
+                     if self._renderer_process and self._renderer_process.returncode is not None:
+@@ -92,6 +98,12 @@ class RustCameraRuntime:
+                 self._sub = self.cameras.subscribe(self._on_camera_event)
+             async with self._state_lock:
+                 await self._reconcile_cameras()
++            if self._stage is not None:
++                try:
++                    await self._send_stage("set", self._stage)
++                    self.stage_error = None
++                except Exception as exc:
++                    self.stage_error = f"the room could not be restored: {exc}"
+             return self.status()
+         except BaseException:
+             await self.stop()
+@@ -114,6 +126,38 @@ class RustCameraRuntime:
+         finally:
+             await self._stop_local_renderer()
+ 
++    async def _send_stage(self, action:str, stage:Optional[dict])->None:
++        """One request on its own socket, so camera control is never disturbed."""
++        import websockets
++        request_id = uuid.uuid4().hex
++        message = {"protocol":STAGE_PROTOCOL,"token":self.token,"request_id":request_id,"action":action}
++        if stage is not None:
++            message["stage"] = stage
++        try:
++            async with websockets.connect(self.url) as ws:
++                await asyncio.wait_for(ws.send(json.dumps(message,separators=(",",":"))), timeout=5)
++                reply = json.loads(await asyncio.wait_for(ws.recv(), timeout=20))
++        except (OSError, asyncio.TimeoutError, websockets.WebSocketException, ValueError) as exc:
++            raise RuntimeError(f"the renderer did not answer the room request: {type(exc).__name__}") from exc
++        if reply.get("protocol") != STAGE_PROTOCOL:
++            raise RuntimeError("this renderer is an older build without rooms; rebuild it")
++        if reply.get("request_id") != request_id or reply.get("ok") is not True:
++            raise RuntimeError(reply.get("error") or "the renderer refused the room")
++
++    async def set_stage(self, stage:dict, info:dict)->None:
++        if not self.enabled or not self.status().get("connected"):
++            raise RuntimeError("The Rust renderer is not connected")
++        # Known before it can appear on a frame, so the recorder can never meet an unlabelled room.
++        self.stage_rules[stage["id"]] = info["recording"]
++        await self._send_stage("set", stage)
++        self._stage, self.stage_info, self.stage_error = stage, info, None
++
++    async def clear_stage(self)->None:
++        if not self.enabled or not self.status().get("connected"):
++            raise RuntimeError("The Rust renderer is not connected")
++        await self._send_stage("clear", None)
++        self._stage = self.stage_info = self.stage_error = None
++
+     def _renderer_binary(self)->Path:
+         configured=os.getenv("PUBCAST_RENDERER_BINARY","").strip()
+         if configured: return Path(configured).expanduser()
+diff --git a/modules/rust_program_recorder.py b/modules/rust_program_recorder.py
+index acdf1e01..a86c8753 100644
+--- a/modules/rust_program_recorder.py
++++ b/modules/rust_program_recorder.py
+@@ -62,12 +62,23 @@ class RustProgramRecorder:
+         active = self._task is not None and not self._task.done()
+         return {"recording": active, "take": dict(self._summary) if self._summary else None}
+ 
+-    async def start(self, fps: int = 30) -> dict:
++    def allows(self, rule: str) -> bool:
++        """May a room with this recording rule be put on air right now?"""
++        if self._task is None or self._task.done():
++            return True
++        return rule == "allowed" or (rule == "with_permission" and bool(self._summary.get("host_permission")))
++
++    async def start(self, fps: int = 30, *, host_permission: bool = False) -> dict:
+         async with self._lock:
+             if self._task is not None and not self._task.done():
+                 raise RuntimeError("A native Program recording is already running")
+             if not isinstance(fps, int) or not 1 <= fps <= 60:
+                 raise ValueError("fps must be a whole number from 1 to 60")
++            room = self.runtime.stage_info if getattr(self.runtime, "stage_info", None) else None
++            if room and room["recording"] == "never":
++                raise RuntimeError("The dressing room is never recorded")
++            if room and room["recording"] == "with_permission" and not host_permission:
++                raise RuntimeError("This room needs the host's permission to be recorded")
+             ffmpeg = self._ffmpeg or shutil.which("ffmpeg")
+             if not ffmpeg:
+                 raise RuntimeError("ffmpeg is not installed or not on PATH; nothing was recorded")
+@@ -102,7 +113,7 @@ class RustProgramRecorder:
+                 "frame_log": str(self.output_dir / f"{take}.frames.jsonl"),
+                 "frames_received": 0, "video_frames": 0, "repeated_frames": 0,
+                 "black_frames": 0, "skipped_frames": 0, "cameras": [], "error": None,
+-                "audio": False,
++                "audio": False, "host_permission": bool(host_permission), "private_frames": 0,
+             }
+             self._stop = asyncio.Event()
+             self._task = asyncio.create_task(self._record(ws, ffmpeg, fps, self._summary))
+@@ -116,6 +127,12 @@ class RustProgramRecorder:
+                 self._task = None
+             return self.status()
+ 
++    def _may_record(self, stage_id: Optional[str], summary: dict) -> bool:
++        if stage_id is None:
++            return True            # the block view of the scene, not a room
++        rule = getattr(self.runtime, "stage_rules", {}).get(stage_id, "never")   # unknown room: fail closed
++        return rule == "allowed" or (rule == "with_permission" and summary["host_permission"])
++
+     async def _record(self, ws: Any, ffmpeg: str, fps: int, summary: dict) -> None:
+         video = Path(summary["video"])
+         partial = video.with_suffix(".part.webm")
+@@ -172,19 +189,26 @@ class RustProgramRecorder:
+                         if not picture.startswith(PNG_MAGIC) or hashlib.sha256(picture).hexdigest() != frame["sha256"]:
+                             raise RuntimeError("a frame failed its checksum")
+                         size = (frame["width"], frame["height"])
++                        private = not self._may_record(frame.get("stage"), summary)
+                         program = self.runtime.cameras.get_program_source()
+                         entry.update(camera_id=frame["camera_id"], camera_revision=frame["camera_revision"], sha256=frame["sha256"])
+                         if program is None or program.source_id != frame["camera_id"]:
+                             # Drawn before the renderer heard of a cut: not Program any more.
+                             entry["type"] = "superseded"
+                             picture = None
++                        if private:
++                            # Nothing about the picture is kept, not even its checksum.
++                            entry = {key: entry.get(key) for key in ("seq", "slot", "elapsed_ms", "captured_unix")}
++                            entry.update(type="private", reason="this room may not be recorded")
++                            summary["private_frames"] += 1
++                            picture = None
+                     # Everything before this position still shows what came before.
+                     filler = black_png(*size) if pending_black or last is None else last
+                     missing = max(0, position - written)
+                     if missing:
+                         await write(filler, missing)
+                         summary["black_frames" if filler is not last else "repeated_frames"] += missing
+-                    if message["type"] == "gap":
++                    if message["type"] == "gap" or entry["type"] == "private":
+                         pending_black, last = True, None
+                     elif picture is not None:
+                         pending_black, last = False, picture
+@@ -232,7 +256,8 @@ class RustProgramRecorder:
+             else:
+                 summary["video"] = str(partial) if partial.is_file() else None
+                 summary["error"] = summary["error"] or (
+-                    "no Program frame arrived" if summary["frames_received"] == 0 else f"ffmpeg exited with {code}")
++                    ("every frame was from a room that may not be recorded" if summary["private_frames"] else
++                     "no Program frame arrived") if summary["frames_received"] == 0 else f"ffmpeg exited with {code}")
+             summary["state"] = "failed" if not playable else ("ended_early" if summary["error"] else "complete")
+             summary["ended_unix"] = time.time()
+             video.with_suffix(".json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+diff --git a/modules/rust_stage.py b/modules/rust_stage.py
+new file mode 100644
+index 00000000..f7e78811
+--- /dev/null
++++ b/modules/rust_stage.py
+@@ -0,0 +1,308 @@
++"""Put the native renderer in one of the painted studio rooms (the 2.5D stage).
++
++Every placement decision is made here with the World Walker's own data and
++rules, so there is one source of truth: static/world/world.json (floor,
++furniture cut-outs, each picture's size rule), the avatar library's real
++heights, and the signed-in person's saved size adjustments and spot. The Rust
++renderer only draws what it is told.
++
++Nothing here edits a picture, a boundary or a saved record.
++
++Recording: the dressing room is never recorded; the green room needs the host's
++permission for that take. Each stage sent to the renderer carries its own id,
++the renderer stamps it on every frame, and the recorder blackens any frame whose
++stage it may not record (or does not know).
++"""
++from __future__ import annotations
++
++import hashlib
++import json
++import math
++import os
++import tempfile
++import uuid
++from pathlib import Path
++from typing import Any, Dict, List, Optional
++
++from . import pubcast_world_placement as placement
++from .avatar_imports import AvatarImportStore, bundled_path
++from .studio_progress import StudioProgressStore
++
++ROOT = Path(__file__).resolve().parents[1]
++DEFAULT_AVATAR = "walking-girl"
++# The first camera shows the whole room, the second follows the first performer.
++DEFAULT_SHOTS = {"rust_cam_1": "wide", "rust_cam_2": "medium"}
++SHOTS = ("wide", "medium", "close")
++MAX_PERFORMERS = 16
++ALLOWED, WITH_PERMISSION, NEVER = "allowed", "with_permission", "never"
++# Her rules hold even if the privacy table is missing or edited to be looser.
++_FLOOR_RULES = {"dressing_room": NEVER, "green_room": WITH_PERMISSION}
++# The privacy table's room names differ from the world's.
++_PRIVACY_ALIASES = {"dressing_room": "dressing", "green_room": "green", "greenroom": "green"}
++_STRICTNESS = {WITH_PERMISSION: 1, NEVER: 2}
++
++
++class StageError(ValueError):
++    """A request that cannot be carried out; the message says why."""
++
++
++def recording_rule(recording: Any, room: dict) -> str:
++    """The strictest recording rule that applies to this room under any of its names."""
++    names = {room["id"], room.get("live_id") or room["id"]}
++    names |= {_PRIVACY_ALIASES[n] for n in tuple(names) if n in _PRIVACY_ALIASES}
++    rules = [_FLOOR_RULES.get(room["id"], ALLOWED)]
++    if recording is not None:
++        rules += [str(recording.room_policy(n).get("recording") or ALLOWED) for n in names]
++    return max(rules, key=lambda rule: _STRICTNESS.get(rule, 0))
++
++
++# ── The World Walker's rules (static/world_walk.html) ───────────────────────
++
++def sizing_of(view: dict, tune: Optional[dict]) -> dict:
++    """The picture's size rule with the person's own adjustments (walker: sizingOf)."""
++    tune = tune or {}
++    camera, scale = view.get("camera"), view.get("scale")
++    if tune.get("fromCans") and tune.get("canScale"):
++        camera, scale = None, tune["canScale"]
++    elif tune.get("camera") and view.get("camera"):
++        camera, scale = tune["camera"], []
++    elif tune.get("scale") and not view.get("camera"):
++        scale = tune["scale"]
++    multiplier = tune.get("mult") or 1
++    if multiplier != 1:
++        if camera:
++            camera = {"horizon_y": camera["horizon_y"], "eye_in": camera["eye_in"] / multiplier}
++        else:
++            scale = [{"y": s["y"], "ppi": s["ppi"] * multiplier} for s in (scale or [])]
++    return {"camera": camera, "scale": scale or []}
++
++
++def on_floor(view: dict, point) -> bool:
++    return placement.floor_contains([z["points"] for z in view.get("zones", [])], point)
++
++
++def blocked(view: dict, point) -> bool:
++    solids = [o["footprint"] for o in view.get("occluders", []) if o.get("footprint")]
++    solids += [b["footprint"] for b in view.get("blockers", [])]
++    return any(placement.point_in_polygon(point, poly) for poly in solids)
++
++
++def default_start(view: dict) -> Optional[List[float]]:
++    """Open main-level floor low in the picture, nearest the middle (walker: defaultStart)."""
++    zones = view.get("zones") or []
++    if not zones:
++        return None
++    ys = [p[1] for z in zones for p in z["points"]]
++    top, bottom = min(ys), max(ys)
++    aim = top + 0.78 * (bottom - top)
++
++    def main_level(point):
++        zone = placement.zone_at(zones, point)
++        return bool(zone) and zone.get("kind") == "floor" and zone.get("z_in") == 0
++
++    for ok in (main_level, lambda point: placement.zone_at(zones, point) is not None):
++        offset = 0.0
++        while offset <= bottom - top:
++            for row in ([aim] if offset == 0 else [aim - offset, aim + offset]):
++                xs = [x for x in range(0, int(view["w"]) + 1, 6)
++                      if on_floor(view, (x, row)) and ok((x, row)) and not blocked(view, (x, row))]
++                if xs:
++                    return [float(min(xs, key=lambda x: abs(x - view["w"] / 2))), float(row)]
++            offset += 6
++    return None
++
++
++def footprint_front_y(footprint, x: float) -> Optional[float]:
++    xs = [p[0] for p in footprint]
++    x = min(max(x, min(xs)), max(xs))
++    best = None
++    for i, (x1, y1) in enumerate(footprint):
++        x2, y2 = footprint[(i + 1) % len(footprint)]
++        if x1 == x2:
++            if x == x1:
++                best = max(y1, y2) if best is None else max(best, y1, y2)
++        elif min(x1, x2) <= x <= max(x1, x2):
++            y = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
++            best = y if best is None else max(best, y)
++    return best
++
++
++def occluder_in_front(occluder: dict, feet_x: float, feet_y: float) -> bool:
++    if occluder.get("always") is True:
++        return True
++    base = None
++    if occluder.get("footprint"):
++        base = footprint_front_y(occluder["footprint"], feet_x)
++    if base is None:
++        base = occluder.get("base_y")
++    return base is not None and feet_y < base
++
++
++def pixels_per_inch(view: dict, sizing: dict, point) -> Optional[float]:
++    zone = placement.zone_at(view.get("zones", []), point)
++    altitude = placement.altitude_at(zone, point) if zone else None
++    return placement.ppi_for(sizing, point[1], altitude, zone)
++
++
++def _number(value: Any) -> bool:
++    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
++
++
++class StageDirector:
++    def __init__(self, runtime: Any, data_dir: Path, *, recording: Any = None, recorder: Any = None,
++                 root: Path = ROOT):
++        self.runtime = runtime
++        self.data_dir = Path(data_dir)
++        self.recording = recording
++        self.recorder = recorder
++        self.root = Path(root)
++        self.avatars = AvatarImportStore(self.data_dir)
++        self.progress = StudioProgressStore(self.data_dir)
++
++    # ── reading ────────────────────────────────────────────────────────────
++    def world(self) -> dict:
++        return json.loads((self.root / "static" / "world" / "world.json").read_text(encoding="utf-8"))
++
++    def rooms(self) -> List[dict]:
++        """The pictures a performer can stand in."""
++        out = []
++        for room in self.world()["rooms"]:
++            for view in room.get("views", []):
++                if view.get("zones"):
++                    out.append({"room": room["id"], "view": view["id"], "name": room.get("name") or room["id"],
++                                "recording": recording_rule(self.recording, room),
++                                "sized": bool(view.get("camera") or view.get("scale"))})
++        return out
++
++    def status(self) -> dict:
++        info = self.runtime.stage_info
++        return {"stage": dict(info) if info else None, "error": self.runtime.stage_error}
++
++    def _plate(self, view: dict) -> Path:
++        """The room picture as a PNG for the renderer; her file is only read."""
++        from PIL import Image, ImageOps
++
++        source = (self.root / view["image"].lstrip("/")).resolve()
++        if self.root.resolve() not in source.parents or not source.is_file():
++            raise StageError(f"room picture {view['image']} is missing")
++        stat = source.stat()
++        key = hashlib.sha256(f"{source}|{stat.st_mtime_ns}|{stat.st_size}".encode()).hexdigest()[:24]
++        folder = self.data_dir / "native_stage"
++        cached = folder / f"{key}.png"
++        if cached.is_file():
++            return cached.resolve()
++        with Image.open(source) as image:
++            picture = ImageOps.exif_transpose(image).convert("RGB")
++        if picture.size != (view["w"], view["h"]):
++            raise StageError(f"{view['image']} is {picture.size[0]}x{picture.size[1]} but its floor was traced "
++                             f"on {view['w']}x{view['h']}")
++        folder.mkdir(parents=True, exist_ok=True)
++        handle, temporary = tempfile.mkstemp(dir=folder, suffix=".tmp")
++        try:
++            with os.fdopen(handle, "wb") as out:
++                picture.save(out, "PNG")
++            os.replace(temporary, cached)
++        finally:
++            Path(temporary).unlink(missing_ok=True)
++        return cached.resolve()
++
++    def _avatar(self, avatar_id: str):
++        entry = self.avatars.get(avatar_id) if isinstance(avatar_id, str) else None
++        if entry is None:
++            raise StageError(f"no avatar called {avatar_id!r} in the avatar library")
++        path = bundled_path(avatar_id) or self.avatars.path_for(avatar_id)
++        if not Path(path).is_file():
++            raise StageError(f"the file for avatar {avatar_id!r} is missing")
++        return entry, Path(path).resolve()
++
++    # ── building ───────────────────────────────────────────────────────────
++    def build(self, request: Any, owner: str = "local"):
++        """Turn a request into (renderer stage, plain-language summary)."""
++        if not isinstance(request, dict):
++            raise StageError("send a JSON object naming a room")
++        world = self.world()
++        room = next((r for r in world["rooms"] if r["id"] == request.get("room")), None)
++        if room is None:
++            raise StageError(f"no room called {request.get('room')!r}")
++        views = [v for v in room.get("views", []) if v.get("zones")]
++        wanted = request.get("view")
++        view = next((v for v in views if wanted in (None, v["id"])), None)
++        if view is None:
++            raise StageError(f"{room['id']} has no picture {wanted!r} with a floor to stand on")
++
++        key = f"{room['id']}/{view['id']}"
++        record = self.progress.get(owner) or {}
++        saved = record.get("progress") or {}
++        tune = (saved.get("tune") or {}).get(key)
++        sizing = sizing_of(view, tune)
++
++        asked = request.get("performers") or [{}]
++        if not isinstance(asked, list) or len(asked) > MAX_PERFORMERS:
++            raise StageError(f"performers must be a list of at most {MAX_PERFORMERS}")
++        performers, summary, used = [], [], set()
++        for index, item in enumerate(asked):
++            if not isinstance(item, dict):
++                raise StageError("each performer must be an object")
++            avatar_id = item.get("avatar") or DEFAULT_AVATAR
++            entry, model = self._avatar(avatar_id)
++            performer_id = item.get("id") or avatar_id
++            if not isinstance(performer_id, str) or len(performer_id) > 80 or performer_id in used:
++                raise StageError("each performer needs its own short id")
++            used.add(performer_id)
++
++            pos, spot_from = item.get("pos"), "request"
++            if pos is None:
++                if index:
++                    raise StageError(f"give {performer_id} a spot (pos): only the first performer has a default")
++                same_picture = saved.get("room") == room["id"] and saved.get("view") == view["id"]
++                pos, spot_from = (saved.get("pos") if same_picture else None), "your saved spot"
++                if pos is None or not on_floor(view, pos) or blocked(view, pos):
++                    pos, spot_from = default_start(view), "the picture's starting spot"
++            if not (isinstance(pos, (list, tuple)) and len(pos) == 2 and all(_number(v) for v in pos)):
++                raise StageError("pos must be two numbers: a point on the picture")
++            pos = [float(pos[0]), float(pos[1])]
++            # Refused, never moved: the traced boundary decides.
++            if not on_floor(view, pos):
++                raise StageError(f"{pos} is not on the floor of {key}")
++            if blocked(view, pos):
++                raise StageError(f"{pos} is inside a piece of furniture in {key}")
++            ppi = pixels_per_inch(view, sizing, pos)
++            if ppi is None:
++                raise StageError(f"{key} has no size for a figure standing at {pos}")
++            height_in = float(entry["canonical_height_in"])
++            facing = item.get("facing_deg", 0)
++            clip = item.get("clip") or "Idle"
++            if not _number(facing) or not isinstance(clip, str):
++                raise StageError("facing_deg must be a number and clip must be an animation name")
++            performers.append({
++                "avatar_id": performer_id, "model": str(model), "x": pos[0], "y": pos[1],
++                "height_px": height_in * ppi, "facing_deg": float(facing), "clip": clip,
++                "occluders": [o["points"] for o in view.get("occluders", []) if occluder_in_front(o, *pos)],
++            })
++            summary.append({"id": performer_id, "avatar": avatar_id, "pos": pos, "spot_from": spot_from,
++                            "height_in": height_in, "height_px": round(height_in * ppi, 2),
++                            "clip": clip, "facing_deg": float(facing)})
++
++        shots = request.get("shots", DEFAULT_SHOTS)
++        if not isinstance(shots, dict) or any(s not in SHOTS for s in shots.values()):
++            raise StageError("shots maps a camera id to wide, medium or close")
++        homes = {c.source_id: [float(v) for v in c.position] for c in self.runtime.cameras.list_sources()
++                 if str(c.endpoint).startswith("rust://")}
++        stage_id = f"{key}/{uuid.uuid4().hex[:8]}"
++        stage = {"id": stage_id, "plate": str(self._plate(view)), "performers": performers,
++                 "shots": shots, "homes": homes}
++        info = {"id": stage_id, "room": room["id"], "view": view["id"], "performers": summary, "shots": shots,
++                "recording": recording_rule(self.recording, room), "size_adjusted": bool(tune)}
++        return stage, info
++
++    # ── acting ─────────────────────────────────────────────────────────────
++    async def set(self, request: Any, owner: str = "local") -> dict:
++        stage, info = self.build(request, owner)
++        if self.recorder is not None and not self.recorder.allows(info["recording"]):
++            raise StageError(f"stop the recording first: {info['room']} may not be recorded by this take")
++        await self.runtime.set_stage(stage, info)
++        return self.status()
++
++    async def clear(self) -> dict:
++        await self.runtime.clear_stage()
++        return self.status()
+diff --git a/rust_crate/src/glb.rs b/rust_crate/src/glb.rs
+new file mode 100644
+index 00000000..53158b39
+--- /dev/null
++++ b/rust_crate/src/glb.rs
+@@ -0,0 +1,532 @@
++//! Just enough glTF 2.0 binary to draw a PubCast avatar: skinned triangle meshes
++//! with an embedded PNG base colour, and linear or stepped node animation.
++//!
++//! Anything outside that is refused with a plain reason. Nothing is guessed: a
++//! file this loader accepts is drawn from its own skin and bind matrices.
++
++use std::collections::HashMap;
++use std::sync::Arc;
++
++use anyhow::{anyhow, bail, Context};
++use nalgebra::{Matrix4, Quaternion, Translation3, UnitQuaternion, Vector3};
++use serde_json::Value;
++
++const MAX_BYTES: u64 = 64 * 1024 * 1024;
++const MAX_VERTICES: usize = 500_000;
++
++pub struct Node {
++    pub name: String,
++    pub parent: Option<usize>,
++    pub translation: Vector3<f32>,
++    pub rotation: UnitQuaternion<f32>,
++    pub scale: Vector3<f32>,
++}
++
++pub struct Texture {
++    pub width: u32,
++    pub height: u32,
++    pub rgba: Vec<u8>,
++}
++
++#[derive(Clone, Copy)]
++pub struct SkinVertex {
++    pub position: Vector3<f32>,
++    pub normal: Vector3<f32>,
++    pub uv: [f32; 2],
++    pub joints: [u16; 4],
++    pub weights: [f32; 4],
++}
++
++pub struct Primitive {
++    pub vertices: Vec<SkinVertex>,
++    pub indices: Vec<u32>,
++    /// Index into `Model::textures`; `None` draws the base colour factor alone.
++    pub texture: Option<usize>,
++    pub color: [f32; 4],
++    pub alpha_cutoff: f32,
++}
++
++#[derive(Clone, Copy, PartialEq)]
++pub enum Path {
++    Translation,
++    Rotation,
++    Scale,
++}
++
++pub struct Channel {
++    pub node: usize,
++    pub path: Path,
++    pub times: Vec<f32>,
++    pub values: Vec<f32>,
++    pub step: bool,
++}
++
++pub struct Clip {
++    pub name: String,
++    pub duration: f32,
++    pub channels: Vec<Channel>,
++}
++
++pub struct Model {
++    pub nodes: Vec<Node>,
++    /// Node indices ordered so that a parent always comes before its children.
++    order: Vec<usize>,
++    pub joints: Vec<usize>,
++    inverse_bind: Vec<Matrix4<f32>>,
++    pub primitives: Vec<Primitive>,
++    pub textures: Vec<Arc<Texture>>,
++    pub clips: Vec<Clip>,
++    /// Rest-pose height in file units, and the point under the middle of the feet.
++    pub height: f32,
++    pub origin: Vector3<f32>,
++}
++
++/// One node's local pose: translation, rotation, scale.
++#[derive(Clone, Copy)]
++pub struct Local {
++    pub translation: Vector3<f32>,
++    pub rotation: UnitQuaternion<f32>,
++    pub scale: Vector3<f32>,
++}
++
++impl Model {
++    pub fn load(path: &std::path::Path) -> anyhow::Result<Self> {
++        let size = std::fs::metadata(path)
++            .with_context(|| format!("avatar file {} cannot be read", path.display()))?
++            .len();
++        if size > MAX_BYTES {
++            bail!("avatar file is larger than 64 MB");
++        }
++        let data = std::fs::read(path)?;
++        Self::parse(&data).with_context(|| format!("avatar file {}", path.display()))
++    }
++
++    pub fn parse(data: &[u8]) -> anyhow::Result<Self> {
++        let (json, bin) = chunks(data)?;
++        let file = File { json: &json, bin };
++        let nodes = file.nodes()?;
++        let order = parents_first(&nodes)?;
++        let textures_json = json["textures"].as_array().cloned().unwrap_or_default();
++
++        let mut primitives = Vec::new();
++        let mut textures = Vec::new();
++        let mut texture_of_image: HashMap<usize, usize> = HashMap::new();
++        let mut skin_index = None;
++        let mut vertex_total = 0usize;
++        for node in json["nodes"].as_array().into_iter().flatten() {
++            let Some(mesh) = node["mesh"].as_u64() else { continue };
++            let skin = node["skin"].as_u64().ok_or_else(|| anyhow!("the mesh is not skinned to a skeleton"))? as usize;
++            if *skin_index.get_or_insert(skin) != skin {
++                bail!("the file uses more than one skin");
++            }
++            for prim in json["meshes"][mesh as usize]["primitives"].as_array().into_iter().flatten() {
++                if prim["mode"].as_u64().unwrap_or(4) != 4 {
++                    bail!("only triangle meshes are drawn");
++                }
++                let attributes = &prim["attributes"];
++                let positions = file.floats(&attributes["POSITION"], 3).context("POSITION")?;
++                let count = positions.len() / 3;
++                vertex_total += count;
++                if vertex_total > MAX_VERTICES {
++                    bail!("the avatar has more than {MAX_VERTICES} vertices");
++                }
++                let normals = file.floats(&attributes["NORMAL"], 3).context("NORMAL")?;
++                let joints = file.floats(&attributes["JOINTS_0"], 4).context("JOINTS_0")?;
++                let weights = file.floats(&attributes["WEIGHTS_0"], 4).context("WEIGHTS_0")?;
++                let uvs = match attributes.get("TEXCOORD_0") {
++                    Some(accessor) => file.floats(accessor, 2).context("TEXCOORD_0")?,
++                    None => vec![0.0; count * 2],
++                };
++                if normals.len() != count * 3 || joints.len() != count * 4
++                    || weights.len() != count * 4 || uvs.len() != count * 2
++                {
++                    bail!("vertex attributes have different lengths");
++                }
++                let vertices = (0..count)
++                    .map(|i| SkinVertex {
++                        position: Vector3::new(positions[i * 3], positions[i * 3 + 1], positions[i * 3 + 2]),
++                        normal: Vector3::new(normals[i * 3], normals[i * 3 + 1], normals[i * 3 + 2]),
++                        uv: [uvs[i * 2], uvs[i * 2 + 1]],
++                        joints: std::array::from_fn(|k| joints[i * 4 + k] as u16),
++                        weights: std::array::from_fn(|k| weights[i * 4 + k]),
++                    })
++                    .collect::<Vec<_>>();
++                let indices = match prim.get("indices") {
++                    Some(accessor) => file.floats(accessor, 1).context("indices")?.into_iter().map(|v| v as u32).collect(),
++                    None => (0..count as u32).collect::<Vec<_>>(),
++                };
++                if indices.iter().any(|&i| i as usize >= count) {
++                    bail!("a triangle points past the last vertex");
++                }
++
++                let material = prim["material"].as_u64().map(|m| &json["materials"][m as usize]);
++                let pbr = material.map(|m| &m["pbrMetallicRoughness"]);
++                let color = std::array::from_fn(|k| {
++                    pbr.and_then(|p| p["baseColorFactor"][k].as_f64()).unwrap_or(1.0) as f32
++                });
++                let alpha_cutoff = match material.and_then(|m| m["alphaMode"].as_str()) {
++                    Some("MASK") => material.and_then(|m| m["alphaCutoff"].as_f64()).unwrap_or(0.5) as f32,
++                    _ => 0.0,
++                };
++                let texture = match pbr.and_then(|p| p["baseColorTexture"]["index"].as_u64()) {
++                    None => None,
++                    Some(t) => {
++                        let image = textures_json
++                            .get(t as usize)
++                            .and_then(|t| t["source"].as_u64())
++                            .ok_or_else(|| anyhow!("a material names a texture that is missing"))? as usize;
++                        Some(match texture_of_image.get(&image) {
++                            Some(&at) => at,
++                            None => {
++                                textures.push(Arc::new(file.png_image(image)?));
++                                texture_of_image.insert(image, textures.len() - 1);
++                                textures.len() - 1
++                            }
++                        })
++                    }
++                };
++                primitives.push(Primitive { vertices, indices, texture, color, alpha_cutoff });
++            }
++        }
++        let skin = &json["skins"][skin_index.ok_or_else(|| anyhow!("the file has no skinned mesh"))?];
++        let joints = skin["joints"]
++            .as_array()
++            .ok_or_else(|| anyhow!("the skin lists no joints"))?
++            .iter()
++            .map(|j| j.as_u64().map(|v| v as usize).filter(|&v| v < nodes.len()))
++            .collect::<Option<Vec<_>>>()
++            .ok_or_else(|| anyhow!("the skin names a joint that does not exist"))?;
++        let inverse_bind = match skin.get("inverseBindMatrices") {
++            Some(accessor) => file.floats(accessor, 16)?.chunks_exact(16).map(Matrix4::from_column_slice).collect(),
++            None => vec![Matrix4::identity(); joints.len()],
++        };
++        if inverse_bind.len() != joints.len() {
++            bail!("the skin has a different number of joints and bind matrices");
++        }
++        if primitives.iter().flat_map(|p| &p.vertices).any(|v| v.joints.iter().any(|&j| j as usize >= joints.len())) {
++            bail!("a vertex is bound to a joint the skin does not have");
++        }
++
++        let clips = file.clips(nodes.len())?;
++        let mut model = Model {
++            nodes, order, joints, inverse_bind, primitives, textures, clips,
++            height: 1.0, origin: Vector3::zeros(),
++        };
++        let (mut low, mut high) = (Vector3::repeat(f32::MAX), Vector3::repeat(f32::MIN));
++        for (positions, _) in model.skin(&model.rest_pose()) {
++            for p in positions {
++                low = low.inf(&p);
++                high = high.sup(&p);
++            }
++        }
++        model.height = high.y - low.y;
++        if !(model.height.is_finite() && model.height > 1e-6) {
++            bail!("the model has no height");
++        }
++        model.origin = Vector3::new((low.x + high.x) / 2.0, low.y, (low.z + high.z) / 2.0);
++        Ok(model)
++    }
++
++    pub fn rest_pose(&self) -> Vec<Local> {
++        self.nodes
++            .iter()
++            .map(|n| Local { translation: n.translation, rotation: n.rotation, scale: n.scale })
++            .collect()
++    }
++
++    pub fn clip(&self, name: &str) -> Option<&Clip> {
++        self.clips.iter().find(|c| c.name == name)
++    }
++
++    pub fn node_named(&self, name: &str) -> Option<usize> {
++        self.nodes.iter().position(|n| n.name == name)
++    }
++
++    /// The rest pose with `clip` applied at `seconds`, repeating.
++    pub fn sample(&self, clip: &Clip, seconds: f32) -> Vec<Local> {
++        let mut pose = self.rest_pose();
++        let t = if clip.duration > 0.0 { seconds.rem_euclid(clip.duration) } else { 0.0 };
++        for channel in &clip.channels {
++            let width = if channel.path == Path::Rotation { 4 } else { 3 };
++            let after = channel.times.partition_point(|&k| k <= t);
++            let (a, b) = (after.saturating_sub(1), after.min(channel.times.len() - 1));
++            let span = channel.times[b] - channel.times[a];
++            let mix = if channel.step || span <= 0.0 { 0.0 } else { ((t - channel.times[a]) / span).clamp(0.0, 1.0) };
++            let key = |i: usize| &channel.values[i * width..(i + 1) * width];
++            let local = &mut pose[channel.node];
++            match channel.path {
++                Path::Rotation => {
++                    let (qa, mut qb) = (quat(key(a)), quat(key(b)));
++                    if qa.coords.dot(&qb.coords) < 0.0 {
++                        qb = UnitQuaternion::new_unchecked(-qb.into_inner());
++                    }
++                    local.rotation = qa.nlerp(&qb, mix);
++                }
++                Path::Translation => local.translation = vec3(key(a)).lerp(&vec3(key(b)), mix),
++                Path::Scale => local.scale = vec3(key(a)).lerp(&vec3(key(b)), mix),
++            }
++        }
++        pose
++    }
++
++    /// Linear blend skinning: world-space (positions, normals) per primitive.
++    pub fn skin(&self, pose: &[Local]) -> Vec<(Vec<Vector3<f32>>, Vec<Vector3<f32>>)> {
++        let mut world = vec![Matrix4::<f32>::identity(); self.nodes.len()];
++        for &i in &self.order {
++            let local = &pose[i];
++            let matrix = Translation3::from(local.translation).to_homogeneous()
++                * local.rotation.to_homogeneous()
++                * Matrix4::new_nonuniform_scaling(&local.scale);
++            world[i] = match self.nodes[i].parent {
++                Some(parent) => world[parent] * matrix,
++                None => matrix,
++            };
++        }
++        let bones: Vec<Matrix4<f32>> = self
++            .joints
++            .iter()
++            .zip(&self.inverse_bind)
++            .map(|(&node, inverse)| world[node] * inverse)
++            .collect();
++        self.primitives
++            .iter()
++            .map(|primitive| {
++                let mut positions = Vec::with_capacity(primitive.vertices.len());
++                let mut normals = Vec::with_capacity(primitive.vertices.len());
++                for v in &primitive.vertices {
++                    let mut blend = Matrix4::<f32>::zeros();
++                    let total: f32 = v.weights.iter().sum();
++                    if total > 1e-6 {
++                        for k in 0..4 {
++                            if v.weights[k] > 0.0 {
++                                blend += bones[v.joints[k] as usize] * (v.weights[k] / total);
++                            }
++                        }
++                    } else {
++                        blend = Matrix4::identity();
++                    }
++                    let rotation = blend.fixed_view::<3, 3>(0, 0);
++                    positions.push(rotation * v.position + Vector3::new(blend[(0, 3)], blend[(1, 3)], blend[(2, 3)]));
++                    let normal = rotation * v.normal;
++                    normals.push(normal.try_normalize(1e-9).unwrap_or_else(Vector3::z));
++                }
++                (positions, normals)
++            })
++            .collect()
++    }
++}
++
++fn quat(v: &[f32]) -> UnitQuaternion<f32> {
++    UnitQuaternion::from_quaternion(Quaternion::new(v[3], v[0], v[1], v[2]))
++}
++
++fn vec3(v: &[f32]) -> Vector3<f32> {
++    Vector3::new(v[0], v[1], v[2])
++}
++
++fn chunks(data: &[u8]) -> anyhow::Result<(Value, &[u8])> {
++    let word = |at: usize| -> anyhow::Result<u32> {
++        let bytes = data.get(at..at + 4).ok_or_else(|| anyhow!("the file is cut short"))?;
++        Ok(u32::from_le_bytes(bytes.try_into().expect("four bytes")))
++    };
++    if data.get(0..4) != Some(b"glTF") || word(4)? != 2 {
++        bail!("not a glTF 2.0 binary (.glb) file");
++    }
++    let json_len = word(12)? as usize;
++    let json_bytes = data.get(20..20usize.saturating_add(json_len)).ok_or_else(|| anyhow!("the file is cut short"))?;
++    let json: Value = serde_json::from_slice(json_bytes).context("the glTF description is not valid JSON")?;
++    let at = 20 + json_len;
++    let bin_len = word(at)? as usize;
++    let bin = data.get(at + 8..(at + 8).saturating_add(bin_len)).ok_or_else(|| anyhow!("the file is cut short"))?;
++    Ok((json, bin))
++}
++
++fn parents_first(nodes: &[Node]) -> anyhow::Result<Vec<usize>> {
++    let mut depth = Vec::with_capacity(nodes.len());
++    for start in 0..nodes.len() {
++        let (mut at, mut d) = (start, 0usize);
++        while let Some(parent) = nodes[at].parent {
++            at = parent;
++            d += 1;
++            if d > nodes.len() {
++                bail!("the node tree loops back on itself");
++            }
++        }
++        depth.push(d);
++    }
++    let mut order: Vec<usize> = (0..nodes.len()).collect();
++    order.sort_by_key(|&i| depth[i]);
++    Ok(order)
++}
++
++struct File<'a> {
++    json: &'a Value,
++    bin: &'a [u8],
++}
++
++impl File<'_> {
++    fn view(&self, index: &Value) -> anyhow::Result<(&[u8], Option<usize>)> {
++        let index = index.as_u64().ok_or_else(|| anyhow!("missing buffer view"))? as usize;
++        let view = &self.json["bufferViews"][index];
++        if view["buffer"].as_u64().unwrap_or(0) != 0 || self.json["buffers"][0].get("uri").is_some() {
++            bail!("the file keeps data outside itself");
++        }
++        let start = view["byteOffset"].as_u64().unwrap_or(0) as usize;
++        let length = view["byteLength"].as_u64().ok_or_else(|| anyhow!("a buffer view has no length"))? as usize;
++        let bytes = self.bin.get(start..start.saturating_add(length)).ok_or_else(|| anyhow!("a buffer view runs past the data"))?;
++        Ok((bytes, view["byteStride"].as_u64().map(|v| v as usize)))
++    }
++
++    /// An accessor as floats, `width` numbers per element, normalised integers scaled.
++    fn floats(&self, accessor: &Value, width: usize) -> anyhow::Result<Vec<f32>> {
++        let index = accessor.as_u64().ok_or_else(|| anyhow!("missing accessor"))? as usize;
++        let accessor = &self.json["accessors"][index];
++        if accessor.get("sparse").is_some() {
++            bail!("sparse data is not supported");
++        }
++        let kind = match accessor["type"].as_str() {
++            Some("SCALAR") => 1,
++            Some("VEC2") => 2,
++            Some("VEC3") => 3,
++            Some("VEC4") => 4,
++            Some("MAT4") => 16,
++            _ => 0,
++        };
++        if kind != width {
++            bail!("an accessor has the wrong shape");
++        }
++        let component = accessor["componentType"].as_u64().unwrap_or(0);
++        let size = match component {
++            5120 | 5121 => 1,
++            5122 | 5123 => 2,
++            5125 | 5126 => 4,
++            _ => bail!("unknown number type"),
++        };
++        let normalized = accessor["normalized"].as_bool().unwrap_or(false);
++        let count = accessor["count"].as_u64().ok_or_else(|| anyhow!("an accessor has no count"))? as usize;
++        let (bytes, stride) = self.view(&accessor["bufferView"])?;
++        let stride = stride.unwrap_or(size * width);
++        let offset = accessor["byteOffset"].as_u64().unwrap_or(0) as usize;
++        if count > 4_000_000 || (count > 0 && offset + (count - 1) * stride + size * width > bytes.len()) {
++            bail!("an accessor runs past its data");
++        }
++        let mut out = Vec::with_capacity(count * width);
++        for element in 0..count {
++            for k in 0..width {
++                let at = offset + element * stride + k * size;
++                let b = &bytes[at..at + size];
++                let value = match component {
++                    5120 => b[0] as i8 as f32 / if normalized { 127.0 } else { 1.0 },
++                    5121 => b[0] as f32 / if normalized { 255.0 } else { 1.0 },
++                    5122 => i16::from_le_bytes([b[0], b[1]]) as f32 / if normalized { 32767.0 } else { 1.0 },
++                    5123 => u16::from_le_bytes([b[0], b[1]]) as f32 / if normalized { 65535.0 } else { 1.0 },
++                    5125 => u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as f32,
++                    _ => f32::from_le_bytes([b[0], b[1], b[2], b[3]]),
++                };
++                if !value.is_finite() {
++                    bail!("the file contains a number that is not finite");
++                }
++                out.push(value);
++            }
++        }
++        Ok(out)
++    }
++
++    fn nodes(&self) -> anyhow::Result<Vec<Node>> {
++        let list = self.json["nodes"].as_array().ok_or_else(|| anyhow!("the file has no nodes"))?;
++        let mut nodes: Vec<Node> = list
++            .iter()
++            .map(|n| {
++                if n.get("matrix").is_some() {
++                    bail!("nodes placed by a raw matrix are not supported");
++                }
++                let read = |key: &str, i: usize, default: f64| n[key][i].as_f64().unwrap_or(default) as f32;
++                Ok(Node {
++                    name: n["name"].as_str().unwrap_or_default().to_string(),
++                    parent: None,
++                    translation: Vector3::new(read("translation", 0, 0.0), read("translation", 1, 0.0), read("translation", 2, 0.0)),
++                    rotation: UnitQuaternion::from_quaternion(Quaternion::new(
++                        read("rotation", 3, 1.0), read("rotation", 0, 0.0), read("rotation", 1, 0.0), read("rotation", 2, 0.0))),
++                    scale: Vector3::new(read("scale", 0, 1.0), read("scale", 1, 1.0), read("scale", 2, 1.0)),
++                })
++            })
++            .collect::<anyhow::Result<_>>()?;
++        for (parent, n) in list.iter().enumerate() {
++            for child in n["children"].as_array().into_iter().flatten() {
++                let child = child.as_u64().ok_or_else(|| anyhow!("bad child index"))? as usize;
++                nodes.get_mut(child).ok_or_else(|| anyhow!("a child node does not exist"))?.parent = Some(parent);
++            }
++        }
++        Ok(nodes)
++    }
++
++    fn png_image(&self, index: usize) -> anyhow::Result<Texture> {
++        let image = &self.json["images"][index];
++        if image["mimeType"].as_str() != Some("image/png") {
++            bail!("only PNG textures inside the file are supported");
++        }
++        let (bytes, _) = self.view(&image["bufferView"])?;
++        decode_png(bytes)
++    }
++
++    fn clips(&self, node_count: usize) -> anyhow::Result<Vec<Clip>> {
++        let mut clips = Vec::new();
++        for animation in self.json["animations"].as_array().into_iter().flatten() {
++            let mut channels = Vec::new();
++            let mut duration = 0.0f32;
++            for channel in animation["channels"].as_array().into_iter().flatten() {
++                let path = match channel["target"]["path"].as_str() {
++                    Some("translation") => Path::Translation,
++                    Some("rotation") => Path::Rotation,
++                    Some("scale") => Path::Scale,
++                    _ => continue, // morph weights: no face shapes are drawn yet
++                };
++                let Some(node) = channel["target"]["node"].as_u64().map(|v| v as usize) else { continue };
++                if node >= node_count {
++                    bail!("an animation moves a node that does not exist");
++                }
++                let sampler = &animation["samplers"][channel["sampler"].as_u64().unwrap_or(0) as usize];
++                let step = match sampler["interpolation"].as_str().unwrap_or("LINEAR") {
++                    "LINEAR" => false,
++                    "STEP" => true,
++                    other => bail!("{other} animation is not supported"),
++                };
++                let times = self.floats(&sampler["input"], 1)?;
++                let width = if path == Path::Rotation { 4 } else { 3 };
++                let values = self.floats(&sampler["output"], width)?;
++                if times.is_empty() || values.len() != times.len() * width {
++                    bail!("an animation has mismatched keys");
++                }
++                duration = duration.max(*times.last().expect("not empty"));
++                channels.push(Channel { node, path, times, values, step });
++            }
++            clips.push(Clip { name: animation["name"].as_str().unwrap_or_default().to_string(), duration, channels });
++        }
++        Ok(clips)
++    }
++}
++
++/// Any 8-bit PNG as straight RGBA.
++pub fn decode_png(bytes: &[u8]) -> anyhow::Result<Texture> {
++    let mut decoder = png::Decoder::new(bytes);
++    decoder.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
++    let mut reader = decoder.read_info().context("not a readable PNG")?;
++    let (width, height) = (reader.info().width, reader.info().height);
++    if width == 0 || height == 0 || width > 8192 || height > 8192 {
++        bail!("picture size {width}x{height} is not supported");
++    }
++    let mut pixels = vec![0u8; reader.output_buffer_size()];
++    let info = reader.next_frame(&mut pixels).context("the PNG is damaged")?;
++    pixels.truncate(info.buffer_size());
++    let rgba = match info.color_type {
++        png::ColorType::Rgba => pixels,
++        png::ColorType::Rgb => pixels.chunks_exact(3).flat_map(|p| [p[0], p[1], p[2], 255]).collect(),
++        png::ColorType::Grayscale => pixels.iter().flat_map(|&g| [g, g, g, 255]).collect(),
++        png::ColorType::GrayscaleAlpha => pixels.chunks_exact(2).flat_map(|p| [p[0], p[0], p[0], p[1]]).collect(),
++        png::ColorType::Indexed => bail!("the PNG palette could not be expanded"),
++    };
++    if rgba.len() != width as usize * height as usize * 4 {
++        bail!("the PNG did not decode to the size it declares");
++    }
++    Ok(Texture { width, height, rgba })
++}
+diff --git a/rust_crate/src/native_frame.rs b/rust_crate/src/native_frame.rs
+index 71d34dec..c4d3d33f 100644
+--- a/rust_crate/src/native_frame.rs
++++ b/rust_crate/src/native_frame.rs
+@@ -11,10 +11,12 @@ use bytemuck::{Pod, Zeroable};
+ use nalgebra::{Isometry3, Matrix4, Perspective3, Point3, Vector3};
+ use serde::Serialize;
+ use sha2::{Digest, Sha256};
+-use std::sync::{Arc, Mutex};
++use std::sync::{Arc, Mutex, MutexGuard};
+ use wgpu::util::DeviceExt;
+ 
+ use crate::camera_control::FrameCameraState;
++use crate::stage::Stage;
++use crate::stage_gpu::{Mocap, StagePainter};
+ use crate::RenderTick;
+ 
+ pub const FRAME_WIDTH: u32 = 640;
+@@ -33,6 +35,9 @@ pub struct NativeFrame {
+     pub instance_count: u32,
+     pub sha256: String,
+     pub base64: String,
++    /// The 2.5D room this picture was drawn in, when a stage is set.
++    #[serde(skip_serializing_if = "Option::is_none")]
++    pub stage: Option<String>,
+ }
+ 
+ #[repr(C)]
+@@ -77,6 +82,7 @@ struct Gpu {
+     vertex_buffer: wgpu::Buffer,
+     index_buffer: wgpu::Buffer,
+     index_count: u32,
++    stage: StagePainter,
+ }
+ 
+ impl NativeFrameRenderer {
+@@ -105,7 +111,8 @@ impl NativeFrameRenderer {
+                 &wgpu::DeviceDescriptor {
+                     label: Some("PubCast native frame device"),
+                     required_features: wgpu::Features::empty(),
+-                    required_limits: wgpu::Limits::downlevel_defaults(),
++                    // Room pictures and avatar textures may be larger than the downlevel minimum.
++                    required_limits: wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits()),
+                 },
+                 None,
+             )
+@@ -203,8 +210,9 @@ impl NativeFrameRenderer {
+             contents: bytemuck::cast_slice(&indices),
+             usage: wgpu::BufferUsages::INDEX,
+         });
++        let stage = StagePainter::new(&device, FRAME_FORMAT);
+         Ok(Self { gpu: Arc::new(Gpu { draw: Mutex::new(()), device, queue, pipeline, camera_buffer,
+-            camera_bind_group, vertex_buffer, index_buffer, index_count: indices.len() as u32 }) })
++            camera_bind_group, vertex_buffer, index_buffer, index_count: indices.len() as u32, stage }) })
+     }
+ 
+     pub async fn render(&self, camera: &FrameCameraState, tick: &RenderTick) -> anyhow::Result<NativeFrame> {
+@@ -214,6 +222,15 @@ impl NativeFrameRenderer {
+             .await
+             .context("native frame task failed")?
+     }
++
++    /// The 2.5D stage: `seconds` is the animation clock.
++    pub async fn render_stage(&self, camera: &FrameCameraState, stage: Arc<Stage>, seconds: f32, mocap: Mocap)
++                              -> anyhow::Result<NativeFrame> {
++        let (gpu, camera) = (Arc::clone(&self.gpu), camera.clone());
++        tokio::task::spawn_blocking(move || gpu.draw_stage(&camera, &stage, seconds, &mocap))
++            .await
++            .context("native frame task failed")?
++    }
+ }
+ 
+ impl Gpu {
+@@ -229,16 +246,7 @@ impl Gpu {
+             contents: bytemuck::cast_slice(instances),
+             usage: wgpu::BufferUsages::VERTEX,
+         });
+-        let texture = self.device.create_texture(&wgpu::TextureDescriptor {
+-            label: Some("PubCast readable native frame"),
+-            size: wgpu::Extent3d { width: FRAME_WIDTH, height: FRAME_HEIGHT, depth_or_array_layers: 1 },
+-            mip_level_count: 1,
+-            sample_count: 1,
+-            dimension: wgpu::TextureDimension::D2,
+-            format: FRAME_FORMAT,
+-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+-            view_formats: &[],
+-        });
++        let texture = self.frame_texture();
+         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+         let depth = self.device.create_texture(&wgpu::TextureDescriptor {
+             label: Some("PubCast native frame depth"),
+@@ -251,15 +259,6 @@ impl Gpu {
+             view_formats: &[],
+         });
+         let depth_view = depth.create_view(&wgpu::TextureViewDescriptor::default());
+-        let unpadded = FRAME_WIDTH * 4;
+-        let padded = ((unpadded + wgpu::COPY_BYTES_PER_ROW_ALIGNMENT - 1)
+-            / wgpu::COPY_BYTES_PER_ROW_ALIGNMENT) * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
+-        let readback = self.device.create_buffer(&wgpu::BufferDescriptor {
+-            label: Some("PubCast native frame readback"),
+-            size: (padded * FRAME_HEIGHT) as u64,
+-            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+-            mapped_at_creation: false,
+-        });
+         let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+             label: Some("PubCast native frame commands"),
+         });
+@@ -289,9 +288,50 @@ impl Gpu {
+             pass.set_index_buffer(self.index_buffer.slice(..), wgpu::IndexFormat::Uint16);
+             pass.draw_indexed(0..self.index_count, 0, 0..instances.len() as u32);
+         }
++        let png = self.read_back(encoder, &texture, turn)?;
++        Ok(described(png, camera, 1, instances.len() as u32, None))
++    }
++
++    fn draw_stage(&self, camera: &FrameCameraState, stage: &Stage, seconds: f32, mocap: &Mocap) -> anyhow::Result<NativeFrame> {
++        let turn = self.draw.lock().map_err(|_| anyhow!("an earlier native frame failed mid-draw; restart the renderer"))?;
++        let texture = self.frame_texture();
++        let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
++            label: Some("PubCast stage frame commands"),
++        });
++        let (draw_calls, performers) = self.stage.encode(&self.device, &self.queue, &mut encoder, &texture,
++                                                         stage, camera, seconds, mocap)?;
++        let png = self.read_back(encoder, &texture, turn)?;
++        Ok(described(png, camera, draw_calls, performers, Some(stage.id.clone())))
++    }
++
++    fn frame_texture(&self) -> wgpu::Texture {
++        self.device.create_texture(&wgpu::TextureDescriptor {
++            label: Some("PubCast readable native frame"),
++            size: wgpu::Extent3d { width: FRAME_WIDTH, height: FRAME_HEIGHT, depth_or_array_layers: 1 },
++            mip_level_count: 1,
++            sample_count: 1,
++            dimension: wgpu::TextureDimension::D2,
++            format: FRAME_FORMAT,
++            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
++            view_formats: &[],
++        })
++    }
++
++    /// Submit, copy the picture back from the GPU and encode it as PNG.
++    fn read_back(&self, mut encoder: wgpu::CommandEncoder, texture: &wgpu::Texture, turn: MutexGuard<'_, ()>)
++                 -> anyhow::Result<Vec<u8>> {
++        let unpadded = FRAME_WIDTH * 4;
++        let padded = ((unpadded + wgpu::COPY_BYTES_PER_ROW_ALIGNMENT - 1)
++            / wgpu::COPY_BYTES_PER_ROW_ALIGNMENT) * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
++        let readback = self.device.create_buffer(&wgpu::BufferDescriptor {
++            label: Some("PubCast native frame readback"),
++            size: (padded * FRAME_HEIGHT) as u64,
++            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
++            mapped_at_creation: false,
++        });
+         encoder.copy_texture_to_buffer(
+             wgpu::ImageCopyTexture {
+-                texture: &texture,
++                texture,
+                 mip_level: 0,
+                 origin: wgpu::Origin3d::ZERO,
+                 aspect: wgpu::TextureAspect::All,
+@@ -322,19 +362,22 @@ impl Gpu {
+         drop(mapped);
+         readback.unmap();
+         drop(turn); // PNG encoding does not touch the GPU; let the next frame start.
+-        let png = encode_png(&rgba)?;
+-        let sha256 = format!("{:x}", Sha256::digest(&png));
+-        Ok(NativeFrame {
+-            mime: "image/png",
+-            width: FRAME_WIDTH,
+-            height: FRAME_HEIGHT,
+-            camera_id: camera.camera_id.clone(),
+-            camera_revision: camera.revision,
+-            draw_calls: 1,
+-            instance_count: instances.len() as u32,
+-            sha256,
+-            base64: base64::engine::general_purpose::STANDARD.encode(png),
+-        })
++        encode_png(&rgba)
++    }
++}
++
++fn described(png: Vec<u8>, camera: &FrameCameraState, draw_calls: u32, instance_count: u32, stage: Option<String>) -> NativeFrame {
++    NativeFrame {
++        mime: "image/png",
++        width: FRAME_WIDTH,
++        height: FRAME_HEIGHT,
++        camera_id: camera.camera_id.clone(),
++        camera_revision: camera.revision,
++        draw_calls,
++        instance_count,
++        sha256: format!("{:x}", Sha256::digest(&png)),
++        base64: base64::engine::general_purpose::STANDARD.encode(png),
++        stage,
+     }
+ }
+ 
+diff --git a/rust_crate/src/program_stream.rs b/rust_crate/src/program_stream.rs
+index 5e5bbb91..4a5735a8 100644
+--- a/rust_crate/src/program_stream.rs
++++ b/rust_crate/src/program_stream.rs
+@@ -16,8 +16,7 @@ use serde_json::json;
+ use tokio::time::{self, MissedTickBehavior};
+ 
+ use crate::camera_control::{CameraFleet, FrameCameraState};
+-use crate::native_frame::NativeFrameRenderer;
+-use crate::RenderTick;
++use crate::{Painter, RenderTick};
+ 
+ pub const STREAM_PROTOCOL: &str = "pubcast.renderer.stream.v1";
+ pub const MAX_STREAM_FPS: u32 = 60;
+@@ -62,13 +61,13 @@ impl ProgramStream {
+         slot: u64,
+         program: Option<FrameCameraState>,
+         world: &RenderTick,
+-        renderer: &NativeFrameRenderer,
++        painter: &Painter,
+     ) -> Option<String> {
+         let elapsed_ms = self.started.elapsed().as_secs_f64() * 1000.0;
+         let drawn = match program {
+             None => Err("no Program camera registered".to_string()),
+-            Some(camera) => renderer
+-                .render(&camera, world)
++            Some(camera) => painter
++                .draw(&camera, world)
+                 .await
+                 .map_err(|error| format!("native frame render failed: {error:#}")),
+         };
+diff --git a/rust_crate/src/stage.rs b/rust_crate/src/stage.rs
+new file mode 100644
+index 00000000..1c2bef08
+--- /dev/null
++++ b/rust_crate/src/stage.rs
+@@ -0,0 +1,486 @@
++//! The 2.5D stage: one painted room picture, performers standing on its floor,
++//! and the furniture cut-outs that are nearer than each performer.
++//!
++//! The host decides everything about the room (feet position, height in picture
++//! pixels, which cut-outs are in front), using the World Walker's own size rule.
++//! This module only lays that out for drawing. The walker's picture is the
++//! reference: same orthographic 8 degree view of the avatar, same height in
++//! picture pixels, same cut-outs repainted from the same picture.
++
++use std::collections::HashMap;
++use std::path::PathBuf;
++use std::sync::Arc;
++use std::time::Instant;
++
++use anyhow::{anyhow, bail, Context};
++use nalgebra::{Quaternion, UnitQuaternion, Vector3};
++use serde::Deserialize;
++use tokio::sync::RwLock;
++
++use crate::camera_control::FrameCameraState;
++use crate::glb::{decode_png, Model, Texture};
++
++pub const STAGE_PROTOCOL: &str = "pubcast.renderer.stage.v1";
++/// The walker looks slightly down on its floor.
++const PITCH_DEG: f32 = 8.0;
++const DEFAULT_FOV: f64 = 50.0;
++const MAX_PERFORMERS: usize = 16;
++const MAX_ZOOM: f32 = 8.0;
++
++// ── What the host sends ─────────────────────────────────────────────────────
++
++#[derive(Debug, Clone, Deserialize)]
++pub struct PerformerSpec {
++    pub avatar_id: String,
++    /// Absolute path of the avatar's .glb on this machine.
++    pub model: PathBuf,
++    /// Feet position and height, in pixels of the room picture.
++    pub x: f32,
++    pub y: f32,
++    pub height_px: f32,
++    /// 0 faces the viewer; positive turns toward picture right.
++    #[serde(default)]
++    pub facing_deg: f32,
++    #[serde(default = "idle")]
++    pub clip: String,
++    /// Cut-out polygons that are in front of this performer.
++    #[serde(default)]
++    pub occluders: Vec<Vec<[f32; 2]>>,
++}
++
++fn idle() -> String {
++    "Idle".to_string()
++}
++
++#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
++#[serde(rename_all = "lowercase")]
++pub enum Shot {
++    /// The whole picture.
++    Wide,
++    /// Follows the first performer, waist and up with room around her.
++    Medium,
++    /// Follows the first performer's head and shoulders.
++    Close,
++}
++
++#[derive(Debug, Clone, Deserialize)]
++pub struct StageSpec {
++    pub id: String,
++    /// Absolute path of the room picture as a PNG on this machine.
++    pub plate: PathBuf,
++    pub performers: Vec<PerformerSpec>,
++    /// Base framing per camera id; cameras not named are wide.
++    #[serde(default)]
++    pub shots: HashMap<String, Shot>,
++    /// Each camera's resting position; moves are measured from here.
++    #[serde(default)]
++    pub homes: HashMap<String, [f64; 3]>,
++}
++
++#[derive(Debug, Deserialize)]
++pub struct StageRequest {
++    pub protocol: String,
++    #[serde(default)]
++    pub token: String,
++    pub request_id: String,
++    pub action: String,
++    #[serde(default)]
++    pub stage: Option<StageSpec>,
++}
++
++impl StageRequest {
++    pub fn looks_like(text: &str) -> bool {
++        text.contains("\"protocol\"") && text.contains(STAGE_PROTOCOL)
++    }
++}
++
++// ── What is loaded ──────────────────────────────────────────────────────────
++
++pub struct Performer {
++    pub spec: PerformerSpec,
++    pub model: Arc<Model>,
++    /// The cut-outs as triangles in picture pixels.
++    pub cutouts: Vec<[f32; 2]>,
++}
++
++pub struct Stage {
++    pub id: String,
++    pub plate: Arc<Texture>,
++    /// Far to near.
++    pub performers: Vec<Performer>,
++    pub shots: HashMap<String, Shot>,
++    pub homes: HashMap<String, [f64; 3]>,
++    /// Clock for the animation clips.
++    pub since: Instant,
++}
++
++impl Stage {
++    /// Read every file the spec names. Nothing changes on screen unless all of it loads.
++    pub fn load(spec: StageSpec, previous: Option<&Stage>) -> anyhow::Result<Stage> {
++        if spec.id.is_empty() || spec.id.len() > 120 {
++            bail!("the stage needs a short id");
++        }
++        if spec.performers.len() > MAX_PERFORMERS {
++            bail!("a stage holds at most {MAX_PERFORMERS} performers");
++        }
++        let plate_bytes = std::fs::read(&spec.plate)
++            .with_context(|| format!("room picture {} cannot be read", spec.plate.display()))?;
++        let plate = Arc::new(decode_png(&plate_bytes).context("room picture")?);
++
++        let mut models: HashMap<PathBuf, Arc<Model>> = previous
++            .map(|s| s.performers.iter().map(|p| (p.spec.model.clone(), p.model.clone())).collect())
++            .unwrap_or_default();
++        let mut performers = Vec::new();
++        for p in spec.performers {
++            let numbers = [p.x, p.y, p.height_px, p.facing_deg];
++            if !numbers.iter().all(|v| v.is_finite()) || !(1.0..=20_000.0).contains(&p.height_px) {
++                bail!("performer {} has an impossible position or height", p.avatar_id);
++            }
++            let model = match models.get(&p.model) {
++                Some(model) => model.clone(),
++                None => {
++                    let model = Arc::new(Model::load(&p.model)?);
++                    models.insert(p.model.clone(), model.clone());
++                    model
++                }
++            };
++            if model.clip(&p.clip).is_none() {
++                bail!("avatar {} has no animation named {:?}", p.avatar_id, p.clip);
++            }
++            let mut cutouts = Vec::new();
++            for polygon in &p.occluders {
++                if !polygon.iter().flatten().all(|v| v.is_finite()) {
++                    bail!("a cut-out has a point that is not a number");
++                }
++                cutouts.extend(triangulate(polygon)?);
++            }
++            performers.push(Performer { spec: p, model, cutouts });
++        }
++        performers.sort_by(|a, b| a.spec.y.total_cmp(&b.spec.y));
++        Ok(Stage { id: spec.id, plate, performers, shots: spec.shots, homes: spec.homes, since: Instant::now() })
++    }
++}
++
++#[derive(Clone, Default)]
++pub struct StageStore {
++    inner: Arc<RwLock<Option<Arc<Stage>>>>,
++}
++
++impl StageStore {
++    pub async fn current(&self) -> Option<Arc<Stage>> {
++        self.inner.read().await.clone()
++    }
++
++    /// `set` replaces the stage, `clear` removes it. A failed `set` keeps the old one.
++    pub async fn apply(&self, action: &str, spec: Option<StageSpec>) -> anyhow::Result<()> {
++        match action {
++            "clear" => {
++                *self.inner.write().await = None;
++                Ok(())
++            }
++            "set" => {
++                let spec = spec.ok_or_else(|| anyhow!("set needs a stage"))?;
++                let previous = self.current().await;
++                let stage = tokio::task::spawn_blocking(move || Stage::load(spec, previous.as_deref()))
++                    .await
++                    .context("stage loading task failed")??;
++                *self.inner.write().await = Some(Arc::new(stage));
++                Ok(())
++            }
++            _ => bail!("unsupported action"),
++        }
++    }
++}
++
++// ── The camera on a flat picture ────────────────────────────────────────────
++
++/// Which part of the picture fills the frame: `scale` frame pixels per picture
++/// pixel, with `center` (picture pixels) in the middle of the frame.
++#[derive(Debug, Clone, Copy, PartialEq)]
++pub struct Framing {
++    pub center: [f32; 2],
++    pub scale: f32,
++}
++
++impl Framing {
++    pub fn to_ndc(&self, point: [f32; 2], frame: [f32; 2]) -> [f32; 2] {
++        [
++            (point[0] - self.center[0]) * self.scale * 2.0 / frame[0],
++            -(point[1] - self.center[1]) * self.scale * 2.0 / frame[1],
++        ]
++    }
++}
++
++/// A flat painting cannot be orbited, so the camera pans, tilts and zooms across
++/// it. The ordinary camera controls drive that: yaw and pitch turn, field of view
++/// zooms, sideways and up/down moves slide, and forward/back moves dolly.
++/// `home` is the camera's resting position; only the change from it counts.
++pub fn framing(stage: &Stage, camera: &FrameCameraState, home: [f64; 3], frame: [f32; 2]) -> anyhow::Result<Framing> {
++    let p = camera.pose.position.ok_or_else(|| anyhow!("Program camera has no position"))?;
++    let r = camera.pose.rotation.ok_or_else(|| anyhow!("Program camera has no rotation"))?;
++    let fov = camera.pose.fov.ok_or_else(|| anyhow!("Program camera has no field of view"))?;
++    if !(1.0..=179.0).contains(&fov) || !p.iter().chain(r.iter()).all(|v| v.is_finite()) {
++        bail!("Program camera pose is not finite and renderable");
++    }
++    let (w, h) = (stage.plate.width as f32, stage.plate.height as f32);
++    let fit = (frame[0] / w).min(frame[1] / h);
++
++    let shot = stage.shots.get(&camera.camera_id).copied().unwrap_or(Shot::Wide);
++    let subject = stage.performers.first();
++    let (mut center, mut zoom) = ([w / 2.0, h / 2.0], 1.0f32);
++    if let (Some(s), true) = (subject, shot != Shot::Wide) {
++        let height = s.spec.height_px;
++        // How much of the performer's height the frame shows, and where it looks.
++        let (visible, aim) = if shot == Shot::Medium { (0.80, 0.66) } else { (0.36, 0.86) };
++        zoom = (frame[1] / (height * visible * fit)).max(1.0);
++        center = [s.spec.x, s.spec.y - height * aim];
++    }
++
++    let half = |degrees: f64| (degrees.to_radians() / 2.0).tan();
++    zoom *= (half(DEFAULT_FOV) / half(fov)) as f32;
++    let home_distance = home[2].abs().max(1.0);
++    let dolly = (p[2] - home[2]).clamp(-home_distance * 0.75, home_distance * 3.0);
++    zoom *= (home_distance / (home_distance + dolly)) as f32;
++    zoom = zoom.clamp(1.0, MAX_ZOOM);
++
++    // Picture pixels per radian of turn, from the picture filling the default view.
++    let focal = (w / 2.0) / half(DEFAULT_FOV) as f32;
++    let yaw = ((r[1] - 180.0 + 540.0).rem_euclid(360.0) - 180.0).clamp(-80.0, 80.0) as f32;
++    let pitch = r[0].clamp(-80.0, 80.0) as f32;
++    // Turning the yaw up from 180 turns left, as it does for the 3D camera.
++    center[0] -= yaw.to_radians().tan() * focal;
++    center[1] -= pitch.to_radians().tan() * focal;
++    center[0] += ((p[0] - home[0]) as f32) * w * 0.1;
++    center[1] -= ((p[1] - home[1]) as f32) * h * 0.1;
++
++    // Never show past the edge of the painting while it can fill the frame.
++    let scale = fit * zoom;
++    for (axis, size) in [(0, w), (1, h)] {
++        let half_view = frame[axis] / scale / 2.0;
++        center[axis] = if half_view * 2.0 >= size {
++            size / 2.0
++        } else {
++            center[axis].clamp(half_view, size - half_view)
++        };
++    }
++    Ok(Framing { center, scale })
++}
++
++// ── The performer ───────────────────────────────────────────────────────────
++
++/// A posed vertex placed on the picture: picture pixels, depth in avatar heights
++/// (larger is nearer), and the world normal for lighting.
++pub struct Placed {
++    pub picture: [f32; 2],
++    pub depth: f32,
++    pub normal: [f32; 3],
++}
++
++/// Pose, skin and stand one performer. `mocap` holds local joint rotations
++/// (x, y, z, w) that arrived live; they replace the clip for those joints only.
++pub fn place(performer: &Performer, seconds: f32, mocap: Option<&HashMap<String, [f32; 4]>>) -> Vec<Vec<Placed>> {
++    let model = &performer.model;
++    let clip = model.clip(&performer.spec.clip).expect("checked when the stage loaded");
++    let mut pose = model.sample(clip, seconds);
++    let mut driven = false;
++    for (name, q) in mocap.into_iter().flatten() {
++        let length: f32 = q.iter().map(|v| v * v).sum();
++        // The skeleton root's own turn is the stage's facing, not the performer's.
++        if name == "Root" || !length.is_finite() || length < 1e-6 {
++            continue;
++        }
++        if let Some(node) = model.node_named(name) {
++            pose[node].rotation = UnitQuaternion::from_quaternion(Quaternion::new(q[3], q[0], q[1], q[2]));
++            driven = true;
++        }
++    }
++    let skinned = model.skin(&pose);
++    // Live joints can bend the legs without moving the hips, so stand the lowest
++    // point back on the floor. Authored clips keep their own height.
++    let lift = if driven {
++        let lowest = skinned.iter().flat_map(|(p, _)| p).map(|p| p.y).fold(f32::MAX, f32::min);
++        model.origin.y - lowest
++    } else {
++        0.0
++    };
++
++    let turn = UnitQuaternion::from_axis_angle(&Vector3::y_axis(), performer.spec.facing_deg.to_radians());
++    let (sin, cos) = PITCH_DEG.to_radians().sin_cos();
++    let (cx, fy, height) = (performer.spec.x, performer.spec.y, performer.spec.height_px);
++    skinned
++        .into_iter()
++        .map(|(positions, normals)| {
++            positions
++                .into_iter()
++                .zip(normals)
++                .map(|(p, n)| {
++                    let q = turn * ((p + Vector3::new(0.0, lift, 0.0) - model.origin) / model.height);
++                    let n = turn * n;
++                    Placed {
++                        picture: [cx + height * q.x, fy - height * (q.y * cos - q.z * sin)],
++                        depth: (q.y - 0.5) * sin + q.z * cos,
++                        normal: [n.x, n.y, n.z],
++                    }
++                })
++                .collect()
++        })
++        .collect()
++}
++
++// ── Cut-outs ────────────────────────────────────────────────────────────────
++
++/// Ear clipping for a simple polygon in either winding. Returns triangle corners.
++pub fn triangulate(polygon: &[[f32; 2]]) -> anyhow::Result<Vec<[f32; 2]>> {
++    let mut points: Vec<[f32; 2]> = Vec::with_capacity(polygon.len());
++    for &p in polygon {
++        if points.last() != Some(&p) {
++            points.push(p);
++        }
++    }
++    if points.len() > 1 && points.first() == points.last() {
++        points.pop();
++    }
++    if points.len() < 3 || points.len() > 2000 {
++        bail!("a cut-out needs between 3 and 2000 corners");
++    }
++    let cross = |a: [f32; 2], b: [f32; 2], c: [f32; 2]| -> f64 {
++        (b[0] as f64 - a[0] as f64) * (c[1] as f64 - a[1] as f64)
++            - (b[1] as f64 - a[1] as f64) * (c[0] as f64 - a[0] as f64)
++    };
++    let area: f64 = (0..points.len())
++        .map(|i| {
++            let (a, b) = (points[i], points[(i + 1) % points.len()]);
++            a[0] as f64 * b[1] as f64 - b[0] as f64 * a[1] as f64
++        })
++        .sum();
++    if area < 0.0 {
++        points.reverse();
++    }
++    let mut out = Vec::new();
++    while points.len() > 3 {
++        let n = points.len();
++        let ear = (0..n).find(|&i| {
++            let (a, b, c) = (points[(i + n - 1) % n], points[i], points[(i + 1) % n]);
++            cross(a, b, c) > 0.0
++                && !points.iter().any(|&p| {
++                    p != a && p != b && p != c
++                        && cross(a, b, p) >= 0.0 && cross(b, c, p) >= 0.0 && cross(c, a, p) >= 0.0
++                })
++        });
++        // No ear: three corners in a line (drop the middle one) or a polygon that crosses itself.
++        let i = match ear {
++            Some(i) => {
++                out.extend([points[(i + n - 1) % n], points[i], points[(i + 1) % n]]);
++                i
++            }
++            None => (0..n)
++                .find(|&i| cross(points[(i + n - 1) % n], points[i], points[(i + 1) % n]) == 0.0)
++                .ok_or_else(|| anyhow!("a cut-out outline crosses itself"))?,
++        };
++        points.remove(i);
++    }
++    out.extend(points);
++    Ok(out)
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use crate::camera_control::Pose;
++
++    fn walking_girl() -> PathBuf {
++        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../static/world/test_avatars/WalkingGirl.glb")
++    }
++
++    fn stage(shots: &[(&str, Shot)]) -> Stage {
++        let spec = PerformerSpec {
++            avatar_id: "a".into(), model: walking_girl(), x: 600.0, y: 600.0, height_px: 400.0,
++            facing_deg: 0.0, clip: "Idle".into(), occluders: vec![],
++        };
++        let model = Arc::new(Model::load(&spec.model).unwrap());
++        Stage {
++            id: "s".into(),
++            plate: Arc::new(Texture { width: 1586, height: 672, rgba: vec![0; 1586 * 672 * 4] }),
++            performers: vec![Performer { spec, model, cutouts: vec![] }],
++            shots: shots.iter().map(|(c, s)| (c.to_string(), *s)).collect(),
++            homes: HashMap::new(),
++            since: Instant::now(),
++        }
++    }
++
++    fn camera(yaw: f64, fov: f64) -> FrameCameraState {
++        FrameCameraState {
++            camera_id: "c".into(), mode: "Program".into(), revision: 1,
++            pose: Pose { position: Some([0.0, 1.65, 4.0]), rotation: Some([0.0, yaw, 0.0]), fov: Some(fov), focus: None },
++        }
++    }
++
++    const FRAME: [f32; 2] = [640.0, 360.0];
++    const HOME: [f64; 3] = [0.0, 1.65, 4.0];
++
++    #[test]
++    fn wide_shows_the_whole_picture_and_close_never_leaves_it() {
++        let wide = framing(&stage(&[]), &camera(180.0, 50.0), HOME, FRAME).unwrap();
++        assert_eq!(wide.center, [793.0, 336.0]);
++        assert!((wide.scale - 640.0 / 1586.0).abs() < 1e-5);
++        let close = stage(&[("c", Shot::Close)]);
++        for yaw in [180.0, 100.0, 260.0] {
++            let f = framing(&close, &camera(yaw, 50.0), HOME, FRAME).unwrap();
++            let half = FRAME[0] / f.scale / 2.0;
++            assert!(f.scale > wide.scale);
++            assert!(f.center[0] - half >= -0.01 && f.center[0] + half <= 1586.01, "{f:?}");
++        }
++    }
++
++    #[test]
++    fn turning_left_and_zooming_follow_the_camera_controls() {
++        let s = stage(&[("c", Shot::Medium)]);
++        let ahead = framing(&s, &camera(180.0, 50.0), HOME, FRAME).unwrap();
++        let left = framing(&s, &camera(185.0, 50.0), HOME, FRAME).unwrap();
++        let tight = framing(&s, &camera(180.0, 25.0), HOME, FRAME).unwrap();
++        assert!(left.center[0] < ahead.center[0]);
++        assert!(tight.scale > ahead.scale);
++        assert!(framing(&s, &camera(f64::NAN, 50.0), HOME, FRAME).is_err());
++    }
++
++    #[test]
++    fn she_stands_on_the_given_spot_at_the_given_height() {
++        let s = stage(&[]);
++        let placed = place(&s.performers[0], 0.0, None);
++        let ys: Vec<f32> = placed.iter().flatten().map(|v| v.picture[1]).collect();
++        let (top, bottom) = ys.iter().fold((f32::MAX, f32::MIN), |(a, b), &y| (a.min(y), b.max(y)));
++        assert!((bottom - 600.0).abs() < 16.0, "feet at {bottom}");
++        assert!((bottom - top - 400.0).abs() < 32.0, "height {}", bottom - top);
++    }
++
++    #[test]
++    fn live_joints_move_her_but_never_turn_the_root() {
++        let s = stage(&[]);
++        let flat = |m: Option<&HashMap<String, [f32; 4]>>| -> Vec<[f32; 2]> {
++            place(&s.performers[0], 0.0, m).iter().flatten().map(|v| v.picture).collect()
++        };
++        let half = std::f32::consts::FRAC_1_SQRT_2;
++        let arm = HashMap::from([("UpperArm_L".to_string(), [0.0, 0.0, half, half])]);
++        let root = HashMap::from([("Root".to_string(), [0.0, 1.0, 0.0, 0.0])]);
++        assert_ne!(flat(None), flat(Some(&arm)));
++        assert_eq!(flat(None), flat(Some(&root)));
++    }
++
++    #[test]
++    fn cut_outs_triangulate_in_either_winding_and_refuse_nonsense() {
++        let square = [[0.0, 0.0], [10.0, 0.0], [10.0, 10.0], [0.0, 10.0]];
++        let mut reversed = square;
++        reversed.reverse();
++        assert_eq!(triangulate(&square).unwrap().len(), 6);
++        assert_eq!(triangulate(&reversed).unwrap().len(), 6);
++        assert!(triangulate(&square[..2]).is_err());
++    }
++
++    #[test]
++    fn broken_avatar_files_are_refused_without_a_crash() {
++        let good = std::fs::read(walking_girl()).unwrap();
++        for bytes in [&b""[..], &b"glTF"[..], &good[..64], &good[..good.len() / 2]] {
++            assert!(Model::parse(bytes).is_err());
++        }
++    }
++}
+diff --git a/rust_crate/src/stage_frame.wgsl b/rust_crate/src/stage_frame.wgsl
+new file mode 100644
+index 00000000..7386358c
+--- /dev/null
++++ b/rust_crate/src/stage_frame.wgsl
+@@ -0,0 +1,46 @@
++// One shader for the whole 2.5D stage. Vertices arrive already placed in clip
++// space. A zero normal means "paint as is" (the room picture and its cut-outs);
++// anything else is lit like the World Walker's three.js avatar: one warm key
++// light and a hemisphere fill, Lambert, no tone mapping.
++@group(0) @binding(0) var picture: texture_2d<f32>;
++@group(0) @binding(1) var picture_sampler: sampler;
++
++struct VertexInput {
++  @location(0) position: vec3<f32>,
++  @location(1) uv: vec2<f32>,
++  @location(2) normal: vec3<f32>,
++  @location(3) tint: vec4<f32>,
++  @location(4) cutoff: f32,
++}
++struct VertexOutput {
++  @builtin(position) position: vec4<f32>,
++  @location(0) uv: vec2<f32>,
++  @location(1) normal: vec3<f32>,
++  @location(2) tint: vec4<f32>,
++  @location(3) cutoff: f32,
++}
++@vertex fn vs_main(input: VertexInput) -> VertexOutput {
++  var output: VertexOutput;
++  output.position = vec4<f32>(input.position, 1.0);
++  output.uv = input.uv;
++  output.normal = input.normal;
++  output.tint = input.tint;
++  output.cutoff = input.cutoff;
++  return output;
++}
++
++// Light colours in linear space: key #ffe2b8, sky #fff2e0, ground #5a4a40.
++const KEY: vec3<f32> = vec3<f32>(1.0, 0.7605, 0.4793);
++const SKY: vec3<f32> = vec3<f32>(1.0, 0.8879, 0.7454);
++const GROUND: vec3<f32> = vec3<f32>(0.1022, 0.0685, 0.0513);
++
++@fragment fn fs_main(input: VertexOutput, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
++  let texel = textureSample(picture, picture_sampler, input.uv) * input.tint;
++  if (texel.a < input.cutoff) { discard; }
++  if (dot(input.normal, input.normal) < 0.01) { return vec4<f32>(texel.rgb, 1.0); }
++  var n = normalize(input.normal);
++  if (!front) { n = -n; }
++  let key = KEY * (2.2 * max(dot(n, normalize(vec3<f32>(1.5, 3.0, 4.0))), 0.0));
++  let fill = mix(GROUND, SKY, 0.5 * n.y + 0.5) * 1.6;
++  return vec4<f32>(texel.rgb * (key + fill) / 3.14159265, 1.0);
++}
+diff --git a/rust_crate/src/stage_gpu.rs b/rust_crate/src/stage_gpu.rs
+new file mode 100644
+index 00000000..ce39eed1
+--- /dev/null
++++ b/rust_crate/src/stage_gpu.rs
+@@ -0,0 +1,331 @@
++//! GPU side of the 2.5D stage: the room picture, then each performer far to
++//! near, each followed by the furniture cut-outs that stand in front of them.
++
++use std::collections::HashMap;
++use std::sync::{Arc, Mutex, Weak};
++
++use anyhow::{anyhow, bail};
++use bytemuck::{Pod, Zeroable};
++use wgpu::util::DeviceExt;
++
++use crate::camera_control::FrameCameraState;
++use crate::glb::Texture;
++use crate::stage::{framing, place, Stage};
++
++pub const SAMPLES: u32 = 4;
++const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
++
++/// Joint rotations that arrived live, per avatar id.
++pub type Mocap = HashMap<String, HashMap<String, [f32; 4]>>;
++
++#[repr(C)]
++#[derive(Clone, Copy, Pod, Zeroable)]
++struct StageVertex {
++    position: [f32; 3],
++    uv: [f32; 2],
++    normal: [f32; 3],
++    tint: [f32; 4],
++    cutoff: f32,
++}
++
++#[derive(Default)]
++struct Batch {
++    vertices: Vec<StageVertex>,
++    indices: Vec<u32>,
++    /// (index range, texture)
++    draws: Vec<(std::ops::Range<u32>, Arc<wgpu::BindGroup>)>,
++}
++
++impl Batch {
++    fn push(&mut self, vertices: impl IntoIterator<Item = StageVertex>, indices: impl IntoIterator<Item = u32>,
++            texture: Arc<wgpu::BindGroup>) {
++        let base = self.vertices.len() as u32;
++        let start = self.indices.len() as u32;
++        self.vertices.extend(vertices);
++        self.indices.extend(indices.into_iter().map(|i| base + i));
++        self.draws.push((start..self.indices.len() as u32, texture));
++    }
++}
++
++pub struct StagePainter {
++    pipeline: wgpu::RenderPipeline,
++    layout: wgpu::BindGroupLayout,
++    clamp: wgpu::Sampler,
++    repeat: wgpu::Sampler,
++    /// Uploaded textures, kept while the picture they came from is alive.
++    uploaded: Mutex<Vec<(Weak<Texture>, Arc<wgpu::BindGroup>)>>,
++    white: Arc<Texture>,
++}
++
++impl StagePainter {
++    pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat) -> Self {
++        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
++            label: Some("PubCast stage texture layout"),
++            entries: &[
++                wgpu::BindGroupLayoutEntry {
++                    binding: 0,
++                    visibility: wgpu::ShaderStages::FRAGMENT,
++                    ty: wgpu::BindingType::Texture {
++                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
++                        view_dimension: wgpu::TextureViewDimension::D2,
++                        multisampled: false,
++                    },
++                    count: None,
++                },
++                wgpu::BindGroupLayoutEntry {
++                    binding: 1,
++                    visibility: wgpu::ShaderStages::FRAGMENT,
++                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
++                    count: None,
++                },
++            ],
++        });
++        let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
++            label: Some("PubCast stage shader"),
++            source: wgpu::ShaderSource::Wgsl(include_str!("stage_frame.wgsl").into()),
++        });
++        let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
++            label: Some("PubCast stage pipeline layout"),
++            bind_group_layouts: &[&layout],
++            push_constant_ranges: &[],
++        });
++        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
++            label: Some("PubCast stage pipeline"),
++            layout: Some(&pipeline_layout),
++            vertex: wgpu::VertexState {
++                module: &shader,
++                entry_point: "vs_main",
++                buffers: &[wgpu::VertexBufferLayout {
++                    array_stride: std::mem::size_of::<StageVertex>() as u64,
++                    step_mode: wgpu::VertexStepMode::Vertex,
++                    attributes: &wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x2, 2 => Float32x3, 3 => Float32x4, 4 => Float32],
++                }],
++            },
++            fragment: Some(wgpu::FragmentState {
++                module: &shader,
++                entry_point: "fs_main",
++                targets: &[Some(wgpu::ColorTargetState {
++                    format,
++                    blend: Some(wgpu::BlendState::REPLACE),
++                    write_mask: wgpu::ColorWrites::ALL,
++                })],
++            }),
++            primitive: wgpu::PrimitiveState { cull_mode: None, ..Default::default() },
++            depth_stencil: Some(wgpu::DepthStencilState {
++                format: DEPTH_FORMAT,
++                depth_write_enabled: true,
++                depth_compare: wgpu::CompareFunction::Less,
++                stencil: wgpu::StencilState::default(),
++                bias: wgpu::DepthBiasState::default(),
++            }),
++            multisample: wgpu::MultisampleState { count: SAMPLES, ..Default::default() },
++            multiview: None,
++        });
++        let sampler = |mode| {
++            device.create_sampler(&wgpu::SamplerDescriptor {
++                label: Some("PubCast stage sampler"),
++                address_mode_u: mode,
++                address_mode_v: mode,
++                mag_filter: wgpu::FilterMode::Linear,
++                min_filter: wgpu::FilterMode::Linear,
++                mipmap_filter: wgpu::FilterMode::Linear,
++                ..Default::default()
++            })
++        };
++        Self {
++            clamp: sampler(wgpu::AddressMode::ClampToEdge),
++            repeat: sampler(wgpu::AddressMode::Repeat),
++            pipeline,
++            layout,
++            uploaded: Mutex::new(Vec::new()),
++            white: Arc::new(Texture { width: 1, height: 1, rgba: vec![255; 4] }),
++        }
++    }
++
++    fn upload(&self, device: &wgpu::Device, queue: &wgpu::Queue, source: &Arc<Texture>, repeat: bool)
++              -> anyhow::Result<Arc<wgpu::BindGroup>> {
++        let mut cache = self.uploaded.lock().map_err(|_| anyhow!("texture cache is poisoned; restart the renderer"))?;
++        cache.retain(|(alive, _)| alive.strong_count() > 0);
++        if let Some((_, group)) = cache.iter().find(|(alive, _)| alive.as_ptr() == Arc::as_ptr(source)) {
++            return Ok(group.clone());
++        }
++        let limit = device.limits().max_texture_dimension_2d;
++        if source.width > limit || source.height > limit {
++            bail!("a {}x{} picture is larger than this GPU's {limit} pixel limit", source.width, source.height);
++        }
++        let levels = 32 - source.width.max(source.height).leading_zeros();
++        let texture = device.create_texture(&wgpu::TextureDescriptor {
++            label: Some("PubCast stage texture"),
++            size: wgpu::Extent3d { width: source.width, height: source.height, depth_or_array_layers: 1 },
++            mip_level_count: levels,
++            sample_count: 1,
++            dimension: wgpu::TextureDimension::D2,
++            format: wgpu::TextureFormat::Rgba8UnormSrgb,
++            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
++            view_formats: &[],
++        });
++        let (mut width, mut height, mut pixels) = (source.width, source.height, source.rgba.clone());
++        for level in 0..levels {
++            queue.write_texture(
++                wgpu::ImageCopyTexture { texture: &texture, mip_level: level, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
++                &pixels,
++                wgpu::ImageDataLayout { offset: 0, bytes_per_row: Some(width * 4), rows_per_image: Some(height) },
++                wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
++            );
++            (width, height, pixels) = halve(width, height, &pixels);
++        }
++        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
++        let group = Arc::new(device.create_bind_group(&wgpu::BindGroupDescriptor {
++            label: Some("PubCast stage texture group"),
++            layout: &self.layout,
++            entries: &[
++                wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&view) },
++                wgpu::BindGroupEntry {
++                    binding: 1,
++                    resource: wgpu::BindingResource::Sampler(if repeat { &self.repeat } else { &self.clamp }),
++                },
++            ],
++        }));
++        cache.push((Arc::downgrade(source), group.clone()));
++        Ok(group)
++    }
++
++    /// The batches to draw in order: the room, then one per performer.
++    fn batches(&self, device: &wgpu::Device, queue: &wgpu::Queue, stage: &Stage, camera: &FrameCameraState,
++               frame: [f32; 2], seconds: f32, mocap: &Mocap) -> anyhow::Result<Vec<Batch>> {
++        let home = stage.homes.get(&camera.camera_id).copied().unwrap_or([0.0, 1.65, 4.0]);
++        let view = framing(stage, camera, home, frame)?;
++        let (width, height) = (stage.plate.width as f32, stage.plate.height as f32);
++        let plate = self.upload(device, queue, &stage.plate, false)?;
++        // A point of the painting, painted as it is, at the given depth.
++        let painted = |point: [f32; 2], depth: f32| {
++            let ndc = view.to_ndc(point, frame);
++            StageVertex { position: [ndc[0], ndc[1], depth], uv: [point[0] / width, point[1] / height],
++                          normal: [0.0; 3], tint: [1.0; 4], cutoff: 0.0 }
++        };
++
++        let mut room = Batch::default();
++        room.push([[0.0, 0.0], [width, 0.0], [width, height], [0.0, height]].map(|p| painted(p, 0.999)),
++                  [0, 1, 2, 0, 2, 3], plate.clone());
++        let mut batches = vec![room];
++        for performer in &stage.performers {
++            let placed = place(performer, seconds, mocap.get(&performer.spec.avatar_id));
++            let mut batch = Batch::default();
++            for (primitive, vertices) in performer.model.primitives.iter().zip(placed) {
++                let source = match primitive.texture {
++                    Some(index) => &performer.model.textures[index],
++                    None => &self.white,
++                };
++                let texture = self.upload(device, queue, source, true)?;
++                let vertices = vertices.iter().zip(&primitive.vertices).map(|(at, v)| {
++                    let ndc = view.to_ndc(at.picture, frame);
++                    StageVertex { position: [ndc[0], ndc[1], (0.5 - at.depth * 0.2).clamp(0.01, 0.99)],
++                                  uv: v.uv, normal: at.normal, tint: primitive.color, cutoff: primitive.alpha_cutoff }
++                });
++                // Counter-clockwise stays front-facing through the picture mapping.
++                batch.push(vertices, primitive.indices.iter().copied(), texture);
++            }
++            if !performer.cutouts.is_empty() {
++                let count = performer.cutouts.len() as u32;
++                batch.push(performer.cutouts.iter().map(|&p| painted(p, 0.0)), 0..count, plate.clone());
++            }
++            batches.push(batch);
++        }
++        Ok(batches)
++    }
++
++    /// Record the stage into `target` (the single-sample frame texture).
++    #[allow(clippy::too_many_arguments)]
++    pub fn encode(&self, device: &wgpu::Device, queue: &wgpu::Queue, encoder: &mut wgpu::CommandEncoder,
++                  target: &wgpu::Texture, stage: &Stage, camera: &FrameCameraState, seconds: f32, mocap: &Mocap)
++                  -> anyhow::Result<(u32, u32)> {
++        let size = target.size();
++        let batches = self.batches(device, queue, stage, camera, [size.width as f32, size.height as f32], seconds, mocap)?;
++        let attachment = |format| {
++            device.create_texture(&wgpu::TextureDescriptor {
++                label: Some("PubCast stage multisample target"),
++                size,
++                mip_level_count: 1,
++                sample_count: SAMPLES,
++                dimension: wgpu::TextureDimension::D2,
++                format,
++                usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
++                view_formats: &[],
++            }).create_view(&wgpu::TextureViewDescriptor::default())
++        };
++        let (color, depth) = (attachment(target.format()), attachment(DEPTH_FORMAT));
++        let resolved = target.create_view(&wgpu::TextureViewDescriptor::default());
++        let mut draw_calls = 0;
++        for (index, batch) in batches.iter().enumerate() {
++            let vertices = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
++                label: Some("PubCast stage vertices"),
++                contents: bytemuck::cast_slice(&batch.vertices),
++                usage: wgpu::BufferUsages::VERTEX,
++            });
++            let indices = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
++                label: Some("PubCast stage indices"),
++                contents: bytemuck::cast_slice(&batch.indices),
++                usage: wgpu::BufferUsages::INDEX,
++            });
++            let load = if index == 0 { wgpu::LoadOp::Clear(wgpu::Color::BLACK) } else { wgpu::LoadOp::Load };
++            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
++                label: Some("PubCast stage pass"),
++                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
++                    view: &color,
++                    resolve_target: Some(&resolved),
++                    ops: wgpu::Operations { load, store: wgpu::StoreOp::Store },
++                })],
++                // Each performer starts with an empty depth buffer: who is in
++                // front of whom is the drawing order, as in the World Walker.
++                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
++                    view: &depth,
++                    depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Clear(1.0), store: wgpu::StoreOp::Discard }),
++                    stencil_ops: None,
++                }),
++                occlusion_query_set: None,
++                timestamp_writes: None,
++            });
++            pass.set_pipeline(&self.pipeline);
++            pass.set_vertex_buffer(0, vertices.slice(..));
++            pass.set_index_buffer(indices.slice(..), wgpu::IndexFormat::Uint32);
++            for (range, texture) in &batch.draws {
++                pass.set_bind_group(0, texture, &[]);
++                pass.draw_indexed(range.clone(), 0, 0..1);
++                draw_calls += 1;
++            }
++        }
++        Ok((draw_calls, stage.performers.len() as u32))
++    }
++}
++
++fn srgb_to_linear(v: u8) -> f32 {
++    let v = v as f32 / 255.0;
++    if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
++}
++
++fn linear_to_srgb(v: f32) -> u8 {
++    let v = if v <= 0.003_130_8 { v * 12.92 } else { 1.055 * v.powf(1.0 / 2.4) - 0.055 };
++    (v * 255.0).round().clamp(0.0, 255.0) as u8
++}
++
++/// The next mip level: a 2x2 average done in linear light.
++fn halve(width: u32, height: u32, rgba: &[u8]) -> (u32, u32, Vec<u8>) {
++    let (w, h) = ((width / 2).max(1), (height / 2).max(1));
++    let mut out = Vec::with_capacity((w * h * 4) as usize);
++    for y in 0..h {
++        for x in 0..w {
++            let at = |dx: u32, dy: u32| {
++                let (sx, sy) = ((x * 2 + dx).min(width - 1), (y * 2 + dy).min(height - 1));
++                ((sy * width + sx) * 4) as usize
++            };
++            let block = [at(0, 0), at(1, 0), at(0, 1), at(1, 1)];
++            for channel in 0..3 {
++                let sum: f32 = block.iter().map(|&i| srgb_to_linear(rgba[i + channel])).sum();
++                out.push(linear_to_srgb(sum / 4.0));
++            }
++            let alpha: u32 = block.iter().map(|&i| rgba[i + 3] as u32).sum();
++            out.push(((alpha + 2) / 4) as u8);
++        }
++    }
++    (w, h, out)
++}
+diff --git a/rust_crate/src/ws_renderer.rs b/rust_crate/src/ws_renderer.rs
+index d2226ecc..dedb03b3 100644
+--- a/rust_crate/src/ws_renderer.rs
++++ b/rust_crate/src/ws_renderer.rs
+@@ -64,6 +64,54 @@ mod native_frame;
+ use native_frame::{NativeFrame, NativeFrameRenderer};
+ mod program_stream;
+ use program_stream::{ProgramStream, StreamRequest};
++mod glb;
++mod stage;
++use stage::{StageRequest, StageStore, STAGE_PROTOCOL};
++mod stage_gpu;
++
++/// How long a live joint rotation outranks the performer's animation clip.
++const MOCAP_FRESH: Duration = Duration::from_secs(1);
++
++/// Draws what is on air: the 2.5D stage when the host has set one, otherwise
++/// the block view of the scene and performer joints.
++#[derive(Clone)]
++pub struct Painter {
++    renderer: Arc<NativeFrameRenderer>,
++    stages:   StageStore,
++    registry: AvatarRegistry,
++}
++
++impl Painter {
++    pub async fn draw(&self, camera: &camera_control::FrameCameraState, world: &RenderTick) -> anyhow::Result<NativeFrame> {
++        match self.stages.current().await {
++            None => self.renderer.render(camera, world).await,
++            Some(stage) => {
++                let seconds = stage.since.elapsed().as_secs_f32();
++                let mocap = self.registry.live_poses(MOCAP_FRESH).await;
++                self.renderer.render_stage(camera, stage, seconds, mocap).await
++            }
++        }
++    }
++
++    async fn stage_request(&self, text: &str, fleet: &CameraFleet) -> String {
++        let reply = |request_id: &str, error: Option<String>| serde_json::json!({
++            "protocol": STAGE_PROTOCOL, "request_id": request_id, "ok": error.is_none(), "error": error,
++        }).to_string();
++        let request: StageRequest = match serde_json::from_str(text) {
++            Ok(request) => request,
++            Err(error) => return reply("", Some(error.to_string())),
++        };
++        let id = request.request_id.clone();
++        if request.protocol != STAGE_PROTOCOL {
++            return reply(&id, Some("unsupported protocol".to_string()));
++        }
++        if !fleet.authorized(&request.token) {
++            return reply(&id, Some("unauthorized".to_string()));
++        }
++        let result = self.stages.apply(&request.action, request.stage).await;
++        reply(&id, result.err().map(|error| format!("{error:#}")))
++    }
++}
+ 
+ // Re-use types from the animation crate
+ use pubcast_animation::{BridgeMotionPayload, SkeletalAnimator, SkeletonHierarchy};
+@@ -227,6 +275,8 @@ struct LiveAvatar {
+     blendshapes:    HashMap<String, f32>,
+     /// Joint names in hierarchy order (cached for output)
+     joint_names:    Vec<String>,
++    /// Local rotations (x, y, z, w) that arrived live, and when.
++    driven:         HashMap<String, ([f32; 4], Instant)>,
+ }
+ 
+ impl LiveAvatar {
+@@ -252,6 +302,7 @@ impl LiveAvatar {
+             frame_count: 0,
+             blendshapes: HashMap::new(),
+             joint_names,
++            driven: HashMap::new(),
+         }
+     }
+ 
+@@ -277,6 +328,9 @@ impl LiveAvatar {
+             .collect();
+ 
+         self.animator.apply_motion_capture_frame(&bone_data);
++        let now = Instant::now();
++        self.driven.extend(bone_data.iter().filter(|(_, v)| v.len() >= 7)
++            .map(|(name, v)| (name.clone(), ([v[3], v[4], v[5], v[6]], now))));
+         self.blendshapes.extend(bs_data);
+         self.last_update = Instant::now();
+         self.frame_count += 1;
+@@ -369,6 +423,17 @@ impl AvatarRegistry {
+         frame_count
+     }
+ 
++    /// Joint rotations that arrived within `fresh`, per avatar.
++    async fn live_poses(&self, fresh: Duration) -> stage_gpu::Mocap {
++        self.inner.read().await.iter().filter_map(|(id, avatar)| {
++            let joints: HashMap<String, [f32; 4]> = avatar.driven.iter()
++                .filter(|(_, (_, at))| at.elapsed() <= fresh)
++                .map(|(name, (rotation, _))| (name.clone(), *rotation))
++                .collect();
++            (!joints.is_empty()).then(|| (id.clone(), joints))
++        }).collect()
++    }
++
+     /// Build render tick output — world matrices for all avatars.
+     async fn render_tick(&self, tick: u64) -> RenderTick {
+         self.scene.write().await.update(1.0 / self.cfg.render_fps as f32);
+@@ -444,7 +509,7 @@ async fn handle_connection(
+     peer:     SocketAddr,
+     registry: AvatarRegistry,
+     camera_fleet: CameraFleet,
+-    native_renderer: Arc<NativeFrameRenderer>,
++    painter: Painter,
+     mut shutdown: broadcast::Receiver<()>,
+ ) {
+     let ws = match accept_async(stream).await {
+@@ -467,7 +532,7 @@ async fn handle_connection(
+                 let Some(active) = stream.as_mut() else { continue };
+                 let world = registry.observe(slot).await;
+                 let program = camera_fleet.program_camera().await;
+-                let message = active.frame_message(slot, program, &world, &native_renderer).await;
++                let message = active.frame_message(slot, program, &world, &painter).await;
+                 if let Some(message) = message {
+                     if tx.send(Message::Text(message)).await.is_err() { break; }
+                 }
+@@ -478,6 +543,12 @@ async fn handle_connection(
+                     Some(Ok(Message::Text(text))) => {
+                         let t_recv = Instant::now();
+ 
++                        if StageRequest::looks_like(&text) {
++                            let reply = painter.stage_request(&text, &camera_fleet).await;
++                            if tx.send(Message::Text(reply)).await.is_err() { break; }
++                            continue;
++                        }
++
+                         if StreamRequest::looks_like(&text) {
+                             let reply = program_stream::handle(&text, &camera_fleet, &mut stream);
+                             if tx.send(Message::Text(reply)).await.is_err() { break; }
+@@ -533,7 +604,7 @@ async fn handle_connection(
+                                             frame: None,
+                                             error: Some("no Program camera registered".to_string()),
+                                         },
+-                                        Some(camera) => match native_renderer.render(&camera, &render).await {
++                                        Some(camera) => match painter.draw(&camera, &render).await {
+                                             Ok(frame) => SnapshotResponse {
+                                                 protocol: SNAPSHOT_PROTOCOL,
+                                                 request_id: req.request_id,
+@@ -733,7 +804,11 @@ pub async fn run_server(cfg: RendererConfig) -> anyhow::Result<()> {
+     let cfg = Arc::new(cfg);
+     let registry = AvatarRegistry::new(Arc::clone(&cfg));
+     let camera_fleet = CameraFleet::from_env();
+-    let native_renderer = Arc::new(NativeFrameRenderer::new().await?);
++    let painter = Painter {
++        renderer: Arc::new(NativeFrameRenderer::new().await?),
++        stages:   StageStore::default(),
++        registry: registry.clone(),
++    };
+ 
+     let listener = TcpListener::bind(cfg.listen_addr).await?;
+     info!("PubCast WS Renderer listening on {}", cfg.listen_addr);
+@@ -769,10 +844,10 @@ pub async fn run_server(cfg: RendererConfig) -> anyhow::Result<()> {
+                     Ok((stream, peer)) => {
+                         let reg  = registry.clone();
+                         let fleet = camera_fleet.clone();
+-                        let renderer = Arc::clone(&native_renderer);
++                        let painter = painter.clone();
+                         let rx   = shutdown_tx.subscribe();
+                         tokio::spawn(async move {
+-                            handle_connection(stream, peer, reg, fleet, renderer, rx).await;
++                            handle_connection(stream, peer, reg, fleet, painter, rx).await;
+                         });
+                     }
+                     Err(e) => {
+diff --git a/static/studio25d_remote_feed.js b/static/studio25d_remote_feed.js
+index 4ca71b4e..271b25a4 100644
+--- a/static/studio25d_remote_feed.js
++++ b/static/studio25d_remote_feed.js
+@@ -73,7 +73,8 @@
+        if(!Number.isFinite(age)||age<0||age>5000)throw Error("Frame is stale or missing its age");
+        if(native&&response.headers.get("x-pubcast-frame-path")!=="native-rust-gpu-readback")throw Error("Native frame proof header missing");
+        const blob=await abortable(response.blob(),controller?.signal);
+-       if(!blob||!blob.size||blob.size>240000)throw Error("Invalid frame size");
++       // Native frames are lossless pictures of a room; the server accepts up to 1 MB of them.
++       if(!blob||!blob.size||blob.size>(native?1000000:240000))throw Error("Invalid frame size");
+        if(stopped||controller?.signal.aborted||gen!==entry.generation||entry.source!==source)return false;
+        // A transport ACK alone does not prove a JPEG can be decoded.
+        // Decode *before* marking the monitor as carrying a real frame.
+diff --git a/tests/test_mocap_parent_space_2026_12_05.py b/tests/test_mocap_parent_space_2026_12_05.py
+new file mode 100644
+index 00000000..b144ad35
+--- /dev/null
++++ b/tests/test_mocap_parent_space_2026_12_05.py
+@@ -0,0 +1,54 @@
++"""The converter's rotations are applied by the skeleton on top of each parent.
++Turning them back into world directions must give the directions that were seen."""
++import math
++
++import numpy as np
++import pytest
++
++from modules.avatar_performer import (AvatarBinding, JointPose, MocapRetargeter, PrecisionMocapFrame,
++                                      Quaternion)
++
++CHAIN = {"Clavicle_L": None, "UpperArm_L": "Clavicle_L", "LowerArm_L": "UpperArm_L",
++         "Clavicle_R": None, "UpperArm_R": "Clavicle_R", "LowerArm_R": "UpperArm_R"}
++
++
++def rotate(q: Quaternion, v) -> np.ndarray:
++    u = np.array([q.x, q.y, q.z])
++    v = np.asarray(v, dtype=float)
++    return v + 2 * np.cross(u, np.cross(u, v) + q.w * v)
++
++
++@pytest.mark.parametrize("elbow,wrist", [
++    ((0.18, 1.15, 0.0), (0.18, 0.90, 0.0)),      # hanging straight down
++    ((0.43, 1.45, 0.0), (0.43, 1.70, 0.0)),      # out, forearm up
++    ((0.30, 1.20, 0.10), (0.20, 1.20, 0.35)),    # bent forward
++])
++def test_arm_rotations_compose_back_to_what_was_seen(elbow, wrist):
++    mirror = lambda p: (-p[0], p[1], p[2])
++    seen = {"Pelvis": (0, 1.0, 0), "Spine_03": (0, 1.45, 0),
++            "Clavicle_L": (0.18, 1.45, 0), "Clavicle_R": (-0.18, 1.45, 0),
++            "UpperArm_L": elbow, "UpperArm_R": mirror(elbow),
++            "LowerArm_L": wrist, "LowerArm_R": mirror(wrist)}
++    retargeter = MocapRetargeter(AvatarBinding.create("MANNY"))
++    frame = PrecisionMocapFrame.__new__(PrecisionMocapFrame)
++    frame.joint_poses = {k: JointPose(np.array(v, dtype=float), Quaternion.identity(), 1.0)
++                         for k, v in seen.items()}
++    out = retargeter.retarget(frame)
++
++    world = {}
++    for name, parent in CHAIN.items():
++        base = world[parent] if parent else Quaternion.identity()
++        world[name] = base.multiply(out[name].rotation)
++    for side in ("_L", "_R"):
++        for bone, start, end in (("UpperArm", "Clavicle", "UpperArm"), ("LowerArm", "UpperArm", "LowerArm")):
++            wanted = np.subtract(seen[end + side], seen[start + side])
++            wanted = wanted / np.linalg.norm(wanted)
++            got = rotate(world[bone + side], retargeter.binding.rest_directions[bone + side])
++            assert math.isclose(float(np.dot(got, wanted)), 1.0, abs_tol=1e-6), (bone + side, got, wanted)
++
++
++def test_finger_parents():
++    parent = MocapRetargeter._parent_of
++    assert parent("Index_01_L") == "Hand_L" and parent("Index_03_R") == "Index_02_R"
++    assert parent("Hand_R") == "LowerArm_R" and parent("Thigh_L") == "Pelvis" and parent("Clavicle_L") == "Spine_03"
++    assert parent("Head") == "Neck_01" and parent("Pelvis") is None
+diff --git a/tests/test_rust_program_authority.py b/tests/test_rust_program_authority.py
+index f2230eac..d0ea47f0 100644
+--- a/tests/test_rust_program_authority.py
++++ b/tests/test_rust_program_authority.py
+@@ -86,7 +86,7 @@ class NativeProgramAuthorityTests(unittest.IsolatedAsyncioTestCase):
+         await self.connect()
+ 
+     async def connect(self):
+-        async def connect(url):
++        async def connect(url, **_options):  # the host passes a larger frame limit
+             return self.socket
+         with patch.dict(sys.modules, {"websockets": SimpleNamespace(connect=connect)}):
+             await self.runtime.start()
+diff --git a/tests/test_rust_stage_2026_12_05.py b/tests/test_rust_stage_2026_12_05.py
+new file mode 100644
+index 00000000..59a82e0c
+--- /dev/null
++++ b/tests/test_rust_stage_2026_12_05.py
+@@ -0,0 +1,193 @@
++"""The 2.5D stage: the host's placement matches the World Walker's rules, and the
++recording rules for private rooms hold."""
++import asyncio
++import json
++import os
++import socket
++from pathlib import Path
++
++import pytest
++
++from modules import rust_stage
++from modules.cameras import CameraManager
++from modules.rust_camera_runtime import RustCameraRuntime
++from modules.rust_program_recorder import RustProgramRecorder
++from modules.rust_stage import StageDirector, StageError, default_start, recording_rule, sizing_of
++from modules.studio_progress import StudioProgressStore
++
++ROOT = Path(__file__).resolve().parents[1]
++WORLD = json.loads((ROOT / "static" / "world" / "world.json").read_text(encoding="utf-8"))
++ROOMS = {r["id"]: r for r in WORLD["rooms"]}
++GREEN = ROOMS["green_room"]["views"][0]
++
++
++def director(tmp_path, recorder=None):
++    runtime = RustCameraRuntime(CameraManager(), enabled=False, token="t")
++    return StageDirector(runtime, tmp_path, recorder=recorder)
++
++
++def test_green_room_matches_the_walker(tmp_path):
++    # Read from the World Walker in Chrome on 2026-12-05: pos [642, 579.6], 411.709 px.
++    stage, info = director(tmp_path).build({"room": "green_room"})
++    assert default_start(GREEN) == pytest.approx([642, 579.6])
++    performer = stage["performers"][0]
++    assert performer["height_px"] == pytest.approx(411.709, abs=0.01)
++    assert [performer["x"], performer["y"]] == pytest.approx([642, 579.6])
++    assert info["recording"] == "with_permission" and info["performers"][0]["spot_from"] == "the picture's starting spot"
++    assert Path(stage["plate"]).read_bytes().startswith(b"\x89PNG")
++    assert Path(performer["model"]).name == "WalkingGirl.glb"
++
++
++def test_saved_spot_and_size_adjustment_are_used_and_never_rewritten(tmp_path):
++    store = StudioProgressStore(tmp_path)
++    store.put("josie", {"room": "green_room", "view": "main", "pos": [685, 357],
++                        "tune": {"green_room/main": {"mult": 1.5}}})
++    before = store.path_for("josie").read_bytes()
++    plain, _ = director(tmp_path).build({"room": "green_room", "performers": [{"pos": [685, 357]}]}, "someone-else")
++    mine, info = director(tmp_path).build({"room": "green_room"}, "josie")
++    assert [mine["performers"][0]["x"], mine["performers"][0]["y"]] == [685, 357]
++    assert info["performers"][0]["spot_from"] == "your saved spot" and info["size_adjusted"]
++    assert mine["performers"][0]["height_px"] == pytest.approx(plain["performers"][0]["height_px"] * 1.5)
++    assert store.path_for("josie").read_bytes() == before
++
++
++def test_cans_and_camera_adjustments_follow_the_walker():
++    cans = {"fromCans": True, "canScale": [{"y": 100, "ppi": 2.0}]}
++    assert sizing_of(GREEN, cans) == {"camera": None, "scale": [{"y": 100, "ppi": 2.0}]}
++    assert sizing_of(GREEN, {"camera": {"horizon_y": 10, "eye_in": 90}, "mult": 3})["camera"] == {"horizon_y": 10, "eye_in": 30}
++    assert sizing_of(GREEN, None)["camera"] == GREEN["camera"]
++
++
++@pytest.mark.parametrize("request_,words", [
++    ({"room": "nowhere"}, "no room"),
++    ({"room": "palace_theater"}, "no picture"),
++    ({"room": "green_room", "performers": [{"pos": [5, 5]}]}, "not on the floor"),
++    ({"room": "green_room", "performers": [{"avatar": "nobody"}]}, "no avatar"),
++    ({"room": "green_room", "performers": [{}, {"id": "two"}]}, "give two a spot"),
++    ({"room": "green_room", "shots": {"rust_cam_1": "orbit"}}, "wide, medium or close"),
++    ({"room": "green_room", "performers": [{"pos": [float("nan"), 500]}]}, "two numbers"),
++])
++def test_bad_requests_say_why(tmp_path, request_, words):
++    with pytest.raises(StageError, match=words):
++        director(tmp_path).build(request_)
++
++
++def test_furniture_blocks_and_covers(tmp_path):
++    table = next(o for o in GREEN["occluders"] if o["id"] == "coffee-table")
++    xs, ys = zip(*table["footprint"])
++    middle = [sum(xs) / len(xs), sum(ys) / len(ys)]
++    with pytest.raises(StageError, match="furniture|floor"):
++        director(tmp_path).build({"room": "green_room", "performers": [{"pos": middle}]})
++    behind, _ = director(tmp_path).build({"room": "green_room", "performers": [{"pos": [864, 496]}]})
++    assert table["points"] in behind["performers"][0]["occluders"]
++
++
++def test_every_room_with_a_floor_can_be_staged(tmp_path):
++    stage_director = director(tmp_path)
++    for row in stage_director.rooms():
++        stage, _ = stage_director.build({"room": row["room"], "view": row["view"]})
++        assert stage["performers"][0]["height_px"] > 1, row
++
++
++def test_recording_rules_hold_even_with_a_looser_privacy_table():
++    class Loose:
++        def room_policy(self, name):
++            return {"recording": "allowed"}
++
++    assert recording_rule(Loose(), ROOMS["dressing_room"]) == "never"
++    assert recording_rule(Loose(), ROOMS["green_room"]) == "with_permission"
++    assert recording_rule(Loose(), ROOMS["lobby"]) == "allowed"
++
++    class Strict:
++        def room_policy(self, name):
++            return {"recording": "never" if name == "writers" else "allowed"}
++
++    assert recording_rule(Strict(), ROOMS["writers_room"]) == "never"
++
++
++def test_recorder_refuses_private_rooms_and_blackens_unknown_ones(tmp_path):
++    runtime = RustCameraRuntime(CameraManager(), enabled=False, token="t")
++    recorder = RustProgramRecorder(runtime, tmp_path, ffmpeg="ffmpeg")
++    runtime.stage_info = {"recording": "never"}
++    for permitted in (False, True):
++        with pytest.raises(RuntimeError, match="dressing room"):
++            asyncio.run(recorder.start(30, host_permission=permitted))
++    runtime.stage_info = {"recording": "with_permission"}
++    with pytest.raises(RuntimeError, match="permission"):
++        asyncio.run(recorder.start(30))
++
++    runtime.stage_rules.update({"a": "allowed", "g": "with_permission", "d": "never"})
++    without, given = {"host_permission": False}, {"host_permission": True}
++    assert recorder._may_record(None, without) and recorder._may_record("a", without)
++    assert not recorder._may_record("g", without) and recorder._may_record("g", given)
++    assert not recorder._may_record("d", given) and not recorder._may_record("never-heard-of-it", given)
++
++
++def test_routes_exist_and_need_a_connected_renderer(tmp_path):
++    from fastapi import FastAPI
++    from fastapi.testclient import TestClient
++    from modules.rust_camera_routes import create_rust_camera_router
++
++    stage_director = director(tmp_path)
++    app = FastAPI()
++    app.include_router(create_rust_camera_router(stage_director.runtime, None, stage_director))
++    client = TestClient(app)
++    owner = {"X-Dev-Role": "owner"}
++    base = "/api/camera/rust-control/stage"
++    assert any(r["room"] == "green_room" for r in client.get(base + "/rooms", headers=owner).json()["rooms"])
++    assert client.get(base, headers=owner).json() == {"stage": None, "error": None}
++    assert client.post(base, headers=owner, json={"room": "nowhere"}).status_code == 422
++    refused = client.post(base, headers=owner, json={"room": "green_room"})
++    assert refused.status_code == 503 and "not connected" in refused.json()["detail"]
++    assert client.delete(base, headers=owner).status_code == 503
++
++
++# ── against the real renderer ───────────────────────────────────────────────
++RENDERER = os.getenv("PUBCAST_TEST_RENDERER", "")
++needs_renderer = pytest.mark.skipif(not (RENDERER and Path(RENDERER).is_file()),
++                                    reason="needs PUBCAST_TEST_RENDERER built from this source")
++
++
++@needs_renderer
++def test_real_renderer_draws_the_room_and_keeps_the_old_one_on_failure(tmp_path, monkeypatch):
++    monkeypatch.setenv("PUBCAST_RENDERER_BINARY", RENDERER)
++    with socket.socket() as s:
++        s.bind(("127.0.0.1", 0))
++        port = s.getsockname()[1]
++
++    async def run():
++        cameras = CameraManager()
++        runtime = RustCameraRuntime(cameras, url=f"ws://127.0.0.1:{port}", enabled=True, token="t")
++        await runtime.start()
++        try:
++            stage_director = StageDirector(runtime, tmp_path)
++            await stage_director.set({"room": "green_room"})
++            cameras.set_program_source("rust_cam_1")
++            await asyncio.sleep(0.5)
++            wide = (await runtime.snapshot())["frame"]
++            assert wide["stage"] == runtime.stage_info["id"]
++            assert (wide["width"], wide["height"]) == (640, 360)
++            cameras.set_program_source("rust_cam_2")
++            await asyncio.sleep(0.5)
++            assert (await runtime.snapshot())["frame"]["sha256"] != wide["sha256"]
++
++            kept = runtime.stage_info["id"]
++            with pytest.raises(RuntimeError, match="no animation named"):
++                await stage_director.set({"room": "lobby", "performers": [{"clip": "Moonwalk"}]})
++            assert runtime.stage_info["id"] == kept
++            assert (await runtime.snapshot())["frame"]["stage"] == kept
++
++            # A restarted renderer gets the room back.
++            await runtime.stop()
++            await runtime.start()
++            assert runtime.stage_error is None
++            cameras.set_program_source("rust_cam_1")
++            await asyncio.sleep(0.5)
++            assert (await runtime.snapshot())["frame"]["stage"] == kept
++
++            await stage_director.clear()
++            assert runtime.stage_info is None
++        finally:
++            await runtime.stop()
++
++    asyncio.run(run())
+diff --git a/tests/test_studio25d_confidence.cjs b/tests/test_studio25d_confidence.cjs
+index ddaf95fb..d993a6a3 100644
+--- a/tests/test_studio25d_confidence.cjs
++++ b/tests/test_studio25d_confidence.cjs
+@@ -36,3 +36,14 @@ test("delegated camera handover does not throttle unrelated camera feeds",async(
+  for(let i=0;i<8;i++)assert.equal(await p.publish('anchor',{},1000+i*300),false);
+  assert.equal(p.status().errors,0);assert.equal(await p.publish('wide',{},4000),true);
+ });
++test("a native picture of a room is shown although it is larger than a 2.5D preview may be",async()=>{
++ const shown=async size=>{
++  const img={hidden:true,src:"",removeAttribute(){this.src=""}},status={style:{}};
++  const headers=new Map([["content-type","image/png"],["x-pubcast-frame-path","native-rust-gpu-readback"]]);
++  const viewer=View.create({targets:{program:{image:img,status}},decode:async()=>{},
++   fetch:async()=>({ok:true,headers:{get:key=>headers.get(key.toLowerCase())??null},blob:async()=>({size})}),
++   urlAPI:{createObjectURL:()=>"blob:native",revokeObjectURL:()=>{}}});
++  viewer.setSources("rust_cam_1",null);await viewer.refresh();const visible=!img.hidden;viewer.stop();return visible;
++ };
++ assert.equal(await shown(520000),true);assert.equal(await shown(1000001),false);
++});
+-- 
+2.43.0
+

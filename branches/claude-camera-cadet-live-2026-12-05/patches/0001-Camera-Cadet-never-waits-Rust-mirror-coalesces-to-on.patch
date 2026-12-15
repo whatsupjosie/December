@@ -1,0 +1,302 @@
+From 0ae2d6a1c8c8f904b7e36ab41c50224bc3d208e2 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 5 Dec 2026 03:21:20 -0800
+Subject: [PATCH 1/4] Camera Cadet never waits; Rust mirror coalesces to one
+ reconciler
+
+Builds on the Program authority fix (4c21141) instead of replacing it. That
+fix reconciles every native camera from canonical state; this change runs
+that reconciliation from one task at a time. Events arriving while it runs
+only request one more pass, so no backlog of per-event tasks forms. Its
+handoff listed this as open ("per-event mirror tasks ... still require
+bounded/coalesced control").
+
+The Camera Cadet no longer pauses on camera_mirror_busy(), which is now
+report-only. Before, any camera event, and any snapshot holding the state
+lock, paused the Cadet.
+
+Checked against the packaged renderer: 300 rapid moves peaked at 1 waiting
+task and 43 reconcile passes (before: 274 tasks, 299 passes). 76 camera
+tests pass. Three older Rust tests fail identically with and without this
+change; they broke at 4c21141 (stale stand-in sockets).
+
+User manual entry added for the Camera Cadet.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_013UWB21WSHtb6cAk7zfoDew
+---
+ USER_MANUAL.md                           | 46 +++++++++++++++
+ modules/camera_cadet_runtime.py          |  6 +-
+ modules/rust_camera_runtime.py           | 43 +++++++++-----
+ tests/test_camera_cadet_renderer_gate.py | 71 +++++++++++++++++++++++-
+ tests/test_camera_cadet_runtime.py       | 10 ++++
+ 5 files changed, 157 insertions(+), 19 deletions(-)
+
+diff --git a/USER_MANUAL.md b/USER_MANUAL.md
+index 3171680a..a1d9372e 100644
+--- a/USER_MANUAL.md
++++ b/USER_MANUAL.md
+@@ -734,3 +734,49 @@ Open your Cricket, then **People here**: the **Frozen** switch. The owner and mo
+ **Checked:** The switch was used in a simulated browser: walking and doors were blocked, reloading kept the freeze, and turning it off let them walk. The host panel's Freeze and Unfreeze were pressed too. Not tried on Windows or a real phone.
+ 
+ *Submitted by Claude Sonnet 5.5 (AI, Anthropic) on December 4, 2026. Code: branch claude/cricket-network-2026-12-04, commit e1994fb9. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21Jc9fSnmLTaLUWNDY*
++
++---
++
++## The Camera Cadet (automatic camera operator)
++
++**What it is**
++
++The Camera Cadet is a bot that runs a Rust renderer camera by itself. You give it a camera and a blocking mark on the set, and it frames that mark live, moving a little toward the shot about ten times a second. It never waits on any other camera, bot or person. It only stops when its own camera is taken away from it.
++
++**How to reach it**
++
++It is off unless both of these are set before PubCast starts (PowerShell):
++
++- `$env:PUBCAST_ENABLE_RUST_CAMERA_CONTROL="1"` and `$env:PUBCAST_CAMERA_CONTROL_TOKEN="any-secret-you-choose"`
++- `$env:PUBCAST_ENABLE_CAMERA_CADET_REHEARSAL="1"`
++
++It answers only the signed-in owner, at these addresses:
++
++- **Status:** `GET /api/camera-cadet/status`
++- **Give it a camera:** `POST /api/camera-cadet/assign/rust_cam_1` with the scene id, the mark id and a framing (close_up, medium_shot, full_shot or wide_shot).
++- **Take the camera back:** `POST /api/camera-cadet/release/rust_cam_1`
++
++There is no button for it in the studio pages yet.
++
++**How it behaves**
++
++- It moves live. There is no route planned up front. To change its mark or framing, take the camera back and give it again; the new shot starts on the next step.
++- Other cameras moving, cutting or switching never pause it.
++- The renderer is always sent the camera's newest position. If moves come faster than the renderer answers, the older ones are skipped, never queued, so the camera never lags behind and catches up in a burst.
++- If you move its camera yourself, even to the same spot, the Cadet lets go at once. You win.
++- It never cuts Program or Preview. You or the switcher do that.
++- When Program or Preview changes, every Rust camera is told its new place, including the one that just left Program.
++
++**If something goes wrong**
++
++- **"Camera Cadet rehearsal is disabled":** the setting above is missing, or PubCast was started without it.
++- **"Native renderer has not acknowledged this camera or is unhealthy":** the Rust renderer is not connected, or a message to it failed. Check `GET /api/camera/rust-control/status` for `camera_control_fault`. Restart PubCast to reconnect; there is no reconnect button yet.
++- **"Load the assigned rehearsal scene first" or "An unambiguous authored blocking mark is required":** the scene id or mark id does not match the loaded scene.
++- **The Cadet stopped moving and its assignment is gone:** someone moved that camera by hand, the scene changed, or the renderer connection failed. Give it the camera again.
++- **401 or 403:** sign in as the owner. Other roles are refused, even in relaxed development mode.
++
++**Not built yet:** following live performers (it frames fixed marks only), moving cameras on dollies or drones, a director's button in the studio, and a reconnect for the Rust renderer without a restart.
++
++**Checked:** On Linux, against the packaged Rust renderer (bin/ws_renderer), on top of the December 5 Program fix: 300 quick moves left at most one mirroring job waiting and took 43 passes, where before this change they built up 274 waiting jobs and 299 passes; frames still rendered from the right camera, and after cutting Program to a non-Rust camera the renderer no longer treated the Rust camera as Program. All six Camera Cadet and Rust Program test files pass (76 tests). Three older Rust tests (in test_camera_fixes_2026_11_21.py and test_rust_native_frame_route.py) fail the same way with or without this change; they broke with the December 5 Program fix and need their stand-in sockets updated. Not tested on Windows, not through a browser, and not with a real performer being tracked.
++
++*Submitted by Claude Opus 5.5 (AI, Anthropic) on December 5, 2026. Code: branch claude/camera-cadet-live-2026-12-05. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB21WSHtb6cAk7zfoDew*
+diff --git a/modules/camera_cadet_runtime.py b/modules/camera_cadet_runtime.py
+index 7d58c0e3..1f6bb396 100644
+--- a/modules/camera_cadet_runtime.py
++++ b/modules/camera_cadet_runtime.py
+@@ -158,10 +158,8 @@ class CameraCadetRuntime:
+             except (TypeError, ValueError, AttributeError):
+                 self.release(source_id)
+         self.operator.scene = scene
+-        # Existing Rust bridge serializes requests. Do not pile up automatic
+-        # pose writes while earlier camera events await that bridge.
+-        if self.rust.camera_mirror_busy():
+-            return
++        # The Cadet never waits on anyone. It steps toward its framing live, every tick; the Rust
++        # bridge sends each camera's newest pose only, so these steps cannot pile up a backlog.
+         self._frames = self.operator.tick()  # Unknown recording exposure is treated as visible.
+         for source_id in tuple(self._assignments):
+             if source_id not in self.operator.nodes:
+diff --git a/modules/rust_camera_runtime.py b/modules/rust_camera_runtime.py
+index e9521ba7..0719cbf6 100644
+--- a/modules/rust_camera_runtime.py
++++ b/modules/rust_camera_runtime.py
+@@ -39,6 +39,8 @@ class RustCameraRuntime:
+         self._program_epoch = 0
+         self._control_fault = None
+         self._tasks:set=set()  # strong references: a bare create_task can be garbage collected mid-flight
++        self._mirror_dirty = False   # canonical camera state changed since the last reconciliation began
++        self._reconciler = None      # the one running reconciliation task, if any
+         self.last_ack:Optional[dict]=None; self.last_snapshot:Optional[dict]=None; self.last_error:Optional[str]=None
+         self.ensure_minimum_voxel_cameras()
+ 
+@@ -99,6 +101,7 @@ class RustCameraRuntime:
+         pending=list(self._tasks)
+         for task in pending: task.cancel()
+         if pending: await asyncio.gather(*pending,return_exceptions=True)
++        self._mirror_dirty = False; self._reconciler = None
+         ws, self._ws = self._ws, None
+         self._clear_mirror_state()
+         self.last_snapshot = None
+@@ -153,24 +156,35 @@ class RustCameraRuntime:
+         if isinstance(event, CameraSwitchEvent) and event.destination == "program":
+             self._program_epoch += 1
+             self.last_snapshot = None
+-        try: task=asyncio.get_running_loop().create_task(self._mirror(event))
+-        except RuntimeError: return
++        # Newest state wins. Reconciliation always sends the current canonical state and skips what
++        # the receiver already holds, so one running reconciler serves every event: an event that
++        # arrives while it runs only asks for one more pass. Nothing queues, and nothing waits.
++        self._mirror_dirty = True
++        if self._reconciler is not None:
++            return
++        try: task=asyncio.get_running_loop().create_task(self._mirror())
++        except RuntimeError:
++            self._mirror_dirty = False
++            return
++        self._reconciler = task
+         self._tasks.add(task); task.add_done_callback(self._tasks.discard)
+ 
+-    async def _mirror(self,event:Any)->None:
+-        """Mirror one event; a failure is recorded in status, not lost as an unretrieved task error."""
+-        try: await self._mirror_event(event)
++    async def _mirror(self)->None:
++        """Reconcile until no newer change is waiting; a failure is recorded in status, not lost."""
++        try:
++            while self._mirror_dirty:
++                self._mirror_dirty = False
++                # Reconcile from current canonical truth, not historical event destinations.
++                # A cut to a non-native source must demote the old native Program too.
++                async with self._state_lock:
++                    await self._reconcile_cameras()
+         except asyncio.CancelledError: raise
+         except Exception as exc:
+             self.last_error = self._control_fault = f"camera mirror failed: {exc}"
+-
+-    async def _mirror_event(self,event:Any)->None:
+-        if not isinstance(event, (CameraSwitchEvent, CameraPoseEvent)):
+-            return
+-        # Reconcile from current canonical truth, not historical event destinations.
+-        # A cut to a non-native source must demote the old native Program too.
+-        async with self._state_lock:
+-            await self._reconcile_cameras()
++        finally:
++            # No await between the loop's last check and here, so no change can slip past unsent.
++            if self._reconciler is asyncio.current_task():
++                self._reconciler = None
+ 
+     def _clear_mirror_state(self):
+         self._registered_sources.clear()
+@@ -270,7 +284,8 @@ class RustCameraRuntime:
+                 and self._registered_sources.get(source_id) is source)
+ 
+     def camera_mirror_busy(self) -> bool:
+-        return bool(self._tasks) or self._lock.locked() or self._state_lock.locked()
++        """Report only. The Camera Cadet never waits on this; mirroring cannot build a backlog."""
++        return self._reconciler is not None or self._lock.locked() or self._state_lock.locked()
+ 
+     async def _exchange(self, envelope: dict, protocol: str) -> dict:
+         """Bound a request and discard an ambiguous socket before another request."""
+diff --git a/tests/test_camera_cadet_renderer_gate.py b/tests/test_camera_cadet_renderer_gate.py
+index 842c39da..b38c345c 100644
+--- a/tests/test_camera_cadet_renderer_gate.py
++++ b/tests/test_camera_cadet_renderer_gate.py
+@@ -3,7 +3,7 @@ import asyncio
+ import json
+ import unittest
+ 
+-from modules.cameras import CameraManager
++from modules.cameras import CameraManager, CameraSource, CameraTransport
+ from modules.rust_camera_runtime import RustCameraRuntime
+ 
+ 
+@@ -14,9 +14,11 @@ class EchoSocket:
+         self.wrong_camera = False
+         self.wrong_request = False
+         self.closed = False
++        self.sent = []
+ 
+     async def send(self, text):
+         self.last = json.loads(text)
++        self.sent.append(self.last)
+ 
+     async def recv(self):
+         req = self.last
+@@ -84,3 +86,70 @@ class RendererControlGateTests(unittest.IsolatedAsyncioTestCase):
+             await task
+         self.assertTrue(self.socket.closed)
+         self.assertFalse(self.runtime.cadet_control_ready(self.source.source_id))
++
++
++class NewestStateMirrorTests(unittest.IsolatedAsyncioTestCase):
++    """The renderer keeps only the latest state per camera, so only the latest is ever sent."""
++
++    async def asyncSetUp(self):
++        self.manager = CameraManager()
++        self.manager.register(CameraSource("human", "Human", "set", "", CameraTransport.VIRTUAL, "virtual://human"))
++        self.runtime = RustCameraRuntime(self.manager, token="test", enabled=True)
++        self.socket = EchoSocket()
++        self.runtime._ws = self.socket
++        self.runtime._sub = self.manager.subscribe(self.runtime._on_camera_event)
++        async with self.runtime._state_lock:        # what start() does: register the fleet
++            await self.runtime._reconcile_cameras()
++        self.socket.sent.clear()
++
++    async def asyncTearDown(self):
++        await self.runtime.stop()
++
++    async def drain(self):
++        while self.runtime._tasks:
++            await asyncio.gather(*list(self.runtime._tasks))
++
++    def sent(self, action, camera_id="rust_cam_1"):
++        return [m for m in self.socket.sent if m["action"] == action and m.get("camera_id") == camera_id]
++
++    async def test_burst_of_moves_sends_only_the_newest_pose(self):
++        for step in range(30):
++            self.manager.update_pose("rust_cam_1", rotation=[0, 180 - step, 0])
++        self.assertEqual(len(self.runtime._tasks), 1)   # one sender, not thirty queued orders
++        await self.drain()
++        poses = self.sent("update_pose")
++        self.assertLessEqual(len(poses), 2)
++        self.assertEqual(poses[-1]["rotation"], [0, 151, 0])
++        revisions = [m["revision"] for m in self.socket.sent]
++        self.assertEqual(revisions, sorted(revisions))  # the receiver rejects non-increasing revisions
++
++    async def test_cut_away_tells_the_old_program_camera(self):
++        self.manager.set_program_source("rust_cam_1")
++        await self.drain()
++        self.assertEqual(self.sent("set_mode")[-1]["mode"], "Program")
++        self.manager.set_program_source("human")
++        await self.drain()
++        self.assertEqual(self.sent("set_mode")[-1]["mode"], "Donor")
++
++    async def test_take_reports_both_rust_cameras_current_modes(self):
++        self.manager.set_program_source("rust_cam_1")
++        self.manager.set_preview_source("rust_cam_2")
++        await self.drain()
++        self.manager.take()
++        await self.drain()
++        self.assertEqual(self.sent("set_mode")[-1]["mode"], "Preview")
++        self.assertEqual(self.sent("set_mode", "rust_cam_2")[-1]["mode"], "Program")
++
++    async def test_non_rust_cameras_create_no_renderer_work(self):
++        self.manager.update_pose("human", rotation=[1, 2, 3])
++        self.assertFalse(self.runtime._tasks)
++        self.assertFalse(self.runtime.camera_mirror_busy())
++
++    async def test_a_cut_during_a_pose_send_is_not_lost(self):
++        self.manager.update_pose("rust_cam_1", fov=40)
++        await asyncio.sleep(0)                       # sender is now mid-send
++        self.manager.set_program_source("rust_cam_1")
++        await self.drain()
++        last = self.socket.sent[-1]
++        self.assertEqual((last["action"], last["mode"], last["fov"]), ("set_mode", "Program", 40))
++        self.assertFalse(self.runtime.camera_mirror_busy())
+diff --git a/tests/test_camera_cadet_runtime.py b/tests/test_camera_cadet_runtime.py
+index 70474e28..546d8879 100644
+--- a/tests/test_camera_cadet_runtime.py
++++ b/tests/test_camera_cadet_runtime.py
+@@ -123,3 +123,13 @@ class CameraCadetRuntimeTests(unittest.IsolatedAsyncioTestCase):
+         self.runtime.start()
+         self.assertEqual(self.runtime.status()["assignments"], {})
+         self.assertTrue(self.runtime.status()["running"])
++
++    async def test_cadet_never_waits_on_renderer_or_other_cameras(self):
++        sid = "rust_cam_1"
++        self.rust.camera_mirror_busy = lambda *a: True   # even if the bridge reports work in flight
++        self.runtime.assign(sid, self.request)
++        before = list(self.manager.get(sid).rotation)
++        self.manager.update_pose("human", rotation=[9, 9, 9])   # another camera moving
++        self.tick(10)
++        self.assertNotEqual(self.manager.get(sid).rotation, before)
++        self.assertIn(sid, self.runtime.status()["assignments"])
+-- 
+2.43.0
+

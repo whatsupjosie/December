@@ -1,0 +1,80 @@
+From c4438feb7a20f919d6252d96934f0f3d7d32b2d1 Mon Sep 17 00:00:00 2001
+From: whatsupjosie <whatsupjosie@gmail.com>
+Date: Wed, 9 Dec 2026 00:14:45 -0800
+Subject: [PATCH 12/21] Handle trailing slashes in Ollama connection URLs
+
+[skip ci]
+---
+ modules/ollama_provider.py                 |  4 +--
+ tests/test_pubpartner_cartridge_context.py | 29 ++++++++++++++++++++++
+ 2 files changed, 31 insertions(+), 2 deletions(-)
+
+diff --git a/modules/ollama_provider.py b/modules/ollama_provider.py
+index d1741efd..f2c1dda2 100644
+--- a/modules/ollama_provider.py
++++ b/modules/ollama_provider.py
+@@ -120,7 +120,7 @@ async def call_ollama(
+     """
+     import httpx
+ 
+-    host = host or os.getenv("OLLAMA_HOST", "http://localhost:11434")
++    host = (host or os.getenv("OLLAMA_HOST", "http://localhost:11434")).strip().rstrip("/")
+     model = model or os.getenv("OLLAMA_MODEL", "ministral-pubcast:3b")
+     keep_alive = os.getenv("OLLAMA_KEEP_ALIVE", "1h")
+     num_ctx = max(2048, min(16384, int(num_ctx)))
+@@ -179,7 +179,7 @@ async def check_ollama_health(host: str = "") -> Dict[str, Any]:
+     """
+     import httpx
+ 
+-    host = host or os.getenv("OLLAMA_HOST", "http://localhost:11434")
++    host = (host or os.getenv("OLLAMA_HOST", "http://localhost:11434")).strip().rstrip("/")
+ 
+     try:
+         async with httpx.AsyncClient(timeout=5) as client:
+diff --git a/tests/test_pubpartner_cartridge_context.py b/tests/test_pubpartner_cartridge_context.py
+index cfaabbb3..938fbf5c 100644
+--- a/tests/test_pubpartner_cartridge_context.py
++++ b/tests/test_pubpartner_cartridge_context.py
+@@ -84,6 +84,11 @@ class _OllamaRecorder(BaseHTTPRequestHandler):
+         self._send({"models": [{"name": MODEL}]} if self.path == "/api/tags" else {"ok": True})
+ 
+     def do_POST(self):
++        # BaseHTTPRequestHandler normalizes leading slashes in self.path.
++        # Check the actual request target to model a strict Ollama endpoint.
++        if self.requestline.split()[1] != "/api/generate":
++            self.send_error(404)
++            return
+         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+         self.server.generated.append(body)
+         self._send({"response": "Evening. Stay tuned."})
+@@ -312,3 +317,27 @@ def test_signed_in_turns_through_the_launched_program_carry_the_character_and_su
+     assert len(ollama.generated) == 2
+     line = lambda prompt: next(l for l in prompt.splitlines() if l.startswith("cartridge="))
+     assert line(ollama.generated[-1]["prompt"]) == line(first)
++
++
++def test_signed_in_ollama_diagnostic_accepts_host_with_trailing_slash(tmp_path, ollama, monkeypatch):
++    import modules.auth as auth
++
++    secret = secrets.token_urlsafe(48)
++    monkeypatch.setattr(auth, "_SECRET_KEY", secret)
++    port = _free_port()
++    base = f"http://127.0.0.1:{port}/api/pubpartner"
++    provider = {"provider": "ollama", "host": f"http://127.0.0.1:{ollama.server_port}/", "model": MODEL}
++    headers = _auth("author")
++    proc = _launch(tmp_path, port, secret)
++    try:
++        status = httpx.get(f"{base}/providers/status", params=provider, headers=headers, timeout=15)
++        assert status.status_code == 200 and status.json()["model_available"]
++        response = httpx.post(f"{base}/providers/test", headers=headers, timeout=30,
++                              json={"provider": provider, "allow_fallback": False})
++        assert response.status_code == 200
++        result = response.json()
++        assert result["ok"], result["provider_result"]
++        assert result["provider_result"]["provider"] == "ollama"
++        assert [request["model"] for request in ollama.generated] == [MODEL]
++    finally:
++        _quit(proc)
+-- 
+2.43.0
+

@@ -1,0 +1,299 @@
+From 43dd20b624eabfc0a5f66340dddf3c417b4954c2 Mon Sep 17 00:00:00 2001
+From: whatsupjosie <whatsupjosie@gmail.com>
+Date: Wed, 9 Dec 2026 04:14:56 -0800
+Subject: [PATCH 16/21] Keep local PubPartner state out of release copies
+
+Preserve the canonical seed by digest and exercise the sanitizer, manifest builder and verifier with disposable runtime data. Honor inline comments during the standalone dependency check.
+---
+ USER_MANUAL.md                                |  8 ++
+ scripts/bootstrap_dependencies.py             |  3 +-
+ scripts/sanitize_release.py                   | 61 +++++++++++++--
+ ...izon_ref_reconciliation_release_hygiene.py | 74 +++++++++++++++++++
+ .../test_pubpartner_bootstrap_dependencies.py | 27 +++++++
+ 5 files changed, 165 insertions(+), 8 deletions(-)
+ create mode 100644 tests/test_pubpartner_bootstrap_dependencies.py
+
+diff --git a/USER_MANUAL.md b/USER_MANUAL.md
+index 47b96b26..d749f867 100644
+--- a/USER_MANUAL.md
++++ b/USER_MANUAL.md
+@@ -936,3 +936,11 @@ In e-Pete's internal status, the Rust motion probe counts responses from the ren
+ Choreography steps run on elapsed rehearsal time. An adjustment to the computer's clock does not pause or rewind the rehearsal. The timeline and recorded rehearsal frames show time since Play.
+ 
+ *Submitted by Codex (OpenAI), December 8, 2026. Verified with the running PubCast rehearsal route and Hub frame events on Linux.*
++
++## Preparing a PubPartner release copy
++
++Use a disposable copy outside your Git checkout. From the project folder, run `python scripts/sanitize_release.py "C:\path\to\release copy"` before building and verifying its release manifest. Replace the sample folder with your release copy. The sanitizer requires an explicit path and refuses directories inside a Git checkout.
++
++The sanitizer clears local PubPartner runtime data from that copy, including conversations, exact-source files, working cartridges and memory backups. It keeps the bundled sample cartridge and preserves Alex’s bundled vessel only when it exactly matches the protected seed. A package without that seed creates a fresh default vessel at first launch. The app also recreates its default friend and provider profiles. On refusal, check that you supplied a disposable folder outside the checkout and that its data folder has no symlinks.
++
++Codex · 2026-12-09 · pre-dec Horizon release hygiene. Verified the sanitizer, manifest builder and verifier on disposable Linux copies.
+diff --git a/scripts/bootstrap_dependencies.py b/scripts/bootstrap_dependencies.py
+index 2fc7e5d9..0b6abc67 100644
+--- a/scripts/bootstrap_dependencies.py
++++ b/scripts/bootstrap_dependencies.py
+@@ -10,6 +10,7 @@ from __future__ import annotations
+ import argparse
+ import importlib.metadata as metadata
+ import importlib.util
++import re
+ import subprocess
+ import sys
+ from pathlib import Path
+@@ -42,7 +43,7 @@ def requirement_problems(requirements: Path) -> List[str]:
+ 
+     problems: List[str] = []
+     for raw in requirements.read_text(encoding="utf-8").splitlines():
+-        line = raw.strip()
++        line = re.split(r"\s+#", raw, maxsplit=1)[0].strip()
+         if not line or line.startswith("#"):
+             continue
+         try:
+diff --git a/scripts/sanitize_release.py b/scripts/sanitize_release.py
+index 0b95918d..72392401 100644
+--- a/scripts/sanitize_release.py
++++ b/scripts/sanitize_release.py
+@@ -6,9 +6,15 @@ Run this only on a release copy, never on a user's live data directory.
+ from __future__ import annotations
+ 
+ import argparse
++import hashlib
+ import shutil
+ from pathlib import Path
+ 
++# Match the protected Git seed described in docs/ALEX_VESSEL_PROTECTION.md.
++# A vessel with the same filename can contain user memories after a local run.
++CANONICAL_VESSEL_SIZE = 147_456
++CANONICAL_VESSEL_SHA256 = "f6b5d8901669ce8b8c27a7f06d11bd211e040c8de7c3bcb73a21b737dfa1a4a1"
++
+ RUNTIME_FILES = (
+     "data/byok/secure/master.key",
+     "data/secure/master.key",
+@@ -18,15 +24,16 @@ RUNTIME_FILES = (
+     "data/vault/vault.db",
+     "data/pubpartner/secure/jwt_secret.txt",
+     "data/pubpartner/preflight_latest.json",
++    "data/pubpartner/memory_status.json",
++    "data/.data_folder.lock",
++    "data/.data_folder.lock.json",
+     "data/emergency_bridge/bridge_control.json",
+     "data/logs/production.jsonl",
+     "data/global/performance_profile.json",
+     "data/global/production.json",
+     "data/global/dm_requests.sqlite3",
+-    "data/conversation_archive/conversations.sqlite3",
+     "data/memory/pubcast_memory.db",
+     "data/memory_snapshot.json",
+-    "data/writers_room/documents.sqlite3",
+     "pubpartner_windows_launcher.log",
+ )
+ RUNTIME_DIRS = (
+@@ -36,8 +43,23 @@ RUNTIME_DIRS = (
+     "data/dressing_room_security",
+     "data/pub_partner_chat",
+     "data/sessions",
++    "data/byok/secure",
++    "data/conversation_archive",
++    "data/jeremy",
++    "data/pubpartner/authority",
+     "data/pubpartner/backups",
+-    "data/pubpartner/profiles/users",
++    "data/pubpartner/calibration",
++    "data/pubpartner/cartridges",
++    "data/pubpartner/eq_observation",
++    "data/pubpartner/guidance",
++    "data/pubpartner/receipts",
++    "data/pubpartner/relationship",
++    "data/pubpartner/sessions",
++    "data/pubpartner/stones",
++    "data/pubpartner/verbatim",
++    "data/pubpartner/work_notes",
++    "data/pubpartner/profiles",
++    "data/writers_room",
+     "data/pub_manager",
+     "data/black_box",
+     "data/emergency_saves",
+@@ -79,6 +101,15 @@ KEEP_DIRS = (
+ 
+ 
+ def sanitize(root: Path) -> list[str]:
++    root = root.resolve()
++    if not root.is_dir():
++        raise ValueError("Specify an existing disposable release directory.")
++    if any((folder / ".git").exists() for folder in (root, *root.parents)):
++        raise ValueError("Sanitize a disposable release copy outside the Git checkout.")
++    data = root / "data"
++    if data.is_symlink() or any(path.is_symlink() for path in data.rglob("*")):
++        raise ValueError("Resolve symlinks in the release copy's data directory before sanitizing.")
++
+     removed: list[str] = []
+     for rel in RUNTIME_FILES:
+         path = root / rel
+@@ -90,6 +121,19 @@ def sanitize(root: Path) -> list[str]:
+         if path.exists():
+             shutil.rmtree(path)
+             removed.append(rel + "/")
++    vessel_dir = root / "data/pubpartner/vessels"
++    if vessel_dir.is_dir():
++        for path in vessel_dir.iterdir():
++            if path.is_dir():
++                shutil.rmtree(path)
++                removed.append(path.relative_to(root).as_posix() + "/")
++            else:
++                if (path.name == "alex.pubpartner"
++                    and path.stat().st_size == CANONICAL_VESSEL_SIZE
++                    and hashlib.sha256(path.read_bytes()).hexdigest() == CANONICAL_VESSEL_SHA256):
++                    continue
++                path.unlink()
++                removed.append(path.relative_to(root).as_posix())
+     command_dir = root / "data/emergency_bridge/commands"
+     if command_dir.exists():
+         for path in command_dir.glob("*.json"):
+@@ -110,11 +154,14 @@ def sanitize(root: Path) -> list[str]:
+ 
+ 
+ def main() -> int:
+-    parser = argparse.ArgumentParser()
+-    parser.add_argument("root", nargs="?", default=str(Path(__file__).resolve().parents[1]))
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument("root", type=Path, help="Disposable release copy to sanitize")
+     args = parser.parse_args()
+-    root = Path(args.root).resolve()
+-    removed = sanitize(root)
++    root = args.root.resolve()
++    try:
++        removed = sanitize(root)
++    except ValueError as error:
++        parser.error(str(error))
+     print(f"Sanitized release tree: {root}")
+     print(f"Removed {len(removed)} generated items.")
+     for item in removed:
+diff --git a/tests/horizon_ref_reconciliation_release_hygiene.py b/tests/horizon_ref_reconciliation_release_hygiene.py
+index 7d9236b7..b5dd8c34 100644
+--- a/tests/horizon_ref_reconciliation_release_hygiene.py
++++ b/tests/horizon_ref_reconciliation_release_hygiene.py
+@@ -1,9 +1,16 @@
+ from __future__ import annotations
+ 
++import json
++import subprocess
++import sys
+ from pathlib import Path
+ 
++import pytest
++
+ from scripts.sanitize_release import sanitize
+ 
++SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
++
+ 
+ def test_sanitizer_removes_runtime_secrets_user_profiles_and_generated_state(tmp_path: Path):
+     fixtures = {
+@@ -49,3 +56,70 @@ def test_sanitizer_removes_runtime_secrets_user_profiles_and_generated_state(tmp
+         "data/global",
+     ):
+         assert (tmp_path / rel / ".gitkeep").is_file()
++
++
++
++def test_release_cli_omits_local_memory_and_preserves_bundled_seeds(tmp_path):
++    package = tmp_path / "PubPartner package"
++    vessel_file = "data/pubpartner/vessels/alex.pubpartner"
++    runtime_files = (
++        "data/.data_folder.lock",
++        "data/byok/secure/test-owner/credentials.json",
++        "data/conversation_archive/pubpartner_light.sqlite3-wal",
++        "data/jeremy/memory.db",
++        "data/pubpartner/calibration/test-owner/interview.json",
++        "data/pubpartner/cartridges/draft/memories.db",
++        "data/pubpartner/eq_observation/test-owner/readings.jsonl",
++        "data/pubpartner/memory_status.json",
++        "data/pubpartner/profiles/friends/alex.json",
++        "data/pubpartner/receipts/test-owner/proof.json",
++        "data/pubpartner/stones/test-owner.json",
++        "data/pubpartner/verbatim/test-owner/session/source.utf8",
++        vessel_file,
++        "data/pubpartner/vessels/alex.pubpartner-wal",
++        "data/pubpartner/work_notes/test-owner/note.json",
++        "data/writers_room/intelligence.sqlite3",
++    )
++    for name in runtime_files:
++        path = package / name
++        path.parent.mkdir(parents=True, exist_ok=True)
++        path.write_text("synthetic runtime state", encoding="utf-8")
++
++    original = SCRIPTS.parent / vessel_file
++    vessel = package / vessel_file
++    clean_seed = original.read_bytes()
++    vessel.write_bytes(b"X" * len(clean_seed))
++
++    bundled_files = (
++        "profiles/alex/identity.json",
++        "pubpartner_example_cartridge/character.yaml",
++    )
++    for name in bundled_files:
++        destination = package / name
++        destination.parent.mkdir(parents=True, exist_ok=True)
++        destination.write_bytes((SCRIPTS.parent / name).read_bytes())
++    subprocess.run([sys.executable, str(SCRIPTS / "sanitize_release.py"), str(package)], check=True)
++    subprocess.run([sys.executable, str(SCRIPTS / "build_release_manifest.py"),
++                    str(package), "--version", "fixture"], check=True)
++    verified = subprocess.check_output([sys.executable, str(SCRIPTS / "verify_release_manifest.py"), str(package)])
++    assert json.loads(verified)["ok"]
++    manifest = json.loads((package / "RELEASE_MANIFEST.json").read_text(encoding="utf-8"))
++    paths = {row["path"] for row in manifest["files"]}
++    assert paths.isdisjoint(runtime_files)
++    assert set(bundled_files) <= paths
++
++    vessel.write_bytes(clean_seed)
++    sanitize(package)
++    assert vessel.read_bytes() == clean_seed
++
++
++def test_sanitizer_refuses_a_checkout_before_touching_files(tmp_path):
++    (tmp_path / ".git").mkdir()
++    runtime_file = tmp_path / "data/users.db"
++    runtime_file.parent.mkdir()
++    runtime_file.write_text("synthetic account store", encoding="utf-8")
++
++    with pytest.raises(ValueError, match="outside the Git checkout"):
++        sanitize(tmp_path)
++
++    assert runtime_file.read_text(encoding="utf-8") == "synthetic account store"
+diff --git a/tests/test_pubpartner_bootstrap_dependencies.py b/tests/test_pubpartner_bootstrap_dependencies.py
+new file mode 100644
+index 00000000..80c67526
+--- /dev/null
++++ b/tests/test_pubpartner_bootstrap_dependencies.py
+@@ -0,0 +1,27 @@
++from importlib.metadata import PackageNotFoundError
++
++from scripts import bootstrap_dependencies
++
++
++def test_requirement_versions_with_inline_comments_are_checked(tmp_path, monkeypatch):
++    requirements = tmp_path / "requirements.txt"
++    requirements.write_text(
++        "# Standalone requirements\n"
++        "pyjwt[crypto]>=2.10,<3  # Verify provider consent\n"
++        "sse-starlette>=2,<3\t# Compatible with Reach's Starlette line\n"
++        "legacy @ https://example.invalid/legacy.whl#sha256=abcdef\n",
++        encoding="utf-8",
++    )
++    checked = []
++
++    def version(name):
++        checked.append(name)
++        if name == "pyjwt":
++            raise PackageNotFoundError(name)
++        return "4.0"
++
++    monkeypatch.setattr(bootstrap_dependencies.metadata, "version", version)
++    problems = bootstrap_dependencies.requirement_problems(requirements)
++
++    assert checked == ["pyjwt", "sse-starlette", "legacy"]
++    assert problems == ["pyjwt: not installed", "sse-starlette: installed 4.0, requires <3,>=2"]
+-- 
+2.43.0
+
