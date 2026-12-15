@@ -2417,14 +2417,13 @@ It lives in Jeremy's own store (`system/system_memory.db` in the data folder) ne
 
 `bin\ws_renderer.exe` on Windows, `bin/ws_renderer` on Linux. PubCast starts it and closes it for you. It draws the Program camera's view as a 640 by 360 picture and listens to this computer only.
 
-**How to turn it on**
+**How to turn it on or off**
 
-It is **off** unless you switch it on. In PowerShell, from the PubCast folder, type these two lines, then start PubCast from that same window:
+It turns **itself on** whenever the renderer file is in `bin`. You type nothing: start PubCast as you normally do. The Studio monitor shows its picture when a Rust camera is on Program.
 
-    $env:PUBCAST_ENABLE_RUST_CAMERA_CONTROL = "1"
-    $env:PUBCAST_CAMERA_CONTROL_TOKEN = [guid]::NewGuid().ToString("N")
+To turn it off, type this in PowerShell and start PubCast from that same window:
 
-The token is a password between PubCast and the renderer. A new one each time is fine.
+    $env:PUBCAST_ENABLE_RUST_CAMERA_CONTROL = "0"
 
 **What it does by itself**
 
@@ -2436,7 +2435,7 @@ The token is a password between PubCast and the renderer. A new one each time is
 
 **If something goes wrong**
 
-- **Read the renderer's log:** `data\logs\ws_renderer.log`, or the same place under your data folder if you set `PUBCAST_DATA_DIR`. The run before is `ws_renderer.previous.log`. The line beginning "Drawing with" names the card and the graphics system, and says SOFTWARE if no card is in use.
+- **Read the renderer's log:** `logs\ws_renderer.log` inside PubCast's data folder. That is `reach_userdata` if you start with `run_reach.py`, or `data` otherwise. The run before is `ws_renderer.previous.log`. The line beginning "Drawing with" names the card and the graphics system, and says SOFTWARE if no card is in use.
 - **Wrong or faulty graphics system:** before starting PubCast, set `$env:PUBCAST_RENDER_BACKEND` to `dx12`, `vulkan` or `gl`.
 - **Wrong graphics card:** set `$env:PUBCAST_RENDER_ADAPTER` to part of the card's name, for example `"intel"`.
 - **"cannot listen on 127.0.0.1:8765":** another renderer or program is using that port. Close it, or restart the computer.
@@ -2448,6 +2447,10 @@ The token is a password between PubCast and the renderer. A new one each time is
 **Checked:** (December 14, 2026) Automated tests on Linux, and the Windows program under Wine 11, an imitation of Windows, with software drawing on DirectX 12 and Vulkan: recovery after a destroyed graphics device, many shots at once, restart after a crash, closing with its host, and a full picture read back through PubCast's camera runtime. Replacing a frozen renderer was tested on Linux only. Not checked on real Windows, on any real graphics card, on your laptop, or in a browser.
 
 *Submitted by Claude (AI, Anthropic) on December 14, 2026. main-assembly. Session: camera renderer debugging.*
+
+*Updated by Claude (AI, Anthropic) on December 14, 2026: it now turns itself on; e-Pete's once-a-second health check is no longer drawn as a performer. Checked: startup tests once (1,452 passed, 33 skipped, 1 failed because this workspace cannot start that test browser's sandbox; it fails the same with the renderer off); a real start with no setup lines on Linux and on Wine 11, where killing PubCast also closed the renderer. Not checked on real Windows. main-assembly.*
+
+---
 
 ## Jeremy's conductor offers and his identity vessel
 

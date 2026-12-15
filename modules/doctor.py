@@ -409,12 +409,16 @@ def _check_sounddevice() -> DoctorCheck:
     )
 
 
+def _rust_bridge_binary_name() -> str:
+    return "ws_renderer.exe" if os.name == "nt" else "ws_renderer"
+
+
 def _packaged_rust_bridge_binary() -> Path:
-    return Path(__file__).resolve().parents[1] / "bin" / "ws_renderer"
+    return Path(__file__).resolve().parents[1] / "bin" / _rust_bridge_binary_name()
 
 
 def _check_rust_bridge_binary(base_dir: Path, profile: str) -> DoctorCheck:
-    candidates = [base_dir / "bin" / "ws_renderer", _packaged_rust_bridge_binary()]
+    candidates = [base_dir / "bin" / _rust_bridge_binary_name(), _packaged_rust_bridge_binary()]
     binary = next((candidate for candidate in candidates if candidate.exists() and os.access(candidate, os.X_OK)), candidates[0])
     exists = binary.exists() and os.access(binary, os.X_OK)
     required = profile == "full"

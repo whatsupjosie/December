@@ -55,7 +55,7 @@ use serde::{Deserialize, Serialize};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{broadcast, RwLock};
 use tokio::time;
-use tokio_tungstenite::{accept_async_with_config, tungstenite::{protocol::WebSocketConfig, Message}};
+use tokio_tungstenite::{accept_async_with_config, tungstenite::{error::ProtocolError, protocol::WebSocketConfig, Error as WsError, Message}};
 use tracing::{debug, error, info, warn};
 
 mod camera_control;
@@ -454,6 +454,11 @@ async fn handle_connection(
     let ws = match accept_async_with_config(stream, Some(limits)).await {
         Ok(ws) => ws,
         Err(e) => {
+            // Opening the port and hanging up is how other parts ask "is it there?".
+            if matches!(e, WsError::Protocol(ProtocolError::HandshakeIncomplete)) {
+                debug!("Port check from {peer}");
+                return;
+            }
             warn!("WebSocket handshake failed from {peer}: {e}");
             return;
         }

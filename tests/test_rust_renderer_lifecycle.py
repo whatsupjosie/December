@@ -204,3 +204,32 @@ async def test_a_frozen_renderer_is_replaced(renderer_env):
         assert again["frame"]["sha256"] == first["frame"]["sha256"]
     finally:
         await runtime.stop()
+
+
+async def test_it_turns_itself_on_when_the_renderer_is_here(renderer_env, monkeypatch):
+    monkeypatch.delenv("PUBCAST_ENABLE_RUST_CAMERA_CONTROL", raising=False)
+    monkeypatch.delenv("PUBCAST_CAMERA_CONTROL_TOKEN", raising=False)
+    cameras = CameraManager()
+    runtime = RustCameraRuntime(cameras, url=f"ws://127.0.0.1:{_free_port()}")
+    assert runtime.enabled and len(runtime.token) == 64
+    try:
+        await runtime.start()
+        assert (await _program_shot(cameras, runtime))["stage"] == 3
+    finally:
+        await runtime.stop()
+
+
+@pytest.mark.parametrize("name, value", [
+    ("PUBCAST_ENABLE_RUST_CAMERA_CONTROL", "0"),
+    ("PUBCAST_RENDERER_BINARY", "no-such-renderer"),
+    ("PUBCAST_AUTO_START_RUST_RENDERER", "0"),
+    ("PUBCAST_RUST_CAMERA_CONTROL_URL", "ws://192.0.2.7:8765"),
+])
+async def test_it_stays_off_when_it_should(renderer_env, monkeypatch, name, value):
+    monkeypatch.delenv("PUBCAST_ENABLE_RUST_CAMERA_CONTROL", raising=False)
+    monkeypatch.delenv("PUBCAST_CAMERA_CONTROL_TOKEN", raising=False)
+    monkeypatch.setenv(name, value)
+    runtime = RustCameraRuntime(CameraManager())
+    assert not runtime.enabled
+    await runtime.start()
+    assert runtime.status()["renderer_process_owned"] is False

@@ -1405,7 +1405,7 @@ async def lifespan(application: FastAPI):
         if rust_camera_runtime.enabled:
             logger.info("[6a] Authenticated Rust camera Stage-1 control connected")
         else:
-            logger.info("[6a] Rust camera Stage-1 source ready but transport disabled (set PUBCAST_ENABLE_RUST_CAMERA_CONTROL=1)")
+            logger.info("[6a] Rust camera Stage-1 source ready but transport off (PUBCAST_ENABLE_RUST_CAMERA_CONTROL=0, or no renderer file for this computer)")
     except Exception as exc:
         logger.warning("[6a] Rust camera Stage-1 transport unavailable: %s", exc)
 

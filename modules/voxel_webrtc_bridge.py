@@ -88,10 +88,11 @@ class VoxelWebRTCBridge:
 
     def _find_renderer_binary(self) -> Path:
         cwd = Path.cwd()
+        name = "ws_renderer.exe" if os.name == "nt" else "ws_renderer"
         candidates = [
-            cwd / "bin" / "ws_renderer",
-            Path(__file__).resolve().parents[1] / "bin" / "ws_renderer",
-            Path("/mnt/data/bin/ws_renderer"),
+            cwd / "bin" / name,
+            Path(__file__).resolve().parents[1] / "bin" / name,
+            Path("/mnt/data/bin") / name,
         ]
         for candidate in candidates:
             if candidate.exists():
@@ -175,16 +176,20 @@ class VoxelWebRTCBridge:
             self._last_error = f"renderer binary missing: {self.renderer_binary}"
             return False
 
-        if not self._port_open() and self.auto_start:
+        switched_off = os.getenv("PUBCAST_ENABLE_RUST_CAMERA_CONTROL", "").strip() not in {"", "1"}
+        if not self._port_open() and self.auto_start and not switched_off:
             try:
                 env = os.environ.copy()
                 # The selected bridge port must win over an inherited environment.
                 # This also works with older binaries that do not parse --port.
                 env["PUBCAST_WS_PORT"] = str(self.port)
+                env["PUBCAST_EXIT_WITH_PARENT"] = "1"  # closes if PubCast dies
                 self._process = subprocess.Popen(
                     [str(self.renderer_binary)],
+                    stdin=subprocess.PIPE,
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
+                    creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
                     cwd=str(self.renderer_binary.parent.parent),
                     env=env,
                 )

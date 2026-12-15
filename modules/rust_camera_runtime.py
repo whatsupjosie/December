@@ -10,7 +10,9 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import secrets
 import subprocess
+import sys
 import time
 import uuid
 from pathlib import Path
@@ -32,8 +34,16 @@ class RustCameraRuntime:
     def __init__(self, cameras:CameraManager, *, url:Optional[str]=None, token:Optional[str]=None, enabled:Optional[bool]=None):
         self.cameras=cameras
         self.url=url or os.getenv("PUBCAST_RUST_CAMERA_CONTROL_URL","ws://127.0.0.1:8765")
-        self.enabled=(os.getenv("PUBCAST_ENABLE_RUST_CAMERA_CONTROL","0")=="1") if enabled is None else bool(enabled)
+        # Unset means automatic: on whenever there is a renderer here that we can start.
+        # "1" forces it on; anything else, such as "0", turns it off.
+        setting=os.getenv("PUBCAST_ENABLE_RUST_CAMERA_CONTROL","").strip()
+        if enabled is None:
+            self.enabled=setting=="1" or (setting=="" and self._can_launch())
+        else:
+            self.enabled=bool(enabled)
         self.token=token if token is not None else os.getenv("PUBCAST_CAMERA_CONTROL_TOKEN","")
+        if self.enabled and not self.token and token is None and self._can_launch():
+            self.token=secrets.token_hex(32)   # private to this run, handed to the renderer we start
         if self.enabled and not self.token:
             raise RuntimeError("PUBCAST_CAMERA_CONTROL_TOKEN is required when Rust camera control is enabled")
         self._ws=None; self._lock=asyncio.Lock(); self._sub=None; self._last_revision=0
@@ -77,7 +87,11 @@ class RustCameraRuntime:
         if not self.enabled: return self.status()
         async with self._lifecycle:
             if not self._healthy():
-                await self._connect()
+                try:
+                    await self._connect()
+                except Exception as exc:
+                    self.last_error = str(exc)
+                    raise
             self._wanted = True
         return self.status()
 
@@ -180,6 +194,21 @@ class RustCameraRuntime:
         root=Path(__file__).resolve().parents[1]
         return root / "bin" / ("ws_renderer.exe" if os.name=="nt" else "ws_renderer")
 
+    def _is_local_url(self)->bool:
+        parsed=urlparse(self.url)
+        return parsed.scheme in {"ws","wss"} and parsed.hostname in {"127.0.0.1","localhost","::1"}
+
+    @staticmethod
+    def _autostart_allowed()->bool:
+        return str(os.getenv("PUBCAST_AUTO_START_RUST_RENDERER","1")).strip().lower() in {"1","true","yes","on"}
+
+    def _can_launch(self)->bool:
+        """There is a renderer for this computer and we are allowed to start it."""
+        shipped=sys.platform.startswith(("win","linux"))   # no renderer is shipped for other systems
+        if not shipped and not os.getenv("PUBCAST_RENDERER_BINARY","").strip():
+            return False
+        return self._is_local_url() and self._autostart_allowed() and self._renderer_binary().is_file()
+
     def _log_path(self)->Path:
         data=os.getenv("PUBCAST_DATA_DIR","").strip()
         root=Path(data) if data else Path(__file__).resolve().parents[1] / "data"
@@ -210,9 +239,9 @@ class RustCameraRuntime:
 
     async def _start_local_renderer(self)->None:
         parsed=urlparse(self.url)
-        if parsed.scheme not in {"ws","wss"} or parsed.hostname not in {"127.0.0.1","localhost","::1"}:
+        if not self._is_local_url():
             raise RuntimeError(f"Rust camera service unavailable at non-local URL {self.url}")
-        if str(os.getenv("PUBCAST_AUTO_START_RUST_RENDERER","1")).strip().lower() not in {"1","true","yes","on"}:
+        if not self._autostart_allowed():
             raise RuntimeError("Rust camera service unavailable and renderer auto-start is disabled")
         binary=self._renderer_binary()
         if not binary.is_file():

@@ -40,7 +40,23 @@ service supervisors do.
 
 Real Windows, any real graphics card, the owner's laptop, a browser.
 
+## Switched on by default (same day, the owner's "Yes and impliment if u are happy with the results")
+
+- Unset `PUBCAST_ENABLE_RUST_CAMERA_CONTROL` now means on, when there is a renderer file for this system, the address is
+  local and auto-start is allowed. `"0"` turns it off. A token is made for each run when none is set.
+- e-Pete's bridge looks for `ws_renderer.exe` on Windows, respects `"0"`, and its renderer closes with PubCast.
+- Its health-check id (`__epete_probe__`, any id beginning `__`) is answered but no longer drawn. It would have shown as
+  a phantom performer in the Program picture.
+- The health check (`modules/doctor.py`) looks for the `.exe` on Windows.
+- A port check that hangs up is no longer logged as a failed handshake.
+
+Tested: the 165 test files that start PubCast, once (1,452 passed, 33 skipped, 1 failed:
+`test_workspace_import_restores_appearance_and_rejects_partial_layout`, browser sandbox cannot launch here, same with the
+renderer off); 20 Rust tests on Linux; lifecycle, launcher, bridge and integrity tests on the final build (81 passed);
+a real `run_reach.py` start with no settings on Linux and under Wine 11, then PubCast killed and the renderer gone.
+Not tested: real Windows, a graphics card, the owner's laptop. The 20 Rust tests were not repeated under Wine after the
+last Rust change.
+
 ## Open
 
-The renderer is still off unless `PUBCAST_ENABLE_RUST_CAMERA_CONTROL=1` and a token are set. Nothing in PubCast sets
-them. Making it switch itself on is the owner's decision.
+Try it on the owner's real graphics hardware.

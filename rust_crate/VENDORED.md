@@ -33,9 +33,9 @@ the Windows target-specific crates and a Windows build have also been checked.
 The text above is kept as the record of 2026-12-04. What is true of the two files in `bin/` now:
 
 - `bin/ws_renderer` (Linux x86_64, dynamically linked glibc, needs GLIBC_2.34 or newer; it is not a musl build).
-  SHA-256 `a4a59a89284169bdfd7ecacc258e64b14718a774bb37fdadd6441c20d205a2ff`
+  SHA-256 `d9b88652d1d80f39b5b8b3ebcc4679220d83552595c18a1114d87dc29511b47f`
 - `bin/ws_renderer.exe` (Windows x86_64, cross-compiled on Linux with `--target x86_64-pc-windows-gnu` and MinGW-w64;
-  imports d3dcompiler_47.dll, which Windows 10 and 11 include). SHA-256 `80e6a7efbe3168b15239b01534655a7a71f929f3d6839d071979982545648d46`
+  imports d3dcompiler_47.dll, which Windows 10 and 11 include). SHA-256 `604cd4d066836294b626fda15ebd847668e57edf4eaccff5d5f66464ffd4359f`
 - `wgpu` now names the `dx12` feature. Without it the Windows build had no DirectX at all. This added `d3d12` and
   `range-alloc` to `Cargo.lock`; they are not in `vendor/` either.
 - Release builds now unwind on panic, so a graphics-driver panic can be caught and the device reopened.
