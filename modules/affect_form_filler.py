@@ -31,6 +31,7 @@ import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from companion_support.eq_foundation import EQ_READER_GUIDANCE
 from modules import situation_reading as sr
 from modules.model_registry import ROOT, ModelRegistryError, get_model
 
@@ -128,7 +129,7 @@ text ::= [^;\n]{{1,40}}
 
 def compact_prompt(text: str, recent_turns: Optional[List[str]] = None,
                    rejected_readings: Optional[List[str]] = None) -> str:
-    parts = [COMPACT_INSTRUCTIONS]
+    parts = [EQ_READER_GUIDANCE, COMPACT_INSTRUCTIONS]
     if rejected_readings:
         parts.append("This person has said these readings of them are wrong; do not use them: "
                      + "; ".join(rejected_readings[:8]))

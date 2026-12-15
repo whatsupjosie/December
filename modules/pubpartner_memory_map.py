@@ -403,9 +403,47 @@ def _file_names(data_dir: Path, ctx: Dict[str, Any]) -> Dict[str, Any]:
     return e
 
 
+def _jeremy_cases(data_dir: Path, ctx: Dict[str, Any]) -> Dict[str, Any]:
+    """Jeremy's own store for the whole copy (modules/system_memory.py and modules/jeremy_cases.py): protocols,
+    insights and the case memory. The blueprint (section 9.5) has the catalog grow to cover every store; this is
+    Jeremy's operational one."""
+    path = data_dir / "system" / "system_memory.db"
+    e = _entry("jeremy_cases", "Jeremy's case memory and protocols",
+               "Whole-copy matters: each item Jeremy dealt with, every try and how it turned out (worked, partly, didn't, "
+               "not known), and his protocols and insights. Never anyone's own words.",
+               "Not offered to a friend's reply. The owner reads it under For Jeremy in the Cricket, where each open item "
+               "shows what worked before for that kind of matter, best chance first; GET /api/cricket/jeremy/library "
+               "gives the whole of it.", path, data_dir)
+    if not path.is_file():
+        e["ok"] = None
+        return e
+    st = path.stat()
+    _fill_scan(e, 1, st.st_size, st.st_mtime)
+    problems: List[str] = []
+    try:
+        connection = _ro(path)
+        try:
+            names = {r[0] for r in connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+        finally:
+            connection.close()
+    except sqlite3.Error as exc:
+        e["problems"].append(f"cannot open {path.name}: {exc}")
+        return e
+    counts: Dict[str, Any] = {}
+    if "system_memory" in names:
+        counts["entries"] = _grouped(path, "system_memory", "entry_type", problems)
+    if "cases" in names:
+        counts["cases"] = _grouped(path, "cases", "status", problems)
+    if "case_tries" in names:
+        counts["tries"] = _grouped(path, "case_tries", "result", problems)
+    e["problems"].extend(problems)
+    e["counts"] = counts
+    return e
+
+
 COLLECTORS: Tuple[Callable[[Path, Dict[str, Any]], Dict[str, Any]], ...] = (
     _exact_words, _turn_log, _receipts, _relationship, _vessel, _jeremy, _stones, _alex_core, _archive, _work_notes, _cartridges, _backups,
-    _file_names,
+    _file_names, _jeremy_cases,
 )
 
 NOTES = (

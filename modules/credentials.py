@@ -61,7 +61,18 @@ def _create_once(path: Path, payload: bytes) -> bytes:
             pass
         return path.read_bytes()
     finally:
-        temporary.unlink(missing_ok=True)
+        _remove_temporary(temporary)
+
+
+def _remove_temporary(temporary: Path) -> None:
+    """Delete the scratch name. Windows refuses while another worker is still reading the key it links to."""
+    for _attempt in range(200):
+        try:
+            temporary.unlink(missing_ok=True)
+            return
+        except PermissionError:
+            time.sleep(0.01)
+    temporary.unlink(missing_ok=True)
 
 
 @dataclass

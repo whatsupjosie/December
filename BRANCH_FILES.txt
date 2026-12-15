@@ -462,3 +462,6 @@ tools/twoi_checks/menu_smoke.py
 modules/pubcast_presence.py
 modules/contextual_meaning.py
 tests/test_contextual_meaning.py
+companion_support/eq_foundation.py
+modules/pubpartner_rephrase.py
+modules/request_address.py

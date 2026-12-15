@@ -70,6 +70,12 @@ class SlidingWindowLimiter:
             self._events.pop(normalized, None)
             self._last_seen.pop(normalized, None)
 
+    def clear_prefix(self, prefix: str) -> None:
+        with self._lock:
+            for key in [k for k in self._events if k.startswith(prefix)]:
+                self._events.pop(key, None)
+                self._last_seen.pop(key, None)
+
     def snapshot(self) -> Tuple[int, int]:
         with self._lock:
             return len(self._events), sum(len(q) for q in self._events.values())

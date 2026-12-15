@@ -45,6 +45,7 @@ except Exception:  # pragma: no cover
 from .turn_serialization import serialized_turn
 from .pubpartner_provider import PubPartnerProviderDispatcher
 from .pubpartner_voice import AlexPersonalizationEngine
+from .pubpartner_rephrase import AlexRephrasingEngine, local_model_generator
 from .pubpartner_profiles import PubPartnerProfileStore
 from .pubpartner_guidance import PubPartnerGuidanceStore
 from .pubpartner_blackbox_light import PubPartnerBlackboxLight
@@ -742,6 +743,8 @@ class PubPartnerSpine:
         self.ai_choice = None
         self.blackbox_witness = None
         self.voice_restorer = AlexPersonalizationEngine()
+        # Puts an outside AI's reply into Alex's own voice with the local model (pubpartner_rephrase.py).
+        self.voice_rewriter = AlexRephrasingEngine(local_model_generator())
         self.profiles = PubPartnerProfileStore(self.data_dir)
         self.guidance_store = PubPartnerGuidanceStore(self.data_dir)
         self.token_counter = PubPartnerTokenCounter()
@@ -1430,8 +1433,7 @@ class PubPartnerSpine:
         source_policy = ((turn.get("fcp1") or {}).get("source_policy") or {})
         friend_block = ((turn.get("fcp1") or {}).get("f") or {})
         provider_block = ((turn.get("fcp1") or {}).get("norm") or {})
-        voice = self.voice_restorer.restore(
-            provider_result.raw_response,
+        voice_args: Dict[str, Any] = dict(
             friend=friend_block,
             provider=provider_block,
             source_policy=source_policy,
@@ -1440,6 +1442,14 @@ class PubPartnerSpine:
             alex_packet=turn.get("alex_bridge") or {},
             guidance=((turn.get("fcp1") or {}).get("guide") or []),
         )
+        if self._wants_alex_rewrite(friend_block, provider_result):
+            voice = await self.voice_rewriter.arestore(
+                provider_result.raw_response,
+                voice_prompt=self._alex_voice_prompt(turn),
+                user_name=str(((turn.get("fcp1") or {}).get("u") or {}).get("name") or ""),
+                **{**voice_args, "source_policy": self._rewrite_policy(source_policy, provider_result.raw_response)})
+        else:
+            voice = self.voice_restorer.restore(provider_result.raw_response, **voice_args)
         live_result = dict(turn)
         receipt = self._live_receipt(
             turn,
@@ -1724,6 +1734,41 @@ class PubPartnerSpine:
         return {"ok": True, "note": note, "source": source, "excerpt": excerpt,
                 "context": full_text, "verified": verified,
                 "detail": "exact match" if verified else "the note no longer matches its source"}
+
+    def _wants_alex_rewrite(self, friend: Dict[str, Any], result: Any) -> bool:
+        """Only when an outside AI answered for Alex and the launcher's local model is there to rewrite it.
+        A reply the local model wrote itself is already in her voice. PUBCAST_ALEX_REWRITE=0 turns it off."""
+        if os.getenv("PUBCAST_ALEX_REWRITE", "1").strip() == "0":
+            return False
+        names = {str(friend.get(key) or "").strip().casefold() for key in ("id", "friend_id", "name")}
+        if "alex" not in names or not result.ok or result.provider in {"offline", "mock", "echo", "ollama"}:
+            return False
+        if (result.usage or {}).get("credential_source") == "launcher_ephemeral":
+            return False
+        try:
+            from .local_model_config import configured_url
+            return bool(configured_url())
+        except ValueError:
+            return False
+
+    @staticmethod
+    def _rewrite_policy(policy: Dict[str, Any], reply: str) -> Dict[str, Any]:
+        """Every turn marks the user's own message immutable. That protects their words, not the AI's reply,
+        so it holds a reply back from the rewrite only when the reply quotes something."""
+        if any(mark in (reply or "") for mark in ('"', "\u201c", "\u201d")):
+            return policy
+        return {key: value for key, value in policy.items() if key != "immutable"}
+
+    @staticmethod
+    def _alex_voice_prompt(turn: Dict[str, Any]) -> str:
+        """Who Alex is, for the rewrite: her own identity and cartridge, never the user's memories."""
+        packet = turn.get("fcp1") or {}
+        friend = packet.get("f") or {}
+        authored = {key: friend[key] for key in ("name", "identity", "role", "tone", "cad", "avoid", "bound", "law")
+                    if friend.get(key)}
+        if packet.get("cartridge"):
+            authored["character"] = packet["cartridge"]
+        return "You are speaking as this friend.\n" + json.dumps(authored, ensure_ascii=False, default=str)
 
     def _live_receipt(
         self,

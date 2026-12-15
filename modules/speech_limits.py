@@ -44,6 +44,8 @@ class SpeechLimits:
                  clock: Callable[[], float] = time.time) -> None:
         """`audit(action, actor, target, details)` writes to the security log."""
         self.path, self.audit, self.clock = Path(db_path), audit, clock
+        # The user, 2026-12-13: "You can't mute the host." main.py sets this to say who the host is right now.
+        self.is_host: Callable[[str], bool] = lambda user: False
         self._lock = threading.RLock()
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self._db() as db:
@@ -65,12 +67,20 @@ class SpeechLimits:
         l, a = _key(listener), _key(author)
         if l == a:
             raise SpeechError(400, "You can't mute yourself.")
+        if self._host(author):
+            raise SpeechError(403, "You can't mute the host.")
         with self._lock, self._db() as db:
             if db.execute("SELECT 1 FROM personal_mutes WHERE listener=? AND author=?", (l, a)).fetchone():
                 return
             if db.execute("SELECT COUNT(*) FROM personal_mutes WHERE listener=?", (l,)).fetchone()[0] >= MAX_PERSONAL_MUTES:
                 raise SpeechError(409, "That's as many people as one list holds. Unmute someone first.")
             db.execute("INSERT INTO personal_mutes VALUES (?,?,?,?)", (l, a, (shown or author).strip()[:80], self.clock()))
+
+    def _host(self, user: Any) -> bool:
+        try:
+            return isinstance(user, str) and bool(user.strip()) and bool(self.is_host(user.strip()))
+        except Exception:                            # if it can't be told, nobody is spared a mute they chose
+            return False
 
     def personal_unmute(self, listener: str, author: str) -> bool:
         with self._lock, self._db() as db:
@@ -86,6 +96,8 @@ class SpeechLimits:
     def hides(self, listener: Any, author: Any) -> bool:
         """True when `listener` has muted `author`. Never raises: a line that can't be judged is shown."""
         if not isinstance(listener, str) or not isinstance(author, str) or not listener or not author:
+            return False
+        if self._host(author):                       # a mute made before they became host does not silence them
             return False
         with self._lock, self._db() as db:
             return db.execute("SELECT 1 FROM personal_mutes WHERE listener=? AND author=?",

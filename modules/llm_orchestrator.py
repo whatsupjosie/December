@@ -72,6 +72,8 @@ from typing import Any, Dict, List, Optional
 
 import httpx
 
+from companion_support.eq_foundation import with_eq_foundation
+
 try:
     from .performance_manager import get_performance_manager
 except Exception:  # pragma: no cover - optional during partial builds
@@ -123,10 +125,10 @@ class ContextPacket:
     def studio_system(self) -> str:
         """Character-voice system prompt for Studio."""
         if self.system_prompt:
-            return self.system_prompt
+            return with_eq_foundation(self.system_prompt)
         if self.character_name:
-            return f"You are {self.character_name}. Stay in character."
-        return ""
+            return with_eq_foundation(f"You are {self.character_name}. Stay in character.")
+        return with_eq_foundation("")
 
     def architect_system(self) -> str:
         """Structured planning system prompt for Architect. Never asks it to speak as character."""
@@ -149,7 +151,7 @@ class ContextPacket:
             )
         if self.mood_state and self.mood_state != "neutral":
             base += f"\n\nCurrent mood state: {self.mood_state}. Arousal: {self.arousal:.1f}/1.0."
-        return base
+        return with_eq_foundation(base)
 
     def history_as_messages(self) -> List[Dict[str, str]]:
         """Convert history to clean [{role, content}] for Ollama /api/chat."""

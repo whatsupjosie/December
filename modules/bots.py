@@ -19,6 +19,8 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence, Set
 
 from pydantic import ValidationError
 
+from companion_support.eq_foundation import with_eq_foundation
+
 from .models import BotConfig, BotProvider, UserState
 from .turn_requests import TurnRequests
 from .persistence import read_json, write_json
@@ -31,6 +33,10 @@ import contextvars
 OFFLINE_RESPONDERS = {'pete': ('pete_character_runtime', 'Pete'),
                       'sir_purfluous': ('sir_purfluous_runtime', 'Sir Purfluous'),
                       'repeat': ('repete_runtime', 'RePete')}
+# Not chat bots: never loaded or registered as a room chat character, never given a model reply. Jeremy is the
+# system's orchestrator (the user, 2026-12-15: "He's not a chatbot. He talks to the system."); his work runs through
+# the room conductor, Jeremy Cricket, his intake, his case memory and his vessel, none of which is a chat bot.
+NOT_CHAT_BOTS = {"jeremy": "Jeremy is the system's orchestrator, not a chat bot; he talks to the system, not in rooms"}
 # True when the most recent offline-capable reply in this task came from canned offline dialogue, not a model.
 REPLY_WAS_OFFLINE: contextvars.ContextVar[bool] = contextvars.ContextVar('REPLY_WAS_OFFLINE', default=False)
 # Show-mode parameters for the reply being generated in this task (modules/mode_resolver.py).
@@ -158,6 +164,11 @@ class BotManager:
             except ValidationError as exc:
                 logger.error("Invalid bot config at %s: %s", path, exc)
                 continue
+            if cfg.bot_id in NOT_CHAT_BOTS:
+                # An older copy of a chat file for him may still sit in a saved-work folder: it is left where it
+                # is and never loaded.
+                logger.info("Not loaded as a chat bot: %s (%s). %s", cfg.bot_id, path.name, NOT_CHAT_BOTS[cfg.bot_id])
+                continue
             # Enrich with canonical character profile if system_prompt is empty
             cfg = self._enrich_from_profile(cfg)
             self._configs[cfg.bot_id] = cfg
@@ -197,6 +208,8 @@ class BotManager:
             self._upsert_inner(config)
 
     def _upsert_inner(self, config: BotConfig) -> None:
+        if config.bot_id in NOT_CHAT_BOTS:
+            raise ValueError(f"'{config.bot_id}' is not a chat bot: {NOT_CHAT_BOTS[config.bot_id]}.")
         existing = self._configs.get(config.bot_id)
         if existing and existing.owner_id != config.owner_id:
             raise PermissionError("Bot ID already registered by another user.")
@@ -670,6 +683,13 @@ class BotManager:
         return "\n".join(lines)
 
     async def _call_provider(self, config: BotConfig, prompt: str) -> str:
+        if config.bot_id in NOT_CHAT_BOTS:
+            raise RuntimeError(f"'{config.bot_id}' is not a chat bot and gets no model reply")
+        # Compose for this call only. Authored profiles and the conversation
+        # parsed by offline responders remain exactly as supplied.
+        config = config.model_copy(update={
+            "system_prompt": with_eq_foundation(config.system_prompt),
+        })
         # The speaking model is primary. The local canonical responder is an
         # explicitly limited contingency if credentials or provider are unavailable.
         if config.bot_id in OFFLINE_RESPONDERS:

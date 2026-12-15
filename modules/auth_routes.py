@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import re
 import secrets
-from typing import Any, Dict, Optional, Literal
+from typing import Any, Callable, Dict, Optional, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -76,6 +76,32 @@ def _validate_password(password: str, username: str) -> None:
     """Accept the user's exact nonempty password without composition rules."""
     if not isinstance(password, str) or not password:
         raise HTTPException(400, "Password must not be empty")
+
+
+# Set by main.py: writes a failed sign-in in the security log (the account name tried; never the password), for
+# automatic security (modules/auto_security.py) to notice someone guessing.
+ON_FAILED_SIGN_IN: Optional[Callable[[str], Any]] = None
+# Automatic security (modules/security_holds.py) can hold sign-ins from a connection after a flood of failed attempts.
+# The host sets SIGN_IN_HELD to (address) -> refusal ('' when it may go on), and ON_SIGNED_IN to (name, role, address),
+# so a connection the owner or a staff account signs in from is never held.
+SIGN_IN_HELD: Optional[Callable[[str], str]] = None
+ON_SIGNED_IN: Optional[Callable[[str, str, str], Any]] = None
+
+
+def release_address(address: str) -> None:
+    """A person undid a hold on this connection: forget the attempts it was held for, or the ordinary limit would
+    go on refusing it for minutes after the press."""
+    _LOGIN_LIMITER.clear_prefix(f"login:{address}:")
+    _GLOBAL_LOGIN_LIMITER.clear(f"global:{address}")
+
+
+def _note_failed_sign_in(username: str) -> None:
+    if ON_FAILED_SIGN_IN is None:
+        return
+    try:
+        ON_FAILED_SIGN_IN(username)
+    except Exception:                       # the refusal stands whether or not the log took it
+        pass
 
 
 def _rate_limit_or_raise(limiter: SlidingWindowLimiter, key: str) -> None:
@@ -158,6 +184,9 @@ async def login(payload: LoginRequest, request: Request, response: Response) -> 
     if _auth_module is None:
         raise HTTPException(503, "Auth system not initialized")
     ip = _client_ip(request)
+    held = SIGN_IN_HELD(ip) if SIGN_IN_HELD is not None else ""
+    if held:                                # before the password is checked, so a held guess learns nothing
+        raise HTTPException(423, held)
     _rate_limit_or_raise(_GLOBAL_LOGIN_LIMITER, f"global:{ip}")
     key = f"login:{ip}:{payload.username.casefold()}"
     _rate_limit_or_raise(_LOGIN_LIMITER, key)
@@ -169,6 +198,7 @@ async def login(payload: LoginRequest, request: Request, response: Response) -> 
     password_ok = _auth_module.verify_password(payload.password, hashed)
     valid = bool(user) and password_ok
     if not valid:
+        _note_failed_sign_in(payload.username)
         raise HTTPException(401, "Authentication failed")
 
     # Transparently migrate legacy/weak hashes after a successful login.
@@ -177,6 +207,11 @@ async def login(payload: LoginRequest, request: Request, response: Response) -> 
 
     _LOGIN_LIMITER.clear(key)
     role = str(user.get("role") or "guest")
+    if ON_SIGNED_IN is not None:
+        try:
+            ON_SIGNED_IN(payload.username, role, ip)
+        except Exception:                       # the sign-in stands whether or not this was noted
+            pass
     token = _auth_module.create_access_token({"sub": payload.username, "role": role})
     _set_ws_session_cookie(response, request, token)
     profile=await userdb.get_profile_by_username(payload.username)
