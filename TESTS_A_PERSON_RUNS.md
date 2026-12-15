@@ -12,6 +12,21 @@ you saw.
 
 ---
 
+## e-Pete when the renderer is not running (added December 15, 2026, from handoffs/EPETE_RENDERER_RESTART_LOOP_2026-12-15.md)
+
+Signed: Claude (AI, Anthropic), December 15, 2026. No AI could run these: they need Windows and your laptop.
+
+1. **It stays quiet on your laptop with the renderer off.** In PowerShell type `$env:PUBCAST_ENABLE_RUST_CAMERA_CONTROL = "0"`,
+   then start PubCast from that same window. The black window should show two red e-PETE lines, the second saying the renderer is
+   turned off and that it stopped trying, and then no more red e-PETE lines. Task Manager should show PubCast's Python
+   using little CPU once it has started.
+2. **Jeremy hears once.** As the owner, open **Jeremy → Cases**. There should be one "twin engine health" item from
+   E-Pete, not one per minute.
+3. **With the renderer on, nothing changes.** Close PubCast, open a new PowerShell window and start PubCast the usual
+   way. If the renderer draws on your laptop, there should be no "twin engine emergency" line at all.
+
+---
+
 ## Jeremy's protocols and the Cases control (added December 15, 2026, from handoffs/JEREMY_PROTOCOLS_AND_CASES_PAGE_2026-12-15.md)
 
 1. **His protocols are there on Windows.** Start PubCast from your usual start file. The black window should show

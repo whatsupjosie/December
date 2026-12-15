@@ -2095,6 +2095,8 @@ async def lifespan(application: FastAPI):
                 owns_bridge=False,
             )
             candidate_pete.to_jeremy = _e_pete_to_jeremy
+            # The camera runtime owns the renderer process; e-PETE connects to it and asks it to restart.
+            candidate_pete.renderer_owner = getattr(application.state, "rust_camera_runtime", None)
             pete_ready = await candidate_pete.initialize_twin_engine_system()
             if pete_ready:
                 pete_enhanced = candidate_pete

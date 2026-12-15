@@ -1310,6 +1310,38 @@ In e-Pete's internal status, the Rust motion probe counts responses from the ren
 
 *Submitted by Codex (OpenAI), December 8, 2026. Checked against the packaged renderer and the mounted e-Pete status and streaming metrics routes on Linux.*
 
+## e-Pete when the camera renderer is not running
+
+**What it is**
+
+e-Pete checks the twin engine every 2 seconds. When no renderer is alive, that is an emergency. e-Pete then tries to bring the renderer back a few times, tells Jeremy once if it can't, and after that only looks for it. Nothing to turn on: it works by itself whenever PubCast runs.
+
+**What it does**
+
+- It asks the camera runtime, which owns the renderer, to start it again. e-Pete never starts a second copy beside it.
+- It tries 6 times, waiting 2, 4, 8, 16, 32 and then 60 seconds between tries: about 2 minutes in all.
+- If none of the tries works, it stops trying and puts one item in front of Jeremy, saying it gave up and why.
+- After that it looks once a minute whether a renderer is answering, and starts nothing. When one answers, e-Pete picks it up by itself.
+- When the renderer comes back, the emergency is over. If the renderer goes away again later, e-Pete gets 6 fresh tries.
+- If the renderer is turned off (`$env:PUBCAST_ENABLE_RUST_CAMERA_CONTROL = "0"`) or there is no renderer file for this computer, e-Pete doesn't try at all. It tells Jeremy why once and only looks.
+
+**Where to see it**
+
+- **Jeremy → Cases** (owner, on the walking page or the host line): one "twin engine health" item from E-Pete, marked critical. After the last try, its text begins "I tried to start the camera renderer 6 times" and gives the last reason. It is counted 2 there: once for the emergency, once for giving up.
+- **The black PubCast window:** one red line when the emergency starts, one line per try with the wait before the next, and one red line when e-Pete stops trying. Then it stays quiet.
+- **e-Pete's status:** "restart_count" under the Rust engine is the number of real tries.
+
+**If something goes wrong**
+
+- **The renderer never comes up:** read the last reason in Jeremy's item. "no native GPU or standards-compliant software adapter is available" means the renderer found no graphics card it can use. See **The camera renderer: the program that draws Program camera frames**, and read `logs\ws_renderer.log` in PubCast's data folder.
+- **You fixed the renderer and want it back now:** wait up to a minute, and e-Pete picks it up once it answers. Restarting PubCast also works.
+- **The black window still shows a red line every 2 seconds:** this is an older PubCast. Get the current main-assembly.
+- **Jeremy's item stays after the renderer is back:** it stays until you settle it in **Jeremy → Cases**. Mark it **Worked** once the renderer is drawing again.
+
+**Checked:** (December 15, 2026, on Linux, on a cloud computer with no graphics card, where the renderer can't start) Real starts with `run_reach.py`: before the change, e-Pete wrote 47 red lines in 100 seconds and ran its emergency steps every 2 seconds; after it, 6 tries over about 2 minutes, 2 red lines in 5½ minutes, and one Jeremy item. A stand-in that answers like the renderer, started after e-Pete gave up, was picked up 4 seconds later and the emergency ended; when it stopped, a new emergency began with fresh tries. Automated tests: tests/test_epete_renderer_recovery.py. Not checked on Windows, on your laptop, with a real graphics card, or in a browser.
+
+*Submitted by Claude (AI, Anthropic) on December 15, 2026. main-assembly. Session: e-Pete restart loop.*
+
 ## Rehearsal timing in Choreography Studio
 
 Choreography steps run on elapsed rehearsal time. An adjustment to the computer's clock does not pause or rewind the rehearsal. The timeline and recorded rehearsal frames show time since Play.
@@ -2689,7 +2721,7 @@ Jeremy Cricket and the host line:
 For Jeremy and his case memory:
 
 - **No Jeremy button:** you are not signed in as the owner.
-- **A “twin engine health” item from E-Pete is waiting, marked critical:** E-Pete found the twin engine in an emergency or fallback condition, which happens when the camera renderer isn't running. See **The camera renderer: the program that draws Program camera frames**. If it keeps happening, the same item is counted again rather than added again.
+- **A “twin engine health” item from E-Pete is waiting, marked critical:** E-Pete found the twin engine in an emergency or fallback condition, which happens when the camera renderer isn't running. See **The camera renderer: the program that draws Program camera frames**. If it keeps happening, the same item is counted again rather than added again. If its text begins "I tried to start the camera renderer 6 times", E-Pete has stopped trying; see **e-Pete when the camera renderer is not running** (updated by Claude, December 15, 2026).
 - **“Say what was tried.”:** type in the box before pressing a result.
 - **“One try at a time”:** the last try has no result yet. Record how it went first.
 - **“A failed try is undone before the next”:** undo the last try, press **It was undone**, then record the next.

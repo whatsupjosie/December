@@ -245,6 +245,11 @@ class PeteEnhanced(BasePete):
     character slot, not guest-facing, and not a replacement for Jeremy, Bubble
     Stack, Session Runtime, Room Conductor, cameras, recording, or governance.
     """
+
+    # Waits before each try to bring the renderer back in one emergency: about two minutes of tries in all.
+    # After the last one fails e-PETE stops starting it and only looks for it every RENDERER_WATCH_S seconds.
+    RENDERER_RETRY_DELAYS_S = (2.0, 4.0, 8.0, 16.0, 32.0, 60.0)
+    RENDERER_WATCH_S = 60.0
     
     def __init__(
         self,
@@ -282,6 +287,16 @@ class PeteEnhanced(BasePete):
         # Emergency / fallback protocols
         self._emergency_streaming_fallback = False
         self._rust_engine_restart_count = 0
+        # Renderer recovery during one emergency. A missing renderer used to be "restarted" on every
+        # 2-second health check, forever, with an error line each time. Now e-PETE tries a few times with a
+        # growing wait (RENDERER_RETRY_DELAYS_S), tells Jeremy once if it gives up, and after that only checks
+        # once a minute whether a renderer has come up, so recovery still works without the CPU and log cost.
+        self._clock = time.monotonic
+        self._recovery_attempts = 0
+        self._recovery_next_at = 0.0
+        self._recovery_gave_up = False
+        self._recovery_last_reason = ""
+        self._emergency_episode_open = False
         self._runtime_mode = "uninitialized"
         self._runtime_activation = "not_started"
         self._runtime_notes: List[str] = []
@@ -290,6 +305,11 @@ class PeteEnhanced(BasePete):
         # and engine control operator" do). main.py sets this to put an item in Jeremy's intake
         # (modules/jeremy_queue.py): async to_jeremy(subject, urgency, summary).
         self.to_jeremy: Optional[Any] = None
+        # Who starts and stops the renderer process. main.py sets this to the camera runtime
+        # (modules/rust_camera_runtime.py), which starts the renderer with the camera-control password; e-PETE then
+        # only connects to that renderer and asks the owner to start it again in an emergency. None (standalone
+        # e-PETE) keeps the older behaviour: VoxelWebRTCBridge starts the renderer itself.
+        self.renderer_owner: Optional[Any] = None
 
         logger.info("e-PETE internal twin-engine orchestrator initialized")
 
@@ -484,7 +504,8 @@ class PeteEnhanced(BasePete):
             self.webrtc_bridge = None
             return False
         try:
-            self.webrtc_bridge = VoxelWebRTCBridge()
+            # With an owner (full PubCast), connect to its renderer only; never start a second, password-less copy.
+            self.webrtc_bridge = VoxelWebRTCBridge(auto_start=self.renderer_owner is None)
 
             if _PUBCAST_VOXEL_INTEGRATION_AVAILABLE:
                 self.voxel_integration = PubCastVoxelIntegration(
@@ -535,26 +556,7 @@ class PeteEnhanced(BasePete):
         """Enhanced monitoring loop for twin engine health"""
         while self._monitoring_active:
             try:
-                # Collect twin engine metrics
-                self._twin_metrics = await self._collect_twin_engine_metrics()
-                
-                # Assess twin engine health
-                old_health = self._twin_engine_health
-                self._twin_engine_health = self._assess_twin_engine_health(self._twin_metrics)
-                
-                # Handle health changes
-                if self._twin_engine_health != old_health:
-                    await self._handle_twin_engine_health_change(old_health, self._twin_engine_health)
-                
-                # Optimize performance based on current load
-                if self._adaptive_quality_enabled:
-                    await self._optimize_twin_engine_performance()
-                
-                # Emergency protocols
-                if self._twin_engine_health in [TwinEngineHealth.CRITICAL, TwinEngineHealth.EMERGENCY]:
-                    await self._handle_twin_engine_emergency()
-                
-                self._last_twin_engine_check = time.time()
+                await self._twin_engine_check_once()
                 await asyncio.sleep(2.0)  # Check every 2 seconds
                 
             except asyncio.CancelledError:
@@ -562,6 +564,29 @@ class PeteEnhanced(BasePete):
             except Exception as e:
                 logger.error(f"e-PETE: Twin engine monitoring error: {e}")
                 await asyncio.sleep(5.0)
+
+    async def _twin_engine_check_once(self) -> None:
+        """One health check of the twin engine: what the monitoring loop does every 2 seconds."""
+        # Collect twin engine metrics
+        self._twin_metrics = await self._collect_twin_engine_metrics()
+
+        # Assess twin engine health
+        old_health = self._twin_engine_health
+        self._twin_engine_health = self._assess_twin_engine_health(self._twin_metrics)
+
+        # Handle health changes
+        if self._twin_engine_health != old_health:
+            await self._handle_twin_engine_health_change(old_health, self._twin_engine_health)
+
+        # Optimize performance based on current load
+        if self._adaptive_quality_enabled:
+            await self._optimize_twin_engine_performance()
+
+        # Emergency protocols (only an EMERGENCY is acted on; see _handle_twin_engine_emergency)
+        if self._twin_engine_health in [TwinEngineHealth.CRITICAL, TwinEngineHealth.EMERGENCY]:
+            await self._handle_twin_engine_emergency()
+
+        self._last_twin_engine_check = time.time()
 
     async def _collect_twin_engine_metrics(self) -> TwinEngineMetrics:
         """Collect comprehensive metrics from both engines"""
@@ -679,7 +704,11 @@ class PeteEnhanced(BasePete):
 
     async def _handle_twin_engine_health_change(self, old_health: TwinEngineHealth, new_health: TwinEngineHealth):
         """React to twin engine health changes"""
-        
+        if old_health == TwinEngineHealth.EMERGENCY and new_health != TwinEngineHealth.EMERGENCY:
+            if getattr(self, "_emergency_episode_open", False):
+                logger.info("e-PETE: twin engine emergency over (health now %s)", new_health.value)
+            self._end_emergency_episode()
+
         if new_health == TwinEngineHealth.PERFECT:
             await self._report_status("e-PETE: primary runtime health perfect. "
                                     f"<16ms latency, {self._twin_metrics.streaming_fps:.1f}fps streaming")
@@ -770,25 +799,147 @@ class PeteEnhanced(BasePete):
             await self._report_status("e-PETE: Streaming optimization active for multiple viewers")
 
     async def _handle_twin_engine_emergency(self):
-        """Handle twin engine emergency situations"""
+        """Handle a twin engine emergency without a restart storm.
+
+        Called on every health check while the health is CRITICAL or EMERGENCY. Only EMERGENCY (no renderer
+        alive) is acted on. The first check of an emergency logs it once and runs the emergency protocols once.
+        Then the renderer is started again only when its wait in RENDERER_RETRY_DELAYS_S has passed; after the
+        last try fails, Jeremy is told once and e-PETE only looks every RENDERER_WATCH_S seconds whether a
+        renderer has come up (it starts nothing then). When the health leaves EMERGENCY,
+        _end_emergency_episode() clears all of this, so a later emergency gets its tries again.
+        """
         try:
-            # Emergency protocols
-            if self._twin_engine_health == TwinEngineHealth.EMERGENCY:
-                logger.error("e-PETE: Twin engine system failure - attempting recovery")
-                
-                # Try to restart the Rust engine
-                if self.voxel_integration:
-                    await self.voxel_integration._restart_voxel_engine()
-                    self._rust_engine_restart_count += 1
-                
-                # Enable emergency fallback streaming
+            if self._twin_engine_health != TwinEngineHealth.EMERGENCY:
+                return
+            now = self._clock()
+            if not self._emergency_episode_open:
+                self._emergency_episode_open = True
+                self._recovery_attempts = 0
+                self._recovery_gave_up = False
+                self._recovery_last_reason = ""
+                self._recovery_next_at = now + self.RENDERER_RETRY_DELAYS_S[0]
                 self._emergency_streaming_fallback = True
-                
-                # Report to base Pete for system-level emergency protocols
+                logger.error("e-PETE: twin engine emergency: no renderer is alive. Trying to bring it back "
+                             "%d times over about %d seconds.", len(self.RENDERER_RETRY_DELAYS_S),
+                             int(sum(self.RENDERER_RETRY_DELAYS_S)))
+                # Base Pete's system-level emergency protocols, once per emergency rather than every 2 seconds.
                 await self._activate_emergency_protocols(self._twin_metrics.base_metrics)
-                
+                cannot = self._renderer_cannot_be_started()
+                if cannot:
+                    await self._stop_trying(f"{cannot} There is nothing for e-PETE to restart.")
+                return
+
+            if now < self._recovery_next_at:
+                return
+
+            if self._recovery_gave_up:
+                # Look only: a renderer someone started (or one that came back by itself) is picked up again.
+                self._recovery_next_at = now + self.RENDERER_WATCH_S
+                if await self._renderer_answering():
+                    await self._try_renderer_recovery(look_only=True)
+                return
+
+            await self._try_renderer_recovery(look_only=False)
         except Exception as e:
             logger.error(f"e-PETE: Emergency handling error: {e}")
+
+    def _renderer_cannot_be_started(self) -> str:
+        """Why e-PETE has no renderer to start, or "" when it can try."""
+        bridge = self.webrtc_bridge
+        if bridge is None or not callable(getattr(bridge, "connect_renderer_websocket", None)):
+            return "The renderer connection part is missing in this build."
+        owner = self.renderer_owner
+        if owner is not None:
+            if not getattr(owner, "enabled", False):
+                return ("The camera renderer is turned off for this run (PUBCAST_ENABLE_RUST_CAMERA_CONTROL is 0, "
+                        "or there is no renderer file for this computer).")
+            return ""
+        if not getattr(bridge, "available", False):
+            return f"The renderer program was not found ({getattr(bridge, 'renderer_binary', 'bin/ws_renderer')})."
+        if os.getenv("PUBCAST_ENABLE_RUST_CAMERA_CONTROL", "").strip() not in {"", "1"}:
+            return "The renderer is switched off (PUBCAST_ENABLE_RUST_CAMERA_CONTROL is set to something other than 1)."
+        return ""
+
+    async def _renderer_answering(self) -> bool:
+        """Is anything listening where the renderer should be? A look only: nothing is started."""
+        port_open = getattr(self.webrtc_bridge, "_port_open", None)
+        if not callable(port_open):
+            return False
+        try:
+            return bool(await asyncio.to_thread(port_open))
+        except Exception:
+            return False
+
+    async def _try_renderer_recovery(self, *, look_only: bool) -> bool:
+        """One try at getting the renderer back.
+
+        The renderer is started by its owner: in full PubCast that is the camera runtime
+        (modules/rust_camera_runtime.py), which starts it with the camera-control password and has its own
+        crash restarts; e-PETE asks it to start and never starts a second copy beside it. Standalone e-PETE
+        (no owner) starts it through VoxelWebRTCBridge. Either way e-PETE's own probe then decides whether the
+        renderer is alive."""
+        if not look_only:
+            self._recovery_attempts += 1
+            self._rust_engine_restart_count += 1
+            logger.warning("e-PETE: starting the renderer again (try %d of %d)",
+                           self._recovery_attempts, len(self.RENDERER_RETRY_DELAYS_S))
+        reason = ""
+        owner = self.renderer_owner
+        if owner is not None:
+            try:
+                await owner.start()
+            except Exception as exc:
+                reason = "the camera runtime could not start it: " + " ".join(str(exc).split())[:240]
+        if reason and not look_only:
+            ok = False
+        else:
+            try:
+                ok = bool(await self.webrtc_bridge.connect_renderer_websocket())
+            except Exception as exc:
+                ok, reason = False, f"starting it raised an error: {exc}"
+        if ok:
+            monitor = getattr(self.webrtc_bridge, "start_frame_monitoring", None)
+            if callable(monitor):
+                started = monitor()
+                if asyncio.iscoroutine(started):
+                    await started
+            self._set_voxel_renderer_connected(
+                "Renderer came back during an e-PETE emergency and is connected over its WebSocket again.")
+            logger.info("e-PETE: renderer is answering again%s",
+                        " (found on a once-a-minute look)" if look_only else f" after try {self._recovery_attempts}")
+            return True
+        if not reason:
+            status = self.webrtc_bridge.get_status() if hasattr(self.webrtc_bridge, "get_status") else {}
+            reason = str(status.get("reason") or "it did not answer")
+        self._recovery_last_reason = reason
+        if look_only:
+            return False
+        if self._recovery_attempts >= len(self.RENDERER_RETRY_DELAYS_S):
+            await self._stop_trying(
+                f"I tried to start the camera renderer {self._recovery_attempts} times over about "
+                f"{int(sum(self.RENDERER_RETRY_DELAYS_S))} seconds and it did not come up. "
+                f"Last reason: {self._recovery_last_reason[:170]}.")
+        else:
+            wait = self.RENDERER_RETRY_DELAYS_S[self._recovery_attempts]
+            self._recovery_next_at = self._clock() + wait
+            logger.warning("e-PETE: renderer did not come back (%s); next try in %d seconds",
+                           self._recovery_last_reason, int(wait))
+        return False
+
+    async def _stop_trying(self, why: str) -> None:
+        """Stop starting the renderer for this emergency, say so once in the log and once to Jeremy."""
+        self._recovery_gave_up = True
+        self._recovery_next_at = self._clock() + self.RENDERER_WATCH_S
+        logger.error("e-PETE: %s Stopped trying; looking once a minute for a renderer to come up.", why)
+        await self._tell_jeremy("critical", f"{why} I stopped trying and look once a minute for it.")
+
+    def _end_emergency_episode(self) -> None:
+        """The emergency is over (a renderer is alive again): the next one starts with fresh tries."""
+        self._emergency_episode_open = False
+        self._recovery_attempts = 0
+        self._recovery_gave_up = False
+        self._recovery_last_reason = ""
+        self._recovery_next_at = 0.0
 
     async def _test_complete_pipeline(self) -> bool:
         """Test the current available e-PETE transport path honestly."""

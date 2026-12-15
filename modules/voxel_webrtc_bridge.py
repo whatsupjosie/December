@@ -177,7 +177,10 @@ class VoxelWebRTCBridge:
             return False
 
         switched_off = os.getenv("PUBCAST_ENABLE_RUST_CAMERA_CONTROL", "").strip() not in {"", "1"}
-        if not self._port_open() and self.auto_start and not switched_off:
+        # A renderer this bridge started earlier that is still running but not listening yet is waited for,
+        # not joined by a second copy (e-PETE may ask again while it is still starting).
+        still_starting = self._process is not None and self._owns_process and self._process.poll() is None
+        if not self._port_open() and self.auto_start and not switched_off and not still_starting:
             try:
                 env = os.environ.copy()
                 # The selected bridge port must win over an inherited environment.
