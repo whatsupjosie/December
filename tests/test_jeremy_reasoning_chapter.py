@@ -199,3 +199,12 @@ def test_jeremys_protocols_are_read_from_system_memory_and_listed_not_offered(tm
     assert out["from"]["Jeremy's protocols"] == 1
     listed = cases.suggest("protocol: stream stopped")
     assert listed["courses"] == [] and listed["not_offered"][0]["course"].startswith("Restart the encoder")
+
+
+def test_intake_summary_keeps_jeremys_name():
+    """For Jeremy used to show "Asked for jeremy": the whole line was lowercased after its first letter."""
+    from modules.cricket_line import intake_summary
+    assert intake_summary("jeremy", "it is about the characters").startswith("Asked for Jeremy; ")
+    assert intake_summary("help", "the system itself may be failing") == \
+        "Asked for help; Jeremy Cricket's reading: the system itself may be failing."
+

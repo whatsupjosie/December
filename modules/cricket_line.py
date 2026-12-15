@@ -662,6 +662,13 @@ class LineHost:
     person_cases: Any = None
 
 
+def intake_summary(kind: str, why: str) -> str:
+    """The line For Jeremy shows for a request Jeremy Cricket passed to Jeremy. Only the first letter is raised, so
+    "asked for Jeremy" keeps his name ("Asked for Jeremy", not "Asked for jeremy")."""
+    words = KIND_WORDS.get(kind, kind)
+    return f"{words[:1].upper()}{words[1:]}; Jeremy Cricket's reading: {why}."
+
+
 def went_to(kind: str, title: str) -> str:
     """What the sender is told about where it went. `title` is who is in charge ("owner", "director", "host")."""
     lead = "" if title == "owner" else title
@@ -785,7 +792,7 @@ def create_cricket_router(line: CricketLine, host: LineHost, manual: Optional[Cr
         if intake is None:
             return None
         item = intake.raise_item("jeremy_cricket", f"request {rid}", line.urgency_of(rid),
-                                 f"{KIND_WORDS.get(kind, kind).capitalize()}; Jeremy Cricket's reading: {why}.", rid)
+                                 intake_summary(kind, why), rid)
         if item.get("new") and host.on_jeremy is not None:
             try:
                 await host.on_jeremy(item)
@@ -1203,5 +1210,6 @@ def create_cricket_router(line: CricketLine, host: LineHost, manual: Optional[Cr
 
 
 __all__ = ["CricketLine", "CricketLineError", "LineHost", "Viewer", "create_cricket_router", "cricket_name",
+           "intake_summary",
            "looks_alike", "first_urgency", "people_named", "service_order", "went_to", "KINDS", "KIND_WORDS",
            "KIND_AUTHORITY", "WAITING", "ANSWERED", "CLOSED", "CRITICAL", "IMPORTANT", "SMALL", "AGED_AFTER"]

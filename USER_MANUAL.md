@@ -292,7 +292,7 @@ Open your Cricket. Choose one of the six buttons, type, and press **Send private
 **How to use it**
 
 - **Help me** goes to the owner and anyone allowed to answer help requests.
-- **Ask for Jeremy:** Jeremy cannot receive messages yet. It goes to whoever answers for the host, and to the owner.
+- **Ask for Jeremy** goes to Jeremy. Jeremy Cricket reads it first: one about tampering or safety goes to security, a ban or an appeal to the owner, and people, doors or rooms to whoever is in charge. Everything else lands in **For Jeremy**, and the line under the button says “Jeremy Cricket passed it to Jeremy.” If Jeremy's intake isn't running, it goes to whoever answers for the host, and to the owner.
 - **Ask for the host** goes to the director of a shoot or the host of a gathering, and to the owner. With neither, to the owner.
 - **Ask the owner** is read by the owner only. Use it to disagree with a decision.
 - **Password help** goes to the owner and anyone the owner chose for passwords. Never type a password into it; the words are kept.
@@ -318,6 +318,8 @@ Open your Cricket. Choose one of the six buttons, type, and press **Send private
 
 *Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: this is now in main-assembly, merged through branch claude/integration-2026-12-09; the "not yet in main-assembly" notes above describe when they were written. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
 
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 15, 2026. main-assembly. **Ask for Jeremy** said Jeremy could not receive messages. Since December 13 he can: it goes into **For Jeremy** unless Jeremy Cricket reads it as someone else's. Checked on a real running PubCast with sign-in required (Linux): a guest's Ask for Jeremy about characters forgetting landed in For Jeremy.*
+
 ---
 
 ## Your Cricket answers “how do I” from this manual
@@ -330,7 +332,8 @@ Open your Cricket, press **Help me**, type your question, and press **Send priva
 
 - Ask the way you would ask anyone: “How do I freeze someone?”, “Where is the Cricket button?”, or the words of a message on your screen.
 - The answer is this manual's own words for that entry, with a friendly line before and after. Your Cricket does not use AI and needs no internet.
-- If two entries fit, it gives the closer one and names the other.
+- If one entry fits better, it gives that one and names the other. If two fit equally well, it asks which you mean: say “the first one”, “the second one” or a few words of the title, and it answers from that entry.
+- An entry that didn't get you there (you wrote back for a person) is not offered to you again. Everyone else still gets it.
 - Didn't help? Write back in the same conversation. It then goes to a person, and you keep the place in line you had from the start.
 - It only answers **Help me** questions. It never answers a crash, a security flag, or anything that names a person; those go straight to people.
 - Questions it could not answer are written in the security log as “manual miss”, so the owner can see what this manual still needs.
@@ -347,6 +350,8 @@ Open your Cricket, press **Help me**, type your question, and press **Send priva
 *Submitted by Claude Opus 5.5 (AI, Anthropic) on December 8, 2026. Code: branch claude/cricket-desk-fixes-2026-12-07, commit 9b8a649c. Not yet in main-assembly. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
 
 *Changed by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026: this is now in main-assembly, merged through branch claude/integration-2026-12-09; the "not yet in main-assembly" notes above describe when they were written. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 15, 2026. main-assembly. Added: the Cricket asks which entry you mean when two fit equally well, and doesn't offer you again an entry that didn't get you there. Checked on a real running PubCast with sign-in required (Linux): “How do I open the log?” was asked back as “The Positions and security log page” or “The security log”, and “the second one” was answered from “The security log”.*
 
 ---
 
@@ -1782,6 +1787,8 @@ The owner only. Open the Cricket button on the walking page (address ending /wal
 - E-Pete raises the twin engine's health when it turns critical or reaches an emergency. If it keeps happening, the same item is counted again rather than added again.
 - Items are in the order to take them: a crash first; then a small item that has waited twenty seconds and an important one take turns, so neither is buried.
 - Type what you tried, then say how it went: **Worked**, **Partly**, **Didn’t work** or **Done, not sure yet**. Worked and Done, not sure yet close the item. Partly and Didn’t work keep it open, with the try listed on it, so you go on to the next. Every try goes into Jeremy's case memory with its result. (Until December 14 this was one **Done** button.)
+- **One try at a time.** A try with no result yet is settled before the next. A try that failed and can be undone (a mute is undone by unmuting) shows **Undo it first** and an **It was undone** button: undo it, press the button, then record the next try.
+- The item's last line says what to do now: try a course, ask one question first, or pass it up to you with every try listed. See **How Jeremy decides what to try next, and each person's own record**.
 - **What worked before:** an open item lists what was tried on the same kind of matter before, best chance first, with how often it worked and how sure that is. Press **Use this** to put one in the box. Something already tried on this item without working is moved to the end and marked, so it is never offered first again. With nothing like it before, the item says there is nothing to go on yet.
 
 **If something goes wrong**
@@ -1796,6 +1803,8 @@ The owner only. Open the Cricket button on the walking page (address ending /wal
 *Submitted by Claude Opus 5.5 (AI, Anthropic) on December 13, 2026, on main-assembly, in the commit that adds `handoffs/CRICKET_NETWORK_STEP2_2026-12-13.md`. Task: "Build the Cricket network into PubCast", step 2.*
 
 *Changed by Claude Opus 5.5 (AI, Anthropic) on December 14, 2026, on main-assembly, in the commit that adds `modules/jeremy_cases.py` (Jeremy's case memory): the Done button became the four result buttons, and each open item shows what worked before. Checked on a real running PubCast with sign-in required (Linux), through the API and by pressing **Use this** and **Worked** in Chrome. Not checked on Windows, a phone or a screen reader.*
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 15, 2026. main-assembly. Added one try at a time, **It was undone**, and the line that says what to do now. Checked on a real running PubCast with sign-in required (Linux): a failed mute refused the next try until it was undone, then the next try went in. The button was pressed in a simulated page (jsdom) against the real server, not in a real browser.*
 
 ---
 
@@ -2396,7 +2405,7 @@ The stage's own buttons (**3-Point**, **Broadcast** and so on) still work and pu
 
 **How the odds are worked out**
 
-Each course starts at an even chance, and each result moves it: worked counts as a success, didn't work as a failure, partly as half of each, and not known is left out. With fewer than three results it says the guess is too few to lean on, and below ten it says it is a rough guess. Courses are ranked by chance of working, then by how many results stand behind them. Cost and disruption are not recorded anywhere yet, so they do not count. It suggests; a person chooses.
+Each course starts at an even chance, and each result moves it: worked counts as a success, didn't work as a failure, partly as half of each, and not known is left out. The starting library (this manual's entries, Jeremy's protocols and the test kit's practice cases) moves that first guess at half weight. It is never counted as a result, and it is left out of the case and try counts. With fewer than three results it says the guess is too few to lean on, and below ten it says it is a rough guess. Courses are ranked by chance of working, then by how many results stand behind them. Cost is not recorded anywhere yet, so it does not count. Who may make a try is decided by Pub Manager's rules (see **How Jeremy decides what to try next, and each person's own record**). It suggests; a person chooses.
 
 It lives in Jeremy's own store (`system/system_memory.db` in the data folder) next to his protocols, not in a database of its own. No AI is used and it works offline.
 
@@ -2408,6 +2417,8 @@ It lives in Jeremy's own store (`system/system_memory.db` in the data folder) ne
 **Checked:** automated tests on its own and on a real running PubCast with sign-in required (Linux, temporary data folder): a manual answer followed by writing back recorded as didn't work, one closed by the person as worked; a red try kept an item open and a green one closed it; the next item of the same kind ranked the course that worked first and put the one that failed on it last; no one's words in the store; the memory map lists it. Not checked on Windows or a phone.
 
 *Submitted by Claude Opus 5.5 (AI, Anthropic) on December 14, 2026. main-assembly.*
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 15, 2026. main-assembly. Added how the starting library moves the first guess, and that Pub Manager's rules decide who may make a try. Checked on a real running PubCast with sign-in required (Linux): the library was seeded at start, and the case and try counts left it out.*
 
 ---
 
@@ -2461,7 +2472,7 @@ identity from his wardrobe file.
 
 - Nothing to switch on. It runs whenever PubCast runs.
 - To see what he has done and why (moderator or higher): `/api/internal/room-conductor/status` on PubCast's address.
-  `recent_decisions` lists each choice with its reason in plain words, `starters_offered` lists the conversation
+  Under `stats`, `recent_decisions` lists each choice with its reason in plain words, `starters_offered` lists the conversation
   starters he offered and each character's answer, `pending_shares` lists reflections waiting for a turn to speak,
   `free_local_characters` lists who can take part, and `jeremy_identity_vessel` says whether his identity was loaded.
 
@@ -2505,6 +2516,8 @@ wardrobe checks are each tested on their own. Not checked with a real Ollama, in
 
 *Submitted by Claude Opus 5.5 (AI, Anthropic) on December 14, 2026. main-assembly.*
 
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 15, 2026. main-assembly. Said that the lists are under `stats`. Checked on a real running PubCast (Linux). Also from reading the code, not tested on Windows: Jeremy's voice and the characters' reflections go to Ollama only. The model that START_GEMMA_WINDOWS.bat runs is not used for them, so without Ollama, Jeremy answers with a canned offline line. Everything else in the Cricket network works without any model.*
+
 ## How Jeremy decides what to try next, and each person's own record
 
 Jeremy now checks before he leans on what worked before, keeps to Pub Manager's safety rules on every try, remembers
@@ -2522,9 +2535,10 @@ what helped each person, follows what led to a problem, and asks one question wh
 
 **What it does**
 
-- **Check before leaning on it.** A course that worked three or more times recently: lean on it. Fewer than three
-  results: ask before relying on it. It worked only on an older build of PubCast, or its last result is more than 180
-  days old: check first.
+- **Check before leaning on it.** Each course says one of four things. **Untried**: no result is known for it yet.
+  **Check first**: it worked before, but never on the build of PubCast running now, or its last known result is more
+  than 180 days old. **Ask**: fewer than three results are known. **Lean on it**: three or more results, none of the
+  above.
 - **Pub Manager's rules on every try.** Kicking and banning are only ever done by a person. Muting, holding, freezing
   and the like are done automatically only when Pub Manager approves. Jeremy's own harmless courses (pointing someone to
   the manual, inviting a character) are always allowed. A course nobody has described is only tried by a person.
@@ -2560,5 +2574,144 @@ a miss for one person is kept in Jeremy's vessel and that entry isn't offered to
 and its answer, a failed mute blocking the next try until it is undone, and a crash linked to the how-to before it. The
 For Jeremy lines and the **It was undone** button were checked with a simulated page (jsdom) against the real server,
 not in a real browser. Not checked on Windows, a phone or a screen reader.
+
+*Submitted by Claude Opus 5.5 (AI, Anthropic) on December 15, 2026. main-assembly.*
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 15, 2026. main-assembly. **Check before leaning on it** said a course had to work three times; it needs three known results of any kind, so the wording was corrected to match the program. See also **Crickets, the Cricket network and Jeremy: a working guide**.*
+
+## Crickets, the Cricket network and Jeremy: a working guide
+
+This entry ties the Cricket and Jeremy entries together: who does what, how a request travels, how to get the most out of them, how to check they are running, and how to fix them. Each part has its own entry with the details; this one names it in bold.
+
+**Who does what**
+
+- **Your Cricket:** your private line to the people running PubCast, one per person and per session. It answers greetings and how-to questions from this manual and sends everything else to a person. See **Your Cricket (your private line)**, **Sending a private request**, **Your own Cricket for each session** and **Show me and Take me there**.
+- **Jeremy Cricket:** reads what your own Cricket couldn't answer and sends it to the right place (security, the owner, whoever is in charge, or Jeremy). He also posts the short notices on the host line and asks the director for help when a Cadet is unsure. See **Jeremy Cricket decides whose request it is**.
+- **Jeremy:** the conductor. The owner works his intake, **For Jeremy**. He keeps a case memory of what was tried and how it turned out, decides what to try next, invites characters to share their thoughts in the rooms, and speaks as a character himself. See **For Jeremy: Jeremy's intake**, **Jeremy's case memory: what was tried and how it turned out**, **How Jeremy decides what to try next, and each person's own record** and **Jeremy's conductor offers and his identity vessel**.
+- **The desk:** where hosts and staff answer requests. See **The desk: answering people**.
+- **Cricket Cadets:** bots that run the switcher or a camera on the director's written order. See **Cricket Cadets: a bot on the switcher that follows your orders**.
+- **Automatic security:** notices trouble in the security log, holds trouble with the system by itself, and drafts warnings for a person to send. See the three **Automatic security** entries and **Looking into a problem three people reported**.
+- **Pub Manager:** the rules on who may do what. Kicking and banning are only ever done by a person; muting, holding and freezing are done automatically only with Pub Manager's approval.
+- **E-Pete and Alex** can also put things in front of Jeremy. E-Pete raises the twin engine's health.
+
+**Which parts use an AI model**
+
+Only two things here use a model: Jeremy's own voice in the rooms, and the reflections and answers of the characters he invites (only characters on Ollama are invited). Both go to Ollama. The characters' own talk in the rooms uses whatever AI each character is set to, as it always has. Everything else (your Cricket's answers, Jeremy Cricket's sorting, the desk, For Jeremy, the case memory, Cadets and automatic security) follows written rules, needs no model and no internet, and keeps working when the model is off.
+
+**How a request travels**
+
+1. You open your Cricket, choose a button, type, and press **Send privately**.
+2. **Help me** with a how-to question that names nobody: your Cricket answers from this manual at once. If two entries fit equally well, it asks which you mean. It never offers you again an entry that didn't get you there.
+3. **Help me** or **Ask for Jeremy** that your Cricket can't answer: Jeremy Cricket reads it and sends it to security, the owner, whoever is in charge, or Jeremy. The line under the button says where it went. The other four buttons go where you chose, and nothing moves them.
+4. For Jeremy: it lands in **For Jeremy**, with a system check if the system may be failing, and Jeremy says on the host line that something is waiting. A crash also stays on the help desk so a person answers at once.
+5. People answer on the desk. The owner works For Jeremy and records each try and how it went.
+6. Every move is written in the security log, with the reason. Nobody's own words go into the log.
+
+**Getting the most out of them**
+
+For everyone:
+
+- Ask a how-to question with **Help me** and don't name anyone in it. A request that names a person always goes to a person.
+- One problem per request, in plain words: what happened and where. Jeremy Cricket sorts by the words you use.
+- If the answer was wrong or didn't help, write back in the same conversation. You keep your place in line, a person picks it up, and your Cricket learns not to offer you that entry again.
+- If the answer did help, press **Close** yourself. That is counted as the entry having worked, which helps the next person.
+- Something feels like tampering (someone keeps muting your mic, a hacked account): use **Flag security**. It skips the three-second wait between requests.
+- Never type a password into any Cricket box. The words are kept.
+
+For hosts and staff on the desk:
+
+- Use **Still working on it** rather than leaving a request silent, and **Answered** when it is.
+- Fix the urgency if PubCast guessed wrong. It never lowers urgency by itself.
+- When a request says “Jeremy Cricket sent it to …”, the reason is in the security log.
+
+For the owner, in **For Jeremy**:
+
+- Take the items in the order shown. Read the last line of each item: it says what to do now and why.
+- Record every try with its real result. **Didn't work** and **Partly** are worth as much to Jeremy as **Worked**: they are what he learns from. **Done, not sure yet** teaches him nothing, so keep it for when you really don't know.
+- Describe the same fix in the same words each time. Jeremy matches tries by their words (ignoring capitals and punctuation), so “restarted the page” and “reloaded the browser tab” count as two different fixes.
+- If a failed try can be undone, undo it and press **It was undone** before the next try.
+- Now and then, open `/api/cricket/jeremy/library` to see which fixes work for which kind of problem.
+
+For directors with Cadets: give an order a hold, a cue or a `when` line between switches, and read **Who the Cadets can see** before naming people.
+
+**Checking that it is all running**
+
+When PubCast starts, the black window (or the log) shows these lines. Each one says that a part is up:
+
+- `[4/12] CricketKeeper + SystemMemory ready`
+- `Jeremy wears his identity vessel (… characters)`
+- `Jeremy's starting library: … added, … already there (…)`
+- `Each person's case record is kept in Jeremy's vessel`
+- `[15b] RoomConductor (Jeremy Cricket) ready — conducting conversations`
+
+As the owner, these addresses on PubCast's own address show more:
+
+- `/api/cricket/jeremy`: every item waiting in For Jeremy, with what to do next.
+- `/api/cricket/jeremy/library`: everything Jeremy has learned.
+- `/api/internal/room-conductor/status` (moderator or higher): what Jeremy the conductor is doing, under `stats`.
+- `/positions`: the security log, sessions, and **Who has a Cricket**.
+
+**Where everything is kept**
+
+All of it is in your saved-work folder (the folder the black window names when PubCast starts):
+
+- `cricket_line.db`: every request and conversation.
+- `crickets\roster.db`: who has which Cricket. `crickets\jeremy_intake.db`: the For Jeremy items. `crickets\investigations.db`, `crickets\memory_access.db` and `crickets\cadets.db`: investigations, memory requests and Cadets.
+- `system\system_memory.db`: Jeremy's case memory, his protocols and the starting library.
+- `pubpartner\vessels\jeremy.pubpartner`: Jeremy's identity and each person's own record. It is made from `pubpartner\wardrobes\jeremy.ppwear`.
+- `governance\governance.db`: the security log. `security\holds.db`: automatic security's holds.
+
+Before you try to fix anything by hand, stop PubCast and copy the whole saved-work folder somewhere safe. Don't delete these files: deleting one throws away its history, and PubCast starts that part again empty.
+
+**If something goes wrong**
+
+Your Cricket:
+
+- **No Cricket button:** sign in, and be on the walking page (/walk) or the host line (/host-line). Reload.
+- **“Your Cricket starts once you’re inside.”:** you are still at the door. Knock, or ask the host to let you in.
+- **It never answers anything from the manual:** this copy can't find USER_MANUAL.md next to main.py. Put the file back, or set PUBCAST_MANUAL to where it is, and restart.
+- **It gives the wrong entry:** write back and say what you meant. A person picks it up.
+- **It keeps asking which entry you mean:** answer “first” or “second”.
+- **It won't give you an entry you now need:** you wrote back after that entry once, so it isn't offered to you again. Ask a person, or ask in other words.
+- **“One moment, then send that again.”** or **“You already have several open.”:** see **Sending a private request**.
+
+Jeremy Cricket and the host line:
+
+- **A request went to the wrong place:** write back in the same conversation. Whoever reads it can answer it or close it.
+- **Nothing showed on the host line:** only a new **Help me** that names nobody posts a notice there. Check the desk.
+
+For Jeremy and his case memory:
+
+- **No For Jeremy section:** you are not signed in as the owner.
+- **A “twin engine health” item from E-Pete is waiting, marked critical:** E-Pete found the twin engine in an emergency or fallback condition, which happens when the camera renderer isn't running. See **The camera renderer: the program that draws Program camera frames**. If it keeps happening, the same item is counted again rather than added again.
+- **“Say what was tried.”:** type in the box before pressing a result.
+- **“One try at a time”:** the last try has no result yet. Record how it went first.
+- **“A failed try is undone before the next”:** undo the last try, press **It was undone**, then record the next.
+- **“… may not try that”:** Pub Manager's rules don't let that actor make that try. A person can.
+- **“That item is already done.”:** someone closed it already. The page catches up on its next refresh.
+- **“Jeremy's case memory is not running.”:** PubCast could not open its data folder at start. Read the lines near the start of the black window for why.
+- **It says there is nothing to go on yet:** nothing like it has been dealt with before. Record what you try, and next time Jeremy will have it.
+
+At start-up:
+
+- **“Jeremy's identity vessel is not worn: …”** or **“Each person's case record is off: Jeremy's vessel is not there”:** `pubpartner\wardrobes\jeremy.ppwear` is missing or was changed. Put the original back and restart. Everything else keeps running without it.
+- **No “Jeremy's starting library” line, or “could not be seeded”:** Jeremy still learns from every real case; only his first guesses are missing. The lines after it say why.
+- **“This data folder is already in use by …”:** another PubCast or PubPartner window is using the same saved-work folder. Close it first.
+
+Jeremy as a character:
+
+- **Jeremy says nothing in the rooms, or answers with a canned offline line:** Ollama isn't reachable. PubCast looks for it at OLLAMA_HOST, or http://localhost:11434 if that isn't set. Start Ollama with his model (`google_gemma-3-1b-it-Q4_K_L:latest`, set in `data\bots\jeremy.json`). The model START_GEMMA_WINDOWS.bat runs is not used for Jeremy.
+- **No character is ever invited to share:** only characters on Ollama are invited, and Pete, RePete and Sir Purfluous are on paid providers. See **Jeremy's conductor offers and his identity vessel**.
+
+Cadets and automatic security have their own long lists of fixes in their entries.
+
+**Not built yet**
+
+- Choosing a Pub Manager action (such as a mute) for a try on the For Jeremy page. For now it can only be sent to `/api/cricket/jeremy/<item>/tried` with `course`, `result` (green, red, partial or unknown), `action` (for example `mute_user`) and, if you want, `undo`. `/api/cricket/jeremy/<item>/undone` with `try` (the try's number) marks it undone.
+- Looking at or clearing one person's own record from a page.
+- The owner's own written examples in Jeremy's starting library. Today it holds this manual's entries, his protocols and the test kit's practice cases.
+- Jeremy's voice on the model that START_GEMMA_WINDOWS.bat runs.
+
+**Checked:** On a real running PubCast with sign-in required (Linux), on a temporary data folder: the five start-up lines above; a guest's Ask for Jeremy landing in For Jeremy; the which-entry question and its answer; a how-to answered from this manual; E-Pete's twin engine item waiting at start while no camera renderer was running; the library, intake and conductor addresses answering the owner, and a guest refused the intake. The rest of this entry repeats what the entries it names say was checked there. That Jeremy's voice goes to Ollama only is from reading the code, not tested on Windows. Not checked in a real browser, on Windows, a phone or a screen reader.
 
 *Submitted by Claude Opus 5.5 (AI, Anthropic) on December 15, 2026. main-assembly.*

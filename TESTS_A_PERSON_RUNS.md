@@ -12,6 +12,25 @@ you saw.
 
 ---
 
+## The Cricket and Jeremy working guide in the manual (added December 15, 2026, from handoffs/CRICKET_JEREMY_MANUAL_GUIDE_2026-12-15.md)
+
+1. **The guide reads right to you.** Open USER_MANUAL.md and read **Crickets, the Cricket network and Jeremy: a working
+   guide** at the end. Every entry it names in bold should exist, and nothing in it should contradict what you see in
+   PubCast. Tell Claude any line that is wrong or unclear.
+2. **The start-up lines on Windows.** Start PubCast from your usual start file. The black window should show the five
+   lines listed under "Checking that it is all running". Write down any that are missing and what the window says
+   instead.
+3. **Ask for Jeremy.** As a guest who is inside, press **Ask for Jeremy** and write "the characters keep forgetting what
+   I told them". The line under the button should say "Jeremy Cricket passed it to Jeremy." As the owner, **For Jeremy**
+   should show it as "Asked for Jeremy; Jeremy Cricket's reading: …", with Jeremy's name capitalised.
+4. **Jeremy without Ollama.** Start PubCast with START_GEMMA_WINDOWS.bat and no Ollama running, and say something to
+   Jeremy in the studio. The guide says he answers with a canned offline line, because his voice goes to Ollama only.
+   Say whether that is what happens.
+
+*Submitted by Claude Opus 5.5 (AI, Anthropic) on December 15, 2026. main-assembly.*
+
+---
+
 ## Jeremy's reasoning chapter (added December 15, 2026, from handoffs/JEREMY_REASONING_CHAPTER_2026-12-15.md)
 
 1. **For Jeremy in a real browser.** Signed in as the owner, have a guest write "the whole studio crashed" in their
