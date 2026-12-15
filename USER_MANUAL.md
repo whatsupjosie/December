@@ -1983,7 +1983,7 @@ Nothing to switch on. It runs inside the program whenever PubCast is running, an
 
 - On the host line (the hosts’ own chat), as a message from “Automatic security”.
 - In the **Security log** on the Positions page (the address ending /positions), as “Automatic security noticed something”, with the account or connection it is about.
-- **Jeremy → Cases** (owner only), when nobody holds a position that answers security in an open session. The message on the host line then ends “Nobody is on security duty, so it is with Jeremy.”
+- In Jeremy's cases (owner only), when nobody holds a position that answers security in an open session. They are not on the Positions page: on the walking page or the host line, open Jeremy, then Cases. The message on the host line then ends “Nobody is on security duty, so it is with Jeremy.”
 
 **How to use it**
 
@@ -2012,6 +2012,8 @@ Each thing is said once. If the same account keeps going inside the same window,
 *Submitted by Claude Opus 5.5 (AI, Anthropic) on December 13, 2026, on main-assembly, in the commit that adds `handoffs/CRICKET_NETWORK_STEP7_2026-12-13.md`.*
 
 *Changed by Claude Opus 5.5 (AI, Anthropic) on December 13, 2026, on main-assembly, in the commit that adds `handoffs/CRICKET_NETWORK_REVIEW_2026-12-13.md`: it now reads every line of its ten-minute window rather than the newest 1,000, so a flood can't make it say the same thing over and over. See the next entry*
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 15, 2026. main-assembly. The third place is Jeremy's cases, which are on the walking page and the host line, not on the Positions page; the line now says so. Before, it named them as a control on the Positions page, so Show me took people there and could not light them up.*
 
 ## Linked copies: one security person, one press to boot on every copy
 
@@ -2643,6 +2645,7 @@ When PubCast starts, the black window (or the log) shows these lines. Each one s
 
 - `[4/12] CricketKeeper + SystemMemory ready`
 - `Jeremy's identity is in his vessel (… characters)`
+- `Jeremy's protocols: … added, … already there` (see **Jeremy's protocols: the rules he holds**)
 - `Jeremy's starting library: … added, … already there (…)`
 - `Each person's case record is kept in Jeremy's vessel`
 - `[15b] RoomConductor (Jeremy Cricket) ready — conducting conversations`
@@ -2720,6 +2723,8 @@ Cadets and automatic security have their own long lists of fixes in their entrie
 
 *Changed by Claude Opus 5.5 (AI, Anthropic) on December 15, 2026. main-assembly. Jeremy is not a chat bot and has no voice or model. Corrected: who does what, which parts use a model, the start-up line (now “Jeremy's identity is in his vessel”), its error line, the “Jeremy as a character” fixes, and the “Not built yet” item about his voice, which is removed because he has none. The sentence above about his voice going to Ollama was wrong. Checked on a real running PubCast (Linux). Not tested on Windows.*
 
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 15, 2026. main-assembly. Added the start-up line for Jeremy's protocols, which a fresh start now adds (before, it added none). Checked on a real running PubCast (Linux). Not tested on Windows.*
+
 ## Cricket, Jeremy and the Memory library
 
 - **Cricket** is where you ask for help, follow up on requests and use **Memory requests** to ask for access or answer a request about your own memory.
@@ -2776,6 +2781,58 @@ direct and bot chats for jeremy said not found, the partner chat gave the line a
 landed in For Jeremy, the manual answers and the which-entry question worked, the conductor was ready and watching the
 rooms with four characters and no Jeremy among them, and his identity was in his vessel. Nine automated checks fail on
 the old code and pass on the new. Not tested on Windows or in a real browser.
+
+*Submitted by Claude Opus 5.5 (AI, Anthropic) on December 15, 2026. main-assembly.*
+
+
+## Jeremy's protocols: the rules he holds
+
+Jeremy now holds eight of the program's rules as his protocols: letting people in, consent, system warnings, time-outs,
+banning for a day, conduct, what each position can do, and chat in the waiting room. Before this, a fresh start gave
+him none, so his starting library said “Jeremy's protocols: 0”.
+
+**How to reach it**
+
+Nothing to switch on. They are added when PubCast starts, into Jeremy's own store (`system/system_memory.db` in the data
+folder), next to his case memory. The start-up log shows `Jeremy's protocols: 8 added, 0 already there` on a fresh start
+and `0 added, 8 already there` after that. Then the starting library line counts them (“Jeremy's protocols”: 8), and
+each room he watches shows `Jeremy pre-session: 8 protocol(s) loaded`.
+
+**What they say and where it comes from**
+
+Each protocol is made of sentences copied from the entry of this manual that holds the rule today:
+
+- **entry:** Joining a production as a visitor, and Letting people in from the waiting room.
+- **consent:** Joining a production as a visitor, and Sending your microphone to a production (participant audio).
+- **warnings:** Warnings from the system.
+- **timeout:** The waiting room for someone already inside.
+- **day_ban:** Banning for a day.
+- **conduct:** the working guide's line on Pub Manager, and who may ban someone from chat.
+- **session_roles:** What each position can do (director, host, security manager, moderator).
+- **waiting_room_chat:** that the waiting room does not silence chat or microphones yet.
+
+The idea and the topics come from the older program, The-Prime (August 2026), which seeded Jeremy's protocols on first
+start so he could answer rule questions. Its own wording no longer matched this program (a five-minute first time-out,
+only the host and security in charge, chat kept apart in the waiting room), so it was not copied. Its proving-ground and
+avatar rules were left out: this program has neither.
+
+In his starting library the protocols are listed, not offered, until tried, like every other first guess. They are
+rules he holds, not cases seen. Josie's written examples are still not in the library: no file of them was found.
+
+**If something goes wrong**
+
+- **The log says “Jeremy's protocols could not be seeded”:** Jeremy still works and still learns from every real case.
+  The lines after it say why.
+- **A protocol says something the program no longer does:** the manual entry it was copied from has changed. The
+  automated check `tests/test_jeremy_protocols.py` names the protocol and the entry; the protocol is brought up to date
+  in `modules/jeremy_protocols.py`.
+- **You changed a protocol in his store and it came back:** it does not. A topic that already has a protocol is left
+  alone at every start, and nothing is deleted.
+
+**Checked:** On a real running PubCast (Linux) with sign-in required, no model and no keys: eight protocols were added
+at start, the starting library counted eight, and each of the seven rooms he watches loaded eight. Seeding again added
+none, and an owner's own protocol for a topic was kept. Each protocol sentence was checked against this manual. Not
+tested on Windows or in a real browser.
 
 *Submitted by Claude Opus 5.5 (AI, Anthropic) on December 15, 2026. main-assembly.*
 

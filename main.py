@@ -1156,6 +1156,17 @@ async def lifespan(application: FastAPI):
     system_memory = SystemMemory(data_dir=DATA_DIR / "system")
     await system_memory.init()
     application.state.system_memory = system_memory
+    # Jeremy's protocols (modules/jeremy_protocols.py, 2026-12-15): the rules he holds, ported from The-Prime's protocol
+    # seed and worded from today's user manual. Added only for a topic that has none, so an owner's own is kept. Seeded
+    # before the starting library, which lists them. Never fatal.
+    try:
+        from modules.jeremy_protocols import seed_protocols
+        application.state.jeremy_protocols = await seed_protocols(system_memory)
+        logger.info("Jeremy's protocols: %d added, %d already there", len(application.state.jeremy_protocols["added"]),
+                    len(application.state.jeremy_protocols["already_there"]))
+    except Exception as exc:
+        application.state.jeremy_protocols = {"ok": False, "reason": str(exc)}
+        logger.exception("Jeremy's protocols could not be seeded")
 
     if _HAS_CRICKET and CricketKeeper is not None:
         cricket_keeper = CricketKeeper(data_dir=DATA_DIR / "jeremy")

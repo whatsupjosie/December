@@ -12,6 +12,23 @@ you saw.
 
 ---
 
+## Jeremy's protocols and the Cases control (added December 15, 2026, from handoffs/JEREMY_PROTOCOLS_AND_CASES_PAGE_2026-12-15.md)
+
+1. **His protocols are there on Windows.** Start PubCast from your usual start file. The black window should show
+   "Jeremy's protocols: 8 added, 0 already there" the first time (or "0 added, 8 already there" on a later start), and
+   the starting library line should say "Jeremy's protocols": 8, not 0.
+2. **They say what the program does.** Read **Jeremy's protocols: the rules he holds** in USER_MANUAL.md and the eight
+   protocols in modules/jeremy_protocols.py. Tell Claude any rule that is wrong, missing, or that you would word your
+   own way.
+3. **Show me finds the Cases.** As the owner, ask your Cricket how to see "Jeremy's intake" and press **Show me** on the
+   walking page. With the Jeremy panel closed, the **Jeremy** button should light up; open it, and **Cases** should.
+4. **Automatic security points to the right place.** Ask your Cricket about automatic security. Its answer should say
+   the cases are on the walking page or the host line, not on the Positions page.
+
+*Submitted by Claude Opus 5.5 (AI, Anthropic) on December 15, 2026. main-assembly.*
+
+---
+
 ## Jeremy is not a chat bot (added December 15, 2026, from handoffs/JEREMY_NOT_A_CHAT_BOT_2026-12-15.md)
 
 1. **Jeremy never talks in a room.** On Windows, start PubCast from your usual start file and say "hey Jeremy, are you

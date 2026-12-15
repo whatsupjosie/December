@@ -30,6 +30,16 @@
   // The control whose own words are the label: exact first, then one that starts with it. Buttons and links before
   // headings, so "People here" finds the button, not a heading that happens to say the same.
   function find(label) {
+    // A path such as "Jeremy → Cases": the last step if it is already on screen (the panel is open), otherwise the
+    // nearest step before it that is, so the person sees where to press first (2026-12-15).
+    const steps = String(label || '').split('→').map(s => s.trim()).filter(Boolean);
+    if (steps.length > 1) {
+      for (let i = steps.length - 1; i >= 0; i -= 1) {
+        const step = find(steps[i]);
+        if (step) return step;
+      }
+      return null;
+    }
     const want = plain(label);
     if (!want) return null;
     const groups = ['button, [role="button"], a, summary, input[type="button"], input[type="submit"], select',

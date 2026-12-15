@@ -44,6 +44,14 @@ def _plain(text: str) -> str:
     return " ".join(str(text).replace("`", "").split())
 
 
+def _holds(text: str, label: str) -> bool:
+    """Whether a page's text holds a control. A path such as "Jeremy → Cases" (a button, then a section inside the
+    panel it opens) is held when every step of it is (2026-12-15: the manual names the owner's case desk this way,
+    and no page spells the arrow out)."""
+    folded = text.casefold()
+    return all(step.strip().casefold() in folded for step in label.split("→") if step.strip())
+
+
 def page_files(main_source: str) -> Dict[str, str]:
     """Each page address and the file in static/ that serves it, read from main.py's own route lines."""
     pages: Dict[str, str] = {}
@@ -129,11 +137,11 @@ def machine_copy(markdown: str, pages: Dict[str, str], rooms: List[Dict[str, Any
             # hold every one of them. More than one such page: the walking studio if it is one, where most people
             # are, otherwise the first by address. None: no page, and the Cricket offers no "Take me there".
             holding = sorted(path for path, text in page_text.items()
-                             if all(label.casefold() in text.casefold() for label in labels))
+                             if all(_holds(text, label) for label in labels))
             if holding:
                 page, page_from = ("/walk" if "/walk" in holding else holding[0]), "found"
         text = (page_text or {}).get(page) if page else None
-        controls = [{"label": label, "found": (label.casefold() in text.casefold()) if text is not None else None}
+        controls = [{"label": label, "found": _holds(text, label) if text is not None else None}
                     for label in labels]
         flat = _plain(reach)
         room = next((r for r in names if re.search(r"\b" + re.escape(r["name"]) + r"\b", flat, re.I)), None)
