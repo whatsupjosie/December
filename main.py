@@ -5351,7 +5351,7 @@ async def _jeremy_first_look(item: Dict[str, Any]) -> None:
         came_from = _what_led_to(item)               # a trail of association (blueprint 9.3)
         jeremy_cases.open_case("intake", item["id"], situation_for_intake(item), led_from=came_from["id"] if came_from else "")
     await _jeremy(f"{item['from']} put something in front of me ({item['urgency']}): {item['subject']}."
-                  + (f" {note}" if note else "") + " The owner can open it under For Jeremy in the Cricket.",
+                  + (f" {note}" if note else "") + " The owner can open it under Cases in Jeremy.",
                   ref=item["id"])
 
 

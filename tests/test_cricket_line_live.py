@@ -114,6 +114,10 @@ def test_through_the_real_pages_two_people(host):
         guest.locator("#cricketBtn").wait_for(state="visible", timeout=20000)
         guest.locator("#cricketBtn").click()
         sync_api.expect(guest.locator("#cricketTitle")).to_have_text("robin Cricket")
+        sync_api.expect(guest.locator("#cricketMemory")).to_be_visible()
+        sync_api.expect(guest.locator("#jeremyBtn")).to_be_hidden()
+        sync_api.expect(guest.locator("#memoryBtn")).to_be_hidden()
+        sync_api.expect(guest.get_by_role("button", name="Jeremy’s case log")).to_be_hidden()
         guest.locator("#cricketPanel button[data-kind=security]").click()
         guest.wait_for_function("window.PubCastWhere().room === 'monument'", timeout=20000)   # arrived where visitors arrive
         before = guest.evaluate("JSON.stringify([S.pos, S.room.id])")

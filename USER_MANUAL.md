@@ -1777,7 +1777,7 @@ Nothing to open. When you send **Help me** or **Ask for Jeremy** from your Crick
 
 **How to reach it**
 
-The owner only. Open the Cricket button on the walking page (address ending /walk) and open **For Jeremy**, under the desk. The number in brackets is how many are waiting.
+Owner only. On the walking page or the host line, open **Jeremy → Cases**. The number shows how many are still open.
 
 **How to use it**
 
@@ -1796,7 +1796,7 @@ The owner only. Open the Cricket button on the walking page (address ending /wal
 - **“Say what was tried.”:** type something in the box before pressing a result.
 - **“That item is already done.”:** someone closed it already; the page catches up on its next refresh.
 - **“Only the owner reads Jeremy's intake.”:** for now it is the owner's. Who else may read it is the owner's decision.
-- **No For Jeremy section:** you are not signed in as the owner.
+- **No Jeremy button:** you are not signed in as the owner.
 
 **Checked:** On a real running PubCast with sign-in required (Linux), on a temporary data folder: a crash reached the intake with Jeremy's system check and a line on the host line, neither with the person's words; a guest was refused the intake; Done with an empty box was refused; Done was kept and the case was in Jeremy's case memory. E-Pete's message was checked with the engine's own code but the engine not running. The section itself was not pressed in a browser. Not checked on Windows, a phone or a screen reader.
 
@@ -1818,7 +1818,7 @@ Anyone signed in. Open the Cricket button on the walking page (address ending /w
 
 - Characters' memories are read only by the owner and staff. Nobody else can read them, and neither can any Cricket, unless the person a memory belongs to says yes.
 - **To ask:** type which character, and which memory you mean in a few words, then press **Ask Jeremy**. Jeremy Cricket passes it to Jeremy. Your words go to Jeremy and to the person deciding, never into the security log.
-- **Jeremy (the owner, for now):** under **Memory requests**, each waiting request shows who asked and what they described. Find the memory at `/api/memory/<character>/recent`; each one has its own `memory_id`. Type that id and the account name of the person the memory belongs to, then press **Ask them**. The person asking never chooses who decides. The item in **For Jeremy** is marked done with who it was raised to.
+- **Jeremy (the owner, for now):** under **Memory requests**, each waiting request shows who asked and what they described. Find the memory at `/api/memory/<character>/recent`; each one has its own `memory_id`. Type that id and the account name of the person the memory belongs to, then press **Ask them**. The person asking never chooses who decides. The item in **Jeremy → Cases** is marked done with who it was raised to.
 - **The person it belongs to:** you see who asked, the memory itself, and what they wrote. Press **Allow** or **Decline**. Only you can answer, and only once.
 - **After a yes:** the person who asked sees **allowed** and presses **Open it** to read that one memory. Nobody else can open it through their request, and the character's other memories stay closed to them.
 - Every step is in the security log: who asked, who raised it, who allowed or declined it, and when the memory was opened. The memory's words and the asker's words are not.
@@ -1983,7 +1983,7 @@ Nothing to switch on. It runs inside the program whenever PubCast is running, an
 
 - On the host line (the hosts’ own chat), as a message from “Automatic security”.
 - In the **Security log** on the Positions page (the address ending /positions), as “Automatic security noticed something”, with the account or connection it is about.
-- **For Jeremy** in the Cricket panel (the owner only), when nobody holds a position that answers security in an open session. The message on the host line then ends “Nobody is on security duty, so it is with Jeremy.”
+- **Jeremy → Cases** (owner only), when nobody holds a position that answers security in an open session. The message on the host line then ends “Nobody is on security duty, so it is with Jeremy.”
 
 **How to use it**
 
@@ -2393,7 +2393,7 @@ The stage's own buttons (**3-Point**, **Broadcast** and so on) still work and pu
 
 **How to reach it**
 
-- **For Jeremy** in the Cricket panel (owner only) shows it for each open item: see **For Jeremy: Jeremy's intake**.
+- **Jeremy → Cases** (owner only) shows it for each open item: see **For Jeremy: Jeremy's intake**.
 - The whole of it, for the owner: `/api/cricket/jeremy/library` on PubCast's address. It lists each kind of matter, how often it came up, and each course with how often it worked, and the latest cases with every try.
 - The memory map (`/api/pubpartner/memory`, owner only) lists it as **Jeremy's case memory and protocols**.
 
@@ -2525,7 +2525,7 @@ what helped each person, follows what led to a problem, and asks one question wh
 
 **How to reach it**
 
-- **For Jeremy** in the Cricket panel (owner only). Each open item now ends with one line saying what to do now: try a
+- **Jeremy → Cases** (owner only). Each open item now ends with one line saying what to do now: try a
   course, ask one question first, or pass it up to you with everything tried listed. Each course says **lean on it**,
   **ask**, **check first** or **untried**. If something came before it (the same person's how-to that didn't get them
   there), the item says what led to it.
@@ -2587,7 +2587,7 @@ This entry ties the Cricket and Jeremy entries together: who does what, how a re
 
 - **Your Cricket:** your private line to the people running PubCast, one per person and per session. It answers greetings and how-to questions from this manual and sends everything else to a person. See **Your Cricket (your private line)**, **Sending a private request**, **Your own Cricket for each session** and **Show me and Take me there**.
 - **Jeremy Cricket:** reads what your own Cricket couldn't answer and sends it to the right place (security, the owner, whoever is in charge, or Jeremy). He also posts the short notices on the host line and asks the director for help when a Cadet is unsure. See **Jeremy Cricket decides whose request it is**.
-- **Jeremy:** the conductor. The owner works his intake, **For Jeremy**. He keeps a case memory of what was tried and how it turned out, decides what to try next, invites characters to share their thoughts in the rooms, and speaks as a character himself. See **For Jeremy: Jeremy's intake**, **Jeremy's case memory: what was tried and how it turned out**, **How Jeremy decides what to try next, and each person's own record** and **Jeremy's conductor offers and his identity vessel**.
+- **Jeremy:** the conductor. The owner works his intake from **Jeremy → Cases**. He keeps a case memory of what was tried and how it turned out, decides what to try next, invites characters to share their thoughts in the rooms, and speaks as a character himself. See **For Jeremy: Jeremy's intake**, **Jeremy's case memory: what was tried and how it turned out**, **How Jeremy decides what to try next, and each person's own record** and **Jeremy's conductor offers and his identity vessel**.
 - **The desk:** where hosts and staff answer requests. See **The desk: answering people**.
 - **Cricket Cadets:** bots that run the switcher or a camera on the director's written order. See **Cricket Cadets: a bot on the switcher that follows your orders**.
 - **Automatic security:** notices trouble in the security log, holds trouble with the system by itself, and drafts warnings for a person to send. See the three **Automatic security** entries and **Looking into a problem three people reported**.
@@ -2624,7 +2624,7 @@ For hosts and staff on the desk:
 - Fix the urgency if PubCast guessed wrong. It never lowers urgency by itself.
 - When a request says “Jeremy Cricket sent it to …”, the reason is in the security log.
 
-For the owner, in **For Jeremy**:
+For the owner, in **Jeremy → Cases**:
 
 - Take the items in the order shown. Read the last line of each item: it says what to do now and why.
 - Record every try with its real result. **Didn't work** and **Partly** are worth as much to Jeremy as **Worked**: they are what he learns from. **Done, not sure yet** teaches him nothing, so keep it for when you really don't know.
@@ -2682,7 +2682,7 @@ Jeremy Cricket and the host line:
 
 For Jeremy and his case memory:
 
-- **No For Jeremy section:** you are not signed in as the owner.
+- **No Jeremy button:** you are not signed in as the owner.
 - **A “twin engine health” item from E-Pete is waiting, marked critical:** E-Pete found the twin engine in an emergency or fallback condition, which happens when the camera renderer isn't running. See **The camera renderer: the program that draws Program camera frames**. If it keeps happening, the same item is counted again rather than added again.
 - **“Say what was tried.”:** type in the box before pressing a result.
 - **“One try at a time”:** the last try has no result yet. Record how it went first.
@@ -2715,3 +2715,11 @@ Cadets and automatic security have their own long lists of fixes in their entrie
 **Checked:** On a real running PubCast with sign-in required (Linux), on a temporary data folder: the five start-up lines above; a guest's Ask for Jeremy landing in For Jeremy; the which-entry question and its answer; a how-to answered from this manual; E-Pete's twin engine item waiting at start while no camera renderer was running; the library, intake and conductor addresses answering the owner, and a guest refused the intake. The rest of this entry repeats what the entries it names say was checked there. That Jeremy's voice goes to Ollama only is from reading the code, not tested on Windows. Not checked in a real browser, on Windows, a phone or a screen reader.
 
 *Submitted by Claude Opus 5.5 (AI, Anthropic) on December 15, 2026. main-assembly.*
+
+## Cricket, Jeremy and the Memory library
+
+- **Cricket** is where you ask for help, follow up on requests and use **Memory requests** to ask for access or answer a request about your own memory.
+- **Jeremy → Cases** is the owner's desk for items sent to Jeremy. **Case log** shows previous cases, what was tried and how each attempt turned out. The **Jeremy’s case log** button in Cricket opens that same log.
+- **Memory** opens the owner’s Memory library. **Jeremy** and **Alex** each have their own section. Other stores are listed below. The button under Jeremy opens the same case log. If a memory store needs attention, its status is shown on its card.
+
+*Codex (OpenAI), December 14, 2026. Navigation update based on main-assembly at 6643956. Verified on the Linux host line with Chromium and signed-in test accounts. Physical phones and screen readers were not checked.*

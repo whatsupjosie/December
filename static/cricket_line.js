@@ -24,48 +24,54 @@
   const css = `
   /* Colours, in one place. Each follows the page's own colour when it has one; the value after the comma is the
      walking page's. To recolour the Cricket, change them here. */
-  #cricketBtn, #cricketPanel { --cr-accent: var(--accent, #ffd36b); --cr-bg: var(--bg, #12131a); --cr-panel: var(--panel, #1b1d27);
+  #cricketBtn, #memoryBtn, #jeremyBtn, :is(#cricketPanel, #memoryPanel, #jeremyPanel) { --cr-accent: var(--accent, #ffd36b); --cr-bg: var(--bg, #12131a); --cr-panel: var(--panel, #1b1d27);
     --cr-line: var(--line, #343748); --cr-ink: var(--ink, #eceef6); }
-  #cricketBtn { cursor: pointer; font: inherit; }
-  #cricketBtn.cricket-floating { position: fixed; right: 12px; bottom: calc(68px + env(safe-area-inset-bottom, 0px)); z-index: 40; padding: 10px 16px; border-radius: 999px;
+  #cricketBtn, #memoryBtn, #jeremyBtn { cursor: pointer; font: inherit; }
+  #cricketBtn.cricket-floating, #memoryBtn.cricket-floating, #jeremyBtn.cricket-floating { position: fixed; right: 12px; bottom: calc(68px + env(safe-area-inset-bottom, 0px)); z-index: 40; padding: 10px 16px; border-radius: 999px;
     background: var(--cr-panel); color: var(--cr-ink); border: 2px solid var(--cr-accent); }
   #cricketBtn[data-news="1"] { outline: 3px solid var(--cr-accent); font-weight: 700; }
-  #cricketPanel { position: fixed; right: 8px; bottom: calc(68px + env(safe-area-inset-bottom, 0px)); top: 8px; width: min(370px, calc(100vw - 16px)); z-index: 60;
+  :is(#cricketPanel, #memoryPanel, #jeremyPanel) { position: fixed; right: 8px; bottom: calc(68px + env(safe-area-inset-bottom, 0px)); top: 8px; width: min(370px, calc(100vw - 16px)); z-index: 60;
     display: flex; flex-direction: column; background: var(--cr-panel); color: var(--cr-ink);
     border: 2px solid var(--cr-accent); border-radius: 14px; box-shadow: 0 12px 40px rgba(0,0,0,.55);
     font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
-  #cricketPanel[hidden], #cricketPanel [hidden] { display: none !important; }
-  #cricketPanel header { color: var(--cr-ink); display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--cr-line); }
-  #cricketPanel header strong { flex: 1; }
-  #cricketPanel .cr-body { overflow: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 10px; }
-  #cricketPanel .cr-list { display: flex; flex-direction: column; gap: 10px; flex-shrink: 0; }
-  #cricketPanel .cr-body > * { flex-shrink: 0; }
-  #cricketPanel h3 { margin: 4px 0 0; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; opacity: .75; }
-  #cricketPanel button { font: inherit; cursor: pointer; border-radius: 8px; padding: 6px 10px;
+  :is(#memoryPanel, #jeremyPanel) { margin: 0; left: auto; max-width: none; max-height: none; box-sizing: border-box; }
+  :is(#memoryPanel, #jeremyPanel):not([open]), #memoryBtn[hidden], #jeremyBtn[hidden] { display: none; }
+  :is(#memoryPanel, #jeremyPanel)::backdrop { background: rgba(0, 0, 0, .4); }
+  #memoryBtn.cricket-floating { bottom: calc(119px + env(safe-area-inset-bottom, 0px)); }
+  #jeremyBtn.cricket-floating { bottom: calc(170px + env(safe-area-inset-bottom, 0px)); }
+  :is(#memoryPanel, #jeremyPanel) strong, :is(#memoryPanel, #jeremyPanel) summary { overflow-wrap: anywhere; }
+  :is(#cricketPanel, #memoryPanel, #jeremyPanel)[hidden], :is(#cricketPanel, #memoryPanel, #jeremyPanel) [hidden] { display: none !important; }
+  :is(#cricketPanel, #memoryPanel, #jeremyPanel) header { color: var(--cr-ink); display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--cr-line); }
+  :is(#cricketPanel, #memoryPanel, #jeremyPanel) header strong { flex: 1; }
+  :is(#cricketPanel, #memoryPanel, #jeremyPanel) .cr-body { overflow: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 10px; }
+  :is(#cricketPanel, #memoryPanel, #jeremyPanel) .cr-list { display: flex; flex-direction: column; gap: 10px; flex-shrink: 0; }
+  :is(#cricketPanel, #memoryPanel, #jeremyPanel) .cr-body > * { flex-shrink: 0; }
+  :is(#cricketPanel, #memoryPanel, #jeremyPanel) h3 { margin: 4px 0 0; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; opacity: .75; }
+  :is(#cricketPanel, #memoryPanel, #jeremyPanel) button { font: inherit; cursor: pointer; border-radius: 8px; padding: 6px 10px;
     background: transparent; color: inherit; border: 1px solid var(--cr-line); }
-  #cricketPanel button:disabled { opacity: .5; cursor: default; }
-  #cricketPanel button[aria-pressed="true"] { border-color: var(--cr-accent); border-width: 2px; font-weight: 700; }
-  #cricketPanel textarea { width: 100%; box-sizing: border-box; min-height: 56px; border-radius: 8px; padding: 6px 8px;
+  :is(#cricketPanel, #memoryPanel, #jeremyPanel) button:disabled { opacity: .5; cursor: default; }
+  :is(#cricketPanel, #memoryPanel, #jeremyPanel) button[aria-pressed="true"] { border-color: var(--cr-accent); border-width: 2px; font-weight: 700; }
+  :is(#cricketPanel, #memoryPanel, #jeremyPanel) textarea { width: 100%; box-sizing: border-box; min-height: 56px; border-radius: 8px; padding: 6px 8px;
     font: inherit; background: var(--cr-bg); color: inherit; border: 1px solid var(--cr-line); resize: vertical; }
-  #cricketPanel .cr-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-  #cricketPanel .cr-card { border: 1px solid var(--cr-line); border-radius: 10px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
-  #cricketPanel .cr-card[data-urgent="1"] { border-color: #d9534f; border-width: 2px; }
-  #cricketPanel .cr-card[data-status="closed"] { opacity: .65; }
-  #cricketPanel .cr-meta { font-size: 12px; opacity: .8; }
-  #cricketPanel .cr-said { white-space: pre-wrap; overflow-wrap: anywhere; }
-  #cricketPanel .cr-said b { margin-right: 6px; }
-  #cricketPanel .cr-note { font-size: 12px; min-height: 1em; }
-  #cricketPanel input:not([type="checkbox"]), #cricketPanel select { font: inherit; border-radius: 8px; padding: 5px 8px; min-width: 0;
+  :is(#cricketPanel, #memoryPanel, #jeremyPanel) .cr-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  :is(#cricketPanel, #memoryPanel, #jeremyPanel) .cr-card { border: 1px solid var(--cr-line); border-radius: 10px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+  :is(#cricketPanel, #memoryPanel, #jeremyPanel) .cr-card[data-urgent="1"] { border-color: #d9534f; border-width: 2px; }
+  :is(#cricketPanel, #memoryPanel, #jeremyPanel) .cr-card[data-status="closed"] { opacity: .65; }
+  :is(#cricketPanel, #memoryPanel, #jeremyPanel) .cr-meta { font-size: 12px; opacity: .8; }
+  :is(#cricketPanel, #memoryPanel, #jeremyPanel) .cr-said { white-space: pre-wrap; overflow-wrap: anywhere; }
+  :is(#cricketPanel, #memoryPanel, #jeremyPanel) .cr-said b { margin-right: 6px; }
+  :is(#cricketPanel, #memoryPanel, #jeremyPanel) .cr-note { font-size: 12px; min-height: 1em; }
+  :is(#cricketPanel, #memoryPanel, #jeremyPanel) input:not([type="checkbox"]), :is(#cricketPanel, #memoryPanel, #jeremyPanel) select { font: inherit; border-radius: 8px; padding: 5px 8px; min-width: 0;
     background: var(--cr-bg); color: inherit; border: 1px solid var(--cr-line); }
-  #cricketPanel a { color: var(--cr-accent); }
-  #cricketPanel summary { cursor: pointer; }
-  #cricketPanel .cr-toggle { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; margin-right: 6px; }
-  #cricketPanel input.cr-switch { appearance: none; -webkit-appearance: none; width: 38px; height: 22px; margin: 0; border-radius: 999px; position: relative;
+  :is(#cricketPanel, #memoryPanel, #jeremyPanel) a { color: var(--cr-accent); }
+  :is(#cricketPanel, #memoryPanel, #jeremyPanel) summary { cursor: pointer; }
+  :is(#cricketPanel, #memoryPanel, #jeremyPanel) .cr-toggle { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; margin-right: 6px; }
+  :is(#cricketPanel, #memoryPanel, #jeremyPanel) input.cr-switch { appearance: none; -webkit-appearance: none; width: 38px; height: 22px; margin: 0; border-radius: 999px; position: relative;
     cursor: pointer; background: var(--cr-bg); border: 1px solid var(--cr-line); }
-  #cricketPanel input.cr-switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: currentColor; transition: left .12s; }
-  #cricketPanel input.cr-switch:checked { background: var(--cr-accent); border-color: var(--cr-accent); }
-  #cricketPanel input.cr-switch:checked::after { left: 18px; background: var(--cr-bg); }
-  #cricketPanel input.cr-switch:focus-visible { outline: 2px solid var(--cr-accent); outline-offset: 2px; }`;
+  :is(#cricketPanel, #memoryPanel, #jeremyPanel) input.cr-switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: currentColor; transition: left .12s; }
+  :is(#cricketPanel, #memoryPanel, #jeremyPanel) input.cr-switch:checked { background: var(--cr-accent); border-color: var(--cr-accent); }
+  :is(#cricketPanel, #memoryPanel, #jeremyPanel) input.cr-switch:checked::after { left: 18px; background: var(--cr-bg); }
+  :is(#cricketPanel, #memoryPanel, #jeremyPanel) input.cr-switch:focus-visible { outline: 2px solid var(--cr-accent); outline-offset: 2px; }`;
 
   const el = (tag, props, ...kids) => {
     const node = document.createElement(tag);
@@ -117,8 +123,74 @@
   const iMuted = section('cricketMuted', 'People you have muted');        // anyone's own list: only they are affected
   let myMutes = [];
   const talks = section('cricketTalks', 'Talking-tos');
-  const forJeremy = section('cricketJeremy', 'For Jeremy');                // Jeremy's intake: the owner reads it
+  const forJeremy = section('cricketJeremy', 'Cases');                // Jeremy's intake: the owner reads it
   const memoryAsks = section('cricketMemory', 'Memory requests');           // asking to see one memory (2026-12-13)
+  const caseLibrary = section('jeremyCaseLog', 'Case log');
+  const jeremyButton = el('button', { id: 'jeremyBtn', type: 'button', textContent: 'Jeremy', hidden: true });
+  const jeremyHeading = el('strong', { id: 'jeremyTitle', textContent: 'Jeremy' });
+  const closeJeremy = el('button', { type: 'button', textContent: 'Close', autofocus: true });
+  const jeremyPanel = el('dialog', { id: 'jeremyPanel' },
+    el('header', {}, jeremyHeading, closeJeremy),
+    el('div', { className: 'cr-body' }, forJeremy.box, caseLibrary.box));
+  jeremyPanel.setAttribute('aria-labelledby', jeremyHeading.id);
+  jeremyButton.setAttribute('aria-haspopup', 'dialog');
+  jeremyButton.setAttribute('aria-controls', jeremyPanel.id);
+  const openJeremy = (showLog = false) => {
+    if (jeremyButton.hidden || jeremyPanel.open) return;
+    jeremyPanel.showModal();
+    forJeremy.box.open = !showLog;
+    caseLibrary.box.open = showLog;
+    if (showLog) caseLibrary.heading.focus();
+    refresh();
+  };
+  jeremyButton.addEventListener('click', () => openJeremy());
+  closeJeremy.addEventListener('click', () => jeremyPanel.close());
+  jeremyPanel.addEventListener('keydown', event => event.stopPropagation());
+  jeremyPanel.addEventListener('close', () => {
+    if (jeremyPanel.open) return;
+    caseLibrary.box.open = false;
+    caseLibrary.list.replaceChildren();
+    delete caseLibrary.list.dataset.shape;
+    caseLibrary.note.textContent = '';
+  });
+  const caseLogLink = () => {
+    const link = el('button', { type: 'button', textContent: 'Jeremy’s case log', hidden: true });
+    link.setAttribute('aria-haspopup', 'dialog');
+    link.setAttribute('aria-controls', jeremyPanel.id);
+    link.addEventListener('click', () => openJeremy(true));
+    return link;
+  };
+  const cricketLogLink = caseLogLink();
+  const memoryLogLink = caseLogLink();
+  const jeremyStores = el('div', { className: 'cr-list' });
+  const alexStores = el('div', { className: 'cr-list' });
+  const otherStores = el('div', { className: 'cr-list' });
+  const storeStatus = el('div', { className: 'cr-note' });
+  storeStatus.setAttribute('role', 'status');
+  const memoryButton = el('button', { id: 'memoryBtn', type: 'button', textContent: 'Memory', hidden: true });
+  const memoryHeading = el('strong', { id: 'memoryTitle', textContent: 'Memory library' });
+  const closeMemory = el('button', { type: 'button', textContent: 'Close', autofocus: true });
+  const memoryPanel = el('dialog', { id: 'memoryPanel' },
+    el('header', {}, memoryHeading, closeMemory),
+    el('div', { className: 'cr-body' },
+      el('h3', { textContent: 'Jeremy' }), memoryLogLink, jeremyStores,
+      el('h3', { textContent: 'Alex' }), alexStores,
+      el('h3', { textContent: 'Other memory stores' }), otherStores, storeStatus));
+  memoryPanel.setAttribute('aria-labelledby', memoryHeading.id);
+  memoryButton.setAttribute('aria-haspopup', 'dialog');
+  memoryButton.setAttribute('aria-controls', memoryPanel.id);
+  const openMemory = () => {
+    if (memoryButton.hidden || memoryPanel.open) return;
+    memoryPanel.showModal();
+    loadMemoryStores();
+    refresh();
+  };
+  memoryButton.addEventListener('click', openMemory);
+  closeMemory.addEventListener('click', () => memoryPanel.close());
+  memoryPanel.addEventListener('keydown', event => event.stopPropagation());
+  memoryPanel.addEventListener('close', () => {
+    if (!memoryPanel.open) clearMemoryStores();
+  });
   const lookingInto = section('cricketInvestigations', 'Looking into it');   // three people, same problem (2026-12-13)
   const cadets = section('cricketCadets', 'Cadets');                       // bots that follow orders (2026-12-13)
   const recordingBox = section('cricketRecording', 'Who may record');       // guests can't, unless the host says (2026-12-13)
@@ -134,7 +206,7 @@
   const deskHead = el('h3', { textContent: 'Desk', hidden: true });
   const deskList = el('div', { className: 'cr-list', id: 'cricketDesk', hidden: true });
   const panel = el('div', { id: 'cricketPanel', hidden: true },
-    el('header', {}, title, shut), el('div', { className: 'cr-body' }, boots, manage, talks.box, compose, deskHead, deskList, forJeremy.box, lookingInto.box, cadets.box, recordingBox.box, memoryAsks.box, waitingRoom.box, people, outNow.box, outChat.box, iMuted.box, mineHead, mineList));
+    el('header', {}, title, shut), el('div', { className: 'cr-body' }, boots, manage, talks.box, compose, deskHead, deskList, cricketLogLink, lookingInto.box, cadets.box, recordingBox.box, memoryAsks.box, waitingRoom.box, people, outNow.box, outChat.box, iMuted.box, mineHead, mineList));
   panel.setAttribute('role', 'dialog');
   panel.setAttribute('aria-labelledby', 'cricketTitle');
 
@@ -466,10 +538,12 @@
   // What Jeremy Cricket, Alex, the Pub Manager and E-Pete put in front of Jeremy (GET /api/cricket, owner only).
   function renderJeremy() {
     const items = state.jeremy;
-    forJeremy.box.hidden = !Array.isArray(items);
+    jeremyButton.hidden = cricketLogLink.hidden = memoryLogLink.hidden = !Array.isArray(items);
+    forJeremy.box.hidden = caseLibrary.box.hidden = jeremyButton.hidden;
+    if (jeremyButton.hidden && jeremyPanel.open) jeremyPanel.close();
     if (!Array.isArray(items)) return;
     const open = items.filter(i => i.status === 'waiting');
-    forJeremy.heading.textContent = `For Jeremy (${open.length})`;
+    forJeremy.heading.textContent = `Cases (${open.length} open)`;
     rows(forJeremy, items, 'Nothing for Jeremy.', i => {
       const card = el('div', { className: 'cr-card' },
         el('div', { textContent: `${i.from} · ${i.urgency}${i.times > 1 ? ` · ${i.times} times` : ''} · ${i.subject}` }),
@@ -521,6 +595,70 @@
           at('unknown', 'Done, not sure yet', 'Done. Kept in Jeremy’s case memory with the result not known.')));
       return card;
     });
+  }
+
+  function loadMemorySection(section, path, mayRead, renderSection) {
+    let generation = 0;
+    section.box.addEventListener('toggle', async () => {
+      const request = ++generation;
+      if (!section.box.open || !jeremyPanel.open || !mayRead()) return;
+      section.note.textContent = 'Loading…';
+      try {
+        const data = await call('GET', path);
+        if (request !== generation || !section.box.open || !jeremyPanel.open || !mayRead()) return;
+        renderSection(data);
+        section.note.textContent = '';
+      } catch (error) {
+        if (request === generation && section.box.open && jeremyPanel.open && mayRead()) {
+          section.note.textContent = error.message;
+        }
+      }
+    });
+  }
+
+  loadMemorySection(caseLibrary, '/api/cricket/jeremy/library', () => Array.isArray(state?.jeremy), data => {
+    const result = { green: 'Worked', red: 'Didn’t work', partial: 'Partly worked', unknown: 'Outcome unknown' };
+    rows(caseLibrary, data.recent || [], 'No case history yet.', entry => {
+      const tries = (entry.tries || []).map(attempt => el('div', {
+        className: 'cr-said', textContent: `${attempt.course} — ${result[attempt.result] || 'Outcome unknown'}`,
+      }));
+      return el('div', { className: 'cr-card' },
+        el('strong', { textContent: entry.situation }),
+        el('div', { className: 'cr-meta', textContent: entry.status === 'closed' ? 'Closed' : 'Open' }),
+        ...tries);
+    });
+  });
+
+  const memoryGroups = new Map([
+    ['jeremy', jeremyStores], ['jeremy_cases', jeremyStores],
+    ['vessel', alexStores], ['alex_core', alexStores],
+  ]);
+  let memoryLoad = 0;
+
+  function clearMemoryStores() {
+    memoryLoad++;
+    for (const group of [jeremyStores, alexStores, otherStores]) group.replaceChildren();
+    storeStatus.textContent = '';
+  }
+
+  async function loadMemoryStores() {
+    clearMemoryStores();
+    const request = memoryLoad;
+    storeStatus.textContent = 'Loading memory stores…';
+    try {
+      const data = await call('GET', '/api/pubpartner/memory');
+      if (request !== memoryLoad || !memoryPanel.open || !mine?.owner) return;
+      for (const store of data.stores || []) {
+        const group = memoryGroups.get(store.id) || otherStores;
+        const status = store.ok === false ? 'Needs attention' : store.ok === true ? 'Available' : 'Status unavailable';
+        group.append(el('div', { className: 'cr-card' }, el('strong', { textContent: store.label }),
+          el('div', { className: 'cr-said', textContent: store.holds || '' }),
+          el('div', { className: 'cr-meta', textContent: status })));
+      }
+      storeStatus.textContent = data.stores?.length ? '' : 'No memory stores reported.';
+    } catch (error) {
+      if (request === memoryLoad && memoryPanel.open && mine?.owner) storeStatus.textContent = error.message;
+    }
   }
 
   // Memory requests (modules/memory_access.py). The user, 2026-12-13: "If they want access to a specific memory, they
@@ -934,6 +1072,8 @@
     renderTalks();
     renderJeremy();
     renderMemory();
+    memoryButton.hidden = !mine?.owner;
+    if (memoryButton.hidden && memoryPanel.open) memoryPanel.close();
     renderInvestigations();
     renderCadets();
     renderRecording();
@@ -969,6 +1109,11 @@
   async function refresh() {
     clearTimeout(timer);
     if (inflight) { again = true; return; }
+    if (!token()) {
+      memoryButton.hidden = jeremyButton.hidden = true;
+      if (jeremyPanel.open) jeremyPanel.close();
+      if (memoryPanel.open) memoryPanel.close();
+    }
     if (token() && !document.hidden) {
       inflight = true;
       try {
@@ -983,11 +1128,16 @@
         catch (_) { atDoor = []; }
         button.hidden = false;
         render();
-      } catch (error) { if (!panel.hidden) receipt.textContent = `Your Cricket can’t reach the studio: ${error.message}`; }
+      } catch (error) {
+        memoryButton.hidden = jeremyButton.hidden = true;
+        if (jeremyPanel.open) jeremyPanel.close();
+        if (memoryPanel.open) memoryPanel.close();
+        if (!panel.hidden) receipt.textContent = `Your Cricket can’t reach the studio: ${error.message}`;
+      }
       inflight = false;
     }
     if (again) { again = false; return refresh(); }
-    timer = setTimeout(refresh, panel.hidden ? 15000 : 4000);
+    timer = setTimeout(refresh, panel.hidden && !memoryPanel.open && !jeremyPanel.open ? 15000 : 4000);
   }
 
   // Opened from the waiting screen: bring their talking-to into view.
@@ -1014,7 +1164,11 @@
     const banner = document.getElementById('banner');
     if (banner) { button.className = 'chip'; banner.append(button); }
     else { button.className = 'cricket-floating'; document.body.append(button); }
-    document.body.append(panel);
+    for (const launcher of [jeremyButton, memoryButton]) {
+      launcher.className = banner ? 'chip' : 'cricket-floating';
+      (banner || document.body).append(launcher);
+    }
+    document.body.append(panel, jeremyPanel, memoryPanel);
     refresh();
   }
   window.PubCastCricket = Object.freeze({ open, close, refresh, showTalk });
