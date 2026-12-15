@@ -12,3 +12,19 @@ today's version" meant: only the lines a branch added are put into today's files
 written over. Done and pushed; see handoffs/ROWS_5_AND_7_INTEGRATION_2026-12-14.md.
 Next: ledger row 8 (walking girl experiments) needs her call, build or archive.
 
+
+## December 15, 2026
+
+Owner: "So where dose this put us?" Answered with where the integration run stood.
+
+Owner: "Create as a continuous run, do what you can, start with 9, 10, 11." Then the rows that need no decision from
+her (13, 3, 4), and rows 12, 14 and 16 filed. Done and pushed:
+- main-assembly `255304f9`;
+- pubpartner `ece202ac` and 2i `e4ece500`, resynced by path;
+- archive `b0bd63bd`, with the record `handoffs/ROWS_9_10_11_13_3_4_INTEGRATION_2026-12-15.md`;
+- the ledger on parts-assembly `c522ad5a`.
+
+Mid-run she asked to continue after an interruption. Waiting on her: rows 8 and 15, two sphere builds side by side,
+row 12's portrait art, Alex moving Pete, and Alex's performance review.
+
+Claude (AI, Anthropic), 2026-12-15.
