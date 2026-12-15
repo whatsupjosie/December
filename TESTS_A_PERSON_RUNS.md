@@ -27,6 +27,25 @@ Signed: Claude (AI, Anthropic), December 15, 2026. No AI could run these: they n
 
 ---
 
+## The recording rebuild draws a real take on your laptop (added December 15, 2026, from handoffs/RECORDING_REBUILD_BROWSER_2026-12-15.md)
+
+No AI could run this: the cloud machines have no browser, so the rebuild has not drawn a picture since December 7.
+
+1. **It finds Edge.** In PowerShell, in the PubCast folder, run:
+   `python -c "from modules.reconstruction import find_browser; print(find_browser())"`
+   You should see `'available': True` and `'source': 'Microsoft Edge (installed with Windows)'`. If it says
+   `'available': False`, copy the line to Claude.
+2. **It draws a take.** In the same folder run the whole automatic test (several minutes; it needs FFmpeg, pytest and
+   Playwright): `python -m pytest -q tests\test_reconstruction_e2e.py`. You should see `15 passed`. If it says
+   `skipped`, the line after it says why (for example, Windows may not allow its network test sound); copy it to Claude.
+3. **A main-camera take lands its cuts on time on your laptop.** Record a main-camera take with two cameras, cut
+   between them a few times, and stop it. Play `program.webm` from the take's folder: each camera should come on at
+   the moment you cut to it, not about a second later. On a cloud machine this held every time, except when the
+   computer was made very busy on purpose (eight busy programs on four processor cores); then one camera's stretch
+   came on about a second late. PubCast and the studio running at once on your laptop is the real test of that.
+
+---
+
 ## Jeremy's protocols and the Cases control (added December 15, 2026, from handoffs/JEREMY_PROTOCOLS_AND_CASES_PAGE_2026-12-15.md)
 
 1. **His protocols are there on Windows.** Start PubCast from your usual start file. The black window should show
