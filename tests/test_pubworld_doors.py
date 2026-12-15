@@ -142,8 +142,27 @@ def test_other_players_learn_only_the_public_part_of_a_walker():
     assert pub == {"user": "Josie", "name": "Josie Curtsey", "room": "vortex_bar", "view": "main", "pos": [10.0, 20.0], "char": "pete",
                    "avatar": "walking-girl", "vx": 1.0, "vy": 0.0, "moving": True,
                    "pet": {"avatar": "husky", "name": "Rex", "pos": [12.0, 22.0], "vx": 0.0, "vy": 0.0, "moving": False, "run": False,
-                           "act": "sit", "mood": "happy", "words": "", "ball": None, "bh": 0.0, "cue": "", "seq": 0}}
+                           "act": "sit", "mood": "happy", "words": "", "ball": None, "bh": 0.0, "cue": "", "seq": 0},
+                   # name tags (Josie, 2026-12-09): the AI mark and a real name, both decided by the host, never the page
+                   "ai": False, "real_name": ""}
     assert "fps" not in pub and "rtt_ms" not in pub and "tris" not in pub
+
+
+def test_a_real_name_reaches_other_players_only_when_its_owner_shows_it(tmp_path):
+    """Wired the way main.py wires it: the tag comes from the host's NameTags, never from what the page sends."""
+    from modules.name_tags import NameTags
+    tags = NameTags(tmp_path)
+    p = PubWorldPrivate()
+    p.tag_of = lambda user: {"ai": False, "real_name": tags.shown_real_name(user)}
+    p.register("Vee", FakeSocket(), "guest")
+    p.update_presence("Vee", {"room": "bar", "view": "main", "pos": [1, 1], "real_name": "typed by the page", "ai": True})
+    assert p.public(p.record("vee"))["real_name"] == "" and p.public(p.record("vee"))["ai"] is False
+    tags.set_mine("Vee", "Veronica Test", False)                      # filled in but hidden
+    assert "Veronica" not in json.dumps(p.public(p.record("vee")))
+    tags.set_mine("Vee", "Veronica Test", True)                       # she ticks "show"
+    assert p.public(p.record("vee"))["real_name"] == "Veronica Test"
+    tags.set_mine("Vee", "Veronica Test", False)                      # and takes it back
+    assert "Veronica" not in json.dumps(p.public(p.record("vee")))
 
 
 def test_neighbours_are_the_people_in_the_same_picture_and_a_bad_avatar_id_is_dropped():

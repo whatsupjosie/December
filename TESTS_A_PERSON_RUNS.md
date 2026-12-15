@@ -46,6 +46,27 @@ No AI could run this: the cloud machines have no browser, so the rebuild has not
 
 ---
 
+## Backup restore, sign-in and playback; PubPartner's connection screen (added December 15, 2026, from handoffs/BACKUP_PUBWORLD_PUBPARTNER_CHECKS_2026-12-15.md)
+
+These need a real browser. The cloud machine that checked them on December 15 had none, so everything before the
+browser step was checked there and these were not.
+
+1. **A restored PubCast signs in and plays a recording in the browser.** Make a backup and restore it into a new folder
+   as **Backing up and restoring PubCast's data** in USER_MANUAL.md says, start PubCast on the restored folder, and sign
+   in on the sign-in page with your usual password. Your 2i manuscripts should be on the shelf and open as they were.
+   Open **Gallery**, click a recording you made before the backup, and press play. It should play with picture and
+   sound. The automatic version of this check is `python -m pytest tests/test_data_checkpoint_host_recovery.py -q`.
+2. **PubPartner's connection screen.** In PubPartner, open **AI connections**. Pick a provider whose key you already
+   saved: its model should fill in by itself and the key box should stay hidden; press **Use connection** and PubPartner
+   should use it. With Ollama running and a model in it, pick **Local AI**: the detected model and its address should fill
+   in without typing. The automatic version is `python -m pytest tests/test_pubpartner_connections.py -q`; all of it
+   should pass, including the four browser tests (connection screen and saved key, cancelled sign-in keeps the retry
+   button, choosing a local model, late ChatGPT sign-in doesn't take you away after switching provider).
+
+*Submitted by Claude Opus 5.5 (AI, Anthropic) on December 15, 2026. main-assembly.*
+
+---
+
 ## Jeremy's protocols and the Cases control (added December 15, 2026, from handoffs/JEREMY_PROTOCOLS_AND_CASES_PAGE_2026-12-15.md)
 
 1. **His protocols are there on Windows.** Start PubCast from your usual start file. The black window should show

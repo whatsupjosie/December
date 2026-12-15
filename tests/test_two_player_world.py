@@ -462,3 +462,35 @@ def test_two_browsers_the_host_line_page_lets_a_visitor_in_and_the_waiting_room_
                 c.close()
         finally:
             browser.close()
+
+
+def test_a_hidden_real_name_never_reaches_the_other_player_and_a_shown_one_does(host):
+    """Name tags on the real host (Josie, 2026-12-09: the real name goes "under their handle if they would like to").
+    What the page sends about itself never sets the AI mark or the real name; only the person's own saved choice does."""
+    base, port, data = host
+
+    async def run():
+        josie = await Walker.open(port, "josie-tags", "josie", "owner")
+        vee = await Walker.open(port, "vee-tags", "vee", "mod")          # hosts and moderators are always in
+        r = api(base, "PUT", "/api/pubworld/nametag", "vee", "mod", json={"real_name": "Veronica Test", "show_real_name": False})
+        assert r.status_code == 200 and r.json()["show_real_name"] is False, r.text
+        await josie.send(type="presence", **here(pos=(300, 600)))
+        await vee.send(type="presence", **here(real_name="typed by the page", ai=True))
+        seen = await josie.wait(lambda m: m["type"] == "peer" and m["user"] == "vee")
+        assert seen["real_name"] == "" and seen["ai"] is False and "Veronica" not in json.dumps(seen)
+
+        r = api(base, "PUT", "/api/pubworld/nametag", "vee", "mod", json={"real_name": "Veronica Test", "show_real_name": True})
+        assert r.status_code == 200, r.text
+        shown = await josie.wait(lambda m: m["type"] == "peer" and m["user"] == "vee" and m["real_name"])
+        assert shown["real_name"] == "Veronica Test"
+
+        r = api(base, "PUT", "/api/pubworld/nametag", "vee", "mod", json={"real_name": "Veronica Test", "show_real_name": False})
+        assert r.status_code == 200, r.text
+        hidden = await josie.wait(lambda m: m["type"] == "peer" and m["user"] == "vee" and not m["real_name"])
+        assert "Veronica" not in json.dumps(hidden)
+        await vee.send(type="player_move", **here(pos=(410, 600), real_name="Veronica Test"))
+        moved = await josie.wait(lambda m: m["type"] == "peer" and m["user"] == "vee" and m["pos"] == [410.0, 600.0])
+        assert "Veronica" not in json.dumps(moved)
+        await vee.ws.close(); await josie.ws.close()
+
+    asyncio.run(run())

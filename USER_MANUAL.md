@@ -138,6 +138,8 @@ Not tried: Windows, a phone, the Studio's own pages (this is the walking page).
 
 *Submitted by Claude Opus 5.5 (AI, Anthropic) on December 9, 2026. Code: branch claude/pubworld-speaking-nametags-2026-12-09. Session: https://claude.ai/code/session_013UWB22w8stJSmbkG6N15zk*
 
+*Checked again by Claude Opus 5.5 (AI, Anthropic) on December 15, 2026, main-assembly (from dbeb5c0), with no browser: on a real running PubCast with sign-in required (Linux), a hidden real name never reached the other player, a shown one did, and hiding it again took it back at once. A real name or AI mark sent by the page itself was ignored; only the person's own saved choice counts (tests/test_two_player_world.py, test_a_hidden_real_name_never_reaches_the_other_player_and_a_shown_one_does). Not tried: Windows, a browser.*
+
 ---
 
 ## Live voice in a room
@@ -3618,3 +3620,31 @@ Pages built for PubCast never do these, so you will only meet it from your own s
 **Not reachable yet:** the branch also adds Alex's advisory review of a performance, beat by beat (modules/performance/alex_review.py: intent, capture, retarget, delivery, review). It is in the build and tested, but no page or route calls it yet, so you can't use it from PubCast. Hooking it up to the Studio is waiting on the owner's decision.
 
 *Submitted by Claude (AI, Anthropic), December 15, 2026. main-assembly, integration run row 4 (from capture/performance-fidelity-2026-12-06, commits 8172f3c4 to 4b3df0a9). The PUBCAST_FACE_MODEL setting is Claude's wiring, added so the branch's face model can actually be used.*
+
+---
+
+## Backing up and restoring PubCast's data (checkpoint)
+
+**How to reach it**
+
+From the PubCast folder, in PowerShell or a terminal: `python tools/pubcast_checkpoint.py`. It has three commands: **create**, **verify** and **restore**. If you start PubCast with `run_reach.py` and no `--data-dir`, your data is in the folder `reach_userdata` inside the PubCast folder.
+
+**How to use it**
+
+1. Close PubCast first. A checkpoint is taken only of stopped data.
+2. Make the backup: `python tools/pubcast_checkpoint.py create --data-dir reach_userdata --output D:\Backups\pubcast-checkpoint.zip --offline`. Use a new file name outside the data folder. It prints a receipt with the file's SHA-256; keep that receipt.
+3. Check a backup: `python tools/pubcast_checkpoint.py verify --archive D:\Backups\pubcast-checkpoint.zip --expected-sha256 <the SHA-256 from the receipt>`.
+4. Restore: `python tools/pubcast_checkpoint.py restore --archive D:\Backups\pubcast-checkpoint.zip --destination D:\PubCastRestored --expected-sha256 <the SHA-256>`. The destination must be a new folder; your data goes in its `data` folder. Start PubCast on it with `python run_reach.py --data-dir D:\PubCastRestored\data`.
+5. Sign in with your usual name and password. Your 2i manuscripts, conversations, Foresight files, PubPartner sessions, Counter layout, studio progress, saved keys and recordings come back as they were.
+
+**If something goes wrong**
+
+- **It refuses to create:** the output file already exists, or is inside the data folder. Pick a new name somewhere else.
+- **“Stop every PubCast writer, then explicitly pass --offline”:** close PubCast, then run create again with `--offline`.
+- **Verify or restore says the SHA-256 doesn't match:** the backup file was changed or damaged. Use another copy.
+- **Restore refuses the destination:** it must be a folder that doesn't exist yet.
+- **Wrong password after restoring:** the restored copy keeps the password you had when the backup was made.
+
+**Checked:** December 15, 2026, Linux, on the real launcher (`run_reach.py`), with no browser. The original data folder was moved away before restoring. After restoring, the restored PubCast signed in with the real password, an old sign-in still worked, a wrong password was refused, and every saved item and the recording's exact bytes came back, listed in the Gallery's own list (tests/test_data_checkpoint_host_recovery.py up to its browser step, plus the same sign-in and Gallery calls the pages make). Not tried here: signing in and playing the recording in a real browser, Windows (both are on TESTS_A_PERSON_RUNS.md).
+
+*Submitted by Claude Opus 5.5 (AI, Anthropic) on December 15, 2026. main-assembly. Handoff: handoffs/BACKUP_PUBWORLD_PUBPARTNER_CHECKS_2026-12-15.md.*
