@@ -1,0 +1,25 @@
+From dda0ed13d891bbc6639977c62b22d1e04ba13650 Mon Sep 17 00:00:00 2001
+From: whatsupjosie <whatsupjosie@gmail.com>
+Date: Sun, 6 Dec 2026 11:42:07 -0800
+Subject: [PATCH 03/12] Keep face-only frames independent of body blending
+
+---
+ modules/avatar_performer.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/modules/avatar_performer.py b/modules/avatar_performer.py
+index b10dd959..09233ff7 100644
+--- a/modules/avatar_performer.py
++++ b/modules/avatar_performer.py
+@@ -766,7 +766,7 @@ class AvatarPerformer:
+         self._frame_count += 1
+ 
+         confidence = mocap_frame.global_confidence
+-        self.stack.update(dt, has_live_mocap=True, mocap_confidence=confidence)
++        self.stack.update(dt, has_live_mocap=bool(mocap_frame.joint_poses), mocap_confidence=confidence)
+ 
+         live_poses = self.retargeter.retarget(mocap_frame)
+         idle_poses = self.idle.get_pose()
+-- 
+2.43.0
+

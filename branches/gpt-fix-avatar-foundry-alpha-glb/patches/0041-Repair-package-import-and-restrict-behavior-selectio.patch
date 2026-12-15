@@ -1,0 +1,59 @@
+From eceba8ed660cdc796285a4a1322001e4829de612 Mon Sep 17 00:00:00 2001
+From: whatsupjosie <whatsupjosie@gmail.com>
+Date: Sat, 28 Nov 2026 11:18:23 -0800
+Subject: [PATCH 41/85] Repair package import and restrict behavior selection
+ to the actual supplied animation capability library
+
+---
+ modules/behavior_animation_engine.py | 26 +++++++++++---------------
+ 1 file changed, 11 insertions(+), 15 deletions(-)
+
+diff --git a/modules/behavior_animation_engine.py b/modules/behavior_animation_engine.py
+index ba9bd3a9..d8ace091 100644
+--- a/modules/behavior_animation_engine.py
++++ b/modules/behavior_animation_engine.py
+@@ -29,22 +29,18 @@ import math
+ import random
+ import time
+ 
+-try:  # Drop-in when copied beside animation_presets_complete.py or animation_presets.py
++# Fail explicitly if the vocabulary is unavailable; an empty silent fallback
++# makes the behavior engine appear healthy while never producing gestures.
++if __package__:
++    from .animation_presets_complete import (
++        ANIMATION_LIBRARY, AnimationPreset, AnimationCategory, get_animation,
++        get_animations_for_context, get_animations_by_tag,
++    )
++else:
+     from animation_presets_complete import (
+-        ANIMATION_LIBRARY,
+-        AnimationPreset,
+-        AnimationCategory,
+-        get_animation,
+-        get_animations_for_context,
+-        get_animations_by_tag,
++        ANIMATION_LIBRARY, AnimationPreset, AnimationCategory, get_animation,
++        get_animations_for_context, get_animations_by_tag,
+     )
+-except Exception:  # pragma: no cover - allows host app to inject library later
+-    ANIMATION_LIBRARY = {}
+-    AnimationPreset = Any  # type: ignore
+-    AnimationCategory = Any  # type: ignore
+-    get_animation = None  # type: ignore
+-    get_animations_for_context = None  # type: ignore
+-    get_animations_by_tag = None  # type: ignore
+ 
+ 
+ class BehaviorIntent(str, Enum):
+@@ -372,7 +368,7 @@ class BehaviorAnimationSelector:
+         if get_animations_for_context:
+             for context in contexts:
+                 try:
+-                    candidates.update(get_animations_for_context(context))
++                    candidates.update({key:self.library[key] for key in get_animations_for_context(context) if key in self.library})
+                 except Exception:
+                     pass
+         if not candidates:
+-- 
+2.43.0
+

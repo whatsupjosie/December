@@ -1,0 +1,42 @@
+From 872f51b106621484db04ba467eaa72b68d1dc6c6 Mon Sep 17 00:00:00 2001
+From: whatsupjosie <whatsupjosie@gmail.com>
+Date: Sat, 28 Nov 2026 11:16:45 -0800
+Subject: [PATCH 34/85] Cover shared authority, expressive channels, priority
+ and disabled-layer conflicts
+
+---
+ tests/test_expression_animation_authority.py | 22 ++++++++++++++++++++
+ 1 file changed, 22 insertions(+)
+ create mode 100644 tests/test_expression_animation_authority.py
+
+diff --git a/tests/test_expression_animation_authority.py b/tests/test_expression_animation_authority.py
+new file mode 100644
+index 00000000..fa7c5e29
+--- /dev/null
++++ b/tests/test_expression_animation_authority.py
+@@ -0,0 +1,22 @@
++import pytest
++from modules.animation_authority import AnimationAuthority
++from runtime.spine.performers.animation_authority import AnimationAuthority as SpineAuthority
++
++def test_one_authority_class_and_independent_expression_channels():
++    assert SpineAuthority is AnimationAuthority
++    a=AnimationAuthority()
++    a.submit("alpha","eq",{"weights":{"happy":.7,"sad":.2},"energy":{"brightness":.8},"bones":{"head":{"rotation":[1,0,0]}}},priority=30,weight=.8)
++    a.submit("alpha","director",{"weights":{"happy":.1},"gesture":"wave"},priority=50)
++    a.submit("alpha","disabled",{"weights":{"happy":1},"bones":{"head":{"rotation":[90,0,0]}}},priority=100,weight=0)
++    p=a.resolve("alpha")
++    assert p["channels"]["weights"]=={"happy":.1,"sad":.2}
++    assert p["channels"]["energy"]=={"brightness":.8}
++    assert p["channels"]["gesture"]=="wave"
++    assert p["bones"]["head"]["rotation"]==[1,0,0]
++    assert p["owners"]["weights.happy"]["layer"]=="director"
++    assert p["owners"]["weights.sad"]["weight"]==.8
++    assert a.resolve("other")["channels"]=={}
++    a.clear_layer("alpha","director")
++    assert a.resolve("alpha")["channels"]["weights"]["happy"]==.7
++    with pytest.raises(ValueError):
++        a.submit("alpha","bad",{},weight=float("nan"))
+-- 
+2.43.0
+

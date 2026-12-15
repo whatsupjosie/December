@@ -1,0 +1,59 @@
+From 0f5e2c36a147b2b271a7349a8cfc8a581c691d97 Mon Sep 17 00:00:00 2001
+From: whatsupjosie <whatsupjosie@gmail.com>
+Date: Sat, 28 Nov 2026 11:17:44 -0800
+Subject: [PATCH 40/85] Recover tests/test_avatar_behavior_runtime.py unchanged
+ from verified Thursday motion donor; not auto-activated
+
+---
+ tests/test_avatar_behavior_runtime.py | 39 +++++++++++++++++++++++++++
+ 1 file changed, 39 insertions(+)
+ create mode 100644 tests/test_avatar_behavior_runtime.py
+
+diff --git a/tests/test_avatar_behavior_runtime.py b/tests/test_avatar_behavior_runtime.py
+new file mode 100644
+index 00000000..db7a3840
+--- /dev/null
++++ b/tests/test_avatar_behavior_runtime.py
+@@ -0,0 +1,39 @@
++import tempfile
++from pathlib import Path
++
++from modules.avatar_behavior_runtime import AvatarBehaviorRuntime
++
++
++def test_runtime_tick_emits_motion_commands():
++    with tempfile.TemporaryDirectory() as td:
++        runtime = AvatarBehaviorRuntime(Path(td))
++        result = runtime.tick("manny", transcript_text="Hmm, what if this is interesting?", is_seated=True)
++        assert result.ok
++        assert result.event["type"] == "avatar_motion_commands"
++        payload = result.event["payload"]
++        assert payload["avatar_id"] == "manny"
++        assert isinstance(payload["commands"], list)
++        assert payload["state"]["is_seated"] is True
++
++
++def test_runtime_ingests_mocap_frame():
++    with tempfile.TemporaryDirectory() as td:
++        runtime = AvatarBehaviorRuntime(Path(td))
++        result = runtime.ingest_payload({
++            "avatar_id": "sheila",
++            "frame": {
++                "timestamp_ms": 1000,
++                "source": "test",
++                "body_confidence": 0.9,
++                "hands_confidence": 0.8,
++                "joints": {
++                    "nose": [0.5, 0.82, 0, 0.9],
++                    "neck": [0.5, 0.70, 0, 0.9],
++                    "left_shoulder": [0.38, 0.66, 0, 0.9],
++                    "right_shoulder": [0.62, 0.66, 0, 0.9],
++                    "right_wrist": [0.69, 0.86, 0, 0.8],
++                },
++            },
++        })
++        commands = result.event["payload"]["commands"]
++        assert any(c["kind"] == "mocap_pose" for c in commands)
+-- 
+2.43.0
+

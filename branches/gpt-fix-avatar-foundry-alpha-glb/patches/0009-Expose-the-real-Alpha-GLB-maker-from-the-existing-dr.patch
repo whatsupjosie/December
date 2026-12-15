@@ -1,0 +1,25 @@
+From b3a82380fe47629865038be3d70674381cd456a1 Mon Sep 17 00:00:00 2001
+From: whatsupjosie <whatsupjosie@gmail.com>
+Date: Sat, 28 Nov 2026 10:06:27 -0800
+Subject: [PATCH 09/85] Expose the real Alpha GLB maker from the existing
+ dressing-room Foundry
+
+---
+ static/dressing_foundry.html | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/static/dressing_foundry.html b/static/dressing_foundry.html
+index 6b9b8d15..e304860d 100644
+--- a/static/dressing_foundry.html
++++ b/static/dressing_foundry.html
+@@ -170,6 +170,7 @@
+ 
+             <!-- BAKE TAB -->
+             <div class="panel-section active" id="tab-bake">
++              <a class="forge-btn" style="display:block;text-align:center;text-decoration:none;margin-bottom:12px" href="/static/avatar_foundry.html#alphaFoundry">Forge an energy sphere (animated 3D GLB)</a>
+               <div class="photo-slots">
+                 <div class="photo-slot" id="slot-face" 
+                      ondragover="dragOver(event, this)" 
+-- 
+2.43.0
+

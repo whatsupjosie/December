@@ -1,0 +1,2554 @@
+From fc91915a3a831e3037c269e8f5255b74cc909576 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 27 Nov 2026 09:11:49 -0800
+Subject: [PATCH 7/7] avatar_likeness: generated back drops front-only prints,
+ comparison and mocap evidence tools, handoff
+
+Reason: the evidence run on Humphrey, Pete and Repeat showed the generated back carrying blurred copies of the
+front's details (Repeat's shirt print, Pete's neckline). texture._flatten_regions merges colour patches that are
+small for the body part they sit on; head, hands and the bottom 14% of the figure are left alone; BACK_PALETTE = 0
+turns it off. Measured against Humphrey's Runway clip it did not bring the back closer in colour (18.6 -> 19.9 and
+21.1 -> 22.0 Lab), so it is recorded as a judgement call in the handoff.
+
+Paths: modules/avatar_likeness/texture.py; tests/test_avatar_likeness.py (2 new tests);
+tools/avatar_likeness/{compare,mocap_demo,ab_back}.py (new), viewer.html (frames mixamo-unit skinned models by their bones);
+handoffs/AVATAR_FROM_PICTURE_2026-11-27.md and handoffs/avatar_from_picture_2026-11-27/ (rigged GLBs, comparison sheets and clips,
+mocap transfer, old-workflow records); STATUS.md (new dated section).
+
+Tested: avatar tests 70 passed, 2 skipped (2 passed with the model files); 37 tests in neighbouring files fail identically on base c8a4d2a.
+Not tested: live capture, Windows/PowerShell 5, real GPU, hosted view-synthesis models, full repository suite.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_013UWB23M8FtctkRyd2Q84oB
+---
+ STATUS.md                                     |   9 +
+ handoffs/AVATAR_FROM_PICTURE_2026-11-27.md    | 147 +++++++++
+ .../ab_back.json                              |  47 +++
+ .../ab_back.png                               | Bin 0 -> 166728 bytes
+ .../humphrey.glb                              | Bin 0 -> 2674752 bytes
+ .../humphrey_angles.png                       | Bin 0 -> 1140459 bytes
+ .../humphrey_angles_before_back_change.png    | Bin 0 -> 1279202 bytes
+ .../humphrey_metrics.json                     | 311 ++++++++++++++++++
+ .../humphrey_metrics.md                       |  74 +++++
+ .../humphrey_metrics_before_back_change.md    |  70 ++++
+ .../humphrey_reference_views.png              | Bin 0 -> 288319 bytes
+ .../humphrey_walk_turn.mp4                    | Bin 0 -> 1436152 bytes
+ .../mocap_agree_sheet.png                     | Bin 0 -> 1427852 bytes
+ .../mocap_report.json                         |  48 +++
+ .../mocap_run.mp4                             | Bin 0 -> 1086251 bytes
+ .../mocap_run_sheet.png                       | Bin 0 -> 1305312 bytes
+ .../mocap_sneak_pose_sheet.png                | Bin 0 -> 1464697 bytes
+ .../mocap_walk_sheet.png                      | Bin 0 -> 1389705 bytes
+ .../humphrey_old_dressing_after.png           | Bin 0 -> 331789 bytes
+ .../humphrey_old_foundry_after.png            | Bin 0 -> 388674 bytes
+ .../humphrey_old_studio_after.png             | Bin 0 -> 1348671 bytes
+ .../humphrey_old_workflow_record.json         |  74 +++++
+ .../old_workflow/pete_old_dressing_after.png  | Bin 0 -> 324399 bytes
+ .../old_workflow/pete_old_foundry_after.png   | Bin 0 -> 388674 bytes
+ .../old_workflow/pete_old_studio_after.png    | Bin 0 -> 1348671 bytes
+ .../pete_old_workflow_record.json             |  74 +++++
+ .../repeat_old_dressing_after.png             | Bin 0 -> 323886 bytes
+ .../old_workflow/repeat_old_foundry_after.png | Bin 0 -> 388674 bytes
+ .../old_workflow/repeat_old_studio_after.png  | Bin 0 -> 1348671 bytes
+ .../repeat_old_workflow_record.json           |  74 +++++
+ .../avatar_from_picture_2026-11-27/pete.glb   | Bin 0 -> 1726044 bytes
+ .../pete_angles.png                           | Bin 0 -> 693914 bytes
+ .../pete_angles_before_back_change.png        | Bin 0 -> 746955 bytes
+ .../pete_metrics.json                         | 232 +++++++++++++
+ .../pete_metrics.md                           |  37 +++
+ .../pete_metrics_before_back_change.md        |  37 +++
+ .../pete_walk_turn.mp4                        | Bin 0 -> 356136 bytes
+ .../avatar_from_picture_2026-11-27/repeat.glb | Bin 0 -> 1840880 bytes
+ .../repeat_angles.png                         | Bin 0 -> 717070 bytes
+ .../repeat_angles_before_back_change.png      | Bin 0 -> 779135 bytes
+ .../repeat_metrics.json                       | 232 +++++++++++++
+ .../repeat_metrics.md                         |  37 +++
+ .../repeat_metrics_before_back_change.md      |  37 +++
+ .../repeat_walk_turn.mp4                      | Bin 0 -> 371027 bytes
+ modules/avatar_likeness/texture.py            |  65 +++-
+ tests/test_avatar_likeness.py                 |  46 +++
+ tools/avatar_likeness/ab_back.py              |  96 ++++++
+ tools/avatar_likeness/compare.py              | 272 +++++++++++++++
+ tools/avatar_likeness/mocap_demo.py           | 114 +++++++
+ tools/avatar_likeness/viewer.html             |  10 +-
+ 50 files changed, 2140 insertions(+), 3 deletions(-)
+ create mode 100644 handoffs/AVATAR_FROM_PICTURE_2026-11-27.md
+ create mode 100644 handoffs/avatar_from_picture_2026-11-27/ab_back.json
+ create mode 100644 handoffs/avatar_from_picture_2026-11-27/ab_back.png
+ create mode 100644 handoffs/avatar_from_picture_2026-11-27/humphrey.glb
+ create mode 100644 handoffs/avatar_from_picture_2026-11-27/humphrey_angles.png
+ create mode 100644 handoffs/avatar_from_picture_2026-11-27/humphrey_angles_before_back_change.png
+ create mode 100644 handoffs/avatar_from_picture_2026-11-27/humphrey_metrics.json
+ create mode 100644 handoffs/avatar_from_picture_2026-11-27/humphrey_metrics.md
+ create mode 100644 handoffs/avatar_from_picture_2026-11-27/humphrey_metrics_before_back_change.md
+ create mode 100644 handoffs/avatar_from_picture_2026-11-27/humphrey_reference_views.png
+ create mode 100644 handoffs/avatar_from_picture_2026-11-27/humphrey_walk_turn.mp4
+ create mode 100644 handoffs/avatar_from_picture_2026-11-27/mocap_agree_sheet.png
+ create mode 100644 handoffs/avatar_from_picture_2026-11-27/mocap_report.json
+ create mode 100644 handoffs/avatar_from_picture_2026-11-27/mocap_run.mp4
+ create mode 100644 handoffs/avatar_from_picture_2026-11-27/mocap_run_sheet.png
+ create mode 100644 handoffs/avatar_from_picture_2026-11-27/mocap_sneak_pose_sheet.png
+ create mode 100644 handoffs/avatar_from_picture_2026-11-27/mocap_walk_sheet.png
+ create mode 100644 handoffs/avatar_from_picture_2026-11-27/old_workflow/humphrey_old_dressing_after.png
+ create mode 100644 handoffs/avatar_from_picture_2026-11-27/old_workflow/humphrey_old_foundry_after.png
+ create mode 100644 handoffs/avatar_from_picture_2026-11-27/old_workflow/humphrey_old_studio_after.png
+ create mode 100644 handoffs/avatar_from_picture_2026-11-27/old_workflow/humphrey_old_workflow_record.json
+ create mode 100644 handoffs/avatar_from_picture_2026-11-27/old_workflow/pete_old_dressing_after.png
+ create mode 100644 handoffs/avatar_from_picture_2026-11-27/old_workflow/pete_old_foundry_after.png
+ create mode 100644 handoffs/avatar_from_picture_2026-11-27/old_workflow/pete_old_studio_after.png
+ create mode 100644 handoffs/avatar_from_picture_2026-11-27/old_workflow/pete_old_workflow_record.json
+ create mode 100644 handoffs/avatar_from_picture_2026-11-27/old_workflow/repeat_old_dressing_after.png
+ create mode 100644 handoffs/avatar_from_picture_2026-11-27/old_workflow/repeat_old_foundry_after.png
+ create mode 100644 handoffs/avatar_from_picture_2026-11-27/old_workflow/repeat_old_studio_after.png
+ create mode 100644 handoffs/avatar_from_picture_2026-11-27/old_workflow/repeat_old_workflow_record.json
+ create mode 100644 handoffs/avatar_from_picture_2026-11-27/pete.glb
+ create mode 100644 handoffs/avatar_from_picture_2026-11-27/pete_angles.png
+ create mode 100644 handoffs/avatar_from_picture_2026-11-27/pete_angles_before_back_change.png
+ create mode 100644 handoffs/avatar_from_picture_2026-11-27/pete_metrics.json
+ create mode 100644 handoffs/avatar_from_picture_2026-11-27/pete_metrics.md
+ create mode 100644 handoffs/avatar_from_picture_2026-11-27/pete_metrics_before_back_change.md
+ create mode 100644 handoffs/avatar_from_picture_2026-11-27/pete_walk_turn.mp4
+ create mode 100644 handoffs/avatar_from_picture_2026-11-27/repeat.glb
+ create mode 100644 handoffs/avatar_from_picture_2026-11-27/repeat_angles.png
+ create mode 100644 handoffs/avatar_from_picture_2026-11-27/repeat_angles_before_back_change.png
+ create mode 100644 handoffs/avatar_from_picture_2026-11-27/repeat_metrics.json
+ create mode 100644 handoffs/avatar_from_picture_2026-11-27/repeat_metrics.md
+ create mode 100644 handoffs/avatar_from_picture_2026-11-27/repeat_metrics_before_back_change.md
+ create mode 100644 handoffs/avatar_from_picture_2026-11-27/repeat_walk_turn.mp4
+ create mode 100644 tools/avatar_likeness/ab_back.py
+ create mode 100644 tools/avatar_likeness/compare.py
+ create mode 100644 tools/avatar_likeness/mocap_demo.py
+
+diff --git a/STATUS.md b/STATUS.md
+index cd8f89fc..61b432a6 100644
+--- a/STATUS.md
++++ b/STATUS.md
+@@ -19,6 +19,15 @@ Check the release candidate across Studio and Control Room, capture and export,
+ 
+ Local synthesized speech drives the bundled Pete rig through the Studio's dialogue mixer. Chromium with local Flite has verified rendered mouth movement, signal on the Program mixer, and neutral reset on Stop, normal completion, and production shutdown. This is audio-level mouth movement. Phoneme timing, phoneme-specific shapes, real device checks, and casting through the shared camera pool remain open. The original Studio cast remains the default.
+ 
++## 2026-11-27: Avatar from a picture (branch `claude/avatar-from-image-2026-11-27`, not merged)
++
++Ledger: `handoffs/AVATAR_FROM_PICTURE_2026-11-27.md`. Evidence: `handoffs/avatar_from_picture_2026-11-27/`.
++
++- A character picture becomes a rigged GLB (25 canonical joints, T-pose rest, Idle and Walk) with the artwork on the front, at `/avatar-from-picture` (linked from Avatar Foundry). The page lets a person drag joints, change thickness, height, hair and back view, undo, keep every version and save to the avatar library. Code: `modules/avatar_likeness/`. The old Dressing Room bake still returns only a colour and a voxel count and does not reach Studio.
++- Tested: 70 avatar tests plus the two model-dependent tests (with the optional model files), including a real-host browser test with quit and restart. Measured on three characters: the front overlaps its own picture at 0.92–0.93. Recorded mannequin clips retarget onto Pete and Repeat and read as the same movement.
++- **Not claimed:** side and back views are not the character (the sides are the front picture smeared; the backs are guessed; against Humphrey's Runway clip the back is ~20 Lab units off in colour). Humphrey's relaxed-pose arms stretch badly until his joints are placed by hand. No live capture was tried; the repo's ±35° motion consumer was not changed. Windows, PowerShell 5 and real GPUs were not tested. Hosted view-synthesis models were not run.
++- Shared-file changes: `main.py` (router, `/avatar-from-picture`, 64 MB body limit; 8 lines) and one card in `static/avatar_foundry.html`.
++
+ ## 2026-11-24: Liar's Dice at the Vortex Bar booth
+ 
+ Ledger: `handoffs/LIARS_DICE_2026-11-24.md`.
+diff --git a/handoffs/AVATAR_FROM_PICTURE_2026-11-27.md b/handoffs/AVATAR_FROM_PICTURE_2026-11-27.md
+new file mode 100644
+index 00000000..1f17fa83
+--- /dev/null
++++ b/handoffs/AVATAR_FROM_PICTURE_2026-11-27.md
+@@ -0,0 +1,147 @@
++# Avatar from a picture — 2026-11-27
++
++Branch: `claude/avatar-from-image-2026-11-27`, made from `main-assembly` (base commit `c8a4d2a`). `main` is untouched. Nothing was deleted.
++Evidence folder: `handoffs/avatar_from_picture_2026-11-27/`. Everything in it was produced by the code on this branch; the two fresh characters
++are the pictures already in `tests/fixtures/avatar_likeness/fresh/`, and Humphrey is the benchmark pair in `tests/fixtures/avatar_likeness/humphrey/`.
++
++## What Josie asked for
++
++In her words: "I want them to look like the same fucking character. So far, I don't think we can do that. I know we can't do that."
++And: "Look at a reference image and create a very, very extremely similar 3D mesh rigged version that we can use in our motion capture
++software, so we can accurately capture its movements and translate a real person's physical performance onto that avatar."
++Heights she gave: Humphrey "just under 3 feet tall, the baby", Pete 5'7", Repeat 5'9". A pub block is 10 in. The builder takes the height
++as an input and reports it in pub blocks (Humphrey was built at 35 in = 3.52 blocks; Pete 67 in = 6.70; Repeat 69 in = 6.91).
++
++## Short answer (read this first)
++
++- **Front view: yes, close.** Built from one picture, with no model files for Pete and Repeat, the front of the avatar overlaps its own
++  picture at 0.926 (Pete) and 0.932 (Repeat); Humphrey, whose picture is not a T-pose, overlaps his drawn pose at 0.922. Colours are the artwork.
++- **Side and back: no.** One picture does not contain them. The side is the front picture smeared over a thin shell; the back is a guess painted
++  from the front's colours. Against the one real back reference we have (Humphrey's Runway clip) the back is about 19–22 Lab units away in
++  average colour. This is the gap that decides "the same character", and nothing on this branch closes it.
++- **Motion: yes, for Pete and Repeat.** A recorded performance (the bundled mannequin's run, walk, agree, sneak clips) retargets onto them
++  and reads as the same movement. For Humphrey it moves, but his arms stretch badly (see gaps).
++- **Control:** the editor page lets a person drag joints, change thickness per part, height, hair colour and the back view, undo, keep every version, and save
++  to the avatar library. A moved joint and a thickness change survive export and reimport (tested).
++- **Live capture was not tried.** No camera or landmark stream exists in the sandbox.
++
++## What the old workflow does (RAN, same three pictures, real host, real login)
++
++Dressing Room "Bake" on each picture: the page says "Portrait baked — skin: auto, face detected: no". The host returns a skin colour taken
++from the picture's grey background (Pete `#a4a29f`, Repeat `#9d9790`, Humphrey `#6a543f`) and a voxel count of 3. Studio then shows the same
++generic 5'8" green flat figure for every character, Humphrey included. Nothing from the picture reaches Studio. Screenshots and the raw
++records: `old_workflow/<name>_old_*.png`, `old_workflow/<name>_old_workflow_record.json`. Recorder: `tools/avatar_likeness/baseline_old_workflow.py`.
++
++## What was built (exact paths)
++
++| Piece | Path |
++| --- | --- |
++| Image → rigged avatar pipeline: intake/cut-out, landmarks, skeleton fit, parts and skin weights, shell, rig bake to T-pose, texture atlas, clips, glTF with the recipe in `asset.extras.pubcast_likeness` | `modules/avatar_likeness/` (`intake, matte, landmarks, skeleton, parts, shape, rig, texture, motion, gltf_io, pipeline, retarget, analysis, routes`) |
++| Routes under `/api/avatars/likeness/…` (status, drafts, edit, select version, recorded motion, save to library, delete) | `modules/avatar_likeness/routes.py` |
++| The editor page at `/avatar-from-picture` and a card on the Foundry page that links to it | `static/avatar_from_picture.html`, `static/avatar_foundry.html` |
++| Art-analysis checks: proportion, silhouette overlap, palette, ink-outline loss, turn stability, per-triangle stretch in a clip, how much of the picture is used at each view angle | `modules/avatar_likeness/analysis.py` |
++| Evidence tools | `tools/avatar_likeness/compare.py` (picture / old / new, angles, walk-and-turn in Studio), `mocap_demo.py` (recorded performance on each avatar), `ab_back.py` (old vs current back against the clip), `baseline_old_workflow.py`, `render.py`, `viewer.html` |
++| Tests | `tests/test_avatar_likeness.py`, `…_analysis.py`, `…_routes.py`, `tests/test_avatar_from_picture_browser.py` |
++| Optional extras list | `requirements-avatar.txt` (nothing is installed or downloaded at startup) |
++
++### Changes outside this department — flag for whoever owns integration
++
++1. `main.py`: the likeness router is mounted after the avatar-import router; route `/avatar-from-picture`; a 64 MB body limit for `/api/avatars/likeness/`. Eight inserted lines.
++2. `static/avatar_foundry.html`: one added card linking to the new page. The Photo Portrait card is untouched.
++3. Not changed, but found (please decide): the repo's motion consumer clamps each bone's Euler angle to ±35°, which cannot carry full-body capture on a T-pose rig; the
++   retarget path on this branch (world-orientation transfer from a Mixamo-style GLB) does not use it. Pete's height is 68 in in the repo's `DEFAULT_HEIGHTS` and
++   `data/avatars/canonical_heights.json` (RePete 70) and the Studio list shows Pete 5'8", RePete 5'10"; Josie said 5'7" and 5'9", and says "Repeat". See `tests/fixtures/avatar_likeness/CAST_HEIGHTS.md`.
++4. Pre-existing, not caused here: six host tests fail identically on base commit `722b3e8`, and a TestClient teardown error. The sandbox had a FastAPI/Starlette mismatch against the repo's pins; installing the pinned versions fixed that.
++
++## How Josie repeats it herself (PowerShell 5)
++
++Install the extras once, on purpose: `python -m pip install -r requirements-avatar.txt`
++Optional, better results, only if the files are placed by hand: `$env:PUBCAST_AVATAR_MATTE_ONNX = "C:\models\isnetis.onnx"` (cut-outs on dark or busy backgrounds; Humphrey needs it) and `$env:PUBCAST_AVATAR_POSE_TASK = "C:\models\pose_landmarker_heavy.task"` (joint detection on adult T-pose photos).
++Start PubCast the usual way (`python run_reach.py`), sign in, open Avatar Foundry, choose "Avatar from a picture" (or go to `/avatar-from-picture`).
++1. Drop the character picture in, type the name, set the height in feet and inches (the page shows pub blocks), pick the build, and choose Build.
++2. Read the warnings and "what a single picture cannot show". Drag any joint that sits off the body (gold = yours, blue = measured from the cut-out, green = detected, grey = template). Apply.
++3. Use the thickness sliders for parts that are flatter or deeper than a rounded body. Use the back-view setting for the back (`custom` takes a painted back picture; that is the real fix for a wrong back).
++4. Turn the figure with Front / Side / Back / Turn; play Idle and Walk. "Recorded motion" puts a recorded clip (or your own Mixamo-rigged GLB) on it.
++5. Save to library. It re-measures the height and feet before accepting.
++Every Apply makes a new version; nothing is deleted; Undo and the version buttons go back.
++
++The evidence for any picture, from the repository folder: `python tools\avatar_likeness\baseline_old_workflow.py PICTURE.png OLD_DIR` then `python tools\avatar_likeness\compare.py --name NAME --image PICTURE.png --height-in 67 --old OLD_DIR --out OUT_DIR` then `python tools\avatar_likeness\mocap_demo.py --out OUT_DIR --avatar NAME=OUT_DIR\NAME.glb`.
++These need Playwright with Chromium and `ffmpeg` on the PATH; they run with software graphics.
++
++## Evidence (all RAN on this branch, 2026-11-27)
++
++| | Humphrey (35 in) | Pete (67 in) | Repeat (69 in) |
++| --- | --- | --- | --- |
++| Picture pose | relaxed, not a T-pose | T-pose | T-pose |
++| Cut-out network used | yes (classic cut-out fails on his dark background) | no | no |
++| Joints | all 20 from the template (detector found no person in the cartoon) | 8 measured from the silhouette, 12 template | same |
++| Front vs own picture, silhouette overlap | 0.922 (middle third 0.917) | 0.926 (lower third 0.858) | 0.932 (lower third 0.873) |
++| Triangles that ever grow or shrink > 2.5x vs the bind pose, Idle / Walk | 7.2% / 9.6%, worst 662x / 1249x, arms 36–43% | 0.04% / 0.11%, worst 3.1x / 5.0x | 0.06% / 0.86%, worst 3.6x / 10.7x |
++| Picture used well at 90° / smeared / hidden | 32% / 19% / 49% | 31% / 18% / 50% | 29% / 20% / 50% |
++| Share of what is on screen that is the generated back, at 90° / 180° | 47% / 96% | 46% / 100% | 46% / 100% |
++| Studio walk and turn: height drift; lowest frame-to-frame overlap | 5.4%; 0.81 | 6.9%; 0.45 | 7.1%; 0.28 |
++
++Files per character in the folder: `NAME.glb` (the rigged asset, 25 bones, Idle and Walk), `NAME_angles.png` (picture | old workflow | new at 0/45/90/135/180°, rest pose and Idle),
++`NAME_walk_turn.mp4` (picture | old workflow | new walking and turning in the real Studio player, plus the Runway clip for Humphrey), `NAME_metrics.md` / `.json`,
++`NAME_angles_before_back_change.png` and `NAME_metrics_before_back_change.md` (the same before the back change below). Humphrey also has `humphrey_reference_views.png` (clip frames beside the new avatar at the same turn).
++Mocap: `mocap_run.mp4`, `mocap_{run,walk,agree,sneak_pose}_sheet.png`, `mocap_report.json` — the recorded performer next to all three avatars at the same instants.
++Back A/B against the clip: `ab_back.json`, `ab_back.png`.
++
++### Mocap result
++
++The recorded run, walk, agree and sneak clips were retargeted onto all three avatars with the editor's own code and written into the files as `Mocap_<clip>`. In the run clip, which I looked at frame by frame, Pete and Repeat follow the performer's
++legs, hips and arms recognisably. The walk, agree and sneak sheets are in the folder; I did not review them frame by frame. Humphrey moves but is a bust: his picture ends at the shoes, his coat covers his short legs, and his arms stretch into flat brown shapes when they swing.
++The clips are recorded, not live.
++
++### The back change made in this session (a judgement call — Josie, your decision)
++
++The generated back used to carry blurred copies of front-only details: Repeat's shirt print, Pete's neckline. `texture._flatten_regions` now reduces the back of the outfit to a few colours and merges any
++colour patch smaller than a quarter of the body part it sits on (not the head, not the hands, not the bottom 14% of the figure, so boots keep their colours). Pete's and Repeat's backs are visibly cleaner
++(`*_angles.png` against `*_angles_before_back_change.png`; 2 tests). **Against the only real back reference, Humphrey's clip, it did not help:** mean-colour distance for the two back-turned frames went from 18.6 to 19.9 and 21.1 to 22.0 Lab units (the side frame at 80° went from 4.4 to 3.9);
++outlines overlap identically (`ab_back.json`). If a real back has a print, flattening it away is wrong too. To turn it off: set `BACK_PALETTE = 0` in `modules/avatar_likeness/texture.py`. The `mirror` back keeps every front detail; `custom` takes a real back picture.
++
++## Quality gaps still visible (specific)
++
++1. **Sides.** A thin slab with the front picture smeared over it and a dotted line down the middle where the front and back halves meet. At 90° only about 31% of the picture is used at full sharpness. Depth is a rounded-body prior (Pete's torso is 0.126 of her height deep); it is not read from the picture.
++2. **Backs.** Guessed from the front's colours. Humphrey's from behind is a brown patchwork where the clip shows a cream coat and a hat with a brim; its colour is ~20 Lab units off (above).
++3. **Humphrey's arms.** His picture is relaxed, the joints are template, and baking his drawn pose to a T-pose swings the arms a long way: the coat grows "wings" in the T-pose and arm triangles stretch up to 1249x when the arms move (NAME_angles.png, rest row). The page warns "Check the shoulders and elbows in the editor." Dragging the joints is the intended fix; I did not hand-place his joints to show it. His arm joints cannot be measured from the silhouette the way a T-pose's can (arms overlap the coat).
++4. **Humphrey's legs and shoes.** The benchmark picture is cropped at his shoes, so the avatar's legs end where the picture ends and the shoes are closed off. This is the input's limit.
++5. **Hands and feet.** In motion the hands are thin flat strips. Ball and Toe joints control no vertices, so toes do not bend (feet are flat pads). The side-hem of Repeat's jeans tears at the thigh in one run frame (his Walk: 0.86% stretched triangles, worst 10.7x).
++6. **Ink outlines.** Humphrey's outline along the edge is 15% weaker than in his picture; from the side there is no outline mesh, so inked silhouettes do not read as inked.
++7. **Studio walk-and-turn jumps.** The lowest frame-to-frame overlap (0.28 Repeat, 0.45 Pete) is at the instants the walking direction flips, and also mid-stride in the side view where crossing legs change a thin silhouette quickly. I did not separate how much is the Studio player's turn and how much is the avatar. UNKNOWN.
++8. **Relaxed or A-pose pictures** other than Humphrey's were not tried; their arm joints come from the template only.
++
++## What I tried that failed or was wrong (so nobody repeats it)
++
++- Classic cut-out on Humphrey's dark picture: failed (cut the figure with the background); the cut-out network (`isnetis.onnx`) fixed it. Offline, with no model, a dark picture will warn or fail in plain words.
++- Template arms for the fresh T-pose characters missed the drawn arms; Hand joints had no skin. Fixed by measuring the arms from the cut-out (`landmarks._tpose_arms`) and by a test that every bone that can move has skin.
++- The pose detector (MediaPipe) on Humphrey: ran, found no person in the cartoon baby; joints stayed template. It is used on T-pose adults and refused on toddlers (test).
++- My first comparison tool compared Humphrey's T-pose bind pose to his relaxed picture (overlap 0.82, "57% too wide") — wrong comparison, fixed to use his drawn pose (0.92). My first clip comparison searched every turn angle for the best silhouette overlap and picked a side view for a front frame — dropped for stated nominal angles judged by eye.
++- The palette distance in `NAME_metrics.md` comes from k-means and moved from 4.7 to 1.3 on a front frame that did not change between two runs; UNEXPLAINED. Use the mean-colour numbers in `ab_back.json`, the silhouette overlaps, and your eyes.
++- First back flattening turned Pete's boots teal and one of Repeat's boots olive; fixed by excluding the bottom of the figure and colouring each patch by its own median.
++
++## Ledger
++
++RAN (this session, Linux sandbox, Python 3.13, software WebGL):
++- `tests/test_avatar_likeness.py`, `…_analysis.py`, `…_routes.py`, `tests/test_avatar_from_picture_browser.py`: see the result line at the end of this file.
++- The two tests that need optional model files, with the files present: cut-out network rescues a dark background; pose detector is used on a T-pose adult and refused on a toddler: 2 passed.
++- The browser test runs the real host (`run_reach.py`) on a throwaway data folder: build from a picture, edit, quit, restart, reopen the draft, save to the library.
++- Edit survives export and reimport: `test_a_moved_joint_and_a_depth_change_survive_export_and_reimport` (Pete) and the browser test.
++- Recorded clips survive a rebuild; rebuild refuses a file that was not made here; a failed write leaves the previous version in place (route tests).
++- Old workflow baseline on all three pictures; comparison, walk-and-turn in Studio, mocap transfer, back A/B.
++
++WROTE, NOT RUN: nothing known.
++
++NOT RUN / UNKNOWN:
++- Live capture (webcam or landmark stream) into the avatars, and the repo's live path `avatar_performer.MocapRetargeter` → Studio (±35° consumer).
++- Windows / PowerShell 5 on Josie's laptop; native file chooser; real GPU speed. The tools and page ran on Linux with software graphics only.
++- Hosted or local generative view synthesis (Qwen-Image-Edit, Hunyuan3D, TripoSR) for real side and back views: not run (no access from the sandbox). This is the most likely route to the side and back; `custom` back is where its output would go.
++- Relaxed-pose pictures other than Humphrey; characters that are not humanoid; pictures with two characters.
++- The Counter commissioning goal in `CLAUDE.md` (this branch does not touch the Counter).
++- A full-suite run of the repository. Only the avatar tests and the neighbours listed below were run.
++
++## Test results at the end of this session (2026-11-27)
++
++- Avatar tests, final code: `python -m pytest tests/test_avatar_likeness.py tests/test_avatar_likeness_analysis.py tests/test_avatar_likeness_routes.py tests/test_avatar_from_picture_browser.py` → 70 passed, 2 skipped in 165 s. The 2 skipped need the optional model files; run with `PUBCAST_AVATAR_MATTE_ONNX` and `PUBCAST_AVATAR_POSE_TASK` set, `-k "cutout_network or pose_detector"` → 2 passed.
++- Neighbouring tests (selected with `-k "avatar or foundry or import or host or main"`, avatar files excluded; 3,020 tests deselected, so this is not the full suite): 321 passed, 5 skipped, 33 failed, 4 errors in 565 s. The same 37 tests (in `test_hosted_adapters_audit.py`, `test_evo_host_backend.py`, `test_evo_semantic_prosody_tick.py`, `test_alex_keyword_matching.py`, `test_post_baseline_integration.py`, `test_pubpartner_cartridge_memory_wiring.py`, `primp_chromium/test_mirror.py`) fail identically on a clean checkout of the branch's base commit `c8a4d2a`. None is in avatar code. I did not investigate why they fail.
++- Not run: the full repository suite.
+diff --git a/handoffs/avatar_from_picture_2026-11-27/ab_back.json b/handoffs/avatar_from_picture_2026-11-27/ab_back.json
+new file mode 100644
+index 00000000..50fe2b2f
+--- /dev/null
++++ b/handoffs/avatar_from_picture_2026-11-27/ab_back.json
+@@ -0,0 +1,47 @@
++{
++ "note": "head and upper body only; turn angles judged by eye; Humphrey's back is the only real back reference available",
++ "views": [
++  {
++   "clip_frame": 67,
++   "nominal_yaw_deg": 80,
++   "old": {
++    "yaw_used_deg": 80,
++    "silhouette_iou": 0.697,
++    "mean_colour_delta_e": 4.4
++   },
++   "new": {
++    "yaw_used_deg": 80,
++    "silhouette_iou": 0.697,
++    "mean_colour_delta_e": 3.9
++   }
++  },
++  {
++   "clip_frame": 89,
++   "nominal_yaw_deg": 140,
++   "old": {
++    "yaw_used_deg": 220,
++    "silhouette_iou": 0.704,
++    "mean_colour_delta_e": 18.6
++   },
++   "new": {
++    "yaw_used_deg": 220,
++    "silhouette_iou": 0.704,
++    "mean_colour_delta_e": 19.9
++   }
++  },
++  {
++   "clip_frame": 111,
++   "nominal_yaw_deg": 170,
++   "old": {
++    "yaw_used_deg": 190,
++    "silhouette_iou": 0.782,
++    "mean_colour_delta_e": 21.1
++   },
++   "new": {
++    "yaw_used_deg": 190,
++    "silhouette_iou": 0.782,
++    "mean_colour_delta_e": 22.0
++   }
++  }
++ ]
++}
+\ No newline at end of file
+diff --git a/handoffs/avatar_from_picture_2026-11-27/ab_back.png b/handoffs/avatar_from_picture_2026-11-27/ab_back.png
+new file mode 100644
+index 00000000..6c4af797
+Binary files /dev/null and b/handoffs/avatar_from_picture_2026-11-27/ab_back.png differ
+diff --git a/handoffs/avatar_from_picture_2026-11-27/humphrey.glb b/handoffs/avatar_from_picture_2026-11-27/humphrey.glb
+new file mode 100644
+index 00000000..78782ce3
+Binary files /dev/null and b/handoffs/avatar_from_picture_2026-11-27/humphrey.glb differ
+diff --git a/handoffs/avatar_from_picture_2026-11-27/humphrey_angles.png b/handoffs/avatar_from_picture_2026-11-27/humphrey_angles.png
+new file mode 100644
+index 00000000..b062a9bf
+Binary files /dev/null and b/handoffs/avatar_from_picture_2026-11-27/humphrey_angles.png differ
+diff --git a/handoffs/avatar_from_picture_2026-11-27/humphrey_angles_before_back_change.png b/handoffs/avatar_from_picture_2026-11-27/humphrey_angles_before_back_change.png
+new file mode 100644
+index 00000000..180dfb0c
+Binary files /dev/null and b/handoffs/avatar_from_picture_2026-11-27/humphrey_angles_before_back_change.png differ
+diff --git a/handoffs/avatar_from_picture_2026-11-27/humphrey_metrics.json b/handoffs/avatar_from_picture_2026-11-27/humphrey_metrics.json
+new file mode 100644
+index 00000000..0452b66e
+--- /dev/null
++++ b/handoffs/avatar_from_picture_2026-11-27/humphrey_metrics.json
+@@ -0,0 +1,311 @@
++{
++ "name": "humphrey",
++ "glb": "humphrey.glb",
++ "fingerprint": "ceefb33e8a329eda",
++ "models_used": {
++  "cutout_network": true,
++  "pose_detector": false
++ },
++ "report": {
++  "height_m": 0.8931,
++  "height_requested_m": 0.889,
++  "height_pub_blocks": 3.516,
++  "build": "toddler",
++  "pose_in_picture": "relaxed",
++  "pose_detector_used": false,
++  "cutout_method": "matting-network",
++  "background": "plain-dark",
++  "vertices": 35470,
++  "triangles": 68984,
++  "bones": 25,
++  "atlas": {
++   "back_mode": "plain",
++   "half_size": [
++    257,
++    419
++   ],
++   "scale": 1.0,
++   "hair_rgb": [
++    143,
++    120,
++    92
++   ]
++  },
++  "atlas_size": [
++   514,
++   419
++  ],
++  "bake_max_move_m": 0.364,
++  "measures_m": {
++   "height_pelvis_m": 0.2708,
++   "shoulder_width_m": 0.3023,
++   "hip_width_m": 0.16,
++   "upper_arm_m": 0.1398,
++   "forearm_m": 0.1283,
++   "thigh_m": 0.1245,
++   "calf_m": 0.1023,
++   "spine_m": 0.28,
++   "neck_to_head_m": 0.0222
++  },
++  "joint_sources": {
++   "template": 20
++  },
++  "warnings": [
++   "The picture is cropped at the feet. The legs will end where the picture ends and the shoes are closed off; set the floor line yourself if the shoes are visible.",
++   "No pose model is installed, so joints come from the build template. Check them in the editor.",
++   "The pose in the picture is far from a T-pose, so the arms were swung a long way into the rest pose. Check the shoulders and elbows in the editor."
++  ],
++  "not_in_the_picture": [
++   "The back and the sides of the character are not in the picture. They are generated from the front's colours (back view setting) and a rounded body shape inferred from the outline.",
++   "Depth is inferred. Parts are given rounded cross-sections sized from their own width; use the depth sliders where the character is flatter or deeper than that.",
++   "Shoes are given a sole length from the build; the picture shows them head-on."
++  ]
++ },
++ "old_workflow": {
++  "page_said": "\u2713 Portrait baked \u2014 skin: auto, face detected: no",
++  "skin_color": "#6a543f",
++  "voxel_count": 3,
++  "face_detected": false,
++  "preset_after": "MANNY",
++  "studio": "flat figure; nothing from the picture reaches Studio"
++ },
++ "pose_compared": "first frame of the Idle clip (the picture is not a T-pose, so its drawn pose is what to compare)",
++ "front_rest_vs_picture": {
++  "proportions": {
++   "a": {
++    "aspect_w_over_h": 0.5864,
++    "mass_centre_from_top": 0.5261
++   },
++   "b": {
++    "aspect_w_over_h": 0.5608,
++    "mass_centre_from_top": 0.5167
++   },
++   "aspect_relative_difference": 0.0437,
++   "width_profile_l1": 0.0222
++  },
++  "silhouette": {
++   "iou": 0.9222,
++   "iou_bands": {
++    "upper": 0.9735,
++    "middle": 0.9168,
++    "lower": 0.8849
++   }
++  },
++  "palette": {
++   "mean_delta_e": 2.28,
++   "colours_in_a_missing_from_b": [],
++   "colours_in_b_missing_from_a": []
++  },
++  "style_reference": {
++   "ink_outline_fraction": 0.571,
++   "interior_edge_density": 0.1154,
++   "flat_colour_fraction": 0.6612
++  },
++  "style_render": {
++   "ink_outline_fraction": 0.4836,
++   "interior_edge_density": 0.1075,
++   "flat_colour_fraction": 0.6755
++  },
++  "ink_outline_loss": 0.153,
++  "findings": []
++ },
++ "mesh_stretch": {
++  "Idle": {
++   "clip": "Idle",
++   "duration": 4.0,
++   "samples": 24,
++   "triangles": 68984,
++   "triangles_ever_stretched_or_collapsed": 0.0717,
++   "worst_area_ratio": 662.15,
++   "worst_at_s": 0.333,
++   "share_by_part": {
++    "arm_L": 0.3636,
++    "arm_R": 0.3723,
++    "foot_L": 0.0,
++    "foot_R": 0.0,
++    "hand_L": 0.0902,
++    "hand_R": 0.3367,
++    "head": 0.0,
++    "leg_L": 0.0074,
++    "leg_R": 0.0,
++    "torso": 0.0356
++   },
++   "findings": [
++    "7.2% of triangles grow or shrink by more than 2.5x against the bind pose in 'Idle' (arm_R 37%, arm_L 36%, hand_R 34%, hand_L 9%, torso 4%)"
++   ]
++  },
++  "Walk": {
++   "clip": "Walk",
++   "duration": 0.6,
++   "samples": 24,
++   "triangles": 68984,
++   "triangles_ever_stretched_or_collapsed": 0.0963,
++   "worst_area_ratio": 1248.96,
++   "worst_at_s": 0.125,
++   "share_by_part": {
++    "arm_L": 0.42,
++    "arm_R": 0.4278,
++    "foot_L": 0.0,
++    "foot_R": 0.0,
++    "hand_L": 0.2131,
++    "hand_R": 0.4235,
++    "head": 0.0,
++    "leg_L": 0.044,
++    "leg_R": 0.0558,
++    "torso": 0.0539
++   },
++   "findings": [
++    "9.6% of triangles grow or shrink by more than 2.5x against the bind pose in 'Walk' (arm_R 43%, hand_R 42%, arm_L 42%, hand_L 21%, leg_R 6%, torso 5%, leg_L 4%)"
++   ]
++  }
++ },
++ "front_picture_use_by_yaw": [
++  {
++   "yaw_deg": 0,
++   "visible_from_generated_back": 0.0431,
++   "seen_well": 0.902,
++   "edge_on": 0.051,
++   "hidden": 0.0471,
++   "visible_edge_on_share": 0.0266
++  },
++  {
++   "yaw_deg": 30,
++   "visible_from_generated_back": 0.0762,
++   "seen_well": 0.7446,
++   "edge_on": 0.1839,
++   "hidden": 0.0715,
++   "visible_edge_on_share": 0.07
++  },
++  {
++   "yaw_deg": 60,
++   "visible_from_generated_back": 0.2105,
++   "seen_well": 0.5555,
++   "edge_on": 0.1728,
++   "hidden": 0.2717,
++   "visible_edge_on_share": 0.0578
++  },
++  {
++   "yaw_deg": 90,
++   "visible_from_generated_back": 0.4664,
++   "seen_well": 0.3206,
++   "edge_on": 0.1895,
++   "hidden": 0.4899,
++   "visible_edge_on_share": 0.0829
++  },
++  {
++   "yaw_deg": 120,
++   "visible_from_generated_back": 0.7449,
++   "seen_well": 0.1085,
++   "edge_on": 0.1707,
++   "hidden": 0.7207,
++   "visible_edge_on_share": 0.2306
++  },
++  {
++   "yaw_deg": 180,
++   "visible_from_generated_back": 0.9569,
++   "seen_well": 0.0269,
++   "edge_on": 0.0201,
++   "hidden": 0.9529,
++   "visible_edge_on_share": 0.1295
++  }
++ ],
++ "turntable_stability_rest_pose": {
++  "frames": 24,
++  "height_drift": 0.0,
++  "min_consecutive_iou": 0.8832,
++  "findings": []
++ },
++ "against_reference_clip": {
++  "note": "head and upper body only (the clip is a close-up). The turn angle of each clip frame was judged by eye; the render is at that angle or its mirror, whichever overlaps better, and the pose is the picture's drawn pose.",
++  "views": [
++   {
++    "video_frame": 1,
++    "nominal_yaw_deg": 0,
++    "yaw_used_deg": 0,
++    "silhouette_iou_head_and_upper_body": 0.748,
++    "palette_mean_delta_e": 1.31,
++    "findings": [
++     "silhouette overlap is 0.75 (below 0.8): the outline is a different shape",
++     "the upper third overlaps only 0.69",
++     "the middle third overlaps only 0.67",
++     "width per row differs by 0.147 of the height on average (head, shoulders or legs are sized differently)"
++    ]
++   },
++   {
++    "video_frame": 56,
++    "nominal_yaw_deg": 40,
++    "yaw_used_deg": 320,
++    "silhouette_iou_head_and_upper_body": 0.557,
++    "palette_mean_delta_e": 4.14,
++    "findings": [
++     "silhouette overlap is 0.56 (below 0.8): the outline is a different shape",
++     "the upper third overlaps only 0.55",
++     "the middle third overlaps only 0.61",
++     "the lower third overlaps only 0.52",
++     "the figure is 27% wider or narrower for its height than the reference",
++     "width per row differs by 0.237 of the height on average (head, shoulders or legs are sized differently)",
++     "the dark outline along the edge is 52% weaker than in the reference"
++    ]
++   },
++   {
++    "video_frame": 67,
++    "nominal_yaw_deg": 80,
++    "yaw_used_deg": 80,
++    "silhouette_iou_head_and_upper_body": 0.697,
++    "palette_mean_delta_e": 6.4,
++    "findings": [
++     "silhouette overlap is 0.70 (below 0.8): the outline is a different shape",
++     "the upper third overlaps only 0.64",
++     "the lower third overlaps only 0.68",
++     "the figure is 19% wider or narrower for its height than the reference",
++     "width per row differs by 0.135 of the height on average (head, shoulders or legs are sized differently)",
++     "the dark outline along the edge is 80% weaker than in the reference"
++    ]
++   },
++   {
++    "video_frame": 89,
++    "nominal_yaw_deg": 140,
++    "yaw_used_deg": 220,
++    "silhouette_iou_head_and_upper_body": 0.704,
++    "palette_mean_delta_e": 9.78,
++    "findings": [
++     "silhouette overlap is 0.70 (below 0.8): the outline is a different shape",
++     "the middle third overlaps only 0.64",
++     "the figure is 13% wider or narrower for its height than the reference",
++     "width per row differs by 0.145 of the height on average (head, shoulders or legs are sized differently)",
++     "a colour that covers 31% of the reference is not in the render (nearest is 32 away)"
++    ]
++   },
++   {
++    "video_frame": 111,
++    "nominal_yaw_deg": 170,
++    "yaw_used_deg": 190,
++    "silhouette_iou_head_and_upper_body": 0.782,
++    "palette_mean_delta_e": 12.39,
++    "findings": [
++     "silhouette overlap is 0.78 (below 0.8): the outline is a different shape",
++     "the middle third overlaps only 0.65",
++     "width per row differs by 0.061 of the height on average (head, shoulders or legs are sized differently)",
++     "colours are 12.4 Lab units apart on average",
++     "a colour that covers 24% of the reference is not in the render (nearest is 36 away)",
++     "a colour that covers 21% of the reference is not in the render (nearest is 29 away)"
++    ]
++   }
++  ]
++ },
++ "studio_player": {
++  "hasWalk": true,
++  "hasIdle": true,
++  "skinned": 1,
++  "bones": 25,
++  "nativeHeight": 0.8930588522752202
++ },
++ "walk_turn_stability": {
++  "frames": 121,
++  "height_drift": 0.0542,
++  "min_consecutive_iou": 0.8106,
++  "findings": [
++   "the silhouette jumps between two frames (overlap 0.81)"
++  ]
++ }
++}
+\ No newline at end of file
+diff --git a/handoffs/avatar_from_picture_2026-11-27/humphrey_metrics.md b/handoffs/avatar_from_picture_2026-11-27/humphrey_metrics.md
+new file mode 100644
+index 00000000..69b805f9
+--- /dev/null
++++ b/handoffs/avatar_from_picture_2026-11-27/humphrey_metrics.md
+@@ -0,0 +1,74 @@
++# humphrey: picture to avatar, measured
++
++Built file humphrey.glb (fingerprint ceefb33e8a329eda); cut-out network used: True; pose detector used: False.
++
++Height 35.2 in = 3.52 pub blocks; build toddler; 35,470 vertices, 68,984 triangles, 25 bones.
++
++## Old workflow (real Dressing Room bake)
++The page said: ✓ Portrait baked — skin: auto, face detected: no. Host returned skin colour #6a543f, voxel count 3, face detected False. Studio: flat figure; nothing from the picture reaches Studio.
++
++## New workflow, front view, against the picture (first frame of the Idle clip (the picture is not a T-pose, so its drawn pose is what to compare))
++Silhouette overlap 0.922 (bands {'upper': 0.9735, 'middle': 0.9168, 'lower': 0.8849}); colour distance 2.3; ink outline loss 0.15.
++Findings: none above the thresholds
++
++## Deformation in motion (CPU skinning against the bind pose)
++- Idle: 7.17% of triangles ever grow or shrink by more than 2.5x; worst single triangle 662.15x; by part {np.str_('arm_L'): 0.3636, np.str_('arm_R'): 0.3723, np.str_('foot_L'): 0.0, np.str_('foot_R'): 0.0, np.str_('hand_L'): 0.0902, np.str_('hand_R'): 0.3367, np.str_('head'): 0.0, np.str_('leg_L'): 0.0074, np.str_('leg_R'): 0.0, np.str_('torso'): 0.0356}
++- Walk: 9.63% of triangles ever grow or shrink by more than 2.5x; worst single triangle 1248.96x; by part {np.str_('arm_L'): 0.42, np.str_('arm_R'): 0.4278, np.str_('foot_L'): 0.0, np.str_('foot_R'): 0.0, np.str_('hand_L'): 0.2131, np.str_('hand_R'): 0.4235, np.str_('head'): 0.0, np.str_('leg_L'): 0.044, np.str_('leg_R'): 0.0558, np.str_('torso'): 0.0539}
++
++## How much of the picture is used at each view angle (front picture only)
++-   0 deg: used well 90%, smeared 5%, hidden 5%; 4% of what is on screen is the generated back
++-  30 deg: used well 74%, smeared 18%, hidden 7%; 8% of what is on screen is the generated back
++-  60 deg: used well 56%, smeared 17%, hidden 27%; 21% of what is on screen is the generated back
++-  90 deg: used well 32%, smeared 19%, hidden 49%; 47% of what is on screen is the generated back
++- 120 deg: used well 11%, smeared 17%, hidden 72%; 74% of what is on screen is the generated back
++- 180 deg: used well 3%, smeared 2%, hidden 95%; 96% of what is on screen is the generated back
++
++## Turn stability
++Turntable (rest pose): height drift 0.0%, lowest frame-to-frame overlap 0.883. 
++Studio walk and turn: height drift 5.4%, lowest frame-to-frame overlap 0.811. the silhouette jumps between two frames (overlap 0.81)
++
++## Against the Runway clip
++head and upper body only (the clip is a close-up). The turn angle of each clip frame was judged by eye; the render is at that angle or its mirror, whichever overlaps better, and the pose is the picture's drawn pose.
++- clip frame 1: turned about 0 deg (by eye), render at 0 deg, silhouette overlap 0.75, colour distance 1.3
++    - silhouette overlap is 0.75 (below 0.8): the outline is a different shape
++    - the upper third overlaps only 0.69
++    - the middle third overlaps only 0.67
++    - width per row differs by 0.147 of the height on average (head, shoulders or legs are sized differently)
++- clip frame 56: turned about 40 deg (by eye), render at 320 deg, silhouette overlap 0.56, colour distance 4.1
++    - silhouette overlap is 0.56 (below 0.8): the outline is a different shape
++    - the upper third overlaps only 0.55
++    - the middle third overlaps only 0.61
++    - the lower third overlaps only 0.52
++    - the figure is 27% wider or narrower for its height than the reference
++    - width per row differs by 0.237 of the height on average (head, shoulders or legs are sized differently)
++    - the dark outline along the edge is 52% weaker than in the reference
++- clip frame 67: turned about 80 deg (by eye), render at 80 deg, silhouette overlap 0.70, colour distance 6.4
++    - silhouette overlap is 0.70 (below 0.8): the outline is a different shape
++    - the upper third overlaps only 0.64
++    - the lower third overlaps only 0.68
++    - the figure is 19% wider or narrower for its height than the reference
++    - width per row differs by 0.135 of the height on average (head, shoulders or legs are sized differently)
++    - the dark outline along the edge is 80% weaker than in the reference
++- clip frame 89: turned about 140 deg (by eye), render at 220 deg, silhouette overlap 0.70, colour distance 9.8
++    - silhouette overlap is 0.70 (below 0.8): the outline is a different shape
++    - the middle third overlaps only 0.64
++    - the figure is 13% wider or narrower for its height than the reference
++    - width per row differs by 0.145 of the height on average (head, shoulders or legs are sized differently)
++    - a colour that covers 31% of the reference is not in the render (nearest is 32 away)
++- clip frame 111: turned about 170 deg (by eye), render at 190 deg, silhouette overlap 0.78, colour distance 12.4
++    - silhouette overlap is 0.78 (below 0.8): the outline is a different shape
++    - the middle third overlaps only 0.65
++    - width per row differs by 0.061 of the height on average (head, shoulders or legs are sized differently)
++    - colours are 12.4 Lab units apart on average
++    - a colour that covers 24% of the reference is not in the render (nearest is 36 away)
++    - a colour that covers 21% of the reference is not in the render (nearest is 29 away)
++
++## Warnings the builder gave the user
++- The picture is cropped at the feet. The legs will end where the picture ends and the shoes are closed off; set the floor line yourself if the shoes are visible.
++- No pose model is installed, so joints come from the build template. Check them in the editor.
++- The pose in the picture is far from a T-pose, so the arms were swung a long way into the rest pose. Check the shoulders and elbows in the editor.
++
++## Not in the picture
++- The back and the sides of the character are not in the picture. They are generated from the front's colours (back view setting) and a rounded body shape inferred from the outline.
++- Depth is inferred. Parts are given rounded cross-sections sized from their own width; use the depth sliders where the character is flatter or deeper than that.
++- Shoes are given a sole length from the build; the picture shows them head-on.
+diff --git a/handoffs/avatar_from_picture_2026-11-27/humphrey_metrics_before_back_change.md b/handoffs/avatar_from_picture_2026-11-27/humphrey_metrics_before_back_change.md
+new file mode 100644
+index 00000000..4fb2e7a9
+--- /dev/null
++++ b/handoffs/avatar_from_picture_2026-11-27/humphrey_metrics_before_back_change.md
+@@ -0,0 +1,70 @@
++# humphrey: picture to avatar, measured
++
++Built file humphrey.glb (fingerprint eac4558f6aa39b21); cut-out network used: True; pose detector used: False.
++
++Height 35.2 in = 3.52 pub blocks; build toddler; 35,470 vertices, 68,984 triangles, 25 bones.
++
++## Old workflow (real Dressing Room bake)
++The page said: ✓ Portrait baked — skin: auto, face detected: no. Host returned skin colour #6a543f, voxel count 3, face detected False. Studio: flat figure; nothing from the picture reaches Studio.
++
++## New workflow, front view, against the picture (first frame of the Idle clip (the picture is not a T-pose, so its drawn pose is what to compare))
++Silhouette overlap 0.922 (bands {'upper': 0.9735, 'middle': 0.9168, 'lower': 0.8849}); colour distance 1.9; ink outline loss 0.15.
++Findings: none above the thresholds
++
++## Deformation in motion (CPU skinning against the bind pose)
++- Idle: 7.17% of triangles ever grow or shrink by more than 2.5x; worst single triangle 662.15x; by part {np.str_('arm_L'): 0.3636, np.str_('arm_R'): 0.3723, np.str_('foot_L'): 0.0, np.str_('foot_R'): 0.0, np.str_('hand_L'): 0.0902, np.str_('hand_R'): 0.3367, np.str_('head'): 0.0, np.str_('leg_L'): 0.0074, np.str_('leg_R'): 0.0, np.str_('torso'): 0.0356}
++- Walk: 9.63% of triangles ever grow or shrink by more than 2.5x; worst single triangle 1248.96x; by part {np.str_('arm_L'): 0.42, np.str_('arm_R'): 0.4278, np.str_('foot_L'): 0.0, np.str_('foot_R'): 0.0, np.str_('hand_L'): 0.2131, np.str_('hand_R'): 0.4235, np.str_('head'): 0.0, np.str_('leg_L'): 0.044, np.str_('leg_R'): 0.0558, np.str_('torso'): 0.0539}
++
++## How much of the picture is used at each view angle (front picture only)
++-   0 deg: used well 90%, smeared 5%, hidden 5%; 4% of what is on screen is the generated back
++-  30 deg: used well 74%, smeared 18%, hidden 7%; 8% of what is on screen is the generated back
++-  60 deg: used well 56%, smeared 17%, hidden 27%; 21% of what is on screen is the generated back
++-  90 deg: used well 32%, smeared 19%, hidden 49%; 47% of what is on screen is the generated back
++- 120 deg: used well 11%, smeared 17%, hidden 72%; 74% of what is on screen is the generated back
++- 180 deg: used well 3%, smeared 2%, hidden 95%; 96% of what is on screen is the generated back
++
++## Turn stability
++Turntable (rest pose): height drift 0.0%, lowest frame-to-frame overlap 0.883. 
++Studio walk and turn: height drift 5.4%, lowest frame-to-frame overlap 0.811. the silhouette jumps between two frames (overlap 0.81)
++
++## Against the Runway clip
++head and upper body only (the clip is a close-up). The turn angle of each clip frame was judged by eye; the render is at that angle or its mirror, whichever overlaps better, and the pose is the picture's drawn pose.
++- clip frame 1: turned about 0 deg (by eye), render at 0 deg, silhouette overlap 0.75, colour distance 4.7
++    - silhouette overlap is 0.75 (below 0.8): the outline is a different shape
++    - the upper third overlaps only 0.69
++    - the middle third overlaps only 0.67
++    - width per row differs by 0.147 of the height on average (head, shoulders or legs are sized differently)
++- clip frame 56: turned about 40 deg (by eye), render at 320 deg, silhouette overlap 0.56, colour distance 2.9
++    - silhouette overlap is 0.56 (below 0.8): the outline is a different shape
++    - the upper third overlaps only 0.55
++    - the middle third overlaps only 0.61
++    - the lower third overlaps only 0.52
++    - the figure is 27% wider or narrower for its height than the reference
++    - width per row differs by 0.237 of the height on average (head, shoulders or legs are sized differently)
++    - the dark outline along the edge is 53% weaker than in the reference
++- clip frame 67: turned about 80 deg (by eye), render at 80 deg, silhouette overlap 0.70, colour distance 5.7
++    - silhouette overlap is 0.70 (below 0.8): the outline is a different shape
++    - the upper third overlaps only 0.64
++    - the lower third overlaps only 0.68
++    - the figure is 19% wider or narrower for its height than the reference
++    - width per row differs by 0.135 of the height on average (head, shoulders or legs are sized differently)
++    - the dark outline along the edge is 87% weaker than in the reference
++- clip frame 89: turned about 140 deg (by eye), render at 220 deg, silhouette overlap 0.70, colour distance 5.3
++    - silhouette overlap is 0.70 (below 0.8): the outline is a different shape
++    - the middle third overlaps only 0.64
++    - the figure is 13% wider or narrower for its height than the reference
++    - width per row differs by 0.145 of the height on average (head, shoulders or legs are sized differently)
++- clip frame 111: turned about 170 deg (by eye), render at 190 deg, silhouette overlap 0.78, colour distance 6.7
++    - silhouette overlap is 0.78 (below 0.8): the outline is a different shape
++    - the middle third overlaps only 0.65
++    - width per row differs by 0.061 of the height on average (head, shoulders or legs are sized differently)
++
++## Warnings the builder gave the user
++- The picture is cropped at the feet. The legs will end where the picture ends and the shoes are closed off; set the floor line yourself if the shoes are visible.
++- No pose model is installed, so joints come from the build template. Check them in the editor.
++- The pose in the picture is far from a T-pose, so the arms were swung a long way into the rest pose. Check the shoulders and elbows in the editor.
++
++## Not in the picture
++- The back and the sides of the character are not in the picture. They are generated from the front's colours (back view setting) and a rounded body shape inferred from the outline.
++- Depth is inferred. Parts are given rounded cross-sections sized from their own width; use the depth sliders where the character is flatter or deeper than that.
++- Shoes are given a sole length from the build; the picture shows them head-on.
+diff --git a/handoffs/avatar_from_picture_2026-11-27/humphrey_reference_views.png b/handoffs/avatar_from_picture_2026-11-27/humphrey_reference_views.png
+new file mode 100644
+index 00000000..0653a902
+Binary files /dev/null and b/handoffs/avatar_from_picture_2026-11-27/humphrey_reference_views.png differ
+diff --git a/handoffs/avatar_from_picture_2026-11-27/humphrey_walk_turn.mp4 b/handoffs/avatar_from_picture_2026-11-27/humphrey_walk_turn.mp4
+new file mode 100644
+index 00000000..5786284f
+Binary files /dev/null and b/handoffs/avatar_from_picture_2026-11-27/humphrey_walk_turn.mp4 differ
+diff --git a/handoffs/avatar_from_picture_2026-11-27/mocap_agree_sheet.png b/handoffs/avatar_from_picture_2026-11-27/mocap_agree_sheet.png
+new file mode 100644
+index 00000000..cc2e94fb
+Binary files /dev/null and b/handoffs/avatar_from_picture_2026-11-27/mocap_agree_sheet.png differ
+diff --git a/handoffs/avatar_from_picture_2026-11-27/mocap_report.json b/handoffs/avatar_from_picture_2026-11-27/mocap_report.json
+new file mode 100644
+index 00000000..b516b976
+--- /dev/null
++++ b/handoffs/avatar_from_picture_2026-11-27/mocap_report.json
+@@ -0,0 +1,48 @@
++{
++ "performer": "Xbot.glb (bundled Mixamo mannequin), recorded clips",
++ "live_input": "not used",
++ "avatars": {
++  "humphrey": {
++   "clips_written": [
++    "Mocap_run",
++    "Mocap_walk",
++    "Mocap_agree",
++    "Mocap_sneak_pose"
++   ],
++   "durations_s": {
++    "Mocap_run": 0.7,
++    "Mocap_walk": 0.967,
++    "Mocap_agree": 1.833,
++    "Mocap_sneak_pose": 0.067
++   }
++  },
++  "pete": {
++   "clips_written": [
++    "Mocap_run",
++    "Mocap_walk",
++    "Mocap_agree",
++    "Mocap_sneak_pose"
++   ],
++   "durations_s": {
++    "Mocap_run": 0.7,
++    "Mocap_walk": 0.967,
++    "Mocap_agree": 1.833,
++    "Mocap_sneak_pose": 0.067
++   }
++  },
++  "repeat": {
++   "clips_written": [
++    "Mocap_run",
++    "Mocap_walk",
++    "Mocap_agree",
++    "Mocap_sneak_pose"
++   ],
++   "durations_s": {
++    "Mocap_run": 0.7,
++    "Mocap_walk": 0.967,
++    "Mocap_agree": 1.833,
++    "Mocap_sneak_pose": 0.067
++   }
++  }
++ }
++}
+\ No newline at end of file
+diff --git a/handoffs/avatar_from_picture_2026-11-27/mocap_run.mp4 b/handoffs/avatar_from_picture_2026-11-27/mocap_run.mp4
+new file mode 100644
+index 00000000..7109719c
+Binary files /dev/null and b/handoffs/avatar_from_picture_2026-11-27/mocap_run.mp4 differ
+diff --git a/handoffs/avatar_from_picture_2026-11-27/mocap_run_sheet.png b/handoffs/avatar_from_picture_2026-11-27/mocap_run_sheet.png
+new file mode 100644
+index 00000000..e474dcdb
+Binary files /dev/null and b/handoffs/avatar_from_picture_2026-11-27/mocap_run_sheet.png differ
+diff --git a/handoffs/avatar_from_picture_2026-11-27/mocap_sneak_pose_sheet.png b/handoffs/avatar_from_picture_2026-11-27/mocap_sneak_pose_sheet.png
+new file mode 100644
+index 00000000..1c2265e3
+Binary files /dev/null and b/handoffs/avatar_from_picture_2026-11-27/mocap_sneak_pose_sheet.png differ
+diff --git a/handoffs/avatar_from_picture_2026-11-27/mocap_walk_sheet.png b/handoffs/avatar_from_picture_2026-11-27/mocap_walk_sheet.png
+new file mode 100644
+index 00000000..41346f08
+Binary files /dev/null and b/handoffs/avatar_from_picture_2026-11-27/mocap_walk_sheet.png differ
+diff --git a/handoffs/avatar_from_picture_2026-11-27/old_workflow/humphrey_old_dressing_after.png b/handoffs/avatar_from_picture_2026-11-27/old_workflow/humphrey_old_dressing_after.png
+new file mode 100644
+index 00000000..e75cb1c3
+Binary files /dev/null and b/handoffs/avatar_from_picture_2026-11-27/old_workflow/humphrey_old_dressing_after.png differ
+diff --git a/handoffs/avatar_from_picture_2026-11-27/old_workflow/humphrey_old_foundry_after.png b/handoffs/avatar_from_picture_2026-11-27/old_workflow/humphrey_old_foundry_after.png
+new file mode 100644
+index 00000000..5ce95462
+Binary files /dev/null and b/handoffs/avatar_from_picture_2026-11-27/old_workflow/humphrey_old_foundry_after.png differ
+diff --git a/handoffs/avatar_from_picture_2026-11-27/old_workflow/humphrey_old_studio_after.png b/handoffs/avatar_from_picture_2026-11-27/old_workflow/humphrey_old_studio_after.png
+new file mode 100644
+index 00000000..b0191c06
+Binary files /dev/null and b/handoffs/avatar_from_picture_2026-11-27/old_workflow/humphrey_old_studio_after.png differ
+diff --git a/handoffs/avatar_from_picture_2026-11-27/old_workflow/humphrey_old_workflow_record.json b/handoffs/avatar_from_picture_2026-11-27/old_workflow/humphrey_old_workflow_record.json
+new file mode 100644
+index 00000000..13ecc7ed
+--- /dev/null
++++ b/handoffs/avatar_from_picture_2026-11-27/old_workflow/humphrey_old_workflow_record.json
+@@ -0,0 +1,74 @@
++{
++ "picture": "Baby_Detective_Character_First_Sample.png",
++ "host": "run_reach.py over a throwaway data folder",
++ "steps": [],
++ "bake_status_text_on_the_page": "\u2713 Portrait baked \u2014 skin: auto, face detected: no",
++ "bake_responses": [
++  [
++   "http://127.0.0.1:56431/api/avatars/me/bake",
++   200
++  ]
++ ],
++ "studio_screenshot": "old_studio_after.png",
++ "api_avatars_me": {
++  "available": true,
++  "user_id": "owner-old",
++  "display_name": "User",
++  "glow_color": "#00FFFF",
++  "badge": "",
++  "preset_id": "MANNY",
++  "color": "#00FFFF",
++  "mood": "calm",
++  "gesture": "idle"
++ },
++ "bake_api_status": 200,
++ "bake_api_body": {
++  "ok": true,
++  "bake": {
++   "bake_id": "bake_owner-old_1795796220",
++   "uid": "owner-old",
++   "mode": "TRACK",
++   "face_detected": false,
++   "dominant_rgb": [
++    106,
++    84,
++    63
++   ],
++   "skin_voxel": "skin_deep",
++   "layers": [
++    {
++     "layer": "head",
++     "voxel_id": "skin_deep",
++     "size": [
++      6,
++      7,
++      6
++     ]
++    },
++    {
++     "layer": "body",
++     "voxel_id": "skin_deep",
++     "size": [
++      6,
++      9,
++      4
++     ]
++    },
++    {
++     "layer": "detail",
++     "voxel_id": "auto",
++     "size": [
++      6,
++      7,
++      6
++     ]
++    }
++   ],
++   "baked_at": 1795796220.4064953,
++   "voxel_count": 3,
++   "grit_index": 0.346,
++   "skin_color": "#6a543f",
++   "hair_color": "#422c17"
++  }
++ }
++}
+\ No newline at end of file
+diff --git a/handoffs/avatar_from_picture_2026-11-27/old_workflow/pete_old_dressing_after.png b/handoffs/avatar_from_picture_2026-11-27/old_workflow/pete_old_dressing_after.png
+new file mode 100644
+index 00000000..5de6137b
+Binary files /dev/null and b/handoffs/avatar_from_picture_2026-11-27/old_workflow/pete_old_dressing_after.png differ
+diff --git a/handoffs/avatar_from_picture_2026-11-27/old_workflow/pete_old_foundry_after.png b/handoffs/avatar_from_picture_2026-11-27/old_workflow/pete_old_foundry_after.png
+new file mode 100644
+index 00000000..5ce95462
+Binary files /dev/null and b/handoffs/avatar_from_picture_2026-11-27/old_workflow/pete_old_foundry_after.png differ
+diff --git a/handoffs/avatar_from_picture_2026-11-27/old_workflow/pete_old_studio_after.png b/handoffs/avatar_from_picture_2026-11-27/old_workflow/pete_old_studio_after.png
+new file mode 100644
+index 00000000..b0191c06
+Binary files /dev/null and b/handoffs/avatar_from_picture_2026-11-27/old_workflow/pete_old_studio_after.png differ
+diff --git a/handoffs/avatar_from_picture_2026-11-27/old_workflow/pete_old_workflow_record.json b/handoffs/avatar_from_picture_2026-11-27/old_workflow/pete_old_workflow_record.json
+new file mode 100644
+index 00000000..a9025079
+--- /dev/null
++++ b/handoffs/avatar_from_picture_2026-11-27/old_workflow/pete_old_workflow_record.json
+@@ -0,0 +1,74 @@
++{
++ "picture": "fresh_woman_tpose_biker_jacket.png",
++ "host": "run_reach.py over a throwaway data folder",
++ "steps": [],
++ "bake_status_text_on_the_page": "\u2713 Portrait baked \u2014 skin: auto, face detected: no",
++ "bake_responses": [
++  [
++   "http://127.0.0.1:43069/api/avatars/me/bake",
++   200
++  ]
++ ],
++ "studio_screenshot": "old_studio_after.png",
++ "api_avatars_me": {
++  "available": true,
++  "user_id": "owner-old",
++  "display_name": "User",
++  "glow_color": "#00FFFF",
++  "badge": "",
++  "preset_id": "MANNY",
++  "color": "#00FFFF",
++  "mood": "calm",
++  "gesture": "idle"
++ },
++ "bake_api_status": 200,
++ "bake_api_body": {
++  "ok": true,
++  "bake": {
++   "bake_id": "bake_owner-old_1795796992",
++   "uid": "owner-old",
++   "mode": "TRACK",
++   "face_detected": false,
++   "dominant_rgb": [
++    164,
++    162,
++    159
++   ],
++   "skin_voxel": "skin_medium",
++   "layers": [
++    {
++     "layer": "head",
++     "voxel_id": "skin_medium",
++     "size": [
++      6,
++      7,
++      6
++     ]
++    },
++    {
++     "layer": "body",
++     "voxel_id": "skin_medium",
++     "size": [
++      6,
++      9,
++      4
++     ]
++    },
++    {
++     "layer": "detail",
++     "voxel_id": "auto",
++     "size": [
++      6,
++      7,
++      6
++     ]
++    }
++   ],
++   "baked_at": 1795796992.5321176,
++   "voxel_count": 3,
++   "grit_index": 0.636,
++   "skin_color": "#a4a29f",
++   "hair_color": "#7c7a77"
++  }
++ }
++}
+\ No newline at end of file
+diff --git a/handoffs/avatar_from_picture_2026-11-27/old_workflow/repeat_old_dressing_after.png b/handoffs/avatar_from_picture_2026-11-27/old_workflow/repeat_old_dressing_after.png
+new file mode 100644
+index 00000000..0bd70a6d
+Binary files /dev/null and b/handoffs/avatar_from_picture_2026-11-27/old_workflow/repeat_old_dressing_after.png differ
+diff --git a/handoffs/avatar_from_picture_2026-11-27/old_workflow/repeat_old_foundry_after.png b/handoffs/avatar_from_picture_2026-11-27/old_workflow/repeat_old_foundry_after.png
+new file mode 100644
+index 00000000..5ce95462
+Binary files /dev/null and b/handoffs/avatar_from_picture_2026-11-27/old_workflow/repeat_old_foundry_after.png differ
+diff --git a/handoffs/avatar_from_picture_2026-11-27/old_workflow/repeat_old_studio_after.png b/handoffs/avatar_from_picture_2026-11-27/old_workflow/repeat_old_studio_after.png
+new file mode 100644
+index 00000000..b0191c06
+Binary files /dev/null and b/handoffs/avatar_from_picture_2026-11-27/old_workflow/repeat_old_studio_after.png differ
+diff --git a/handoffs/avatar_from_picture_2026-11-27/old_workflow/repeat_old_workflow_record.json b/handoffs/avatar_from_picture_2026-11-27/old_workflow/repeat_old_workflow_record.json
+new file mode 100644
+index 00000000..b8050bb0
+--- /dev/null
++++ b/handoffs/avatar_from_picture_2026-11-27/old_workflow/repeat_old_workflow_record.json
+@@ -0,0 +1,74 @@
++{
++ "picture": "fresh_man_tpose_camera_bag.png",
++ "host": "run_reach.py over a throwaway data folder",
++ "steps": [],
++ "bake_status_text_on_the_page": "\u2713 Portrait baked \u2014 skin: auto, face detected: no",
++ "bake_responses": [
++  [
++   "http://127.0.0.1:44789/api/avatars/me/bake",
++   200
++  ]
++ ],
++ "studio_screenshot": "old_studio_after.png",
++ "api_avatars_me": {
++  "available": true,
++  "user_id": "owner-old",
++  "display_name": "User",
++  "glow_color": "#00FFFF",
++  "badge": "",
++  "preset_id": "MANNY",
++  "color": "#00FFFF",
++  "mood": "calm",
++  "gesture": "idle"
++ },
++ "bake_api_status": 200,
++ "bake_api_body": {
++  "ok": true,
++  "bake": {
++   "bake_id": "bake_owner-old_1795797004",
++   "uid": "owner-old",
++   "mode": "TRACK",
++   "face_detected": false,
++   "dominant_rgb": [
++    157,
++    151,
++    144
++   ],
++   "skin_voxel": "skin_medium",
++   "layers": [
++    {
++     "layer": "head",
++     "voxel_id": "skin_medium",
++     "size": [
++      6,
++      7,
++      6
++     ]
++    },
++    {
++     "layer": "body",
++     "voxel_id": "skin_medium",
++     "size": [
++      6,
++      9,
++      4
++     ]
++    },
++    {
++     "layer": "detail",
++     "voxel_id": "auto",
++     "size": [
++      6,
++      7,
++      6
++     ]
++    }
++   ],
++   "baked_at": 1795797004.8673627,
++   "voxel_count": 3,
++   "grit_index": 0.596,
++   "skin_color": "#9d9790",
++   "hair_color": "#756f68"
++  }
++ }
++}
+\ No newline at end of file
+diff --git a/handoffs/avatar_from_picture_2026-11-27/pete.glb b/handoffs/avatar_from_picture_2026-11-27/pete.glb
+new file mode 100644
+index 00000000..ff9b75f3
+Binary files /dev/null and b/handoffs/avatar_from_picture_2026-11-27/pete.glb differ
+diff --git a/handoffs/avatar_from_picture_2026-11-27/pete_angles.png b/handoffs/avatar_from_picture_2026-11-27/pete_angles.png
+new file mode 100644
+index 00000000..d40d7129
+Binary files /dev/null and b/handoffs/avatar_from_picture_2026-11-27/pete_angles.png differ
+diff --git a/handoffs/avatar_from_picture_2026-11-27/pete_angles_before_back_change.png b/handoffs/avatar_from_picture_2026-11-27/pete_angles_before_back_change.png
+new file mode 100644
+index 00000000..e170b8af
+Binary files /dev/null and b/handoffs/avatar_from_picture_2026-11-27/pete_angles_before_back_change.png differ
+diff --git a/handoffs/avatar_from_picture_2026-11-27/pete_metrics.json b/handoffs/avatar_from_picture_2026-11-27/pete_metrics.json
+new file mode 100644
+index 00000000..9084eb45
+--- /dev/null
++++ b/handoffs/avatar_from_picture_2026-11-27/pete_metrics.json
+@@ -0,0 +1,232 @@
++{
++ "name": "pete",
++ "glb": "pete.glb",
++ "fingerprint": "65a2ca3a47e54187",
++ "models_used": {
++  "cutout_network": false,
++  "pose_detector": false
++ },
++ "report": {
++  "height_m": 1.7019,
++  "height_requested_m": 1.7018,
++  "height_pub_blocks": 6.7,
++  "build": "adult",
++  "pose_in_picture": "tpose",
++  "pose_detector_used": false,
++  "cutout_method": "background-model+grabcut",
++  "background": "plain-light",
++  "vertices": 14858,
++  "triangles": 27644,
++  "bones": 25,
++  "atlas": {
++   "back_mode": "plain",
++   "half_size": [
++    870,
++    1023
++   ],
++   "scale": 1.0,
++   "hair_rgb": [
++    228,
++    110,
++    113
++   ]
++  },
++  "atlas_size": [
++   1740,
++   1023
++  ],
++  "bake_max_move_m": 0.0179,
++  "measures_m": {
++   "height_pelvis_m": 0.8016,
++   "shoulder_width_m": 0.3914,
++   "hip_width_m": 0.1872,
++   "upper_arm_m": 0.1778,
++   "forearm_m": 0.1778,
++   "thigh_m": 0.3489,
++   "calf_m": 0.3744,
++   "spine_m": 0.6212,
++   "neck_to_head_m": 0.0511
++  },
++  "joint_sources": {
++   "silhouette": 8,
++   "template": 12
++  },
++  "warnings": [
++   "No pose model is installed, so joints come from the build template. Check them in the editor.",
++   "The arm joints were measured from the cut-out, not detected. Check the elbows and wrists in the editor."
++  ],
++  "not_in_the_picture": [
++   "The back and the sides of the character are not in the picture. They are generated from the front's colours (back view setting) and a rounded body shape inferred from the outline.",
++   "Depth is inferred. Parts are given rounded cross-sections sized from their own width; use the depth sliders where the character is flatter or deeper than that.",
++   "Shoes are given a sole length from the build; the picture shows them head-on."
++  ]
++ },
++ "old_workflow": {
++  "page_said": "\u2713 Portrait baked \u2014 skin: auto, face detected: no",
++  "skin_color": "#a4a29f",
++  "voxel_count": 3,
++  "face_detected": false,
++  "preset_after": "MANNY",
++  "studio": "flat figure; nothing from the picture reaches Studio"
++ },
++ "pose_compared": "bind pose (the picture is a T-pose)",
++ "front_rest_vs_picture": {
++  "proportions": {
++   "a": {
++    "aspect_w_over_h": 0.8447,
++    "mass_centre_from_top": 0.4277
++   },
++   "b": {
++    "aspect_w_over_h": 0.8436,
++    "mass_centre_from_top": 0.4266
++   },
++   "aspect_relative_difference": 0.0013,
++   "width_profile_l1": 0.0059
++  },
++  "silhouette": {
++   "iou": 0.9264,
++   "iou_bands": {
++    "upper": 0.9157,
++    "middle": 0.9862,
++    "lower": 0.8583
++   }
++  },
++  "palette": {
++   "mean_delta_e": 1.9,
++   "colours_in_a_missing_from_b": [],
++   "colours_in_b_missing_from_a": []
++  },
++  "style_reference": {
++   "ink_outline_fraction": 0.6109,
++   "interior_edge_density": 0.1419,
++   "flat_colour_fraction": 0.746
++  },
++  "style_render": {
++   "ink_outline_fraction": 0.6055,
++   "interior_edge_density": 0.137,
++   "flat_colour_fraction": 0.8147
++  },
++  "ink_outline_loss": 0.009,
++  "findings": []
++ },
++ "mesh_stretch": {
++  "Idle": {
++   "clip": "Idle",
++   "duration": 4.0,
++   "samples": 24,
++   "triangles": 27644,
++   "triangles_ever_stretched_or_collapsed": 0.0004,
++   "worst_area_ratio": 3.1,
++   "worst_at_s": 2.667,
++   "share_by_part": {
++    "arm_L": 0.0,
++    "arm_R": 0.0014,
++    "foot_L": 0.0,
++    "foot_R": 0.0,
++    "hand_L": 0.0,
++    "hand_R": 0.0,
++    "head": 0.0,
++    "leg_L": 0.0,
++    "leg_R": 0.0,
++    "torso": 0.0007
++   },
++   "findings": []
++  },
++  "Walk": {
++   "clip": "Walk",
++   "duration": 1.031,
++   "samples": 24,
++   "triangles": 27644,
++   "triangles_ever_stretched_or_collapsed": 0.0011,
++   "worst_area_ratio": 5.0,
++   "worst_at_s": 0.773,
++   "share_by_part": {
++    "arm_L": 0.0007,
++    "arm_R": 0.0072,
++    "foot_L": 0.0,
++    "foot_R": 0.0,
++    "hand_L": 0.0,
++    "hand_R": 0.0,
++    "head": 0.0,
++    "leg_L": 0.0,
++    "leg_R": 0.0,
++    "torso": 0.0016
++   },
++   "findings": []
++  }
++ },
++ "front_picture_use_by_yaw": [
++  {
++   "yaw_deg": 0,
++   "visible_from_generated_back": 0.0,
++   "seen_well": 0.9863,
++   "edge_on": 0.0137,
++   "hidden": 0.0,
++   "visible_edge_on_share": 0.0137
++  },
++  {
++   "yaw_deg": 30,
++   "visible_from_generated_back": 0.0024,
++   "seen_well": 0.7751,
++   "edge_on": 0.1969,
++   "hidden": 0.028,
++   "visible_edge_on_share": 0.0607
++  },
++  {
++   "yaw_deg": 60,
++   "visible_from_generated_back": 0.1492,
++   "seen_well": 0.5576,
++   "edge_on": 0.1642,
++   "hidden": 0.2783,
++   "visible_edge_on_share": 0.0735
++  },
++  {
++   "yaw_deg": 90,
++   "visible_from_generated_back": 0.4599,
++   "seen_well": 0.3123,
++   "edge_on": 0.1848,
++   "hidden": 0.5029,
++   "visible_edge_on_share": 0.069
++  },
++  {
++   "yaw_deg": 120,
++   "visible_from_generated_back": 0.7962,
++   "seen_well": 0.1315,
++   "edge_on": 0.143,
++   "hidden": 0.7256,
++   "visible_edge_on_share": 0.2443
++  },
++  {
++   "yaw_deg": 180,
++   "visible_from_generated_back": 1.0,
++   "seen_well": 0.0,
++   "edge_on": 0.0,
++   "hidden": 1.0,
++   "visible_edge_on_share": 0.0
++  }
++ ],
++ "turntable_stability_rest_pose": {
++  "frames": 24,
++  "height_drift": 0.0035,
++  "min_consecutive_iou": 0.8131,
++  "findings": [
++   "the silhouette jumps between two frames (overlap 0.81)"
++  ]
++ },
++ "studio_player": {
++  "hasWalk": true,
++  "hasIdle": true,
++  "skinned": 1,
++  "bones": 25,
++  "nativeHeight": 1.7018606570696289
++ },
++ "walk_turn_stability": {
++  "frames": 108,
++  "height_drift": 0.0693,
++  "min_consecutive_iou": 0.4517,
++  "findings": [
++   "the figure's height moves 6.9% across the run",
++   "the silhouette jumps between two frames (overlap 0.45)"
++  ]
++ }
++}
+\ No newline at end of file
+diff --git a/handoffs/avatar_from_picture_2026-11-27/pete_metrics.md b/handoffs/avatar_from_picture_2026-11-27/pete_metrics.md
+new file mode 100644
+index 00000000..4c97cdbc
+--- /dev/null
++++ b/handoffs/avatar_from_picture_2026-11-27/pete_metrics.md
+@@ -0,0 +1,37 @@
++# pete: picture to avatar, measured
++
++Built file pete.glb (fingerprint 65a2ca3a47e54187); cut-out network used: False; pose detector used: False.
++
++Height 67.0 in = 6.70 pub blocks; build adult; 14,858 vertices, 27,644 triangles, 25 bones.
++
++## Old workflow (real Dressing Room bake)
++The page said: ✓ Portrait baked — skin: auto, face detected: no. Host returned skin colour #a4a29f, voxel count 3, face detected False. Studio: flat figure; nothing from the picture reaches Studio.
++
++## New workflow, front view, against the picture (bind pose (the picture is a T-pose))
++Silhouette overlap 0.926 (bands {'upper': 0.9157, 'middle': 0.9862, 'lower': 0.8583}); colour distance 1.9; ink outline loss 0.01.
++Findings: none above the thresholds
++
++## Deformation in motion (CPU skinning against the bind pose)
++- Idle: 0.04% of triangles ever grow or shrink by more than 2.5x; worst single triangle 3.1x; by part {np.str_('arm_L'): 0.0, np.str_('arm_R'): 0.0014, np.str_('foot_L'): 0.0, np.str_('foot_R'): 0.0, np.str_('hand_L'): 0.0, np.str_('hand_R'): 0.0, np.str_('head'): 0.0, np.str_('leg_L'): 0.0, np.str_('leg_R'): 0.0, np.str_('torso'): 0.0007}
++- Walk: 0.11% of triangles ever grow or shrink by more than 2.5x; worst single triangle 5.0x; by part {np.str_('arm_L'): 0.0007, np.str_('arm_R'): 0.0072, np.str_('foot_L'): 0.0, np.str_('foot_R'): 0.0, np.str_('hand_L'): 0.0, np.str_('hand_R'): 0.0, np.str_('head'): 0.0, np.str_('leg_L'): 0.0, np.str_('leg_R'): 0.0, np.str_('torso'): 0.0016}
++
++## How much of the picture is used at each view angle (front picture only)
++-   0 deg: used well 99%, smeared 1%, hidden 0%; 0% of what is on screen is the generated back
++-  30 deg: used well 78%, smeared 20%, hidden 3%; 0% of what is on screen is the generated back
++-  60 deg: used well 56%, smeared 16%, hidden 28%; 15% of what is on screen is the generated back
++-  90 deg: used well 31%, smeared 18%, hidden 50%; 46% of what is on screen is the generated back
++- 120 deg: used well 13%, smeared 14%, hidden 73%; 80% of what is on screen is the generated back
++- 180 deg: used well 0%, smeared 0%, hidden 100%; 100% of what is on screen is the generated back
++
++## Turn stability
++Turntable (rest pose): height drift 0.4%, lowest frame-to-frame overlap 0.813. the silhouette jumps between two frames (overlap 0.81)
++Studio walk and turn: height drift 6.9%, lowest frame-to-frame overlap 0.452. the figure's height moves 6.9% across the run; the silhouette jumps between two frames (overlap 0.45)
++
++## Warnings the builder gave the user
++- No pose model is installed, so joints come from the build template. Check them in the editor.
++- The arm joints were measured from the cut-out, not detected. Check the elbows and wrists in the editor.
++
++## Not in the picture
++- The back and the sides of the character are not in the picture. They are generated from the front's colours (back view setting) and a rounded body shape inferred from the outline.
++- Depth is inferred. Parts are given rounded cross-sections sized from their own width; use the depth sliders where the character is flatter or deeper than that.
++- Shoes are given a sole length from the build; the picture shows them head-on.
+diff --git a/handoffs/avatar_from_picture_2026-11-27/pete_metrics_before_back_change.md b/handoffs/avatar_from_picture_2026-11-27/pete_metrics_before_back_change.md
+new file mode 100644
+index 00000000..c79d842b
+--- /dev/null
++++ b/handoffs/avatar_from_picture_2026-11-27/pete_metrics_before_back_change.md
+@@ -0,0 +1,37 @@
++# pete: picture to avatar, measured
++
++Built file pete.glb (fingerprint 40f218bf4a0731d5); cut-out network used: False; pose detector used: False.
++
++Height 67.0 in = 6.70 pub blocks; build adult; 14,858 vertices, 27,644 triangles, 25 bones.
++
++## Old workflow (real Dressing Room bake)
++The page said: ✓ Portrait baked — skin: auto, face detected: no. Host returned skin colour #a4a29f, voxel count 3, face detected False. Studio: flat figure; nothing from the picture reaches Studio.
++
++## New workflow, front, rest pose, against the picture
++Silhouette overlap 0.926 (bands {'upper': 0.9157, 'middle': 0.9862, 'lower': 0.8583}); colour distance 2.1; ink outline loss 0.01.
++Findings: none above the thresholds
++
++## Deformation in motion (CPU skinning against the bind pose)
++- Idle: 0.04% of triangles ever grow or shrink by more than 2.5x; worst single triangle 3.1x; by part {np.str_('arm_L'): 0.0, np.str_('arm_R'): 0.0014, np.str_('foot_L'): 0.0, np.str_('foot_R'): 0.0, np.str_('hand_L'): 0.0, np.str_('hand_R'): 0.0, np.str_('head'): 0.0, np.str_('leg_L'): 0.0, np.str_('leg_R'): 0.0, np.str_('torso'): 0.0007}
++- Walk: 0.11% of triangles ever grow or shrink by more than 2.5x; worst single triangle 5.0x; by part {np.str_('arm_L'): 0.0007, np.str_('arm_R'): 0.0072, np.str_('foot_L'): 0.0, np.str_('foot_R'): 0.0, np.str_('hand_L'): 0.0, np.str_('hand_R'): 0.0, np.str_('head'): 0.0, np.str_('leg_L'): 0.0, np.str_('leg_R'): 0.0, np.str_('torso'): 0.0016}
++
++## How much of the picture is used at each view angle (front picture only)
++-   0 deg: used well 99%, smeared 1%, hidden 0%; 0% of what is on screen is the generated back
++-  30 deg: used well 78%, smeared 20%, hidden 3%; 0% of what is on screen is the generated back
++-  60 deg: used well 56%, smeared 16%, hidden 28%; 15% of what is on screen is the generated back
++-  90 deg: used well 31%, smeared 18%, hidden 50%; 46% of what is on screen is the generated back
++- 120 deg: used well 13%, smeared 14%, hidden 73%; 80% of what is on screen is the generated back
++- 180 deg: used well 0%, smeared 0%, hidden 100%; 100% of what is on screen is the generated back
++
++## Turn stability
++Turntable (rest pose): height drift 0.4%, lowest frame-to-frame overlap 0.813. the silhouette jumps between two frames (overlap 0.81)
++Studio walk and turn: height drift 6.9%, lowest frame-to-frame overlap 0.451. the figure's height moves 6.9% across the run; the silhouette jumps between two frames (overlap 0.45)
++
++## Warnings the builder gave the user
++- No pose model is installed, so joints come from the build template. Check them in the editor.
++- The arm joints were measured from the cut-out, not detected. Check the elbows and wrists in the editor.
++
++## Not in the picture
++- The back and the sides of the character are not in the picture. They are generated from the front's colours (back view setting) and a rounded body shape inferred from the outline.
++- Depth is inferred. Parts are given rounded cross-sections sized from their own width; use the depth sliders where the character is flatter or deeper than that.
++- Shoes are given a sole length from the build; the picture shows them head-on.
+diff --git a/handoffs/avatar_from_picture_2026-11-27/pete_walk_turn.mp4 b/handoffs/avatar_from_picture_2026-11-27/pete_walk_turn.mp4
+new file mode 100644
+index 00000000..7ac0895b
+Binary files /dev/null and b/handoffs/avatar_from_picture_2026-11-27/pete_walk_turn.mp4 differ
+diff --git a/handoffs/avatar_from_picture_2026-11-27/repeat.glb b/handoffs/avatar_from_picture_2026-11-27/repeat.glb
+new file mode 100644
+index 00000000..2810240e
+Binary files /dev/null and b/handoffs/avatar_from_picture_2026-11-27/repeat.glb differ
+diff --git a/handoffs/avatar_from_picture_2026-11-27/repeat_angles.png b/handoffs/avatar_from_picture_2026-11-27/repeat_angles.png
+new file mode 100644
+index 00000000..c10f0d24
+Binary files /dev/null and b/handoffs/avatar_from_picture_2026-11-27/repeat_angles.png differ
+diff --git a/handoffs/avatar_from_picture_2026-11-27/repeat_angles_before_back_change.png b/handoffs/avatar_from_picture_2026-11-27/repeat_angles_before_back_change.png
+new file mode 100644
+index 00000000..6d8543a6
+Binary files /dev/null and b/handoffs/avatar_from_picture_2026-11-27/repeat_angles_before_back_change.png differ
+diff --git a/handoffs/avatar_from_picture_2026-11-27/repeat_metrics.json b/handoffs/avatar_from_picture_2026-11-27/repeat_metrics.json
+new file mode 100644
+index 00000000..ef9936f6
+--- /dev/null
++++ b/handoffs/avatar_from_picture_2026-11-27/repeat_metrics.json
+@@ -0,0 +1,232 @@
++{
++ "name": "repeat",
++ "glb": "repeat.glb",
++ "fingerprint": "0ad9956b127b5fca",
++ "models_used": {
++  "cutout_network": false,
++  "pose_detector": false
++ },
++ "report": {
++  "height_m": 1.7544,
++  "height_requested_m": 1.7526,
++  "height_pub_blocks": 6.907,
++  "build": "adult",
++  "pose_in_picture": "tpose",
++  "pose_detector_used": false,
++  "cutout_method": "background-model+grabcut",
++  "background": "plain-light",
++  "vertices": 16010,
++  "triangles": 29788,
++  "bones": 25,
++  "atlas": {
++   "back_mode": "plain",
++   "half_size": [
++    969,
++    1022
++   ],
++   "scale": 1.0,
++   "hair_rgb": [
++    176,
++    65,
++    4
++   ]
++  },
++  "atlas_size": [
++   1938,
++   1022
++  ],
++  "bake_max_move_m": 0.0132,
++  "measures_m": {
++   "height_pelvis_m": 0.8273,
++   "shoulder_width_m": 0.4031,
++   "hip_width_m": 0.1928,
++   "upper_arm_m": 0.2204,
++   "forearm_m": 0.2204,
++   "thigh_m": 0.3593,
++   "calf_m": 0.3856,
++   "spine_m": 0.6397,
++   "neck_to_head_m": 0.0526
++  },
++  "joint_sources": {
++   "silhouette": 8,
++   "template": 12
++  },
++  "warnings": [
++   "No pose model is installed, so joints come from the build template. Check them in the editor.",
++   "The arm joints were measured from the cut-out, not detected. Check the elbows and wrists in the editor."
++  ],
++  "not_in_the_picture": [
++   "The back and the sides of the character are not in the picture. They are generated from the front's colours (back view setting) and a rounded body shape inferred from the outline.",
++   "Depth is inferred. Parts are given rounded cross-sections sized from their own width; use the depth sliders where the character is flatter or deeper than that.",
++   "Shoes are given a sole length from the build; the picture shows them head-on."
++  ]
++ },
++ "old_workflow": {
++  "page_said": "\u2713 Portrait baked \u2014 skin: auto, face detected: no",
++  "skin_color": "#9d9790",
++  "voxel_count": 3,
++  "face_detected": false,
++  "preset_after": "MANNY",
++  "studio": "flat figure; nothing from the picture reaches Studio"
++ },
++ "pose_compared": "bind pose (the picture is a T-pose)",
++ "front_rest_vs_picture": {
++  "proportions": {
++   "a": {
++    "aspect_w_over_h": 0.9461,
++    "mass_centre_from_top": 0.4408
++   },
++   "b": {
++    "aspect_w_over_h": 0.9472,
++    "mass_centre_from_top": 0.4408
++   },
++   "aspect_relative_difference": 0.0012,
++   "width_profile_l1": 0.0052
++  },
++  "silhouette": {
++   "iou": 0.932,
++   "iou_bands": {
++    "upper": 0.9272,
++    "middle": 0.9766,
++    "lower": 0.8732
++   }
++  },
++  "palette": {
++   "mean_delta_e": 3.74,
++   "colours_in_a_missing_from_b": [],
++   "colours_in_b_missing_from_a": []
++  },
++  "style_reference": {
++   "ink_outline_fraction": 0.5752,
++   "interior_edge_density": 0.1412,
++   "flat_colour_fraction": 0.6997
++  },
++  "style_render": {
++   "ink_outline_fraction": 0.5739,
++   "interior_edge_density": 0.1248,
++   "flat_colour_fraction": 0.6652
++  },
++  "ink_outline_loss": 0.002,
++  "findings": []
++ },
++ "mesh_stretch": {
++  "Idle": {
++   "clip": "Idle",
++   "duration": 4.0,
++   "samples": 24,
++   "triangles": 29788,
++   "triangles_ever_stretched_or_collapsed": 0.0006,
++   "worst_area_ratio": 3.6,
++   "worst_at_s": 2.667,
++   "share_by_part": {
++    "arm_L": 0.0011,
++    "arm_R": 0.0,
++    "foot_L": 0.0,
++    "foot_R": 0.0,
++    "hand_L": 0.0,
++    "hand_R": 0.0,
++    "head": 0.0,
++    "leg_L": 0.0,
++    "leg_R": 0.0,
++    "torso": 0.0011
++   },
++   "findings": []
++  },
++  "Walk": {
++   "clip": "Walk",
++   "duration": 1.046,
++   "samples": 24,
++   "triangles": 29788,
++   "triangles_ever_stretched_or_collapsed": 0.0086,
++   "worst_area_ratio": 10.72,
++   "worst_at_s": 0.262,
++   "share_by_part": {
++    "arm_L": 0.0022,
++    "arm_R": 0.0038,
++    "foot_L": 0.0,
++    "foot_R": 0.0,
++    "hand_L": 0.0,
++    "hand_R": 0.0,
++    "head": 0.0,
++    "leg_L": 0.026,
++    "leg_R": 0.0225,
++    "torso": 0.0032
++   },
++   "findings": []
++  }
++ },
++ "front_picture_use_by_yaw": [
++  {
++   "yaw_deg": 0,
++   "visible_from_generated_back": 0.0,
++   "seen_well": 0.9887,
++   "edge_on": 0.0113,
++   "hidden": 0.0,
++   "visible_edge_on_share": 0.0113
++  },
++  {
++   "yaw_deg": 30,
++   "visible_from_generated_back": 0.0038,
++   "seen_well": 0.7855,
++   "edge_on": 0.1838,
++   "hidden": 0.0308,
++   "visible_edge_on_share": 0.0576
++  },
++  {
++   "yaw_deg": 60,
++   "visible_from_generated_back": 0.1477,
++   "seen_well": 0.5481,
++   "edge_on": 0.193,
++   "hidden": 0.259,
++   "visible_edge_on_share": 0.0875
++  },
++  {
++   "yaw_deg": 90,
++   "visible_from_generated_back": 0.461,
++   "seen_well": 0.2925,
++   "edge_on": 0.2046,
++   "hidden": 0.503,
++   "visible_edge_on_share": 0.0809
++  },
++  {
++   "yaw_deg": 120,
++   "visible_from_generated_back": 0.8022,
++   "seen_well": 0.1249,
++   "edge_on": 0.1292,
++   "hidden": 0.7459,
++   "visible_edge_on_share": 0.2342
++  },
++  {
++   "yaw_deg": 180,
++   "visible_from_generated_back": 1.0,
++   "seen_well": 0.0,
++   "edge_on": 0.0,
++   "hidden": 1.0,
++   "visible_edge_on_share": 0.0
++  }
++ ],
++ "turntable_stability_rest_pose": {
++  "frames": 24,
++  "height_drift": 0.0035,
++  "min_consecutive_iou": 0.8082,
++  "findings": [
++   "the silhouette jumps between two frames (overlap 0.81)"
++  ]
++ },
++ "studio_player": {
++  "hasWalk": true,
++  "hasIdle": true,
++  "skinned": 1,
++  "bones": 25,
++  "nativeHeight": 1.7544435291313207
++ },
++ "walk_turn_stability": {
++  "frames": 108,
++  "height_drift": 0.0713,
++  "min_consecutive_iou": 0.2792,
++  "findings": [
++   "the figure's height moves 7.1% across the run",
++   "the silhouette jumps between two frames (overlap 0.28)"
++  ]
++ }
++}
+\ No newline at end of file
+diff --git a/handoffs/avatar_from_picture_2026-11-27/repeat_metrics.md b/handoffs/avatar_from_picture_2026-11-27/repeat_metrics.md
+new file mode 100644
+index 00000000..e8fa9fc5
+--- /dev/null
++++ b/handoffs/avatar_from_picture_2026-11-27/repeat_metrics.md
+@@ -0,0 +1,37 @@
++# repeat: picture to avatar, measured
++
++Built file repeat.glb (fingerprint 0ad9956b127b5fca); cut-out network used: False; pose detector used: False.
++
++Height 69.1 in = 6.91 pub blocks; build adult; 16,010 vertices, 29,788 triangles, 25 bones.
++
++## Old workflow (real Dressing Room bake)
++The page said: ✓ Portrait baked — skin: auto, face detected: no. Host returned skin colour #9d9790, voxel count 3, face detected False. Studio: flat figure; nothing from the picture reaches Studio.
++
++## New workflow, front view, against the picture (bind pose (the picture is a T-pose))
++Silhouette overlap 0.932 (bands {'upper': 0.9272, 'middle': 0.9766, 'lower': 0.8732}); colour distance 3.7; ink outline loss 0.00.
++Findings: none above the thresholds
++
++## Deformation in motion (CPU skinning against the bind pose)
++- Idle: 0.06% of triangles ever grow or shrink by more than 2.5x; worst single triangle 3.6x; by part {np.str_('arm_L'): 0.0011, np.str_('arm_R'): 0.0, np.str_('foot_L'): 0.0, np.str_('foot_R'): 0.0, np.str_('hand_L'): 0.0, np.str_('hand_R'): 0.0, np.str_('head'): 0.0, np.str_('leg_L'): 0.0, np.str_('leg_R'): 0.0, np.str_('torso'): 0.0011}
++- Walk: 0.86% of triangles ever grow or shrink by more than 2.5x; worst single triangle 10.72x; by part {np.str_('arm_L'): 0.0022, np.str_('arm_R'): 0.0038, np.str_('foot_L'): 0.0, np.str_('foot_R'): 0.0, np.str_('hand_L'): 0.0, np.str_('hand_R'): 0.0, np.str_('head'): 0.0, np.str_('leg_L'): 0.026, np.str_('leg_R'): 0.0225, np.str_('torso'): 0.0032}
++
++## How much of the picture is used at each view angle (front picture only)
++-   0 deg: used well 99%, smeared 1%, hidden 0%; 0% of what is on screen is the generated back
++-  30 deg: used well 79%, smeared 18%, hidden 3%; 0% of what is on screen is the generated back
++-  60 deg: used well 55%, smeared 19%, hidden 26%; 15% of what is on screen is the generated back
++-  90 deg: used well 29%, smeared 20%, hidden 50%; 46% of what is on screen is the generated back
++- 120 deg: used well 12%, smeared 13%, hidden 75%; 80% of what is on screen is the generated back
++- 180 deg: used well 0%, smeared 0%, hidden 100%; 100% of what is on screen is the generated back
++
++## Turn stability
++Turntable (rest pose): height drift 0.4%, lowest frame-to-frame overlap 0.808. the silhouette jumps between two frames (overlap 0.81)
++Studio walk and turn: height drift 7.1%, lowest frame-to-frame overlap 0.279. the figure's height moves 7.1% across the run; the silhouette jumps between two frames (overlap 0.28)
++
++## Warnings the builder gave the user
++- No pose model is installed, so joints come from the build template. Check them in the editor.
++- The arm joints were measured from the cut-out, not detected. Check the elbows and wrists in the editor.
++
++## Not in the picture
++- The back and the sides of the character are not in the picture. They are generated from the front's colours (back view setting) and a rounded body shape inferred from the outline.
++- Depth is inferred. Parts are given rounded cross-sections sized from their own width; use the depth sliders where the character is flatter or deeper than that.
++- Shoes are given a sole length from the build; the picture shows them head-on.
+diff --git a/handoffs/avatar_from_picture_2026-11-27/repeat_metrics_before_back_change.md b/handoffs/avatar_from_picture_2026-11-27/repeat_metrics_before_back_change.md
+new file mode 100644
+index 00000000..9421985c
+--- /dev/null
++++ b/handoffs/avatar_from_picture_2026-11-27/repeat_metrics_before_back_change.md
+@@ -0,0 +1,37 @@
++# repeat: picture to avatar, measured
++
++Built file repeat.glb (fingerprint 2cae3936dbb3c05c); cut-out network used: False; pose detector used: False.
++
++Height 69.1 in = 6.91 pub blocks; build adult; 16,010 vertices, 29,788 triangles, 25 bones.
++
++## Old workflow (real Dressing Room bake)
++The page said: ✓ Portrait baked — skin: auto, face detected: no. Host returned skin colour #9d9790, voxel count 3, face detected False. Studio: flat figure; nothing from the picture reaches Studio.
++
++## New workflow, front, rest pose, against the picture
++Silhouette overlap 0.932 (bands {'upper': 0.9272, 'middle': 0.9766, 'lower': 0.8732}); colour distance 3.6; ink outline loss 0.00.
++Findings: none above the thresholds
++
++## Deformation in motion (CPU skinning against the bind pose)
++- Idle: 0.06% of triangles ever grow or shrink by more than 2.5x; worst single triangle 3.6x; by part {np.str_('arm_L'): 0.0011, np.str_('arm_R'): 0.0, np.str_('foot_L'): 0.0, np.str_('foot_R'): 0.0, np.str_('hand_L'): 0.0, np.str_('hand_R'): 0.0, np.str_('head'): 0.0, np.str_('leg_L'): 0.0, np.str_('leg_R'): 0.0, np.str_('torso'): 0.0011}
++- Walk: 0.86% of triangles ever grow or shrink by more than 2.5x; worst single triangle 10.72x; by part {np.str_('arm_L'): 0.0022, np.str_('arm_R'): 0.0038, np.str_('foot_L'): 0.0, np.str_('foot_R'): 0.0, np.str_('hand_L'): 0.0, np.str_('hand_R'): 0.0, np.str_('head'): 0.0, np.str_('leg_L'): 0.026, np.str_('leg_R'): 0.0225, np.str_('torso'): 0.0032}
++
++## How much of the picture is used at each view angle (front picture only)
++-   0 deg: used well 99%, smeared 1%, hidden 0%; 0% of what is on screen is the generated back
++-  30 deg: used well 79%, smeared 18%, hidden 3%; 0% of what is on screen is the generated back
++-  60 deg: used well 55%, smeared 19%, hidden 26%; 15% of what is on screen is the generated back
++-  90 deg: used well 29%, smeared 20%, hidden 50%; 46% of what is on screen is the generated back
++- 120 deg: used well 12%, smeared 13%, hidden 75%; 80% of what is on screen is the generated back
++- 180 deg: used well 0%, smeared 0%, hidden 100%; 100% of what is on screen is the generated back
++
++## Turn stability
++Turntable (rest pose): height drift 0.4%, lowest frame-to-frame overlap 0.808. the silhouette jumps between two frames (overlap 0.81)
++Studio walk and turn: height drift 7.1%, lowest frame-to-frame overlap 0.279. the figure's height moves 7.1% across the run; the silhouette jumps between two frames (overlap 0.28)
++
++## Warnings the builder gave the user
++- No pose model is installed, so joints come from the build template. Check them in the editor.
++- The arm joints were measured from the cut-out, not detected. Check the elbows and wrists in the editor.
++
++## Not in the picture
++- The back and the sides of the character are not in the picture. They are generated from the front's colours (back view setting) and a rounded body shape inferred from the outline.
++- Depth is inferred. Parts are given rounded cross-sections sized from their own width; use the depth sliders where the character is flatter or deeper than that.
++- Shoes are given a sole length from the build; the picture shows them head-on.
+diff --git a/handoffs/avatar_from_picture_2026-11-27/repeat_walk_turn.mp4 b/handoffs/avatar_from_picture_2026-11-27/repeat_walk_turn.mp4
+new file mode 100644
+index 00000000..91fdea6f
+Binary files /dev/null and b/handoffs/avatar_from_picture_2026-11-27/repeat_walk_turn.mp4 differ
+diff --git a/modules/avatar_likeness/texture.py b/modules/avatar_likeness/texture.py
+index a0a7765c..8e558aed 100644
+--- a/modules/avatar_likeness/texture.py
++++ b/modules/avatar_likeness/texture.py
+@@ -23,11 +23,14 @@ from typing import Dict, Optional, Tuple
+ import numpy as np
+ 
+ from . import deps
+-from .intake import Cutout
++from .intake import SEED, Cutout
+ from .parts import PARTS
+ 
+ MAX_HALF = 1024
+ BACK_MODES = ("plain", "mirror", "custom")
++BACK_PALETTE = 7             # colours the back of the outfit is reduced to before small patches are merged; 0 turns the whole step off
++BACK_FOOTWEAR = 0.14         # the bottom of the figure (shoes, boot shafts) is not flattened
++BACK_PATCH_OF_PART = 0.25    # a colour patch smaller than this share of the body part it sits on is a print, pocket or strap, not a garment
+ 
+ 
+ def _bleed(rgb: np.ndarray, alpha: np.ndarray) -> np.ndarray:
+@@ -95,6 +98,61 @@ def _hair_around(rgb: np.ndarray, head: np.ndarray, face: np.ndarray, top: Optio
+     return np.median(px, axis=0) if len(px) >= 30 else None
+ 
+ 
++def _flatten_regions(rgb: np.ndarray, area: np.ndarray, part_label: np.ndarray) -> np.ndarray:
++    """Reduce ``rgb`` inside ``area`` to a few flat colours and merge every patch that is small for the body part it sits on.
++
++    A print, a pocket, a lapel or a strap is a small patch of another colour on a big garment; a boot, a sleeve, a pair of
++    jeans or a hat band is not small for the part it is on. Small patches take the colour of what surrounds them, so the
++    front's details do not show through on the back, while garment boundaries and shoes survive.
++    """
++    cv2 = deps.require("cv2", "opencv-python-headless")
++    from scipy import ndimage
++    if BACK_PALETTE <= 0 or area.sum() < 400:
++        return rgb
++    rows = np.nonzero(area.any(axis=1))[0]
++    area = area.copy()
++    area[rows[-1] - int(BACK_FOOTWEAR * (rows[-1] - rows[0])):] = False      # shoes and boots keep the front's colours, as before
++    pts = np.argwhere(area)
++    if len(pts) < 400:
++        return rgb
++    cv2.setRNGSeed(SEED)
++    lab = cv2.cvtColor(rgb, cv2.COLOR_RGB2LAB).astype(np.float32)
++    pick = pts[np.linspace(0, len(pts) - 1, min(len(pts), 30000)).astype(int)]
++    sample = lab[pick[:, 0], pick[:, 1]]
++    k = int(min(BACK_PALETTE, max(2, len(np.unique(np.round(sample / 8).astype(int), axis=0)))))
++    _, _, centres = cv2.kmeans(sample, k, None, (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 40, 0.5), 3, cv2.KMEANS_PP_CENTERS)
++    ys, xs = np.nonzero(area)
++    d = ((lab[ys, xs][:, None, :] - centres[None, :, :]) ** 2).sum(axis=2)
++    lab_idx = np.full(area.shape, -1, np.int32)
++    lab_idx[ys, xs] = d.argmin(axis=1)
++    part_area = {int(p): int(((part_label == p) & area).sum()) for p in np.unique(part_label[area])}
++    for _round in range(3):
++        small = np.zeros(area.shape, bool)
++        for c in range(k):
++            n, cc, stats, _centroids = cv2.connectedComponentsWithStats(((lab_idx == c) & area).astype(np.uint8), connectivity=4)
++            for j in range(1, n):
++                x, y, bw, bh, count = (int(v) for v in stats[j])
++                m = cc[y:y + bh, x:x + bw] == j
++                part = int(np.bincount(part_label[y:y + bh, x:x + bw][m].clip(0)).argmax())
++                if count < BACK_PATCH_OF_PART * part_area.get(part, 0):
++                    small[y:y + bh, x:x + bw] |= m
++        if not small.any():
++            break
++        keep = area & ~small
++        if not keep.any():
++            break
++        near = ndimage.distance_transform_edt(~keep, return_distances=False, return_indices=True)
++        lab_idx = np.where(small, lab_idx[near[0], near[1]], lab_idx)
++    out = rgb.copy()
++    for c in range(k):                                           # each remaining patch gets the colour it actually has, not its cluster's
++        n, cc, stats, _centroids = cv2.connectedComponentsWithStats(((lab_idx == c) & area).astype(np.uint8), connectivity=4)
++        for j in range(1, n):
++            x, y, bw, bh, _count = (int(v) for v in stats[j])
++            m = cc[y:y + bh, x:x + bw] == j
++            out[y:y + bh, x:x + bw][m] = np.median(rgb[y:y + bh, x:x + bw][m], axis=0).astype(np.uint8)
++    return out
++
++
+ def _plain_back(rgb: np.ndarray, alpha: np.ndarray, labels: np.ndarray, crop: Tuple[int, int, int, int],
+                 hair_override: Optional[Tuple[int, int, int]] = None) -> np.ndarray:
+     """The back of the outfit as flat painted colour, and the back of the head as the front's hair or hat with the face painted out."""
+@@ -105,7 +163,10 @@ def _plain_back(rgb: np.ndarray, alpha: np.ndarray, labels: np.ndarray, crop: Tu
+     # straps (details that belong to the front) while keeping the big garment boundaries (jacket against jeans).
+     k = max(5, int(0.045 * h)) | 1
+     flat = cv2.medianBlur(cv2.pyrMeanShiftFiltering(rgb, sp=max(6, int(0.012 * h)), sr=26, maxLevel=2), min(k, 255))
+-    head = (labels[y0:y0 + h, x0:x0 + w] == PARTS.index("head")) & solid
++    part_label = labels[y0:y0 + h, x0:x0 + w]
++    head = (part_label == PARTS.index("head")) & solid
++    hands = np.isin(part_label, [PARTS.index("hand_L"), PARTS.index("hand_R")])
++    flat = _flatten_regions(flat, solid & ~head & ~hands, part_label)
+     face = _face(rgb, head)
+     crown = _hair_colour(rgb, alpha, labels, crop).astype(np.float32)
+     hair = np.array(hair_override, np.float32) if hair_override is not None else _hair_around(rgb, head, face, crown)
+diff --git a/tests/test_avatar_likeness.py b/tests/test_avatar_likeness.py
+index 7a5e2013..48d9dffc 100644
+--- a/tests/test_avatar_likeness.py
++++ b/tests/test_avatar_likeness.py
+@@ -330,3 +330,49 @@ def test_every_bone_that_can_visibly_move_has_skin_on_it(path):
+         np.add.at(w, P.joints[:, k], P.weights[:, k])
+     for bone in ("Pelvis", "Spine_02", "Head", "UpperArm_L", "LowerArm_L", "Hand_L", "UpperArm_R", "LowerArm_R", "Hand_R", "Thigh_L", "Calf_L", "Foot_L", "Thigh_R", "Calf_R", "Foot_R"):
+         assert w[P.names.index(bone)] > 20, f"{bone} controls no part of the mesh, so capturing it would move nothing"
++
++
++# ── the generated back ─────────────────────────────────────────────────────────────────────────────────────────────
++
++@pytest.mark.parametrize("path", [PETE, REPEAT], ids=["pete", "repeat"])
++def test_the_back_does_not_carry_the_fronts_print_or_neckline(path):
++    """The back is a guess, so it must not paint the front's details onto a place they are not: Repeat's shirt print, Pete's
++    open jacket over a tank top. Measured on the torso: warm skin/print pixels and the number of distinct colours."""
++    import cv2
++    from modules.avatar_likeness import texture
++    b = pipeline.build(path.read_bytes(), pipeline.Settings(height_m=PETE_M))
++    front, back = texture.split_atlas(b.atlas)
++    x0, y0, w, h = b.shell.crop
++    th, tw = front.shape[:2]
++    torso = cv2.resize((b.labels[y0:y0 + h, x0:x0 + w] == parts.PARTS.index("torso")).astype(np.uint8), (tw, th), interpolation=cv2.INTER_NEAREST).astype(bool)
++    on_front, on_back = torso & (front[..., 3] > 200), torso[:, ::-1] & (back[..., 3] > 200)        # the back half is stored as seen from behind
++
++    def warm(im):
++        return ((im[..., 0].astype(int) - im[..., 2]) > 70) & (im[..., 0] > 130)
++
++    def colours(im, m):
++        return len({tuple(c // 16) for c in im[..., :3][m]})
++
++    assert warm(front)[on_front].mean() > 0.03, "the fixture no longer has a print or skin on the front of the torso; pick another check"
++    assert warm(back)[on_back].mean() < 0.002
++    assert colours(back, on_back) <= 12 < colours(front, on_front) / 10
++
++
++def test_small_patches_are_merged_but_garments_and_shoes_are_kept():
++    from modules.avatar_likeness import texture
++    P = parts.PARTS
++    H, W = 400, 200
++    rgb = np.zeros((H, W, 3), np.uint8)
++    part = np.full((H, W), -1, np.int8)
++    area = np.zeros((H, W), bool)
++    rgb[60:220, 50:150], part[60:220, 50:150] = (40, 40, 45), P.index("torso")                     # a dark top
++    rgb[100:130, 80:110] = (230, 120, 20)                                                         # a print: 30x30 on a 100x160 part
++    rgb[220:360, 70:130], part[220:360, 70:130] = (60, 110, 130), P.index("leg_L")                 # jeans
++    rgb[360:395, 70:130], part[360:395, 70:130] = (110, 70, 30), P.index("foot_L")                 # shoes
++    area[part >= 0] = True
++    out = texture._flatten_regions(rgb, area, part)
++    assert np.abs(out[100:130, 80:110].astype(int) - (40, 40, 45)).max() <= 3, "the print should have taken the colour of the top"
++    assert np.abs(out[230:350, 80:120].astype(int) - (60, 110, 130)).max() <= 3, "jeans are a garment, not a patch"
++    assert (out[360:395, 70:130] == rgb[360:395, 70:130]).all(), "shoes keep the front's colours"
++    again = texture._flatten_regions(rgb, area, part)
++    assert (again == out).all(), "the same picture must flatten the same way every time"
+diff --git a/tools/avatar_likeness/ab_back.py b/tools/avatar_likeness/ab_back.py
+new file mode 100644
+index 00000000..aa981de5
+--- /dev/null
++++ b/tools/avatar_likeness/ab_back.py
+@@ -0,0 +1,96 @@
++"""A/B the generated back against real back views: old back (no patch merging) versus the current back.
++
++    python tools/avatar_likeness/ab_back.py --image PICTURE.png --height-in 35 --video CLIP.mp4 --frames 89,111 --yaws 140,170 --models MODELS --out OUT_DIR
++
++Both avatars are built from the same picture; only ``texture._flatten_regions`` differs. Each is rendered in the picture's drawn pose at the stated
++turn angle (or its mirror, whichever overlaps the clip frame better) and compared with the clip frame's head-and-upper-body cut-out by:
++  mean_colour_delta_e   distance between the two figures' average colours in Lab (no clustering, so it does not jump with a few pixels)
++  silhouette_iou        overlap of the two outlines
++Writes OUT_DIR/ab_back.json and OUT_DIR/ab_back.png (clip | old back | current back for each frame).
++"""
++from __future__ import annotations
++
++import argparse
++import io
++import json
++import sys
++from pathlib import Path
++
++import numpy as np
++from PIL import Image
++
++ROOT = Path(__file__).resolve().parents[2]
++sys.path.insert(0, str(ROOT))
++
++from modules.avatar_likeness import analysis, intake, matte, pipeline, texture  # noqa: E402
++from tools.avatar_likeness.compare import captioned, fit, head_region, video_frames  # noqa: E402
++from tools.avatar_likeness.render import Studio  # noqa: E402
++
++
++def mean_lab(rgba: np.ndarray) -> np.ndarray:
++    px = analysis._lab_pixels(rgba)
++    return px.mean(axis=0)
++
++
++def main() -> int:
++    ap = argparse.ArgumentParser()
++    ap.add_argument("--image", required=True, type=Path)
++    ap.add_argument("--height-in", required=True, type=float)
++    ap.add_argument("--video", required=True, type=Path)
++    ap.add_argument("--frames", required=True)
++    ap.add_argument("--yaws", required=True)
++    ap.add_argument("--models", type=Path)
++    ap.add_argument("--out", required=True, type=Path)
++    a = ap.parse_args()
++    a.out.mkdir(parents=True, exist_ok=True)
++    frames = [int(x) for x in a.frames.split(",")]
++    yaws = [int(x) for x in a.yaws.split(",")]
++    onnx = a.models / "isnetis.onnx" if a.models else None
++    net_path = str(onnx) if onnx and onnx.is_file() else None
++    net = matte.load(net_path, None) if net_path else None
++    data = a.image.read_bytes()
++    settings = pipeline.Settings(name="ab", height_m=a.height_in * 0.0254)
++    original = texture._flatten_regions
++    texture._flatten_regions = lambda rgb, area, part_label: rgb                         # the back as it was before patch merging
++    old = pipeline.build(data, settings, matte_path=net_path, data_dir=str(a.models) if a.models else None)
++    texture._flatten_regions = original
++    new = pipeline.build(data, settings, matte_path=net_path, data_dir=str(a.models) if a.models else None)
++    refs = video_frames(a.video, frames)
++    result, tiles = [], []
++    with Studio("tools/avatar_likeness/viewer.html") as v:
++        shots = {}
++        for label, built in (("old", old), ("new", new)):
++            p = a.out / f"_ab_{label}.glb"
++            p.write_bytes(built.glb)
++            v.viewer_load(p)
++            shots[label] = {y % 360: v.viewer_frame(yaw=y % 360, clip="Idle", t=0.0, w=660, h=660, halfH=0.58) for y in yaws + [-y for y in yaws]}
++            p.unlink()
++    for f, nominal in zip(frames, yaws):
++        buf = io.BytesIO()
++        refs[f].save(buf, "PNG")
++        ref = head_region(intake.prepare(buf.getvalue(), matte=net, prefer_matte=net is not None).rgba)
++        row = {"clip_frame": f, "nominal_yaw_deg": nominal}
++        pair = []
++        for label in ("old", "new"):
++            best = max(((analysis.silhouette(ref, head_region(np.asarray(img.convert("RGBA"))))["iou"], y) for y, img in
++                        ((nominal % 360, shots[label][nominal % 360]), ((-nominal) % 360, shots[label][(-nominal) % 360]))))
++            iou, y = best
++            r = head_region(np.asarray(shots[label][y].convert("RGBA")))
++            de = float(np.linalg.norm(mean_lab(ref) - mean_lab(r)))
++            row[label] = {"yaw_used_deg": y, "silhouette_iou": round(float(iou), 3), "mean_colour_delta_e": round(de, 1)}
++            pair.append(Image.fromarray(r).convert("RGBA"))
++        result.append(row)
++        tiles += [captioned(fit(Image.fromarray(ref).convert("RGBA"), 300, 330, (60, 52, 44)), f"clip frame {f}"),
++                  captioned(fit(pair[0], 300, 330, (238, 238, 238)), f"old back, {row['old']['yaw_used_deg']} deg"),
++                  captioned(fit(pair[1], 300, 330, (238, 238, 238)), f"current back, {row['new']['yaw_used_deg']} deg")]
++    sheet = Image.new("RGB", (len(tiles) * 306, tiles[0].height), (20, 18, 16))
++    for i, t in enumerate(tiles):
++        sheet.paste(t, (i * 306, 0))
++    sheet.save(a.out / "ab_back.png")
++    (a.out / "ab_back.json").write_text(json.dumps({"note": "head and upper body only; turn angles judged by eye; Humphrey's back is the only real back reference available", "views": result}, indent=1), encoding="utf-8")
++    print(json.dumps(result, indent=1))
++    return 0
++
++
++if __name__ == "__main__":
++    sys.exit(main())
+diff --git a/tools/avatar_likeness/compare.py b/tools/avatar_likeness/compare.py
+new file mode 100644
+index 00000000..4a9b7fbe
+--- /dev/null
++++ b/tools/avatar_likeness/compare.py
+@@ -0,0 +1,272 @@
++"""Evidence for one character: the picture, what the old workflow gave, what the new workflow gives, at rest and in motion.
++
++    python tools/avatar_likeness/compare.py --name pete --image PICTURE.png --height-in 67 --old OLD_DIR --out OUT_DIR
++        [--video RUNWAY.mp4 --video-frames 1,56,67,89,111] [--models MODELS_DIR] [--back-mode plain]
++
++Writes into OUT_DIR:  NAME.glb  NAME_angles.png  NAME_walk_turn.mp4  NAME_metrics.json  NAME_metrics.md  [NAME_reference_views.png]
++OLD_DIR is the folder tools/avatar_likeness/baseline_old_workflow.py wrote for the same picture.
++Needs Playwright with Chromium (software WebGL), ffmpeg on PATH, and the packages in requirements-avatar.txt.
++"""
++from __future__ import annotations
++
++import argparse
++import json
++import os
++import shutil
++import subprocess
++import sys
++import tempfile
++from pathlib import Path
++from typing import Any, Dict, List, Optional
++
++import numpy as np
++from PIL import Image, ImageDraw, ImageFont
++
++ROOT = Path(__file__).resolve().parents[2]
++sys.path.insert(0, str(ROOT))
++
++from modules.avatar_likeness import analysis, intake, matte, pipeline  # noqa: E402
++from tools.avatar_likeness.render import Studio, over  # noqa: E402
++
++ANGLES = (0, 45, 90, 135, 180)
++FPS = 24
++TILE_W, TILE_H = 440, 440            # one view in the angle sheet; square because a T-pose is about as wide as it is tall
++RENDER = dict(w=660, h=660, halfH=0.58)
++OLD_STUDIO_CROP = (330, 280, 610, 725)       # the flat figure in the Studio screenshot baseline_old_workflow.py takes (1280x900)
++
++
++def font(size: int):
++    try:
++        return ImageFont.load_default(size=size)
++    except TypeError:
++        return ImageFont.load_default()
++
++
++def captioned(img: Image.Image, text: str, bg=(24, 22, 19), fg=(232, 223, 207)) -> Image.Image:
++    bar = 34
++    out = Image.new("RGB", (img.width, img.height + bar), bg)
++    out.paste(img.convert("RGB"), (0, bar))
++    ImageDraw.Draw(out).text((8, 6), text, fill=fg, font=font(18))
++    return out
++
++
++def fit(img: Image.Image, w: int, h: int, bg=(255, 255, 255)) -> Image.Image:
++    img = over(img, bg) if img.mode == "RGBA" else img.convert("RGB")
++    s = min(w / img.width, h / img.height)
++    r = img.resize((max(1, int(img.width * s)), max(1, int(img.height * s))), Image.LANCZOS)
++    out = Image.new("RGB", (w, h), bg)
++    out.paste(r, ((w - r.width) // 2, (h - r.height) // 2))
++    return out
++
++
++def walk_turn_script(n: int) -> List[Dict[str, Any]]:
++    """Toward the camera, turn right, walk away, turn left, back toward the camera: front, side, back, side, front."""
++    legs = [(0, 1), (1, 0), (0, -1), (-1, 0), (0, 1)]
++    per, extra = divmod(n, len(legs))
++    out: List[Dict[str, Any]] = []
++    for i, (vx, vy) in enumerate(legs):
++        out += [dict(vx=vx, vy=vy, moving=True, dt=1 / FPS)] * (per + (1 if i < extra else 0))
++    return out
++
++
++def run_ffmpeg(frames: List[Image.Image], out: Path) -> None:
++    tmp = Path(tempfile.mkdtemp(prefix="cmp_frames_"))
++    try:
++        for i, f in enumerate(frames):
++            f.save(tmp / f"f_{i:04d}.png")
++        w, h = frames[0].size
++        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-framerate", str(FPS), "-i", str(tmp / "f_%04d.png"),
++                        "-vf", f"scale={w // 2 * 2}:{h // 2 * 2}", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", str(out)], check=True)
++    finally:
++        shutil.rmtree(tmp, ignore_errors=True)
++
++
++def video_frames(path: Path, indexes: List[int]) -> Dict[int, Image.Image]:
++    tmp = Path(tempfile.mkdtemp(prefix="ref_frames_"))
++    try:
++        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(path), str(tmp / "v_%03d.png")], check=True)
++        return {i: Image.open(tmp / f"v_{i:03d}.png").convert("RGB").copy() for i in indexes}
++    finally:
++        shutil.rmtree(tmp, ignore_errors=True)
++
++
++def head_region(rgba: np.ndarray, hat_widths: float = 1.45) -> np.ndarray:
++    """From the top of the figure down ``hat_widths`` times the widest row in its top fifth (a hat brim, hair or the head)."""
++    m = rgba[..., 3] > 127
++    ys, xs = np.nonzero(m)
++    y0, y1 = ys.min(), ys.max() + 1
++    top = m[y0:y0 + max(2, (y1 - y0) // 5)]
++    cols = np.nonzero(top.any(axis=0))[0]
++    width = cols[-1] - cols[0] + 1
++    return rgba[y0:min(rgba.shape[0], y0 + int(hat_widths * width))]
++
++
++def main() -> int:
++    ap = argparse.ArgumentParser()
++    ap.add_argument("--name", required=True)
++    ap.add_argument("--image", required=True, type=Path)
++    ap.add_argument("--height-in", required=True, type=float)
++    ap.add_argument("--old", required=True, type=Path)
++    ap.add_argument("--out", required=True, type=Path)
++    ap.add_argument("--video", type=Path)
++    ap.add_argument("--video-frames", default="")
++    ap.add_argument("--video-yaws", default="", help="degrees the character is turned in each --video-frames frame, chosen by eye (the better of +/- each is used)")
++    ap.add_argument("--joints", type=Path, help="JSON {joint name: [x, y]} in cut-out pixels, as the editor would send (a person's dragged joints)")
++    ap.add_argument("--suffix", default="", help="added to every output name, for a variant of the same character")
++    ap.add_argument("--models", type=Path, help="folder holding isnetis.onnx and pose_landmarker_heavy.task")
++    ap.add_argument("--use-pose", action="store_true", help="use the pose detector when --models has one")
++    ap.add_argument("--back-mode", default="plain")
++    a = ap.parse_args()
++    out, name = a.out, a.name + a.suffix
++    out.mkdir(parents=True, exist_ok=True)
++
++    matte_path = pose = None
++    if a.models:
++        m = a.models / "isnetis.onnx"
++        p = a.models / "pose_landmarker_heavy.task"
++        matte_path = str(m) if m.is_file() else None
++        pose = str(p) if (a.use_pose and p.is_file()) else None
++    image = a.image.read_bytes()
++    built = pipeline.build(image, pipeline.Settings(name=name, height_m=a.height_in * 0.0254, back_mode=a.back_mode,
++                                                   joints={k: tuple(v) for k, v in json.loads(a.joints.read_text(encoding="utf-8")).items()} if a.joints else {}),
++                           matte_path=matte_path, pose_model=pose, data_dir=str(a.models) if a.models else None)
++    glb_path = out / f"{name}.glb"
++    glb_path.write_bytes(built.glb)
++    metrics: Dict[str, Any] = {"name": name, "glb": glb_path.name, "fingerprint": pipeline.fingerprint(built.glb)[:16],
++                               "models_used": {"cutout_network": bool(matte_path), "pose_detector": bool(pose)}, "report": built.report}
++
++    original = Image.open(a.image).convert("RGBA")
++    old_still = Image.open(a.old / "old_studio_after.png").convert("RGB").crop(OLD_STUDIO_CROP)
++    old_record = json.loads((a.old / "old_workflow_record.json").read_text(encoding="utf-8"))
++    metrics["old_workflow"] = {"page_said": old_record["bake_status_text_on_the_page"], "skin_color": old_record["bake_api_body"]["bake"]["skin_color"],
++                               "voxel_count": old_record["bake_api_body"]["bake"]["voxel_count"], "face_detected": old_record["bake_api_body"]["bake"]["face_detected"],
++                               "preset_after": old_record["api_avatars_me"]["preset_id"], "studio": "flat figure; nothing from the picture reaches Studio"}
++
++    with Studio("tools/avatar_likeness/viewer.html") as v:
++        v.viewer_load(glb_path)
++        cam = RENDER
++        tpose = built.report["pose_in_picture"] == "tpose"
++        shown_clip = None if tpose else "Idle"                                                   # the pose the picture is drawn in: the bind pose for a T-pose picture, else the clips' first frame
++        rest = [v.viewer_frame(yaw=y, clip=None, **cam) for y in ANGLES]
++        idle = [v.viewer_frame(yaw=y, clip="Idle", t=0.0, **cam) for y in ANGLES]
++        drawn = rest if tpose else idle
++        dense = {y: v.viewer_frame(yaw=y, clip=shown_clip, t=0.0, **cam) for y in range(0, 360, 15)}
++        turn_ys = [int(x) for x in a.video_yaws.split(",")] if a.video_yaws else []
++        extra = {y % 360: v.viewer_frame(yaw=y % 360, clip=shown_clip, t=0.0, **cam) for y in turn_ys + [-y for y in turn_ys]}
++    arr = lambda im: np.asarray(im.convert("RGBA"))
++    orig_arr = arr(original)
++    if orig_arr[..., 3].min() == 255:                                                            # a picture with a backdrop: compare against the builder's own cut-out
++        orig_arr = built.cutout.rgba
++        original = Image.fromarray(orig_arr)
++    metrics["pose_compared"] = "bind pose (the picture is a T-pose)" if tpose else "first frame of the Idle clip (the picture is not a T-pose, so its drawn pose is what to compare)"
++    metrics["front_rest_vs_picture"] = analysis.compare_views(orig_arr, arr(drawn[0]))
++    metrics["mesh_stretch"] = {c: analysis.mesh_stretch(built.glb, c, samples=24) for c in ("Idle", "Walk")}
++    metrics["front_picture_use_by_yaw"] = [analysis.texture_stretch(built.glb, y) for y in (0, 30, 60, 90, 120, 180)]
++    metrics["turntable_stability_rest_pose"] = analysis.turn_stability([arr(dense[y]) for y in sorted(dense)])
++
++    grey = (238, 238, 238)
++    top = [captioned(fit(original, TILE_W, TILE_H), "the picture"), captioned(fit(old_still, TILE_W, TILE_H, (20, 20, 20)), "old workflow: flat figure in Studio")]
++    top += [captioned(fit(r, TILE_W, TILE_H, grey), f"new, rest pose, {y} deg") for r, y in zip(rest, ANGLES)]
++    bottom = [captioned(fit(r, TILE_W, TILE_H, grey), f"new, Idle clip, {y} deg") for r, y in zip(idle, ANGLES)]
++    pitch = TILE_W + 6
++    angles = Image.new("RGB", (len(top) * pitch, 2 * (TILE_H + 34) + 6), (20, 18, 16))
++    for i, t in enumerate(top):
++        angles.paste(t, (i * pitch, 0))
++    for i, t in enumerate(bottom):
++        angles.paste(t, ((i + 2) * pitch, TILE_H + 34 + 6))
++    angles.save(out / f"{name}_angles.png")
++
++    # a matching-view comparison against the reference clip, head and upper body only (the clip is a close-up)
++    ref_frames: Dict[int, Image.Image] = {}
++    if a.video and a.video_frames:
++        idx = [int(x) for x in a.video_frames.split(",")]
++        yaws = turn_ys if turn_ys else [0] * len(idx)
++        ref_frames = video_frames(a.video, idx)
++        net = matte.load(matte_path, None) if matte_path else None
++        rows, refmetrics = [], []
++        import io as _io
++        for i, nominal in zip(idx, yaws):
++            buf = _io.BytesIO()
++            ref_frames[i].save(buf, "PNG")
++            cutref = intake.prepare(buf.getvalue(), matte=net, prefer_matte=net is not None)
++            ref_head = head_region(cutref.rgba)
++            cands = {nominal % 360: extra[nominal % 360], (-nominal) % 360: extra[(-nominal) % 360]}
++            scored = [(analysis.silhouette(ref_head, head_region(arr(img)))["iou"], y) for y, img in cands.items()]
++            iou, y = max(scored)
++            r_head = head_region(arr(cands[y]))
++            cmp = analysis.compare_views(ref_head, r_head)
++            refmetrics.append({"video_frame": i, "nominal_yaw_deg": nominal, "yaw_used_deg": y, "silhouette_iou_head_and_upper_body": round(iou, 3),
++                               "palette_mean_delta_e": cmp["palette"]["mean_delta_e"], "findings": cmp["findings"]})
++            rows += [Image.fromarray(ref_head).convert("RGBA"), Image.fromarray(r_head).convert("RGBA")]
++        metrics["against_reference_clip"] = {"note": "head and upper body only (the clip is a close-up). The turn angle of each clip frame was judged by eye; the render is at that angle or its mirror, whichever overlaps better, and the pose is the picture's drawn pose.",
++                                              "views": refmetrics}
++        tiles = [captioned(fit(r, 300, 330, (60, 52, 44) if k % 2 == 0 else (238, 238, 238)),
++                           ("clip frame %d" % idx[k // 2]) if k % 2 == 0 else ("new at %d deg" % refmetrics[k // 2]["yaw_used_deg"])) for k, r in enumerate(rows)]
++        ref_sheet = Image.new("RGB", (len(tiles) * 306, tiles[0].height), (20, 18, 16))
++        for i, t in enumerate(tiles):
++            ref_sheet.paste(t, (i * 306, 0))
++        ref_sheet.save(out / f"{name}_reference_views.png")
++
++    # the walk and turn in the real Studio player
++    n = 121 if a.video else 108
++    with Studio("static/world_walk.html") as s:
++        info = s.studio_load(glb_path, name)
++        frames = s.studio_frames(name, walk_turn_script(n), H=560, size=(520, 660))
++    metrics["studio_player"] = {k: info.get(k) for k in ("hasWalk", "hasIdle", "skinned", "bones", "nativeHeight")}
++    metrics["walk_turn_stability"] = analysis.turn_stability([np.asarray(f) for f in frames])
++
++    ref_all = None
++    if a.video:
++        tmp = Path(tempfile.mkdtemp(prefix="ref_all_"))
++        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(a.video), str(tmp / "v_%03d.png")], check=True)
++        ref_all = [Image.open(tmp / f"v_{i + 1:03d}.png").convert("RGB").copy() for i in range(min(n, len(list(tmp.glob("v_*.png")))))]
++        shutil.rmtree(tmp, ignore_errors=True)
++    panels: List[Image.Image] = []
++    for i, f in enumerate(frames):
++        tiles = [captioned(fit(original, 520, 660), "the picture"), captioned(fit(old_still, 520, 660, (20, 20, 20)), "old workflow, in Studio"),
++                 captioned(fit(f, 520, 660, (205, 192, 168)), "new workflow, walking and turning in Studio")]
++        if ref_all is not None:
++            tiles.append(captioned(fit(ref_all[min(i, len(ref_all) - 1)], 1173, 660, (20, 20, 20)), "reference: Runway clip"))
++        row = Image.new("RGB", (sum(t.width for t in tiles) + 6 * (len(tiles) - 1), tiles[0].height), (12, 11, 10))
++        x = 0
++        for t in tiles:
++            row.paste(t, (x, 0))
++            x += t.width + 6
++        panels.append(row)
++    run_ffmpeg(panels, out / f"{name}_walk_turn.mp4")
++
++    (out / f"{name}_metrics.json").write_text(json.dumps(metrics, indent=1, default=lambda o: o.item() if hasattr(o, "item") else str(o)), encoding="utf-8")
++    write_markdown(out / f"{name}_metrics.md", metrics)
++    print(json.dumps({k: metrics[k] for k in ("name", "fingerprint", "models_used")}))
++    return 0
++
++
++def write_markdown(path: Path, m: Dict[str, Any]) -> None:
++    rep, cmp = m["report"], m["front_rest_vs_picture"]
++    L = [f"# {m['name']}: picture to avatar, measured", "",
++         f"Built file {m['glb']} (fingerprint {m['fingerprint']}); cut-out network used: {m['models_used']['cutout_network']}; pose detector used: {m['models_used']['pose_detector']}.", "",
++         f"Height {rep['height_m'] / 0.0254:.1f} in = {rep['height_pub_blocks']:.2f} pub blocks; build {rep['build']}; {rep['vertices']:,} vertices, {rep['triangles']:,} triangles, {rep['bones']} bones.", "",
++         "## Old workflow (real Dressing Room bake)", f"The page said: {m['old_workflow']['page_said']}. Host returned skin colour {m['old_workflow']['skin_color']}, voxel count {m['old_workflow']['voxel_count']}, face detected {m['old_workflow']['face_detected']}. Studio: {m['old_workflow']['studio']}.", "",
++         f"## New workflow, front view, against the picture ({m['pose_compared']})",
++         f"Silhouette overlap {cmp['silhouette']['iou']:.3f} (bands {cmp['silhouette']['iou_bands']}); colour distance {cmp['palette']['mean_delta_e']:.1f}; ink outline loss {cmp['ink_outline_loss']:.2f}.",
++         "Findings: " + ("; ".join(cmp["findings"]) if cmp["findings"] else "none above the thresholds"), "",
++         "## Deformation in motion (CPU skinning against the bind pose)"]
++    for c, r in m["mesh_stretch"].items():
++        L.append(f"- {c}: {r['triangles_ever_stretched_or_collapsed'] * 100:.2f}% of triangles ever grow or shrink by more than 2.5x; worst single triangle {r['worst_area_ratio']}x; by part {r['share_by_part']}")
++    L += ["", "## How much of the picture is used at each view angle (front picture only)"]
++    for r in m["front_picture_use_by_yaw"]:
++        L.append(f"- {r['yaw_deg']:>3} deg: used well {r['seen_well'] * 100:.0f}%, smeared {r['edge_on'] * 100:.0f}%, hidden {r['hidden'] * 100:.0f}%; {r['visible_from_generated_back'] * 100:.0f}% of what is on screen is the generated back")
++    t, w = m["turntable_stability_rest_pose"], m["walk_turn_stability"]
++    L += ["", "## Turn stability", f"Turntable (rest pose): height drift {t['height_drift'] * 100:.1f}%, lowest frame-to-frame overlap {t['min_consecutive_iou']:.3f}. " + "; ".join(t["findings"]),
++          f"Studio walk and turn: height drift {w['height_drift'] * 100:.1f}%, lowest frame-to-frame overlap {w['min_consecutive_iou']:.3f}. " + "; ".join(w["findings"])]
++    if "against_reference_clip" in m:
++        L += ["", "## Against the Runway clip", m["against_reference_clip"]["note"]]
++        for v in m["against_reference_clip"]["views"]:
++            L.append(f"- clip frame {v['video_frame']}: turned about {v['nominal_yaw_deg']} deg (by eye), render at {v['yaw_used_deg']} deg, silhouette overlap {v['silhouette_iou_head_and_upper_body']:.2f}, colour distance {v['palette_mean_delta_e']:.1f}")
++            L += [f"    - {f}" for f in v["findings"]]
++    L += ["", "## Warnings the builder gave the user", *[f"- {w}" for w in rep["warnings"]], "", "## Not in the picture", *[f"- {w}" for w in rep["not_in_the_picture"]]]
++    path.write_text("\n".join(L) + "\n", encoding="utf-8")
++
++
++if __name__ == "__main__":
++    sys.exit(main())
+diff --git a/tools/avatar_likeness/mocap_demo.py b/tools/avatar_likeness/mocap_demo.py
+new file mode 100644
+index 00000000..4b7d695d
+--- /dev/null
++++ b/tools/avatar_likeness/mocap_demo.py
+@@ -0,0 +1,114 @@
++"""Carry one recorded performance onto avatars built from pictures, and show it beside the performer.
++
++    python tools/avatar_likeness/mocap_demo.py --out OUT_DIR --avatar humphrey=humphrey.glb --avatar pete=pete.glb ...
++        [--clips run,walk,agree,sneak_pose] [--samples 6] [--yaw 30]
++
++The performer is the bundled Mixamo-rigged mannequin (static/world/test_avatars/Xbot.glb) playing its recorded clips. Each clip is
++retargeted onto each avatar by the same code the editor's "recorded motion" button uses (modules/avatar_likeness/retarget.py) and
++written into a copy of the avatar's GLB as Mocap_<clip>. Everything is rendered by the same three.js build the Studio uses.
++This is a RECORDED clip. It is not live capture: no camera or live landmark stream is involved.
++
++Writes OUT_DIR/mocap_<clip>_sheet.png for each clip, OUT_DIR/mocap_<clip>.mp4 for the first clip, and OUT_DIR/mocap_report.json.
++"""
++from __future__ import annotations
++
++import argparse
++import json
++import shutil
++import subprocess
++import sys
++import tempfile
++from pathlib import Path
++from typing import Dict, List
++
++import numpy as np
++from PIL import Image
++
++ROOT = Path(__file__).resolve().parents[2]
++sys.path.insert(0, str(ROOT))
++
++from modules.avatar_likeness import pipeline, retarget  # noqa: E402
++from tools.avatar_likeness.compare import captioned, fit  # noqa: E402
++from tools.avatar_likeness.render import Studio  # noqa: E402
++
++XBOT = ROOT / "static" / "world" / "test_avatars" / "Xbot.glb"
++TILE = (300, 420)
++CAM = dict(w=520, h=700, halfH=0.58)
++
++
++def main() -> int:
++    ap = argparse.ArgumentParser()
++    ap.add_argument("--out", required=True, type=Path)
++    ap.add_argument("--avatar", action="append", required=True, help="name=path.glb (repeatable)")
++    ap.add_argument("--clips", default="run,walk,agree,sneak_pose")
++    ap.add_argument("--samples", type=int, default=6)
++    ap.add_argument("--yaw", type=float, default=30.0)
++    ap.add_argument("--video-frames", type=int, default=48)
++    a = ap.parse_args()
++    a.out.mkdir(parents=True, exist_ok=True)
++    clips = [c for c in a.clips.split(",") if c]
++    src = retarget.SourceRig(XBOT.read_bytes())
++    tmp = Path(tempfile.mkdtemp(prefix="mocap_demo_"))
++    files: Dict[str, Path] = {}
++    report: Dict[str, object] = {"performer": "Xbot.glb (bundled Mixamo mannequin), recorded clips", "live_input": "not used", "avatars": {}}
++    for item in a.avatar:
++        name, path = item.split("=", 1)
++        built = pipeline.rebuild(Path(path).read_bytes(), {})
++        extra = [retarget.retarget_clip(src, c, built.rigged.rest, built.rigged.local, name=f"Mocap_{c}") for c in clips]
++        glb = pipeline.add_clips(built, extra)
++        files[name] = tmp / f"{name}.glb"
++        files[name].write_bytes(glb)
++        report["avatars"][name] = {"clips_written": [e.name for e in extra], "durations_s": {e.name: round(float(e.duration), 3) for e in extra}}
++
++    renders: Dict[str, Dict[str, List[Image.Image]]] = {c: {} for c in clips}
++    video: List[Image.Image] = []
++    with Studio("tools/avatar_likeness/viewer.html") as v:
++        info = v.viewer_load(XBOT)
++        dur = {c["name"]: c["duration"] for c in info["clips"]}
++        for c in clips:
++            ts = np.linspace(0, dur[c], a.samples, endpoint=False)
++            renders[c]["performer"] = [v.viewer_frame(yaw=a.yaw, clip=c, t=float(t), **CAM) for t in ts]
++        v_ts = np.linspace(0, dur[clips[0]], a.video_frames, endpoint=False)
++        perf_video = [v.viewer_frame(yaw=a.yaw, clip=clips[0], t=float(t), **CAM) for t in v_ts]
++        video_cols = {"performer": perf_video}
++        for name, f in files.items():
++            v.viewer_load(f)
++            for c in clips:
++                ts = np.linspace(0, dur[c], a.samples, endpoint=False)
++                renders[c][name] = [v.viewer_frame(yaw=a.yaw, clip=f"Mocap_{c}", t=float(t), **CAM) for t in ts]
++            video_cols[name] = [v.viewer_frame(yaw=a.yaw, clip=f"Mocap_{clips[0]}", t=float(t), **CAM) for t in v_ts]
++
++    order = ["performer"] + list(files)
++    for c in clips:
++        W, H = TILE
++        sheet = Image.new("RGB", (len(order) * (W + 6), a.samples * (H + 34 + 6)), (20, 18, 16))
++        for ci, who in enumerate(order):
++            for ri, img in enumerate(renders[c][who]):
++                label = ("recorded performer (Xbot)" if who == "performer" else f"{who} (from a picture)") + f", {c}, {ri + 1}/{a.samples}"
++                sheet.paste(captioned(fit(img, W, H, (238, 238, 238)), label), (ci * (W + 6), ri * (H + 34 + 6)))
++        sheet.save(a.out / f"mocap_{c}_sheet.png")
++    frames = []
++    for i in range(a.video_frames):
++        row = Image.new("RGB", (len(order) * (TILE[0] + 6), TILE[1] + 34), (20, 18, 16))
++        for ci, who in enumerate(order):
++            row.paste(captioned(fit(video_cols[who][i], *TILE, (238, 238, 238)), "recorded performer (Xbot)" if who == "performer" else f"{who}, from a picture"), (ci * (TILE[0] + 6), 0))
++        frames.append(row)
++    loops = 3
++    seq = frames * loops
++    t2 = Path(tempfile.mkdtemp(prefix="mocap_vid_"))
++    try:
++        for i, f in enumerate(seq):
++            f.save(t2 / f"f_{i:04d}.png")
++        w, h = seq[0].size
++        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-framerate", "24", "-i", str(t2 / "f_%04d.png"), "-vf", f"scale={w // 2 * 2}:{h // 2 * 2}",
++                        "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", str(a.out / f"mocap_{clips[0]}.mp4")], check=True)
++    finally:
++        shutil.rmtree(t2, ignore_errors=True)
++        shutil.rmtree(tmp, ignore_errors=True)
++    (a.out / "mocap_report.json").write_text(json.dumps(report, indent=1), encoding="utf-8")
++    print(json.dumps(report))
++    return 0
++
++
++if __name__ == "__main__":
++    sys.exit(main())
+diff --git a/tools/avatar_likeness/viewer.html b/tools/avatar_likeness/viewer.html
+index 0361d51d..ceacc6f6 100644
+--- a/tools/avatar_likeness/viewer.html
++++ b/tools/avatar_likeness/viewer.html
+@@ -21,7 +21,15 @@ window.loadAvatar = async (url) => {
+   if (avatar) scene.remove(avatar);
+   const root = clone(gltf.scene);
+   root.traverse(o => { if (o.isMesh) o.frustumCulled = false; });
+-  const box = new THREE.Box3().setFromObject(root), size = box.getSize(new THREE.Vector3()), ctr = box.getCenter(new THREE.Vector3());
++  let box = new THREE.Box3().setFromObject(root);
++  // A skinned model's geometry box can be in other units than its bones (Mixamo exports: centimetres under a 0.01 armature). When the two disagree, frame by the bones.
++  root.updateMatrixWorld(true);
++  const bb = new THREE.Box3(), tmp = new THREE.Vector3(); let nb = 0;
++  root.traverse(o => { if (o.isBone) { bb.expandByPoint(o.getWorldPosition(tmp)); nb++; } });
++  if (nb > 4 && box.getSize(new THREE.Vector3()).y < 0.7 * bb.getSize(tmp).y) {
++    const pad = 0.06 * bb.getSize(tmp).y; bb.min.y -= pad * 0.2; bb.max.y += pad; box = bb;
++  }
++  const size = box.getSize(new THREE.Vector3()), ctr = box.getCenter(new THREE.Vector3());
+   native = size.y;
+   root.position.set(-ctr.x, -box.min.y, -ctr.z);
+   const inner = new THREE.Group(); inner.add(root);
+-- 
+2.43.0
+

@@ -1,0 +1,25 @@
+From ef593148a129f5a846797c27e198c010a899b81c Mon Sep 17 00:00:00 2001
+From: whatsupjosie <whatsupjosie@gmail.com>
+Date: Sat, 28 Nov 2026 13:48:56 -0800
+Subject: [PATCH 54/85] Enable native eyebrow geometry in every Alpha export
+
+---
+ modules/alpha_foundry.py | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/modules/alpha_foundry.py b/modules/alpha_foundry.py
+index 4f9d0043..111bf71c 100644
+--- a/modules/alpha_foundry.py
++++ b/modules/alpha_foundry.py
+@@ -259,6 +259,7 @@ def forge(value):
+     for m in MOODS:
+         clip(m.title(),[0,.22,1.5,1.8],[weights(hold),weights(m),weights(m),weights(hold)],False)
+     b.doc["animations"]=animations
+-    from .alpha_performance_assets import add_performance_assets
++    from .alpha_performance_assets import add_performance_assets, add_expression_brows
+     add_performance_assets(b,root,radius)
++    add_expression_brows(b,root,radius)
+     return b.finish(),d
+-- 
+2.43.0
+

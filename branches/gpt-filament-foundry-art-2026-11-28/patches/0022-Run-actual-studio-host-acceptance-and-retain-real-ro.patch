@@ -1,0 +1,52 @@
+From db4a712f6e6c7de294adb8bc4937197da49ac03c Mon Sep 17 00:00:00 2001
+From: whatsupjosie <whatsupjosie@gmail.com>
+Date: Sat, 28 Nov 2026 09:57:39 -0800
+Subject: [PATCH 22/24] Run actual studio host acceptance and retain real room
+ screenshots in CI
+
+---
+ .github/workflows/alpha-studio-proof.yml | 32 ++++++++++++++++++++++++
+ 1 file changed, 32 insertions(+)
+ create mode 100644 .github/workflows/alpha-studio-proof.yml
+
+diff --git a/.github/workflows/alpha-studio-proof.yml b/.github/workflows/alpha-studio-proof.yml
+new file mode 100644
+index 00000000..04e21b8d
+--- /dev/null
++++ b/.github/workflows/alpha-studio-proof.yml
+@@ -0,0 +1,32 @@
++name: Alpha real studio visual proof
++on:
++  pull_request:
++    paths:
++      - 'static/alpha_orb_3d.js'
++      - 'static/world_walk.html'
++      - '.github/workflows/alpha-studio-proof.yml'
++  workflow_dispatch:
++permissions:
++  contents: read
++jobs:
++  real-studio:
++    runs-on: ubuntu-latest
++    timeout-minutes: 20
++    steps:
++      - uses: actions/checkout@v4
++      - uses: actions/setup-python@v5
++        with:
++          python-version: '3.11'
++      - run: |
++          python -m pip install -r requirements.txt -r requirements-dev.txt
++          python -m playwright install --with-deps chromium
++      - run: python -m pytest -v tests/test_alpha_studio_progress.py tests/test_world_walk_host_integration.py::test_alpha_real_studio_proof --junitxml=alpha-studio-results.xml
++      - uses: actions/upload-artifact@v4
++        if: always()
++        with:
++          name: alpha-real-studio-proof
++          path: |
++            alpha-studio-proof/
++            alpha-studio-results.xml
++          if-no-files-found: warn
++          retention-days: 7
+-- 
+2.43.0
+

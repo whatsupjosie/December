@@ -1,0 +1,32 @@
+From c7da4a06da0c13af5f4fc814130a19071d32c71e Mon Sep 17 00:00:00 2001
+From: whatsupjosie <whatsupjosie@gmail.com>
+Date: Sat, 28 Nov 2026 14:10:34 -0800
+Subject: [PATCH 71/85] Restore authoritative energy phase on additional
+ zero-delta camera draws
+
+---
+ static/alpha_energy_materials.js | 8 ++++++--
+ 1 file changed, 6 insertions(+), 2 deletions(-)
+
+diff --git a/static/alpha_energy_materials.js b/static/alpha_energy_materials.js
+index 87232baf..0a58c755 100644
+--- a/static/alpha_energy_materials.js
++++ b/static/alpha_energy_materials.js
+@@ -112,8 +112,12 @@ export function createLivingEnergyDriver(root,meta){
+   });
+   let lastStamp=null,phase=0,threadPhase=0;
+   return {step(dt,stamp){
+-    if(!Number.isFinite(dt)||dt<=0)return false;
+-    if(Number.isFinite(stamp)&&stamp===lastStamp)return false;
++    if(!Number.isFinite(dt)||dt<=0||(Number.isFinite(stamp)&&stamp===lastStamp)){
++      // A zero-delta camera render may have re-applied the native mixer pose.
++      if(body)body.rotation.y=phase;
++      if(threads)threads.rotation.y=-threadPhase;
++      return false;
++    }
+     if(Number.isFinite(stamp))lastStamp=stamp;
+     dt=Math.min(.1,dt);
+     // Slow continuous circulation independent of the idle/walk animation mixer.
+-- 
+2.43.0
+

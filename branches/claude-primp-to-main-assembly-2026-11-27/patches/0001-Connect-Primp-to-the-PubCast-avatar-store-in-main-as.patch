@@ -1,0 +1,753 @@
+From adb0a09c68ad728da99e51c5b088d47078a08ece Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 27 Nov 2026 19:42:45 -0800
+Subject: [PATCH 1/5] Connect Primp to the PubCast avatar store in
+ main-assembly
+
+Primp was an island: it opened only hand-picked GLB files and the two
+prepared bases, and a finished look left only as a download. Primp now
+uses the existing avatar store (modules/avatar_imports.py) at both ends:
+
+- Open from PubCast: header picker lists stored avatars; ?avatar=<id>
+  opens one directly; Import Avatar's library links each avatar to Primp.
+- Send to PubCast: saves the painted avatar as a NEW avatar with the same
+  canonical height and character; the original is never replaced or
+  deleted. The server re-measures and its refusal reason is shown.
+- .primp looks and local recovery remember the PubCast avatar they came
+  from (validated strictly; malformed origin is ignored).
+- Store calls never trigger the auth adapter's redirect-to-login, so an
+  expired session cannot navigate away from unsaved paint.
+- Import Avatar: avatar names are escaped instead of inserted as HTML.
+
+Tests: Node 43/43; Primp Chromium 19/19 (14 existing + 5 new end-to-end
+against a real host); avatar import browser 8/8 (same on base); host,
+avatar store and restart tests pass. Details and the untested list:
+docs/primp/PUBCAST_CONNECTION_2026-11-27.md
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_013UWB25qC1yUtfG4UpTVXkB
+---
+ docs/primp/PUBCAST_CONNECTION_2026-11-27.md |  47 +++++
+ static/avatar_import.html                   |   7 +-
+ static/primp.html                           |   7 +-
+ static/primp/app.mjs                        |  84 +++++++-
+ static/primp/primp.css                      |  50 +++++
+ static/primp/pubcast.mjs                    |  74 +++++++
+ tests/primp/pubcast.test.mjs                |  70 +++++++
+ tests/primp_chromium/conftest.py            |   2 +-
+ tests/primp_chromium/test_pubcast_store.py  | 201 ++++++++++++++++++++
+ 9 files changed, 530 insertions(+), 12 deletions(-)
+ create mode 100644 docs/primp/PUBCAST_CONNECTION_2026-11-27.md
+ create mode 100644 static/primp/pubcast.mjs
+ create mode 100644 tests/primp/pubcast.test.mjs
+ create mode 100644 tests/primp_chromium/test_pubcast_store.py
+
+diff --git a/docs/primp/PUBCAST_CONNECTION_2026-11-27.md b/docs/primp/PUBCAST_CONNECTION_2026-11-27.md
+new file mode 100644
+index 00000000..e04f1f84
+--- /dev/null
++++ b/docs/primp/PUBCAST_CONNECTION_2026-11-27.md
+@@ -0,0 +1,47 @@
++# Primp connected to main-assembly: the PubCast avatar store
++
++Date: 2026-11-27 (Los Angeles). Repo: `whatsupjosie/december`. Branch: `claude/primp-to-main-assembly-2026-11-27`, cut from `main-assembly` at `2cede61`. Not merged into main-assembly; that is the owner's call.
++
++## What was already true before this change (checked, not assumed)
++
++- Primp's 33 files were already in main-assembly (they came over with main). They are byte-identical to the newest Primp anywhere in pre-dec or Beyond-October: the latest Primp change is pre-dec `b91c3a0` (2026-11-20), and main-assembly already contains it. Nothing needed carrying over.
++- Primp was already reachable in three ways: the Foresight Counter tray (`static/foresight_programs.js`, id `primp`), the Primp card in `static/avatar_foundry.html`, and the host's static mounts (`tests/test_primp_host_integration.py`).
++- What was missing: Primp was an island. It could only open a GLB file picked by hand, or the two prepared bases. A finished look could only leave as a downloaded file. It never reached the user's avatars in PubCast.
++
++## What this change does
++
++PubCast already has an avatar store, `modules/avatar_imports.py`. Each GLB in it is measured against its canonical height, and the world lists them as the "Imported Avatars" pack in `/data/avatars/manifest.json`. Primp now uses that store at both ends:
++
++1. **Open from PubCast.** The new header picker (`#pubcast-avatar`) lists every stored avatar with its canonical height. Choosing one opens it in the mirror.
++2. **Direct link.** `/static/primp.html?avatar=<id>` opens that avatar straight away. Import Avatar's library now has an "Open in Primp" link on every avatar, and on the "Saved" report.
++3. **Send to PubCast.** The new button (`#send`) exports the painted avatar (the after-state, even while Before / after is showing the before-state) and saves it to the store as a **new** avatar. The original is never replaced, edited or deleted.
++   - From a PubCast avatar: same canonical height (shown read-only) and same character. `character_id` is the original's character id, or the original's own id if it had none. `source_name` is `primp:<original id>`.
++   - From a file or a prepared base: the height is pre-filled with the height the avatar actually stands, to the nearest half inch, and can be edited. Primp never resizes. The server re-measures and refuses a height mismatch with its own reason, and Primp shows that reason.
++4. **Looks remember where they came from.** A `.primp` look (and its local recovery) now carries an optional `origin` record (`id`, `name`, `character_id`, `canonical_height_in`). Reopening the look later still sends at the right height and character. A malformed `origin` is ignored rather than trusted; the look still opens.
++5. **No surprise redirects.** The shared auth adapter sends any 401 straight to the login page, which would throw away unsaved paint. Primp's store calls use the adapter's token without that redirect, and show "Sign in to PubCast to open or send PubCast avatars. Your open work is still here."
++6. **Fix on the Import Avatar page.** Avatar names in its library and its Saved report were inserted as raw HTML. They are now escaped, so a name like `<b>Tag</b>` shows as text.
++
++## Files
++
++- New: `static/primp/pubcast.mjs` (store client), `tests/primp/pubcast.test.mjs`, `tests/primp_chromium/test_pubcast_store.py`, this note.
++- Changed (additions only, no existing wording changed): `static/primp.html` (picker, Send button, Send dialog), `static/primp/app.mjs`, `static/primp/primp.css`, `static/avatar_import.html`, `tests/primp_chromium/conftest.py` (the live-host fixture also yields its `data_dir`).
++- New on-screen wording, written by Claude, the owner's to change: "PubCast avatars…", "No PubCast avatars yet", "Send to PubCast", the Send dialog's sentences, "Open in Primp", the status messages in `sendToPubcast`, and the default new-avatar name "<name> (Primp)".
++
++## Tested (executed 2026-11-27, Linux, Node 22.23.5, Python 3.13.18, Google Chrome with SwiftShader WebGL)
++
++- `node --test tests/primp/*.test.mjs tests/test_voxel_block_preview_client_node.js tests/test_foresight_file_close_node.js`: 43 passed, 0 failed (was 36; the 7 new ones are `pubcast.test.mjs`).
++- `python -m pytest tests/primp_chromium --browser chromium` (with `PLAYWRIGHT_CHROMIUM_EXECUTABLE`, `AXE_CORE_PATH`): 19 passed. The 14 original tests passed before and after the change. The 5 new ones run against a real host and a real browser: open via link and via picker; paint; Cancel sends nothing; Send makes exactly one new avatar with the right name, character, height and provenance; the original's bytes are unchanged; the sent GLB is different and stands at the same height; the world manifest lists both; reopening the sent avatar shows the paint; a saved look reopens and still sends at the right height and character; a prepared base sends at its own standing height; a wrong height is refused with the server's reason and the work stays open; Import Avatar's link opens the avatar in Primp and shows names as text.
++- `tests/test_primp_host_integration.py`, `tests/test_avatar_imports.py`, `tests/test_saves_survive_restart.py`: passed.
++- `tests/test_avatar_import_browser.py`: 8 passed on this branch and 8 passed on untouched main-assembly. Its fixture looks for Playwright's bundled headless shell, so locally `PLAYWRIGHT_BROWSERS_PATH` pointed at a folder holding a link to the installed Chrome. That is a local setup step, not a repo change.
++- `git diff --check`: clean.
++
++## Not tested / still open
++
++- The world actually drawing a Primp-sent avatar in a room. Verified only that the manifest lists it with the right character and height. The world reading that manifest is existing, separately tested code, not re-run here.
++- Real Windows/phone browsers, a real pen, the native save picker, a hardware GPU.
++- Whether the world should offer the made-up avatar as a "look" of the same character rather than as a separate avatar. Today the store and manifest treat it as its own entry that shares the `character_id`. Owner decision.
++- Primp's own open items in `SESSION_ENDING_HANDOFF.md` and `CHROMIUM_ACCEPTANCE_2026-11-09.md` are unchanged by this work (live-face tracking, Filler Cream and Dremel inside Primp, teaching library).
++
++## Next step
++
++Owner reviews and decides whether to merge `claude/primp-to-main-assembly-2026-11-27` into `main-assembly`.
+diff --git a/static/avatar_import.html b/static/avatar_import.html
+index c08db22e..fb3dcc12 100644
+--- a/static/avatar_import.html
++++ b/static/avatar_import.html
+@@ -31,6 +31,7 @@
+   #legend { position:absolute; left:12px; bottom:12px; font:12px "DM Mono", ui-monospace, monospace; color:var(--muted); background:#0b0a09cc; padding:8px 10px; border-radius:6px; }
+   #library { list-style:none; margin:0; padding:0; }
+   #library li { display:flex; justify-content:space-between; gap:8px; padding:5px 0; border-bottom:1px solid var(--line); font-size:13px; }
++  a.primp { color:var(--gold); }
+ </style>
+ <script type="importmap">
+ { "imports": { "three": "/static/vendor/three-0.160.0/build/three.module.js" } }
+@@ -224,16 +225,18 @@ $('save').addEventListener('click', async () => {
+     const avatar = await AI.uploadGLB(glb, { name: $('name').value.trim() || 'Avatar', heightIn: heightIn(),
+       sourceFormat: loaded.format, sourceName: loaded.modelName, token: token() });
+     state.saved = avatar;
+-    report(`<span class="good">Saved</span> “${avatar.name}” · server measured ${avatar.measured.height_m.toFixed(3)} m`);
++    report(`<span class="good">Saved</span> “${esc(avatar.name)}” · server measured ${avatar.measured.height_m.toFixed(3)} m · ${primpLink(avatar)}`);
+     await refreshLibrary();
+   } catch (err) { fail(err); }
+   $('save').disabled = false;
+ });
++const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
++const primpLink = (a) => `<a class="primp" href="/static/primp.html?avatar=${encodeURIComponent(a.id)}">Open in Primp</a>`;
+ async function refreshLibrary() {
+   const r = await fetch('/api/avatars/imports');
+   const { avatars } = await r.json();
+   $('library').innerHTML = avatars.length ? avatars.map((a) =>
+-    `<li><span>${a.name}</span><span>${fmt(a.canonical_height_in)} · ${a.measured.skinned ? a.measured.joints + ' bones' : 'static'}</span></li>`).join('')
++    `<li><span>${esc(a.name)}</span><span>${fmt(a.canonical_height_in)} · ${a.measured.skinned ? a.measured.joints + ' bones' : 'static'} · ${primpLink(a)}</span></li>`).join('')
+     : '<li><span style="color:var(--muted)">None yet</span></li>';
+ }
+ 
+diff --git a/static/primp.html b/static/primp.html
+index ca1c6ffc..87bcdad4 100644
+--- a/static/primp.html
++++ b/static/primp.html
+@@ -1,7 +1,7 @@
+ <!doctype html>
+ <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><title>Primp · Your face, your canvas</title><link rel="stylesheet" href="/static/primp/primp.css"><script src="/static/reach_auth.js"></script><script type="importmap">{"imports":{"three":"/static/vendor/three-0.160.0/build/three.module.js","three/addons/":"/static/vendor/three-0.160.0/examples/jsm/"}}</script></head>
+ <body>
+-<header><div class="brand">Primp<span>YOUR FACE, YOUR CANVAS</span></div><nav aria-label="Project"><label class="button">Open avatar<input id="avatar-file" type="file" accept=".glb" class="file-input"></label><label class="button">Open look<input id="project-file" type="file" accept=".primp,application/json" class="file-input"></label><button id="save" disabled>Save look</button><button id="export" disabled>Export avatar</button><button id="recover" hidden>Recover local look</button></nav></header>
++<header><div class="brand">Primp<span>YOUR FACE, YOUR CANVAS</span></div><nav aria-label="Project"><select id="pubcast-avatar" aria-label="Open a PubCast avatar" hidden><option value="">PubCast avatars…</option></select><label class="button">Open avatar<input id="avatar-file" type="file" accept=".glb" class="file-input"></label><label class="button">Open look<input id="project-file" type="file" accept=".primp,application/json" class="file-input"></label><button id="save" disabled>Save look</button><button id="export" disabled>Export avatar</button><button id="send" disabled>Send to PubCast</button><button id="recover" hidden>Recover local look</button></nav></header>
+ <main><aside aria-label="Makeup tools"><p class="eyebrow">THE MAKEUP TABLE</p><h1>Make it yours.</h1><p class="intro">Color that stays with you. Paint the surface, turn the mirror, explore every angle.</p>
+ <label>Paint surface<select id="surface" disabled></select></label>
+ <label>Paint detail<select id="detail" disabled><option value="1024">Standard · 1024</option><option value="2048">Fine · 2048</option></select></label>
+@@ -16,4 +16,9 @@
+ <div id="welcome"><p class="eyebrow">A NEW LOOK STARTS HERE</p><h2>Meet yourself<br>in the mirror.</h2><p>Open your GLB avatar, or begin with a prepared base. Your files stay on this device.</p><div class="row"><button data-base="manny">Manny</button><button data-base="sheila">Sheila</button></div><label class="button primary">Choose an avatar<input id="welcome-file" type="file" accept=".glb" class="file-input"></label></div>
+ <div class="mirror-bottom"><span id="status" role="status" aria-live="polite">Ready for your avatar.</span><span id="history-info">Ten-step undo · memory bounded</span></div></section>
+ <aside class="light-panel" aria-label="Mirror lighting"><p class="eyebrow">SEE THE WHOLE LOOK</p><h2>In a different light.</h2><p class="intro">Check contrast and color across the surface. These controls change the mirror lighting, not your saved paint.</p><label>Light<select id="light"><option value="neutral">Neutral studio</option><option value="warm">Warm room</option><option value="cool">Cool daylight</option></select></label><label>Exposure<input id="exposure" type="range" min="35" max="180" value="100"></label><label>Backdrop<input id="backdrop" type="color" value="#27212b"></label><hr><h3>Your work stays yours.</h3><p class="note">Save a .primp look to keep the original avatar and editable paint layers together. Export a GLB to use the finished surface elsewhere.</p><p class="note" id="storage-status" role="status">Checking local recovery storage…</p><p class="note">Use Turn mirror to rotate; scroll to zoom. Paint with a mouse, pen, or touch. Hold Alt to turn without changing tools.</p></aside></main>
++<dialog id="send-dialog" aria-labelledby="send-title"><form method="dialog"><h2 id="send-title">Send to PubCast</h2><p class="note">Saved as a new avatar in PubCast. The avatar you started from is not changed.</p>
++<label>Name<input id="send-name" maxlength="80" required></label>
++<label>Canonical height (inches)<input id="send-height" type="number" min="6" max="240" step="0.5" required></label>
++<p class="note" id="send-note"></p>
++<div class="row"><button value="cancel" formnovalidate>Cancel</button><button id="send-confirm" value="send" class="primary">Send</button></div></form></dialog>
+ <script type="module" src="/static/primp/app.mjs"></script></body></html>
+diff --git a/static/primp/app.mjs b/static/primp/app.mjs
+index 6566ab0f..6481ddad 100644
+--- a/static/primp/app.mjs
++++ b/static/primp/app.mjs
+@@ -7,6 +7,7 @@ import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+ import {parseAvatar, dispose, prepareSurface, composeSurface, decodeLayer, surfacePoint} from './model.mjs';
+ import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js';
+ import {TEXTURE_SIZE, LAYERS, LIMITS, History, TileEdit, allowPaintAllocation, strokePoints, softenPixels, checkProjectSize, validateProject, bytesToBase64, base64ToBytes} from './core.mjs';
++import {listAvatars, fetchAvatar, sendAvatar, originOf, readOrigin, requestedAvatarId, standingHeightIn} from './pubcast.mjs';
+ 
+ const $ = id => document.getElementById(id);
+ const history = new History();
+@@ -14,6 +15,7 @@ let renderer, scene, camera, controls, avatar, animations = [], source, source64
+ let tool = 'lipstick', edit = null, previous = null, pointer = null, busy = false, dirty = false, comparing = false;
+ let db = null, recoveryTimer, pendingRecovery = 0, generation = 0, recoveryWrites = Promise.resolve();
+ let graphicsReady = false, pendingFrame = null, recoveryRevision = 0, recoveryScope;
++let origin = null, pubcastAvatars = [];   // origin: the PubCast avatar this look started from, if any
+ const ndc = new THREE.Vector2();
+ const viewport = $('viewport');
+ 
+@@ -30,6 +32,8 @@ function updateControls() {
+   const loaded = !!avatar && graphicsReady;
+   for (const id of ['export', 'frame', 'face', 'compare', 'snapshot']) $(id).disabled = busy || !loaded;
+   $('save').disabled = busy || !avatar;
++  $('send').disabled = busy || !loaded;
++  $('pubcast-avatar').disabled = busy || !graphicsReady || !pubcastAvatars.length;
+   const paintable = loaded && targets.length > 0 && !busy && !comparing;
+   for (const id of ['surface', 'detail', 'layer', 'layer-opacity', 'visible', 'brushes', 'clear']) $(id).disabled = !paintable;
+   $('detail').disabled = !paintable || !!targets[active]?.base;
+@@ -94,9 +98,9 @@ function frame(close = false) {
+   camera.updateProjectionMatrix(); controls.update(); render();
+ }
+ 
+-function install(parsed, bytes, name) {
++function install(parsed, bytes, name, from = null) {
+   if (avatar) { scene.remove(avatar); dispose(avatar, targets); }
+-  avatar = parsed.root; animations = parsed.animations; targets = parsed.targets; source = bytes; source64 = null; active = 0;
++  avatar = parsed.root; animations = parsed.animations; targets = parsed.targets; source = bytes; source64 = null; active = 0; origin = from;
+   generation++; clearTimeout(recoveryTimer); history.clear(); comparing = false;
+   $('compare').setAttribute('aria-pressed', 'false');
+   scene.add(avatar); $('welcome').hidden = true; $('avatar-name').textContent = name;
+@@ -104,12 +108,12 @@ function install(parsed, bytes, name) {
+   $('layer').replaceChildren(...LAYERS.map((name, i) => new Option(name, i)));
+   $('layer').value = String(layerIndex); syncLayerControls(); frame(); dirty = false; updateControls(); render();
+ }
+-async function openAvatar(file) {
++async function openAvatar(file, from = null) {
+   if (!file) return;
+   if (dirty && !confirm('Replace this look? Save it first if you want to keep it.')) return;
+   if (file.size > LIMITS.source) throw new Error('Choose a GLB smaller than 30 MiB.');
+   status('Opening avatar…'); const bytes = await file.arrayBuffer(); const parsed = await parseAvatar(bytes);
+-  install(parsed, bytes, file.name.replace(/\.glb$/i, ''));
++  install(parsed, bytes, file.name.replace(/\.glb$/i, ''), from);
+   status(targets.length ? 'Avatar ready. Choose a surface and paint layer.' : 'This avatar has no paintable UV surfaces. You can still inspect and export it.', !targets.length);
+   scheduleRecovery();
+ }
+@@ -218,7 +222,7 @@ function setupPointers() {
+ function project() {
+   source64 ||= bytesToBase64(new Uint8Array(source));
+   const version = targets.some(t => t.base && t.size === 2048) ? 2 : 1;
+-  const value = {format: 'primp', version, name: safeName(), source: source64, targets: []};
++  const value = {format: 'primp', version, name: safeName(), source: source64, targets: [], ...(origin ? {origin} : {})};
+   checkProjectSize(value);
+   for (const target of targets) if (target.base) {
+     const saved = {id: target.id, ...(version === 2 ? {size: target.size || 1024} : {}), layers: []}; value.targets.push(saved);
+@@ -246,19 +250,77 @@ async function restoreProject(value) {
+       }
+     }
+   } catch (e) { dispose(parsed.root, parsed.targets); throw e; }
+-  install(parsed, bytes, value.name); for (const t of targets) composite(t);
++  install(parsed, bytes, value.name, readOrigin(value)); for (const t of targets) composite(t);
+   status('Editable look reopened.'); scheduleRecovery(); return true;
+ }
+ async function openProject(file) {
+   if (!file) return; if (file.size > LIMITS.project) throw new Error('This project exceeds the 70 MiB limit.');
+   status('Opening look…'); await restoreProject(JSON.parse(await file.text()));
+ }
+-async function exportAvatar() {
++// The finished surface (after-state, even while Before / after shows the before-state).
++async function buildGLB() {
+   const wasComparing = comparing; comparing = false; for (const t of targets) composite(t);
++  try { return await new GLTFExporter().parseAsync(avatar, {binary: true, animations, onlyVisible: false}); }
++  finally { comparing = wasComparing; for (const t of targets) composite(t); }
++}
++async function exportAvatar() {
+   status('Preparing avatar export…');
+-  let result; try { result = await new GLTFExporter().parseAsync(avatar, {binary: true, animations, onlyVisible: false}); } finally { comparing = wasComparing; for (const t of targets) composite(t); }
++  const result = await buildGLB();
+   download(new Blob([result], {type: 'model/gltf-binary'}), `${safeName()}.glb`); status('Avatar export download prepared.');
+ }
++
++// ── PubCast avatar store ─────────────────────────────────────────────────
++// Signed-in requests without the shared adapter's redirect-to-login on 401,
++// so an expired session can never navigate away from unsaved paint.
++function hostFetch(input, init = {}) {
++  const auth = window.ReachAuth;
++  if (!auth) return fetch(input, init);
++  const headers = new Headers(init.headers || {}), token = auth.getToken();
++  if (token && !headers.has('Authorization')) headers.set('Authorization', `Bearer ${token}`);
++  return auth.nativeFetch(input, {...init, headers});
++}
++function feetInches(inches) { const ft = Math.floor(inches / 12), rest = inches - ft * 12; return `${ft}′${Number.isInteger(rest) ? rest : rest.toFixed(1)}″`; }
++async function loadPubcastAvatars() {
++  const select = $('pubcast-avatar');
++  try { pubcastAvatars = await listAvatars(hostFetch); }
++  catch (error) { pubcastAvatars = []; select.hidden = true; updateControls(); throw error; }
++  select.replaceChildren(new Option(pubcastAvatars.length ? 'PubCast avatars…' : 'No PubCast avatars yet', ''),
++    ...pubcastAvatars.map(a => new Option(`${a.name} · ${feetInches(a.canonical_height_in)}`, a.id)));
++  select.hidden = false; updateControls();
++}
++async function openPubcastAvatar(id) {
++  const entry = pubcastAvatars.find(a => a.id === id);
++  if (!entry) throw new Error('That PubCast avatar is no longer in the avatar list.');
++  status(`Opening “${entry.name}” from PubCast…`);
++  const bytes = await fetchAvatar(entry, hostFetch);
++  await openAvatar(new File([bytes], `${entry.name}.glb`, {type: 'model/gltf-binary'}), originOf(entry));
++}
++function askToSend() {
++  const dialog = $('send-dialog'), height = $('send-height');
++  $('send-name').value = `${safeName()} (Primp)`.slice(0, 80);
++  if (origin) {
++    height.value = String(origin.canonical_height_in); height.readOnly = true;
++    $('send-note').textContent = `Same canonical height and character as “${origin.name}”.`;
++  } else {
++    const standing = standingHeightIn(new THREE.Box3().setFromObject(avatar).getSize(new THREE.Vector3()).y);
++    height.value = String(standing); height.readOnly = false;
++    $('send-note').textContent = `This avatar stands about ${feetInches(standing)}. Primp does not resize avatars; PubCast checks the height when it saves. To give it a different height, use Import Avatar first.`;
++  }
++  dialog.returnValue = '';
++  return new Promise(resolve => {
++    dialog.addEventListener('close', () => resolve(dialog.returnValue === 'send'), {once: true});
++    dialog.showModal(); $('send-name').select();
++  });
++}
++async function sendToPubcast() {
++  if (!(await askToSend())) { status('Send to PubCast cancelled. Your work is still open.'); return; }
++  const name = $('send-name').value.trim(), heightIn = Number($('send-height').value);
++  status('Sending to PubCast…');
++  const glb = await buildGLB();
++  const saved = await sendAvatar(glb, {name, heightIn, origin, sourceName: safeName()}, hostFetch);
++  status(`Sent to PubCast as “${saved.name}”. It is now in Imported Avatars.`);
++  loadPubcastAvatars().catch(() => {});
++}
+ async function checkRecoverySession() {
+   if (await verifiedRecoveryScope() !== recoveryScope) throw new Error('The signed-in account changed. Save this look to a file and reload Primp before using recovery.');
+ }
+@@ -327,6 +389,8 @@ $('save').onclick = run(async () => {
+   else status('Look download requested. Unsaved-work protection stays on because the browser cannot confirm completion.');
+ }, false);
+ $('export').onclick = run(exportAvatar);
++$('send').onclick = run(sendToPubcast);
++$('pubcast-avatar').onchange = run(async () => { const id = $('pubcast-avatar').value; $('pubcast-avatar').value = ''; if (id) await openPubcastAvatar(id); });
+ $('recover').onclick = run(async () => {
+   if (!db) throw new Error('Local recovery is unavailable.');
+   clearTimeout(recoveryTimer);
+@@ -366,3 +430,7 @@ window.addEventListener('blur', () => finishStroke());
+ window.addEventListener('beforeunload', event => { if (dirty) { event.preventDefault(); event.returnValue = ''; } });
+ try { initRenderer(); } catch (error) { busy = true; for (const id of ['light', 'exposure', 'backdrop']) $(id).disabled = true; status(`The digital mirror could not start: ${error.message}. WebGL is required.`, true); updateControls(); }
+ openDatabase().then(() => { if (avatar) scheduleRecovery(); }).catch(error => { $('storage-status').textContent = error.message; });
++// ?avatar=<id> (from Import Avatar's library) opens that PubCast avatar straight away.
++const wanted = requestedAvatarId(location.search);
++loadPubcastAvatars().then(() => { if (wanted) return run(() => openPubcastAvatar(wanted))(); })
++  .catch(error => { if (wanted) status(error.message, true); });
+diff --git a/static/primp/primp.css b/static/primp/primp.css
+index a0125c2d..f4d24ece 100644
+--- a/static/primp/primp.css
++++ b/static/primp/primp.css
+@@ -358,3 +358,53 @@ hr {
+   opacity:0;
+   cursor:pointer
+ }
++/* PubCast avatar store: picker and Send dialog (2026-11-27) */
++#pubcast-avatar {
++  min-height:42px;
++  max-width:220px;
++  border:1px solid #6c5364;
++  background:#2b222b;
++  border-radius:7px;
++  padding:10px 12px;
++  font-size:12px
++}
++#send-dialog {
++  width:min(420px,calc(100vw - 32px));
++  color:inherit;
++  background:#211b22;
++  border:1px solid var(--line);
++  border-radius:10px;
++  padding:22px
++}
++#send-dialog::backdrop {
++  background:#0b090cb3
++}
++#send-dialog h2 {
++  margin:0 0 8px;
++  font-family:Georgia,serif;
++  font-style:italic;
++  font-weight:400
++}
++#send-dialog label {
++  display:block;
++  margin:12px 0;
++  color:var(--muted);
++  font-size:12px
++}
++#send-dialog input {
++  display:block;
++  width:100%;
++  margin-top:6px;
++  min-height:40px;
++  padding:8px 10px;
++  border:1px solid #6c5364;
++  border-radius:7px;
++  background:#2b222b
++}
++#send-dialog input[readonly] {
++  opacity:.75
++}
++#send-dialog .row {
++  justify-content:flex-end;
++  margin-top:16px
++}
+diff --git a/static/primp/pubcast.mjs b/static/primp/pubcast.mjs
+new file mode 100644
+index 00000000..4cf31314
+--- /dev/null
++++ b/static/primp/pubcast.mjs
+@@ -0,0 +1,74 @@
++// Primp ↔ PubCast avatar store (modules/avatar_imports.py).
++// Primp opens any avatar in the store and sends a finished look back as a NEW
++// avatar at the same canonical height and character. The original is never
++// replaced, edited or deleted. The server re-measures every upload and refuses
++// a height that does not match, so Primp does not resize anything itself.
++import {LIMITS} from './core.mjs';
++
++export const INCH_M = 0.0254;
++export const MIN_HEIGHT_IN = 6, MAX_HEIGHT_IN = 240;   // same bounds as the store
++const ID = /^[a-z0-9][a-z0-9_-]{0,63}$/;
++
++export function validAvatarId(value) { return typeof value === 'string' && ID.test(value); }
++
++// ?avatar=<id> on primp.html opens that PubCast avatar directly.
++export function requestedAvatarId(search) {
++  const id = new URLSearchParams(search || '').get('avatar');
++  return validAvatarId(id) ? id : null;
++}
++
++async function failure(response, fallback) {
++  if (response.status === 401) return new Error('Sign in to PubCast to open or send PubCast avatars. Your open work is still here.');
++  const body = await response.json().catch(() => ({}));
++  const detail = typeof body.detail === 'string' ? body.detail : '';
++  return new Error(detail || `${fallback} (${response.status})`);
++}
++
++export async function listAvatars(fetcher = fetch) {
++  const response = await fetcher('/api/avatars/imports');
++  if (!response.ok) throw await failure(response, 'PubCast avatars could not be listed');
++  const body = await response.json();
++  if (!Array.isArray(body?.avatars)) throw new Error('The PubCast avatar list is invalid.');
++  return body.avatars.filter(a => a && validAvatarId(a.id) && typeof a.name === 'string' && Number.isFinite(a.canonical_height_in));
++}
++
++export async function fetchAvatar(entry, fetcher = fetch) {
++  if (!validAvatarId(entry?.id)) throw new Error('Invalid PubCast avatar.');
++  if (Number(entry.bytes) > LIMITS.source) throw new Error(`“${entry.name}” is larger than Primp’s 30 MiB limit.`);
++  const response = await fetcher(`/api/avatars/imports/${entry.id}/model.glb`);
++  if (!response.ok) throw await failure(response, 'The PubCast avatar could not be opened');
++  const bytes = await response.arrayBuffer();
++  if (bytes.byteLength > LIMITS.source) throw new Error(`“${entry.name}” is larger than Primp’s 30 MiB limit.`);
++  return bytes;
++}
++
++// What Primp keeps about where an avatar came from. Stored in the .primp look
++// and its local recovery, so a reopened look can still go back to PubCast.
++export function originOf(entry) {
++  return {id: entry.id, name: String(entry.name).slice(0, 80), character_id: String(entry.character_id || '').slice(0, 64), canonical_height_in: Number(entry.canonical_height_in)};
++}
++export function readOrigin(value) {
++  const o = value?.origin;
++  if (!o || typeof o !== 'object' || !validAvatarId(o.id) || typeof o.name !== 'string' || o.name.length > 80
++      || typeof o.character_id !== 'string' || o.character_id.length > 64
++      || !Number.isFinite(o.canonical_height_in) || o.canonical_height_in < MIN_HEIGHT_IN || o.canonical_height_in > MAX_HEIGHT_IN) return null;
++  return {id: o.id, name: o.name, character_id: o.character_id, canonical_height_in: o.canonical_height_in};
++}
++
++// Height a non-PubCast avatar actually stands, to the nearest half inch.
++export function standingHeightIn(heightM) { return Math.round(heightM / INCH_M * 2) / 2; }
++
++export async function sendAvatar(glb, {name, heightIn, origin = null, sourceName = ''}, fetcher = fetch) {
++  const clean = String(name || '').trim().slice(0, 80);
++  if (!clean) throw new Error('Give the new avatar a name.');
++  if (!Number.isFinite(heightIn) || heightIn < MIN_HEIGHT_IN || heightIn > MAX_HEIGHT_IN) throw new Error(`Canonical height must be between ${MIN_HEIGHT_IN} and ${MAX_HEIGHT_IN} inches.`);
++  const query = new URLSearchParams({name: clean, height_in: String(heightIn), source_format: 'glb',
++    // The made-up avatar belongs to the same character as the one it came from.
++    character_id: origin ? (origin.character_id || origin.id) : '',
++    source_name: origin ? `primp:${origin.id}` : `primp:${String(sourceName).slice(0, 180)}`});
++  const response = await fetcher(`/api/avatars/imports?${query}`, {method: 'POST', headers: {'Content-Type': 'model/gltf-binary'}, body: glb});
++  if (!response.ok) throw await failure(response, 'PubCast did not accept the avatar');
++  const body = await response.json();
++  if (!validAvatarId(body?.avatar?.id)) throw new Error('PubCast saved the avatar but returned an invalid record.');
++  return body.avatar;
++}
+diff --git a/tests/primp/pubcast.test.mjs b/tests/primp/pubcast.test.mjs
+new file mode 100644
+index 00000000..ca166f64
+--- /dev/null
++++ b/tests/primp/pubcast.test.mjs
+@@ -0,0 +1,70 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import {listAvatars, fetchAvatar, sendAvatar, originOf, readOrigin, requestedAvatarId, standingHeightIn, validAvatarId} from '../../static/primp/pubcast.mjs';
++import {LIMITS} from '../../static/primp/core.mjs';
++
++const json = (status, body) => new Response(JSON.stringify(body), {status, headers: {'Content-Type': 'application/json'}});
++const entry = {id: 'sheila-1a2b3c4d', name: 'Sheila', character_id: '', canonical_height_in: 74.5, bytes: 1000, url: '/api/avatars/imports/sheila-1a2b3c4d/model.glb'};
++
++test('avatar ids follow the store rule and the deep link ignores anything else', () => {
++  assert.equal(requestedAvatarId('?avatar=sheila-1a2b3c4d'), 'sheila-1a2b3c4d');
++  for (const bad of ['?avatar=../etc', '?avatar=Sheila', '?avatar=', '', '?avatar=a/b', '?avatar=' + 'a'.repeat(65)]) assert.equal(requestedAvatarId(bad), null);
++  assert.equal(validAvatarId('-lead'), false);
++});
++
++test('listing keeps only well-formed store records and reports server refusals', async () => {
++  const listed = await listAvatars(async url => { assert.equal(url, '/api/avatars/imports'); return json(200, {ok: true, avatars: [entry, {id: '../x', name: 'bad', canonical_height_in: 68}, {id: 'ok-1', name: 3, canonical_height_in: 68}]}); });
++  assert.deepEqual(listed.map(a => a.id), ['sheila-1a2b3c4d']);
++  await assert.rejects(listAvatars(async () => json(200, {avatars: 'nope'})), /invalid/);
++  await assert.rejects(listAvatars(async () => json(500, {detail: 'index unreadable'})), /index unreadable/);
++  await assert.rejects(listAvatars(async () => json(401, {detail: 'x'})), /Sign in to PubCast/);
++});
++
++test('opening respects Primp’s 30 MiB source limit before and after download', async () => {
++  const bytes = new Uint8Array([1, 2, 3]);
++  const got = await fetchAvatar(entry, async url => { assert.equal(url, entry.url); return new Response(bytes); });
++  assert.deepEqual(new Uint8Array(got), bytes);
++  await assert.rejects(fetchAvatar({...entry, bytes: LIMITS.source + 1}, async () => assert.fail('must not download')), /30 MiB/);
++  await assert.rejects(fetchAvatar({...entry, bytes: undefined}, async () => new Response(new Uint8Array(LIMITS.source + 1))), /30 MiB/);
++  await assert.rejects(fetchAvatar({...entry, id: '../x'}, async () => assert.fail('must not request')), /Invalid/);
++  await assert.rejects(fetchAvatar(entry, async () => json(404, {detail: 'avatar not found'})), /avatar not found/);
++});
++
++test('a look from a PubCast avatar goes back as a new avatar of the same character and height', async () => {
++  const origin = originOf(entry), glb = new Uint8Array([9, 9]);
++  let seen;
++  const saved = await sendAvatar(glb, {name: '  Sheila (Primp)  ', heightIn: 74.5, origin}, async (url, init) => { seen = {url, init}; return json(201, {ok: true, avatar: {id: 'sheila-primp-0000aaaa', name: 'Sheila (Primp)'}}); });
++  assert.equal(saved.id, 'sheila-primp-0000aaaa');
++  const q = new URL(seen.url, 'http://host').searchParams;
++  assert.equal(new URL(seen.url, 'http://host').pathname, '/api/avatars/imports');
++  assert.equal(seen.init.method, 'POST'); assert.equal(seen.init.headers['Content-Type'], 'model/gltf-binary'); assert.equal(seen.init.body, glb);
++  assert.equal(q.get('name'), 'Sheila (Primp)'); assert.equal(q.get('height_in'), '74.5');
++  assert.equal(q.get('character_id'), 'sheila-1a2b3c4d', 'an avatar without a character id is its own character');
++  assert.equal(q.get('source_name'), 'primp:sheila-1a2b3c4d');
++  await sendAvatar(glb, {name: 'Pete', heightIn: 68, origin: {...origin, character_id: 'pete'}}, async url => { assert.equal(new URL(url, 'http://h').searchParams.get('character_id'), 'pete'); return json(201, {avatar: {id: 'pete-1'}}); });
++});
++
++test('sending refuses bad input before any request and passes the server’s reason through', async () => {
++  const never = async () => assert.fail('must not request');
++  await assert.rejects(sendAvatar(new Uint8Array(), {name: '   ', heightIn: 68}, never), /name/);
++  for (const h of [NaN, 5.9, 240.5]) await assert.rejects(sendAvatar(new Uint8Array(), {name: 'A', heightIn: h}, never), /between 6 and 240/);
++  await assert.rejects(sendAvatar(new Uint8Array(), {name: 'A', heightIn: 68}, async () => json(422, {detail: 'avatar measures 1.889 m tall but its canonical height is 68 in'})), /measures 1\.889 m/);
++  await assert.rejects(sendAvatar(new Uint8Array(), {name: 'A', heightIn: 68}, async () => json(401, {})), /Sign in to PubCast/);
++  await assert.rejects(sendAvatar(new Uint8Array(), {name: 'A', heightIn: 68}, async () => json(201, {avatar: {id: '../x'}})), /invalid record/);
++  let q; await sendAvatar(new Uint8Array(), {name: 'A', heightIn: 68, sourceName: 'manny'}, async url => { q = new URL(url, 'http://h').searchParams; return json(201, {avatar: {id: 'a-1'}}); });
++  assert.equal(q.get('character_id'), ''); assert.equal(q.get('source_name'), 'primp:manny');
++});
++
++test('the origin stored in a .primp look is read back strictly; anything malformed is dropped, not trusted', () => {
++  const o = originOf(entry);
++  assert.deepEqual(readOrigin({origin: o}), o);
++  assert.equal(readOrigin({}), null);
++  for (const bad of [{...o, id: '../x'}, {...o, canonical_height_in: 'tall'}, {...o, canonical_height_in: 2}, {...o, name: 'x'.repeat(81)}, {...o, character_id: 7}, 'string'])
++    assert.equal(readOrigin({origin: bad}), null);
++  assert.deepEqual(Object.keys(readOrigin({origin: {...o, extra: '<script>'}})).sort(), ['canonical_height_in', 'character_id', 'id', 'name']);
++});
++
++test('standing height rounds to the nearest half inch', () => {
++  assert.equal(standingHeightIn(1.8891), 74.5);
++  assert.equal(standingHeightIn(1.7272), 68);
++});
+diff --git a/tests/primp_chromium/conftest.py b/tests/primp_chromium/conftest.py
+index b856fa88..812fe753 100644
+--- a/tests/primp_chromium/conftest.py
++++ b/tests/primp_chromium/conftest.py
+@@ -69,7 +69,7 @@ def live_host(tmp_path_factory):
+             with urllib.request.urlopen(request) as response:
+                 assert response.status == 201
+                 account = json.load(response)
+-            yield {'url':url, 'account':account, 'restart':restart}
++            yield {'url':url, 'account':account, 'restart':restart, 'data_dir':directory/'data'}
+         finally:
+             stop()
+ 
+diff --git a/tests/primp_chromium/test_pubcast_store.py b/tests/primp_chromium/test_pubcast_store.py
+new file mode 100644
+index 00000000..7e4662eb
+--- /dev/null
++++ b/tests/primp_chromium/test_pubcast_store.py
+@@ -0,0 +1,201 @@
++"""Primp connected to the PubCast avatar store, end to end, in a real browser and host.
++
++Open a stored avatar in Primp (picker and ?avatar= link), paint it, send it back,
++and check that PubCast keeps the original untouched and adds a new avatar of the
++same character and canonical height that the world's avatar manifest lists.
++"""
++import base64
++import io
++import json
++import sys
++import urllib.parse
++import urllib.request
++from pathlib import Path
++
++from PIL import Image, ImageChops
++from playwright.sync_api import expect
++
++ROOT = Path(__file__).resolve().parents[2]
++sys.path.insert(0, str(ROOT))
++from modules.avatar_imports import measure_glb  # noqa: E402
++
++SHEILA = ROOT/'static/primp/avatars/sheila.glb'
++
++
++def api(live_host, path, data=None, content_type=None):
++    headers = {'Authorization': 'Bearer '+live_host['account']['access_token']}
++    if content_type:
++        headers['Content-Type'] = content_type
++    request = urllib.request.Request(live_host['url']+path, data=data, headers=headers, method='POST' if data is not None else 'GET')
++    with urllib.request.urlopen(request) as response:
++        body = response.read()
++        return json.loads(body) if response.headers.get_content_type() == 'application/json' else body
++
++
++def store_sheila(live_host, name, character_id):
++    query = urllib.parse.urlencode({'name': name, 'height_in': '74.5', 'character_id': character_id, 'source_format': 'glb', 'source_name': 'sheila.glb'})
++    return api(live_host, '/api/avatars/imports?'+query, SHEILA.read_bytes(), 'model/gltf-binary')['avatar']
++
++
++def imports(live_host):
++    return api(live_host, '/api/avatars/imports')['avatars']
++
++
++def canvas_png(page):
++    page.evaluate('()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))')
++    return base64.b64decode(page.locator('#viewport canvas').evaluate('c=>c.toDataURL("image/png").split(",")[1]'))
++
++
++def differs(a, b):
++    return ImageChops.difference(Image.open(io.BytesIO(a)).convert('RGB'), Image.open(io.BytesIO(b)).convert('RGB')).getbbox() is not None
++
++
++def paint(page):
++    page.get_by_role('button', name='Ink', exact=True).click()
++    box = page.locator('#viewport canvas').bounding_box()
++    x, y = box['x']+box['width']/2, box['y']+box['height']/2
++    page.mouse.move(x, y)
++    page.mouse.down()
++    page.mouse.move(x+8, y, steps=5)
++    page.mouse.up()
++    expect(page.locator('#undo')).to_be_enabled()
++
++
++def test_store_avatar_opens_paints_and_returns_as_a_new_avatar_of_the_same_character(mirror, live_host, tmp_path):
++    page = mirror
++    original = store_sheila(live_host, 'Store Sheila', 'sheila-store-test')
++    before_ids = {a['id'] for a in imports(live_host)}
++
++    # ?avatar=<id>, the link Import Avatar's library gives
++    page.goto(live_host['url']+'/static/primp.html?avatar='+original['id'])
++    expect(page.locator('#status')).to_contain_text('Avatar ready', timeout=30000)
++    expect(page.locator('#avatar-name')).to_have_text('Store Sheila')
++    expect(page.locator('#pubcast-avatar')).to_be_visible()
++    expect(page.locator('#pubcast-avatar option', has_text='Store Sheila')).to_have_count(1)
++    unpainted = canvas_png(page)
++    paint(page)
++    painted = canvas_png(page)
++    assert differs(unpainted, painted)
++
++    # Cancel sends nothing.
++    page.locator('#send').click()
++    expect(page.locator('#send-dialog')).to_be_visible()
++    page.keyboard.press('Escape')
++    expect(page.locator('#status')).to_contain_text('cancelled')
++    assert {a['id'] for a in imports(live_host)} == before_ids
++
++    # Send keeps the stored canonical height (read-only) and the character.
++    page.locator('#send').click()
++    expect(page.locator('#send-height')).to_have_value('74.5')
++    assert page.locator('#send-height').evaluate('e=>e.readOnly')
++    expect(page.locator('#send-name')).to_have_value('Store Sheila (Primp)')
++    page.locator('#send-name').fill('Sheila Evening Look')
++    page.locator('#send-confirm').click()
++    expect(page.locator('#status')).to_contain_text('Sent to PubCast as “Sheila Evening Look”', timeout=30000)
++
++    after = imports(live_host)
++    new = [a for a in after if a['id'] not in before_ids]
++    assert len(new) == 1
++    made_up = new[0]
++    assert made_up['name'] == 'Sheila Evening Look'
++    assert made_up['character_id'] == 'sheila-store-test'
++    assert made_up['canonical_height_in'] == 74.5
++    assert made_up['source_name'] == 'primp:'+original['id']
++    assert made_up['measured']['skinned'] and made_up['measured']['joints'] == original['measured']['joints']
++
++    # The original is still there, byte for byte.
++    assert original['id'] in {a['id'] for a in after}
++    assert api(live_host, original['url']) == SHEILA.read_bytes()
++    sent = api(live_host, made_up['url'])
++    assert sent != SHEILA.read_bytes()
++    assert abs(measure_glb(sent)['height_m'] - measure_glb(SHEILA.read_bytes())['height_m']) < 1e-4
++    (tmp_path/'sent.glb').write_bytes(sent)
++
++    # The world's avatar manifest lists both; neither replaced the other. A real
++    # install has the curated manifest in data/; this host's data folder is new.
++    curated = live_host['data_dir']/'avatars'/'manifest.json'
++    if not curated.exists():
++        curated.write_bytes((ROOT/'data/avatars/manifest.json').read_bytes())
++    manifest = api(live_host, '/data/avatars/manifest.json')
++    pack = next(p for p in manifest['packs'] if p['pack_id'] == 'imported')
++    listed = {a['id']: a for a in pack['assets']}
++    assert original['id'] in listed and made_up['id'] in listed
++    assert listed[made_up['id']]['character_id'] == 'sheila-store-test'
++
++    # Reopening the sent avatar from the picker shows the paint, not the bare base.
++    expect(page.locator('#pubcast-avatar option', has_text='Sheila Evening Look')).to_have_count(1)
++    page.locator('#pubcast-avatar').select_option(made_up['id'])
++    expect(page.locator('#avatar-name')).to_have_text('Sheila Evening Look', timeout=30000)
++    expect(page.locator('#status')).to_contain_text('Avatar ready')
++    reopened = canvas_png(page)
++    page.locator('#pubcast-avatar').select_option(original['id'])
++    expect(page.locator('#avatar-name')).to_have_text('Store Sheila', timeout=30000)
++    expect(page.locator('#status')).to_contain_text('Avatar ready')
++    assert differs(reopened, canvas_png(page)), 'the sent avatar must carry the painted surface'
++
++
++def test_saved_look_remembers_its_pubcast_avatar(mirror, live_host, tmp_path):
++    page = mirror
++    original = store_sheila(live_host, 'Look Origin', '')
++    page.goto(live_host['url']+'/static/primp.html?avatar='+original['id'])
++    expect(page.locator('#status')).to_contain_text('Avatar ready', timeout=30000)
++    paint(page)
++    with page.expect_download() as caught:
++        page.locator('#save').click()
++    caught.value.save_as(tmp_path/'look.primp')
++    saved = json.loads((tmp_path/'look.primp').read_text())
++    assert saved['origin'] == {'id': original['id'], 'name': 'Look Origin', 'character_id': '', 'canonical_height_in': 74.5}
++
++    page.goto(live_host['url']+'/static/primp.html')
++    page.wait_for_function('document.querySelector("#viewport canvas") && !document.querySelector("#project-file").disabled')
++    page.locator('#project-file').set_input_files(str(tmp_path/'look.primp'))
++    expect(page.locator('#status')).to_contain_text('Editable look reopened')
++    page.locator('#send').click()
++    expect(page.locator('#send-height')).to_have_value('74.5')
++    assert page.locator('#send-height').evaluate('e=>e.readOnly')
++    page.locator('#send-confirm').click()
++    expect(page.locator('#status')).to_contain_text('Sent to PubCast', timeout=30000)
++    newest = imports(live_host)[-1]
++    assert newest['character_id'] == original['id'] and newest['source_name'] == 'primp:'+original['id']
++
++
++def test_prepared_base_sends_at_its_own_standing_height(mirror, live_host):
++    page = mirror
++    page.locator('[data-base=manny]').click()
++    expect(page.locator('#status')).to_contain_text('Avatar ready')
++    page.locator('#send').click()
++    height = float(page.locator('#send-height').input_value())
++    assert abs(height - 74.0) <= 0.5 and not page.locator('#send-height').evaluate('e=>e.readOnly')
++    expect(page.locator('#send-note')).to_contain_text('Primp does not resize avatars')
++    page.locator('#send-name').fill('Manny Base')
++    page.locator('#send-confirm').click()
++    expect(page.locator('#status')).to_contain_text('Sent to PubCast as “Manny Base”', timeout=30000)
++    newest = imports(live_host)[-1]
++    assert newest['name'] == 'Manny Base' and newest['character_id'] == '' and newest['source_name'] == 'primp:manny'
++
++
++def test_wrong_height_is_refused_with_the_servers_reason_and_work_stays_open(mirror, live_host):
++    page = mirror
++    page.locator('[data-base=manny]').click()
++    expect(page.locator('#status')).to_contain_text('Avatar ready')
++    count = len(imports(live_host))
++    page.locator('#send').click()
++    page.locator('#send-height').fill('40')
++    page.locator('#send-confirm').click()
++    expect(page.locator('#status')).to_contain_text('canonical height is 40 in')
++    assert page.locator('#status').get_attribute('data-error') == 'true'
++    assert len(imports(live_host)) == count
++    expect(page.locator('#send')).to_be_enabled()
++
++
++def test_import_page_library_links_each_avatar_to_primp(page, context, live_host):
++    store_sheila(live_host, '<b>Tag</b> Sheila', '')
++    context.add_init_script('sessionStorage.setItem("pubcast_token",'+json.dumps(live_host['account']['access_token'])+');')
++    page.goto(live_host['url']+'/avatar-import')
++    link = page.locator('#library a.primp').last
++    expect(link).to_have_text('Open in Primp')
++    expect(page.locator('#library b')).to_have_count(0)   # names are text, not markup
++    expect(page.locator('#library li', has_text='<b>Tag</b> Sheila')).to_have_count(1)
++    link.click()
++    expect(page.locator('#avatar-name')).to_have_text('<b>Tag</b> Sheila', timeout=30000)
++    expect(page.locator('#status')).to_contain_text('Avatar ready')
+-- 
+2.43.0
+

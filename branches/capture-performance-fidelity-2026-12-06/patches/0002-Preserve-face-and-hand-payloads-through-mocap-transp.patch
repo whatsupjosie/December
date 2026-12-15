@@ -1,0 +1,47 @@
+From 68d73c0d52ce828b7ae84acee04c10261bec17d8 Mon Sep 17 00:00:00 2001
+From: whatsupjosie <whatsupjosie@gmail.com>
+Date: Sun, 6 Dec 2026 11:42:04 -0800
+Subject: [PATCH 02/12] Preserve face and hand payloads through mocap transport
+
+---
+ modules/mocap_integration.py | 10 +++++++---
+ 1 file changed, 7 insertions(+), 3 deletions(-)
+
+diff --git a/modules/mocap_integration.py b/modules/mocap_integration.py
+index 82d54977..7f49d399 100644
+--- a/modules/mocap_integration.py
++++ b/modules/mocap_integration.py
+@@ -136,7 +136,9 @@ class MocapFrame:
+             joints=joints,
+             frame_number=data.get("frameNumber"),
+             fps=data.get("fps"),
+-            quality=MocapQuality(data.get("quality", "medium"))
++            quality=MocapQuality(data.get("quality", "medium")),
++            hands=data.get("hands"),
++            face=data.get("face")
+         )
+     
+     def to_dict(self) -> Dict[str, Any]:
+@@ -147,7 +149,9 @@ class MocapFrame:
+             "joints": {name: joint.to_dict() for name, joint in self.joints.items()},
+             "frameNumber": self.frame_number,
+             "fps": self.fps,
+-            "quality": self.quality.value
++            "quality": self.quality.value,
++            **({"hands": self.hands} if self.hands is not None else {}),
++            **({"face": self.face} if self.face is not None else {}),
+         }
+ 
+ 
+@@ -461,7 +465,7 @@ class MocapStreamManager:
+         
+         This is called for every frame received from the stream.
+         """
+-        if self.status is MocapStreamStatus.CONNECTED and frame.joints:
++        if self.status is MocapStreamStatus.CONNECTED and (frame.joints or frame.face or frame.hands):
+             self.status = MocapStreamStatus.STREAMING
+ 
+         # Update metrics
+-- 
+2.43.0
+

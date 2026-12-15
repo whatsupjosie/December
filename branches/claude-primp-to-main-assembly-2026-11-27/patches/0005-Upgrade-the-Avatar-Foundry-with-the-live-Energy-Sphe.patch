@@ -1,0 +1,1400 @@
+From 801e7712ac31fd8ff5abd241d7e2a11c9e95d7a7 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 28 Nov 2026 02:22:28 -0800
+Subject: [PATCH 5/5] Upgrade the Avatar Foundry with the live Energy Sphere
+ avatar
+
+Josie's October 2025 floating-head avatar of woven light, drawn live in
+HTML/WebGL, with the Foundry upgraded around it ("style, tactics, its
+methodology, the workflow, the fidelity, the options").
+
+- static/js/energy_sphere.js: reusable renderer (one WebGL2 pass, no
+  libraries). Base glow, flowing woven threads, a face in denser thread
+  that keeps the core colour, a spinning scribbled mood ring, floor
+  glow, true 3D turning, blinking, talking. Nine moods from her
+  expression sheet (calm, happy, laughing, excited, surprised, neutral,
+  sad with a tear, angry, mischief). Hologram modes energy/ghost/solid.
+  From behind, the face shows faintly through the ball, mirrored and
+  warped. Adaptive resolution; draws only while on screen.
+- modules/avatar.py: new form SPHERE; profile_view/apply_profile_update
+  validate every field and explain refusals.
+- main.py /api/avatars/me: energy level, hologram mode, visibility, core
+  colour and mood now save and load (they were dropped); the chosen form
+  now saves (preset_id, and the old "preset" name); bad values get 422
+  with a reason; dressing.js payloads still save.
+- static/avatar_foundry.html: live stage with mood buttons and a talking
+  test, live mini sphere on its form card, Core Colour, glow colour as the
+  mood ring, Save says "Saved" only when the server saved, sign-in token
+  without jumping to login, escaped and keyboard-selectable form cards,
+  two per row on phones; side-button draft carries core colour and mood.
+- docs/avatars/ENERGY_SPHERE_AVATAR_2026-11-28.md: her design and her
+  accessory and hands list quoted exactly, what is built, what is next.
+
+Tests: tests/test_avatar_profile_api.py 15/15; real-browser
+tests/primp_chromium 31/31 (4 new Foundry tests); routing/health/auth
+parity/cast/avatar/Primp/restart 196 passed 1 skipped; Node 43/43.
+133 affected test files: 1385 passed in a parallel run; every test that
+failed there was rerun serially on this branch and on untouched
+main-assembly with identical results: the same 2 fail on both
+(test_no_broken_static_api_refs_after_startup flags /api/pubpartner;
+test_participant_audio_browser two-peer test), not caused by this work.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_013UWB25qC1yUtfG4UpTVXkB
+---
+ .../ENERGY_SPHERE_AVATAR_2026-11-28.md        |  69 +++
+ main.py                                       |  45 +-
+ modules/avatar.py                             | 109 ++++
+ static/avatar_foundry.html                    | 248 +++++++--
+ static/js/energy_sphere.js                    | 472 ++++++++++++++++++
+ tests/primp_chromium/test_dressing_switch.py  |  10 +-
+ tests/primp_chromium/test_foundry_sphere.py   | 115 +++++
+ tests/test_avatar_profile_api.py              |  69 +++
+ 8 files changed, 1054 insertions(+), 83 deletions(-)
+ create mode 100644 docs/avatars/ENERGY_SPHERE_AVATAR_2026-11-28.md
+ create mode 100644 static/js/energy_sphere.js
+ create mode 100644 tests/primp_chromium/test_foundry_sphere.py
+ create mode 100644 tests/test_avatar_profile_api.py
+
+diff --git a/docs/avatars/ENERGY_SPHERE_AVATAR_2026-11-28.md b/docs/avatars/ENERGY_SPHERE_AVATAR_2026-11-28.md
+new file mode 100644
+index 00000000..12b37559
+--- /dev/null
++++ b/docs/avatars/ENERGY_SPHERE_AVATAR_2026-11-28.md
+@@ -0,0 +1,69 @@
++# Energy Sphere avatar and the Avatar Foundry upgrade
++
++Dates: 2026-11-27/28 (Los Angeles). Repo `whatsupjosie/december`, branch `claude/primp-to-main-assembly-2026-11-27` (cut from `main-assembly`). Not merged; merging is the owner's call.
++
++## Where the design comes from (read, verified)
++
++- The owner's October 2025 design, in `parts-assembly:avatars-and-mocap/repos/recovery/2026-11-23/rediscovery/history_docs/Gemini_chat_avatar_creator_code_and_map_design_full_chat_10-11-25_454am.txt`, lines 1-30. It sets out four layers: a base glow, brightest at the centre; a woven texture of thread-like strands of light wrapping the sphere "like thread on a spool"; face features (eyes, mouth, eyebrows) "made of a denser, brighter application of the same woven thread style" that "do not change color with the mood"; and a spinning, scribbly "Mood Ring" border. The colour system is two-tone (core colour plus mood ring colour). Scale is "approximately one-third the height of an adult", floating at eye level. The avatar is a light source onto the surface below. Hands are floating, stylised, glowing gloved hands that "only appear when needed".
++- Reference images the owner sent on 2026-11-28 (in this session's uploads, not committed): the prototype still `alpha_avatar_proto_type_still.png` (gold woven sphere with a lime mood ring); a turnaround and expression sheet (Front, 3/4, Back; Happy, Laughing, Surprised, Neutral, Sad with a tear, Mischief); colour and hair variation sheets; and face shade tests (a solid glowing ball). She also sent a green-and-brass "MIXER" console image. **Open question to her:** is it a style reference for the Foundry's controls, or did it arrive by accident?
++
++## The owner's words, 2026-11-28 (quoted exactly)
++
++On seeing through the sphere:
++> "Yeah, I mean, remember, this is a sphere, so, just like they're turning around, they're facing away. But even when they're turned around, we can see through them a little bit. Although their features are still going to be much more distorted and flipped around."
++
++Accessories and hands, still to build:
++> "And they can be with or without eyelashes. Some of them could have a mustache, or a goatee, or a Van Dyke, or a full beard. Maybe a beauty mark. Pigtails, ponytail. You can play with different kinds of long hair, a little bow in the hair. Eye patch, hats. And they have hands too. They have like cartoon, like Mickey Mouse or Pac-Man, like white gloved hands basically. Probably four fingers. Or three fingers maybe, I don't know. But the hands are only there when they're actually doing something with them. So they have to be picking up a phone for their hands, and they don't have arms. So their hands just float out in space near their body, but they're their hands, you know?"
++
++On the Foundry:
++> "I want you to upgrade the Foundry ... Style, tactics, its methodology, the workflow, the fidelity, the options. I want you to give it the option of using HTML."
++
++## What is built (done, tested)
++
++- `static/js/energy_sphere.js`: a reusable renderer (one WebGL2 pass per canvas, no libraries). `PubCastEnergySphere.create(canvas, {core, ring, mood, energy, mode, background, zoom, lift, floor, yaw, interactive, idleLook})` returns `{set, destroy}`. Everything in the four layers above is drawn live:
++  - **Movement:** floating; a glow cast on the floor; the face wraps the sphere when turned (drag, plus an idle look-around); blinking; a talking test.
++  - **Moods:** calm (the prototype still), happy and laughing (closed, arched eyes), excited, surprised (round O), neutral (flat mouth, heavy lids), sad (with a tear), angry, and mischief (squinted >< eyes).
++  - **Hologram modes:** energy (woven light); ghost (faint, flickering, more see-through); solid (an opaque, lit ball).
++  - **The face from behind:** seen through the ball, mirrored and warped. It is faint in energy mode, clearer in ghost mode, and hidden in solid mode.
++  - **Performance:** adaptive resolution for phones, and it draws only while on screen.
++
++  It is generated from the tested standalone page by `gen_module.py`. That generator and the page are working files in the session, not in the repo; the module itself is the source of truth now.
++- `modules/avatar.py`: new form `SPHERE` ("Energy Sphere", body type `sphere`, height 0.34). New `profile_view()` and `apply_profile_update()`, which validate every field and raise `AvatarProfileError` with a reason the page shows.
++- `main.py` `/api/avatars/me`:
++  - **Now saved and returned:** energy level, hologram mode, visibility, core colour and mood. Before this change these were silently dropped.
++  - **The chosen form now saves:** the route accepts `preset_id`, and the old `preset` name as well.
++  - **Refused with HTTP 422 and a reason:** an unknown form, a bad colour, energy outside 0-2, an unknown mode, non-boolean visibility, a bad mood or a name over 40 characters.
++  - **Mood:** a mood the user saved wins over the live skin's mood.
++  - **Old payloads:** `static/dressing.js` payloads (uppercase moods such as `ELEVATED`) still save, stored in lowercase.
++- `static/avatar_foundry.html`:
++  - **Stage:** a live stage above the forms when the Energy Sphere is chosen, with mood buttons (saved) and a "Test talking" button.
++  - **Form card:** a live mini sphere on the Energy Sphere card.
++  - **Colours:** Core Colour swatches. On the sphere, Glow Colour is the mood ring (noted on the page).
++  - **Energy, Hologram Mode, Visible:** these now drive the sphere live and actually save.
++  - **Saving:** Save shows "✓ Saved" only when the server saved, and otherwise shows the server's reason. Saving uses the sign-in token without the adapter's jump to the login page.
++  - **Cards:** form cards are built once, with escaped names, and are keyboard-selectable. On phones they sit two per row.
++  - **Side button:** the switch draft now carries the core colour and mood too.
++  - **Form icons:** the other forms keep their simple preview and now show the server's own icons. The old icon list used the wrong IDs, so nearly every card showed 🎭.
++
++## Tests (executed 2026-11-28)
++
++- `tests/test_avatar_profile_api.py` (new): 15 passed (a full save/reload; nine kinds of refusal with nothing half-saved; the dressing-room payload; old `preset` name).
++- `tests/primp_chromium/test_foundry_sphere.py` (new, real host + Chrome): 4 passed. The sphere draws, the card sphere draws, every choice saves and reloads, a refused save shows the reason, other forms keep the simple preview, and choices survive the trip to the boudoir.
++- Whole `tests/primp_chromium` suite: 31 passed. `test_dressing_switch.py` was adjusted: the glow swatch is named explicitly now that a core swatch exists, and the visibility check no longer assumes the toggle starts "on", because tests share one host.
++- Server regression: 196 passed and 1 skipped across routing, health, sign-in parity, cast, the public role, avatar imports, the Primp host and the restart tests. Node: 43/43.
++- The full-suite run is recorded in the commit message.
++
++## Not built yet (in this order)
++
++1. **Face extras on the sphere**, using the same technique as the eyes and mouth: eyelashes (or none), mustache, goatee, Van Dyke, full beard, beauty mark, eye patch.
++2. **Hair, bow and hats.** They stand past the ball's edge, so they need a second drawing layer: pigtails, ponytail, long hair styles, a little bow, hats.
++3. **Hands:** white-gloved cartoon hands with three or four fingers (owner undecided), no arms, floating near the head, appearing only while doing something such as picking up a phone.
++4. **The world:** drawing the sphere avatar in the walkable world. The world does not draw it yet; only the Foundry does.
++
++## Decisions waiting on the owner
++
++- The MIXER image: a style reference for the Foundry's controls, or an accident?
++- Whether moods should also recolour the mood ring. Today the ring keeps the owner's chosen glow colour and moods change only the face. The standalone demo page recoloured the ring by mood using placeholder colours.
++- The eyebrows come from the written design, but the prototype still has none. Keep them or drop them?
++- Three or four fingers on the gloves.
++- The mood names and labels are Claude's; rename any of them freely.
+diff --git a/main.py b/main.py
+index 09381405..ecad1047 100644
+--- a/main.py
++++ b/main.py
+@@ -72,6 +72,7 @@ from modules.pubworld_private import PubWorldPrivate
+ from modules.avatar_studio_bridge import AvatarStudioBridge, create_avatar_studio_router
+ from modules.pubworld_hotspots import create_hotspot_router
+ from modules.avatar import load_avatar, save_avatar, list_presets as list_avatar_presets
++from modules.avatar import AvatarProfileError, apply_profile_update as apply_avatar_profile_update, profile_view as avatar_profile_view
+ from modules.character_cast import list_cast_characters, get_cast_character
+ from modules.feature_flags import alex_little_one_enabled
+ from modules.persistence import read_json, write_json, sanitize_filename, storage_key, unique_child_path
+@@ -4291,21 +4292,14 @@ async def get_my_avatar(request: Request, identity: Dict[str, Any] = Depends(cur
+     """dressing.html / dressing.js — return the caller's persisted avatar profile."""
+     client_id = bound_actor(request=request, identity=identity, explicit_value=request.headers.get("X-Client-Id"), field_name="X-Client-Id", allow_privileged_override=False)
+     avatar = load_avatar(DATA_DIR, client_id)
+-    response = {
+-        "available": True,
+-        "user_id": client_id,
+-        "display_name": getattr(avatar, "display_name", client_id),
+-        "glow_color": getattr(avatar, "glow_color", "#00FFFF"),
+-        "badge": getattr(avatar, "metadata", {}).get("badge", ""),
+-        "preset_id": getattr(avatar, "preset", "MANNY"),
+-        "color": getattr(avatar, "glow_color", "#00FFFF"),
+-        "mood": getattr(avatar, "metadata", {}).get("mood", "neutral"),
+-        "gesture": getattr(avatar, "metadata", {}).get("gesture", "none"),
+-    }
++    response = {"available": True, "user_id": client_id, **avatar_profile_view(avatar)}
++    saved_mood = "mood" in (getattr(avatar, "metadata", {}) or {})
+     if ethereal_mgr is not None:
+         try:
+             skin = ethereal_mgr.get_or_create_skin(client_id)
+-            response["mood"] = getattr(skin, "mood", response["mood"])
++            # A mood the user saved wins; the live skin only fills in when none was saved.
++            if not saved_mood:
++                response["mood"] = getattr(skin, "mood", response["mood"])
+             response["gesture"] = getattr(skin, "current_gesture", response["gesture"])
+         except Exception:
+             pass
+@@ -4318,31 +4312,20 @@ async def update_my_avatar(request: Request, identity: Dict[str, Any] = Depends(
+     client_id = bound_actor(request=request, identity=identity, explicit_value=request.headers.get("X-Client-Id"), field_name="X-Client-Id", allow_privileged_override=False)
+     body = await _json_dict(request)
+     existing = load_avatar(DATA_DIR, client_id)
+-    merged = existing.model_dump()
+-    if "display_name" in body:
+-        merged["display_name"] = body.get("display_name") or existing.display_name
+-    if "glow_color" in body or "color" in body:
+-        merged["glow_color"] = body.get("glow_color") or body.get("color") or existing.glow_color
+-    if "preset_id" in body:
+-        merged["preset"] = body.get("preset_id") or existing.preset
+-    metadata = dict(getattr(existing, "metadata", {}) or {})
+-    if "badge" in body:
+-        metadata["badge"] = body.get("badge") or ""
+-    if "mood" in body:
+-        metadata["mood"] = body.get("mood")
+-    if "gesture" in body:
+-        metadata["gesture"] = body.get("gesture")
+-    merged["metadata"] = metadata
+-    avatar = save_avatar(DATA_DIR, client_id, existing.__class__(**merged))
++    try:
++        updated = apply_avatar_profile_update(existing, body)
++    except AvatarProfileError as exc:
++        raise HTTPException(422, str(exc)) from None
++    avatar = save_avatar(DATA_DIR, client_id, updated)
+     if ethereal_mgr is not None:
+         try:
+             if "color" in body or "glow_color" in body:
+-                ethereal_mgr.set_color(client_id, merged["glow_color"])
++                ethereal_mgr.set_color(client_id, avatar.glow_color)
+             if "mood" in body:
+-                ethereal_mgr.set_mood(client_id, body["mood"])
++                ethereal_mgr.set_mood(client_id, avatar.metadata.get("mood"))
+         except Exception:
+             pass
+-    return {"ok": True, "user_id": client_id, "display_name": avatar.display_name, "glow_color": avatar.glow_color, "preset_id": avatar.preset, "badge": metadata.get("badge", "")}
++    return {"ok": True, "user_id": client_id, **avatar_profile_view(avatar)}
+ 
+ 
+ @app.get("/api/avatars/presets")
+diff --git a/modules/avatar.py b/modules/avatar.py
+index f909ab23..19678060 100644
+--- a/modules/avatar.py
++++ b/modules/avatar.py
+@@ -22,6 +22,7 @@ from __future__ import annotations
+ import json
+ import logging
+ import os
++import re
+ import time
+ from dataclasses import dataclass, field
+ from pathlib import Path
+@@ -178,8 +179,25 @@ _PRESET_REGISTRY: Dict[str, Dict[str, Any]] = {
+         "emoji":        "👻",
+         "silhouette":   "spectral",
+     },
++    # The owner's October 2025 design: a floating head of woven light, "approximately
++    # one-third the height of an adult", with a spinning mood ring. Drawn live by
++    # static/js/energy_sphere.js.
++    "SPHERE": {
++        "id":           "SPHERE",
++        "name":         "Energy Sphere",
++        "description":  "Floating head of woven light with a spinning mood ring",
++        "glow_color":   "#9CCF2A",
++        "body_type":    "sphere",
++        "height":       0.34,
++        "emoji":        "🟡",
++        "silhouette":   "sphere",
++        "renderer":     "energy_sphere",
++    },
+ }
+ 
++HOLOGRAM_MODES = ("energy", "ghost", "solid")
++DEFAULT_CORE_COLOR = "#FFC42E"
++
+ 
+ class AvatarPresetInfo(BaseModel):
+     id:          str
+@@ -272,7 +290,98 @@ def save_avatar(data_dir: Path, user_id: str, state: AvatarState) -> AvatarState
+     return state
+ 
+ 
++# ── Profile API helpers (/api/avatars/me) ─────────────────────────────────────
++
++_MOOD_RE = re.compile(r"^[a-z][a-z_-]{0,31}$")
++
++
++class AvatarProfileError(ValueError):
++    """A profile update the server refuses, with a reason the page can show."""
++
++
++def profile_view(avatar: AvatarState) -> Dict[str, Any]:
++    """Everything the Avatar Foundry reads back, so what it saves is what it sees."""
++    meta = dict(getattr(avatar, "metadata", {}) or {})
++    return {
++        "display_name": avatar.display_name,
++        "preset_id": avatar.preset,
++        "glow_color": avatar.glow_color,
++        "color": avatar.glow_color,
++        "core_color": _normalize_hex_color(meta.get("core_color", DEFAULT_CORE_COLOR), DEFAULT_CORE_COLOR),
++        "energy_level": avatar.energy_level,
++        "hologram_mode": avatar.hologram_mode if avatar.hologram_mode in HOLOGRAM_MODES else "energy",
++        "visible": avatar.visible,
++        "mood": meta.get("mood", "neutral"),
++        "gesture": meta.get("gesture", "none"),
++        "badge": meta.get("badge", ""),
++    }
++
++
++def _strict_hex(value: Any, field: str) -> str:
++    text = str(value or "").strip()
++    if not re.fullmatch(r"#?[0-9a-fA-F]{6}|#?[0-9a-fA-F]{3}", text):
++        raise AvatarProfileError(f"{field} must be a colour like #FFC42E")
++    return _normalize_hex_color(text)
++
++
++def apply_profile_update(existing: AvatarState, body: Dict[str, Any]) -> AvatarState:
++    """Return a new AvatarState with the fields present in `body` applied.
++
++    Only fields that are present change; an invalid value is refused with
++    AvatarProfileError rather than silently dropped or saved half-formed.
++    """
++    merged = existing.model_dump()
++    metadata = dict(merged.get("metadata") or {})
++
++    if "display_name" in body:
++        name = str(body.get("display_name") or "").strip()
++        if len(name) > 40:
++            raise AvatarProfileError("display name is limited to 40 characters")
++        merged["display_name"] = name or existing.display_name
++    if "glow_color" in body or "color" in body:
++        merged["glow_color"] = _strict_hex(body.get("glow_color", body.get("color")), "glow colour")
++    preset = body.get("preset_id", body.get("preset"))
++    if preset is not None:
++        if get_preset(str(preset)) is None:
++            raise AvatarProfileError(f"unknown avatar form: {str(preset)[:40]}")
++        merged["preset"] = str(preset).upper()
++    if "energy_level" in body:
++        try:
++            energy = float(body["energy_level"])
++        except (TypeError, ValueError):
++            raise AvatarProfileError("energy level must be a number from 0 to 2") from None
++        if not 0.0 <= energy <= 2.0:
++            raise AvatarProfileError("energy level must be a number from 0 to 2")
++        merged["energy_level"] = energy
++    if "hologram_mode" in body:
++        mode = str(body["hologram_mode"])
++        if mode not in HOLOGRAM_MODES:
++            raise AvatarProfileError("hologram mode must be energy, ghost or solid")
++        merged["hologram_mode"] = mode
++    if "visible" in body:
++        if not isinstance(body["visible"], bool):
++            raise AvatarProfileError("visible must be true or false")
++        merged["visible"] = body["visible"]
++    if "core_color" in body:
++        metadata["core_color"] = _strict_hex(body["core_color"], "core colour")
++    if "mood" in body:
++        mood = str(body.get("mood") or "").strip().lower()   # dressing.js sends e.g. "ELEVATED"
++        if not _MOOD_RE.match(mood):
++            raise AvatarProfileError("mood must be a short lowercase word")
++        metadata["mood"] = mood
++    if "badge" in body:
++        metadata["badge"] = str(body.get("badge") or "")[:40]
++    if "gesture" in body:
++        metadata["gesture"] = str(body.get("gesture") or "")[:40]
++    merged["metadata"] = metadata
++    return AvatarState(**merged)
++
++
+ __all__ = [
++    "AvatarProfileError",
++    "apply_profile_update",
++    "profile_view",
++    "HOLOGRAM_MODES",
+     "AvatarState",
+     "list_presets",
+     "get_preset",
+diff --git a/static/avatar_foundry.html b/static/avatar_foundry.html
+index 3de29c9d..47bba02f 100644
+--- a/static/avatar_foundry.html
++++ b/static/avatar_foundry.html
+@@ -20,6 +20,7 @@
+ 
+     /* Preset grid */
+     .preset-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:1rem}
++    @media(max-width:600px){.preset-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:0.6rem}.preset-card{padding:1rem 0.5rem 0.8rem}}
+     .preset-card{
+       background:var(--s);border:2px solid transparent;border-radius:var(--r);
+       padding:1.5rem 1rem 1rem;cursor:pointer;text-align:center;
+@@ -67,6 +68,23 @@
+     .btn:hover{opacity:0.85}
+     .save-status{font-size:0.68rem;color:var(--accent);text-align:center;min-height:1.2em;margin-top:0.4rem;opacity:0;transition:opacity 0.3s}
+     .save-status.show{opacity:1}
++    .save-status.err{color:#ff7a7a}
++
++    /* Live stage: the Energy Sphere drawn in WebGL (static/js/energy_sphere.js) */
++    .stage{margin-bottom:2rem;background:#050403;border:1px solid var(--border);border-radius:var(--r);overflow:hidden}
++    .stage canvas{display:block;width:100%;aspect-ratio:16/10;max-height:460px;cursor:grab}
++    .stage canvas:active{cursor:grabbing}
++    @media(max-width:600px){.stage canvas{aspect-ratio:1/1}}
++    .stage-bar{display:flex;flex-wrap:wrap;gap:0.4rem;align-items:center;padding:0.7rem 0.8rem;border-top:1px solid var(--border)}
++    .chip{font-family:inherit;font-size:0.7rem;color:var(--text);background:var(--s);border:1px solid var(--border);border-radius:100px;padding:0.35rem 0.75rem;min-height:32px;cursor:pointer}
++    .chip:hover{color:var(--bright)}
++    .chip[aria-pressed=true]{color:var(--bright);border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
++    .stage-bar .spacer{flex:1}
++    .stage-note{font-size:0.65rem;color:var(--muted);padding:0 0.8rem 0.7rem}
++    .preset-orb canvas{width:96px;height:96px;display:block}
++    .preset-orb.live{width:96px;height:96px;margin-top:-12px;margin-bottom:0.6rem;background:none!important;box-shadow:none}
++    .hint{font-size:0.65rem;color:var(--muted);margin:0.35rem 0 0.2rem}
++    [hidden]{display:none!important}
+   </style>
+ </head>
+ <body>
+@@ -77,6 +95,15 @@
+ <main>
+   <!-- Preset picker -->
+   <div>
++    <section class="stage" id="stage" hidden aria-label="Live avatar">
++      <canvas id="stageCanvas" aria-label="Live Energy Sphere. Drag to turn the head."></canvas>
++      <div class="stage-bar">
++        <div id="moodRow" role="group" aria-label="Mood" style="display:contents"></div>
++        <span class="spacer"></span>
++        <button type="button" class="chip" id="talkBtn" aria-pressed="false">Test talking</button>
++      </div>
++      <p class="stage-note" id="stageNote">Drag to turn the head. The mood you pick is saved with your avatar.</p>
++    </section>
+     <h2>Choose Your Form</h2>
+     <div class="preset-grid" id="presetGrid">
+       <div style="color:var(--muted);font-size:0.75rem;padding:1rem;grid-column:1/-1">Loading presets…</div>
+@@ -111,6 +138,21 @@
+         <div class="cswatch" style="background:#f97316" data-c="#f97316" onclick="pickGlow(this)"></div>
+         <input type="color" id="glowCustom" value="#00e0ff" oninput="applyGlow(this.value)" title="Custom glow">
+       </div>
++      <p class="hint sphere-only" hidden>On the Energy Sphere, the glow colour is its mood ring.</p>
++
++      <div class="sphere-only" hidden style="margin-top:0.8rem">
++        <label>Core Colour</label>
++        <p class="hint">The woven light and the face.</p>
++        <div class="color-row" id="coreRow">
++          <div class="cswatch core" style="background:#ffc42e" data-c="#ffc42e"></div>
++          <div class="cswatch core" style="background:#ff3fa4" data-c="#ff3fa4"></div>
++          <div class="cswatch core" style="background:#9ccf2a" data-c="#9ccf2a"></div>
++          <div class="cswatch core" style="background:#00e0ff" data-c="#00e0ff"></div>
++          <div class="cswatch core" style="background:#ff5a1f" data-c="#ff5a1f"></div>
++          <div class="cswatch core" style="background:#b48cff" data-c="#b48cff"></div>
++          <input type="color" id="coreCustom" value="#ffc42e" title="Custom core colour">
++        </div>
++      </div>
+ 
+       <div style="margin:0.8rem 0 0.4rem">
+         <label for="energy">Energy Level — <span id="energyVal">1.0</span>
+@@ -150,11 +192,81 @@
+   </div>
+ </main>
+ 
++<script src="/static/reach_auth.js"></script>
++<script src="/static/js/energy_sphere.js"></script>
+ <script>
+-let _state = { preset: 'MANNY', glow_color: '#00e0ff', display_name: '', energy_level: 1.0, hologram_mode: 'energy', visible: true };
++let _state = { preset: 'MANNY', glow_color: '#00e0ff', core_color: '#ffc42e', display_name: '', energy_level: 1.0, hologram_mode: 'energy', visible: true, mood: 'calm' };
+ let _presets = [];
+ 
+ const PRESET_EMOJI = { MANNY:'🧑', FELICIA:'👩', TINY:'👶', KAI:'🧒', SPECTRAL:'👻', BISCUIT:'🐕', ROBO:'🤖', ANON:'🟦' };
++const SPHERE = 'SPHERE';
++// Moods from the owner's expression sheet; names are what the server stores.
++const MOOD_LABELS = { calm: 'Calm', happy: 'Happy', laughing: 'Laughing', excited: 'Excited', surprised: 'Surprised',
++  neutral: 'Neutral', sad: 'Sad', angry: 'Angry', mischief: 'Mischief' };
++const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
++const $ = id => document.getElementById(id);
++
++// Saving uses the sign-in token without the shared adapter's jump to the login page,
++// so an expired session can never throw away unsaved choices.
++function quietFetch(url, init = {}) {
++  const auth = window.ReachAuth;
++  if (!auth) return fetch(url, init);
++  const headers = new Headers(init.headers || {}), token = auth.getToken();
++  if (token && !headers.has('Authorization')) headers.set('Authorization', 'Bearer ' + token);
++  return auth.nativeFetch(url, { ...init, headers });
++}
++
++// ---- live Energy Sphere ----
++let stageSphere = null, cardSphere = null;
++const canDrawSphere = !!(window.PubCastEnergySphere && PubCastEnergySphere.supported());
++function sphereLook() {
++  return { core: _state.core_color, ring: _state.glow_color, mood: _state.mood,
++    energy: parseFloat($('energy').value), mode: $('hMode').value };
++}
++function syncSpheres() {
++  const look = sphereLook();
++  if (stageSphere) stageSphere.set(look);
++  if (cardSphere) cardSphere.set({ core: look.core, ring: look.ring, mode: look.mode, energy: look.energy });
++}
++function showStage(on) {
++  $('stage').hidden = !on;
++  document.querySelectorAll('.sphere-only').forEach(el => { el.hidden = !on; });
++  $('prevOrb').hidden = on && !!stageSphere;
++  if (on && !stageSphere && canDrawSphere) {
++    try {
++      stageSphere = PubCastEnergySphere.create($('stageCanvas'), { ...sphereLook(), background: '#050403', zoom: 5.4, lift: 0.04 });
++      $('prevOrb').hidden = true;
++    } catch (e) {
++      console.warn('foundry: live sphere unavailable', e);
++      $('stageNote').textContent = 'This device could not draw the live sphere (WebGL2). Your choices still save.';
++    }
++  }
++  if (on && !canDrawSphere) $('stageNote').textContent = 'This device could not draw the live sphere (WebGL2). Your choices still save.';
++}
++function renderMoods() {
++  $('moodRow').innerHTML = Object.entries(MOOD_LABELS).map(([id, label]) =>
++    `<button type="button" class="chip" data-mood="${id}" aria-pressed="${id === _state.mood}">${label}</button>`).join('');
++}
++$('moodRow').addEventListener('click', e => {
++  const b = e.target.closest('[data-mood]'); if (!b) return;
++  _state.mood = b.dataset.mood;
++  for (const c of $('moodRow').children) c.setAttribute('aria-pressed', String(c === b));
++  syncSpheres(); updatePreview();
++});
++$('talkBtn').addEventListener('click', () => {
++  const on = $('talkBtn').getAttribute('aria-pressed') !== 'true';
++  $('talkBtn').setAttribute('aria-pressed', String(on));
++  if (stageSphere) stageSphere.set({ talking: on });
++});
++$('coreRow').addEventListener('click', e => { const s = e.target.closest('.cswatch.core'); if (s) applyCore(s.dataset.c); });
++$('coreCustom').addEventListener('input', e => applyCore(e.target.value));
++function applyCore(hex) {
++  if (!/^#[0-9a-fA-F]{6}$/.test(hex || '')) return;
++  _state.core_color = hex.toLowerCase();
++  $('coreCustom').value = _state.core_color;
++  document.querySelectorAll('.cswatch.core').forEach(s => s.classList.toggle('active', s.dataset.c === _state.core_color));
++  syncSpheres();
++}
+ 
+ async function loadPresets() {
+   try {
+@@ -171,49 +283,70 @@ async function loadMe() {
+     const r = await fetch('/api/avatars/me');
+     if (!r.ok) return;
+     const d = await r.json();
+-    _state = { ..._state, ...d };
+-    document.getElementById('displayName').value = _state.display_name || '';
+-    document.getElementById('energy').value = _state.energy_level ?? 1.0;
+-    document.getElementById('energyVal').textContent = (_state.energy_level ?? 1.0).toFixed(1);
+-    document.getElementById('hMode').value = _state.hologram_mode || 'energy';
+-    const vis = document.getElementById('visToggle');
+-    vis.classList.toggle('on', _state.visible !== false);
+-    applyGlow(_state.glow_color || '#00e0ff');
+-    renderPresets();
++    _state = { ..._state, ...d, preset: d.preset_id || _state.preset };
++    if (!MOOD_LABELS[_state.mood]) _state.mood = 'calm';
++    renderMoods();
++    $('displayName').value = _state.display_name || '';
++    $('energy').value = _state.energy_level ?? 1.0;
++    $('energyVal').textContent = Number(_state.energy_level ?? 1.0).toFixed(1);
++    $('hMode').value = _state.hologram_mode || 'energy';
++    $('visToggle').classList.toggle('on', _state.visible !== false);
++    applyGlow((_state.glow_color || '#00e0ff').toLowerCase());
++    applyCore((_state.core_color || '#ffc42e').toLowerCase());
++    markActivePreset();
+     updatePreview();
+   } catch(e) { console.warn('foundry: me load failed', e); }
+ }
+ 
++// The form cards are built once; choosing a form only moves the highlight.
+ function renderPresets() {
+-  const grid = document.getElementById('presetGrid');
++  const grid = $('presetGrid');
+   if (!_presets.length) { grid.innerHTML = '<div style="color:var(--muted);font-size:0.75rem;padding:1rem;grid-column:1/-1">No presets available</div>'; return; }
++  const color = _state.glow_color || '#00e0ff';
+   grid.innerHTML = _presets.map(p => {
+-    const emoji = PRESET_EMOJI[p.preset_id] || '🎭';
+-    const color = _state.glow_color || '#00e0ff';
+-    const active = p.preset_id === _state.preset ? 'active' : '';
+-    return `<div class="preset-card ${active}" onclick="selectPreset('${p.preset_id}',this)">
+-      <div class="preset-orb" style="color:${color};background:${color}22">${emoji}</div>
+-      <div class="preset-name">${p.name || p.preset_id}</div>
+-      <div class="preset-body">${p.body_type || 'humanoid'}</div>
+-      <span class="preset-badge">${p.preset_id}</span>
++    const id = esc(p.preset_id);
++    const live = p.preset_id === SPHERE && canDrawSphere;
++    const orb = live ? `<div class="preset-orb live"><canvas id="sphereCard" aria-hidden="true"></canvas></div>`
++                     : `<div class="preset-orb" style="color:${esc(color)};background:${esc(color)}22">${PRESET_EMOJI[p.preset_id] || esc(p.emoji) || '🎭'}</div>`;
++    return `<div class="preset-card" data-preset="${id}" role="button" tabindex="0" aria-label="${esc(p.name || p.preset_id)}">
++      ${orb}
++      <div class="preset-name">${esc(p.name || p.preset_id)}</div>
++      <div class="preset-body">${esc(p.body_type || 'humanoid')}</div>
++      <span class="preset-badge">${id}</span>
+     </div>`;
+   }).join('');
++  if (cardSphere) { cardSphere.destroy(); cardSphere = null; }
++  const card = $('sphereCard');
++  if (card) {
++    try { cardSphere = PubCastEnergySphere.create(card, { ...sphereLook(), mood: 'calm', background: '#0f1219', interactive: false, floor: 0, zoom: 5.2, lift: 0, maxScale: 1.5 }); }
++    catch (e) { console.warn('foundry: card sphere unavailable', e); }
++  }
++  markActivePreset();
+ }
+-
+-function selectPreset(id, el) {
++function markActivePreset() {
++  document.querySelectorAll('.preset-card').forEach(c => c.classList.toggle('active', c.dataset.preset === _state.preset));
++  // the mini sphere's backdrop matches its card: plain, or the selected card's faint tint
++  if (cardSphere) cardSphere.set({ background: _state.preset === SPHERE ? '#0f1b23' : '#0f1219' });
++  showStage(_state.preset === SPHERE);
++}
++$('presetGrid').addEventListener('click', e => { const c = e.target.closest('.preset-card'); if (c) selectPreset(c.dataset.preset); });
++$('presetGrid').addEventListener('keydown', e => {
++  if (e.key !== 'Enter' && e.key !== ' ') return;
++  const c = e.target.closest('.preset-card'); if (c) { e.preventDefault(); selectPreset(c.dataset.preset); }
++});
++function selectPreset(id) {
+   _state.preset = id;
+-  document.querySelectorAll('.preset-card').forEach(c => c.classList.remove('active'));
+-  el.classList.add('active');
++  markActivePreset();
+   updatePreview();
+ }
+ 
+ function applyGlow(hex) {
+   _state.glow_color = hex;
+-  document.getElementById('glowCustom').value = hex;
+-  document.querySelectorAll('.cswatch').forEach(s => s.classList.toggle('active', s.dataset.c === hex));
++  $('glowCustom').value = hex;
++  document.querySelectorAll('.cswatch:not(.core)').forEach(s => s.classList.toggle('active', s.dataset.c === hex));
++  document.querySelectorAll('.preset-orb:not(.live)').forEach(o => { o.style.color = hex; o.style.background = hex + '22'; });
++  syncSpheres();
+   updatePreview();
+-  // Re-render preset orbs with new glow
+-  document.querySelectorAll('.preset-orb').forEach(o => { o.style.color = hex; o.style.background = hex + '22'; });
+ }
+ 
+ function pickGlow(el) { applyGlow(el.dataset.c); }
+@@ -225,36 +358,51 @@ function toggleVis(el) {
+ 
+ function updatePreview() {
+   const preset = _presets.find(p => p.preset_id === _state.preset);
+-  const emoji = PRESET_EMOJI[_state.preset] || '🎭';
+   const glow = _state.glow_color || '#00e0ff';
+-  const orb = document.getElementById('prevOrb');
+-  orb.textContent = emoji;
++  const orb = $('prevOrb');
++  orb.textContent = PRESET_EMOJI[_state.preset] || preset?.emoji || '🎭';
+   orb.style.background = glow + '22';
+   orb.style.boxShadow = `0 0 24px ${glow}88`;
+-  document.getElementById('prevName').textContent = document.getElementById('displayName').value || _state.display_name || 'Unnamed';
+-  const energy = parseFloat(document.getElementById('energy').value);
+-  const mode = document.getElementById('hMode').value;
+-  document.getElementById('prevSub').textContent = `${preset?.name || _state.preset} · ${mode} · ⚡${energy.toFixed(1)}`;
++  $('prevName').textContent = $('displayName').value || _state.display_name || 'Unnamed';
++  const energy = parseFloat($('energy').value);
++  const mode = $('hMode').value;
++  const mood = _state.preset === SPHERE ? ` · ${MOOD_LABELS[_state.mood] || _state.mood}` : '';
++  $('prevSub').textContent = `${preset?.name || _state.preset} · ${mode} · ⚡${energy.toFixed(1)}${mood}`;
++  syncSpheres();
+ }
+ 
+-document.getElementById('displayName').addEventListener('input', updatePreview);
++$('displayName').addEventListener('input', updatePreview);
+ 
+ async function saveAvatar() {
+-  _state.display_name = document.getElementById('displayName').value;
+-  _state.energy_level = parseFloat(document.getElementById('energy').value);
+-  _state.hologram_mode = document.getElementById('hMode').value;
+-  _state.visible = document.getElementById('visToggle').classList.contains('on');
++  const st = $('saveStatus');
++  const body = {
++    preset_id: _state.preset,
++    display_name: $('displayName').value.trim(),
++    glow_color: _state.glow_color,
++    core_color: _state.core_color,
++    energy_level: parseFloat($('energy').value),
++    hologram_mode: $('hMode').value,
++    visible: $('visToggle').classList.contains('on'),
++    mood: _state.mood,
++  };
++  let message = '✓ Saved', ok = false;
+   try {
+-    await fetch('/api/avatars/me', {
+-      method: 'POST', headers: {'Content-Type':'application/json'},
+-      body: JSON.stringify(_state),
+-    });
+-    const st = document.getElementById('saveStatus');
+-    st.classList.add('show');
+-    setTimeout(() => st.classList.remove('show'), 2000);
+-  } catch(e) { console.error('foundry: save failed', e); }
++    const r = await quietFetch('/api/avatars/me', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body) });
++    const d = await r.json().catch(() => ({}));
++    if (r.ok) { ok = true; _state = { ..._state, ...body }; }
++    else if (r.status === 401) message = 'Sign in to save. Your choices are still here.';
++    else message = 'Not saved: ' + (typeof d.detail === 'string' ? d.detail : 'the server refused it (' + r.status + ')');
++  } catch (e) { message = 'Not saved: the server could not be reached.'; }
++  st.textContent = message;
++  st.classList.toggle('err', !ok);
++  st.classList.add('show');
++  clearTimeout(saveAvatar.timer);
++  saveAvatar.timer = setTimeout(() => st.classList.remove('show'), ok ? 2000 : 6000);
+ }
+ 
++renderMoods();
++$('energy').addEventListener('input', syncSpheres);
++$('hMode').addEventListener('change', syncSpheres);
+ const foundryReady = loadPresets().then(loadMe);
+ </script>
+ <script src="/static/js/dressing_switch.js"></script>
+@@ -266,7 +414,7 @@ const FOUNDRY_DRAFT_KEY = 'foundry:draft-after-switch';
+ async function keepFoundryDraft() {
+   await foundryReady;   // never keep the blank defaults over a profile still loading
+   const draft = {
+-    preset: _state.preset, glow_color: _state.glow_color,
++    preset: _state.preset, glow_color: _state.glow_color, core_color: _state.core_color, mood: _state.mood,
+     display_name: document.getElementById('displayName').value,
+     energy_level: parseFloat(document.getElementById('energy').value),
+     hologram_mode: document.getElementById('hMode').value,
+@@ -289,7 +437,9 @@ function restoreFoundryDraft() {
+   }
+   if (['energy', 'ghost', 'solid'].includes(d.hologram_mode)) document.getElementById('hMode').value = d.hologram_mode;
+   if (typeof d.visible === 'boolean') { document.getElementById('visToggle').classList.toggle('on', d.visible); _state.visible = d.visible; }
+-  renderPresets();
++  if (typeof d.mood === 'string' && MOOD_LABELS[d.mood]) { _state.mood = d.mood; renderMoods(); }
++  if (typeof d.core_color === 'string') applyCore(d.core_color);
++  markActivePreset();
+   if (typeof d.glow_color === 'string' && /^#[0-9a-fA-F]{6}$/.test(d.glow_color)) applyGlow(d.glow_color); else updatePreview();
+ }
+ foundryReady.then(restoreFoundryDraft);
+diff --git a/static/js/energy_sphere.js b/static/js/energy_sphere.js
+new file mode 100644
+index 00000000..e8644415
+--- /dev/null
++++ b/static/js/energy_sphere.js
+@@ -0,0 +1,472 @@
++/* PubCast Energy Sphere avatar renderer.
++ *
++ * The floating-head avatar of woven light from the owner's October 2025 design:
++ *   base glow (brightest at the centre), woven threads wrapping the sphere like
++ *   thread on a spool and always flowing, a face (eyes, mouth, eyebrows) in denser
++ *   brighter thread that keeps the core colour, and a spinning, scribbly mood ring.
++ *   It floats, casts light on the floor below, and turns as a true sphere.
++ *
++ * One WebGL2 full-screen pass per canvas; no libraries. Any page can mount it:
++ *   const av = PubCastEnergySphere.create(canvas, {core, ring, mood, energy, mode});
++ *   av.set({mood: 'excited', talking: true});   av.destroy();
++ * Modes are the Foundry's hologram modes: 'energy' | 'ghost' | 'solid'.
++ */
++(function () {
++  'use strict';
++
++  const FRAGMENT = `#version 300 es
++precision highp float;
++out vec4 outColor;
++
++uniform vec2  uRes;
++uniform float uTime;       // seconds, scaled by energy for flow
++uniform float uClock;      // real seconds
++uniform vec3  uCore;       // core colour: woven texture + face (never changes with mood)
++uniform vec3  uRing;       // mood ring colour
++uniform float uEnergy;     // 0..2
++uniform mat3  uHead;       // world -> head (object) rotation
++uniform float uBob;        // float height offset
++uniform vec4  uFace;       // smile curvature, mouth open, brow raise, brow tilt
++uniform float uEyeOpen;    // 0 closed .. 1 open (blink, surprise > 1)
++uniform vec3  uBg;        // page colour behind the avatar
++uniform float uMode;      // 0 energy, 1 ghost, 2 solid (hologram mode)
++uniform float uLift;      // moves the head up the frame
++uniform float uZoom;      // camera distance
++uniform float uFloor;     // 0..1 glow cast on the floor below
++uniform vec4  uFace2;     // eye arc (closed happy eyes), eye chevron (mischief), tear, unused
++
++// ---------- noise ----------
++vec3 hash3(float n) { return fract(sin(vec3(n, n + 1.3, n + 2.7)) * vec3(43758.5453, 22578.1459, 19642.3490)); }
++float hash1(float n) { return fract(sin(n) * 43758.5453); }
++vec3 g3(vec3 p) {
++  p = vec3(dot(p, vec3(127.1, 311.7, 74.7)), dot(p, vec3(269.5, 183.3, 246.1)), dot(p, vec3(113.5, 271.9, 124.6)));
++  return -1.0 + 2.0 * fract(sin(p) * 43758.5453123);
++}
++float noise(vec3 p) {               // gradient noise, -1..1
++  vec3 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f);
++  return mix(mix(mix(dot(g3(i), f), dot(g3(i + vec3(1,0,0)), f - vec3(1,0,0)), u.x),
++                 mix(dot(g3(i + vec3(0,1,0)), f - vec3(0,1,0)), dot(g3(i + vec3(1,1,0)), f - vec3(1,1,0)), u.x), u.y),
++             mix(mix(dot(g3(i + vec3(0,0,1)), f - vec3(0,0,1)), dot(g3(i + vec3(1,0,1)), f - vec3(1,0,1)), u.x),
++                 mix(dot(g3(i + vec3(0,1,1)), f - vec3(0,1,1)), dot(g3(i + vec3(1,1,1)), f - vec3(1,1,1)), u.x), u.y), u.z);
++}
++
++// Thin anti-aliased line where coordinate v crosses an integer. px widens/narrows the hair.
++float hair(float v, float px) {
++  float d = abs(fract(v + 0.5) - 0.5);
++  float w = max(fwidth(v), 1e-4);
++  return 1.0 - smoothstep(0.0, px * w, d);
++}
++
++// Woven light: many families of threads, each wrapping the sphere like thread on a spool
++// around its own slowly-turning axis, warped by flowing noise and broken into lengths.
++float weave(vec3 q, float density, float px, float t, float seed) {
++  float sum = 0.0;
++  for (int k = 0; k < 9; k++) {
++    float fk = float(k) + seed;
++    vec3 a = normalize(hash3(fk * 7.13) * 2.0 - 1.0);
++    vec3 b = normalize(cross(a, vec3(0.31, 0.83, 0.47)));
++    float ang = t * (0.05 + 0.06 * hash1(fk * 3.1)) * (hash1(fk) > 0.5 ? 1.0 : -1.0);
++    vec3 axis = normalize(a * cos(ang) + b * sin(ang));
++    float s = dot(q, axis);
++    s += 0.075 * noise(q * 2.3 + vec3(fk * 4.7, t * 0.22, -t * 0.17));
++    s += 0.02 * noise(q * 7.0 + vec3(t * 0.3, fk, 0.0));
++    float v = s * density * (0.8 + 0.4 * hash1(fk * 9.7));
++    float id = floor(v + 0.5);
++    float bright = 0.35 + 0.65 * hash1(id * 1.37 + fk * 11.0);
++    float brk = smoothstep(-0.15, 0.35, noise(q * 3.4 + vec3(id * 0.37, fk * 2.0, t * 0.35)));
++    sum += hair(v, px) * bright * brk;
++  }
++  return sum;
++}
++
++// distance to a quadratic curve y = y0 + c*(x/w)^2 - c*0.5 between -w..w (approximate, normalised by slope)
++float curveDist(vec2 p, float y0, float c, float w) {
++  float x = clamp(p.x, -w, w);
++  float y = y0 - 0.5 * c + c * (x / w) * (x / w);
++  float slope = 2.0 * c * x / (w * w);
++  float dy = abs(p.y - y) / sqrt(1.0 + slope * slope);
++  float dx = max(abs(p.x) - w, 0.0);
++  return length(vec2(dx, dy));
++}
++
++// One face stroke as a bundle of scribbled light threads running along it (not a solid line).
++// d: distance to the stroke's centre line, hw: half width.
++float threadStroke(float d, float hw, vec2 p, float t, float seed) {
++  float aa = 0.006;
++  float band = 1.0 - smoothstep(hw, hw + aa, d);
++  float wob = 0.55 * noise(vec3(p * 9.0, t * 0.6 + seed)) + 0.25 * noise(vec3(p * 23.0, seed));
++  float lines = hair(d / (hw * 0.42) + wob, 1.3);           // ~2-3 threads across, wandering along the stroke
++  float edge = 1.0 - smoothstep(0.0, hw, d);                // denser toward the centre line
++  return band * (0.28 + 0.55 * edge + 0.85 * lines);
++}
++
++// distance from p to the segment a-b
++float segDist(vec2 p, vec2 a, vec2 b) {
++  vec2 pa = p - a, ba = b - a;
++  return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0));
++}
++
++// distance to an ellipse outline (approximate)
++float ellipseDist(vec2 p, vec2 c, vec2 r) { return abs(length((p - c) / r) - 1.0) * min(r.x, r.y); }
++
++// Face, drawn in the head's own coordinates so it wraps the sphere as the head turns.
++// x: stroke light (threads), y: woven fill.
++vec2 face(vec3 q, float t) {
++  if (q.z < 0.05) return vec2(0.0);
++  vec2 p = q.xy;
++  float smile = uFace.x, open = uFace.y, raise = uFace.z, tilt = uFace.w;
++  float aa = 0.006;
++  float stroke = 0.0, fill = 0.0;
++
++  for (int i = 0; i < 2; i++) {
++    float sx = i == 0 ? -1.0 : 1.0;
++    // eyes: tall ovals with a woven fill
++    vec2 c = vec2(0.255 * sx, 0.2);
++    float arcW = uFace2.x, chevW = uFace2.y;
++    float ovalW = (1.0 - arcW) * (1.0 - chevW);
++    vec2 r = vec2(0.1, 0.15 * max(uEyeOpen, 0.05));
++    stroke = max(stroke, ovalW * threadStroke(ellipseDist(p, c, r), 0.017, p, t, 3.0 + sx));
++    float inside = length((p - c) / r);
++    fill = max(fill, ovalW * (1.0 - smoothstep(1.0 - aa / r.x, 1.0, inside)));
++    // closed, smiling eyes: an arch (happy, laughing)
++    float arcD = curveDist(p - vec2(c.x, 0.0), c.y - 0.01, -0.09 * max(uEyeOpen, 0.3), 0.09);
++    stroke = max(stroke, arcW * threadStroke(arcD, 0.016, p, t, 5.0 + sx));
++    // mischief: squinted chevrons pointing toward the nose, > <
++    vec2 tip = c + vec2(-sx * 0.055, -0.01);
++    float chevD = min(segDist(p, c + vec2(sx * 0.07, 0.06), tip), segDist(p, c + vec2(sx * 0.07, -0.07), tip));
++    stroke = max(stroke, chevW * threadStroke(chevD, 0.016, p, t, 7.0 + sx));
++
++    // eyebrows: arcs that rise, fall and tilt with emotion (inner end toward the middle)
++    float bx = p.x - c.x, inner = -sx * bx, hw = 0.12;
++    float by = c.y + 0.225 + raise + 0.03 * (1.0 - (bx / hw) * (bx / hw)) + tilt * (inner / hw);
++    float slope = abs(tilt / hw) + 0.06;
++    float db = length(vec2(max(abs(bx) - hw, 0.0), abs(p.y - by) / sqrt(1.0 + slope * slope)));
++    float thick = 0.012 * (1.0 - 0.45 * smoothstep(0.0, hw, abs(bx)));
++    stroke = max(stroke, threadStroke(db, thick, p, t, 9.0 + sx));
++  }
++
++  // a tear below the eye on the viewer's right (sad)
++  if (uFace2.z > 0.01) {
++    vec2 tc = vec2(0.30, -0.01);
++    vec2 tp = (p - tc) / vec2(1.0, 1.5);
++    float drop = length(tp) - 0.05 + max(tp.y, 0.0) * 0.75;     // round bottom, pointed top
++    stroke = max(stroke, uFace2.z * threadStroke(abs(drop), 0.011, p, t, 50.0));
++    fill = max(fill, uFace2.z * (1.0 - smoothstep(-aa, 0.0, drop)));
++  }
++
++  // mouth: upper curve; opening adds a lower curve and a woven fill between them
++  float w = 0.42 - 0.12 * open * step(0.6, open);
++  float y0 = -0.19;
++  float ohh = smoothstep(0.55, 0.85, open) * (1.0 - smoothstep(0.08, 0.25, abs(smile)));
++  float upper = mix(smile, -0.16, ohh);              // round O for surprise
++  w = mix(w, 0.16, ohh);
++  float taper = mix(0.026, 0.014, smoothstep(0.0, w, abs(p.x)));
++  stroke = max(stroke, threadStroke(curveDist(p, y0, upper, w), taper, p, t, 20.0));
++  if (open > 0.01) {
++    float xn = clamp(p.x / w, -1.0, 1.0);
++    float drop = open * mix(0.27, 0.34, ohh) * (1.0 - xn * xn);
++    float dl = curveDist(p - vec2(0.0, -drop), y0, mix(smile * (1.0 + 0.4 * open), upper, ohh), w);
++    stroke = max(stroke, threadStroke(dl, 0.014, p, t, 31.0));
++    float yu = y0 - 0.5 * upper + upper * xn * xn, yl = yu - drop;
++    fill = max(fill, step(abs(p.x), w) * smoothstep(yl - aa, yl + aa, p.y) * (1.0 - smoothstep(yu - aa, yu + aa, p.y)));
++  }
++  // curled corners (as in the prototype still), only while smiling
++  for (int i = 0; i < 2; i++) {
++    float sx = i == 0 ? -1.0 : 1.0;
++    vec2 corner = vec2(sx * w, y0 + 0.5 * smile);
++    vec2 cc = corner + vec2(-sx * 0.035, 0.012);
++    float dr = abs(length(p - cc) - 0.042);
++    float arc = smoothstep(cc.y - 0.02, cc.y + 0.01, p.y) * step(0.0, sx * (p.x - cc.x) + 0.01);
++    stroke = max(stroke, arc * smoothstep(0.08, 0.2, smile) * threadStroke(dr, 0.013, p, t, 40.0 + sx));
++  }
++  return vec2(stroke, fill) * smoothstep(0.05, 0.3, q.z);
++}
++
++void main() {
++  vec2 frag = gl_FragCoord.xy;
++  float aspect = uRes.x / uRes.y;
++  vec2 uv = (frag - 0.5 * uRes) / min(uRes.x, uRes.y);   // fits portrait screens too
++  uv.y += uLift;
++
++  vec3 ro = vec3(0.0, 0.0, uZoom);
++  vec3 rd = normalize(vec3(uv * 0.9, -1.6));
++  vec3 cen = vec3(0.0, uBob, 0.0);
++
++  vec3 col = vec3(0.0);
++  float t = uTime;
++
++  // ---- floor glow: the avatar is a light source ----
++  float floorY = -1.85;
++  if (rd.y < 0.0) {
++    float tf = (floorY - ro.y) / rd.y;
++    vec3 hp = ro + rd * tf;
++    float h = cen.y - floorY;
++    float d2 = dot(hp.xz - cen.xz, hp.xz - cen.xz);
++    float pool = exp(-d2 / (0.9 + 0.35 * h)) / (0.6 + h * h * 0.35);
++    col += uFloor * mix(uCore, uRing, 0.45) * pool * 0.16 * (0.6 + 0.4 * uEnergy) * smoothstep(40.0, 4.0, tf);
++  }
++
++  // ---- sphere ----
++  vec3 oc = ro - cen;
++  float bq = dot(oc, rd);
++  float cq = dot(oc, oc) - 1.0;
++  float disc = bq * bq - cq;
++  float closest = sqrt(max(dot(oc, oc) - bq * bq, 0.0));   // ray's nearest distance to the centre
++  float glowE = 0.55 + 0.45 * uEnergy;
++
++  if (disc > 0.0) {
++    float sq = sqrt(disc);
++    vec3 pF = ro + rd * (-bq - sq);
++    vec3 pB = ro + rd * (-bq + sq);
++    vec3 nF = normalize(pF - cen);
++    vec3 qF = uHead * nF;                 // head space
++    vec3 qB = uHead * normalize(pB - cen);
++    float ndv = clamp(dot(nF, -rd), 0.0, 1.0);
++    float chord = 2.0 * sq;               // light path through the sphere
++
++    float edge = 1.0 - smoothstep(1.0 - 2.0 * max(fwidth(closest), 1e-4), 1.0, closest);  // smooth silhouette
++    vec3 sph = vec3(0.0);
++    // base layer: soft volumetric glow, brightest at the centre
++    sph += uCore * (0.018 + 0.05 * chord * chord) * glowE;
++    // contour layer: woven light, front and (dimmer) back
++    float front = weave(qF, 24.0, 0.85, t, 0.0) + 0.5 * weave(qF, 44.0, 0.75, t * 1.3, 20.0);
++    float back  = weave(qB, 24.0, 0.85, t, 0.0);
++    sph += uCore * front * 0.2 * glowE;
++    sph += uCore * back * 0.06 * glowE;
++    // bright rim where the threads pile up at the edge
++    float rim = pow(1.0 - ndv, 4.0);
++    if (rim > 0.02) sph += uCore * rim * (0.5 + 0.6 * weave(qF, 60.0, 1.0, t * 1.5, 40.0)) * glowE;
++
++    // feature layer: denser, brighter thread, always the core colour
++    vec2 f = face(qF, t);
++    sph += uCore * f.x * 1.35;
++    // the face seen through the ball from behind: on the far wall, mirrored and warped by the
++    // light in between; hidden in solid mode (opaque), stronger in ghost mode
++    vec3 qW = normalize(qB + 0.045 * vec3(noise(qB * 3.0 + vec3(t * 0.4)), noise(qB * 3.0 + vec3(7.0 - t * 0.3)), 0.0));
++    vec2 fb = face(qW, t);
++    float seeThrough = (1.0 - step(1.5, uMode)) * (0.34 + 0.3 * step(0.5, uMode));
++    sph += uCore * (fb.x * 0.9 + fb.y * 0.12) * seeThrough * glowE;
++    if (f.y > 0.001) sph += uCore * f.y * (0.06 + 0.5 * weave(qF, 110.0, 1.0, t * 0.6, 70.0));
++
++    // hologram modes
++    float ghost = step(0.5, uMode) * (1.0 - step(1.5, uMode));
++    float solid = step(1.5, uMode);
++    // ghost: see-through, the far side shows more, faint and flickering
++    sph += uCore * back * 0.22 * ghost;
++    sph *= mix(1.0, 0.3 + 0.08 * sin(uClock * 8.0 + qF.y * 6.0) + 0.06 * noise(vec3(qF.xy * 4.0, uClock * 3.0)), ghost);
++    // solid: an opaque, lit ball of light with the threads and face on its skin
++    vec3 keyDir = normalize(vec3(-0.45, 0.7, 0.55));
++    float lit = 0.12 + 0.5 * pow(ndv, 1.3) + 0.18 * max(dot(nF, keyDir), 0.0);
++    float spec = pow(max(dot(reflect(rd, nF), keyDir), 0.0), 28.0);
++    vec3 body = uCore * lit + vec3(1.0, 0.96, 0.9) * spec * 0.45;
++    sph = mix(sph, body + sph * 0.5 + uCore * f.x * 0.7, 0.65 * solid);
++    col += sph * edge;
++  }
++
++  // ---- border layer: the spinning mood ring of loose, scribbly strands ----
++  {
++    vec3 cp = ro + rd * max(-bq, 0.0) - cen;
++    vec3 right = vec3(1.0, 0.0, 0.0), up = vec3(0.0, 1.0, 0.0);
++    float phi = atan(dot(cp, up), dot(cp, right));
++    float spin = uClock * (0.25 + 0.35 * uEnergy);
++    float ring = 0.0;
++    for (int i = 0; i < 26; i++) {
++      float fi = float(i);
++      float a = phi + spin * (0.7 + 0.6 * hash1(fi * 5.3));
++      vec3 cpos = vec3(cos(a), sin(a), 0.0) * (1.4 + hash1(fi) * 1.6);
++      float r = 1.02 + 0.1 * hash1(fi * 2.1) + 0.075 * noise(cpos + vec3(fi * 3.7, uClock * 0.25, 0.0));
++      float d = abs(closest - r);
++      float w = max(fwidth(closest), 1e-4);
++      float strand = 1.0 - smoothstep(0.0, 1.1 * w, d);
++      strand *= 0.4 + 0.6 * smoothstep(-0.4, 0.4, noise(vec3(cos(a) * 3.0, sin(a) * 3.0, fi + uClock * 0.2)));
++      ring += strand;
++    }
++    float halo = exp(-pow((closest - 1.09) / 0.07, 2.0));
++    float hide = disc > 0.0 ? 0.55 : 1.0;          // strands crossing the face sit a little behind the glow
++    float ringMode = uMode > 0.5 && uMode < 1.5 ? 0.42 : 1.0;
++    col += uRing * (ring * 0.42 * hide + halo * 0.33) * glowE * ringMode;
++    col += uRing * exp(-max(closest - 1.0, 0.0) * 5.0) * 0.06 * glowE;  // soft atmosphere
++  }
++
++  // tone map + slight warm grade
++  col = 1.0 - exp(-col * 1.35);
++  col = pow(col, vec3(0.95));
++  col = 1.0 - (1.0 - uBg) * (1.0 - col);       // light added over the page colour
++  outColor = vec4(col, 1.0);
++}`;
++  const VERTEX = `#version 300 es
++in vec2 aPos;
++void main() { gl_Position = vec4(aPos, 0.0, 1.0); }`;
++
++  // Face shapes for each mood (names match the server's mood field), after the owner's
++  // expression sheet. arc: closed smiling eyes; chev: squinted mischief eyes; tear: a tear.
++  // The ring keeps the avatar's own glow colour: moods change the face, not the chosen colours.
++  const BASE = {smile: 0, open: 0, raise: 0, tilt: 0, eye: 1, arc: 0, chev: 0, tear: 0};
++  const MOODS = Object.freeze({
++    calm:      {...BASE, smile: 0.30, raise: 0.015},                                  // the prototype still
++    happy:     {...BASE, smile: 0.30, open: 0.34, raise: 0.03, arc: 1},
++    laughing:  {...BASE, smile: 0.24, open: 0.82, raise: 0.06, arc: 1},
++    excited:   {...BASE, smile: 0.36, open: 0.55, raise: 0.06, eye: 1.08},
++    surprised: {...BASE, open: 0.85, raise: 0.09, eye: 1.18},
++    neutral:   {...BASE, smile: 0.0, raise: -0.015, eye: 0.62},
++    sad:       {...BASE, smile: -0.20, raise: -0.01, tilt: 0.055, eye: 0.85, tear: 1},
++    angry:     {...BASE, smile: -0.14, open: 0.10, raise: -0.03, tilt: -0.07, eye: 0.80},
++    mischief:  {...BASE, smile: 0.34, raise: -0.01, tilt: -0.05, chev: 1},
++  });
++  const MODES = Object.freeze({energy: 0, ghost: 1, solid: 2});
++  const HEX = /^#[0-9a-fA-F]{6}$/;
++
++  function channels(hex, fallback) {
++    const h = HEX.test(hex || '') ? hex : fallback;
++    const n = parseInt(h.slice(1), 16);
++    return [(n >> 16) & 255, (n >> 8) & 255, n & 255].map(v => v / 255);
++  }
++  const linear = (hex, fallback) => channels(hex, fallback).map(v => Math.pow(v, 2.2));
++
++  function supported() {
++    try { return !!document.createElement('canvas').getContext('webgl2'); } catch (e) { return false; }
++  }
++
++  function create(canvas, options) {
++    const o = Object.assign({core: '#ffc42e', ring: '#9ccf2a', mood: 'calm', energy: 1, mode: 'energy',
++      background: '#000000', lift: 0.02, zoom: 5.6, floor: 1, interactive: true, idleLook: true, maxScale: 1.75}, options);
++    const gl = canvas.getContext('webgl2', {antialias: false, alpha: false, powerPreference: 'high-performance'});
++    if (!gl) throw new Error('WebGL2 is not available');
++
++    const compile = (type, src) => {
++      const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
++      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) { const log = gl.getShaderInfoLog(s); gl.deleteShader(s); throw new Error(log); }
++      return s;
++    };
++    const prog = gl.createProgram();
++    const vs = compile(gl.VERTEX_SHADER, VERTEX), fs = compile(gl.FRAGMENT_SHADER, FRAGMENT);
++    gl.attachShader(prog, vs); gl.attachShader(prog, fs); gl.linkProgram(prog);
++    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
++    gl.useProgram(prog);
++    const buf = gl.createBuffer();
++    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
++    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
++    const aPos = gl.getAttribLocation(prog, 'aPos');
++    gl.enableVertexAttribArray(aPos); gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
++    const U = {};
++    for (const n of ['uRes', 'uTime', 'uClock', 'uCore', 'uRing', 'uEnergy', 'uHead', 'uBob', 'uFace', 'uFace2', 'uEyeOpen', 'uBg', 'uMode', 'uLift', 'uZoom', 'uFloor']) U[n] = gl.getUniformLocation(prog, n);
++
++    // live state eases toward its target
++    const face = Object.assign({}, MOODS[o.mood] || MOODS.calm), faceTarget = Object.assign({}, face);
++    const core = linear(o.core, '#ffc42e'), ring = linear(o.ring, '#9ccf2a');
++    let coreT = core.slice(), ringT = ring.slice();
++    let energy = Number.isFinite(+o.energy) ? +o.energy : 1, energyT = energy;
++    let mode = MODES[o.mode] ?? 0, modeT = mode, talking = false;
++    let bg = channels(o.background, '#000000');
++
++    function set(p) {
++      if (!p) return;
++      if (p.mood && MOODS[p.mood]) Object.assign(faceTarget, MOODS[p.mood]);
++      if (p.core) coreT = linear(p.core, '#ffc42e');
++      if (p.ring) ringT = linear(p.ring, '#9ccf2a');
++      if (Number.isFinite(p.energy)) energyT = Math.max(0, Math.min(2, p.energy));
++      if (p.mode && p.mode in MODES) modeT = MODES[p.mode];
++      if (typeof p.talking === 'boolean') talking = p.talking;
++      if (p.background) bg = channels(p.background, '#000000');
++      kick();
++    }
++
++    // head turning: drag, with a gentle idle look-around
++    let dragYaw = Number.isFinite(+o.yaw) ? +o.yaw : 0, dragPitch = 0, dragging = false, lx = 0, ly = 0, lastInput = -1e9;
++    const onDown = e => { dragging = true; lx = e.clientX; ly = e.clientY; try { canvas.setPointerCapture(e.pointerId); } catch (_) { /* not capturable */ } };
++    const onMove = e => {
++      if (!dragging) return;
++      dragYaw += (e.clientX - lx) * 0.008;
++      dragPitch = Math.max(-0.9, Math.min(0.9, dragPitch + (e.clientY - ly) * 0.006));
++      lx = e.clientX; ly = e.clientY; lastInput = performance.now();
++    };
++    const onUp = () => { dragging = false; };
++    if (o.interactive) {
++      canvas.style.touchAction = 'none';
++      canvas.addEventListener('pointerdown', onDown); canvas.addEventListener('pointermove', onMove);
++      canvas.addEventListener('pointerup', onUp); canvas.addEventListener('pointercancel', onUp);
++    }
++
++    // draw only while it can be seen
++    let onScreen = true, raf = 0, destroyed = false;
++    const io = 'IntersectionObserver' in window ? new IntersectionObserver(entries => { onScreen = entries.some(e => e.isIntersecting); if (onScreen) kick(); }) : null;
++    if (io) io.observe(canvas);
++    const onVis = () => { if (!document.hidden) kick(); };
++    document.addEventListener('visibilitychange', onVis);
++
++    // adaptive resolution keeps phones smooth
++    let scale = 1, slowAvg = 16.7;
++    const reduce = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
++    let nextBlink = performance.now() + 2500, blinkT = -1, flow = 0, last = performance.now();
++
++    function frame(now) {
++      raf = 0;
++      if (destroyed || !onScreen || document.hidden) return;
++      const dtMs = now - last, dt = Math.min(dtMs / 1000, 0.1); last = now;
++      slowAvg += (dtMs - slowAvg) * 0.05;
++      if (slowAvg > 26 && scale > 0.45) { scale = Math.max(0.45, scale * 0.85); slowAvg = 16.7; }
++      else if (slowAvg < 15 && scale < 1) { scale = Math.min(1, scale * 1.08); slowAvg = 16.7; }
++      const dpr = Math.min(window.devicePixelRatio || 1, o.maxScale) * scale;
++      const w = Math.max(1, Math.floor(canvas.clientWidth * dpr)), h = Math.max(1, Math.floor(canvas.clientHeight * dpr));
++      if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
++      gl.viewport(0, 0, w, h);
++
++      const k = 1 - Math.exp(-dt * 6);
++      for (const key in faceTarget) face[key] += (faceTarget[key] - face[key]) * k;
++      for (let i = 0; i < 3; i++) { core[i] += (coreT[i] - core[i]) * k; ring[i] += (ringT[i] - ring[i]) * k; }
++      energy += (energyT - energy) * k;
++      mode += (modeT - mode) * Math.min(1, k * 2);
++      if (Math.abs(modeT - mode) < 0.02) mode = modeT;
++      flow += dt * (0.35 + 0.65 * energy) * (reduce ? 0.3 : 1);
++      const s = now / 1000;
++
++      const idle = o.idleLook ? Math.min(Math.max((now - lastInput - 2500) / 2500, 0), 1) : 0;
++      if (!dragging) { dragYaw *= Math.pow(0.35, dt * idle); dragPitch *= Math.pow(0.35, dt * idle); }
++      const yaw = dragYaw + idle * (0.32 * Math.sin(s * 0.37) + 0.1 * Math.sin(s * 0.91));
++      const pitch = dragPitch + idle * 0.08 * Math.sin(s * 0.53 + 1.0);
++
++      let eye = face.eye;
++      if (blinkT < 0 && now > nextBlink) blinkT = now;
++      if (blinkT >= 0) {
++        const p = (now - blinkT) / 150;
++        if (p < 1) eye *= Math.abs(1 - 2 * p) * 0.96 + 0.04;
++        else { blinkT = -1; nextBlink = now + 2600 + Math.random() * 3600; }
++      }
++      let open = face.open;
++      if (talking) open = Math.min(1, open + 0.42 * Math.max(0, Math.sin(s * 11) * 0.6 + Math.sin(s * 7.3 + 1.3) * 0.5 + 0.15));
++
++      // world -> head rotation: transpose of Ry(yaw)·Rx(pitch), column-major
++      const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
++      gl.uniformMatrix3fv(U.uHead, false, [cy, 0, -sy, sy * sp, cp, cy * sp, sy * cp, -sp, cy * cp]);
++      gl.uniform2f(U.uRes, w, h);
++      gl.uniform1f(U.uTime, flow);
++      gl.uniform1f(U.uClock, reduce ? s * 0.3 : s);
++      gl.uniform3fv(U.uCore, core); gl.uniform3fv(U.uRing, ring); gl.uniform3fv(U.uBg, bg);
++      gl.uniform1f(U.uEnergy, energy); gl.uniform1f(U.uMode, mode);
++      gl.uniform1f(U.uBob, (reduce ? 0.02 : 0.07) * Math.sin(s * 1.05) + 0.02 * Math.sin(s * 2.3));
++      gl.uniform4f(U.uFace, face.smile, open, face.raise, face.tilt);
++      gl.uniform4f(U.uFace2, face.arc, face.chev, face.tear, 0);
++      gl.uniform1f(U.uEyeOpen, eye);
++      gl.uniform1f(U.uLift, o.lift); gl.uniform1f(U.uZoom, o.zoom); gl.uniform1f(U.uFloor, o.floor);
++      gl.drawArrays(gl.TRIANGLES, 0, 3);
++      kick();
++    }
++    function kick() { if (!raf && !destroyed) { last = performance.now(); raf = requestAnimationFrame(frame); } }
++    kick();
++
++    function destroy() {
++      destroyed = true;
++      if (raf) cancelAnimationFrame(raf);
++      if (io) io.disconnect();
++      document.removeEventListener('visibilitychange', onVis);
++      canvas.removeEventListener('pointerdown', onDown); canvas.removeEventListener('pointermove', onMove);
++      canvas.removeEventListener('pointerup', onUp); canvas.removeEventListener('pointercancel', onUp);
++      gl.deleteProgram(prog); gl.deleteShader(vs); gl.deleteShader(fs); gl.deleteBuffer(buf);
++      const lose = gl.getExtension('WEBGL_lose_context');   // hand the context back now, not at GC
++      if (lose) lose.loseContext();
++    }
++    return Object.freeze({set, destroy});
++  }
++
++  window.PubCastEnergySphere = Object.freeze({create, supported, MOODS: Object.keys(MOODS), MODES: Object.keys(MODES)});
++})();
+diff --git a/tests/primp_chromium/test_dressing_switch.py b/tests/primp_chromium/test_dressing_switch.py
+index 451518f2..707af77b 100644
+--- a/tests/primp_chromium/test_dressing_switch.py
++++ b/tests/primp_chromium/test_dressing_switch.py
+@@ -69,7 +69,8 @@ def test_foundry_choices_survive_a_trip_to_the_boudoir(offline_fonts, mirror, li
+     page.locator('#energy').fill('1.6')
+     page.locator('#energy').dispatch_event('input')
+     page.locator('#hMode').select_option('ghost')
+-    page.locator('.cswatch[data-c="#e05599"]').click()
++    page.locator('.cswatch:not(.core)[data-c="#e05599"]').click()
++    was_visible = 'on' in (page.locator('#visToggle').get_attribute('class') or '').split()   # the host is shared between tests
+     page.locator('#visToggle').click()
+     cards = page.locator('.preset-card')
+     chosen = cards.nth(cards.count()-1)
+@@ -90,8 +91,11 @@ def test_foundry_choices_survive_a_trip_to_the_boudoir(offline_fonts, mirror, li
+     expect(page.locator('#energy')).to_have_value('1.6')
+     expect(page.locator('#energyVal')).to_have_text('1.6')
+     expect(page.locator('#hMode')).to_have_value('ghost')
+-    expect(page.locator('.cswatch.active')).to_have_attribute('data-c', '#e05599')
+-    expect(page.locator('#visToggle')).not_to_have_class('toggle on')
++    expect(page.locator('.cswatch.active:not(.core)')).to_have_attribute('data-c', '#e05599')
++    if was_visible:
++        expect(page.locator('#visToggle')).not_to_have_class('toggle on')
++    else:
++        expect(page.locator('#visToggle')).to_have_class('toggle on')
+     expect(page.locator('.preset-card.active .preset-badge')).to_have_text(chosen_id)
+     expect(page.locator('#prevName')).to_have_text('Evening Sheila')
+     assert page.evaluate('sessionStorage.getItem("foundry:draft-after-switch")') is None
+diff --git a/tests/primp_chromium/test_foundry_sphere.py b/tests/primp_chromium/test_foundry_sphere.py
+new file mode 100644
+index 00000000..5dab59a5
+--- /dev/null
++++ b/tests/primp_chromium/test_foundry_sphere.py
+@@ -0,0 +1,115 @@
++"""The upgraded Avatar Foundry: the Energy Sphere drawn live, its options, and honest saving.
++
++Real host, real browser (same live-host fixture as the Primp suite).
++"""
++import base64
++import io
++import json
++import urllib.request
++
++import pytest
++from PIL import Image, ImageStat
++from playwright.sync_api import expect
++
++
++@pytest.fixture
++def foundry(context, mirror, live_host):
++    # The Foundry asks Google Fonts for its type; this test host has no internet.
++    context.route('**/fonts.googleapis.com/**', lambda route: route.fulfill(body='', content_type='text/css'))
++    context.route('**/fonts.gstatic.com/**', lambda route: route.fulfill(body=b'', content_type='font/woff2'))
++    page = mirror
++    page.goto(live_host['url']+'/static/avatar_foundry.html')
++    page.wait_for_selector('.preset-card[data-preset="SPHERE"]')
++    page.wait_for_load_state('networkidle')
++    return page
++
++
++def api_me(live_host):
++    request = urllib.request.Request(live_host['url']+'/api/avatars/me', headers={'Authorization': 'Bearer '+live_host['account']['access_token']})
++    with urllib.request.urlopen(request) as response:
++        return json.loads(response.read())
++
++
++def canvas_stats(page, selector):
++    page.evaluate('()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))')
++    png = page.locator(selector).screenshot()
++    image = Image.open(io.BytesIO(png)).convert('RGB')
++    return ImageStat.Stat(image), image
++
++
++def test_energy_sphere_is_drawn_live_and_every_choice_saves(foundry, live_host):
++    page = foundry
++    expect(page.locator('#stage')).to_be_hidden()
++    page.locator('.preset-card[data-preset="SPHERE"]').click()
++    expect(page.locator('#stage')).to_be_visible()
++    expect(page.locator('.preset-card[data-preset="SPHERE"]')).to_have_class('preset-card active')
++
++    stats, image = canvas_stats(page, '#stageCanvas')
++    assert max(stats.extrema[0][1], stats.extrema[1][1]) > 150, 'the stage must actually draw the sphere'
++    w, h = image.size
++    centre = image.getpixel((w//2, int(h*0.45)))
++    corner = image.getpixel((4, 4))
++    assert sum(centre) > sum(corner) + 60, 'the sphere sits lit in the middle of a dark stage'
++    card_stats, _ = canvas_stats(page, '#sphereCard')
++    assert max(card_stats.extrema[0][1], card_stats.extrema[1][1]) > 120, 'the form card shows a live mini sphere'
++
++    page.locator('#moodRow [data-mood="laughing"]').click()
++    expect(page.locator('#moodRow [data-mood="laughing"]')).to_have_attribute('aria-pressed', 'true')
++    page.locator('.cswatch.core[data-c="#ff3fa4"]').click()
++    page.locator('.cswatch:not(.core)[data-c="#4ade80"]').click()
++    page.locator('#energy').fill('1.6'); page.locator('#energy').dispatch_event('input')
++    page.locator('#hMode').select_option('ghost')
++    page.locator('#visToggle').click()
++    page.locator('#displayName').fill('Josie Sphere')
++    page.get_by_role('button', name='Save Avatar').click()
++    expect(page.locator('#saveStatus')).to_have_text('✓ Saved')
++
++    saved = api_me(live_host)
++    assert {k: saved[k] for k in ('preset_id', 'core_color', 'glow_color', 'energy_level', 'hologram_mode', 'visible', 'mood', 'display_name')} == {
++        'preset_id': 'SPHERE', 'core_color': '#FF3FA4', 'glow_color': '#4ADE80', 'energy_level': 1.6,
++        'hologram_mode': 'ghost', 'visible': False, 'mood': 'laughing', 'display_name': 'Josie Sphere'}
++
++    page.wait_for_load_state('networkidle')   # the host's production-slate overlay checks in on load
++    page.reload(); page.wait_for_load_state('networkidle')
++    expect(page.locator('#stage')).to_be_visible()
++    expect(page.locator('#moodRow [data-mood="laughing"]')).to_have_attribute('aria-pressed', 'true')
++    expect(page.locator('.cswatch.core.active')).to_have_attribute('data-c', '#ff3fa4')
++    expect(page.locator('.cswatch.active:not(.core)')).to_have_attribute('data-c', '#4ade80')
++    expect(page.locator('#energy')).to_have_value('1.6')
++    expect(page.locator('#hMode')).to_have_value('ghost')
++    expect(page.locator('#visToggle')).not_to_have_class('toggle on')
++    expect(page.locator('#displayName')).to_have_value('Josie Sphere')
++
++
++def test_a_refused_save_says_why_instead_of_saved(foundry):
++    page = foundry
++    page.route('**/api/avatars/me', lambda route: route.fulfill(status=422, content_type='application/json', body=json.dumps({'detail': 'energy level must be a number from 0 to 2'}))
++               if route.request.method == 'POST' else route.continue_())
++    page.locator('.preset-card[data-preset="SPHERE"]').click()
++    page.get_by_role('button', name='Save Avatar').click()
++    expect(page.locator('#saveStatus')).to_have_text('Not saved: energy level must be a number from 0 to 2')
++    expect(page.locator('#saveStatus')).to_have_class('save-status err show')
++
++
++def test_other_forms_keep_their_simple_preview(foundry):
++    page = foundry
++    page.locator('.preset-card[data-preset="MANNY"]').click()
++    expect(page.locator('#stage')).to_be_hidden()
++    expect(page.locator('#prevOrb')).to_be_visible()
++    expect(page.locator('.sphere-only').first).to_be_hidden()
++
++
++def test_sphere_choices_survive_the_trip_to_the_boudoir(foundry):
++    page = foundry
++    page.locator('.preset-card[data-preset="SPHERE"]').click()
++    page.locator('#moodRow [data-mood="mischief"]').click()
++    page.locator('.cswatch.core[data-c="#00e0ff"]').click()
++    page.wait_for_load_state('networkidle')
++    page.get_by_role('button', name='Go to the boudoir (Primp makeup). Your Foundry choices come back with you.').click()
++    page.wait_for_url('**/static/primp.html')
++    page.wait_for_load_state('networkidle')
++    page.get_by_role('button', name='Go to the mirror and stage (Avatar Foundry). Your look comes back with you.').click()
++    page.wait_for_url('**/static/avatar_foundry.html')
++    expect(page.locator('#stage')).to_be_visible()
++    expect(page.locator('#moodRow [data-mood="mischief"]')).to_have_attribute('aria-pressed', 'true')
++    expect(page.locator('.cswatch.core.active')).to_have_attribute('data-c', '#00e0ff')
+diff --git a/tests/test_avatar_profile_api.py b/tests/test_avatar_profile_api.py
+new file mode 100644
+index 00000000..7c38893c
+--- /dev/null
++++ b/tests/test_avatar_profile_api.py
+@@ -0,0 +1,69 @@
++"""/api/avatars/me keeps everything the Avatar Foundry sets, and refuses bad values with a reason.
++
++Before 2026-11-28 the route dropped energy level, hologram mode and visibility, and the
++Foundry's chosen form never saved (it sent "preset", the route read only "preset_id").
++"""
++import pytest
++from fastapi.testclient import TestClient
++
++from modules.avatar import AvatarProfileError, AvatarState, apply_profile_update, list_presets, profile_view
++
++FULL = {'preset_id': 'SPHERE', 'glow_color': '#e05599', 'core_color': '#ffc42e', 'display_name': 'Josie',
++        'energy_level': 1.6, 'hologram_mode': 'ghost', 'visible': False, 'mood': 'mischief'}
++
++
++@pytest.fixture()
++def client(tmp_path, monkeypatch):
++    import main
++    monkeypatch.setattr(main, 'DATA_DIR', tmp_path)
++    return TestClient(main.app)
++
++
++def test_energy_sphere_is_a_listed_form():
++    sphere = next(p for p in list_presets() if p.preset_id == 'SPHERE')
++    assert sphere.name == 'Energy Sphere' and sphere.body_type == 'sphere'
++
++
++def test_everything_the_foundry_saves_comes_back(client):
++    r = client.post('/api/avatars/me', json=FULL)
++    assert r.status_code == 200, r.text
++    got = client.get('/api/avatars/me').json()
++    assert {k: got[k] for k in FULL} == {**FULL, 'glow_color': '#E05599', 'core_color': '#FFC42E'}
++
++
++def test_old_preset_field_name_still_saves_the_form(client):
++    assert client.post('/api/avatars/me', json={'preset': 'sphere'}).status_code == 200
++    assert client.get('/api/avatars/me').json()['preset_id'] == 'SPHERE'
++
++
++@pytest.mark.parametrize('bad, reason', [
++    ({'preset_id': 'NOPE'}, 'unknown avatar form'),
++    ({'energy_level': 3}, 'energy level'),
++    ({'energy_level': 'lots'}, 'energy level'),
++    ({'hologram_mode': 'plasma'}, 'hologram mode'),
++    ({'visible': 'yes'}, 'visible'),
++    ({'core_color': 'red'}, 'core colour'),
++    ({'glow_color': 'not-a-colour'}, 'glow colour'),
++    ({'mood': 'Very Happy!'}, 'mood'),
++    ({'display_name': 'x' * 41}, 'display name'),
++])
++def test_bad_values_are_refused_and_nothing_half_saves(client, bad, reason):
++    client.post('/api/avatars/me', json=FULL)
++    r = client.post('/api/avatars/me', json={**bad, 'display_name': bad.get('display_name', 'Changed')})
++    assert r.status_code == 422 and reason in r.json()['detail']
++    assert client.get('/api/avatars/me').json()['display_name'] == 'Josie'
++
++
++def test_dressing_room_payload_still_saves(client):
++    # static/dressing.js sends uppercase moods and fields this route ignores
++    r = client.post('/api/avatars/me', json={'display_name': 'D', 'gender': 'neutral', 'mood': 'ELEVATED', 'primary_color': '#ff0000'})
++    assert r.status_code == 200 and r.json()['mood'] == 'elevated'
++
++
++def test_update_only_touches_fields_present():
++    base = AvatarState(user_id='u', energy_level=0.4, hologram_mode='solid', metadata={'mood': 'sad', 'core_color': '#00E0FF'})
++    out = apply_profile_update(base, {'display_name': 'New'})
++    assert (out.energy_level, out.hologram_mode, out.metadata['mood'], out.metadata['core_color']) == (0.4, 'solid', 'sad', '#00E0FF')
++    with pytest.raises(AvatarProfileError):
++        apply_profile_update(base, {'visible': 1})
++    assert profile_view(AvatarState(user_id='u'))['core_color'] == '#FFC42E'
+-- 
+2.43.0
+

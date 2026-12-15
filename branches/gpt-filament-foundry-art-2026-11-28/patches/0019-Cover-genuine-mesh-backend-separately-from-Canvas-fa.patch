@@ -1,0 +1,41 @@
+From eb85b97beb45da3278e51ff52f873b64b076e7e1 Mon Sep 17 00:00:00 2001
+From: whatsupjosie <whatsupjosie@gmail.com>
+Date: Sat, 28 Nov 2026 09:51:56 -0800
+Subject: [PATCH 19/24] Cover genuine mesh backend separately from Canvas
+ fallback
+
+---
+ tests/test_world_walk_alpha_browser.py | 13 +++++++++++++
+ 1 file changed, 13 insertions(+)
+
+diff --git a/tests/test_world_walk_alpha_browser.py b/tests/test_world_walk_alpha_browser.py
+index c0bef61c..8bcc3750 100644
+--- a/tests/test_world_walk_alpha_browser.py
++++ b/tests/test_world_walk_alpha_browser.py
+@@ -9,6 +9,7 @@ def test_alpha_in_dressing_room_moves_and_preserves_identity(page):
+     assert page.evaluate("PubCastWalk.S.key") == "dressing_room/wide"
+     assert page.evaluate("PubCastWalk.S.char") == original
+     before = page.evaluate("PubCastWalk.S.pos.slice()")
++    page.locator('#alphaWear').blur()
+     page.keyboard.down("d")
+     page.wait_for_timeout(600)
+     page.keyboard.up("d")
+@@ -25,3 +26,15 @@ def test_alpha_in_dressing_room_moves_and_preserves_identity(page):
+     page.locator("#alphaWear").uncheck()
+     assert not page.evaluate("PubCastWalk.alphaState.enabled")
+     assert page.evaluate("PubCastWalk.S.char") == original
++
++def test_alpha_3d_geometry_if_webgl_available(page):
++    page.open("dressing_room/wide")
++    page.wait_for_function("!!window.PubCastAlpha3D")
++    page.locator("#alphaWear").check()
++    backend = page.evaluate("PubCastWalk.alphaState.backend")
++    if backend != "webgl-mesh":
++        import pytest
++        pytest.skip("WebGL unavailable in this browser")
++    assert page.evaluate("PubCastWalk.alphaState.renderer.geometry.isBufferGeometry")
++    assert page.evaluate("PubCastWalk.alphaState.renderer.stats.tris > 1000")
++    assert page.evaluate("PubCastWalk.alphaState.renderer.look.mood") in ("smile", "happy")
+-- 
+2.43.0
+

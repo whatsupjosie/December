@@ -1,0 +1,26 @@
+From 1cf928eed73b80cac6e463ecb445e60dda4edc4a Mon Sep 17 00:00:00 2001
+From: whatsupjosie <whatsupjosie@gmail.com>
+Date: Sat, 28 Nov 2026 13:47:27 -0800
+Subject: [PATCH 46/85] Expose and verify actual exported Alpha gestures in
+ Foundry and EVO
+
+---
+ static/avatar_foundry.html | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/static/avatar_foundry.html b/static/avatar_foundry.html
+index 4df66e71..d1f4d8ac 100644
+--- a/static/avatar_foundry.html
++++ b/static/avatar_foundry.html
+@@ -104,7 +104,7 @@
+         <div class="alpha-preview-tools">
+           <label>Turn <input type="range" id="alphaTurn" min="-180" max="180" value="0"></label>
+           <label><input type="checkbox" id="alphaAnimate" checked> Animate</label>
+-          <button type="button" id="alphaExpressionPlay" class="btn">Play expression</button>
++          <button type="button" id="alphaExpressionPlay" class="btn">Play expression</button><label>Gesture <select id="alphaGesture"><option>Wave</option><option>Point</option><option>Clap</option><option>HandshakeOffer</option></select></label><button type="button" id="alphaGesturePlay" class="btn">Play gesture</button>
+         </div>
+       </div>
+       <div class="alpha-controls">
+-- 
+2.43.0
+

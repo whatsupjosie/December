@@ -1,0 +1,59 @@
+From e747c07b6ac935a3342b11c026487eaa87e098a3 Mon Sep 17 00:00:00 2001
+From: whatsupjosie <whatsupjosie@gmail.com>
+Date: Sat, 28 Nov 2026 10:32:46 -0800
+Subject: [PATCH 12/85] Drive Alpha performance and voice from the same EVO
+ tick without changing existing callers
+
+---
+ modules/evo/evo_integration.py | 7 +++++++
+ 1 file changed, 7 insertions(+)
+
+diff --git a/modules/evo/evo_integration.py b/modules/evo/evo_integration.py
+index 4eaf8fdf..1c62ed2f 100644
+--- a/modules/evo/evo_integration.py
++++ b/modules/evo/evo_integration.py
+@@ -99,6 +99,7 @@ from .semantic_field      import SemanticField
+ from .semantic_runtime    import SemanticRuntime
+ from .prosody_engine      import ProsodyEngine, SynthesisParams, EmotionalState
+ from .prosody_semantic_adapter import ProsodySemanticAdapter
++from .actor_performance import ActorIntent, actor_packet
+ from .voice_characters    import get_character_profile
+ from .facial_performance  import FacialPerformanceOrchestrator, FacialPerformanceTick
+ from .switchblade_governor import SwitchbladeGovernor, SceneState, PriorityVector
+@@ -133,6 +134,7 @@ class EVOTick:
+ 
+     # Appended to retain the existing positional EVOTick constructor contract.
+     semantic_state:    Optional[SemanticField] = None
++    actor_performance: Optional[dict] = None
+ 
+     def to_pete_shoulder(self) -> dict:
+         """
+@@ -266,6 +268,7 @@ class EVOOrchestrator:
+         audience_frame: Optional[np.ndarray]  = None,
+         scene_state: Optional[SceneState]     = None,
+         additional_signals: Optional[VDISignals] = None,
++        actor_intent: Optional[ActorIntent] = None,
+     ) -> EVOTick:
+         """
+         Run one complete EVO cycle.
+@@ -295,6 +298,9 @@ class EVOOrchestrator:
+             emotional_state = facial_tick.performer_state
+             vdi_signals     = facial_tick.audience_signals
+ 
++        if actor_intent is not None:
++            emotional_state = actor_intent.emotional_state()
++
+         # Merge any additional signals
+         if additional_signals:
+             vdi_signals = self._merge_signals(vdi_signals, additional_signals)
+@@ -364,6 +370,7 @@ class EVOOrchestrator:
+             total_ms         = total_ms,
+             timestamp        = time.time(),
+             semantic_state   = semantic_state,
++            actor_performance = actor_packet(actor_intent, delivery_state, synthesis_params, semantic_state) if actor_intent is not None else None,
+         )
+ 
+         if self._tick_count % 30 == 0:  # Log every ~1 second at 30fps
+-- 
+2.43.0
+

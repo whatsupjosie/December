@@ -1,0 +1,22 @@
+From 6b599764b2c15c48a56fe771eee91f949729d89e Mon Sep 17 00:00:00 2001
+From: whatsupjosie <whatsupjosie@gmail.com>
+Date: Sat, 28 Nov 2026 11:17:33 -0800
+Subject: [PATCH 35/85] Reuse the identical canonical preset library for
+ recovered behavior runtime
+
+---
+ modules/animation_presets_complete.py | 2 ++
+ 1 file changed, 2 insertions(+)
+ create mode 100644 modules/animation_presets_complete.py
+
+diff --git a/modules/animation_presets_complete.py b/modules/animation_presets_complete.py
+new file mode 100644
+index 00000000..add19da7
+--- /dev/null
++++ b/modules/animation_presets_complete.py
+@@ -0,0 +1,2 @@
++"""Compatibility surface for the existing canonical animation vocabulary."""
++from .wired.animation_presets_complete import *
+-- 
+2.43.0
+

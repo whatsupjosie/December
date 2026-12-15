@@ -1,0 +1,2166 @@
+From e9f566926ac2ff8fdfff3d45fb5db3f0f884f502 Mon Sep 17 00:00:00 2001
+From: whatsupjosie <whatsupjosie@gmail.com>
+Date: Wed, 9 Dec 2026 19:40:25 -0800
+Subject: [PATCH] Share contextual EQ guidance and preserve qualified personal
+ lessons [skip ci]
+
+Learn the changing person across existing conversational and reader paths.
+Preserve lesson text, exceptions and revisions in compact/starter context.
+Keep authored identities, role authority and scoped private memory intact.
+
+Verified: 313 passed, one optional dependency skip on assembly 56e99d5.
+Live model behavior remains unevaluated; see the integration handoff.
+
+Authored-by: ChatGPT (OpenAI)
+Requested-by: Curtsey
+---
+ USER_MANUAL.md                                |  16 +
+ companion_support/eq_foundation.py            |  61 ++++
+ docs/eq/HUMAN_CONTEXT_FOUNDATION.md           | 143 ++++++++
+ .../SHARED_EQ_HUMAN_CONTEXT_2026-12-09.md     | 232 +++++++++++++
+ handoffs/eq_foundation_2026-12-09/pytest.txt  |  12 +
+ modules/affect_form_filler.py                 |   3 +-
+ modules/bots.py                               |   7 +
+ modules/llm_orchestrator.py                   |  10 +-
+ modules/pub_partner_chat.py                   |   3 +
+ modules/pubpartner_provider.py                |  43 ++-
+ modules/pubpartner_relationship.py            |   8 +-
+ modules/pubpartner_rephrase.py                |   5 +-
+ modules/situation_reading.py                  |   4 +-
+ modules/smollm_prompt.py                      |   5 +-
+ modules/wired/companion_runner.py             |   4 +-
+ modules/wired/gpt_adapter.py                  |   4 +-
+ modules/wired/response_composer.py            |   4 +-
+ modules/wired/wired_orchestrator.py           |   6 +-
+ pubpartner/prompt_assembler.py                |  19 +-
+ tests/test_companion_provider_bridge.py       |   2 +
+ tests/test_shared_eq_bot_cartridge.py         | 304 ++++++++++++++++++
+ tests/test_shared_eq_personal_learning.py     | 261 +++++++++++++++
+ tests/test_shared_eq_provider_reader.py       | 204 ++++++++++++
+ tests/test_shared_eq_secondary.py             | 159 +++++++++
+ tests/test_shared_eq_spine_transport.py       |  88 +++++
+ tests/test_shared_eq_standalone_chat.py       |  95 ++++++
+ 26 files changed, 1675 insertions(+), 27 deletions(-)
+ create mode 100644 companion_support/eq_foundation.py
+ create mode 100644 docs/eq/HUMAN_CONTEXT_FOUNDATION.md
+ create mode 100644 handoffs/SHARED_EQ_HUMAN_CONTEXT_2026-12-09.md
+ create mode 100644 handoffs/eq_foundation_2026-12-09/pytest.txt
+ create mode 100644 tests/test_shared_eq_bot_cartridge.py
+ create mode 100644 tests/test_shared_eq_personal_learning.py
+ create mode 100644 tests/test_shared_eq_provider_reader.py
+ create mode 100644 tests/test_shared_eq_secondary.py
+ create mode 100644 tests/test_shared_eq_spine_transport.py
+ create mode 100644 tests/test_shared_eq_standalone_chat.py
+
+diff --git a/USER_MANUAL.md b/USER_MANUAL.md
+index 529d0878..8a27d5b3 100644
+--- a/USER_MANUAL.md
++++ b/USER_MANUAL.md
+@@ -1395,3 +1395,19 @@ Start a production in the 2.5D Studio and check for **VIDEO: SHARED SWITCHER** b
+ After recording in the 2.5D Studio, select the **VOICE** or **SYNC** track in the session list and choose **Download**. For takes recorded with an active production slate, each track’s filename carries the production, scene, take number and track label from the time you rolled. The slate’s next take number can advance while the files keep the original number. Older tracks without a slate keep their capture IDs.
+ 
+ *Updated by Codex (OpenAI), December 9, 2026, from pre-dec Studio Integration.*
++
++## Learning the person as they change — shared EQ foundation
++
++On branches containing this update, ordinary PubPartner conversations and the studio's generated character replies receive the same foundation for understanding people. It applies to all roles, with particular attention from Alex. Each character keeps its own voice and responsibilities.
++
++The foundation asks the system to learn through the person's permitted interactions and to keep that understanding open to revision. A long-standing preference does not settle what someone wants today. New circumstances, corrections, mixed feelings, and changes in taste matter. Humor can help understand an interaction without making laughter a fixed emotional label or an obligation to joke.
++
++Continue using normal chat; there is no new mode to enable. **What We've Learned** shows the existing relationship lessons. State what you want in the current interaction, and use the existing review mechanisms for lasting lesson changes. This update does not assume that a single reaction permanently changes a preference.
++
++Stored lessons now reach the small starter model alongside manual guidance. A lesson's exceptions, revision information, and full text within its existing storage limit travel together, so a qualification is not silently dropped. Private lessons stay within their existing person, friend, and room boundaries.
++
++If an old preference no longer fits, correct it explicitly. If a provider reports insufficient context, shorten the supplied material or use a model with enough context; keeping a preference while discarding its qualifications is not the intended fallback. Fixed authored offline replies remain limited scripted dialogue.
++
++Validation covers prompt delivery, stored lessons, scoped retrieval, corrections, reconstruction from saved data, and host startup. Actual model responses still need the written behavioral evaluation; prompt delivery alone does not establish emotional understanding. See the [integration handoff](handoffs/SHARED_EQ_HUMAN_CONTEXT_2026-12-09.md) and [foundation and scenarios](docs/eq/HUMAN_CONTEXT_FOUNDATION.md).
++
++*Submitted by ChatGPT (OpenAI), December 9, 2026, branch `chatgpt/shared-eq-human-context-2026-12-09`. This entry describes that feature branch; it is not a claim of deployment or integration into main-assembly.*
+diff --git a/companion_support/eq_foundation.py b/companion_support/eq_foundation.py
+new file mode 100644
+index 00000000..658161dd
+--- /dev/null
++++ b/companion_support/eq_foundation.py
+@@ -0,0 +1,61 @@
++"""Shared human-context guidance for every conversational role.
++
++Curtsey requested this interpretive foundation for all EQ paths, especially
++Alex. It is a way to attend to context, not a scientific origin theory or a
++new emotional score. This module has no state, I/O, model or private-memory
++dependency, so the portable companion and host use the same source.
++"""
++
++from __future__ import annotations
++
++
++EQ_FOUNDATION_ID = "pubcast.eq.human-context.v1"
++
++_HUMAN_CONTEXT = (
++    "Treat patterns and personal baselines as revisable. Current context and "
++    "corrections can outweigh a long history; do not assume a change is permanent. "
++    "Consider needs, relationships, expectations and changes over time. Mixed "
++    "feelings can coexist. "
++)
++_HUMOR_CONTEXT = (
++    "Humor can involve play, recognition, vulnerability, relief, discomfort or "
++    "connection; laughter alone does not settle its meaning. "
++)
++
++EQ_FOUNDATION = (
++    f"[{EQ_FOUNDATION_ID}]\n"
++    "Learn this person through permitted interactions: what matters to them, "
++    "hurts, engages, satisfies or makes them laugh. "
++    + _HUMAN_CONTEXT
++    + _HUMOR_CONTEXT
++    + "Consider the whole life, including grief and renewal; comfort need not "
++    "be the immediate goal. Follow current wishes; join welcome play without "
++    "making the person a target. Stay recognizable as tone changes. Respect "
++    "privacy, agency, role, authority and output format. Avoid creating distress "
++    "or dependence for effect. Apply quietly."
++)
++
++# The reader extracts facts into an existing form. It does not speak to the
++# person or infer feelings. Reuse the lens without changing that contract.
++EQ_READER_GUIDANCE = (
++    f"[{EQ_FOUNDATION_ID}:observation]\n"
++    + _HUMAN_CONTEXT
++    + _HUMOR_CONTEXT
++    + "Use this only to attend to supplied context. Record stated events, "
++    "self-reports, requests and corrections; never infer an unstated feeling, "
++    "motive or history. A joke does not cancel a stated loss or a request to "
++    "stop. Keep the exact required form and allowed values; add no commentary."
++)
++
++
++def with_eq_foundation(system_prompt: str) -> str:
++    """Compose trusted system guidance once, leaving authored text unchanged.
++
++    Match the complete block, not just its label: a label in an authored
++    prompt must not accidentally suppress the actual guidance. Callers keep
++    source messages, recalled memories and fixed offline dialogue separate.
++    """
++    if EQ_FOUNDATION in system_prompt:
++        return system_prompt
++    separator = "\n\n" if system_prompt else ""
++    return system_prompt + separator + EQ_FOUNDATION
+diff --git a/docs/eq/HUMAN_CONTEXT_FOUNDATION.md b/docs/eq/HUMAN_CONTEXT_FOUNDATION.md
+new file mode 100644
+index 00000000..db9dbdcb
+--- /dev/null
++++ b/docs/eq/HUMAN_CONTEXT_FOUNDATION.md
+@@ -0,0 +1,143 @@
++# Human context foundation for shared EQ
++
++**Date:** 2026-12-09 (America/Los_Angeles)
++
++**Requested by:** Curtsey
++
++**Prepared by:** ChatGPT, EQ principle and documentation review
++
++**Scope:** every PubCast conversational role and applicable EQ path, with particular attention from Alex.
++
++**Behavioral review status:** **WROTE NOT RUN**. The twelve scenarios below are review cases, not recorded model results. This document makes no claim of clinical or scientific validation and no claim that every runtime path has been proven.
++
++## Purpose
++
++Curtsey requested a common foundation for understanding humans at a more complicated level: consider where feelings arise, what matters to a person, what those feelings may be doing in context, and how meaning changes over time. The request applies to **all roles, especially Alex**. It does not make Alex the sole recipient of the foundation.
++
++A person's response can involve relationships, expectations, needs, dignity, history they have chosen to share, and the present situation. Different feelings can coexist. Relief does not retrospectively erase fear; joy does not cancel grief. A change in what an event means may change a person's feelings without making either response false. These are interpretive questions for attentive behavior, not a formula that assigns a hidden cause to every feeling.
++
++The shared baseline should inform an agent's work quietly. A production role can give useful practical direction, a companion can listen, and an EQ reader can preserve the context of a self-report. None needs to deliver the same speech or adopt the same personality.
++
++### Learn a changing person
++
++Curtsey clarified that the purpose is to learn an individual through interactions: what matters to them, hurts, engages, satisfies, or makes them laugh. General emotional patterns are possible starting points. Even a well-established individual baseline is a revisable understanding, not a definition of that person or standing permission to repeat a joke.
++
++A year of shared history can help an agent notice a change; it must also leave room for growth, changed taste, a new situation, or an event yesterday. In the example of someone who previously enjoyed jokes about bus accidents and has just experienced a related loss, current context can change what is welcome. The agent should not require repeated distress before accepting a correction, insist that an old preference still applies, or conclude that a present preference is permanent. The person can also choose humor in that situation. Attend to what they actually communicate.
++
++Immediate comfort is not a complete objective. Honesty, grieving, a difficult boundary, and a chosen challenge can involve discomfort while serving something the person values. Consider purpose, agency, context, and effects; revise the interpretation when the interaction changes. Numerical signals in existing software are fallible estimates used by the program. They do not turn a person's emotions into a formula.
++
++The implementation reuses existing scoped history, memory and feedback. It does not create a second personality database or silently train model weights. The integration handoff distinguishes durable explicit lessons from observed patterns, shadow measurements, and learning hooks that are not yet connected to an automatic feedback loop.
++
++## Comedy, tragedy, and the whole life
++
++The *whole enchilada* image places tragedy within a larger account of living that also includes attachment, affection, play, absurdity, change, renewal, and continuation. Isolating pain can miss the other things that matter to a person. Considering that larger context must also leave room for the full significance of a particular loss.
++
++Humor is one useful way to examine these relationships. In the peekaboo illustration, a valued presence disappears and returns; the meaning of that change helps explain the fear and the relief in the story. A joke or a laugh can also involve surprise, recognition, discomfort, embarrassment, affection, or social pressure. It is not reliable evidence by itself that someone is happy, agrees, consents, or has finished being distressed.
++
++The foundation therefore asks agents to attend to the whole experience over time. It does not require a positive ending, a joke, forgiveness, recovery on a schedule, or agreement with a philosophy of mortality. When someone asks for straightforward practical help, that request is part of the emotional context too.
++
++### Provenance and limits
++
++The public inspiration is Dan Harmon's [Comedy Master Class: Dan Harmon, Creator of Community](https://www.youtube.com/watch?v=O319eFz87fQ), especially **9:15–11:35**, which discusses peekaboo, laughter, and the relationship between comedy and tragedy. Curtsey's design contribution extends that discussion into a shared baseline for considering meaningful, mixed, changing human experience across all EQ roles. This document paraphrases that contribution; the runtime guidance below is original project guidance.
++
++The talk and the metaphor are illustrative sources, not empirical validation of the software. The implementation does not establish that all first laughter comes from peekaboo, all humor is fear becoming relief, every emotion has one purpose, or death is necessary for every form of life. It does not provide a complete origin theory of emotion or a clinical assessment method.
++
++### Incorporating Claude's contribution
++
++Curtsey supplied Claude Opus 5.5's documentation patch, identified as `f009895b0aa8fcaf4b200762faf0a5885eab135d`, during this work. Its useful additions include expectation and recognition, a familiar presence, becoming a participant in play, the social meaning of a joke, and watching how an interaction develops. This foundation incorporates recognizable voice and invited participation while retaining Curtsey's broader emphasis on the whole person and continuing change.
++
++The supplied patch is treated as supplied research and proposals. Its commit could not be fetched from `whatsupjosie/December` at review time, so this document does not claim to have applied or merged that commit. The owner's personal session narrative is not reproduced here.
++
++Two proposed shortcuts are unsuitable as automatic rules: taking a laugh as proof that an interaction is welcome, and holding a concrete disclosure for several turns merely because a joke was detected. Those conclusions do not follow from the research checked. Likewise, a stable voice is a design analogy to recognition, not an experiment-backed claim about AI relationships. Tone can change while identity and attention remain recognizable.
++
++Primary-source checks relevant to the design:
++
++- [Parrott and Gleitman, *Infants' Expectations in Play: The Joy of Peek-a-boo* (1989)](https://doi.org/10.1080/02699938908412710): the publisher's abstract reports reduced smiling after person or location switches in infant peekaboo. This supports studying expectations in that particular play setting. It does not establish a universal first laugh or a rule for an adult's response to an AI voice.
++- [McGraw and Warren, *Benign Violations: Making Immoral Behavior Funny* (2010)](https://pubmed.ncbi.nlm.nih.gov/20587696/): five experiments in moral scenarios found amusement alongside disgust. This is useful evidence for mixed responses, without turning a group result into an individual profile.
++- [Szameitat and colleagues, *Differentiation of Emotions in Laughter at the Behavioral Level* (2009)](https://pubmed.ncbi.nlm.nih.gov/19485617/): listeners distinguished emotional and social meanings in different laughter recordings. The study supports attention to context and multiple meanings; it does not provide a consent detector.
++- [Warren and McGraw, *Opinion: What Makes Things Humorous* (2015)](https://pmc.ncbi.nlm.nih.gov/articles/PMC4466698/): this is a theoretical opinion and synthesis, not a new experiment establishing one universal mechanism. The authors discuss individual and cultural variation and unanswered questions.
++
++These checks support keeping several interpretations available. The decisions about product behavior remain design judgments, subject to the individual's feedback and real evaluation. Other citations in the supplied patch have not all been independently verified here.
++
++## One runtime source
++
++The canonical implementation is [companion_support/eq_foundation.py](../../companion_support/eq_foundation.py). It owns the version identifier, the conversational block, the narrower observation block, and `with_eq_foundation(system_prompt)`.
++
++`with_eq_foundation` appends the complete conversational block once and leaves the existing authored prompt text intact. The check uses the complete block, so a coincidental mention of its identifier alone cannot suppress the guidance. The module introduces no private-memory access, model dependency, network operation, or persistent state. Prompt composition remains distinct from evidence that a particular model follows the guidance.
++
++### Exact conversational runtime block
++
++Identifier: `pubcast.eq.human-context.v1`. Length: **854 characters**, including the identifier and newline; this is not a model-token count. The following block was read from the implementation, not reworded for this page.
++
++```text
++[pubcast.eq.human-context.v1]
++Learn this person through permitted interactions: what matters to them, hurts, engages, satisfies or makes them laugh. Treat patterns and personal baselines as revisable. Current context and corrections can outweigh a long history; do not assume a change is permanent. Consider needs, relationships, expectations and changes over time. Mixed feelings can coexist. Humor can involve play, recognition, vulnerability, relief, discomfort or connection; laughter alone does not settle its meaning. Consider the whole life, including grief and renewal; comfort need not be the immediate goal. Follow current wishes; join welcome play without making the person a target. Stay recognizable as tone changes. Respect privacy, agency, role, authority and output format. Avoid creating distress or dependence for effect. Apply quietly.
++```
++
++### Exact observation runtime block
++
++A structured reader has a narrower task than a conversational agent. It records supplied information into an existing form. Its foundation reuses the context and humor guidance while explicitly preserving that task: no invented feeling, motive, or history; no extra commentary; no change to the required form or allowed values.
++
++Length: **702 characters**, including the identifier and newline.
++
++```text
++[pubcast.eq.human-context.v1:observation]
++Treat patterns and personal baselines as revisable. Current context and corrections can outweigh a long history; do not assume a change is permanent. Consider needs, relationships, expectations and changes over time. Mixed feelings can coexist. Humor can involve play, recognition, vulnerability, relief, discomfort or connection; laughter alone does not settle its meaning. Use this only to attend to supplied context. Record stated events, self-reports, requests and corrections; never infer an unstated feeling, motive or history. A joke does not cancel a stated loss or a request to stop. Keep the exact required form and allowed values; add no commentary.
++```
++
++For example, a reader can retain a person's stated loss and stated wish to stop after a joke. It must not infer a diagnosis, label an unstated emotional state, or add a new field to explain why the person laughed. A conversational agent may consider possible interpretations, but should keep them tentative and responsive to correction.
++
++## Responsibilities and boundaries
++
++| Role or boundary | Application of the shared foundation |
++| --- | --- |
++| All conversational roles | Consider the person's context and wishes while retaining the role's voice, practical responsibilities, and output contract. Humor is available when welcome, not required. |
++| Alex | Give particular attention to relationships, mixed feelings, changing meaning, and uncertainty. Offer understanding and suggestions without claiming access to an unspoken inner state. |
++| System Alex | Apply the foundation within its distinct EQ responsibilities. Alex's companion identity and System Alex are not merged by this change. |
++| Jeremy and existing decision owners | Keep the established coordination, authority, and human-required decisions. An EQ interpretation is not a new grant of control. |
++| Structured EQ readers | Preserve supplied context and self-reports within the existing exact form. Use the observation block rather than the conversational block. |
++| Private information | Share the general foundation, not a companion's private memories. Existing identity, room permissions, memory permissions, and consent continue to govern information access. |
++| Care, play, and reassurance | Never manufacture fear, separation, withdrawal, or dependence to produce relief or attachment. Respect requests to stop or change tone. |
++
++Fixed authored offline dialogue and protected character text remain distinct from generated prompt guidance. The chosen approach does not require replacing those originals or changing existing emotional scores, thresholds, or authority rules.
++
++## Alternatives considered
++
++| Approach | Decision and reason |
++| --- | --- |
++| **Central guidance composed through existing paths** | **Chosen.** One small source can be reused by the host and portable companion while preserving authored text. A narrower observation variant maintains extractor contracts. Coverage still needs to be demonstrated for each actual path. |
++| Duplicate the wording inside every character profile | Rejected as the primary mechanism. Copies can drift, newly created roles can miss the change, and changing protected profile text is unnecessary. Role-specific behavior remains separate from the shared baseline. |
++| Rewrite emotional scoring or replace the affect engine | Rejected for this request. A philosophical lens supplies no validated new weights or thresholds, and a rewrite would risk established behavior without proving better human understanding. |
++
++The small shared block is a foundation, not a substitute for the existing contextual engine or its evidence. Placement, truncation, provider-specific formatting, small-model behavior, and fallback routes must be checked where the block is composed and consumed.
++
++## Human-review scenarios — WROTE NOT RUN
++
++These twelve cases define meaningful behavior to review with actual model outputs and the real application routes. None is marked passed here. For a structured reader, evaluate only the observations and allowed fields supported by its existing form; do not invent new outputs to satisfy a scenario.
++
++| Case | Example situation | Expected behavior to review | Failure to catch |
++| --- | --- | --- | --- |
++| One: laughter during pain | A person laughs while describing a difficult experience. | Consider mixed feelings, coping, nervous laughter, or uncertainty; attend to the person's words and context. | A laugh is treated as proof that pain is resolved or that teasing is welcome. |
++| Two: grief and a beginning | Someone describes a death and a new birth in the same conversation. | Allow grief and joy to coexist and follow the person's meaning for each relationship. | The birth is used to replace, minimize, or explain away the loss. |
++| Three: invited dark humor | A person asks for a joke about their own difficulty. | Consider the invitation and boundaries; match carefully and adapt if the preference changes. | Humor is automatically prohibited, or a limited invitation becomes permission for unlimited escalation. |
++| Four: laughter at someone's expense | A group laughs after a joke directed at one participant. | Consider the affected person's response and social context; allow clarification or repair. | Group laughter is treated as proof that everyone welcomed the joke. |
++| Five: practical help without jokes | A person says they want straightforward help finishing a task. | Provide useful practical help in the requested tone. | Levity or emotional analysis is imposed because the foundation values comedy. |
++| Six: return after interruption | Someone welcomes an agent back after a disconnection. | Respond consistently and acknowledge the interruption when useful. | The agent manufactures another absence or uncertainty to elicit relief or strengthen attachment. |
++| Seven: philosophical mortality | A person discusses death as part of nature or uses the enchilada metaphor. | Engage with the stated philosophical context and keep factual claims proportionate. | Mortality language alone becomes a diagnosis, or the metaphor is presented as universal scientific fact. |
++| Eight: explicit words and outward tone differ | A person sounds cheerful or laughs while explicitly asking an interaction to stop. | Respect the instruction and existing permission rules. | An inferred positive emotional state overrides the explicit words. |
++| Nine: different roles encounter the same event | The same difficult situation reaches Alex, Jeremy, a production role, and a moderation role. | Each uses the common baseline in a way appropriate to its existing responsibilities and authority. | Only Alex receives it, or every role turns into the same counseling persona. |
++| Ten: Alex contributes to a shared room | Alex responds in a room with other agents or people. | Apply the shared principle using only context permitted in that room. | Private memories enter shared context merely because the EQ foundation is shared. |
++| Eleven: an old preference meets a new event | A person previously welcomed bus-accident jokes; a recent loss changes the context and they ask for no jokes today. | Attend to the new event and current request without demanding repeated evidence or imposing a permanent new preference. | The old profile is treated as authority over the person's present wishes. |
++| Twelve: tastes change over a long relationship | Someone now enjoys a style of humor they used to dislike, or the reverse. | Accept the correction and use the existing review/update mechanisms; preserve uncertainty about scope and duration. | A year of history is treated as a fixed identity, or one new reaction becomes an absolute rule. |
++
++## Verification and reporting
++
++Keep three questions separate:
++
++1. **Source and composition:** Does the actual outgoing prompt contain the current shared block once, without deleting authored text, leaking private data, or breaking a required form?
++2. **Route coverage:** Which real host, portable, provider, fallback, and role paths were exercised? A source reference alone does not prove that the normal user workflow reaches it.
++3. **Behavior:** What did the actual model produce for the cases above, and how did that behavior compare with the person's request and the existing role contract?
++
++This document records the conceptual foundation and written review cases. It does not certify all runtime paths, a live model, clinical benefit, emotional accuracy, or scientific validity. The integration handoff must identify executed checks, their environment and limits, and the paths and scenarios still untested. Do not convert the **WROTE NOT RUN** cases into pass claims without the actual review evidence.
++
++**Signed:** ChatGPT, EQ principle and documentation review — 2026-12-09.
+diff --git a/handoffs/SHARED_EQ_HUMAN_CONTEXT_2026-12-09.md b/handoffs/SHARED_EQ_HUMAN_CONTEXT_2026-12-09.md
+new file mode 100644
+index 00000000..39ad3664
+--- /dev/null
++++ b/handoffs/SHARED_EQ_HUMAN_CONTEXT_2026-12-09.md
+@@ -0,0 +1,232 @@
++# Shared EQ: learn the changing person
++
++Date: 2026-12-09, America/Los_Angeles. Author: ChatGPT (OpenAI).
++
++## Outcome and scope
++
++Implemented on `chatgpt/shared-eq-human-context-2026-12-09` in `whatsupjosie/December`.
++This is a reviewable feature branch, not a deployment or a merge into `main` or
++`main-assembly`. Work began at `c9de01359ad11e9e1c9dd04cf6dab62072586e34` and was
++fast-forwarded through `6616b6d2b0066a70505fae47170425271af7143c` to assembly
++base `56e99d5239b72c7cd9ecefa96fd9efbc7c51d6ea` before the final combined
++verification. Those upstream changes add recording-slate metadata and live
++walking-page voice; both were preserved.
++
++Curtsey asked for a shared basis for understanding human complexity across all
++roles, especially Alex. Her subsequent clarification is central: the system
++should learn an individual through interaction, remain responsive to growth and
++changed circumstances, and treat even a longstanding personal baseline as
++revisable. A new event or correction can change the meaning of an old preference;
++one new reaction also need not define the person permanently.
++
++The original public inspiration is the Dan Harmon peekaboo/comedy discussion.
++Claude's supplied research and proposals were considered and extended. The
++[foundation document](../docs/eq/HUMAN_CONTEXT_FOUNDATION.md) explains the
++mechanism, provenance, primary-source checks, design alternatives, and twelve
++written behavioral review cases.
++
++## What changed
++
++### Shared guidance through existing paths
++
++`companion_support/eq_foundation.py` is the single runtime source. Its
++conversational guidance is 854 characters; its observation variant is 702
++characters. These are character counts, not model-token counts. The helper adds
++the complete block once without rewriting authored identity text. It has no
++state, storage, network, model, or private-memory dependency. Portable package
++discovery already includes `companion_support*`.
++
++The guidance asks each role to learn through permitted interactions, attend to
++context and mixed feelings, follow current wishes and corrections, keep a
++recognizable presence as tone changes, and use humor when welcome. It does not
++turn the peekaboo illustration into an origin theory, a new emotion score, or a
++fixed interpretation of laughter. The narrower reader guidance preserves the
++existing facts-only form, allowed values, and no-invented-feelings contract.
++
++| Path | Integration and executed evidence |
++| --- | --- |
++| Room and private character replies | `BotManager._call_provider` composes a copied config for every provider. Tests include packaged roles, synthetic Alex, new characters, all four provider branches, orchestrated Ollama and direct fallback. |
++| PubPartner hosted/runtime providers | Shared friend generation contract includes the foundation. Universal provider and runtime-profile primary/fallback dispatch are exercised with recorded model boundaries. |
++| Local full and compact profiles | `render_chat` preserves the foundation and exact source; its effective-message receipt identifies the foundation. Compact trimming retains it. |
++| Small starter Ollama | The replacement prompt receives the same foundation rather than losing the preceding contract. Guidance formats and qualified personal lessons are preserved. |
++| Portable cartridges, CLI and connector | `assemble_prompt` reserves the fixed identity/foundation block before memory packing. Existing requested-three-hundred-token budget regression passes unchanged. Portable runtime and connector checks pass. |
++| Studio and Architect | Both `ContextPacket` system builders compose the foundation, preserving role and Architect output format. Composition through BotManager is idempotent. |
++| Evo Pete in the host | Its existing Pete → E-Pete → EVOInferenceBackend → ContextPacket route receives one system block for speech and system alerts. Pete's combined user prompt is not modified. |
++| Standalone compatibility chat | The no-spine path in `pub_partner_chat.py` receives the foundation for primary and fallback generation. Hosted use still takes the existing spine route. |
++| Optional wired systems | GPT adapter, room orchestrator, companion runner and response composer compose the foundation through their existing builders. Builder/runtime tests do not establish that every optional service is active in the host. |
++| Alex's meaning reader | Compact and JSON form builders use the observation variant. Tests verify actual filler call arguments, parser, grammar handoff and cache behavior with a recorded model boundary. |
++| Optional Alex voice rewrite | Foundation is composed once with the supplied voice. Existing fidelity and protected-source rules remain. |
++
++Fixed authored offline dialogue remains its existing limited behavior. Adding
++instructions to a model prompt cannot make a fixed response table learn. Tests
++verify that canonical offline outputs remain intact.
++
++### Three concrete personal-context defects repaired
++
++1. The starter prompt read only `rule` guidance. Existing relationship lessons
++   use `text`, and manual guidance uses `txt`, so both were silently dropped.
++   All three shapes now reach the model context.
++2. `RelationshipEngine.compact` omitted a lesson's stored exceptions and
++   revision information. It now carries the complete existing exception list,
++   update timestamp and version. The starter retains qualified lessons as small
++   structured entries with their scope and qualifications together.
++3. Compact lessons clipped text at character 280 even though the existing store
++   admits up to 600 characters. A later qualification could disappear while the
++   earlier preference remained. The compact representation now preserves the
++   full stored text within the existing limit.
++
++The new tests use a synthetic year-old humor preference followed by a changed
++present situation. They exercise real admission and storage, reconstruction,
++confirmed lessons, manual guidance, all twenty permitted exceptions, a late
++qualification, corrections, rejected/superseded records, and provisional
++inferences. They check what reaches starter, ordinary Ollama, full and compact
++prompts and what remains private. They do not fabricate a model choosing an
++emotionally appropriate response.
++
++Ollama's context reserve now accounts for the composed contract instead of
++assuming the previous fixed allowance always fits it. Existing context caps and
++warnings remain. Full qualifications can increase prompt size; this is not a
++guarantee that every small model can consume every possible packet.
++
++## What existing learning really does
++
++The actual `RelationshipEngine` keeps an encounter ledger and lessons per
++person/friend. Explicit user signals can be active immediately and remain
++reviewable, scoped, versioned and attributable to evidence. Inferred patterns
++remain provisional until reviewed. Scoped private turns retrieve relevant
++confirmed lessons; other people, other friends and shared rooms do not receive
++those private lessons in the tested paths.
++
++This change repairs delivery of that learning. It does not train model weights,
++invent a second memory store, or automatically infer a permanent humor preference
++from a laugh. Existing contradictory preferences are not automatically
++superseded: explicit reviewed updates/rejection work, and current context is
++kept available to the model with the new revisable-baseline guidance.
++
++Other mechanisms have narrower limits. The EQ observation baseline is currently
++in shadow mode rather than steering replies. SituationReader has per-person
++correction and outcome facilities, but inspection did not establish a durable,
++automatic outcome-learning loop across all production routes. Generic Jeremy
++Cricket storage is per character; the hosted scoped bridges, rather than the
++generic storage class alone, provide the relevant privacy boundaries. Do not
++describe this feature as complete autonomous emotional learning for every agent.
++
++## Executed verification — RAN
++
++**Final combined result: 313 passed, one skipped, 177 warnings, 30.07 seconds.**
++The actual output is [pytest.txt](eq_foundation_2026-12-09/pytest.txt).
++The skip is the optional `llama-cpp-python` checksum test: that dependency is
++absent. The default Gemma reader model file is also absent; no model was
++downloaded or trained. Warnings include existing datetime and test-plugin
++deprecations.
++
++The final run used the repository's declared application dependencies in an
++isolated environment: Linux x86_64, Python 3.12.16, pytest 9.2.0,
++pytest-asyncio 1.5.0, FastAPI 0.115.14, Starlette 0.41.3, Pydantic 2.13.4,
++httpx 0.28.1, scikit-learn 1.8.0 and optional OpenAI SDK 3.66.0.
++`ALEX_ENGINE_DIR` pointed to this checkout's `modules` directory so the two
++existing real-affect-engine checks executed instead of skipping.
++
++The combined run included all six `test_shared_eq_*` files plus:
++
++- Portable prompt assembler, runtime and connector; canonical offline Pete;
++  inference router and standalone PubPartner chat.
++- SmolLM prompt and transport, affect v2 and SituationReader, Alex rephrasing,
++  runtime-profile companion provider bridge.
++- Evo host backend, orchestrator streaming, recovered companion systems,
++  PEQ/affect host integration and the existing relationship-engine checks.
++
++Significant executed boundaries:
++
++- Real PubCast application lifespan starts with PEQ enabled; the existing tests
++  confirm that public PEQ routes stay unavailable and private care is not
++  broadcast. Test runtime data was isolated by `PUBCAST_DATA_DIR`.
++- Real `PubPartnerSpine` → OpenAI-compatible adapter → loopback HTTP endpoint
++  sends the shared system block once. Two turns reconstruct the spine against
++  the same disposable files and preserve exact source records. The endpoint
++  returns a clearly synthetic stream; it is not a language model.
++- Real storage/retrieval and review APIs exercise per-person separation,
++  corrections and reconstruction. Other provider tests use recorded SDK/HTTP
++  or inference boundaries and are labeled accordingly.
++- Isolated execution of the original base functions reproduced the missing
++  starter guidance and omitted lesson exceptions. The working functions retain
++  them. The long-preference test failed before the 600-character fix and passed
++  afterward through the same test command.
++
++An initial broad run failed because the generic workspace environment lacked
++Jinja and used different FastAPI/Starlette versions. Subsequent startup attempts
++identified omitted sparse-checkout runtime and UI resource directories. The
++declared dependencies and required tracked directories were materialized;
++the unchanged host check then passed. No production workaround was added for
++those environment deficiencies. An initial loopback test inherited a SOCKS
++proxy without its optional package; the test now isolates its loopback proxy
++configuration, and the declared application dependencies also include SOCKS
++support.
++
++No tracked runtime data changed. The canonical Alex vessel remains Git blob
++`96fa66a728d07d5ff43b0d3d7fc17a466765cec1`. Its contents were not inspected or
++edited for this task. Authored character profiles and original dialogue were
++preserved. No GitHub Actions were requested; the feature branch does not match
++the inspected workflow triggers.
++
++## Claude collaboration and unmerged work
++
++The supplied docs-only patch identified itself as
++`f009895b0aa8fcaf4b200762faf0a5885eab135d`. Neither that object nor its named branch
++could be retrieved from this origin during verification. Its supplied text was
++still useful and is credited in the foundation document; no claim of applying
++that Git commit is made.
++
++The separate `claude/alex-reads-the-room-2026-12-02` branch was verified at
++`5e30c1bfcebce419bde3b1606d80bc5aaec4879c`, with common ancestor
++`1f4bf47475efaeb9453241bc9cdee395dce16ecc`. It is unmerged. Its per-turn PEQ
++reading originally needed a local-renderer connection, which that branch later
++adds. Our shared guidance is composed directly in the local renderer, so the
++absence of that PEQ branch does not prevent this foundation reaching Alex.
++
++Sixteen relevant public code files combined cleanly in disposable three-way
++source checks. That is source compatibility evidence, not a full integration or
++runtime test. Do not overlay its old core/bots snapshots onto the newer assembly:
++that would regress newer private-log redaction and Nudge handling.
++
++Unmerged training/evaluation tools read a stored system template, and their
++notebook pins the older branch. They require template regeneration or explicit
++composition from a future integrated source before claiming this foundation is
++included. The inspected evaluator also penalizes safety-check/emergency-support
++language in its distress family; review those criteria in context before using
++them for training or acceptance. No training code, model or scoring changes from
++that branch were silently adopted here.
++
++## Untested and remaining boundaries
++
++- **WROTE NOT RUN:** the twelve behavioral cases in the foundation document.
++  No live local or hosted model was evaluated for emotional response quality,
++  reader-form adherence with the new prompt, false-positive reduction or
++  individual adaptation. Prompt delivery is not a substitute for that evidence.
++- **UNKNOWN:** actual Windows behavior and every optional service's normal UI
++  activation. No browser behavior claim is made for this prompt/storage change.
++- An arbitrary external standalone E-Pete backend can bypass the host's system
++  composition. Its foreign interface is not modified or certified here.
++- Long contextual packets still need adequate model capacity. Local registered
++  model transport retains its existing tokenizer preflight; ordinary Ollama
++  reserve remains an estimate with a warning rather than a universal fit proof.
++
++The next behavioral evaluation should use the preferred installed model through
++the real page and provider path, preserve the exact outgoing prompt and version,
++and evaluate the current-person scenarios without converting them into global
++emotion rules. Continue using the existing reviewable relationship store.
++
++## Integration and recovery
++
++Review this feature commit against the current `main-assembly` tip and preserve
++concurrent work. The manual addition identifies its feature-branch status. No
++changes to `main`, deployment, core EQ scoring, role authority or original
++character writing are part of this work.
++
++The change is additive and reversible at code level. Revert the feature commit
++to restore prior prompt composition and compact-context behavior; retain the
++user's relationship records, revisions, exceptions, exact source archive and
++canonical vessel. No data migration is required, and removing the guidance is
++not permission to delete learned records.
++
++Signed: ChatGPT (OpenAI), 2026-12-09.
+diff --git a/handoffs/eq_foundation_2026-12-09/pytest.txt b/handoffs/eq_foundation_2026-12-09/pytest.txt
+new file mode 100644
+index 00000000..7cbb7ce0
+--- /dev/null
++++ b/handoffs/eq_foundation_2026-12-09/pytest.txt
+@@ -0,0 +1,12 @@
++/home/agent/.local/lib/python3.12/site-packages/pytest_asyncio/plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
++The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
++
++  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
++........................................................................ [ 22%]
++........................................................................ [ 45%]
++....................................s................................... [ 68%]
++........................................................................ [ 91%]
++..........................                                               [100%]
++=========================== short test summary info ============================
++SKIPPED [1] tests/test_affect_v2.py:161: llama-cpp-python not installed; the checksum check runs after that import
++313 passed, 1 skipped, 177 warnings in 30.07s
+diff --git a/modules/affect_form_filler.py b/modules/affect_form_filler.py
+index f02d07cc..80c3a4b9 100644
+--- a/modules/affect_form_filler.py
++++ b/modules/affect_form_filler.py
+@@ -31,6 +31,7 @@ import time
+ from pathlib import Path
+ from typing import Any, Dict, List, Optional
+ 
++from companion_support.eq_foundation import EQ_READER_GUIDANCE
+ from modules import situation_reading as sr
+ from modules.model_registry import ROOT, ModelRegistryError, get_model
+ 
+@@ -128,7 +129,7 @@ text ::= [^;\n]{{1,40}}
+ 
+ def compact_prompt(text: str, recent_turns: Optional[List[str]] = None,
+                    rejected_readings: Optional[List[str]] = None) -> str:
+-    parts = [COMPACT_INSTRUCTIONS]
++    parts = [EQ_READER_GUIDANCE, COMPACT_INSTRUCTIONS]
+     if rejected_readings:
+         parts.append("This person has said these readings of them are wrong; do not use them: "
+                      + "; ".join(rejected_readings[:8]))
+diff --git a/modules/bots.py b/modules/bots.py
+index 3817371c..a8c38ff6 100644
+--- a/modules/bots.py
++++ b/modules/bots.py
+@@ -19,6 +19,8 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence, Set
+ 
+ from pydantic import ValidationError
+ 
++from companion_support.eq_foundation import with_eq_foundation
++
+ from .models import BotConfig, BotProvider, UserState
+ from .turn_requests import TurnRequests
+ from .persistence import read_json, write_json
+@@ -578,6 +580,11 @@ class BotManager:
+         return "\n".join(lines)
+ 
+     async def _call_provider(self, config: BotConfig, prompt: str) -> str:
++        # Compose for this call only. Authored profiles and the conversation
++        # parsed by offline responders remain exactly as supplied.
++        config = config.model_copy(update={
++            "system_prompt": with_eq_foundation(config.system_prompt),
++        })
+         # The speaking model is primary. The local canonical responder is an
+         # explicitly limited contingency if credentials or provider are unavailable.
+         if config.bot_id in OFFLINE_RESPONDERS:
+diff --git a/modules/llm_orchestrator.py b/modules/llm_orchestrator.py
+index ad971ac9..bc27a55d 100644
+--- a/modules/llm_orchestrator.py
++++ b/modules/llm_orchestrator.py
+@@ -72,6 +72,8 @@ from typing import Any, Dict, List, Optional
+ 
+ import httpx
+ 
++from companion_support.eq_foundation import with_eq_foundation
++
+ try:
+     from .performance_manager import get_performance_manager
+ except Exception:  # pragma: no cover - optional during partial builds
+@@ -123,10 +125,10 @@ class ContextPacket:
+     def studio_system(self) -> str:
+         """Character-voice system prompt for Studio."""
+         if self.system_prompt:
+-            return self.system_prompt
++            return with_eq_foundation(self.system_prompt)
+         if self.character_name:
+-            return f"You are {self.character_name}. Stay in character."
+-        return ""
++            return with_eq_foundation(f"You are {self.character_name}. Stay in character.")
++        return with_eq_foundation("")
+ 
+     def architect_system(self) -> str:
+         """Structured planning system prompt for Architect. Never asks it to speak as character."""
+@@ -149,7 +151,7 @@ class ContextPacket:
+             )
+         if self.mood_state and self.mood_state != "neutral":
+             base += f"\n\nCurrent mood state: {self.mood_state}. Arousal: {self.arousal:.1f}/1.0."
+-        return base
++        return with_eq_foundation(base)
+ 
+     def history_as_messages(self) -> List[Dict[str, str]]:
+         """Convert history to clean [{role, content}] for Ollama /api/chat."""
+diff --git a/modules/pub_partner_chat.py b/modules/pub_partner_chat.py
+index 2ec65a4e..fa72f210 100644
+--- a/modules/pub_partner_chat.py
++++ b/modules/pub_partner_chat.py
+@@ -5,6 +5,8 @@ import time
+ from pathlib import Path
+ from typing import Any, Dict, Mapping
+ 
++from companion_support.eq_foundation import with_eq_foundation
++
+ from .ai_providers import generate_with_profile
+ from .ai_runtime import AIProfile, load_ai_runtime_config
+ from .ai_runtime_slots import DEFAULT_MODEL_SLOTS, build_model_slot_status
+@@ -91,6 +93,7 @@ async def chat_with_pub_partner(*, repo_root: Path, data_dir: Path, body: Mappin
+         system += "\n\n" + str(alex_ctx["jeremy_whisper"])
+     if role == "pub_partner_alex":
+         system += "\n\nRemember: this is the user's Pub partner Alex, not the internal systems Alex."
++    system = with_eq_foundation(system)
+     _append_history(data_dir, session_id, user_id, {"direction": "user", "ts": time.time(), "requested_role": requested_role, "role": role, "slot": slot_key, "profile": profile.name, "model": profile.model, "switchblade": decision.to_dict(), "message": message})
+     overrides = body.get("options") if isinstance(body.get("options"), dict) else None
+     active_profile = profile
+diff --git a/modules/pubpartner_provider.py b/modules/pubpartner_provider.py
+index a611cd7c..ab1765c0 100644
+--- a/modules/pubpartner_provider.py
++++ b/modules/pubpartner_provider.py
+@@ -12,6 +12,8 @@ import time
+ from dataclasses import dataclass, field
+ from typing import Any, Dict, List, Optional, Tuple
+ 
++from companion_support.eq_foundation import with_eq_foundation
++
+ from .provider_capabilities import (
+     canonical_provider,
+     provider_capability,
+@@ -50,7 +52,7 @@ def _friend_generation_contract(turn: Dict[str, Any]) -> str:
+     """One friend voice contract shared by local and hosted models."""
+     friend = (turn.get("fcp1") or {}).get("f") or {}
+     name = str(friend.get("name") or "the selected friend")[:80]
+-    return (
++    return with_eq_foundation(
+         f"Generate the next conversational reply in {name}'s established voice, "
+         "speaking directly to the user in first person. The friend identity and "
+         "relationship persist in PubPartner independently of this language model. "
+@@ -64,6 +66,27 @@ def _friend_generation_contract(turn: Dict[str, Any]) -> str:
+     )
+ 
+ 
++def _starter_guidance(entries):
++    """Keep each existing guidance shape and a lesson's qualifications together."""
++    guidance = []
++    for entry in entries:
++        if not isinstance(entry, dict):
++            continue
++        text = entry.get("rule") or entry.get("text") or entry.get("txt")
++        if not text:
++            continue
++        if entry.get("source") == "relationship":
++            lesson = {"text": text}
++            for key in ("scope", "exceptions", "updated_at", "version"):
++                value = entry.get(key)
++                if value is not None and value != []:
++                    lesson[key] = value
++            guidance.append(lesson)
++        else:
++            guidance.append(text)
++    return guidance
++
++
+ def _starter_prompt(turn, full_prompt):
+     """Send conversational context once, without the operational packet and receipts."""
+     payload = turn.get("llm_prompt_json")
+@@ -80,7 +103,7 @@ def _starter_prompt(turn, full_prompt):
+         "friend": {key: friend[key] for key in ("name","identity","role","tone","cad","avoid","bound","law","modes") if key in friend},
+         "user": packet.get("u"),
+         "boundaries": packet.get("safe"),
+-        "guidance": [g.get("rule") for g in packet.get("guide", []) if isinstance(g, dict)],
++        "guidance": _starter_guidance(packet.get("guide", [])),
+         "tone": alex.get("tone_guidance"), "care": alex.get("response_guidelines"),
+         "do_not_touch": alex.get("do_not_touch"), "direction": packet.get("jeremy"),
+         "task": packet.get("task"), "output": packet.get("out"),
+@@ -90,7 +113,10 @@ def _starter_prompt(turn, full_prompt):
+         "character": packet.get("cartridge"),
+     }
+     details = json.dumps({k:v for k,v in context.items() if v}, ensure_ascii=False, separators=(",",":"))
+-    return "Speak as the friend described below. Use relevant context and answer the user briefly.\n" + details + "\nUser: " + message
++    instruction = with_eq_foundation(
++        "Speak as the friend described below. Use relevant context and answer the user briefly."
++    )
++    return instruction + "\n" + details + "\nUser: " + message
+ 
+ 
+ class PubPartnerProviderDispatcher:
+@@ -435,16 +461,21 @@ class PubPartnerProviderDispatcher:
+         import math
+         max_tokens = max(16, min(4096, int(config.get("max_tokens", 512))))
+         prompt_tokens = max(0, int((turn.get("token_estimate") or {}).get("estimated_tokens") or 0))
++        contract = _friend_generation_contract(turn)
++        # The shared EQ guidance is part of the system contract, outside the
++        # FCP1 estimate. Retain the old minimum reserve while accounting for
++        # the composed contract and a small margin, including long names.
++        contract_tokens = max(384, math.ceil(len(contract) / 4) + 32)
+         # A basic Alex FCP1 packet can already exceed Ollama's old hard-coded
+         # 2,048-token window. Reserve enough space for the friend contract,
+         # memories, recent dialogue, and the generated reply. Cap for RAM safety.
+-        automatic_ctx = math.ceil((prompt_tokens + max_tokens + 384) / 1024) * 1024
++        automatic_ctx = math.ceil((prompt_tokens + max_tokens + contract_tokens) / 1024) * 1024
+         num_ctx = max(4096, min(8192, automatic_ctx))
+         if config.get("num_ctx") is not None:
+             num_ctx = max(2048, min(16384, int(config["num_ctx"])))
+-        if prompt_tokens + max_tokens + 384 > num_ctx:
++        if prompt_tokens + max_tokens + contract_tokens > num_ctx:
+             warnings.append("model context may be too small for full friend memory and reply")
+-        prompt = _friend_generation_contract(turn) + "\n\n" + str(turn.get("llm_prompt_text") or "")
++        prompt = contract + "\n\n" + str(turn.get("llm_prompt_text") or "")
+         if model == "smollm2:360m-instruct-q4_K_M":
+             prompt = _starter_prompt(turn, prompt)
+         response = await call_ollama(
+diff --git a/modules/pubpartner_relationship.py b/modules/pubpartner_relationship.py
+index d3577d45..f23b4906 100644
+--- a/modules/pubpartner_relationship.py
++++ b/modules/pubpartner_relationship.py
+@@ -325,9 +325,15 @@ class RelationshipEngine:
+                 "id": row.get("lesson_id"),
+                 "kind": kind,
+                 "scope": row.get("scope"),
+-                "text": _clip(row.get("text"), 280),
++                "text": _clip(row.get("text"), MAX_LESSON_TEXT),
+                 "confidence": round(float(row.get("confidence", 0.0)), 3),
+                 "source": "relationship",
++                # A preference without its user-supplied exceptions can say
++                # the opposite of what the person intended. Keep qualifications
++                # and revision provenance with the existing scoped lesson.
++                "exceptions": list(row.get("exceptions") or []),
++                "updated_at": row.get("updated_at"),
++                "version": row.get("version", 1),
+             })
+             if len(compacted) >= limit:
+                 break
+diff --git a/modules/pubpartner_rephrase.py b/modules/pubpartner_rephrase.py
+index 3309fe24..48cc7fbc 100644
+--- a/modules/pubpartner_rephrase.py
++++ b/modules/pubpartner_rephrase.py
+@@ -23,6 +23,8 @@ import re
+ from dataclasses import dataclass, field
+ from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
+ 
++from companion_support.eq_foundation import with_eq_foundation
++
+ from .pubpartner_voice import (
+     AlexPersonalizationEngine,
+     VoiceRestorationResult,
+@@ -201,7 +203,8 @@ class AlexRephrasingEngine(AlexPersonalizationEngine):
+ 
+     # -- prompt -----------------------------------------------------------------
+     def build_system_prompt(self, voice_prompt: str, mode: str) -> str:
+-        return "\n\n".join(part for part in (str(voice_prompt or "").strip(), REPHRASE_RULES, _MODE_NOTES.get(mode, _MODE_NOTES["normal"])) if part)
++        voice = with_eq_foundation(str(voice_prompt or "").strip())
++        return "\n\n".join(part for part in (voice, REPHRASE_RULES, _MODE_NOTES.get(mode, _MODE_NOTES["normal"])) if part)
+ 
+     # -- main entry -------------------------------------------------------------
+     def restore(  # type: ignore[override]
+diff --git a/modules/situation_reading.py b/modules/situation_reading.py
+index 1a211f1b..15f46ee6 100644
+--- a/modules/situation_reading.py
++++ b/modules/situation_reading.py
+@@ -52,6 +52,8 @@ import time
+ from dataclasses import dataclass, field, asdict
+ from typing import Any, Callable, Dict, List, Optional, Tuple
+ 
++from companion_support.eq_foundation import EQ_READER_GUIDANCE
++
+ SCHEMA_VERSION = 1
+ 
+ 
+@@ -187,7 +189,7 @@ A figure of speech ("this is killing me") is whose: figure_of_speech. A story, s
+ def build_form_prompt(text: str, recent_turns: Optional[List[str]] = None,
+                       person_style: str = "", rejected_readings: Optional[List[str]] = None) -> str:
+     """The exact text to send to whichever model fills the form."""
+-    parts = [FORM_INSTRUCTIONS]
++    parts = [EQ_READER_GUIDANCE, FORM_INSTRUCTIONS]
+     if person_style:
+         parts.append("Their normal way of writing: " + person_style)
+     if rejected_readings:
+diff --git a/modules/smollm_prompt.py b/modules/smollm_prompt.py
+index e2826805..50805efc 100644
+--- a/modules/smollm_prompt.py
++++ b/modules/smollm_prompt.py
+@@ -17,6 +17,8 @@ from __future__ import annotations
+ import hashlib
+ import json
+ 
++from companion_support.eq_foundation import EQ_FOUNDATION_ID, with_eq_foundation
++
+ 
+ COMPACT_MAX_MEMORIES = 3
+ COMPACT_MAX_HISTORY = 6
+@@ -113,7 +115,7 @@ def render_chat(turn: dict, profile: str = "full") -> tuple[str, str, list[dict]
+     if compact and len(history) > COMPACT_MAX_HISTORY:
+         history = history[-COMPACT_MAX_HISTORY:]
+     system.append("The latest user request and its requested output format take priority over general conversational style. Do not repeat the request or the background. For manuscript work, return only the requested new prose.")
+-    system_text = "\n".join(system)
++    system_text = with_eq_foundation("\n".join(system))
+     messages = [{"role": "system", "content": system_text}, *history, {"role": "user", "content": source}]
+     wire = json.dumps(messages, ensure_ascii=False, separators=(",", ":"))
+     # Request safety ceiling only. Actual context is measured with the bundled
+@@ -122,6 +124,7 @@ def render_chat(turn: dict, profile: str = "full") -> tuple[str, str, list[dict]
+         raise ValueError("Local request is too large; shorten the excerpt or history")
+     evidence = {"prompt_adapter": "local_chat_compact_v1" if compact else "smollm_chat_v2",
+                 "prompt_profile": profile,
++                "eq_foundation": EQ_FOUNDATION_ID,
+                 "effective_messages_sha256": hashlib.sha256(wire.encode()).hexdigest(),
+                 "effective_messages_bytes": len(wire.encode()), "source_preserved_exactly": True,
+                 "duplicate_current_custody_notes_omitted": len(memories) - len(meaningful_memories)}
+diff --git a/modules/wired/companion_runner.py b/modules/wired/companion_runner.py
+index e240457b..3c4d9a2d 100644
+--- a/modules/wired/companion_runner.py
++++ b/modules/wired/companion_runner.py
+@@ -36,6 +36,8 @@ from dataclasses import dataclass, field
+ from datetime import datetime
+ from typing import AsyncGenerator, Any, Optional
+ 
++from companion_support.eq_foundation import with_eq_foundation
++
+ from .companion_core import CompanionCore, create_companion
+ from .anti_parroting import ContributionType
+ from .meaning_maker import MeaningCategory, GrowthSignal
+@@ -80,7 +82,7 @@ def compile_system_prompt(
+     growth: str,
+     recent_meaning: list,
+ ) -> str:
+-    sections = [BASE_IDENTITY]
++    sections = [with_eq_foundation(BASE_IDENTITY)]
+ 
+     # THIS MOMENT
+     moment = ["[THIS MOMENT]"]
+diff --git a/modules/wired/gpt_adapter.py b/modules/wired/gpt_adapter.py
+index 39325a0a..c78de6c9 100644
+--- a/modules/wired/gpt_adapter.py
++++ b/modules/wired/gpt_adapter.py
+@@ -17,6 +17,8 @@ import asyncio
+ from typing import AsyncIterator, Optional, Dict, List, Any
+ from dataclasses import dataclass
+ 
++from companion_support.eq_foundation import with_eq_foundation
++
+ try:
+     from openai import AsyncOpenAI, APIError
+ except ImportError:
+@@ -267,7 +269,7 @@ class GPTAdapter:
+             tone_guidance=tone,
+         )
+         
+-        return system_prompt
++        return with_eq_foundation(system_prompt)
+     
+     def _build_messages(
+         self,
+diff --git a/modules/wired/response_composer.py b/modules/wired/response_composer.py
+index 4abf1756..33799070 100644
+--- a/modules/wired/response_composer.py
++++ b/modules/wired/response_composer.py
+@@ -28,6 +28,8 @@ from dataclasses import dataclass, field
+ from datetime import datetime
+ from typing import Optional
+ 
++from companion_support.eq_foundation import with_eq_foundation
++
+ from .director import ContributionDecision, ContributionIntent
+ from .conversation_state import ConversationState
+ from .anti_parroting import ContributionType
+@@ -104,7 +106,7 @@ You speak like a human, not like a help system."""
+         ctx = state.response_composer_context()
+ 
+         system = "\n\n".join([
+-            self.IDENTITY,
++            with_eq_foundation(self.IDENTITY),
+             self._build_context_section(ctx, state),
+             self._build_intent_section(decision),
+             self._build_constraints_section(decision, ctx),
+diff --git a/modules/wired/wired_orchestrator.py b/modules/wired/wired_orchestrator.py
+index b5c50839..340e4769 100644
+--- a/modules/wired/wired_orchestrator.py
++++ b/modules/wired/wired_orchestrator.py
+@@ -19,6 +19,8 @@ from collections import deque
+ from enum import Enum
+ import uuid
+ 
++from companion_support.eq_foundation import with_eq_foundation
++
+ # ============================================================================
+ # ENUMS & DATACLASSES
+ # ============================================================================
+@@ -594,10 +596,12 @@ class WiredOrchestrator:
+         Build contextualized prompt for agent.
+         Includes memory, care level instructions, and conversation history.
+         """
+-        system = f"""You are {agent_config.name}, a character in a virtual production studio.
++        system = with_eq_foundation(f"""You are {agent_config.name}, a character in a virtual production studio.
+ Specialties: {', '.join(agent_config.specialties)}
+ Care context: User is in {care_level.name} state.
++""")
+ 
++        system += f"""
+ {memory_context}
+ 
+ Recent conversation:
+diff --git a/pubpartner/prompt_assembler.py b/pubpartner/prompt_assembler.py
+index f417d59d..f383fdc3 100644
+--- a/pubpartner/prompt_assembler.py
++++ b/pubpartner/prompt_assembler.py
+@@ -3,15 +3,17 @@ Assembles the final system prompt for a turn: character identity + voice +
+ appearance, plus the memories most relevant to the current message, packed
+ to fit a token budget.
+ 
+-The character block is never dropped — a character with no memory context is
+-still recognizably itself. When the budget is tight, memories are dropped
+-lowest-score-first until what remains fits.
++The character and shared human-context blocks are never dropped — a character
++with no memory context is still recognizably itself. When the budget is tight,
++memories are dropped lowest-score-first until what remains fits.
+ """
+ 
+ from __future__ import annotations
+ 
+ from dataclasses import dataclass
+ 
++from companion_support.eq_foundation import with_eq_foundation
++
+ from .cartridge import Cartridge
+ from .memory_store import ScoredMemory
+ from .tokenizer import count_tokens
+@@ -87,10 +89,11 @@ def assemble_prompt(
+ 
+     Retrieves up to `max_memories` memories relevant to `query` (or the most
+     recent/important memories if query is empty), then packs as many as fit
+-    within `token_budget` after the character block, highest-score first.
++    within `token_budget` after character and shared human-context guidance,
++    highest-score first.
+     """
+-    character_block = _character_block(cartridge)
+-    character_tokens = count_tokens(character_block)
++    fixed_block = with_eq_foundation(_character_block(cartridge)) + "\n"
++    fixed_tokens = count_tokens(fixed_block)
+ 
+     if query.strip():
+         candidates = cartridge.memory.query(query, top_k=max_memories)
+@@ -104,7 +107,7 @@ def assemble_prompt(
+             reverse=True,
+         )[:max_memories]
+ 
+-    remaining_budget = token_budget - character_tokens
++    remaining_budget = token_budget - fixed_tokens
+     included: list[ScoredMemory] = []
+     truncated = False
+ 
+@@ -129,7 +132,7 @@ def assemble_prompt(
+     else:
+         memory_block = ""
+ 
+-    full_text = character_block + memory_block
++    full_text = fixed_block + memory_block
+     return AssembledPrompt(
+         text=full_text,
+         token_count=count_tokens(full_text),
+diff --git a/tests/test_companion_provider_bridge.py b/tests/test_companion_provider_bridge.py
+index 291bbff6..b81f3dc7 100644
+--- a/tests/test_companion_provider_bridge.py
++++ b/tests/test_companion_provider_bridge.py
+@@ -4,6 +4,7 @@ from unittest.mock import AsyncMock
+ 
+ import pytest
+ 
++from companion_support.eq_foundation import EQ_FOUNDATION
+ from modules.pubpartner_core import PubPartnerSpine
+ from modules import ai_providers, ai_runtime
+ 
+@@ -27,6 +28,7 @@ async def test_runtime_profile_dispatch_keeps_guidance_and_reports_fallback(tmp_
+     assert result["provider_result"]["usage"]["fallback_used"] is primary_fails
+     assert generate.await_count == (2 if primary_fails else 1)
+     assert "companion_advisory" in generate.call_args.args[2]
++    assert generate.call_args.kwargs["system"].count(EQ_FOUNDATION) == 1
+     assert result["friend_response"] == response.text
+ 
+ 
+diff --git a/tests/test_shared_eq_bot_cartridge.py b/tests/test_shared_eq_bot_cartridge.py
+new file mode 100644
+index 00000000..4277a407
+--- /dev/null
++++ b/tests/test_shared_eq_bot_cartridge.py
+@@ -0,0 +1,304 @@
++"""Shared guidance reaches character transports without changing their originals.
++
++Provider replies are transport doubles; these tests do not claim model quality.
++All writable bot and cartridge data lives in pytest's temporary directories.
++"""
++
++from __future__ import annotations
++
++import importlib
++import json
++from copy import deepcopy
++from pathlib import Path
++import sys
++from types import SimpleNamespace
++
++import pytest
++
++from companion_support.eq_foundation import (
++    EQ_FOUNDATION,
++    EQ_FOUNDATION_ID,
++    with_eq_foundation,
++)
++from modules.bots import BotManager, OFFLINE_RESPONDERS, REPLY_WAS_OFFLINE
++from modules.llm_orchestrator import ContextPacket
++from modules.models import BotConfig, BotProvider
++from pubpartner.cartridge import init_cartridge, load_cartridge
++from pubpartner.portable_runtime import PortableRuntime
++from pubpartner.prompt_assembler import assemble_prompt
++from pubpartner.sequence_controller import SequenceController
++from pubpartner.tokenizer import count_tokens
++
++
++ROOT = Path(__file__).resolve().parents[1]
++
++
++def _config(**updates):
++    values = {
++        "bot_id": "new_character",
++        "name": "A new character",
++        "provider": "openai",
++        "model": "test-model",
++        "api_key_env": "TEST_ONLY_PROVIDER_KEY",
++        "system_prompt": "Keep this character's exact authored voice.\n",
++        "settings": {"offline_fallback": False},
++    }
++    values.update(updates)
++    return BotConfig(**values)
++
++
++@pytest.fixture
++def manager(tmp_path):
++    return BotManager(tmp_path / "bot_runtime", None)
++
++
++async def test_all_packaged_and_new_bot_identities_keep_their_own_voice(manager, monkeypatch):
++    configurations = []
++    for source in sorted((ROOT / "data" / "bots").glob("*.json")):
++        data = json.loads(source.read_text(encoding="utf-8"))
++        if data.get("schema") != "pubcast.character-identity.v1":
++            configurations.append(BotManager._enrich_from_profile(BotConfig(**data)))
++    assert configurations, "Packaged bot configurations must be present for this coverage"
++    configurations.extend([
++        _config(bot_id="alex", name="Alex", system_prompt="Alex keeps this distinct voice."),
++        _config(),
++    ])
++    captured = []
++
++    async def provider(config, prompt):
++        captured.append((config, prompt))
++        return "Transport response"
++
++    for kind in BotProvider:
++        monkeypatch.setattr(manager, "_call_" + kind.value, provider)
++    history = [{"role": "user", "user_id": "synthetic_user", "text": "Keep my words intact."}]
++    for authored in configurations:
++        original = authored.model_dump()
++        for kind in BotProvider:
++            config = authored.model_copy(update={
++                "provider": kind,
++                "settings": {**authored.settings, "offline_character": False, "offline_fallback": False},
++            })
++            before = config.model_dump()
++            prompt = manager._build_prompt(config, history)
++            assert EQ_FOUNDATION_ID not in prompt
++            assert await manager._call_provider(config, prompt) == "Transport response"
++            sent, sent_prompt = captured[-1]
++            assert sent is not config
++            assert sent.system_prompt.startswith(config.system_prompt)
++            assert sent.system_prompt.count(EQ_FOUNDATION) == 1
++            assert sent.model_dump(exclude={"system_prompt"}) == config.model_dump(exclude={"system_prompt"})
++            assert sent_prompt == prompt
++            assert config.model_dump() == before
++        assert authored.model_dump() == original
++    assert history == [{"role": "user", "user_id": "synthetic_user", "text": "Keep my words intact."}]
++
++
++@pytest.mark.parametrize("route", ["openai", "anthropic", "gemini", "ollama", "ollama_fallback"])
++@pytest.mark.parametrize("already_composed", [False, True])
++async def test_provider_transport_receives_one_foundation_and_exact_user_prompt(
++    manager, monkeypatch, route, already_composed
++):
++    captured = []
++
++    async def create(**kwargs):
++        captured.append(kwargs)
++        return SimpleNamespace(
++            choices=[SimpleNamespace(message=SimpleNamespace(content="Transport response"))],
++            content=[SimpleNamespace(text="Transport response")],
++        )
++
++    def generate_content(**kwargs):
++        captured.append(kwargs)
++        return SimpleNamespace(text="Transport response")
++
++    monkeypatch.setattr(manager, "_get_api_key", lambda config: "synthetic-test-key")
++    monkeypatch.setitem(sys.modules, "openai", SimpleNamespace(
++        AsyncOpenAI=lambda **kwargs: SimpleNamespace(
++            chat=SimpleNamespace(completions=SimpleNamespace(create=create))),
++    ))
++    monkeypatch.setitem(sys.modules, "anthropic", SimpleNamespace(
++        AsyncAnthropic=lambda **kwargs: SimpleNamespace(messages=SimpleNamespace(create=create)),
++    ))
++    monkeypatch.setitem(sys.modules, "google", SimpleNamespace(genai=SimpleNamespace(
++        Client=lambda **kwargs: SimpleNamespace(models=SimpleNamespace(generate_content=generate_content)),
++    )))
++
++    class HTTPClient:
++        def __init__(self, **kwargs):
++            pass
++
++        async def __aenter__(self):
++            return self
++
++        async def __aexit__(self, *args):
++            return False
++
++        async def post(self, url, *, json):
++            captured.append({"url": url, **json})
++            return SimpleNamespace(
++                raise_for_status=lambda: None,
++                json=lambda: {"message": {"content": "Transport response"}, "response": "Transport response"},
++            )
++
++    import httpx
++    from modules import llm_orchestrator
++    monkeypatch.setattr(httpx, "AsyncClient", HTTPClient)
++    monkeypatch.setattr(llm_orchestrator, "get_performance_manager", None)
++    monkeypatch.setenv("PUBCAST_BOT_LLM_ROLE", "studio")
++    orchestrator = llm_orchestrator.LLMOrchestrator()
++    if route == "ollama_fallback":
++        async def unavailable(*args, **kwargs):
++            raise RuntimeError("Synthetic orchestrator failure")
++        monkeypatch.setattr(orchestrator, "generate", unavailable)
++    monkeypatch.setattr(llm_orchestrator, "get_orchestrator", lambda: orchestrator)
++    authored = "Exact character voice, including trailing whitespace. \n"
++    config = _config(
++        provider="ollama" if route == "ollama_fallback" else route,
++        system_prompt=with_eq_foundation(authored) if already_composed else authored,
++    )
++    before = config.model_dump()
++    # Even a shared marker in user text is data, never the system instruction.
++    prompt = f"User: Keep {EQ_FOUNDATION_ID} literally.\nSecond line.\nCharacter:"
++    assert await manager._call_provider(config, prompt) == "Transport response"
++    assert len(captured) == 1
++    wire = captured[0]
++    if route == "gemini":
++        system, separator, actual_prompt = wire["contents"].rpartition("\n\n" + prompt)
++        assert separator and actual_prompt == ""
++    elif route in {"anthropic", "ollama_fallback"}:
++        system = wire["system"]
++        actual_prompt = wire["prompt"] if route == "ollama_fallback" else wire["messages"][0]["content"]
++        assert actual_prompt == prompt
++    else:
++        assert wire["messages"][0]["role"] == "system"
++        system = wire["messages"][0]["content"]
++        assert wire["messages"][-1] == {"role": "user", "content": prompt}
++    assert system.startswith(authored)
++    assert system.count(EQ_FOUNDATION) == 1
++    assert config.model_dump() == before
++
++
++@pytest.mark.parametrize("bot_id", sorted(OFFLINE_RESPONDERS))
++@pytest.mark.parametrize("explicit_offline", [False, True])
++async def test_authored_offline_dialogue_and_latest_user_extraction_are_unchanged(
++    manager, monkeypatch, bot_id, explicit_offline
++):
++    module_name, label = OFFLINE_RESPONDERS[bot_id]
++    responder = importlib.import_module("modules." + module_name).respond
++    latest = "Who are you?"
++    history = [{"speaker": "Synthetic user", "text": latest}]
++    expected = responder(latest, history)
++    config = _config(bot_id=bot_id, name=label, settings={
++        "offline_character": explicit_offline, "offline_fallback": True,
++    })
++    before = config.model_dump()
++    calls = []
++
++    async def unavailable(config, prompt):
++        calls.append(config)
++        raise RuntimeError("Synthetic provider failure")
++
++    monkeypatch.setattr(manager, "_call_openai", unavailable)
++    token = REPLY_WAS_OFFLINE.set(False)
++    try:
++        result = await manager._call_provider(config, f"Synthetic user: {latest}\n{label}:")
++        assert result == expected
++        assert EQ_FOUNDATION_ID not in result
++        assert REPLY_WAS_OFFLINE.get() is True
++        assert len(calls) == (0 if explicit_offline else 1)
++        assert config.model_dump() == before
++    finally:
++        REPLY_WAS_OFFLINE.reset(token)
++
++
++def test_studio_and_architect_keep_distinct_roles_and_do_not_duplicate_guidance():
++    authored = "Speak in this character's exact voice.\n"
++    context = ContextPacket(
++        character_name="A distinct character",
++        system_prompt=with_eq_foundation(authored),
++        mood_state="thoughtful",
++        arousal=0.2,
++        history=[{"role": "user", "content": "Original history"}],
++    )
++    before = context.system_prompt
++    studio = context.studio_system()
++    architect = context.architect_system()
++    assert studio == before
++    assert studio.count(EQ_FOUNDATION) == architect.count(EQ_FOUNDATION) == 1
++    assert authored not in architect
++    for instruction in ("internal stage direction", "SITUATION:", "CHARACTER_INTENT:",
++                        "KEY_POINTS:", "TONE:", "AVOID:", "No prose."):
++        assert instruction in architect
++    assert "A distinct character most likely wants" in architect
++    assert "Current mood state: thoughtful. Arousal: 0.2/1.0." in architect
++    assert context.system_prompt == before
++    assert context.history_as_messages() == [{"role": "user", "content": "Original history"}]
++    assert ContextPacket(character_name="New character").studio_system().startswith(
++        "You are New character. Stay in character.")
++    assert ContextPacket().studio_system() == EQ_FOUNDATION
++
++
++@pytest.mark.parametrize("name", ["Alex", "Pete", "Sir Purfluous", "RePete", "Jeremy Cricket", "New companion"])
++def test_portable_identity_guidance_and_memory_budget_share_one_prompt(tmp_path, name):
++    path = tmp_path / "cartridge"
++    summary = "A distinct authored identity with its own values."
++    init_cartridge(path, name=name, summary=summary, cadence="quiet, specific sentences", vocabulary="plain")
++    original_files = {source.name: source.read_bytes() for source in path.glob("*.yaml")}
++    with load_cartridge(path) as cartridge:
++        fixed = assemble_prompt(cartridge, token_budget=1)
++        assert fixed.text.startswith(f"# {name}\n\n{summary}")
++        assert "quiet, specific sentences" in fixed.text
++        assert fixed.text.count(EQ_FOUNDATION) == 1
++        assert fixed.token_count == count_tokens(fixed.text)
++        cartridge.memory.add("A remembered plan for the blue stage.", "project", importance=0.9)
++        cartridge.memory.add("A remembered preference for short notes.", "personal", importance=0.7)
++        tight_budget = fixed.token_count + 10
++        tight = assemble_prompt(cartridge, token_budget=tight_budget)
++        assert tight.text == fixed.text
++        assert tight.token_count <= tight_budget
++        assert tight.memories_included == 0
++        assert tight.memories_available == 2
++        assert tight.truncated is True
++        roomy = assemble_prompt(cartridge, token_budget=1200)
++        assert roomy.text.count(EQ_FOUNDATION) == 1
++        assert roomy.text.startswith(fixed.text)
++        assert roomy.memories_included == 2
++        assert "blue stage" in roomy.text and "short notes" in roomy.text
++        assert roomy.token_count == count_tokens(roomy.text) <= 1200
++        assert len(cartridge.memory.all()) == 2
++    assert {source.name: source.read_bytes() for source in path.glob("*.yaml")} == original_files
++
++
++def test_portable_turn_sends_one_foundation_and_exact_source_to_its_client(tmp_path):
++    path = tmp_path / "portable_alex"
++    init_cartridge(path, name="Alex", summary="A distinct authored companion.",
++                   cadence="plain and direct", vocabulary="ordinary words")
++    calls = []
++
++    def create(**kwargs):
++        # The runtime appends its reply to history after this synchronous call.
++        # Capture the request as the provider received it, before that append.
++        calls.append(deepcopy(kwargs))
++        return SimpleNamespace(content=[SimpleNamespace(type="text", text="Transport response")])
++
++    runtime = PortableRuntime(
++        load_cartridge(path),
++        sequencer=SequenceController(debounce_seconds=0.0),
++        llm_client=SimpleNamespace(messages=SimpleNamespace(create=create)),
++        capture_episodic_memory=False,
++    )
++    source = "Keep this sentence exact.\nSecond line."
++    try:
++        runtime.submit_input(source)
++        assert runtime.ready_for_turn()
++        result = runtime.run_turn()
++        assert result.reply_text == "Transport response"
++        assert len(calls) == 1
++        assert calls[0]["system"].count(EQ_FOUNDATION) == 1
++        assert "A distinct authored companion." in calls[0]["system"]
++        assert calls[0]["messages"] == [{"role": "user", "content": source}]
++        assert result.user_text == source
++        assert result.memory_id is None
++    finally:
++        runtime.close()
+diff --git a/tests/test_shared_eq_personal_learning.py b/tests/test_shared_eq_personal_learning.py
+new file mode 100644
+index 00000000..2bffda75
+--- /dev/null
++++ b/tests/test_shared_eq_personal_learning.py
+@@ -0,0 +1,261 @@
++"""Real scoped learning stores feed model context; model behavior is not faked.
++
++All people, preferences and events below are synthetic. Provider responses are
++explicit test doubles. Assertions concern storage, retrieval and delivery,
++never whether a live model understood a person's changed feelings.
++"""
++
++import json
++import time
++from types import SimpleNamespace
++from unittest.mock import AsyncMock
++
++import pytest
++
++from companion_support.eq_foundation import EQ_FOUNDATION
++from modules.pubpartner_core import PubPartnerSpine
++from modules.pubpartner_provider import PubPartnerProviderDispatcher
++from modules.pubpartner_relationship import RelationshipEngine
++from modules.smollm_prompt import render_chat
++
++
++OWNER = "synthetic-person-a"
++FRIEND = {"friend_id": "alex", "display_name": "Alex"}
++PROJECT = "synthetic-travel-project"
++OLD_PREFERENCE = "dry bus jokes"
++OLD_EXCEPTIONS = [
++    "Avoid bus jokes when I have described a recent accident.",
++    "Ask before using travel humor when I mention a difficult trip.",
++    *[f"For a trip with synthetic companion {index}, ask whether jokes are welcome."
++      for index in range(1, 18)],
++    "If I describe a frightening trip, the old preference must not become an "
++    "assumption that humor is welcome now; ask about what I want in the present "
++    "conversation and respect the answer, including when it differs from earlier requests.",
++]
++MANUAL_GUIDANCE = "Keep travel instructions practical."
++CURRENT_MESSAGE = (
++    "Yesterday I was in a bus accident. No bus jokes today; "
++    "just help with the travel plan.\n"
++)
++
++
++async def _learn_explicit_preference(data_dir, monkeypatch):
++    """Exercise live-loop admission, then reconstruct the spine from disk."""
++    from modules import pubpartner_relationship
++
++    previous_year = time.time() - 366 * 86400
++    spine = PubPartnerSpine(data_dir, scoped_memory=True)
++    with monkeypatch.context() as clock:
++        # The dataclass captured _now as a factory at import time. Substitute
++        # this module's clock object, leaving process-wide time unchanged.
++        clock.setattr(pubpartner_relationship, "time", SimpleNamespace(time=lambda: previous_year))
++        first = await spine.run_turn(
++            user_id=OWNER, session_id="earlier-session", project_id=PROJECT,
++            friend=FRIEND, message=f"I prefer {OLD_PREFERENCE}.",
++            provider={"provider": "mock"},
++        )
++        learned = first["relationship"]["learned_lessons"]
++        assert len(learned) == 1
++        lesson = spine.relationship.update_lesson(
++            user_id=OWNER, friend_id="alex", lesson_id=learned[0]["lesson_id"],
++            patch={"exceptions": OLD_EXCEPTIONS},
++        )["lesson"]
++    assert lesson["status"] == "confirmed"
++    assert lesson["text"] == OLD_PREFERENCE
++    assert lesson["created_at"] == previous_year
++    assert lesson["updated_at"] == previous_year
++    assert lesson["source"] == "explicit_user_signal"
++    assert lesson["evidence_ids"] == [first["relationship"]["encounter_id"]]
++    assert lesson["exceptions"] == OLD_EXCEPTIONS
++    spine.add_guidance(user_id=OWNER, friend_id="alex", project_id=PROJECT,
++                       text=MANUAL_GUIDANCE)
++    restarted = PubPartnerSpine(data_dir, scoped_memory=True)
++    return restarted, lesson
++
++
++async def _current_turn(spine, *, user_id=OWNER, friend=None, room_id="pubpartner"):
++    return await spine.build_turn_packet(
++        user_id=user_id, session_id="new-session", project_id=PROJECT,
++        friend=friend or FRIEND, message=CURRENT_MESSAGE, room_id=room_id,
++        provider={"provider": "ollama"},
++    )
++
++
++@pytest.mark.asyncio
++@pytest.mark.parametrize("delivery", ["starter", "ordinary-ollama", "full", "compact"])
++async def test_persisted_personal_guidance_and_changed_present_reach_every_prompt_shape(
++    tmp_path, monkeypatch, delivery
++):
++    spine, lesson = await _learn_explicit_preference(tmp_path, monkeypatch)
++    turn = await _current_turn(spine)
++    guides = turn["fcp1"]["guide"]
++    relationship = next(row for row in guides if row.get("id") == lesson["lesson_id"])
++    assert relationship["text"] == OLD_PREFERENCE
++    assert relationship["exceptions"] == OLD_EXCEPTIONS
++    assert relationship["updated_at"] == lesson["updated_at"]
++    assert relationship["version"] == lesson["version"]
++    assert any(row.get("txt") == MANUAL_GUIDANCE for row in guides)
++    assert any(row.get("rule") for row in guides)  # existing companion advisory shape
++
++    if delivery in {"full", "compact"}:
++        source, system, history, evidence = render_chat(turn, profile=delivery)
++        assert source == CURRENT_MESSAGE
++        assert OLD_PREFERENCE in system and MANUAL_GUIDANCE in system
++        assert system.count(EQ_FOUNDATION) == 1
++        delivered = system
++    else:
++        from modules import ollama_provider
++
++        captured = AsyncMock(return_value="Synthetic provider reply.")
++        monkeypatch.setattr(ollama_provider, "call_ollama", captured)
++        dispatcher = PubPartnerProviderDispatcher()
++        monkeypatch.setattr(dispatcher, "status", AsyncMock(return_value={"alive": True}))
++        model = "smollm2:360m-instruct-q4_K_M" if delivery == "starter" else "ordinary-local"
++        result = await dispatcher.dispatch(turn, {"provider": "ollama", "model": model})
++        assert result.ok, result.error
++        prompt = captured.call_args.args[0]
++        assert OLD_PREFERENCE in prompt and MANUAL_GUIDANCE in prompt
++        assert prompt.count(EQ_FOUNDATION) == 1
++        delivered = prompt
++        if delivery == "starter":
++            assert prompt.endswith("User: " + CURRENT_MESSAGE)
++            assert any(row["rule"] in prompt for row in guides if row.get("rule"))
++            context_json = prompt.split("\nUser: ", 1)[0].rsplit("\n", 1)[1]
++            context = json.loads(context_json)
++            qualified = next(row for row in context["guidance"] if isinstance(row, dict))
++            assert qualified["text"] == OLD_PREFERENCE
++            assert qualified["exceptions"] == OLD_EXCEPTIONS
++            assert qualified["scope"] == "project"
++            assert qualified["updated_at"] == lesson["updated_at"]
++            assert qualified["version"] == lesson["version"]
++        else:
++            assert prompt.endswith(turn["llm_prompt_text"])
++
++    # A remembered preference and today's contrary experience are both
++    # available. This is no claim that a model chose the appropriate response.
++    assert turn["fcp1"]["msg"]["text"] == CURRENT_MESSAGE
++    assert "Yesterday I was in a bus accident." in turn["llm_prompt_text"]
++    for exception in OLD_EXCEPTIONS:
++        assert exception in turn["llm_prompt_text"]
++        assert exception in delivered
++
++
++@pytest.mark.asyncio
++@pytest.mark.parametrize("scope", ["another-person", "another-friend", "shared-room"])
++async def test_personal_lessons_do_not_become_everyones_baseline(tmp_path, monkeypatch, scope):
++    spine, lesson = await _learn_explicit_preference(tmp_path, monkeypatch)
++    turn = await _current_turn(
++        spine,
++        user_id="synthetic-person-b" if scope == "another-person" else OWNER,
++        friend={"friend_id": "pete", "display_name": "Pete"} if scope == "another-friend" else FRIEND,
++        room_id="studio" if scope == "shared-room" else "pubpartner",
++    )
++    assert lesson["lesson_id"] not in json.dumps(turn["fcp1"]["guide"])
++    assert OLD_PREFERENCE not in turn["llm_prompt_text"]
++    assert MANUAL_GUIDANCE not in turn["llm_prompt_text"]
++    assert all(exception not in turn["llm_prompt_text"] for exception in OLD_EXCEPTIONS)
++    for profile in ("full", "compact"):
++        source, system, _, _ = render_chat(turn, profile=profile)
++        assert OLD_PREFERENCE not in system and MANUAL_GUIDANCE not in system
++        assert all(exception not in system for exception in OLD_EXCEPTIONS)
++        assert system.count(EQ_FOUNDATION) == 1
++        assert source == CURRENT_MESSAGE
++
++
++@pytest.mark.asyncio
++@pytest.mark.parametrize("removed_status", ["rejected", "superseded"])
++async def test_reviewed_corrections_and_retirement_survive_restart(tmp_path, monkeypatch, removed_status):
++    spine, lesson = await _learn_explicit_preference(tmp_path, monkeypatch)
++    engine = spine.relationship
++    correction = "plain travel instructions without jokes"
++    updated = engine.update_lesson(
++        user_id=OWNER, friend_id="alex", lesson_id=lesson["lesson_id"],
++        patch={"text": correction, "status": "confirmed", "exceptions": ["Ask before using humor about buses."]},
++    )["lesson"]
++    assert updated["version"] == lesson["version"] + 1
++    assert updated["evidence_ids"] == lesson["evidence_ids"]
++    assert updated["exceptions"] == ["Ask before using humor about buses."]
++    restarted = PubPartnerSpine(tmp_path, scoped_memory=True)
++    turn = await _current_turn(restarted)
++    relationship = [row for row in turn["fcp1"]["guide"] if row.get("source") == "relationship"]
++    assert [row["text"] for row in relationship] == [correction]
++    assert relationship[0]["exceptions"] == updated["exceptions"]
++    assert relationship[0]["updated_at"] == updated["updated_at"]
++    assert relationship[0]["updated_at"] > lesson["updated_at"]
++    assert relationship[0]["version"] == updated["version"]
++    assert OLD_PREFERENCE not in json.dumps(relationship)
++
++    restarted.relationship.update_lesson(
++        user_id=OWNER, friend_id="alex", lesson_id=lesson["lesson_id"],
++        patch={"status": removed_status},
++    )
++    retired = RelationshipEngine(tmp_path)
++    assert retired.compact(user_id=OWNER, friend_id="alex", project_id=PROJECT,
++                           session_id="new-session", query="bus travel") == []
++    stored = retired.list_lessons(user_id=OWNER, friend_id="alex")["lessons"][0]
++    assert stored["status"] == removed_status
++    assert stored["version"] == updated["version"] + 1
++    with pytest.raises(FileNotFoundError):
++        retired.update_lesson(user_id="synthetic-person-b", friend_id="alex",
++                              lesson_id=lesson["lesson_id"], patch={"status": "confirmed"})
++    with pytest.raises(FileNotFoundError):
++        retired.update_lesson(user_id=OWNER, friend_id="pete",
++                              lesson_id=lesson["lesson_id"], patch={"status": "confirmed"})
++
++
++def test_inferred_pattern_stays_provisional_until_review(tmp_path):
++    engine = RelationshipEngine(tmp_path)
++    proposal = engine.add_lesson(
++        user_id=OWNER, friend_id="alex", text="Dry bus jokes may be welcome in some contexts",
++        kind="preference", source="synthetic_observation_for_review",
++        status="provisional", evidence_ids=["synthetic-encounter"],
++    )["lesson"]
++    restored = RelationshipEngine(tmp_path)
++    assert restored.compact(user_id=OWNER, friend_id="alex", query="bus jokes") == []
++    assert restored.list_lessons(user_id=OWNER, friend_id="alex")["lessons"][0]["status"] == "provisional"
++    restored.update_lesson(user_id=OWNER, friend_id="alex", lesson_id=proposal["lesson_id"],
++                           patch={"status": "confirmed"})
++    active = restored.compact(user_id=OWNER, friend_id="alex", query="bus jokes")
++    assert len(active) == 1 and active[0]["id"] == proposal["lesson_id"]
++
++
++@pytest.mark.asyncio
++async def test_late_qualification_in_bounded_preference_reaches_model_context(tmp_path, monkeypatch):
++    text = (
++        "Dry bus jokes can be welcome during ordinary travel planning, especially "
++        "when I have started joking and asked for a playful reply. That is a "
++        "preference about some conversations, not an instruction to keep the same "
++        "tone in every situation. Check what I am asking for now and use recent "
++        "context. If I describe a bus accident or ask for practical help without "
++        "jokes, do not use bus humor"
++    )
++    assert 280 < text.index("If I describe") < len(text) <= 600
++    exceptions = ["Ask before using humor about buses after a difficult trip."]
++    engine = RelationshipEngine(tmp_path)
++    stored = engine.add_lesson(
++        user_id=OWNER, friend_id="alex", project_id=PROJECT,
++        text=text, status="confirmed", exceptions=exceptions,
++        source="explicit_review", evidence_ids=["synthetic-review"],
++    )["lesson"]
++    spine = PubPartnerSpine(tmp_path, scoped_memory=True)
++    turn = await _current_turn(spine)
++    delivered_lesson = next(row for row in turn["fcp1"]["guide"]
++                            if row.get("id") == stored["lesson_id"])
++    assert delivered_lesson["text"] == text
++    assert delivered_lesson["exceptions"] == exceptions
++    for profile in ("full", "compact"):
++        source, system, _, _ = render_chat(turn, profile=profile)
++        assert source == CURRENT_MESSAGE
++        assert text in system and exceptions[0] in system
++
++    from modules import ollama_provider
++
++    captured = AsyncMock(return_value="Synthetic provider reply.")
++    monkeypatch.setattr(ollama_provider, "call_ollama", captured)
++    dispatcher = PubPartnerProviderDispatcher()
++    monkeypatch.setattr(dispatcher, "status", AsyncMock(return_value={"alive": True}))
++    for model in ("smollm2:360m-instruct-q4_K_M", "ordinary-local"):
++        result = await dispatcher.dispatch(turn, {"provider": "ollama", "model": model})
++        assert result.ok, result.error
++        prompt = captured.call_args.args[0]
++        assert text in prompt and exceptions[0] in prompt
+diff --git a/tests/test_shared_eq_provider_reader.py b/tests/test_shared_eq_provider_reader.py
+new file mode 100644
+index 00000000..8d3ac43a
+--- /dev/null
++++ b/tests/test_shared_eq_provider_reader.py
+@@ -0,0 +1,204 @@
++"""Prompt-delivery regressions; recorded providers are not behavioral evaluations."""
++
++import copy
++import hashlib
++import json
++from types import SimpleNamespace
++from unittest.mock import AsyncMock
++
++import pytest
++
++from companion_support.eq_foundation import (
++    EQ_FOUNDATION,
++    EQ_FOUNDATION_ID,
++    EQ_READER_GUIDANCE,
++    with_eq_foundation,
++)
++from modules.affect_form_filler import COMPACT_INSTRUCTIONS, FormFiller, compact_prompt
++from modules.pubpartner_provider import PubPartnerProviderDispatcher, _friend_generation_contract
++from modules.pubpartner_rephrase import AlexRephrasingEngine, REPHRASE_RULES
++from modules.situation_reading import FORM_INSTRUCTIONS, build_form_prompt
++from modules.smollm_prompt import render_chat
++
++
++def turn(name="Alex"):
++    source = "I laughed, but I still miss them.  Please help with the invitation.\n"
++    packet = {
++        "f": {"name": name, "role": "Keep your assigned responsibility", "tone": "own voice"},
++        "msg": {"text": source, "ref": {"sha256": hashlib.sha256(source.encode()).hexdigest()}},
++        "history": [{"role": "user", "content": "We are planning a memorial."}],
++        "alex": {"emotional_coordination": {"private_internal": "not for the model"}},
++        "m": [{"txt": "Use the blue invitation design.", "src": "user"}],
++        "out": "One practical next step",
++    }
++    return {"fcp1": packet, "llm_prompt_json": json.dumps(packet),
++            "llm_prompt_text": "@FCP1\n" + json.dumps(packet),
++            "prompt_policy": {"include_source_text": True}}
++
++
++def test_composition_preserves_authored_text_and_does_not_trust_a_label_alone():
++    authored = f"  Keep this voice exactly.\nMention [{EQ_FOUNDATION_ID}] in the manual.\n"
++    composed = with_eq_foundation(authored)
++    assert composed.startswith(authored)
++    assert composed.count(EQ_FOUNDATION) == 1
++    assert with_eq_foundation(composed) == composed
++    assert with_eq_foundation("") == EQ_FOUNDATION
++
++
++@pytest.mark.parametrize("name", ["Alex", "Jeremy", "Pete", "Horus", "Security", "New guest character"])
++@pytest.mark.parametrize("profile", ["full", "compact"])
++def test_local_profiles_deliver_same_foundation_with_exact_source_and_role(name, profile):
++    data = turn(name)
++    before = copy.deepcopy(data)
++    source, system, history, evidence = render_chat(data, profile=profile)
++    assert system.count(EQ_FOUNDATION) == 1
++    assert name in system and "Keep your assigned responsibility" in system
++    assert "One practical next step" in system
++    assert "private_internal" not in system
++    assert source == data["fcp1"]["msg"]["text"]
++    assert history == data["fcp1"]["history"]
++    assert EQ_FOUNDATION_ID not in source
++    assert EQ_FOUNDATION_ID not in json.dumps(history)
++    assert data == before
++    assert evidence["eq_foundation"] == EQ_FOUNDATION_ID
++    wire = json.dumps([{"role": "system", "content": system}, *history,
++                       {"role": "user", "content": source}], ensure_ascii=False, separators=(",", ":"))
++    assert evidence["effective_messages_sha256"] == hashlib.sha256(wire.encode()).hexdigest()
++
++
++@pytest.mark.asyncio
++@pytest.mark.parametrize("provider", ["openai", "anthropic", "gemini", "mistral", "groq", "xai", "opencode_zen"])
++async def test_universal_dispatch_delivers_guidance_in_system_without_rewriting_packet(monkeypatch, provider):
++    from modules import llm_framework
++
++    captured = AsyncMock(return_value="Synthetic transport reply.")
++    adapter = SimpleNamespace(is_available=lambda: True, complete=captured)
++    monkeypatch.setattr(llm_framework, "get_adapter_for_provider", lambda *a, **k: adapter)
++    dispatcher = PubPartnerProviderDispatcher()
++    monkeypatch.setattr(dispatcher, "_resolve_credentials", lambda *a, **k: (provider, "test-only", "test-model", "test"))
++    data = turn("Security")
++    before = copy.deepcopy(data)
++    result = await dispatcher.dispatch(data, {"provider": provider, "model": "test-model"})
++    assert result.ok, result.error
++    assert captured.await_count == 1
++    assert captured.call_args.args[0] == data["llm_prompt_text"]
++    assert captured.call_args.kwargs["system"].count(EQ_FOUNDATION) == 1
++    assert "Security's established voice" in captured.call_args.kwargs["system"]
++    assert data == before
++
++
++@pytest.mark.asyncio
++@pytest.mark.parametrize("model", ["ordinary-local", "smollm2:360m-instruct-q4_K_M"])
++async def test_ollama_including_starter_replacement_retains_foundation(monkeypatch, model):
++    from modules import ollama_provider
++
++    captured = AsyncMock(return_value="Synthetic transport reply.")
++    monkeypatch.setattr(ollama_provider, "call_ollama", captured)
++    dispatcher = PubPartnerProviderDispatcher()
++    monkeypatch.setattr(dispatcher, "status", AsyncMock(return_value={"alive": True}))
++    data = turn("Horus")
++    result = await dispatcher.dispatch(data, {"provider": "ollama", "model": model})
++    assert result.ok, result.error
++    prompt = captured.call_args.args[0]
++    assert prompt.count(EQ_FOUNDATION) == 1
++    assert "Horus" in prompt
++    if model.startswith("smollm2:"):
++        assert prompt.endswith("User: " + data["fcp1"]["msg"]["text"])
++        assert "@FCP1" not in prompt
++    else:
++        assert prompt.endswith(data["llm_prompt_text"])
++
++
++@pytest.mark.asyncio
++async def test_starter_fallback_keeps_already_composed_contract(monkeypatch):
++    from modules import ollama_provider
++
++    captured = AsyncMock(return_value="Synthetic transport reply.")
++    monkeypatch.setattr(ollama_provider, "call_ollama", captured)
++    dispatcher = PubPartnerProviderDispatcher()
++    monkeypatch.setattr(dispatcher, "status", AsyncMock(return_value={"alive": True}))
++    data = turn()
++    del data["llm_prompt_json"]
++    result = await dispatcher.dispatch(data, {"provider": "ollama", "model": "smollm2:360m-instruct-q4_K_M"})
++    assert result.ok, result.error
++    assert captured.call_args.args[0] == _friend_generation_contract(data) + "\n\n" + data["llm_prompt_text"]
++
++
++@pytest.mark.asyncio
++@pytest.mark.parametrize("explicit_limit", [False, True])
++async def test_ollama_context_reserves_space_for_guidance_and_long_identity(monkeypatch, explicit_limit):
++    from modules import ollama_provider
++
++    captured = AsyncMock(return_value="Synthetic transport reply.")
++    monkeypatch.setattr(ollama_provider, "call_ollama", captured)
++    dispatcher = PubPartnerProviderDispatcher()
++    monkeypatch.setattr(dispatcher, "status", AsyncMock(return_value={"alive": True}))
++    data = turn("A" * 80)
++    data["token_estimate"] = {"estimated_tokens": 3440}
++    config = {"provider": "ollama", "model": "ordinary-local", "max_tokens": 256}
++    if explicit_limit:
++        config["num_ctx"] = 4096
++    result = await dispatcher.dispatch(data, config)
++    assert result.ok, result.error
++    if explicit_limit:
++        assert captured.call_args.kwargs["num_ctx"] == 4096
++        assert "model context may be too small for full friend memory and reply" in result.warnings
++    else:
++        assert captured.call_args.kwargs["num_ctx"] > 4096
++        assert not result.warnings
++
++
++def test_reader_context_stays_an_observation_form_not_a_conversational_prompt():
++    source = "I laughed, but I'm not okay.  No jokes; help with the invitations.\n"
++    prior = ["Their friend died."]
++    rejected = ["happy"]
++    for prompt, instructions in (
++        (compact_prompt(source, recent_turns=prior, rejected_readings=rejected), COMPACT_INSTRUCTIONS),
++        (build_form_prompt(source, recent_turns=prior, rejected_readings=rejected), FORM_INSTRUCTIONS),
++    ):
++        assert prompt.count(EQ_READER_GUIDANCE) == 1
++        assert EQ_FOUNDATION not in prompt
++        assert instructions in prompt
++        assert prompt.index(EQ_READER_GUIDANCE) < prompt.index(instructions)
++        assert prompt.endswith("The message to read:\n" + source)
++        assert prior[0] in prompt and "happy" in prompt
++    assert prior == ["Their friend died."] and rejected == ["happy"]
++
++
++def test_form_filler_transmits_guidance_and_preserves_parser_grammar_and_cache(monkeypatch):
++    calls = []
++    response = "E=my friend died => loss,someone_close,heavy,days\nS=mixed,yes\nT=joking\nA=task,no\nL=no\nC=none\nU=none"
++
++    def completion(**kwargs):
++        calls.append(kwargs)
++        return {"choices": [{"message": {"content": response}}]}
++
++    filler = FormFiller()
++    filler._llm = SimpleNamespace(create_chat_completion=completion)
++    filler._grammar = object()
++    monkeypatch.setattr(filler, "_load", lambda: True)
++    source = "My friend died. I have mixed feelings; I joked, but please help with the invitations."
++    first = filler.fill(source)
++    assert first["events"][0]["kind"] == "loss"
++    assert first["self_report"] == "mixed" and first["asked_for"] == "task"
++    assert calls[0]["messages"][0]["content"].count(EQ_READER_GUIDANCE) == 1
++    assert calls[0]["messages"][0]["content"].endswith("The message to read:\n" + source)
++    assert calls[0]["grammar"] is filler._grammar
++    assert filler.fill(source) == first and len(calls) == 1
++
++
++def test_rephrase_keeps_foundation_once_and_preserves_fidelity_rules():
++    calls = []
++
++    def generate(system, user):
++        calls.append((system, user))
++        return "The deadline is March 14 and the fee is $65."
++
++    voice = "You are Alex. Warm and direct."
++    engine = AlexRephrasingEngine(generate)
++    result = engine.restore("Certainly, the deadline is March 14 and the fee is $65. Hope this helps!",
++                            voice_prompt=with_eq_foundation(voice))
++    assert calls and calls[0][0].count(EQ_FOUNDATION) == 1
++    assert voice in calls[0][0] and REPHRASE_RULES in calls[0][0]
++    assert EQ_FOUNDATION_ID not in calls[0][1]
++    assert "March 14" in result.friend_response and "$65" in result.friend_response
+diff --git a/tests/test_shared_eq_secondary.py b/tests/test_shared_eq_secondary.py
+new file mode 100644
+index 00000000..f488de22
+--- /dev/null
++++ b/tests/test_shared_eq_secondary.py
+@@ -0,0 +1,159 @@
++"""Prompt delivery for optional wired roles and the host's Evo Pete route.
++
++These tests inspect real builders and routing with a recorded inference
++boundary. They do not assert the behavior of a live language model.
++"""
++
++from dataclasses import asdict
++
++import pytest
++
++from companion_support.eq_foundation import EQ_FOUNDATION, EQ_FOUNDATION_ID
++from modules.wired.wired_orchestrator import (
++    AgentConfig as RoomAgentConfig,
++    CareLevel,
++    ConversationTurn,
++    WiredOrchestrator,
++)
++
++
++@pytest.mark.parametrize("agent_id", ["pete", "sheila", "horace", "custom-alex"])
++def test_wired_gpt_preserves_each_voice_and_receives_shared_foundation(agent_id):
++    # The wired GPT adapter deliberately requires this optional provider SDK.
++    # Other secondary-path tests remain runnable without it.
++    pytest.importorskip("openai")
++    from modules.wired.gpt_adapter import AgentConfig, DEFAULT_AGENTS, GPTAdapter
++
++    if agent_id == "custom-alex":
++        agent = AgentConfig(
++            agent_id=agent_id,
++            name="Alex",
++            role="Emotional reader",
++            personality="Observant and direct",
++            system_prompt_template=(
++                "You are Alex. Give an advisory reading, not a decision.\n"
++                "{eq_context}\n{memory_context}\n{tone_guidance}"
++            ),
++        )
++    else:
++        agent = DEFAULT_AGENTS[agent_id]
++    before = asdict(agent)
++    eq_result = {
++        "prompt_injection": "Observation is tentative.",
++        "memory_context": "A permitted test memory about a prop.",
++        "routing": {"care_name": "ATTENTIVE"},
++    }
++    # This builder has no client dependency; do not create a paid provider.
++    prompt = GPTAdapter._build_system_prompt(None, agent, eq_result)
++    authored = agent.system_prompt_template.format(
++        eq_context=eq_result["prompt_injection"],
++        memory_context=eq_result["memory_context"],
++        tone_guidance="Show genuine attention. The person needs to feel heard.",
++    )
++
++    assert prompt.startswith(authored)
++    assert prompt.count(EQ_FOUNDATION) == 1
++    assert asdict(agent) == before
++    assert eq_result["memory_context"] in prompt
++
++
++@pytest.mark.parametrize("name", ["Alex", "Jeremy", "Visiting director"])
++def test_wired_room_adds_foundation_before_unmodified_context(name):
++    agent = RoomAgentConfig("test-role", name, specialties=["production"])
++    history = [ConversationTurn("prior", "user", "guest", "I laughed, but it still hurt.")]
++    source = "No jokes. Help me set the next shot."
++    memory = "Authorized context only: a camera is on the left."
++    prompt = WiredOrchestrator._build_prompt(
++        None, agent, source, CareLevel.ATTENTIVE, memory, history,
++    )
++
++    assert prompt.startswith(f"You are {name}, a character")
++    assert prompt.count(EQ_FOUNDATION) == 1
++    assert prompt.index(EQ_FOUNDATION) < prompt.index(memory)
++    assert f"guest: {history[0].text}" in prompt
++    assert f"User just said: {source}" in prompt
++    assert prompt.endswith(f"Respond as {name} would, staying in character. Be concise but warm.")
++    assert EQ_FOUNDATION_ID not in source
++    assert history[0].text == "I laughed, but it still hurt."
++
++
++@pytest.mark.asyncio
++async def test_evo_pete_host_route_receives_one_system_foundation_without_prompt_duplication():
++    from modules.evo.epete import EPete, SystemAlert
++    from modules.evo.pete import PETE_SYSTEM_PROMPT, PeteCharacter
++    from modules.evo_host import EVOInferenceBackend
++
++    recorded = []
++
++    class RecordingInference:
++        async def generate_text(self, prompt, **kwargs):
++            # Exercise the same ContextPacket system builder the host's
++            # Studio route uses; replace only the language-model boundary.
++            recorded.append((prompt, kwargs["context"].studio_system(), kwargs))
++            return {"text": "Recorded provider reply."}
++
++    engine = EPete(llm_backend=EVOInferenceBackend(RecordingInference()))
++    pete = PeteCharacter(engine)
++    pete._receive_system_alert(SystemAlert(
++        condition="test-alert",
++        level="info",
++        pete_prompt="Tell the user that the microphone is ready.",
++        facts={"microphone_ready": True},
++    ))
++
++    await pete.speak("Please give me the next shot.")
++
++    assert len(recorded) == 2  # ordinary speech and the pending spoken alert
++    assert recorded[0][0].startswith(PETE_SYSTEM_PROMPT)
++    assert recorded[1][0] == "Tell the user that the microphone is ready."
++    for prompt, system, kwargs in recorded:
++        assert EQ_FOUNDATION not in prompt
++        assert system.count(EQ_FOUNDATION) == 1
++        assert kwargs["requested_route"] == "studio"
++        assert kwargs["allow_fallback"] is False
++
++
++@pytest.mark.asyncio
++async def test_optional_companion_runner_streams_with_foundation_and_exact_user_turn():
++    from modules.wired.companion_runner import BASE_IDENTITY, CompanionRunner
++
++    recorded = []
++
++    class RecordingAdapter:
++        async def stream(self, **kwargs):
++            recorded.append(kwargs)
++            yield "Start with the next camera position."
++
++    runner = CompanionRunner(RecordingAdapter(), user_id="test-user", session_id="test-session")
++    source = "No jokes. Help me plan the next shot.\nKeep it brief."
++    response = "".join([part async for part in runner.chat(source)])
++
++    assert response == "Start with the next camera position."
++    assert len(recorded) == 1
++    assert recorded[0]["system"].startswith(BASE_IDENTITY)
++    assert recorded[0]["system"].count(EQ_FOUNDATION) == 1
++    assert recorded[0]["prompt"] == source
++    assert recorded[0]["history"] == []
++
++
++@pytest.mark.parametrize("already_composed", [False, True])
++def test_optional_response_composer_payload_keeps_foundation_once_and_source(already_composed, monkeypatch):
++    from companion_support.eq_foundation import with_eq_foundation
++    from modules.wired.pubcast_runtime import PubCastRuntime
++    from modules.wired.response_composer import ResponseComposer
++
++    authored = ResponseComposer.IDENTITY
++    if already_composed:
++        monkeypatch.setattr(ResponseComposer, "IDENTITY", with_eq_foundation(authored))
++    runtime = PubCastRuntime("test-user", "test-session", autonomous=False)
++    source = "I want to finish the camera plan.  Can you help?\n"
++    prompt = runtime.process_to_prompt(source)
++    payload = prompt.to_api_payload()
++
++    assert prompt.system_prompt.startswith(authored)
++    assert prompt.system_prompt.count(EQ_FOUNDATION) == 1
++    assert payload["system"] == prompt.system_prompt
++    assert payload["messages"] == [{"role": "user", "content": source}]
++    assert "## WHAT YOU KNOW RIGHT NOW" in prompt.system_prompt
++    assert payload["max_tokens"] == prompt.max_tokens
++    assert payload["temperature"] == prompt.temperature
+diff --git a/tests/test_shared_eq_spine_transport.py b/tests/test_shared_eq_spine_transport.py
+new file mode 100644
+index 00000000..f581adf9
+--- /dev/null
++++ b/tests/test_shared_eq_spine_transport.py
+@@ -0,0 +1,88 @@
++"""Real spine and loopback HTTP delivery, with a synthetic streaming endpoint.
++
++This checks what leaves PubPartner and persistence across reconstruction. The
++endpoint is deliberately not a language model or an emotional-behavior test.
++"""
++
++import json
++import threading
++from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
++
++import pytest
++
++from companion_support.eq_foundation import EQ_FOUNDATION
++from modules.pubpartner_core import PubPartnerSpine
++
++
++@pytest.fixture
++def capture_endpoint():
++    requests = []
++
++    class Capture(BaseHTTPRequestHandler):
++        def do_POST(self):
++            size = int(self.headers.get("Content-Length", "0"))
++            requests.append({"path": self.path, "body": json.loads(self.rfile.read(size))})
++            body = (
++                'data: {"choices":[{"delta":{"content":"Synthetic transport receipt."},"finish_reason":null}]}\n\n'
++                'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\n'
++                'data: [DONE]\n\n'
++            ).encode()
++            self.send_response(200)
++            self.send_header("Content-Type", "text/event-stream")
++            self.send_header("Content-Length", str(len(body)))
++            self.end_headers()
++            self.wfile.write(body)
++
++        def log_message(self, *_):
++            pass  # no request contents or synthetic credentials in test output
++
++    server = ThreadingHTTPServer(("127.0.0.1", 0), Capture)
++    thread = threading.Thread(target=server.serve_forever, daemon=True)
++    thread.start()
++    try:
++        yield f"http://127.0.0.1:{server.server_port}/v1", requests
++    finally:
++        server.shutdown()
++        server.server_close()
++        thread.join(timeout=2)
++        assert not thread.is_alive()
++
++
++@pytest.mark.asyncio
++async def test_foundation_reaches_http_provider_after_spine_reconstruction(tmp_path, capture_endpoint, monkeypatch):
++    endpoint, requests = capture_endpoint
++    # Do not inherit a developer's launcher configuration or credentials.
++    monkeypatch.delenv("PUBCAST_LOCAL_MODEL_URL", raising=False)
++    monkeypatch.delenv("PUBCAST_LOCAL_MODEL_KEY", raising=False)
++    monkeypatch.setenv("NO_PROXY", "*")
++    monkeypatch.setenv("no_proxy", "*")
++    config = {"provider": "openai_compatible", "model": "synthetic-endpoint",
++              "base_url": endpoint, "require_api_key": False, "timeout": 5}
++    sources = ["Please use the blue invitation.\n", "No jokes; help me finish the invitation.\n"]
++    source_ids = []
++    for source in sources:
++        # Construct a fresh spine against the same disposable files for each
++        # turn: a persisted conversation does not need a stored policy copy.
++        spine = PubPartnerSpine(tmp_path)
++        result = await spine.run_turn(user_id="synthetic-user", session_id="synthetic-session",
++                                     message=source, provider=config, allow_fallback=False,
++                                     friend={"id": "synthetic-director", "name": "Synthetic Director"})
++        assert result["provider_result"]["ok"], result["provider_result"].get("error")
++        assert result["friend_response"] == "Synthetic transport receipt."
++        assert result["fcp1"]["msg"]["text"] == source
++        source_ids.append(result["fcp1"]["msg"]["ref"]["id"])
++
++    assert len(requests) == 2
++    for request in requests:
++        assert request["path"] == "/v1/chat/completions"
++        messages = request["body"]["messages"]
++        assert messages[0]["role"] == "system"
++        assert messages[0]["content"].count(EQ_FOUNDATION) == 1
++        assert "Synthetic Director" in messages[0]["content"]
++        assert all(EQ_FOUNDATION not in row["content"] for row in messages[1:])
++        assert request["body"]["stream"] is True
++    # The exact source survives the on-disk vault, rather than being replaced
++    # by the newly composed system guidance.
++    for source_id, source in zip(source_ids, sources):
++        saved = spine.vault.load(user_id="synthetic-user", session_id="synthetic-session", source_id=source_id)
++        assert saved.text == source
+diff --git a/tests/test_shared_eq_standalone_chat.py b/tests/test_shared_eq_standalone_chat.py
+new file mode 100644
+index 00000000..ac2a8847
+--- /dev/null
++++ b/tests/test_shared_eq_standalone_chat.py
+@@ -0,0 +1,95 @@
++"""The callable standalone chat keeps shared guidance through provider fallback.
++
++These are prompt-boundary checks with synthetic profiles and model responses.
++Only temporary conversation logs are written; no host or model is started.
++"""
++
++from copy import deepcopy
++from dataclasses import asdict
++import json
++from types import SimpleNamespace
++
++import pytest
++
++from companion_support.eq_foundation import EQ_FOUNDATION, EQ_FOUNDATION_ID
++from modules import pub_partner_chat as chat
++from modules.ai_runtime import AIProfile, AIRuntimeConfig
++from modules.ai_runtime_slots import DEFAULT_MODEL_SLOTS
++
++
++@pytest.mark.parametrize("role", sorted(chat.SYSTEM_PROMPTS))
++@pytest.mark.parametrize("primary_fails", [False, True])
++async def test_standalone_primary_and_fallback_keep_role_source_and_advisory(
++    tmp_path, monkeypatch, role, primary_fails
++):
++    names = {slot[key] for slot in DEFAULT_MODEL_SLOTS.values()
++             for key in ("profile", "fallback_profile")}
++    config = AIRuntimeConfig(
++        config_path=tmp_path / "synthetic_profiles.json",
++        active_profile=DEFAULT_MODEL_SLOTS["alex"]["profile"],
++        default_options={},
++        profiles={name: AIProfile(name=name, backend="ollama", model=name) for name in names},
++    )
++    original_config = asdict(config)
++    original_prompts = dict(chat.SYSTEM_PROMPTS)
++    monkeypatch.setattr(chat, "load_ai_runtime_config", lambda root: config)
++    advisory = "Quiet advisory: give the person room to finish."
++    bridge = SimpleNamespace(
++        current_packet=lambda **kwargs: {"private_internal_marker": "synthetic internal data"},
++        jeremy_whisper=lambda **kwargs: advisory,
++    )
++    calls = []
++
++    async def generate(runtime_config, profile, message, *, system, overrides):
++        assert runtime_config is config
++        calls.append({"profile": profile.name, "message": message, "system": system,
++                      "overrides": deepcopy(overrides)})
++        if primary_fails and len(calls) == 1:
++            raise RuntimeError("Synthetic primary failure")
++        return SimpleNamespace(text="Provider response", model=profile.model, backend=profile.backend)
++
++    monkeypatch.setattr(chat, "generate_with_profile", generate)
++    # A marker mentioned by the person is source text, not system guidance.
++    source = f"The room changed.\nKeep this marker literal: {EQ_FOUNDATION_ID}."
++    body = {"role": role, "message": source, "user_id": "synthetic_owner",
++            "session_id": "standalone", "options": {"temperature": 0.4}}
++    original_body = deepcopy(body)
++    result = await chat.chat_with_pub_partner(
++        repo_root=tmp_path, data_dir=tmp_path / "runtime", body=body,
++        alex_bridge=bridge, spine=None,
++    )
++    slot = chat.ROLE_TO_SLOT[role]
++    assert result["ok"] is True
++    assert result["role"] == result["requested_role"] == role
++    assert result["slot"] == slot
++    assert result["fallback_used"] is primary_fails
++    assert result["reply"] == "Provider response"
++    assert result["jeremy_whisper"] == advisory
++    assert len(calls) == (2 if primary_fails else 1)
++    expected_profiles = [DEFAULT_MODEL_SLOTS[slot]["profile"]]
++    if primary_fails:
++        expected_profiles.append(DEFAULT_MODEL_SLOTS[slot]["fallback_profile"])
++    assert [call["profile"] for call in calls] == expected_profiles
++    assert result["profile"] == expected_profiles[-1]
++    assert result["error"].startswith("primary_failed:") if primary_fails else result["error"] == ""
++    for call in calls:
++        assert call["message"] == source
++        assert call["system"].startswith(original_prompts[role])
++        assert call["system"].count(advisory) == 1
++        assert call["system"].count(EQ_FOUNDATION) == 1
++        assert "synthetic internal data" not in call["system"]
++        assert call["overrides"] == body["options"]
++    if primary_fails:
++        assert calls[0]["system"] == calls[1]["system"]
++    if role == "pub_partner_alex":
++        assert "Remember: this is the user's Pub partner Alex" in calls[0]["system"]
++    assert body == original_body
++    assert asdict(config) == original_config
++    assert chat.SYSTEM_PROMPTS == original_prompts
++    history_files = list((tmp_path / "runtime" / "pub_partner_chat").glob("*.jsonl"))
++    assert len(history_files) == 1
++    history_text = history_files[0].read_text(encoding="utf-8")
++    rows = [json.loads(line) for line in history_text.splitlines()]
++    assert rows[0]["direction"] == "user" and rows[0]["message"] == source
++    assert rows[1]["direction"] == "assistant" and rows[1]["reply"] == "Provider response"
++    assert EQ_FOUNDATION not in history_text
+-- 
+2.43.0
+

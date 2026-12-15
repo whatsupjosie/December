@@ -1,0 +1,24 @@
+From d5370437657927f79ef1a0cabf26e45d49969317 Mon Sep 17 00:00:00 2001
+From: whatsupjosie <whatsupjosie@gmail.com>
+Date: Sat, 28 Nov 2026 13:45:07 -0800
+Subject: [PATCH 44/85] Include real gesture geometry and native action clips
+ in every Alpha Foundry export
+
+---
+ modules/alpha_foundry.py | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/modules/alpha_foundry.py b/modules/alpha_foundry.py
+index 8b7676f4..4f9d0043 100644
+--- a/modules/alpha_foundry.py
++++ b/modules/alpha_foundry.py
+@@ -259,4 +259,6 @@ def forge(value):
+     for m in MOODS:
+         clip(m.title(),[0,.22,1.5,1.8],[weights(hold),weights(m),weights(m),weights(hold)],False)
+     b.doc["animations"]=animations
++    from .alpha_performance_assets import add_performance_assets
++    add_performance_assets(b,root,radius)
+     return b.finish(),d
+-- 
+2.43.0
+

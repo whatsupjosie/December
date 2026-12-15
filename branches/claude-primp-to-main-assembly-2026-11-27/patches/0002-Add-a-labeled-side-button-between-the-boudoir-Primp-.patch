@@ -1,0 +1,296 @@
+From 2258896a87a19ff531f7405a030e26a4125e3602 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 27 Nov 2026 20:40:55 -0800
+Subject: [PATCH 2/5] Add a labeled side button between the boudoir (Primp) and
+ the mirror and stage (Foundry)
+
+Josie asked for a clearly labeled side button so an avatar can be adjusted
+at the mirror and stage and made up in the boudoir, back and forth, with a
+makeup brush and a tailor's mannequin as the icons (lipstick also drawn as
+her fallback; the brush is in use until she picks).
+
+- static/js/dressing_switch.js: the button, icons drawn inline, a reserved
+  right-edge strip so it never covers a control, same-window navigation.
+- Primp: the open look goes to local recovery before leaving and comes
+  back automatically, still marked unsaved if it was.
+- Avatar Foundry: waits for the profile to load, keeps the form as a tab
+  draft, restores it on return. Server save unchanged.
+
+Found and left for the owner: the Foundry page sends no sign-in token,
+never saves a picked form (preset vs preset_id), the server drops energy,
+mode and visibility, and "Saved" shows even on failure.
+
+Tests: switch 8/8 in a real browser; Primp browser 27/27; Node 43/43;
+host/store/restart 39/39; import browser 8/8. Merges cleanly with
+claude/avatar-from-image-2026-11-27.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_013UWB25qC1yUtfG4UpTVXkB
+---
+ docs/primp/PUBCAST_CONNECTION_2026-11-27.md  |  31 +++++
+ static/js/dressing_switch.js                 |  82 ++++++++++++
+ tests/primp_chromium/test_dressing_switch.py | 124 +++++++++++++++++++
+ 3 files changed, 237 insertions(+)
+ create mode 100644 static/js/dressing_switch.js
+ create mode 100644 tests/primp_chromium/test_dressing_switch.py
+
+diff --git a/docs/primp/PUBCAST_CONNECTION_2026-11-27.md b/docs/primp/PUBCAST_CONNECTION_2026-11-27.md
+index e04f1f84..7142bc20 100644
+--- a/docs/primp/PUBCAST_CONNECTION_2026-11-27.md
++++ b/docs/primp/PUBCAST_CONNECTION_2026-11-27.md
+@@ -45,3 +45,34 @@ PubCast already has an avatar store, `modules/avatar_imports.py`. Each GLB in it
+ ## Next step
+ 
+ Owner reviews and decides whether to merge `claude/primp-to-main-assembly-2026-11-27` into `main-assembly`.
++
++---
++
++# Addendum, same evening: side button between the boudoir and the mirror and stage
++
++The owner asked for a clearly labeled button on the side of the screen, so an avatar can be adjusted at the mirror and stage and made up in the boudoir, switching back and forth while designing it. Her words: "you need to be able to switch between the two, so you can adjust your avatar or do your avatar's makeup as you're designing them." Icons are her choice: "a makeup brush and a tailor's mannequin." She then said: "If the maker process difficult, try lipstick." Both the brush and a lipstick icon are drawn. The brush is in use until she picks one. Switching is one word: `icon: 'brush'` → `icon: 'lipstick'` in the `mount` call at the end of `static/avatar_foundry.html`.
++
++## What is where
++
++- `static/js/dressing_switch.js` (new): the button. The icons are drawn in it (makeup brush, lipstick, tailor's dress form), so there are no image files. The page keeps a clear strip on the right edge (`body.dsw-reserve`), so the button never covers a control. The button is vertically centered at every size, clear of the bottom corners where the production-slate button sits. It opens the other page in the same window, so a Counter tray stays a tray.
++- Primp (`static/primp.html`, `static/primp/app.mjs`): the mannequin button, labeled "Mirror and Stage", goes to `/static/avatar_foundry.html`. Before leaving, the open look is written to Primp's local recovery. Coming back through the button restores it automatically, still marked unsaved if it was unsaved. If recovery fails and the look is unsaved, Primp asks before leaving.
++- Avatar Foundry (`static/avatar_foundry.html`): the brush button, labeled "Boudoir", goes to `/static/primp.html`. Before leaving, it waits for the page to finish loading the saved profile, then keeps the form (form, name, glow, energy, hologram mode, visibility) as a draft in this browser tab, and puts it back on return. Leaving does not save to the server; Save Avatar still does that. Edits sit at the end of the file and merge with zero conflicts with `claude/avatar-from-image-2026-11-27` (checked with `git merge-file`).
++- Which Foundry: `avatar_foundry.html`, the page Primp already linked to and the one the avatar-from-picture session extended today. Other Foundry pages exist and were not changed: `dressing_foundry.html` (not served directly), `avatar_studio_demo.html` (what the classic world's pop-up opens), and the walkable world's "Avatar Foundry" exit (`world.json` room `avatar_foundry`, no views yet).
++- Labels "Mirror and Stage" and "Boudoir" and the hover titles are Claude's wording, the owner's to change.
++
++## Problems found in the Foundry page, NOT fixed (owner decision; another session is working on this page)
++
++1. It does not load `/static/reach_auth.js`, so with sign-in enforced its profile load and save go out without a token.
++2. Picking a form never saves: the page sends `preset`, and `POST /api/avatars/me` reads only `preset_id`. Also `loadMe` merges `preset_id` but the page reads `preset`, so the highlighted form after load is always Manny.
++3. `POST /api/avatars/me` does not store energy, hologram mode or visibility.
++4. "✓ Saved" shows even when the save request fails (`saveAvatar` never checks the response).
++
++## Tested (executed)
++
++- `tests/primp_chromium/test_dressing_switch.py`, 8 passed: a painted Primp look goes to the Foundry and back pixel for pixel and still counts as unsaved; Foundry choices (name, energy, mode, glow, visibility, form) go to Primp and back; the button covers no control on Primp or the Foundry at 1440×900, 1280×720 and 390×844.
++- Full set after the change: Node 43/43; `tests/primp_chromium` 27/27 (14 original + 5 store + 8 switch); `test_primp_host_integration`, `test_avatar_imports`, `test_saves_survive_restart` 39/39; `test_avatar_import_browser` 8/8; `git diff --check` clean.
++
++## Not tested
++
++- The button inside a Foresight Counter tray (same-window navigation is the design; the tray was not run).
++- The two Foundry pages still do not share one avatar (Primp paints a stored GLB; the Foundry edits the preset profile). Open question to the owner, unanswered: should both work on the stored 3D avatar?
+diff --git a/static/js/dressing_switch.js b/static/js/dressing_switch.js
+new file mode 100644
+index 00000000..d75d3e7c
+--- /dev/null
++++ b/static/js/dressing_switch.js
+@@ -0,0 +1,82 @@
++/* PubCast dressing-room switch: a labeled tab on the right edge of the screen that
++ * moves between the boudoir (Primp, makeup) and the mirror and stage (Avatar Foundry),
++ * so an avatar can be adjusted and made up back and forth while it is being designed.
++ *
++ * Each page passes beforeLeave(): it keeps that page's work in progress in this browser
++ * tab and returns true, or returns false to stay. The page it opens restores the work.
++ * Icons are drawn here (no image files): a makeup brush and a tailor's dress form.
++ */
++(function () {
++  'use strict';
++
++  const ICONS = {
++    // Makeup brush (blush brush): rounded handle top right, metal ferrule, full domed bristle tuft.
++    brush: '<svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><g transform="rotate(45 16 16)">' +
++      '<path d="M15.1 1.6C15.1.8 16.9.8 16.9 1.6L17.6 14.4H14.4Z" fill="currentColor"/>' +
++      '<rect x="13.5" y="14" width="5" height="4.2" rx=".7" fill="currentColor" opacity=".7"/>' +
++      '<path d="M13.7 18.2C10.8 19.8 9.6 23 10.3 26 10.9 28.6 13.6 31 16 32 18.4 31 21.1 28.6 21.7 26 22.4 23 21.2 19.8 18.3 18.2Z" fill="currentColor"/>' +
++      '<path d="M15.2 19.4 13.2 28.2M16 19.4V30.2M16.8 19.4 18.8 28.2" fill="none" stroke="var(--dsw-bg)" stroke-width=".8" stroke-linecap="round" opacity=".55"/>' +
++      '</g></svg>',
++    // Lipstick: case, gold ring, bullet with the slanted tip.
++    lipstick: '<svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><g transform="rotate(20 16 16)">' +
++      '<path d="M12.6 9.2C12.6 6.6 13.4 3.8 16.6 1.8 18.6 1.8 19.4 3.4 19.4 5.4V13.2H12.6Z" fill="currentColor"/>' +
++      '<path d="M16.4 3.4C15.2 4.6 14.6 6.4 14.5 8.4" fill="none" stroke="var(--dsw-bg)" stroke-width=".9" stroke-linecap="round" opacity=".5"/>' +
++      '<rect x="11.4" y="13.2" width="9.2" height="3.4" rx=".6" fill="currentColor" opacity=".7"/>' +
++      '<rect x="10.4" y="16.6" width="11.2" height="13.6" rx="1.4" fill="currentColor"/>' +
++      '<path d="M10.8 19.4H21.2" fill="none" stroke="var(--dsw-bg)" stroke-width=".9" opacity=".6"/>' +
++      '</g></svg>',
++    // Tailor's dress form: neck knob, shoulders, bust, waist and hips, pole and three-legged stand.
++    mannequin: '<svg viewBox="0 0 32 32" aria-hidden="true" focusable="false">' +
++      '<circle cx="16" cy="3.2" r="1.6" fill="currentColor"/>' +
++      '<path d="M14.7 4.4h2.6v2.8h-2.6z" fill="currentColor"/>' +
++      '<path d="M13.6 6.8C11.6 7 10 7.6 9.6 9 9.2 10.6 9.4 12.2 10.2 13.4 10.9 14.4 11.6 14.9 11.6 15.8 11.6 17 10.2 18 10 19.8 10 20.4 10.4 20.8 11 20.8H21C21.6 20.8 22 20.4 22 19.8 21.8 18 20.4 17 20.4 15.8 20.4 14.9 21.1 14.4 21.8 13.4 22.6 12.2 22.8 10.6 22.4 9 22 7.6 20.4 7 18.4 6.8Z" fill="currentColor"/>' +
++      '<path d="M16 7.6V20.2" fill="none" stroke="var(--dsw-bg)" stroke-width=".9" stroke-dasharray="1.4 1.2" opacity=".75"/>' +
++      '<path d="M16 20.8V27.4M16 27.4 10.6 30.6M16 27.4 21.4 30.6M16 27.4V30.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>' +
++      '</svg>',
++  };
++
++  // The page keeps a strip clear on the right (body.dsw-reserve), so the tab
++  // never sits over a control. The tab stays vertically centred at every size,
++  // clear of the bottom corners where other floating buttons live.
++  const STYLE = `
++body.dsw-reserve{padding-right:88px}
++.dsw-tab{position:fixed;right:0;top:50%;transform:translateY(-50%);z-index:2147483000;
++  display:flex;flex-direction:column;align-items:center;gap:6px;width:82px;padding:12px 6px 12px 8px;
++  border:1px solid var(--dsw-line);border-right:0;border-radius:12px 0 0 12px;
++  background:var(--dsw-bg);color:var(--dsw-ink);font:600 12px/1.2 system-ui,-apple-system,"Segoe UI",Arial,sans-serif;
++  text-align:center;cursor:pointer;box-shadow:-4px 0 18px rgba(0,0,0,.45)}
++.dsw-tab svg{width:42px;height:42px;color:var(--dsw-icon)}
++.dsw-tab:hover{background:var(--dsw-hover)}
++.dsw-tab:focus-visible{outline:2px solid var(--dsw-icon);outline-offset:2px}
++.dsw-tab[aria-busy=true]{opacity:.6;cursor:progress}
++@media (max-width:600px){body.dsw-reserve{padding-right:60px}.dsw-tab{width:56px;padding:10px 4px 10px 5px;font-size:10px}.dsw-tab svg{width:32px;height:32px}}`;
++
++  function mount(options) {
++    const o = Object.assign({icon: 'brush', label: '', title: '', href: '', theme: {}, beforeLeave: null}, options);
++    if (!ICONS[o.icon] || !o.href || !o.label) throw new Error('dressing switch: icon, label and href are required');
++    if (!document.getElementById('dsw-style')) {
++      const style = document.createElement('style'); style.id = 'dsw-style'; style.textContent = STYLE;
++      document.head.append(style);
++    }
++    const t = Object.assign({bg: '#1c171d', ink: '#f2e9ea', icon: '#e8b7b1', line: '#6c5364', hover: '#2b222b'}, o.theme);
++    const tab = document.createElement('button');
++    tab.type = 'button'; tab.className = 'dsw-tab'; tab.id = 'dressing-switch';
++    tab.title = o.title || o.label; tab.setAttribute('aria-label', o.title || o.label);
++    for (const [k, v] of Object.entries(t)) tab.style.setProperty('--dsw-' + k, v);
++    tab.innerHTML = ICONS[o.icon];
++    const text = document.createElement('span'); text.textContent = o.label; tab.append(text);
++    tab.addEventListener('click', async () => {
++      if (tab.getAttribute('aria-busy') === 'true') return;
++      tab.setAttribute('aria-busy', 'true');
++      try {
++        if (o.beforeLeave && !(await o.beforeLeave())) return;
++        location.assign(o.href);   // same window, so a Counter tray stays a tray
++      } finally { tab.setAttribute('aria-busy', 'false'); }
++    });
++    document.body.classList.add('dsw-reserve');
++    document.body.append(tab);
++    return tab;
++  }
++
++  window.PubCastDressingSwitch = Object.freeze({mount, ICONS});
++})();
+diff --git a/tests/primp_chromium/test_dressing_switch.py b/tests/primp_chromium/test_dressing_switch.py
+new file mode 100644
+index 00000000..451518f2
+--- /dev/null
++++ b/tests/primp_chromium/test_dressing_switch.py
+@@ -0,0 +1,124 @@
++"""The side button between the boudoir (Primp) and the mirror and stage (Avatar Foundry).
++
++Real host, real browser: work in progress on either side survives a round trip,
++and the button never sits over a control on a desktop or a phone screen.
++"""
++import base64
++import io
++
++from PIL import Image, ImageChops
++import pytest
++from playwright.sync_api import expect
++
++UNLOAD_WARNS = '(()=>{const e=new Event("beforeunload",{cancelable:true});window.dispatchEvent(e);return e.defaultPrevented})()'
++
++
++@pytest.fixture
++def offline_fonts(context):
++    # The Foundry page asks Google Fonts for its type; this test host has no internet.
++    context.route('**/fonts.googleapis.com/**', lambda route: route.fulfill(body='', content_type='text/css'))
++    context.route('**/fonts.gstatic.com/**', lambda route: route.fulfill(body=b'', content_type='font/woff2'))
++
++
++def canvas_png(page):
++    page.evaluate('()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))')
++    return base64.b64decode(page.locator('#viewport canvas').evaluate('c=>c.toDataURL("image/png").split(",")[1]'))
++
++
++def same(a, b):
++    return ImageChops.difference(Image.open(io.BytesIO(a)).convert('RGB'), Image.open(io.BytesIO(b)).convert('RGB')).getbbox() is None
++
++
++def test_primp_look_survives_a_trip_to_the_mirror_and_stage(offline_fonts, mirror, live_host):
++    page = mirror
++    tab = page.get_by_role('button', name='Go to the mirror and stage (Avatar Foundry). Your look comes back with you.')
++    expect(tab).to_be_visible()
++    expect(tab).to_contain_text('Mirror and Stage')
++    page.locator('[data-base=sheila]').click()
++    expect(page.locator('#status')).to_contain_text('Avatar ready')
++    blank = canvas_png(page)
++    page.get_by_role('button', name='Ink', exact=True).click()
++    box = page.locator('#viewport canvas').bounding_box()
++    x, y = box['x']+box['width']/2, box['y']+box['height']/2
++    page.mouse.move(x, y); page.mouse.down(); page.mouse.move(x+8, y, steps=5); page.mouse.up()
++    expect(page.locator('#undo')).to_be_enabled()
++    painted = canvas_png(page)
++    assert not same(blank, painted)
++    assert page.evaluate(UNLOAD_WARNS), 'unsaved paint must still warn before the switch'
++    page.wait_for_load_state('networkidle')   # the host's production-slate overlay checks sign-in on load
++
++    tab.click()
++    page.wait_for_url('**/static/avatar_foundry.html')
++    back = page.get_by_role('button', name='Go to the boudoir (Primp makeup). Your Foundry choices come back with you.')
++    expect(back).to_contain_text('Boudoir')
++    page.wait_for_load_state('networkidle')
++    back.click()
++    page.wait_for_url('**/static/primp.html')
++    expect(page.locator('#status')).to_contain_text('Back from the mirror and stage', timeout=30000)
++    expect(page.locator('#avatar-name')).to_have_text('sheila')
++    assert same(painted, canvas_png(page)), 'the painted look must come back exactly'
++    assert page.evaluate(UNLOAD_WARNS), 'the look was unsaved before the trip and must still count as unsaved'
++    assert page.evaluate('sessionStorage.getItem("primp:resume-after-switch")') is None
++
++
++def test_foundry_choices_survive_a_trip_to_the_boudoir(offline_fonts, mirror, live_host):
++    page = mirror
++    page.goto(live_host['url']+'/static/avatar_foundry.html')
++    page.wait_for_selector('.preset-card')
++    page.locator('#displayName').fill('Evening Sheila')
++    page.locator('#energy').fill('1.6')
++    page.locator('#energy').dispatch_event('input')
++    page.locator('#hMode').select_option('ghost')
++    page.locator('.cswatch[data-c="#e05599"]').click()
++    page.locator('#visToggle').click()
++    cards = page.locator('.preset-card')
++    chosen = cards.nth(cards.count()-1)
++    chosen_id = chosen.locator('.preset-badge').inner_text()
++    chosen.click()
++    page.wait_for_load_state('networkidle')
++
++    page.get_by_role('button', name='Go to the boudoir (Primp makeup). Your Foundry choices come back with you.').click()
++    page.wait_for_url('**/static/primp.html')
++    page.wait_for_function('document.querySelector("#viewport canvas") && !document.querySelector("[data-base=sheila]").disabled')
++    expect(page.locator('#welcome')).to_be_visible()          # no look was open, so nothing to bring back
++    assert page.locator('#status').get_attribute('data-error') != 'true'
++    page.wait_for_load_state('networkidle')
++    page.get_by_role('button', name='Go to the mirror and stage (Avatar Foundry). Your look comes back with you.').click()
++    page.wait_for_url('**/static/avatar_foundry.html')
++
++    expect(page.locator('#displayName')).to_have_value('Evening Sheila')
++    expect(page.locator('#energy')).to_have_value('1.6')
++    expect(page.locator('#energyVal')).to_have_text('1.6')
++    expect(page.locator('#hMode')).to_have_value('ghost')
++    expect(page.locator('.cswatch.active')).to_have_attribute('data-c', '#e05599')
++    expect(page.locator('#visToggle')).not_to_have_class('toggle on')
++    expect(page.locator('.preset-card.active .preset-badge')).to_have_text(chosen_id)
++    expect(page.locator('#prevName')).to_have_text('Evening Sheila')
++    assert page.evaluate('sessionStorage.getItem("foundry:draft-after-switch")') is None
++
++
++@pytest.mark.parametrize('size', [(1440, 900), (1280, 720), (390, 844)])
++@pytest.mark.parametrize('where', ['primp', 'foundry'])
++def test_the_side_button_never_covers_a_control(offline_fonts, mirror, live_host, size, where):
++    page = mirror
++    page.set_viewport_size({'width': size[0], 'height': size[1]})
++    if where == 'foundry':
++        page.goto(live_host['url']+'/static/avatar_foundry.html')
++        page.wait_for_selector('.preset-card')
++    else:
++        page.locator('[data-base=sheila]').click()
++        expect(page.locator('#status')).to_contain_text('Avatar ready')
++    tab = page.locator('#dressing-switch')
++    expect(tab).to_be_visible()
++    overlaps = page.evaluate('''(tab)=>{
++      const t=tab.getBoundingClientRect(), hits=[];
++      for (const el of document.querySelectorAll('button,a,input,select,label,.preset-card,.cswatch,.toggle,#viewport canvas')) {
++        if (el===tab||tab.contains(el)||el.closest('[hidden]')) continue;
++        if (getComputedStyle(el).position==='fixed') continue;   // other floating buttons are checked by sight
++        for (let y=0; y<=document.documentElement.scrollHeight; y+=innerHeight/2) {
++          const r=el.getBoundingClientRect(), top=r.top+scrollY-y;
++          if (r.width && r.height && r.right>t.left && r.left<t.right && top+r.height>t.top && top<t.bottom) { hits.push(el.id||el.className||el.tagName); break; }
++        }
++      }
++      return hits;}''', tab.element_handle())
++    assert overlaps == [], overlaps
+-- 
+2.43.0
+

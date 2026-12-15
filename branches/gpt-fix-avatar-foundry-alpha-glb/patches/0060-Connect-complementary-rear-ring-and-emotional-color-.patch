@@ -1,0 +1,26 @@
+From 7ea4f3788369ad2d10cb60b84d7be82e6a6b3906 Mon Sep 17 00:00:00 2001
+From: whatsupjosie <whatsupjosie@gmail.com>
+Date: Sat, 28 Nov 2026 14:03:45 -0800
+Subject: [PATCH 60/85] Connect complementary rear ring and emotional color
+ control to existing Alpha pipeline
+
+---
+ static/avatar_foundry.html | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/static/avatar_foundry.html b/static/avatar_foundry.html
+index d1f4d8ac..ab658b86 100644
+--- a/static/avatar_foundry.html
++++ b/static/avatar_foundry.html
+@@ -111,7 +111,7 @@
+         <label>Name<input id="alphaName" type="text" value="Alpha" maxlength="80"></label>
+         <div class="alpha-fields">
+           <label>Energy color<input id="alphaColor" type="color" value="#ffce21"></label>
+-          <label>Halo color<input id="alphaHalo" type="color" value="#b6cd22"></label>
++          <label>Rear ring color<input id="alphaHalo" type="color" value="#b6cd22"></label><label><input id="alphaAutoRing" type="checkbox" checked> Auto complementary ring color</label>
+           <label>Energy pattern<select id="alphaPattern"><option>ribbon</option><option>vortex</option><option>storm</option><option>orbit</option></select></label>
+           <label>Eyes<select id="alphaEyes"><option>oval</option><option>round</option><option>slim</option></select></label>
+           <label>Mouth<select id="alphaMouth"><option>classic</option><option>small</option><option>wide</option></select></label>
+-- 
+2.43.0
+

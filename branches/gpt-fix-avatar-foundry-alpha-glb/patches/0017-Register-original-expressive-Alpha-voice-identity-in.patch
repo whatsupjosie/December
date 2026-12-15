@@ -1,0 +1,47 @@
+From c13210a1fc2ac5447d8c9567c5ff5062e9777416 Mon Sep 17 00:00:00 2001
+From: whatsupjosie <whatsupjosie@gmail.com>
+Date: Sat, 28 Nov 2026 10:43:47 -0800
+Subject: [PATCH 17/85] Register original expressive Alpha voice identity,
+ independent of Pete
+
+---
+ modules/evo/voice_characters.py | 16 +++++++++++++++-
+ 1 file changed, 15 insertions(+), 1 deletion(-)
+
+diff --git a/modules/evo/voice_characters.py b/modules/evo/voice_characters.py
+index 73b62f75..53707a82 100644
+--- a/modules/evo/voice_characters.py
++++ b/modules/evo/voice_characters.py
+@@ -92,6 +92,20 @@ class CharacterVoiceProfile:
+ # ─────────────────────────────────────────────────────────────────────────────
+ 
+ _CHARACTER_REGISTRY: Dict[str, CharacterVoiceProfile] = {
++    "alpha": CharacterVoiceProfile(
++        character_id="alpha",
++        base_speech_rate=1.02, base_pitch_shift=-0.65,
++        base_stability=0.48, base_similarity=0.82, base_style=0.48,
++        crack_allowed=True, crack_threshold=0.55,
++        max_expressiveness=0.95, min_stability=0.28,
++        preferred_modes=["mixed","voice_dominant"], mode_resistance=0.10,
++        breath_personality="emotional", proximity_capable=True,
++        warmth_signature=1.8, presence_signature=2.2, harmonic_character=0.12,
++        character_note=("Original conversational comic baritone: warm, lightly textured, "
++                        "audible amusement, uneven natural timing, vulnerable when serious. "
++                        "Cast an authorized original voice; no celebrity voice ID or imitation."),
++    ),
++
+ 
+     "pete": CharacterVoiceProfile(
+         character_id        = "pete",
+@@ -230,7 +244,7 @@ def get_character_profile(character: str) -> Optional[CharacterVoiceProfile]:
+ 
+ def list_characters() -> List[str]:
+     """Return all registered character IDs."""
+-    return ["pete", "re_pete", "sir_purfluous", "pete_enhanced"]
++    return ["pete", "re_pete", "sir_purfluous", "pete_enhanced", "alpha"]
+ 
+ 
+ def register_character(profile: CharacterVoiceProfile) -> None:
+-- 
+2.43.0
+

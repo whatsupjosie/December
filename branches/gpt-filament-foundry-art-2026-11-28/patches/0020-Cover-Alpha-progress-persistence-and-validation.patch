@@ -1,0 +1,30 @@
+From 1807e8aebf258ffa9be00fdd97295cbba286f692 Mon Sep 17 00:00:00 2001
+From: whatsupjosie <whatsupjosie@gmail.com>
+Date: Sat, 28 Nov 2026 09:51:57 -0800
+Subject: [PATCH 20/24] Cover Alpha progress persistence and validation
+
+---
+ tests/test_alpha_studio_progress.py | 11 +++++++++++
+ 1 file changed, 11 insertions(+)
+ create mode 100644 tests/test_alpha_studio_progress.py
+
+diff --git a/tests/test_alpha_studio_progress.py b/tests/test_alpha_studio_progress.py
+new file mode 100644
+index 00000000..e88564ad
+--- /dev/null
++++ b/tests/test_alpha_studio_progress.py
+@@ -0,0 +1,11 @@
++import pytest
++from modules.studio_progress import validate
++
++def test_alpha_form_is_persisted_without_changing_identity():
++    alpha = dict(enabled=True,color="#ffce21",halo="#b6cd22",pattern="ribbon",accessory="bow",mood="auto",speed=.65,travel=1,hover=42,diameter=24)
++    assert validate({"char":"pete","alpha":alpha}) == {"char":"pete","alpha":alpha}
++
++@pytest.mark.parametrize("bad", [{"enabled":"true"},{"enabled":True,"color":"red"},{"enabled":True,"hover":900},{"enabled":True,"speed":float("nan")},{"enabled":True,"mood":"invalid"}])
++def test_alpha_rejects_bad_data(bad):
++    with pytest.raises(ValueError):
++        validate({"alpha":bad})
+-- 
+2.43.0
+

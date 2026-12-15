@@ -1,0 +1,25 @@
+From 90b5c09d8f67e6086e0323eb97d018b84aef79f5 Mon Sep 17 00:00:00 2001
+From: whatsupjosie <whatsupjosie@gmail.com>
+Date: Sun, 29 Nov 2026 01:06:52 -0800
+Subject: [PATCH 79/85] Register speech stop hook even when map audio runtime
+ loads later
+
+---
+ static/speech_client.js | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/static/speech_client.js b/static/speech_client.js
+index 9792c8aa..dce4dcbf 100644
+--- a/static/speech_client.js
++++ b/static/speech_client.js
+@@ -35,6 +35,7 @@
+     const mine = generation, abort = controller = new AbortController();
+     try {
+       const mixer = global.PubcastProgramAudio;
++      mixer?.externalStops.add(stop);
+       if (!mixer?.allowed()) throw new Error('Speech is unavailable in this room');
+       // Resume in the initiating click gesture, before network/model work.
+       mixer.ensureContext(); await mixer.context.resume();
+-- 
+2.43.0
+

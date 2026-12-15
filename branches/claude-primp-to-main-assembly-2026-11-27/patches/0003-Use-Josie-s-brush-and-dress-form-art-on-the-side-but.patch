@@ -1,0 +1,166 @@
+From b21f61fd4c94bd8a3e0004627cc86ad557f2e630 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 27 Nov 2026 20:44:28 -0800
+Subject: [PATCH 3/5] Use Josie's brush and dress-form art on the side buttons,
+ pink and black
+
+- static/img/dressing_switch/: her original image kept unchanged, plus
+  brush.png and mannequin.png cropped from its own transparency (faint
+  background haze under alpha 10 cleared).
+- Both buttons: black with pink border and lettering, same on both pages
+  (the Foundry's cyan override removed). Drawn icons kept as fallbacks.
+
+Tests: tests/primp_chromium 27/27 in a real browser, including the
+round trips and the no-overlap check at 1440x900, 1280x720 and 390x844.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_013UWB25qC1yUtfG4UpTVXkB
+---
+ docs/primp/PUBCAST_CONNECTION_2026-11-27.md   |   2 +
+ static/avatar_foundry.html                    |  41 +++++++++++++++++-
+ static/img/dressing_switch/brush.png          | Bin 0 -> 21023 bytes
+ .../brush_and_mannequin_original.png          | Bin 0 -> 1444411 bytes
+ static/img/dressing_switch/mannequin.png      | Bin 0 -> 23867 bytes
+ static/js/dressing_switch.js                  |  20 ++++++---
+ 6 files changed, 56 insertions(+), 7 deletions(-)
+ create mode 100644 static/img/dressing_switch/brush.png
+ create mode 100644 static/img/dressing_switch/brush_and_mannequin_original.png
+ create mode 100644 static/img/dressing_switch/mannequin.png
+
+diff --git a/docs/primp/PUBCAST_CONNECTION_2026-11-27.md b/docs/primp/PUBCAST_CONNECTION_2026-11-27.md
+index 7142bc20..69af3fba 100644
+--- a/docs/primp/PUBCAST_CONNECTION_2026-11-27.md
++++ b/docs/primp/PUBCAST_CONNECTION_2026-11-27.md
+@@ -52,6 +52,8 @@ Owner reviews and decides whether to merge `claude/primp-to-main-assembly-2026-1
+ 
+ The owner asked for a clearly labeled button on the side of the screen, so an avatar can be adjusted at the mirror and stage and made up in the boudoir, switching back and forth while designing it. Her words: "you need to be able to switch between the two, so you can adjust your avatar or do your avatar's makeup as you're designing them." Icons are her choice: "a makeup brush and a tailor's mannequin." She then said: "If the maker process difficult, try lipstick." Both the brush and a lipstick icon are drawn. The brush is in use until she picks one. Switching is one word: `icon: 'brush'` → `icon: 'lipstick'` in the `mount` call at the end of `static/avatar_foundry.html`.
+ 
++Update, 20:41: the owner sent her own art for the two icons (a makeup brush and a tailor's dress form, one PNG with a transparent background) and said "Pink and black." The buttons now show her art: `static/img/dressing_switch/brush.png` and `mannequin.png`, cropped from her file `brush_and_mannequin_original.png` (kept unchanged, read-only), with the faint background haze (alpha under 10) cleared. Both buttons are black (`#0a0809`) with a pink (`#f4a7c6`) border and pink lettering, the same on both pages. The drawn icons stay in `dressing_switch.js` as fallbacks (and the lipstick), but are not used.
++
+ ## What is where
+ 
+ - `static/js/dressing_switch.js` (new): the button. The icons are drawn in it (makeup brush, lipstick, tailor's dress form), so there are no image files. The page keeps a clear strip on the right edge (`body.dsw-reserve`), so the button never covers a control. The button is vertically centered at every size, clear of the bottom corners where the production-slate button sits. It opens the other page in the same window, so a Counter tray stays a tray.
+diff --git a/static/avatar_foundry.html b/static/avatar_foundry.html
+index a8714baf..3de29c9d 100644
+--- a/static/avatar_foundry.html
++++ b/static/avatar_foundry.html
+@@ -255,7 +255,46 @@ async function saveAvatar() {
+   } catch(e) { console.error('foundry: save failed', e); }
+ }
+ 
+-loadPresets().then(loadMe);
++const foundryReady = loadPresets().then(loadMe);
++</script>
++<script src="/static/js/dressing_switch.js"></script>
++<script>
++// Switch to the boudoir (Primp) and back. The choices on this page go into a
++// draft in this browser tab and are put back when you return. Leaving does not
++// save to the server; Save Avatar still does that.
++const FOUNDRY_DRAFT_KEY = 'foundry:draft-after-switch';
++async function keepFoundryDraft() {
++  await foundryReady;   // never keep the blank defaults over a profile still loading
++  const draft = {
++    preset: _state.preset, glow_color: _state.glow_color,
++    display_name: document.getElementById('displayName').value,
++    energy_level: parseFloat(document.getElementById('energy').value),
++    hologram_mode: document.getElementById('hMode').value,
++    visible: document.getElementById('visToggle').classList.contains('on'),
++  };
++  try { sessionStorage.setItem(FOUNDRY_DRAFT_KEY, JSON.stringify(draft)); }
++  catch (e) { return confirm('Your Foundry choices could not be kept for when you come back. Leave without them?'); }
++  return true;
++}
++function restoreFoundryDraft() {
++  let d;
++  try { d = JSON.parse(sessionStorage.getItem(FOUNDRY_DRAFT_KEY) || 'null'); } catch (e) { d = null; }
++  sessionStorage.removeItem(FOUNDRY_DRAFT_KEY);
++  if (!d || typeof d !== 'object') return;
++  if (typeof d.preset === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(d.preset)) _state.preset = d.preset;
++  if (typeof d.display_name === 'string') document.getElementById('displayName').value = d.display_name.slice(0, 40);
++  if (Number.isFinite(d.energy_level) && d.energy_level >= 0 && d.energy_level <= 2) {
++    document.getElementById('energy').value = d.energy_level;
++    document.getElementById('energyVal').textContent = d.energy_level.toFixed(1);
++  }
++  if (['energy', 'ghost', 'solid'].includes(d.hologram_mode)) document.getElementById('hMode').value = d.hologram_mode;
++  if (typeof d.visible === 'boolean') { document.getElementById('visToggle').classList.toggle('on', d.visible); _state.visible = d.visible; }
++  renderPresets();
++  if (typeof d.glow_color === 'string' && /^#[0-9a-fA-F]{6}$/.test(d.glow_color)) applyGlow(d.glow_color); else updatePreview();
++}
++foundryReady.then(restoreFoundryDraft);
++window.PubCastDressingSwitch && window.PubCastDressingSwitch.mount({icon: 'brush', label: 'Boudoir', href: '/static/primp.html',
++  title: 'Go to the boudoir (Primp makeup). Your Foundry choices come back with you.', beforeLeave: keepFoundryDraft});
+ </script>
+ </body>
+ </html>
+diff --git a/static/img/dressing_switch/brush.png b/static/img/dressing_switch/brush.png
+new file mode 100644
+index 00000000..6756cc6b
+Binary files /dev/null and b/static/img/dressing_switch/brush.png differ
+diff --git a/static/img/dressing_switch/brush_and_mannequin_original.png b/static/img/dressing_switch/brush_and_mannequin_original.png
+new file mode 100644
+index 00000000..73fde6d1
+Binary files /dev/null and b/static/img/dressing_switch/brush_and_mannequin_original.png differ
+diff --git a/static/img/dressing_switch/mannequin.png b/static/img/dressing_switch/mannequin.png
+new file mode 100644
+index 00000000..30fe3257
+Binary files /dev/null and b/static/img/dressing_switch/mannequin.png differ
+diff --git a/static/js/dressing_switch.js b/static/js/dressing_switch.js
+index d75d3e7c..4a0cc4b4 100644
+--- a/static/js/dressing_switch.js
++++ b/static/js/dressing_switch.js
+@@ -38,32 +38,40 @@
+   // The page keeps a strip clear on the right (body.dsw-reserve), so the tab
+   // never sits over a control. The tab stays vertically centred at every size,
+   // clear of the bottom corners where other floating buttons live.
++  // Josie's art (static/img/dressing_switch/, cut from brush_and_mannequin_original.png).
++  const ART = {brush: '/static/img/dressing_switch/brush.png', mannequin: '/static/img/dressing_switch/mannequin.png'};
++
+   const STYLE = `
+ body.dsw-reserve{padding-right:88px}
+ .dsw-tab{position:fixed;right:0;top:50%;transform:translateY(-50%);z-index:2147483000;
+   display:flex;flex-direction:column;align-items:center;gap:6px;width:82px;padding:12px 6px 12px 8px;
+-  border:1px solid var(--dsw-line);border-right:0;border-radius:12px 0 0 12px;
++  border:2px solid var(--dsw-line);border-right:0;border-radius:12px 0 0 12px;
+   background:var(--dsw-bg);color:var(--dsw-ink);font:600 12px/1.2 system-ui,-apple-system,"Segoe UI",Arial,sans-serif;
+   text-align:center;cursor:pointer;box-shadow:-4px 0 18px rgba(0,0,0,.45)}
+ .dsw-tab svg{width:42px;height:42px;color:var(--dsw-icon)}
++.dsw-tab .dsw-art{height:64px;width:auto;display:block;filter:drop-shadow(0 1px 2px rgba(0,0,0,.5))}
+ .dsw-tab:hover{background:var(--dsw-hover)}
+ .dsw-tab:focus-visible{outline:2px solid var(--dsw-icon);outline-offset:2px}
+ .dsw-tab[aria-busy=true]{opacity:.6;cursor:progress}
+-@media (max-width:600px){body.dsw-reserve{padding-right:60px}.dsw-tab{width:56px;padding:10px 4px 10px 5px;font-size:10px}.dsw-tab svg{width:32px;height:32px}}`;
++@media (max-width:600px){body.dsw-reserve{padding-right:60px}.dsw-tab{width:56px;padding:10px 4px 10px 5px;font-size:10px}.dsw-tab svg{width:32px;height:32px}.dsw-tab .dsw-art{height:44px}}`;
+ 
+   function mount(options) {
+     const o = Object.assign({icon: 'brush', label: '', title: '', href: '', theme: {}, beforeLeave: null}, options);
+-    if (!ICONS[o.icon] || !o.href || !o.label) throw new Error('dressing switch: icon, label and href are required');
++    if (!(ICONS[o.icon] || ART[o.icon]) || !o.href || !o.label) throw new Error('dressing switch: icon, label and href are required');
+     if (!document.getElementById('dsw-style')) {
+       const style = document.createElement('style'); style.id = 'dsw-style'; style.textContent = STYLE;
+       document.head.append(style);
+     }
+-    const t = Object.assign({bg: '#1c171d', ink: '#f2e9ea', icon: '#e8b7b1', line: '#6c5364', hover: '#2b222b'}, o.theme);
++    // Pink and black (Josie, 2026-11-27), the same on both pages.
++    const t = Object.assign({bg: '#0a0809', ink: '#f4a7c6', icon: '#f4a7c6', line: '#f4a7c6', hover: '#1f1419'}, o.theme);
+     const tab = document.createElement('button');
+     tab.type = 'button'; tab.className = 'dsw-tab'; tab.id = 'dressing-switch';
+     tab.title = o.title || o.label; tab.setAttribute('aria-label', o.title || o.label);
+     for (const [k, v] of Object.entries(t)) tab.style.setProperty('--dsw-' + k, v);
+-    tab.innerHTML = ICONS[o.icon];
++    if (ART[o.icon]) {
++      const img = document.createElement('img'); img.src = ART[o.icon]; img.alt = ''; img.className = 'dsw-art';
++      img.decoding = 'async'; img.draggable = false; tab.append(img);
++    } else tab.innerHTML = ICONS[o.icon];
+     const text = document.createElement('span'); text.textContent = o.label; tab.append(text);
+     tab.addEventListener('click', async () => {
+       if (tab.getAttribute('aria-busy') === 'true') return;
+@@ -78,5 +86,5 @@ body.dsw-reserve{padding-right:88px}
+     return tab;
+   }
+ 
+-  window.PubCastDressingSwitch = Object.freeze({mount, ICONS});
++  window.PubCastDressingSwitch = Object.freeze({mount, ICONS, ART});
+ })();
+-- 
+2.43.0
+

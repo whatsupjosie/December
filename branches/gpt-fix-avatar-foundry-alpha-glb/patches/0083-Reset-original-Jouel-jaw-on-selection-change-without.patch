@@ -1,0 +1,36 @@
+From 03165fffdf0914f3ed259d986d75f64ef38639c0 Mon Sep 17 00:00:00 2001
+From: whatsupjosie <whatsupjosie@gmail.com>
+Date: Sun, 29 Nov 2026 01:08:32 -0800
+Subject: [PATCH 83/85] Reset original Jouel jaw on selection change without
+ affecting replacement avatars or non-Jouel rigs
+
+---
+ static/jouel_speech.js | 6 +++---
+ 1 file changed, 3 insertions(+), 3 deletions(-)
+
+diff --git a/static/jouel_speech.js b/static/jouel_speech.js
+index ba19b0c2..8877a9b2 100644
+--- a/static/jouel_speech.js
++++ b/static/jouel_speech.js
+@@ -6,15 +6,15 @@
+     function reset(run){
+       if(run.frame!=null)cancelRaf(run.frame);
+       run.frame=null;
+-      if(run.valid())avatar.setJaw(run.actor,0);
++      if(run.sameAvatar())avatar.setJaw(run.actor,0);
+     }
+     function stop(){
+       if(!current)return;
+       const run=current;current=null;reset(run);speech.stop();
+     }
+-    async function speak(actor,text,voice,valid,onStatus){
++    async function speak(actor,text,voice,valid,onStatus,sameAvatar=valid){
+       stop();
+-      const run={actor,valid,frame:null};current=run;
++      const run={actor,valid,sameAvatar,frame:null};current=run;
+       try{
+         const result=await speech.speak(text,{character_id:"alpha",speed:Number.isFinite(voice?.rate)?Math.max(.7,Math.min(1.4,voice.rate)):1,
+           onPlayback(handle){
+-- 
+2.43.0
+

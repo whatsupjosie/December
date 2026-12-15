@@ -1,0 +1,30 @@
+From c59b451604a97fa1d2f7ae9b20b7a3dd354e6fe0 Mon Sep 17 00:00:00 2001
+From: whatsupjosie <whatsupjosie@gmail.com>
+Date: Sat, 28 Nov 2026 11:18:26 -0800
+Subject: [PATCH 42/85] Normalize explicit intent enum and expire old emotional
+ cues even during scripted direction
+
+---
+ modules/behavior_motion_pipeline.py | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/modules/behavior_motion_pipeline.py b/modules/behavior_motion_pipeline.py
+index d034e8f9..76561f4e 100644
+--- a/modules/behavior_motion_pipeline.py
++++ b/modules/behavior_motion_pipeline.py
+@@ -337,10 +337,10 @@ class BehaviorMotionPipeline:
+         return cue
+ 
+     def _choose_intent(self, explicit_intent: Optional[BehaviorIntent], now_ms: int) -> BehaviorIntent:
+-        if explicit_intent is not None:
+-            return explicit_intent
+         live = [cue for cue in self.active_cues if cue.active(now_ms)]
+         self.active_cues = live
++        if explicit_intent is not None:
++            return BehaviorIntent(explicit_intent)
+         if not live:
+             return self.state.intent
+         strongest = max(live, key=lambda c: c.intensity * c.confidence)
+-- 
+2.43.0
+

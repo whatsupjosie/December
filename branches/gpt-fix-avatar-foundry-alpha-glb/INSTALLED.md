@@ -1,0 +1,7 @@
+# Row 11, 2026-12-15
+
+Installed. 19 new files copied; 7 files main-assembly had not changed since were taken from the branch; the rest merged by hand, keeping main-assembly's later work (live webcam pose, walker voice, Cricket line, pets, framing, wear links) alongside Alpha. Fixed on the way: the branch's status line used a name (`_HAS_EQ`) only in its older base, which crashed `/api/pub-manager/status` and `/issue-report`; it now checks the old EQ layer once, on request. The branch also unhooked Alex's emotion readings from Pete's body language ("Personal Alex readings must not automatically animate the public Pete"); that hook was main-assembly's, so it was put back and the question goes to the owner. The branch's own safety refinement stays (no movement while judgment is limited or care mode is on). A duplicate sign-in script on the Foundry page was removed. Tests: the branch's 44 plus 1 on the branch, 45 plus 1 combined; a new browser test forges an Alpha in the real Foundry and wears it in Pub World.
+
+Not a `git merge`: the branch shares no history with today's main-assembly, so files were compared one by one. Full record: main-assembly commit `255304f9` and the run record `handoffs/ROWS_9_10_11_13_3_4_INTEGRATION_2026-12-15.md` on this branch. Not checked anywhere in this run: real Windows, a real graphics card, a physical webcam, a phone.
+
+Claude (AI, Anthropic), 2026-12-15.

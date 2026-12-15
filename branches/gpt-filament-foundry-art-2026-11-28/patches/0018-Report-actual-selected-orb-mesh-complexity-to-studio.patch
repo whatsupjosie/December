@@ -1,0 +1,26 @@
+From fec23b1c8fbee6fa8451ede105b47a4ad35ef0ac Mon Sep 17 00:00:00 2001
+From: whatsupjosie <whatsupjosie@gmail.com>
+Date: Sat, 28 Nov 2026 09:51:46 -0800
+Subject: [PATCH 18/24] Report actual selected orb mesh complexity to studio
+ presence
+
+---
+ static/world_walk.html | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/static/world_walk.html b/static/world_walk.html
+index 5652241a..b60a6b49 100644
+--- a/static/world_walk.html
++++ b/static/world_walk.html
+@@ -1422,7 +1422,7 @@ window.addEventListener("pubcast:host", e => {
+ /* ------------------------------ what the host's roster shows about you ---------- */
+ function presenceNow() {
+   if (!S.room || !S.view) return null;
+-  const G = window.PubCastGLB, gi = G && G.has(S.char) ? G.info(S.char) : null;
++  const G = window.PubCastGLB, gi = alphaState.enabled ? (alphaState.renderer?.stats || null) : G && G.has(S.char) ? G.info(S.char) : null;
+   const live = typeof performance !== "undefined" && S.frameAt && performance.now() - S.frameAt < 1500;   // a hidden tab draws nothing: 0 fps
+   const t = S.host.timeout;
+   return { room: t ? t.room : S.room.id, view: t ? "" : S.view.id, pos: t ? null : [S.pos[0], S.pos[1]], char: S.char,
+-- 
+2.43.0
+

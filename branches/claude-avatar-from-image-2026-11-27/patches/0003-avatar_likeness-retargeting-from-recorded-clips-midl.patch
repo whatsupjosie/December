@@ -1,0 +1,647 @@
+From 8e11513410feadf1f454dca9464beddce805dfad Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 27 Nov 2026 08:00:54 -0800
+Subject: [PATCH 3/7] avatar_likeness: retargeting from recorded clips, midline
+ leg cut, deterministic builds, lossless rebuild, tests
+
+Adds modules/avatar_likeness/retarget.py (recorded mannequin clips onto the canonical rig),
+separates the legs at the crotch in the shape shell, seeds OpenCV so one picture gives one
+avatar byte for byte, resamples the cut-out once up front so rebuilds from a file never
+resample the artwork, and adds tests/test_avatar_likeness.py (31 pass, 2 skip without model files).
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_013UWB23M8FtctkRyd2Q84oB
+---
+ modules/avatar_likeness/intake.py   |  35 ++++
+ modules/avatar_likeness/pipeline.py |  16 +-
+ modules/avatar_likeness/retarget.py | 163 ++++++++++++++++
+ modules/avatar_likeness/shape.py    |  27 ++-
+ tests/test_avatar_likeness.py       | 287 ++++++++++++++++++++++++++++
+ 5 files changed, 522 insertions(+), 6 deletions(-)
+ create mode 100644 modules/avatar_likeness/retarget.py
+ create mode 100644 tests/test_avatar_likeness.py
+
+diff --git a/modules/avatar_likeness/intake.py b/modules/avatar_likeness/intake.py
+index 27493d9a..5634cf56 100644
+--- a/modules/avatar_likeness/intake.py
++++ b/modules/avatar_likeness/intake.py
+@@ -23,6 +23,7 @@ import numpy as np
+ from . import deps
+ 
+ MAX_SIDE = 2048
++SEED = 20261127            # the same picture must give the same avatar, byte for byte; OpenCV's clustering and GrabCut use a global RNG
+ MIN_SIDE = 128
+ 
+ 
+@@ -130,6 +131,7 @@ def _to_lab(rgb: np.ndarray) -> np.ndarray:
+ def _background_kind(rgb: np.ndarray) -> Tuple[str, Tuple[int, int, int], float]:
+     """Classify the border ring: (kind, median rgb, spread). Spread is the mean Lab distance to the nearest of 3 clusters."""
+     cv2 = deps.require("cv2", "opencv-python-headless")
++    cv2.setRNGSeed(SEED)
+     h, w = rgb.shape[:2]
+     ring = _border_ring(h, w, max(4, int(0.02 * min(h, w))))
+     bg_rgb = tuple(int(v) for v in np.median(rgb[ring], axis=0))
+@@ -166,6 +168,7 @@ def segment(rgb: np.ndarray, alpha_in: Optional[np.ndarray] = None,
+             matte: Optional[Callable[[np.ndarray], np.ndarray]] = None) -> Tuple[np.ndarray, str, str, Tuple[int, int, int]]:
+     """Return (alpha, method, background_kind, bg_rgb)."""
+     cv2 = deps.require("cv2", "opencv-python-headless")
++    cv2.setRNGSeed(SEED)
+     h, w = rgb.shape[:2]
+     t = max(4, int(0.02 * min(h, w)))
+     ring = _border_ring(h, w, t)
+@@ -235,6 +238,38 @@ def _dark_backdrop(kind: str, bg_rgb: Tuple[int, int, int]) -> bool:
+     return kind in ("plain-dark", "plain-colour", "textured") and float(np.mean(bg_rgb)) < 110
+ 
+ 
++def measure(alpha: np.ndarray) -> Tuple[Tuple[int, int, int, int], Dict[str, bool]]:
++    h, w = alpha.shape
++    ys, xs = np.where(alpha > 0.5)
++    bbox = (int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1)
++    margin = max(3, int(0.006 * max(h, w)))
++    return bbox, {"left": bbox[0] <= margin, "right": bbox[2] >= w - margin, "top": bbox[1] <= margin, "bottom": bbox[3] >= h - margin}
++
++
++def limit_resolution(cut: "Cutout", max_crop_side: int) -> "Cutout":
++    """Shrink the cut-out once, up front, so the figure's padded box is at most ``max_crop_side`` pixels on its long side.
++
++    The texture atlas is built at that size, so the atlas then holds the cut-out exactly and a later rebuild from the file
++    needs no resampling (repeated edits cannot blur the artwork or shift the mesh).
++    """
++    cv2 = deps.require("cv2", "opencv-python-headless")
++    x0, y0, x1, y1 = cut.report.bbox
++    pad = max(2, int(0.02 * max(x1 - x0, y1 - y0)))
++    side = max(min(cut.alpha.shape[1], x1 + pad) - max(0, x0 - pad), min(cut.alpha.shape[0], y1 + pad) - max(0, y0 - pad))
++    if side <= max_crop_side:
++        return cut
++    f = max_crop_side / side
++    h, w = cut.alpha.shape
++    size = (max(8, int(round(w * f))), max(8, int(round(h * f))))
++    rgb = cv2.resize(cut.rgb, size, interpolation=cv2.INTER_AREA)
++    alpha = np.clip(cv2.resize(cut.alpha, size, interpolation=cv2.INTER_AREA), 0, 1).astype(np.float32)
++    bbox, touches = measure(alpha)
++    rep = cut.report
++    new = IntakeReport(sha256=rep.sha256, source_size=rep.source_size, working_size=size, background=rep.background, bg_rgb=rep.bg_rgb,
++                       method=rep.method, foreground_fraction=float((alpha > 0.5).mean()), touches=touches, bbox=bbox, warnings=list(rep.warnings))
++    return Cutout(rgb=rgb, alpha=alpha, report=new)
++
++
+ def prepare(data: bytes, matte: Optional[Callable[[np.ndarray], np.ndarray]] = None, prefer_matte: bool = False) -> Cutout:
+     """bytes of an image -> Cutout. Raises IntakeError with a plain-language reason.
+ 
+diff --git a/modules/avatar_likeness/pipeline.py b/modules/avatar_likeness/pipeline.py
+index c7423cc8..5145f5b9 100644
+--- a/modules/avatar_likeness/pipeline.py
++++ b/modules/avatar_likeness/pipeline.py
+@@ -134,7 +134,7 @@ def build(image: bytes, settings: Settings, *, matte_path: Optional[str] = None,
+           data_dir: Optional[str] = None, custom_back: Optional[np.ndarray] = None, prefer_matte: bool = False) -> Built:
+     validate(settings)
+     matte = matte_mod.load(matte_path, data_dir)
+-    cut = intake.prepare(image, matte=matte, prefer_matte=prefer_matte)
++    cut = intake.limit_resolution(intake.prepare(image, matte=matte, prefer_matte=prefer_matte), texture.MAX_HALF)
+     source = {"sha256": cut.report.sha256, "source_size": list(cut.report.source_size)}
+     return _assemble(cut, settings, source, custom_back, pose_model, data_dir)
+ 
+@@ -161,8 +161,11 @@ def rebuild(glb: bytes, edits: Optional[Dict[str, Any]] = None, *, pose_model: O
+     wh = tuple(recipe["intake"]["working_size"])
+     x0, y0, w, h = crop
+     cv2 = deps.require("cv2", "opencv-python-headless")
++    if front.shape[1] != w or front.shape[0] != h:
++        raise intake.IntakeError("the texture in this file no longer matches its recipe (it was resized outside the builder); "
++                                 "keep the texture at its original size, or import the file as a plain avatar")
+     canvas = np.zeros((wh[1], wh[0], 4), np.uint8)
+-    canvas[y0:y0 + h, x0:x0 + w] = cv2.resize(front, (w, h), interpolation=cv2.INTER_LINEAR if front.shape[1] < w else cv2.INTER_AREA)
++    canvas[y0:y0 + h, x0:x0 + w] = front
+     ri = recipe["intake"]
+     report = intake.IntakeReport(sha256=ri["sha256"], source_size=tuple(ri["source_size"]), working_size=wh, background=ri["background"],
+                                  bg_rgb=tuple(ri["bg_rgb"]), method=ri["method"], foreground_fraction=ri["foreground_fraction"],
+@@ -186,5 +189,14 @@ def rebuild(glb: bytes, edits: Optional[Dict[str, Any]] = None, *, pose_model: O
+     return built
+ 
+ 
++def add_clips(built: Built, extra: List[motion.Clip]) -> bytes:
++    """The built avatar's GLB with more clips (for example retargeted recordings) after the default Idle and Walk."""
++    drawn_base = None if built.landmarks.pose_kind == "tpose" else rig.drawn_pose_rotations(built.fit)
++    clips = motion.default_clips(built.rigged.rest, built.rigged.local, list(NAMES), drawn_base) + list(extra)
++    s = Settings.from_dict(built.recipe["settings"])
++    return gltf_io.write_glb(built.rigged.pos, built.shell.uv, built.shell.faces, built.rigged.joints, built.rigged.weights,
++                             built.rigged.local, built.rigged.ibm, built.atlas, clips, built.recipe, s.name, s.unlit)
++
++
+ def fingerprint(glb: bytes) -> str:
+     return hashlib.sha256(glb).hexdigest()
+diff --git a/modules/avatar_likeness/retarget.py b/modules/avatar_likeness/retarget.py
+new file mode 100644
+index 00000000..eddd0ae8
+--- /dev/null
++++ b/modules/avatar_likeness/retarget.py
+@@ -0,0 +1,163 @@
++# PubCast AI — avatar_likeness/retarget.py
++# Copyright © 2024–2026 Josie Curtsey Cobbley (Joshua Cobbley)
++# Rearview Foresight LLC — All Rights Reserved
++# Feic Mo Chroí — See My Heart
++"""Carry a recorded clip from another humanoid onto an avatar built here.
++
++Method: world-orientation transfer. Both rigs rest in a T-pose whose bones are aligned with the world axes, so a
++bone's orientation change from rest ("how far is this bone turned from where it sits in the T-pose, in world space")
++means the same thing on both. The target joint takes the source bone's world orientation change and is expressed in
++its own parent's frame. Rotation is what moves; limb lengths belong to the target, so a 0.9 m child does not stretch
++to a 1.8 m mannequin's reach. Hip height is the one translation carried over, scaled by the ratio of pelvis heights;
++sideways and forward travel are dropped because the Studio moves the avatar across the floor itself.
++
++Source rig: any glTF whose skin uses Mixamo names (``mixamorig:Hips`` ...) with a world-aligned rest, such as the
++repository's ``static/world/test_avatars/Xbot.glb``. ``MIXAMO_MAP`` is the only table to extend for another naming.
++
++Limits stated plainly: no foot planting (feet can slide when proportions differ), no collision between limbs and the
++body shell, and finger motion is not carried because the avatar has no finger bones.
++"""
++from __future__ import annotations
++
++import math
++from typing import Dict, List, Optional, Tuple
++
++import numpy as np
++
++from . import gltf_io
++from .motion import Clip, FPS, q_mul
++from .skeleton import BONES, NAMES, PARENT
++
++MIXAMO_MAP: Dict[str, str] = {
++    "Pelvis": "Hips", "Spine_01": "Spine", "Spine_02": "Spine1", "Spine_03": "Spine2", "Neck_01": "Neck", "Head": "Head",
++    "Clavicle_L": "LeftShoulder", "UpperArm_L": "LeftArm", "LowerArm_L": "LeftForeArm", "Hand_L": "LeftHand",
++    "Clavicle_R": "RightShoulder", "UpperArm_R": "RightArm", "LowerArm_R": "RightForeArm", "Hand_R": "RightHand",
++    "Thigh_L": "LeftUpLeg", "Calf_L": "LeftLeg", "Foot_L": "LeftFoot", "Ball_L": "LeftToeBase",
++    "Thigh_R": "RightUpLeg", "Calf_R": "RightLeg", "Foot_R": "RightFoot", "Ball_R": "RightToeBase",
++}
++
++
++def q_conj(q: np.ndarray) -> np.ndarray:
++    return np.array([-q[0], -q[1], -q[2], q[3]])
++
++
++def slerp(a: np.ndarray, b: np.ndarray, t: float) -> np.ndarray:
++    d = float(a @ b)
++    if d < 0:
++        b, d = -b, -d
++    if d > 0.9995:
++        r = a + t * (b - a)
++        return r / np.linalg.norm(r)
++    th = math.acos(min(1.0, d))
++    return (math.sin((1 - t) * th) * a + math.sin(t * th) * b) / math.sin(th)
++
++
++class SourceRig:
++    """A glTF skin with its animations, evaluated by forward kinematics."""
++
++    def __init__(self, glb: bytes, prefix: str = "mixamorig:"):
++        self.doc, self.bin = gltf_io.read_glb(glb)
++        self.nodes = self.doc["nodes"]
++        self.by_name = {n.get("name", ""): i for i, n in enumerate(self.nodes)}
++        self.prefix = prefix
++        self.parent: Dict[int, int] = {}
++        for i, n in enumerate(self.nodes):
++            for c in n.get("children", []):
++                self.parent[c] = i
++        self.clips = {a["name"]: a for a in self.doc.get("animations", [])}
++        self.rest_rot = {i: np.array(n.get("rotation", [0, 0, 0, 1]), float) for i, n in enumerate(self.nodes)}
++        self.rest_pos = {i: np.array(n.get("translation", [0, 0, 0]), float) for i, n in enumerate(self.nodes)}
++
++    def index(self, short: str) -> Optional[int]:
++        return self.by_name.get(self.prefix + short)
++
++    def _order(self) -> List[int]:
++        out: List[int] = []
++        seen = set()
++        def visit(i: int) -> None:
++            if i in seen:
++                return
++            if i in self.parent:
++                visit(self.parent[i])
++            seen.add(i)
++            out.append(i)
++        for i in range(len(self.nodes)):
++            visit(i)
++        return out
++
++    def _track(self, anim: Dict, path: str) -> Dict[int, Tuple[np.ndarray, np.ndarray]]:
++        tracks = {}
++        for ch in anim["channels"]:
++            if ch["target"]["path"] != path:
++                continue
++            s = anim["samplers"][ch["sampler"]]
++            tracks[ch["target"]["node"]] = (gltf_io._accessor_array(self.doc, self.bin, s["input"]).astype(float),
++                                            gltf_io._accessor_array(self.doc, self.bin, s["output"]).astype(float))
++        return tracks
++
++    def evaluate(self, clip: str, fps: int = FPS) -> Tuple[np.ndarray, Dict[int, np.ndarray], Dict[int, np.ndarray], Optional[np.ndarray]]:
++        """(times, world rotation per node per frame, local translation of the hips per frame...)
++
++        Returns times, {node: (T,4) world quaternions}, {node: (T,4) rest-relative world delta}, hips translation (T,3).
++        """
++        if clip not in self.clips:
++            raise KeyError(f"the source has no clip named {clip!r}; it has {', '.join(self.clips)}")
++        anim = self.clips[clip]
++        rot, pos = self._track(anim, "rotation"), self._track(anim, "translation")
++        dur = max(float(t.max()) for t, _ in rot.values())
++        n = max(2, int(round(dur * fps)) + 1)
++        times = np.linspace(0.0, dur, n)
++        def sample(track: Tuple[np.ndarray, np.ndarray], t: float, quat: bool) -> np.ndarray:
++            ts, vs = track
++            if t <= ts[0]:
++                return vs[0]
++            if t >= ts[-1]:
++                return vs[-1]
++            k = int(np.searchsorted(ts, t) - 1)
++            f = (t - ts[k]) / max(1e-9, ts[k + 1] - ts[k])
++            return slerp(vs[k] / np.linalg.norm(vs[k]), vs[k + 1] / np.linalg.norm(vs[k + 1]), f) if quat else vs[k] * (1 - f) + vs[k + 1] * f
++        order = self._order()
++        world = {i: np.zeros((n, 4)) for i in range(len(self.nodes))}
++        rest_world: Dict[int, np.ndarray] = {}
++        for i in order:
++            p = self.parent.get(i)
++            rest_world[i] = q_mul(rest_world[p], self.rest_rot[i]) if p is not None else self.rest_rot[i]
++        for k, t in enumerate(times):
++            for i in order:
++                q = sample(rot[i], t, True) if i in rot else self.rest_rot[i]
++                p = self.parent.get(i)
++                world[i][k] = q_mul(world[p][k], q) if p is not None else q
++        delta = {i: np.array([q_mul(w, q_conj(rest_world[i])) for w in world[i]]) for i in range(len(self.nodes))}
++        hips = self.index("Hips")
++        hips_pos = np.array([sample(pos[hips], t, False) for t in times]) if hips in pos else None
++        return times, world, delta, hips_pos
++
++
++def retarget_clip(source: SourceRig, clip: str, rest: Dict[str, np.ndarray], local: Dict[str, np.ndarray],
++                  name: Optional[str] = None, in_place: bool = True) -> Clip:
++    """Retarget one source clip onto a skeleton given by its T-pose joint positions (``rig.Rigged.rest`` / ``.local``)."""
++    times, _, delta, hips_pos = source.evaluate(clip)
++    n = len(times)
++    target_world: Dict[str, np.ndarray] = {}
++    rotations: Dict[str, np.ndarray] = {}
++    ident = np.tile(np.array([0.0, 0.0, 0.0, 1.0]), (n, 1))
++    for joint, parent in BONES:
++        src = source.index(MIXAMO_MAP[joint]) if joint in MIXAMO_MAP else None
++        # a joint with no counterpart in the source (Root, Toe) keeps its parent's orientation
++        w = np.array(delta[src]) if src is not None else (target_world[parent] if parent else ident)
++        target_world[joint] = w
++        pw = target_world.get(parent, ident) if parent else ident
++        rotations[joint] = np.array([q_mul(q_conj(pw[k]), w[k]) for k in range(n)])
++        rotations[joint] /= np.linalg.norm(rotations[joint], axis=1, keepdims=True)
++    translations: Dict[str, np.ndarray] = {}
++    hips = source.index("Hips")
++    if hips_pos is not None:
++        ratio = float(rest["Pelvis"][1]) / max(1e-6, float(source.rest_pos[hips][1]))
++        base = local["Pelvis"].copy()
++        d = (hips_pos - hips_pos[0]) * ratio
++        if in_place:
++            d[:, 0] = 0.0
++            d[:, 2] = 0.0
++        translations["Pelvis"] = base[None, :] + d
++    rotations = {j: q for j, q in rotations.items() if j != "Root"}
++    return Clip(name or f"Retarget_{clip}", float(times[-1]), times, rotations, translations)
+diff --git a/modules/avatar_likeness/shape.py b/modules/avatar_likeness/shape.py
+index 8711075c..7e93ae49 100644
+--- a/modules/avatar_likeness/shape.py
++++ b/modules/avatar_likeness/shape.py
+@@ -104,15 +104,30 @@ def build_shell(cut: Cutout, labels: np.ndarray, fit: Fit, depth: Optional[Dict[
+     node_active = nb[0] | nb[1] | nb[2] | nb[3]
+     edge = node_active & ~(nb[0] & nb[1] & nb[2] & nb[3])
+     ii, jj = np.nonzero(node_active)
+-    nx = np.clip(cx0 + jj * step, 0, w - 1)
+-    ny = np.clip(cy0 + ii * step, 0, h - 1)
++    # Legs: below the crotch the shell is cut down the midline so each leg is its own closed piece and can stride on its own
++    # (baggy trousers and long coats are drawn as one mass). Where the picture already separates the legs this changes nothing.
++    jm = int(round((fit.cx - cx0) / step))
++    crotch_px = fit.floor_y - fit.drawn["Pelvis"][1] / fit.scale_m_per_px + 0.04 * fit.height_m / fit.scale_m_per_px
++    i_cut = int(np.ceil((crotch_px - cy0) / step))
++    cut = np.zeros_like(node_active)
++    if 0 < jm < gw and 0 <= i_cut <= gh:
++        cut[i_cut:, jm] = node_active[i_cut:, jm]
++    edge = edge | cut                                               # cut nodes close the surface (front meets back) like the rim
++    zero_at = edge[ii, jj]
++    dup_i, dup_j = np.nonzero(cut)
++    ii2, jj2 = np.concatenate([ii, dup_i]), np.concatenate([jj, dup_j])
++    nx = np.clip(cx0 + jj2 * step, 0, w - 1)
++    ny = np.clip(cy0 + ii2 * step, 0, h - 1)
+     zf = front_px[ny, nx].astype(np.float32)
+     zb = back_px[ny, nx].astype(np.float32)
+-    rim = edge[ii, jj]
++    rim = np.concatenate([zero_at, np.ones(len(dup_i), bool)])
+     zf[rim] = 0.0
+     zb[rim] = 0.0
+     nid = -np.ones((gh + 1, gw + 1), np.int64)
+     nid[ii, jj] = np.arange(len(ii))
++    nid_right = nid.copy()                                          # the right-hand copy of each cut node
++    nid_right[dup_i, dup_j] = len(ii) + np.arange(len(dup_i))
++    ii, jj = ii2, jj2
+     n = len(ii)
+     s, cx, fy = fit.scale_m_per_px, fit.cx, fit.floor_y
+     X = (cx0 + jj * step - cx) * s
+@@ -124,7 +139,11 @@ def build_shell(cut: Cutout, labels: np.ndarray, fit: Fit, depth: Optional[Dict[
+     v = (pxy[:, 1] - cy0) / crop[3]
+     uv = np.concatenate([np.stack([0.5 * u, v], 1), np.stack([0.5 + 0.5 * (1.0 - u), v], 1)]).astype(np.float32)
+     ci, cj = np.nonzero(active)
+-    a, b, c, d = nid[ci, cj], nid[ci, cj + 1], nid[ci + 1, cj + 1], nid[ci + 1, cj]
++    # cells just right of the midline cut take the right-hand copies of the cut column for their left corners
++    on_cut = cj == jm
++    a = np.where(on_cut, nid_right[ci, cj], nid[ci, cj])
++    d = np.where(on_cut, nid_right[ci + 1, cj], nid[ci + 1, cj])
++    b, c = nid[ci, cj + 1], nid[ci + 1, cj + 1]
+     front = np.concatenate([np.stack([a, d, c], 1), np.stack([a, c, b], 1)])
+     back = n + np.concatenate([np.stack([a, c, d], 1), np.stack([a, b, c], 1)])
+     faces = np.concatenate([front, back]).astype(np.uint32)
+diff --git a/tests/test_avatar_likeness.py b/tests/test_avatar_likeness.py
+new file mode 100644
+index 00000000..558cf750
+--- /dev/null
++++ b/tests/test_avatar_likeness.py
+@@ -0,0 +1,287 @@
++"""Picture-to-avatar builder (modules/avatar_likeness): contract, build, export/reimport, edits, retargeting, Studio player.
++
++Runs offline with no model files: the cut-out is the classical one and joints come from the build template, which is the
++guaranteed path. Tests that need the optional models (cut-out network, pose detector) are skipped unless the files are named
++in PUBCAST_AVATAR_MATTE_ONNX / PUBCAST_AVATAR_POSE_TASK. The browser test is skipped where there is no Chromium with WebGL.
++"""
++import os
++import sys
++from pathlib import Path
++
++import numpy as np
++import pytest
++
++ROOT = Path(__file__).resolve().parents[1]
++sys.path.insert(0, str(ROOT))
++FIX = ROOT / "tests" / "fixtures" / "avatar_likeness"
++PETE = FIX / "fresh" / "fresh_woman_tpose_biker_jacket.png"
++REPEAT = FIX / "fresh" / "fresh_man_tpose_camera_bag.png"
++HUMPHREY = FIX / "humphrey" / "Baby_Detective_Character_First_Sample.png"
++XBOT = ROOT / "static" / "world" / "test_avatars" / "Xbot.glb"
++PETE_M = 67 * 0.0254          # Josie, 2026-11-27: "canonically 5'7\""
++
++pytest.importorskip("cv2")
++pytest.importorskip("scipy")
++pytest.importorskip("PIL")
++from modules.avatar_likeness import gltf_io, intake, landmarks, motion, parts, pipeline, retarget, rig, skeleton  # noqa: E402
++
++
++@pytest.fixture(scope="module")
++def pete():
++    return pipeline.build(PETE.read_bytes(), pipeline.Settings(name="pete", height_m=PETE_M))
++
++
++# ── the mocap contract ─────────────────────────────────────────────────────────────────────────────────────────────
++
++def test_skeleton_agrees_with_the_mocap_contract():
++    pytest.importorskip("websockets")
++    assert skeleton.parity_with_mocap_contract() == []
++
++
++def test_rest_pose_is_a_world_aligned_t_pose(pete):
++    r = pete.rigged.rest
++    assert np.allclose(r["Root"], 0)
++    assert r["UpperArm_L"][0] > 0 > r["UpperArm_R"][0]                                  # left is +X
++    for a, b, axis, sign in (("UpperArm_L", "LowerArm_L", 0, 1), ("LowerArm_L", "Hand_L", 0, 1), ("UpperArm_R", "LowerArm_R", 0, -1),
++                             ("Thigh_L", "Calf_L", 1, -1), ("Calf_L", "Foot_L", 1, -1), ("Spine_01", "Spine_02", 1, 1), ("Foot_L", "Ball_L", 2, 1)):
++        d = r[b] - r[a]
++        d = d / np.linalg.norm(d)
++        assert d[axis] == pytest.approx(sign, abs=1e-6), (a, b, d)
++    assert r["UpperArm_L"][1] == pytest.approx(r["UpperArm_R"][1])                      # shoulders level
++
++
++def test_bone_names_are_the_ones_the_motion_consumer_resolves():
++    js = (ROOT / "static" / "avatar_glb_motion_consumer.js").read_text(encoding="utf-8")
++    for name in skeleton.NAMES:
++        if name not in ("Ball_L", "Ball_R"):
++            assert f'"{name}"' in js, f"{name} is not a name the motion consumer looks for"
++
++
++# ── building ───────────────────────────────────────────────────────────────────────────────────────────────────────
++
++def test_height_is_the_height_that_was_stated(pete):
++    assert pete.report["height_m"] == pytest.approx(PETE_M, rel=0.02)
++    assert pete.report["height_pub_blocks"] == pytest.approx(PETE_M / 0.254, rel=0.02)
++    assert pete.rigged.pos[:, 1].min() == pytest.approx(0.0, abs=1e-4)                  # standing on the floor
++
++
++def test_the_pub_block_constant_matches_the_repository():
++    from modules.voxel_set_contract import PUB_BLOCK_METERS
++    assert pipeline.PUB_BLOCK_M == PUB_BLOCK_METERS
++
++
++def test_a_figure_drawn_in_a_t_pose_barely_moves_when_baked(pete):
++    assert pete.rigged.moved_m < 0.12 * PETE_M
++
++
++def test_every_vertex_is_skinned_and_weights_sum_to_one(pete):
++    w = pete.rigged.weights
++    assert np.allclose(w.sum(axis=1), 1.0, atol=1e-4)
++    assert (pete.rigged.joints.max()) < len(skeleton.NAMES)
++    assert int(pete.shell.faces.max()) < len(pete.rigged.pos)
++
++
++def test_the_front_of_the_avatar_is_the_supplied_artwork(pete):
++    import cv2
++    from modules.avatar_likeness.texture import split_atlas
++    front, _ = split_atlas(pete.atlas)
++    x0, y0, w, h = pete.shell.crop
++    th, tw = front.shape[:2]
++    src = cv2.resize(pete.cutout.rgb[y0:y0 + h, x0:x0 + w], (tw, th), interpolation=cv2.INTER_AREA).astype(float)   # compare at the atlas's own size
++    solid = cv2.resize(pete.cutout.alpha[y0:y0 + h, x0:x0 + w], (tw, th), interpolation=cv2.INTER_AREA) > 0.97
++    assert solid.sum() > 10000
++    assert np.abs(front[..., :3].astype(float)[solid] - src[solid]).mean() < 1.0        # the supplied colours, not repainted or tinted
++
++
++def test_the_template_fallback_is_reported_when_no_pose_model_is_present(pete):
++    assert pete.landmarks.detector_used is False
++    assert set(pete.landmarks.source.values()) == {"template"}
++    assert any("template" in w for w in pete.report["warnings"])
++    assert pete.report["not_in_the_picture"]                                             # the report states what the picture cannot show
++
++
++def test_height_picks_the_build():
++    assert landmarks.build_for_height(0.89) == "toddler"
++    assert landmarks.build_for_height(1.3) == "child"
++    assert landmarks.build_for_height(1.75) == "adult"
++
++
++@pytest.mark.parametrize("data,why", [(b"", "empty"), (b"not an image at all, just text", "not an image"), (b"\x89PNG\r\n\x1a\n" + b"0" * 40, "not an image")])
++def test_bad_uploads_are_refused_in_plain_words(data, why):
++    with pytest.raises(intake.IntakeError) as e:
++        pipeline.build(data, pipeline.Settings(height_m=1.7))
++    assert why in str(e.value) or "image" in str(e.value)
++
++
++@pytest.mark.parametrize("kw", [{"height_m": 0.01}, {"height_m": 9.0}, {"build": "giant"}, {"depth": {"tail": 1.0}}, {"depth": {"head": 9.0}}, {"back_mode": "nope"}])
++def test_bad_settings_are_refused(kw):
++    with pytest.raises(intake.IntakeError):
++        pipeline.validate(pipeline.Settings(**{"height_m": 1.7, **kw}))
++
++
++# ── the file ───────────────────────────────────────────────────────────────────────────────────────────────────────
++
++def test_the_glb_has_the_skeleton_the_clips_the_texture_and_the_recipe(pete):
++    sk = gltf_io.read_skeleton(pete.glb)
++    assert set(sk["joints"]) == set(skeleton.NAMES)
++    assert sk["joints"]["Head"]["parent"] == "Neck_01" and sk["joints"]["Root"]["parent"] is None
++    assert set(sk["clips"]) == {"Idle", "Walk"}                                          # the names static/world_walk_glb.js looks for
++    recipe = gltf_io.read_recipe(pete.glb)
++    assert recipe["settings"]["height_m"] == pytest.approx(PETE_M, abs=1e-4)
++    assert gltf_io.read_atlas(pete.glb).shape == pete.atlas.shape
++
++
++def test_building_twice_gives_the_same_bytes():
++    a = pipeline.build(PETE.read_bytes(), pipeline.Settings(name="p", height_m=PETE_M)).glb
++    b = pipeline.build(PETE.read_bytes(), pipeline.Settings(name="p", height_m=PETE_M)).glb
++    assert pipeline.fingerprint(a) == pipeline.fingerprint(b)
++
++
++def test_the_repository_import_store_accepts_the_file_and_measures_the_height(pete, tmp_path):
++    avatar_imports = pytest.importorskip("modules.avatar_imports")
++    store = avatar_imports.AvatarImportStore(tmp_path)
++    entry = store.add(pete.glb, name="Pete", height_in=67, owner="test", source_format="glb", source_name="pete.glb")
++    assert entry["measured"]["height_m"] == pytest.approx(PETE_M, rel=0.03)
++    assert store.path_for(entry["id"]).read_bytes() == pete.glb
++
++
++# ── editing: a user edit survives export and reimport ──────────────────────────────────────────────────────────────
++
++def test_a_moved_joint_and_a_depth_change_survive_export_and_reimport(pete, tmp_path):
++    avatar_imports = pytest.importorskip("modules.avatar_imports")
++    sh = pete.landmarks.points["shoulder_L"]
++    edits = {"joints": {"elbow_L": [sh[0] + 130.0, sh[1] + 40.0]}, "depth": {"torso": 1.3}}
++    edited = pipeline.rebuild(pete.glb, edits)
++    assert edited.recipe["landmarks"]["source"]["elbow_L"] == "user"
++    assert edited.shell.pos[:, 2].max() != pete.shell.pos[:, 2].max() or not np.allclose(edited.rigged.pos, pete.rigged.pos)
++    store = avatar_imports.AvatarImportStore(tmp_path)
++    entry = store.add(edited.glb, name="Pete edited", height_in=67, owner="test", source_format="glb", source_name="pete.glb")
++    stored = store.path_for(entry["id"]).read_bytes()
++    recipe = gltf_io.read_recipe(stored)
++    assert recipe["settings"]["joints"]["elbow_L"] == [sh[0] + 130.0, sh[1] + 40.0]
++    assert recipe["settings"]["depth"]["torso"] == 1.3
++    again = pipeline.rebuild(stored)                                                     # reimport with no further edits changes nothing
++    assert np.allclose(again.rigged.pos, edited.rigged.pos, atol=2e-3)
++    assert again.recipe["settings"]["joints"] == recipe["settings"]["joints"]
++    more = pipeline.rebuild(stored, {"depth": {"head": 1.4}})                            # a later edit keeps the earlier one
++    assert more.recipe["settings"]["depth"] == {"torso": 1.3, "head": 1.4}
++    assert more.recipe["landmarks"]["source"]["elbow_L"] == "user"
++
++
++def test_a_texture_repainted_outside_the_builder_survives_a_rebuild(pete):
++    atlas = gltf_io.read_atlas(pete.glb).copy()
++    h, w = atlas.shape[:2]
++    atlas[h // 2: h // 2 + 30, w // 8: w // 8 + 30] = (255, 0, 255, 255)                 # a magenta patch painted into the front
++    doc, binb = gltf_io.read_glb(pete.glb)
++    mesh = gltf_io.read_mesh(pete.glb)
++    local = skeleton.local_translations(pete.rigged.rest)
++    repainted = gltf_io.write_glb(mesh["POSITION"], mesh["TEXCOORD_0"], mesh["indices"], mesh["JOINTS_0"], mesh["WEIGHTS_0"], local,
++                                  pete.rigged.ibm, atlas, [], pete.recipe, "pete")
++    rebuilt = pipeline.rebuild(repainted, {"depth": {"torso": 1.1}})
++    front = rebuilt.atlas[:, : rebuilt.atlas.shape[1] // 2]
++    patch = front[h // 2 + 5: h // 2 + 25, w // 8 + 5: w // 8 + 25, :3].reshape(-1, 3)
++    assert (np.abs(patch.astype(int) - np.array([255, 0, 255])).sum(axis=1) < 40).mean() > 0.9
++
++
++def test_rebuilding_a_file_that_was_not_made_here_says_so():
++    with pytest.raises(intake.IntakeError) as e:
++        pipeline.rebuild(XBOT.read_bytes())
++    assert "recipe" in str(e.value)
++
++
++def test_the_back_view_can_be_changed_without_touching_the_front(pete):
++    other = pipeline.rebuild(pete.glb, {"back_mode": "mirror"})
++    f0, b0 = __import__("modules.avatar_likeness.texture", fromlist=["x"]).split_atlas(pete.atlas)
++    f1, b1 = __import__("modules.avatar_likeness.texture", fromlist=["x"]).split_atlas(other.atlas)
++    assert np.array_equal(f0, f1) and not np.array_equal(b0, b1)
++
++
++# ── motion ─────────────────────────────────────────────────────────────────────────────────────────────────────────
++
++def test_default_clips_loop_and_use_canonical_joints(pete):
++    for clip in motion.default_clips(pete.rigged.rest, pete.rigged.local, list(skeleton.NAMES)):
++        assert set(clip.rotations) <= set(skeleton.NAMES)
++        for q in clip.rotations.values():
++            assert np.allclose(np.linalg.norm(q, axis=1), 1.0, atol=1e-6)
++            assert np.allclose(q[0], q[-1], atol=1e-6)                                   # loops
++
++
++def test_cadence_scales_with_leg_length():
++    short = {"Thigh_L": np.array([0, 0.3, 0]), "Calf_L": np.array([0, 0.18, 0]), "Foot_L": np.array([0, 0.06, 0]), "Pelvis": np.array([0, 0.3, 0.0])}
++    tall = {"Thigh_L": np.array([0, 0.9, 0]), "Calf_L": np.array([0, 0.5, 0]), "Foot_L": np.array([0, 0.08, 0]), "Pelvis": np.array([0, 0.9, 0.0])}
++    local = {"Pelvis": np.array([0, 0.3, 0.0])}
++    assert motion.make_walk(short, local, list(skeleton.NAMES)).duration < motion.make_walk(tall, local, list(skeleton.NAMES)).duration
++
++
++def test_a_recorded_mannequin_clip_retargets_with_real_motion(pete):
++    src = retarget.SourceRig(XBOT.read_bytes())
++    walk = retarget.retarget_clip(src, "walk", pete.rigged.rest, pete.rigged.local)
++    assert walk.duration == pytest.approx(src.clips["walk"]["samplers"] and max(float(gltf_io._accessor_array(src.doc, src.bin, s["input"]).max()) for s in src.clips["walk"]["samplers"]), rel=0.02)
++    for q in walk.rotations.values():
++        assert np.isfinite(q).all() and np.allclose(np.linalg.norm(q, axis=1), 1.0, atol=1e-5)
++    def swing_deg(joint):
++        q = walk.rotations[joint]
++        ang = 2 * np.degrees(np.arccos(np.clip(np.abs(q[:, 3]), 0, 1)))
++        return float(ang.max() - ang.min())
++    assert swing_deg("Thigh_L") > 20 and swing_deg("Thigh_R") > 20                      # the recorded legs actually swing
++    t = walk.translations["Pelvis"]
++    assert np.allclose(t[:, 0], t[0, 0]) and np.allclose(t[:, 2], t[0, 2])             # in place: no sideways or forward travel
++    assert t[:, 1].max() > t[:, 1].min()                                                 # but the hips still bob
++    with pytest.raises(KeyError):
++        retarget.retarget_clip(src, "no-such-clip", pete.rigged.rest, pete.rigged.local)
++
++
++def test_a_retargeted_clip_is_written_into_the_glb(pete):
++    src = retarget.SourceRig(XBOT.read_bytes())
++    glb = pipeline.add_clips(pete, [retarget.retarget_clip(src, "run", pete.rigged.rest, pete.rigged.local, name="Mocap_run")])
++    assert set(gltf_io.read_skeleton(glb)["clips"]) == {"Idle", "Walk", "Mocap_run"}
++
++
++# ── optional models ────────────────────────────────────────────────────────────────────────────────────────────────
++
++@pytest.mark.skipif(not os.environ.get("PUBCAST_AVATAR_MATTE_ONNX"), reason="cut-out network not installed")
++def test_the_cutout_network_rescues_a_dark_background():
++    from modules.avatar_likeness import matte
++    m = matte.load()
++    bad = intake.prepare(HUMPHREY.read_bytes())
++    good = intake.prepare(HUMPHREY.read_bytes(), matte=m)
++    assert good.report.method == "matting-network"
++    assert good.report.foreground_fraction > 1.5 * bad.report.foreground_fraction       # the classical cut-out lost a third of him
++    assert any("dark" in w for w in bad.report.warnings)                                 # and said so
++
++
++@pytest.mark.skipif(not os.environ.get("PUBCAST_AVATAR_POSE_TASK"), reason="pose detector not installed")
++def test_the_pose_detector_is_used_on_a_t_pose_adult_and_refused_on_a_toddler():
++    b = pipeline.build(PETE.read_bytes(), pipeline.Settings(height_m=PETE_M))
++    assert b.landmarks.detector_used and b.landmarks.source["knee_L"] == "detector"
++    c = pipeline.build(PETE.read_bytes(), pipeline.Settings(height_m=0.89))
++    assert not c.landmarks.detector_used
++
++
++# ── the real Studio player ─────────────────────────────────────────────────────────────────────────────────────────
++
++def test_the_studio_player_loads_walks_and_turns_the_avatar(pete, tmp_path):
++    pytest.importorskip("playwright.sync_api")
++    from tools.avatar_likeness.render import Studio
++    glb = tmp_path / "pete.glb"
++    glb.write_bytes(pete.glb)
++    try:
++        studio = Studio("static/world_walk.html?view=writers_room/main").__enter__()
++    except Exception as exc:                                                             # no Chromium with WebGL here
++        pytest.skip(f"no browser: {exc}")
++    try:
++        info = studio.studio_load(glb, "pete")
++        assert info["hasWalk"] and info["hasIdle"] and info["skinned"] == 1 and info["bones"] == len(skeleton.NAMES)
++        assert info["nativeHeight"] == pytest.approx(PETE_M, rel=0.03)
++        script = [dict(vx=0, vy=1, moving=True, dt=1 / 24)] * 12 + [dict(vx=1, vy=0, moving=True, dt=1 / 24)] * 20
++        frames = studio.studio_frames("pete", script, H=400, size=(500, 560))
++        widths = []
++        for f in frames:
++            a = np.asarray(f)[..., 3] > 40
++            assert a.any(), "a frame came back empty"
++            cols = np.nonzero(a.any(axis=0))[0]
++            widths.append(cols[-1] - cols[0])
++        assert max(widths) > 1.6 * min(widths)                                           # front view is wider than the turned side view
++        assert [p for p in studio.problems if "404" not in p] == []
++    finally:
++        studio.__exit__(None, None, None)
+-- 
+2.43.0
+

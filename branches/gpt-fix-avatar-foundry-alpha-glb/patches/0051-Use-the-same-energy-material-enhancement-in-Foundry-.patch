@@ -1,0 +1,32 @@
+From 4266525f3d4fb089aa94e6e720a54bf8820b6c7b Mon Sep 17 00:00:00 2001
+From: whatsupjosie <whatsupjosie@gmail.com>
+Date: Sat, 28 Nov 2026 13:48:11 -0800
+Subject: [PATCH 51/85] Use the same energy material enhancement in Foundry and
+ live studio
+
+---
+ static/alpha_foundry.js | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/static/alpha_foundry.js b/static/alpha_foundry.js
+index 255cfe46..a316fb5a 100644
+--- a/static/alpha_foundry.js
++++ b/static/alpha_foundry.js
+@@ -1,5 +1,6 @@
+ /* Avatar Foundry: both preview and final library entry are server-forged GLB assets. */
+ import * as THREE from "three";
++import { applyAlphaEnergyLook } from "./alpha_energy_materials.js";
+ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+ const $=id=>document.getElementById(id);
+ const fields={name:"alphaName",color:"alphaColor",halo:"alphaHalo",pattern:"alphaPattern",eyes:"alphaEyes",mouth:"alphaMouth",accessory:"alphaAccessory",mood:"alphaMood",energy:"alphaEnergy",float_speed:"alphaFloat",travel:"alphaTravel",diameter:"alphaDiameter",hover:"alphaHover"};
+@@ -50,6 +51,7 @@ async function mount(bytes,requestSerial){
+   const gltf=await new GLTFLoader().parseAsync(bytes,location.origin+"/");
+   if(requestSerial!==serial){dispose(gltf.scene);return false;}
+   const newModel=gltf.scene;
++  applyAlphaEnergyLook(newModel,gltf.parser?.json?.asset?.extras?.pubcast);
+   const box=new THREE.Box3().setFromObject(newModel),size=box.getSize(new THREE.Vector3()),ctr=box.getCenter(new THREE.Vector3());
+   if(!(size.y>0)){dispose(newModel);throw Error("Generated GLB has no measurable geometry");}
+   if(mixer)mixer.stopAllAction();
+-- 
+2.43.0
+

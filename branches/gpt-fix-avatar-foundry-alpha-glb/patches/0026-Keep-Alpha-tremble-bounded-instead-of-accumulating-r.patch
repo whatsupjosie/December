@@ -1,0 +1,26 @@
+From 911dbc13258971a786117753af597957ffd49003 Mon Sep 17 00:00:00 2001
+From: whatsupjosie <whatsupjosie@gmail.com>
+Date: Sat, 28 Nov 2026 10:45:50 -0800
+Subject: [PATCH 26/85] Keep Alpha tremble bounded instead of accumulating
+ rotational drift
+
+---
+ static/world_walk_glb.js | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/static/world_walk_glb.js b/static/world_walk_glb.js
+index e551987a..02d878a4 100644
+--- a/static/world_walk_glb.js
++++ b/static/world_walk_glb.js
+@@ -260,7 +260,7 @@ function draw(ctx, character, cx, fy, H, motion) {
+     for(const name of Object.keys(p))p[name]+=(target[name]-p[name])*k;
+     inst.group.position.x=.017*p.tremble*Math.sin(inst.actorClock*27);
+     inst.group.position.y+=.023*p.orienting*Math.sin(inst.actorClock*12)-.035*p.bracing;
+-    inst.group.rotation.z+=.045*p.tremble*Math.sin(inst.actorClock*19);
++    inst.group.rotation.z=.045*p.tremble*Math.sin(inst.actorClock*19);
+     for(const [material,color] of inst.energyMaterials){
+       material.color.copy(color).multiplyScalar(.45+.55*p.brightness);
+     }
+-- 
+2.43.0
+

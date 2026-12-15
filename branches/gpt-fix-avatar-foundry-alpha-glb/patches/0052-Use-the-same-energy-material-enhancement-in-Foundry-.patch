@@ -1,0 +1,33 @@
+From 3eaca37c58018c937b6278434dfb4dca68f2779e Mon Sep 17 00:00:00 2001
+From: whatsupjosie <whatsupjosie@gmail.com>
+Date: Sat, 28 Nov 2026 13:48:14 -0800
+Subject: [PATCH 52/85] Use the same energy material enhancement in Foundry and
+ live studio
+
+---
+ static/world_walk_glb.js | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/static/world_walk_glb.js b/static/world_walk_glb.js
+index b0e33282..aac68923 100644
+--- a/static/world_walk_glb.js
++++ b/static/world_walk_glb.js
+@@ -9,6 +9,7 @@
+  * Nothing here knows about rooms: the page hands in (character, feet x, feet y, height in picture pixels).
+  */
+ import * as THREE from "three";
++import { applyAlphaEnergyLook } from "./alpha_energy_materials.js";
+ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+ import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
+ 
+@@ -129,6 +130,7 @@ async function load(character, url, label, options = {}) {
+   const norm = normalise(root);
+   // Foundry-authored portable mesh metadata; ordinary avatars keep their established sizing.
+   const meta = gltf.parser?.json?.asset?.extras?.pubcast;
++  applyAlphaEnergyLook(root,meta);
+   const look = meta?.kind === "alpha-orb" && meta?.version === 1 ? meta.recipe : null;
+   const alpha = look && Number.isFinite(look.diameter) && look.diameter >= 12 && look.diameter <= 36 &&
+     Number.isFinite(look.hover) && look.hover >= 20 && look.hover <= 60 ?
+-- 
+2.43.0
+

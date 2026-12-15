@@ -1,0 +1,2359 @@
+From 226b94dbfab82982fe04ea6ed61c3e44c2ac57c9 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 27 Nov 2026 07:55:06 -0800
+Subject: [PATCH 2/7] avatar_likeness: image to rigged avatar pipeline (intake,
+ landmarks, skeleton, parts, shape, rig, texture, motion, glTF, viewer)
+
+Reason: PubCast could not turn a character picture into a rigged, retargetable avatar; the Foundry bake kept only an average skin colour.
+New package modules/avatar_likeness (nothing existing edited), tools/avatar_likeness (dev renderer), requirements-avatar.txt, fixtures with provenance and Josie's stated cast heights.
+State: builds Humphrey, Repeat and Pete GLBs with the canonical mocap skeleton and loads them in the real /walk player. Tests, routes and UI follow in later commits.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_013UWB23M8FtctkRyd2Q84oB
+---
+ modules/avatar_likeness/__init__.py           |  13 +
+ modules/avatar_likeness/deps.py               |  52 ++++
+ modules/avatar_likeness/gltf_io.py            | 220 ++++++++++++++
+ modules/avatar_likeness/intake.py             | 285 ++++++++++++++++++
+ modules/avatar_likeness/landmarks.py          | 280 +++++++++++++++++
+ modules/avatar_likeness/matte.py              |  80 +++++
+ modules/avatar_likeness/motion.py             | 142 +++++++++
+ modules/avatar_likeness/parts.py              | 127 ++++++++
+ modules/avatar_likeness/pipeline.py           | 190 ++++++++++++
+ modules/avatar_likeness/rig.py                | 126 ++++++++
+ modules/avatar_likeness/shape.py              | 141 +++++++++
+ modules/avatar_likeness/skeleton.py           | 180 +++++++++++
+ modules/avatar_likeness/texture.py            | 162 ++++++++++
+ requirements-avatar.txt                       |  11 +
+ .../fixtures/avatar_likeness/CAST_HEIGHTS.md  |  23 ++
+ .../fresh/fresh_man_tpose_camera_bag.png      | Bin 0 -> 519510 bytes
+ .../fresh/fresh_woman_tpose_biker_jacket.png  | Bin 0 -> 496013 bytes
+ tools/avatar_likeness/render.py               | 115 +++++++
+ tools/avatar_likeness/viewer.html             |  46 +++
+ 19 files changed, 2193 insertions(+)
+ create mode 100644 modules/avatar_likeness/__init__.py
+ create mode 100644 modules/avatar_likeness/deps.py
+ create mode 100644 modules/avatar_likeness/gltf_io.py
+ create mode 100644 modules/avatar_likeness/intake.py
+ create mode 100644 modules/avatar_likeness/landmarks.py
+ create mode 100644 modules/avatar_likeness/matte.py
+ create mode 100644 modules/avatar_likeness/motion.py
+ create mode 100644 modules/avatar_likeness/parts.py
+ create mode 100644 modules/avatar_likeness/pipeline.py
+ create mode 100644 modules/avatar_likeness/rig.py
+ create mode 100644 modules/avatar_likeness/shape.py
+ create mode 100644 modules/avatar_likeness/skeleton.py
+ create mode 100644 modules/avatar_likeness/texture.py
+ create mode 100644 requirements-avatar.txt
+ create mode 100644 tests/fixtures/avatar_likeness/CAST_HEIGHTS.md
+ create mode 100644 tests/fixtures/avatar_likeness/fresh/fresh_man_tpose_camera_bag.png
+ create mode 100644 tests/fixtures/avatar_likeness/fresh/fresh_woman_tpose_biker_jacket.png
+ create mode 100644 tools/avatar_likeness/render.py
+ create mode 100644 tools/avatar_likeness/viewer.html
+
+diff --git a/modules/avatar_likeness/__init__.py b/modules/avatar_likeness/__init__.py
+new file mode 100644
+index 00000000..66218ea7
+--- /dev/null
++++ b/modules/avatar_likeness/__init__.py
+@@ -0,0 +1,13 @@
++# PubCast AI — avatar_likeness
++# Copyright © 2024–2026 Josie Curtsey Cobbley (Joshua Cobbley)
++# Rearview Foresight LLC — All Rights Reserved
++# Feic Mo Chroí — See My Heart
++"""Single-image, likeness-preserving, rigged avatars.
++
++Pipeline: intake -> landmarks -> parts -> shape -> texture -> rig -> motion -> glTF (with the recipe embedded).
++Importing this package is cheap and needs only numpy; the heavy stages import Pillow/SciPy/OpenCV on demand
++through ``deps`` so a host without them still starts and reports the gap by name.
++"""
++from . import deps  # noqa: F401
++
++__all__ = ["deps"]
+diff --git a/modules/avatar_likeness/deps.py b/modules/avatar_likeness/deps.py
+new file mode 100644
+index 00000000..ffc1d362
+--- /dev/null
++++ b/modules/avatar_likeness/deps.py
+@@ -0,0 +1,52 @@
++# PubCast AI — avatar_likeness/deps.py
++# Copyright © 2024–2026 Josie Curtsey Cobbley (Joshua Cobbley)
++# Rearview Foresight LLC — All Rights Reserved
++# Feic Mo Chroí — See My Heart
++"""Optional-dependency gate. The avatar-from-image pipeline needs Pillow, SciPy and OpenCV, none of which the core
++PubCast host requires. Nothing is installed on startup (project rule); a missing package is reported by name,
++with the exact command, so the Foundry can show it instead of failing silently."""
++from __future__ import annotations
++
++import importlib
++from typing import Any, Dict, List, Optional
++
++INSTALL_HINT = "python -m pip install -r requirements-avatar.txt"
++
++# import name -> pip name
++REQUIRED: Dict[str, str] = {"PIL": "Pillow", "scipy": "scipy", "cv2": "opencv-python-headless"}
++
++
++class MissingDependency(RuntimeError):
++    def __init__(self, module: str, package: str):
++        self.module, self.package = module, package
++        super().__init__(f"the avatar-from-image pipeline needs '{package}' (import '{module}'); run: {INSTALL_HINT}")
++
++
++def require(module: str, package: Optional[str] = None) -> Any:
++    try:
++        return importlib.import_module(module)
++    except (ImportError, OSError) as exc:  # native wheels can fail with OSError (missing libGL)
++        raise MissingDependency(module, package or module.split(".")[0]) from exc
++
++
++def optional(module: str) -> Optional[Any]:
++    try:
++        return importlib.import_module(module)
++    except (ImportError, OSError):
++        return None
++
++
++def missing() -> List[str]:
++    out = []
++    for mod, pkg in REQUIRED.items():
++        try:
++            importlib.import_module(mod)
++        except (ImportError, OSError):
++            out.append(pkg)
++    return out
++
++
++def status() -> Dict[str, Any]:
++    gone = missing()
++    return {"ready": not gone, "missing": gone, "install": INSTALL_HINT if gone else "",
++            "optional": {"mediapipe": optional("mediapipe") is not None, "trimesh": optional("trimesh") is not None}}
+diff --git a/modules/avatar_likeness/gltf_io.py b/modules/avatar_likeness/gltf_io.py
+new file mode 100644
+index 00000000..ef88806f
+--- /dev/null
++++ b/modules/avatar_likeness/gltf_io.py
+@@ -0,0 +1,220 @@
++# PubCast AI — avatar_likeness/gltf_io.py
++# Copyright © 2024–2026 Josie Curtsey Cobbley (Joshua Cobbley)
++# Rearview Foresight LLC — All Rights Reserved
++# Feic Mo Chroí — See My Heart
++"""Write and read the avatar as one binary glTF 2.0 file, with the recipe that built it embedded.
++
++The file is an ordinary skinned avatar: a skeleton with the canonical joint names, one mesh with positions, normals,
++UVs and four-bone skin weights, one texture atlas, and Idle/Walk animations. Anything that opens glTF opens it. The
++recipe (``asset.extras.pubcast_likeness``) is what makes it editable after export: it holds the landmarks, the
++per-part depth multipliers, the back-view choice, the height and the warnings, so a re-import can rebuild the avatar
++with the person's edits instead of treating the file as a dead mesh. The atlas inside the file is the source of truth
++for the artwork, so repainting the texture in another program survives a rebuild.
++
++No third-party glTF library is used; the format is small and this keeps the offline install light.
++"""
++from __future__ import annotations
++
++import io
++import json
++import struct
++from typing import Any, Dict, List, Optional, Tuple
++
++import numpy as np
++
++from . import deps
++from .motion import Clip
++from .skeleton import BONES, NAMES
++
++_MAGIC, _JSON, _BIN = 0x46546C67, 0x4E4F534A, 0x004E4942
++RECIPE_KEY = "pubcast_likeness"
++FLOAT, USHORT, UINT = 5126, 5123, 5125
++ARRAY, ELEMENT = 34962, 34963
++
++
++def _vertex_normals(pos: np.ndarray, faces: np.ndarray) -> np.ndarray:
++    p0, p1, p2 = pos[faces[:, 0]], pos[faces[:, 1]], pos[faces[:, 2]]
++    fn = np.cross(p1 - p0, p2 - p0)
++    n = np.zeros_like(pos, dtype=np.float64)
++    for k in range(3):
++        np.add.at(n, faces[:, k], fn)
++    ln = np.linalg.norm(n, axis=1, keepdims=True)
++    n = np.where(ln > 1e-12, n / np.maximum(ln, 1e-12), np.array([0.0, 0.0, 1.0]))
++    return n.astype(np.float32)
++
++
++class _Buf:
++    def __init__(self) -> None:
++        self.data = bytearray()
++        self.views: List[Dict[str, Any]] = []
++        self.accessors: List[Dict[str, Any]] = []
++
++    def view(self, raw: bytes, target: Optional[int] = None) -> int:
++        while len(self.data) % 4:
++            self.data.append(0)
++        v = {"buffer": 0, "byteOffset": len(self.data), "byteLength": len(raw)}
++        if target:
++            v["target"] = target
++        self.data += raw
++        self.views.append(v)
++        return len(self.views) - 1
++
++    def accessor(self, arr: np.ndarray, ctype: int, kind: str, target: Optional[int] = None, minmax: bool = False) -> int:
++        a = np.ascontiguousarray(arr)
++        acc: Dict[str, Any] = {"bufferView": self.view(a.tobytes(), target), "componentType": ctype, "count": int(a.shape[0]), "type": kind}
++        if minmax:
++            acc["min"], acc["max"] = a.min(axis=0).astype(float).tolist(), a.max(axis=0).astype(float).tolist()
++        self.accessors.append(acc)
++        return len(self.accessors) - 1
++
++
++def _png(rgba: np.ndarray) -> bytes:
++    Image = deps.require("PIL.Image", "Pillow")
++    out = io.BytesIO()
++    Image.fromarray(rgba, "RGBA").save(out, "PNG", optimize=True)
++    return out.getvalue()
++
++
++def write_glb(pos: np.ndarray, uv: np.ndarray, faces: np.ndarray, joints: np.ndarray, weights: np.ndarray,
++              local: Dict[str, np.ndarray], ibm: np.ndarray, atlas_rgba: np.ndarray, clips: List[Clip],
++              recipe: Dict[str, Any], name: str = "avatar", unlit: bool = True) -> bytes:
++    b = _Buf()
++    normals = _vertex_normals(pos, faces)
++    attrs = {"POSITION": b.accessor(pos.astype(np.float32), FLOAT, "VEC3", ARRAY, minmax=True),
++             "NORMAL": b.accessor(normals, FLOAT, "VEC3", ARRAY),
++             "TEXCOORD_0": b.accessor(uv.astype(np.float32), FLOAT, "VEC2", ARRAY),
++             "JOINTS_0": b.accessor(joints.astype(np.uint16), USHORT, "VEC4", ARRAY),
++             "WEIGHTS_0": b.accessor(weights.astype(np.float32), FLOAT, "VEC4", ARRAY)}
++    big = int(faces.max()) > 65534
++    idx = b.accessor(faces.reshape(-1).astype(np.uint32 if big else np.uint16), UINT if big else USHORT, "SCALAR", ELEMENT)
++    # glTF stores matrices column-major; ``ibm`` is row-major here
++    ibm_acc = b.accessor(np.transpose(ibm, (0, 2, 1)).astype(np.float32).reshape(len(NAMES), 16), FLOAT, "MAT4")
++    img_view = b.view(_png(atlas_rgba))
++
++    index = {n: i for i, n in enumerate(NAMES)}
++    nodes: List[Dict[str, Any]] = []
++    for n, parent in BONES:
++        node: Dict[str, Any] = {"name": n, "translation": [float(v) for v in local[n]]}
++        kids = [index[c] for c, p in BONES if p == n]
++        if kids:
++            node["children"] = kids
++        nodes.append(node)
++    mesh_node = len(nodes)
++    nodes.append({"name": f"{name}_body", "mesh": 0, "skin": 0})
++
++    material: Dict[str, Any] = {"name": "artwork", "doubleSided": True, "alphaMode": "MASK", "alphaCutoff": 0.5,
++                                "pbrMetallicRoughness": {"baseColorTexture": {"index": 0}, "metallicFactor": 0.0, "roughnessFactor": 1.0}}
++    extensions_used: List[str] = []
++    if unlit:
++        material["extensions"] = {"KHR_materials_unlit": {}}
++        extensions_used.append("KHR_materials_unlit")
++
++    animations: List[Dict[str, Any]] = []
++    for clip in clips:
++        t_acc = b.accessor(clip.times.astype(np.float32), FLOAT, "SCALAR", minmax=True)
++        samplers, channels = [], []
++        for joint, q in clip.rotations.items():
++            samplers.append({"input": t_acc, "output": b.accessor(q.astype(np.float32), FLOAT, "VEC4"), "interpolation": "LINEAR"})
++            channels.append({"sampler": len(samplers) - 1, "target": {"node": index[joint], "path": "rotation"}})
++        for joint, tr in clip.translations.items():
++            samplers.append({"input": t_acc, "output": b.accessor(tr.astype(np.float32), FLOAT, "VEC3"), "interpolation": "LINEAR"})
++            channels.append({"sampler": len(samplers) - 1, "target": {"node": index[joint], "path": "translation"}})
++        animations.append({"name": clip.name, "samplers": samplers, "channels": channels})
++
++    doc: Dict[str, Any] = {
++        "asset": {"version": "2.0", "generator": "PubCast avatar_likeness", "extras": {RECIPE_KEY: recipe}},
++        "scene": 0, "scenes": [{"name": name, "nodes": [0, mesh_node]}], "nodes": nodes,
++        "meshes": [{"name": f"{name}_mesh", "primitives": [{"attributes": attrs, "indices": idx, "material": 0, "mode": 4}]}],
++        "skins": [{"name": f"{name}_skin", "joints": list(range(len(NAMES))), "skeleton": 0, "inverseBindMatrices": ibm_acc}],
++        "materials": [material],
++        "textures": [{"source": 0, "sampler": 0}],
++        "samplers": [{"magFilter": 9729, "minFilter": 9987, "wrapS": 33071, "wrapT": 33071}],
++        "images": [{"name": "atlas", "mimeType": "image/png", "bufferView": img_view}],
++        "accessors": b.accessors, "bufferViews": b.views, "buffers": [{"byteLength": len(b.data)}],
++    }
++    if animations:
++        doc["animations"] = animations
++    if extensions_used:
++        doc["extensionsUsed"] = extensions_used
++    js = json.dumps(doc, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
++    js += b" " * (-len(js) % 4)
++    binb = bytes(b.data) + b"\0" * (-len(b.data) % 4)
++    total = 12 + 8 + len(js) + 8 + len(binb)
++    return struct.pack("<III", _MAGIC, 2, total) + struct.pack("<II", len(js), _JSON) + js + struct.pack("<II", len(binb), _BIN) + binb
++
++
++def read_glb(data: bytes) -> Tuple[Dict[str, Any], bytes]:
++    if len(data) < 20:
++        raise ValueError("file is too small to be a GLB")
++    magic, version, length = struct.unpack_from("<III", data, 0)
++    if magic != _MAGIC or version != 2:
++        raise ValueError("not a glTF 2.0 binary")
++    off, doc, binb = 12, None, b""
++    while off + 8 <= min(len(data), length):
++        clen, ctype = struct.unpack_from("<II", data, off)
++        chunk = data[off + 8: off + 8 + clen]
++        if ctype == _JSON:
++            doc = json.loads(chunk.decode("utf-8"))
++        elif ctype == _BIN:
++            binb = bytes(chunk)
++        off += 8 + clen
++    if doc is None:
++        raise ValueError("GLB has no JSON chunk")
++    return doc, binb
++
++
++def read_recipe(data: bytes) -> Optional[Dict[str, Any]]:
++    doc, _ = read_glb(data)
++    r = doc.get("asset", {}).get("extras", {}).get(RECIPE_KEY)
++    return r if isinstance(r, dict) else None
++
++
++def _accessor_array(doc: Dict[str, Any], binb: bytes, i: int) -> np.ndarray:
++    acc = doc["accessors"][i]
++    view = doc["bufferViews"][acc["bufferView"]]
++    dtype = {FLOAT: np.float32, USHORT: np.uint16, UINT: np.uint32, 5121: np.uint8}[acc["componentType"]]
++    width = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}[acc["type"]]
++    start = view.get("byteOffset", 0) + acc.get("byteOffset", 0)
++    arr = np.frombuffer(binb, dtype=dtype, count=acc["count"] * width, offset=start)
++    return arr.reshape(acc["count"], width) if width > 1 else arr
++
++
++def read_atlas(data: bytes) -> np.ndarray:
++    """The texture atlas inside a GLB as RGBA uint8. This is the artwork as it is now, including any repainting."""
++    Image = deps.require("PIL.Image", "Pillow")
++    doc, binb = read_glb(data)
++    img = doc["images"][0]
++    view = doc["bufferViews"][img["bufferView"]]
++    raw = binb[view.get("byteOffset", 0): view.get("byteOffset", 0) + view["byteLength"]]
++    return np.asarray(Image.open(io.BytesIO(raw)).convert("RGBA")).copy()
++
++
++def read_mesh(data: bytes) -> Dict[str, np.ndarray]:
++    """Positions, UVs, faces, joints and weights of the first primitive, for analysis and for comparing round trips."""
++    doc, binb = read_glb(data)
++    prim = doc["meshes"][0]["primitives"][0]
++    a = prim["attributes"]
++    out = {k: _accessor_array(doc, binb, a[k]) for k in ("POSITION", "TEXCOORD_0", "JOINTS_0", "WEIGHTS_0") if k in a}
++    out["indices"] = _accessor_array(doc, binb, prim["indices"]).reshape(-1, 3)
++    return out
++
++
++def read_skeleton(data: bytes) -> Dict[str, Any]:
++    """Joint names, parents and rest translations from the skin, plus clip names and durations."""
++    doc, binb = read_glb(data)
++    skin = doc["skins"][0]
++    nodes = doc["nodes"]
++    parent: Dict[int, int] = {}
++    for i, n in enumerate(nodes):
++        for c in n.get("children", []):
++            parent[c] = i
++    joints = {nodes[j]["name"]: {"parent": nodes[parent[j]]["name"] if j in parent else None, "translation": nodes[j].get("translation", [0, 0, 0])}
++              for j in skin["joints"]}
++    clips = {}
++    for an in doc.get("animations", []):
++        dur = 0.0
++        for s in an["samplers"]:
++            t = _accessor_array(doc, binb, s["input"])
++            dur = max(dur, float(t.max()))
++        clips[an["name"]] = dur
++    return {"joints": joints, "clips": clips}
+diff --git a/modules/avatar_likeness/intake.py b/modules/avatar_likeness/intake.py
+new file mode 100644
+index 00000000..27493d9a
+--- /dev/null
++++ b/modules/avatar_likeness/intake.py
+@@ -0,0 +1,285 @@
++# PubCast AI — avatar_likeness/intake.py
++# Copyright © 2024–2026 Josie Curtsey Cobbley (Joshua Cobbley)
++# Rearview Foresight LLC — All Rights Reserved
++# Feic Mo Chroí — See My Heart
++"""Intake: one character illustration in, a clean cut-out and an honest quality report out.
++
++Nothing here guesses silently. Every decision that could cost likeness (the picture is cropped at the feet, the
++background was not plain, the figure touches the frame) is returned in ``IntakeReport.warnings`` so the Foundry
++can show it to the person and the pipeline can store it in the avatar's recipe.
++
++Offline by design: classical segmentation only (background colour model + GrabCut). A matting network can be
++supplied through ``segment(..., matte=callable)`` and is never downloaded here.
++"""
++from __future__ import annotations
++
++import hashlib
++import io
++from dataclasses import dataclass, field
++from typing import Any, Callable, Dict, List, Optional, Tuple
++
++import numpy as np
++
++from . import deps
++
++MAX_SIDE = 2048
++MIN_SIDE = 128
++
++
++class IntakeError(ValueError):
++    """The upload cannot become an avatar; the message says why in plain words."""
++
++
++@dataclass
++class IntakeReport:
++    sha256: str
++    source_size: Tuple[int, int]
++    working_size: Tuple[int, int]
++    background: str                       # "alpha" | "plain-light" | "plain-dark" | "plain-colour" | "textured"
++    bg_rgb: Tuple[int, int, int]
++    method: str
++    foreground_fraction: float
++    touches: Dict[str, bool]              # which frame edges the figure touches
++    bbox: Tuple[int, int, int, int]       # x0, y0, x1, y1 of the figure in working pixels
++    warnings: List[str] = field(default_factory=list)
++
++    def to_dict(self) -> Dict[str, Any]:
++        return {
++            "sha256": self.sha256, "source_size": list(self.source_size), "working_size": list(self.working_size),
++            "background": self.background, "bg_rgb": list(self.bg_rgb), "method": self.method,
++            "foreground_fraction": round(self.foreground_fraction, 4), "touches": self.touches,
++            "bbox": list(self.bbox), "warnings": list(self.warnings),
++        }
++
++
++@dataclass
++class Cutout:
++    rgb: np.ndarray            # HxWx3 uint8, background colour kept (used for edge-bleed removal)
++    alpha: np.ndarray          # HxW float32 0..1
++    report: IntakeReport
++
++    @property
++    def rgba(self) -> np.ndarray:
++        return np.dstack([self.rgb, np.round(self.alpha * 255).astype(np.uint8)])
++
++
++def decode(data: bytes) -> Tuple[np.ndarray, Optional[np.ndarray], str]:
++    """Decode PNG/JPEG/WebP bytes to RGB (+ alpha if it carries any). Returns (rgb, alpha|None, sha256)."""
++    Image = deps.require("PIL.Image", "Pillow")
++    ImageOps = deps.require("PIL.ImageOps", "Pillow")
++    if not data or len(data) < 16:
++        raise IntakeError("the upload is empty")
++    if len(data) > 40 * 1024 * 1024:
++        raise IntakeError("the image is larger than 40 MB")
++    digest = hashlib.sha256(data).hexdigest()
++    try:
++        im = Image.open(io.BytesIO(data))
++        im.load()
++    except Exception as exc:  # PIL raises a zoo of types for bad files
++        raise IntakeError(f"that file is not an image I can read ({type(exc).__name__})") from None
++    im = ImageOps.exif_transpose(im)
++    if min(im.size) < MIN_SIDE:
++        raise IntakeError(f"the image is only {im.size[0]}x{im.size[1]}; at least {MIN_SIDE} pixels on the short side is needed")
++    alpha = None
++    if im.mode in ("RGBA", "LA", "PA") or (im.mode == "P" and "transparency" in im.info):
++        rgba = np.asarray(im.convert("RGBA"))
++        a = rgba[..., 3]
++        if a.min() < 250 and (a < 250).mean() > 0.01:
++            alpha = a.astype(np.float32) / 255.0
++        rgb = rgba[..., :3].copy()
++    else:
++        rgb = np.asarray(im.convert("RGB")).copy()
++    return rgb, alpha, digest
++
++
++def _resize(rgb: np.ndarray, alpha: Optional[np.ndarray]) -> Tuple[np.ndarray, Optional[np.ndarray]]:
++    h, w = rgb.shape[:2]
++    scale = MAX_SIDE / max(h, w)
++    if scale >= 1.0:
++        return rgb, alpha
++    cv2 = deps.optional("cv2")
++    size = (max(1, round(w * scale)), max(1, round(h * scale)))
++    if cv2 is not None:
++        rgb = cv2.resize(rgb, size, interpolation=cv2.INTER_AREA)
++        alpha = cv2.resize(alpha, size, interpolation=cv2.INTER_AREA) if alpha is not None else None
++    else:
++        Image = deps.require("PIL.Image", "Pillow")
++        rgb = np.asarray(Image.fromarray(rgb).resize(size, Image.LANCZOS))
++        alpha = np.asarray(Image.fromarray((alpha * 255).astype(np.uint8)).resize(size, Image.LANCZOS)).astype(np.float32) / 255 if alpha is not None else None
++    return rgb, alpha
++
++
++def _border_ring(h: int, w: int, t: int) -> np.ndarray:
++    ring = np.zeros((h, w), bool)
++    ring[:t, :] = ring[-t:, :] = True
++    ring[:, :t] = ring[:, -t:] = True
++    return ring
++
++
++def _to_lab(rgb: np.ndarray) -> np.ndarray:
++    cv2 = deps.optional("cv2")
++    if cv2 is not None:
++        return cv2.cvtColor(rgb, cv2.COLOR_RGB2LAB).astype(np.float32)
++    ski = deps.require("skimage.color", "scikit-image")
++    lab = ski.rgb2lab(rgb.astype(np.float32) / 255.0)
++    lab[..., 0] *= 255 / 100
++    lab[..., 1:] += 128
++    return lab.astype(np.float32)
++
++
++def _background_kind(rgb: np.ndarray) -> Tuple[str, Tuple[int, int, int], float]:
++    """Classify the border ring: (kind, median rgb, spread). Spread is the mean Lab distance to the nearest of 3 clusters."""
++    cv2 = deps.require("cv2", "opencv-python-headless")
++    h, w = rgb.shape[:2]
++    ring = _border_ring(h, w, max(4, int(0.02 * min(h, w))))
++    bg_rgb = tuple(int(v) for v in np.median(rgb[ring], axis=0))
++    ring_px = _to_lab(rgb)[ring].astype(np.float32)
++    criteria = (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 20, 0.5)
++    _, labels, centers = cv2.kmeans(ring_px, 3, None, criteria, 3, cv2.KMEANS_PP_CENTERS)
++    spread = float(np.mean(np.linalg.norm(ring_px - centers[labels.ravel()], axis=1)))
++    luma = float(np.mean(bg_rgb))
++    kind = "plain-light" if luma > 200 else "plain-dark" if luma < 70 else "plain-colour"
++    if spread > 28:
++        kind = "textured"
++    return kind, bg_rgb, spread
++
++
++def _largest_components(mask: np.ndarray, keep_fraction: float = 0.02) -> np.ndarray:
++    """Keep the biggest blob plus any blob that is large or touches it after a small closing (a held prop)."""
++    cv2 = deps.require("cv2", "opencv-python-headless")
++    n, lab, stats, _ = cv2.connectedComponentsWithStats(mask.astype(np.uint8), connectivity=8)
++    if n <= 1:
++        return mask
++    areas = stats[1:, cv2.CC_STAT_AREA]
++    main = 1 + int(np.argmax(areas))
++    keep = {main}
++    near = cv2.dilate((lab == main).astype(np.uint8), np.ones((15, 15), np.uint8)) > 0
++    for i in range(1, n):
++        if i == main:
++            continue
++        if areas[i - 1] >= keep_fraction * areas.max() and (near & (lab == i)).any():
++            keep.add(i)
++    return np.isin(lab, list(keep))
++
++
++def segment(rgb: np.ndarray, alpha_in: Optional[np.ndarray] = None,
++            matte: Optional[Callable[[np.ndarray], np.ndarray]] = None) -> Tuple[np.ndarray, str, str, Tuple[int, int, int]]:
++    """Return (alpha, method, background_kind, bg_rgb)."""
++    cv2 = deps.require("cv2", "opencv-python-headless")
++    h, w = rgb.shape[:2]
++    t = max(4, int(0.02 * min(h, w)))
++    ring = _border_ring(h, w, t)
++    bg_rgb = tuple(int(v) for v in np.median(rgb[ring], axis=0))
++    if alpha_in is not None:
++        a = alpha_in.astype(np.float32)
++        return a, "embedded-alpha", "alpha", bg_rgb
++    if matte is not None:
++        a = np.clip(matte(rgb).astype(np.float32), 0, 1)
++        kind, bg_rgb, _ = _background_kind(rgb)
++        return a, "matting-network", kind, bg_rgb
++    lab = _to_lab(rgb)
++    ring_px = lab[ring]
++    # background colour model: up to 3 clusters of the border ring (vignettes and floors are not one colour)
++    k = 3
++    criteria = (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 20, 0.5)
++    _, labels, centers = cv2.kmeans(ring_px.astype(np.float32), k, None, criteria, 3, cv2.KMEANS_PP_CENTERS)
++    spread = float(np.mean(np.linalg.norm(ring_px - centers[labels.ravel()], axis=1)))
++    dist = np.min(np.stack([np.linalg.norm(lab - c, axis=2) for c in centers]), axis=0)
++    luma = float(np.mean([bg_rgb]))
++    kind = "plain-light" if luma > 200 else "plain-dark" if luma < 70 else "plain-colour"
++    if spread > 14:
++        kind = "textured" if spread > 28 else kind
++    # seed: confident background = close to a border cluster AND connected to the border; confident foreground = far
++    thr_bg = max(6.0, spread * 1.6)
++    thr_fg = max(22.0, spread * 4.0)
++    sure_bg_raw = dist < thr_bg
++    n, comp = cv2.connectedComponents(sure_bg_raw.astype(np.uint8), connectivity=4)
++    border_ids = np.unique(comp[ring & sure_bg_raw])
++    sure_bg = np.isin(comp, border_ids[border_ids > 0])
++    sure_fg = (dist > thr_fg) & ~sure_bg
++    sure_fg = cv2.erode(sure_fg.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
++    gc = np.full((h, w), cv2.GC_PR_BGD, np.uint8)
++    gc[~sure_bg & ~sure_fg] = cv2.GC_PR_FGD
++    gc[sure_bg] = cv2.GC_BGD
++    gc[sure_fg] = cv2.GC_FGD
++    gc[ring] = cv2.GC_BGD
++    if (gc == cv2.GC_FGD).sum() < 50:
++        raise IntakeError("I cannot find a character against this background; try an image with a plainer backdrop")
++    bgd, fgd = np.zeros((1, 65), np.float64), np.zeros((1, 65), np.float64)
++    try:
++        cv2.grabCut(cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR), gc, None, bgd, fgd, 5, cv2.GC_INIT_WITH_MASK)
++    except cv2.error as exc:
++        raise IntakeError(f"segmentation failed: {exc}") from None
++    fg = (gc == cv2.GC_FGD) | (gc == cv2.GC_PR_FGD)
++    fg = _largest_components(fg)
++    # holes: fill interior holes (the gap between an arm and the body is NOT a hole; it connects to the border)
++    fg = _fill_holes(fg)
++    fg = cv2.morphologyEx(fg.astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8)) > 0
++    a = cv2.GaussianBlur(fg.astype(np.float32), (0, 0), 0.8)
++    a = np.clip((a - 0.15) / 0.7, 0, 1)
++    return a, "background-model+grabcut", kind, bg_rgb
++
++
++def _fill_holes(mask: np.ndarray) -> np.ndarray:
++    cv2 = deps.require("cv2", "opencv-python-headless")
++    h, w = mask.shape
++    inv = (~mask).astype(np.uint8)
++    n, lab = cv2.connectedComponents(inv, connectivity=4)
++    border_ids = set(np.unique(np.concatenate([lab[0], lab[-1], lab[:, 0], lab[:, -1]])).tolist())
++    holes = ~np.isin(lab, list(border_ids)) & ~mask
++    return mask | holes
++
++
++def _dark_backdrop(kind: str, bg_rgb: Tuple[int, int, int]) -> bool:
++    """A dark or mid-tone backdrop is where classical cut-outs eat dark hair, hat bands, trousers and shoes."""
++    return kind in ("plain-dark", "plain-colour", "textured") and float(np.mean(bg_rgb)) < 110
++
++
++def prepare(data: bytes, matte: Optional[Callable[[np.ndarray], np.ndarray]] = None, prefer_matte: bool = False) -> Cutout:
++    """bytes of an image -> Cutout. Raises IntakeError with a plain-language reason.
++
++    ``matte`` is an optional network (see ``matte.load``). With ``prefer_matte`` it is always used; otherwise it is
++    used only when the picture has no transparency and the backdrop is dark, because that is where the classical
++    cut-out fails. Without a matte the dark-backdrop case is not hidden: it is returned as a warning.
++    """
++    rgb, alpha, digest = decode(data)
++    src_size = (rgb.shape[1], rgb.shape[0])
++    rgb, alpha = _resize(rgb, alpha)
++    risk_note = None
++    use_matte = None
++    if alpha is None and matte is not None:
++        kind0, bg0, _ = _background_kind(rgb)
++        if prefer_matte or _dark_backdrop(kind0, bg0):
++            use_matte = matte
++    a, method, kind, bg_rgb = segment(rgb, alpha, use_matte)
++    if alpha is None and use_matte is None and _dark_backdrop(kind, bg_rgb):
++        risk_note = ("The backdrop is dark. Dark hair, hat bands, trousers or shoes can be cut away by a colour-based "
++                     "cut-out. Check the outline, or add the optional matting model (avatar_likeness/matte.py) and rebuild.")
++    h, w = a.shape
++    solid = a > 0.5
++    frac = float(solid.mean())
++    if frac < 0.03:
++        raise IntakeError("the character fills too little of the picture to model; crop closer and try again")
++    if frac > 0.92:
++        raise IntakeError("the character fills the whole frame; I cannot tell where it ends. Use a plainer background")
++    ys, xs = np.where(solid)
++    bbox = (int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1)
++    margin = max(3, int(0.006 * max(h, w)))
++    touches = {"left": bbox[0] <= margin, "right": bbox[2] >= w - margin, "top": bbox[1] <= margin, "bottom": bbox[3] >= h - margin}
++    warnings: List[str] = []
++    if touches["bottom"]:
++        warnings.append("The picture is cropped at the feet. The legs will end where the picture ends and the shoes are closed off; "
++                        "set the floor line yourself if the shoes are visible.")
++    if touches["top"]:
++        warnings.append("The head touches the top of the picture; the top of the head or hat may be cut off.")
++    if touches["left"] or touches["right"]:
++        warnings.append("The figure touches the side of the picture; an arm or prop may be cut off.")
++    if risk_note:
++        warnings.append(risk_note)
++    if kind == "textured":
++        warnings.append("The background is not plain, so the cut-out edge may be rough. Check the outline before building.")
++    if method == "embedded-alpha":
++        warnings.append("Using the transparency already in the file.")
++    rep = IntakeReport(sha256=digest, source_size=src_size, working_size=(w, h), background=kind, bg_rgb=bg_rgb,
++                       method=method, foreground_fraction=frac, touches=touches, bbox=bbox, warnings=warnings)
++    return Cutout(rgb=rgb, alpha=a.astype(np.float32), report=rep)
+diff --git a/modules/avatar_likeness/landmarks.py b/modules/avatar_likeness/landmarks.py
+new file mode 100644
+index 00000000..9b357f14
+--- /dev/null
++++ b/modules/avatar_likeness/landmarks.py
+@@ -0,0 +1,280 @@
++# PubCast AI — avatar_likeness/landmarks.py
++# Copyright © 2024–2026 Josie Curtsey Cobbley (Joshua Cobbley)
++# Rearview Foresight LLC — All Rights Reserved
++# Feic Mo Chroí — See My Heart
++"""Body landmarks from a character illustration: where the joints are in the picture.
++
++Three sources, always labelled per joint so the person editing them can see which ones to check:
++
++  detector  MediaPipe Pose, opt-in, from a model file already on disk (never downloaded here). Trusted only after
++            ``plausible`` passes. It was trained on photographs; it is reliable on adult T-pose illustrations and
++            unreliable on chibi proportions and relaxed poses (Humphrey's shoulders, hips and feet came back wrong).
++  template  proportions for the declared build (adult, child, toddler), fitted to the cut-out's silhouette. The real
++            height the person states picks the build when none is given, so a figure "just under three feet" is
++            built as a toddler and a 5'7" figure as an adult.
++  (head_top comes from the cut-out's top edge and the neck from the shoulders and chin: "silhouette" / "derived".)
++  user      points the person dragged. They always win and are never overwritten by a later run.
++
++Image coordinates: x to the right, y down, in the working-picture pixels. The character's LEFT is the picture's
++RIGHT (the character faces the viewer), which is +X in the PubCast rig.
++"""
++from __future__ import annotations
++
++import os
++from dataclasses import dataclass, field
++from pathlib import Path
++from typing import Any, Dict, List, Optional, Sequence, Tuple
++
++import numpy as np
++
++from . import deps
++
++POSE_ENV_VAR = "PUBCAST_AVATAR_POSE_TASK"
++POSE_FILE = "pose_landmarker_heavy.task"
++
++JOINTS: Tuple[str, ...] = (
++    "head_top", "chin", "neck",
++    "shoulder_L", "shoulder_R", "elbow_L", "elbow_R", "wrist_L", "wrist_R", "hand_tip_L", "hand_tip_R",
++    "pelvis", "hip_L", "hip_R", "knee_L", "knee_R", "ankle_L", "ankle_R", "toe_L", "toe_R",
++)
++
++# build -> proportions as fractions of figure height measured from the top of the head/hat (y down).
++# adult: 7.5 heads. child: ~5.5 heads. toddler: ~3.3 heads (large head, short legs).
++BUILDS: Dict[str, Dict[str, float]] = {
++    "adult":   {"chin": 0.135, "neck": 0.165, "shoulder": 0.195, "elbow": 0.37, "wrist": 0.46, "hip": 0.53, "knee": 0.735, "ankle": 0.955,
++                "shoulder_half": 0.115, "hip_half": 0.055, "arm": 0.37, "foot": 0.06},
++    "child":   {"chin": 0.185, "neck": 0.215, "shoulder": 0.25, "elbow": 0.42, "wrist": 0.52, "hip": 0.56, "knee": 0.76, "ankle": 0.955,
++                "shoulder_half": 0.15, "hip_half": 0.07, "arm": 0.34, "foot": 0.08},
++    "toddler": {"chin": 0.36, "neck": 0.385, "shoulder": 0.43, "elbow": 0.58, "wrist": 0.68, "hip": 0.70, "knee": 0.84, "ankle": 0.955,
++                "shoulder_half": 0.17, "hip_half": 0.09, "arm": 0.30, "foot": 0.10},
++}
++
++
++def build_for_height(height_m: float) -> str:
++    """Pick the build from the real standing height. Under 1.15 m is a toddler build; under 1.45 m a child."""
++    return "toddler" if height_m < 1.15 else "child" if height_m < 1.45 else "adult"
++
++
++@dataclass
++class Landmarks:
++    points: Dict[str, Tuple[float, float]]
++    source: Dict[str, str]                      # joint -> "detector" | "template" | "user"
++    confidence: Dict[str, float]                # joint -> 0..1
++    pose_kind: str                              # "tpose" | "apose" | "relaxed"
++    build: str
++    detector_used: bool
++    warnings: List[str] = field(default_factory=list)
++
++    def to_dict(self) -> Dict[str, Any]:
++        return {"points": {k: [round(v[0], 2), round(v[1], 2)] for k, v in self.points.items()}, "source": dict(self.source),
++                "confidence": {k: round(v, 3) for k, v in self.confidence.items()}, "pose_kind": self.pose_kind,
++                "build": self.build, "detector_used": self.detector_used, "warnings": list(self.warnings)}
++
++    @staticmethod
++    def from_dict(d: Dict[str, Any]) -> "Landmarks":
++        pts = {k: (float(v[0]), float(v[1])) for k, v in d["points"].items()}
++        return Landmarks(pts, dict(d["source"]), {k: float(v) for k, v in d["confidence"].items()}, d["pose_kind"], d["build"],
++                         bool(d.get("detector_used")), list(d.get("warnings", [])))
++
++    def apply_user_edits(self, edits: Dict[str, Sequence[float]]) -> "Landmarks":
++        """Return a copy with the person's dragged points applied. Unknown joint names are an error, not ignored."""
++        bad = [k for k in edits if k not in JOINTS]
++        if bad:
++            raise KeyError(f"unknown joint(s): {', '.join(sorted(bad))}")
++        pts, src, conf = dict(self.points), dict(self.source), dict(self.confidence)
++        for k, v in edits.items():
++            pts[k] = (float(v[0]), float(v[1])); src[k] = "user"; conf[k] = 1.0
++        out = Landmarks(pts, src, conf, self.pose_kind, self.build, self.detector_used, list(self.warnings))
++        out.pose_kind = classify_pose(out.points)
++        return out
++
++
++# ── detector (optional) ────────────────────────────────────────────────────────────────────────────────────────
++
++def locate_pose_model(path: Optional[os.PathLike] = None, data_dir: Optional[os.PathLike] = None) -> Optional[Path]:
++    cands = [Path(path)] if path else []
++    if os.environ.get(POSE_ENV_VAR):
++        cands.append(Path(os.environ[POSE_ENV_VAR]))
++    if data_dir:
++        cands.append(Path(data_dir) / "models" / "avatar" / POSE_FILE)
++    for p in cands:
++        if p.is_file() and p.stat().st_size > 1_000_000:
++            return p
++    return None
++
++
++def detect(rgb: np.ndarray, model_path: Optional[os.PathLike] = None, data_dir: Optional[os.PathLike] = None) -> Optional[np.ndarray]:
++    """MediaPipe Pose on one picture -> (33, 4) array of x_px, y_px, visibility, presence; ``None`` if unavailable."""
++    model = locate_pose_model(model_path, data_dir)
++    mp = deps.optional("mediapipe")
++    if model is None or mp is None:
++        return None
++    from mediapipe.tasks import python as mpp            # imported late: heavy, and only on this path
++    from mediapipe.tasks.python import vision
++    opts = vision.PoseLandmarkerOptions(base_options=mpp.BaseOptions(model_asset_path=str(model)), running_mode=vision.RunningMode.IMAGE,
++                                        num_poses=1, min_pose_detection_confidence=0.2, min_pose_presence_confidence=0.2)
++    det = vision.PoseLandmarker.create_from_options(opts)
++    try:
++        res = det.detect(mp.Image(image_format=mp.ImageFormat.SRGB, data=np.ascontiguousarray(rgb)))
++    finally:
++        det.close()
++    if not res.pose_landmarks:
++        return None
++    h, w = rgb.shape[:2]
++    return np.array([[l.x * w, l.y * h, l.visibility, l.presence] for l in res.pose_landmarks[0]], np.float32)
++
++
++# ── geometry helpers ───────────────────────────────────────────────────────────────────────────────────────────
++
++def classify_pose(p: Dict[str, Tuple[float, float]]) -> str:
++    """tpose: both arms near horizontal. relaxed: both arms hang down. apose: in between."""
++    angs = []
++    for s in ("L", "R"):
++        sh, wr = np.array(p[f"shoulder_{s}"]), np.array(p[f"wrist_{s}"])
++        d = wr - sh
++        n = np.linalg.norm(d)
++        angs.append(90.0 if n < 1e-6 else float(np.degrees(np.arcsin(np.clip(abs(d[1]) / n, 0, 1)))))   # degrees below/above horizontal
++    a = float(np.mean(angs))
++    return "tpose" if a < 22 else "apose" if a < 60 else "relaxed"
++
++
++def plausible(p: Dict[str, Tuple[float, float]], bbox: Tuple[int, int, int, int], feet_cropped: bool) -> Tuple[bool, List[str]]:
++    """Reject detections that cannot be a standing figure fitted to the cut-out. Returns (ok, reasons)."""
++    x0, y0, x1, y1 = bbox
++    H, W = max(1, y1 - y0), max(1, x1 - x0)
++    why: List[str] = []
++    sh_y = (p["shoulder_L"][1] + p["shoulder_R"][1]) / 2
++    hip_y = (p["hip_L"][1] + p["hip_R"][1]) / 2
++    kn_y = (p["knee_L"][1] + p["knee_R"][1]) / 2
++    an_y = (p["ankle_L"][1] + p["ankle_R"][1]) / 2
++    if not (sh_y < hip_y < kn_y < an_y):
++        why.append("joints are not in standing order (shoulders, hips, knees, ankles)")
++    if (sh_y - y0) / H > 0.45:
++        why.append("shoulders are below the middle of the figure")
++    if (an_y - hip_y) / H < 0.30:
++        why.append("legs are shorter than a third of the figure")
++    if not feet_cropped and abs(y1 - an_y) / H > 0.12:
++        why.append("ankles are not near the floor")
++    if abs(p["shoulder_L"][0] - p["shoulder_R"][0]) / W < 0.10:
++        why.append("shoulders are almost on top of each other")
++    if p["shoulder_L"][0] < p["shoulder_R"][0]:
++        why.append("left and right are swapped (the character faces away or the detector flipped)")
++    for k, v in p.items():
++        if not (x0 - 0.05 * W <= v[0] <= x1 + 0.05 * W and y0 - 0.05 * H <= v[1] <= y1 + 0.05 * H):
++            why.append(f"{k} is outside the figure")
++            break
++    return (not why), why
++
++
++def _from_detector(lm: np.ndarray, mask: np.ndarray, bbox: Tuple[int, int, int, int]) -> Tuple[Dict[str, Tuple[float, float]], Dict[str, float]]:
++    def pt(i): return (float(lm[i, 0]), float(lm[i, 1]))
++    def vis(*ids): return float(np.mean([lm[i, 2] for i in ids]))
++    # MediaPipe "left" is the person's left, which is the picture's right, which is our _L. Same convention.
++    P: Dict[str, Tuple[float, float]] = {}
++    C: Dict[str, float] = {}
++    for name, i in (("shoulder_L", 11), ("shoulder_R", 12), ("elbow_L", 13), ("elbow_R", 14), ("wrist_L", 15), ("wrist_R", 16),
++                    ("hip_L", 23), ("hip_R", 24), ("knee_L", 25), ("knee_R", 26), ("ankle_L", 27), ("ankle_R", 28)):
++        P[name], C[name] = pt(i), float(lm[i, 2])
++    for s, hands, toe in (("L", (17, 19, 21), 31), ("R", (18, 20, 22), 32)):
++        P[f"hand_tip_{s}"] = tuple(np.mean([lm[i, :2] for i in hands], axis=0).tolist()); C[f"hand_tip_{s}"] = vis(*hands)
++        P[f"toe_{s}"], C[f"toe_{s}"] = pt(toe), float(lm[toe, 2])
++    nose, mouth = (lm[0, 1], (lm[9, 1] + lm[10, 1]) / 2)
++    x0, y0, x1, y1 = bbox
++    cx = float(lm[0, 0])
++    P["head_top"], C["head_top"] = (cx, float(y0)), 0.9
++    P["chin"], C["chin"] = (cx, float(mouth + (mouth - nose) * 1.1)), vis(0, 9, 10)
++    sh_mid = ((P["shoulder_L"][0] + P["shoulder_R"][0]) / 2, (P["shoulder_L"][1] + P["shoulder_R"][1]) / 2)
++    P["neck"], C["neck"] = (sh_mid[0], sh_mid[1] - 0.25 * max(0.0, sh_mid[1] - P["chin"][1])), 0.8
++    P["pelvis"], C["pelvis"] = (((P["hip_L"][0] + P["hip_R"][0]) / 2, (P["hip_L"][1] + P["hip_R"][1]) / 2)), vis(23, 24)
++    return P, C
++
++
++def _span(mask: np.ndarray, y: int, x_from: float, step: int) -> float:
++    """Walk along row y from x_from in direction step until the cut-out ends; return the last inside x."""
++    h, w = mask.shape
++    y = int(np.clip(y, 0, h - 1))
++    x = int(np.clip(x_from, 0, w - 1))
++    last = x
++    while 0 <= x < w and mask[y, x]:
++        last = x
++        x += step
++    return float(last)
++
++
++def _from_template(mask: np.ndarray, bbox: Tuple[int, int, int, int], build: str, pose_hint: str, feet_cropped: bool) -> Tuple[Dict[str, Tuple[float, float]], Dict[str, float]]:
++    t = BUILDS[build]
++    x0, y0, x1, y1 = bbox
++    H = float(y1 - y0)
++    def Y(f): return y0 + f * H
++    # centre line: median of the figure's pixels in the torso band, so a prop or a swung arm does not drag it
++    band = mask[int(Y(t["shoulder"])): int(Y(t["hip"])) + 1]
++    cx = float(np.median(np.where(band)[1])) if band.any() else (x0 + x1) / 2.0
++    sh_y, hip_y = Y(t["shoulder"]), Y(t["hip"])
++    half_sh = t["shoulder_half"] * H
++    half_hip = t["hip_half"] * H
++    P: Dict[str, Tuple[float, float]] = {"head_top": (cx, float(y0)), "chin": (cx, Y(t["chin"])), "neck": (cx, Y(t["neck"])), "pelvis": (cx, hip_y)}
++    for s, sign in (("L", 1.0), ("R", -1.0)):
++        P[f"shoulder_{s}"] = (cx + sign * half_sh, sh_y)
++        P[f"hip_{s}"] = (cx + sign * half_hip, hip_y)
++        P[f"knee_{s}"] = (cx + sign * half_hip * 0.95, Y(t["knee"]))
++        floor = float(y1) if feet_cropped else Y(t["ankle"] + 0.045)
++        P[f"ankle_{s}"] = (cx + sign * half_hip * 0.9, min(Y(t["ankle"]), floor - 0.03 * H))
++        P[f"toe_{s}"] = (cx + sign * (half_hip * 0.9 + 0.02 * H), floor)
++        arm = t["arm"] * H
++        if pose_hint == "tpose":     # out sideways; the cut-out's own edge sets the hand tip
++            P[f"elbow_{s}"] = (P[f"shoulder_{s}"][0] + sign * arm * 0.52, sh_y)
++            P[f"wrist_{s}"] = (P[f"shoulder_{s}"][0] + sign * arm * 1.0, sh_y)
++            tip = _span(mask, int(sh_y), P[f"wrist_{s}"][0], int(sign))
++            P[f"hand_tip_{s}"] = (tip if abs(tip - P[f"wrist_{s}"][0]) > 1 else P[f"wrist_{s}"][0] + sign * arm * 0.18, sh_y)
++        else:                        # hanging at the sides, slightly out
++            P[f"elbow_{s}"] = (P[f"shoulder_{s}"][0] + sign * 0.02 * H, sh_y + arm * 0.52)
++            P[f"wrist_{s}"] = (P[f"shoulder_{s}"][0] + sign * 0.03 * H, sh_y + arm * 1.0)
++            P[f"hand_tip_{s}"] = (P[f"wrist_{s}"][0] + sign * 0.01 * H, P[f"wrist_{s}"][1] + 0.05 * H)
++    return P, {k: 0.35 for k in P}
++
++
++# ── public entry ───────────────────────────────────────────────────────────────────────────────────────────────
++
++def find(rgb: np.ndarray, alpha: np.ndarray, bbox: Tuple[int, int, int, int], height_m: float,
++         build: Optional[str] = None, pose_hint: Optional[str] = None, feet_cropped: bool = False,
++         model_path: Optional[os.PathLike] = None, data_dir: Optional[os.PathLike] = None,
++         user_edits: Optional[Dict[str, Sequence[float]]] = None) -> Landmarks:
++    """Joint positions for one cut-out. Never silent about where a joint came from: see ``Landmarks.source``."""
++    mask = alpha > 0.5
++    build = build or build_for_height(height_m)
++    if build not in BUILDS:
++        raise ValueError(f"build must be one of {', '.join(BUILDS)}")
++    warns: List[str] = []
++    P: Dict[str, Tuple[float, float]] = {}
++    C: Dict[str, float] = {}
++    src: Dict[str, str] = {}
++    used = False
++    lm = detect(rgb, model_path, data_dir)
++    if lm is None:
++        warns.append("No pose model is installed, so joints come from the build template. Check them in the editor.")
++    else:
++        P, C = _from_detector(lm, mask, bbox)
++        ok, why = plausible(P, bbox, feet_cropped)
++        key_vis = float(np.mean([C[k] for k in ("shoulder_L", "shoulder_R", "hip_L", "hip_R", "knee_L", "knee_R")]))
++        if not ok or key_vis < 0.55 or build != "adult":
++            reason = ("; ".join(why) if why else f"detector confidence {key_vis:.2f}" if key_vis < 0.55 else
++                      f"a {build} build is outside what the detector was trained on")
++            warns.append(f"The pose detector's result was not used ({reason}); joints come from the {build} template. Check them in the editor.")
++            P, C = {}, {}
++        else:
++            used = True
++    if not used:
++        hint = pose_hint or ("tpose" if _looks_tpose(mask, bbox) else "relaxed")
++        P, C = _from_template(mask, bbox, build, hint, feet_cropped)
++        src = {k: "template" for k in P}
++    else:
++        src = {k: "detector" for k in P}
++        src["head_top"], src["neck"] = "silhouette", "derived"
++    lmk = Landmarks(P, src, C, classify_pose(P), build, used, warns)
++    return lmk.apply_user_edits(user_edits) if user_edits else lmk
++
++
++def _looks_tpose(mask: np.ndarray, bbox: Tuple[int, int, int, int]) -> bool:
++    """A T-pose figure is much wider than a standing one: the shoulder-height row spans most of the figure's height."""
++    x0, y0, x1, y1 = bbox
++    return (x1 - x0) / max(1, (y1 - y0)) > 0.75
+diff --git a/modules/avatar_likeness/matte.py b/modules/avatar_likeness/matte.py
+new file mode 100644
+index 00000000..666efa63
+--- /dev/null
++++ b/modules/avatar_likeness/matte.py
+@@ -0,0 +1,80 @@
++# PubCast AI — avatar_likeness/matte.py
++# Copyright © 2024–2026 Josie Curtsey Cobbley (Joshua Cobbley)
++# Rearview Foresight LLC — All Rights Reserved
++# Feic Mo Chroí — See My Heart
++"""Optional illustration matting through a local ONNX network (anime-seg ``isnetis.onnx``, Apache-2.0).
++
++Why it exists: the classical cut-out in ``intake`` separates a figure from a plain background by colour. It works for
++the white-background T-pose sheets and fails on a dark picture (Humphrey's hat band, hair, trousers and shoes are
++nearly the colour of his backdrop). A segmentation network does not depend on that colour gap.
++
++Rules this module keeps:
++- Never downloads anything. The model file must already be on disk; ``locate`` looks in the places below and
++  returns ``None`` when it is not there, so the pipeline falls back to the classical cut-out and says so.
++- ``onnxruntime`` is imported only when a matte is actually requested.
++- Runs on CPU. One 1024 px pass takes about three seconds on a laptop-class CPU.
++
++Where ``locate`` looks, in order: the ``path`` argument, the ``PUBCAST_AVATAR_MATTE_ONNX`` environment variable,
++``<data_dir>/models/avatar/isnetis.onnx`` when a data directory is given.
++"""
++from __future__ import annotations
++
++import os
++from pathlib import Path
++from typing import Callable, Optional
++
++import numpy as np
++
++from . import deps
++
++ENV_VAR = "PUBCAST_AVATAR_MATTE_ONNX"
++MODEL_FILE = "isnetis.onnx"
++SIDE = 1024
++
++
++def locate(path: Optional[os.PathLike] = None, data_dir: Optional[os.PathLike] = None) -> Optional[Path]:
++    """Return the model file if one is present, else ``None``. Never fetches."""
++    candidates = []
++    if path:
++        candidates.append(Path(path))
++    if os.environ.get(ENV_VAR):
++        candidates.append(Path(os.environ[ENV_VAR]))
++    if data_dir:
++        candidates.append(Path(data_dir) / "models" / "avatar" / MODEL_FILE)
++    for p in candidates:
++        if p.is_file() and p.stat().st_size > 1_000_000:
++            return p
++    return None
++
++
++class IsnetMatte:
++    """Callable ``rgb uint8 HxWx3 -> alpha float32 HxW`` (0..1) backed by an ONNX session."""
++
++    def __init__(self, model_path: os.PathLike):
++        ort = deps.require("onnxruntime")
++        self.path = Path(model_path)
++        self._session = ort.InferenceSession(str(self.path), providers=["CPUExecutionProvider"])
++        self._input = self._session.get_inputs()[0].name
++
++    def __call__(self, rgb: np.ndarray) -> np.ndarray:
++        cv2 = deps.require("cv2", "opencv-python-headless")
++        h, w = rgb.shape[:2]
++        if h >= w:
++            nh, nw = SIDE, max(1, round(SIDE * w / h))
++        else:
++            nw, nh = SIDE, max(1, round(SIDE * h / w))
++        small = cv2.resize(rgb, (nw, nh), interpolation=cv2.INTER_AREA)
++        ph, pw = SIDE - nh, SIDE - nw
++        canvas = np.zeros((SIDE, SIDE, 3), np.float32)
++        canvas[ph // 2: ph // 2 + nh, pw // 2: pw // 2 + nw] = small / 255.0
++        out = self._session.run(None, {self._input: canvas.transpose(2, 0, 1)[None]})[0][0, 0]
++        out = out[ph // 2: ph // 2 + nh, pw // 2: pw // 2 + nw]
++        return cv2.resize(out, (w, h), interpolation=cv2.INTER_LINEAR).astype(np.float32)
++
++
++def load(path: Optional[os.PathLike] = None, data_dir: Optional[os.PathLike] = None) -> Optional[Callable[[np.ndarray], np.ndarray]]:
++    """The matte callable, or ``None`` when the model or onnxruntime is not available."""
++    model = locate(path, data_dir)
++    if model is None or deps.optional("onnxruntime") is None:
++        return None
++    return IsnetMatte(model)
+diff --git a/modules/avatar_likeness/motion.py b/modules/avatar_likeness/motion.py
+new file mode 100644
+index 00000000..7ad1d134
+--- /dev/null
++++ b/modules/avatar_likeness/motion.py
+@@ -0,0 +1,142 @@
++# PubCast AI — avatar_likeness/motion.py
++# Copyright © 2024–2026 Josie Curtsey Cobbley (Joshua Cobbley)
++# Rearview Foresight LLC — All Rights Reserved
++# Feic Mo Chroí — See My Heart
++"""Motion for a freshly built avatar: the Idle and Walk clips the Studio player looks for, and a retargeter that
++carries a recorded clip from another rig onto this one.
++
++Why it is here and not a separate file of canned keyframes: every number depends on the avatar. A toddler's legs
++are 0.23 m long and an adult's 0.75 m, so the cadence, the knee bend and the bob scale with the skeleton the picture
++produced. The clips are plain rotations on the canonical joints (rest = T-pose, identity rotations), so they play on
++any avatar from this package and on the Xbot-style mannequin names the mocap code already uses.
++
++Clip names are the ones ``static/world_walk_glb.js`` matches: /walk/i and /idle|stand|breath/i.
++"""
++from __future__ import annotations
++
++import math
++from dataclasses import dataclass, field
++from typing import Dict, List, Optional, Tuple
++
++import numpy as np
++
++FPS = 24
++Quat = np.ndarray  # (4,) x, y, z, w
++
++
++def q_axis(axis: Tuple[float, float, float], deg: float) -> Quat:
++    a = np.asarray(axis, float)
++    a = a / np.linalg.norm(a)
++    h = math.radians(deg) / 2.0
++    return np.array([*(a * math.sin(h)), math.cos(h)])
++
++
++def q_mul(a: Quat, b: Quat) -> Quat:
++    ax, ay, az, aw = a
++    bx, by, bz, bw = b
++    return np.array([aw * bx + ax * bw + ay * bz - az * by, aw * by - ax * bz + ay * bw + az * bx,
++                     aw * bz + ax * by - ay * bx + az * bw, aw * bw - ax * bx - ay * by - az * bz])
++
++
++X, Y, Z = (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)
++ARM_DOWN_DEG = 78.0           # arms hang a little away from the body so they clear the torso shell
++
++
++@dataclass
++class Clip:
++    name: str
++    duration: float
++    times: np.ndarray                                   # (T,) seconds
++    rotations: Dict[str, np.ndarray] = field(default_factory=dict)      # joint -> (T, 4)
++    translations: Dict[str, np.ndarray] = field(default_factory=dict)   # joint -> (T, 3), absolute local translation
++
++
++def q_from_matrix(m: np.ndarray) -> Quat:
++    t = float(np.trace(m))
++    if t > 0:
++        r = math.sqrt(1.0 + t) * 2
++        q = np.array([(m[2, 1] - m[1, 2]) / r, (m[0, 2] - m[2, 0]) / r, (m[1, 0] - m[0, 1]) / r, 0.25 * r])
++    else:
++        i = int(np.argmax(np.diag(m)))
++        j, k = (i + 1) % 3, (i + 2) % 3
++        r = math.sqrt(1.0 + m[i, i] - m[j, j] - m[k, k]) * 2
++        q = np.zeros(4)
++        q[i], q[3] = 0.25 * r, (m[k, j] - m[j, k]) / r
++        q[j], q[k] = (m[j, i] + m[i, j]) / r, (m[k, i] + m[i, k]) / r
++    return q / np.linalg.norm(q)
++
++
++def _rest_pose_rotations(joints: List[str], drawn: Optional[Dict[str, Quat]] = None) -> Dict[str, Quat]:
++    """The pose clips start from. ``drawn`` is the pose in the picture (so the avatar at rest looks like the artwork);
++    without it the arms hang by the sides, which is what a character drawn in a T-pose wants."""
++    base = {j: np.array([0.0, 0.0, 0.0, 1.0]) for j in joints}
++    if drawn is not None:
++        for j, q in drawn.items():
++            if j in base:
++                base[j] = np.asarray(q, float)
++        return base
++    base["UpperArm_L"] = q_axis(Z, -ARM_DOWN_DEG)        # +X toward -Y
++    base["UpperArm_R"] = q_axis(Z, +ARM_DOWN_DEG)        # -X toward -Y
++    return base
++
++
++def leg_length(rest: Dict[str, np.ndarray]) -> float:
++    return float(np.linalg.norm(rest["Thigh_L"] - rest["Calf_L"]) + np.linalg.norm(rest["Calf_L"] - rest["Foot_L"]))
++
++
++def make_walk(rest: Dict[str, np.ndarray], local: Dict[str, np.ndarray], joints: List[str], drawn: Optional[Dict[str, Quat]] = None) -> Clip:
++    leg = leg_length(rest)
++    period = float(np.clip(1.05 * math.sqrt(leg / 0.75), 0.6, 1.3))
++    n = int(round(period * FPS))
++    times = np.arange(n + 1) / FPS * (period / (n / FPS))
++    base = _rest_pose_rotations(joints, drawn)
++    rot = {j: np.tile(base[j], (n + 1, 1)) for j in joints}
++    pelvis_rest = local["Pelvis"].copy()
++    trans = {"Pelvis": np.tile(pelvis_rest, (n + 1, 1))}
++    for k in range(n + 1):
++        t = k / n
++        ph = 2 * math.pi * t
++        for side, phi in (("L", 0.0), ("R", math.pi)):
++            fwd = math.sin(ph + phi)                       # +1 = leg furthest forward
++            th = -28.0 * fwd                               # forward swing is a negative turn about X
++            knee = 4.0 + 38.0 * max(0.0, math.cos(ph + phi))
++            rot[f"Thigh_{side}"][k] = q_mul(q_axis(X, th), base[f"Thigh_{side}"])
++            rot[f"Calf_{side}"][k] = q_mul(q_axis(X, knee), base[f"Calf_{side}"])
++            rot[f"Foot_{side}"][k] = q_axis(X, -0.6 * (th + knee))
++            # a hanging arm swings back (positive turn about X) when the leg on its own side is forward
++            rot[f"UpperArm_{side}"][k] = q_mul(q_axis(X, 18.0 * fwd), base[f"UpperArm_{side}"])
++            # the elbow bends the forearm forward (+Z): about the bone-local Y, with the sign set by which way the bone points
++            bend = 14.0 + 12.0 * max(0.0, -fwd)
++            rot[f"LowerArm_{side}"][k] = q_mul(q_axis(Y, -bend if side == "L" else bend), base[f"LowerArm_{side}"])
++        rot["Pelvis"][k] = q_mul(q_axis(Y, 5.0 * math.sin(ph)), q_axis(Z, 2.5 * math.sin(ph)))
++        rot["Spine_02"][k] = q_axis(Y, -4.0 * math.sin(ph))
++        rot["Head"][k] = q_axis(Y, 3.0 * math.sin(ph))
++        trans["Pelvis"][k] = pelvis_rest + np.array([0.012 * leg * math.sin(ph), -0.035 * leg * (0.5 + 0.5 * math.cos(2 * ph)), 0.0])
++    # the loop closes: last key equals the first
++    for j in rot:
++        rot[j][-1] = rot[j][0]
++    trans["Pelvis"][-1] = trans["Pelvis"][0]
++    return Clip("Walk", float(times[-1]), times, rot, trans)
++
++
++def make_idle(rest: Dict[str, np.ndarray], local: Dict[str, np.ndarray], joints: List[str], drawn: Optional[Dict[str, Quat]] = None) -> Clip:
++    period = 4.0
++    n = int(period * 12)
++    times = np.arange(n + 1) / 12.0
++    base = _rest_pose_rotations(joints, drawn)
++    rot = {j: np.tile(base[j], (n + 1, 1)) for j in joints}
++    for k in range(n + 1):
++        ph = 2 * math.pi * k / n
++        rot["Spine_03"][k] = q_axis(X, -1.2 * math.sin(ph))
++        rot["Spine_01"][k] = q_axis(X, 0.5 * math.sin(ph))
++        rot["Head"][k] = q_mul(q_axis(Y, 2.0 * math.sin(ph * 0.5)), q_axis(X, 0.8 * math.sin(ph + 0.6)))
++        for side in ("L", "R"):
++            rot[f"UpperArm_{side}"][k] = q_mul(q_axis(X, 0.8 * math.sin(ph + 0.4)), base[f"UpperArm_{side}"])
++            rot[f"LowerArm_{side}"][k] = q_mul(q_axis(Y, -6.0 if side == "L" else 6.0), base[f"LowerArm_{side}"])
++    for j in rot:
++        rot[j][-1] = rot[j][0]
++    return Clip("Idle", float(times[-1]), times, rot, {})
++
++
++def default_clips(rest: Dict[str, np.ndarray], local: Dict[str, np.ndarray], joints: List[str], drawn: Optional[Dict[str, Quat]] = None) -> List[Clip]:
++    return [make_idle(rest, local, joints, drawn), make_walk(rest, local, joints, drawn)]
+diff --git a/modules/avatar_likeness/parts.py b/modules/avatar_likeness/parts.py
+new file mode 100644
+index 00000000..de7c2697
+--- /dev/null
++++ b/modules/avatar_likeness/parts.py
+@@ -0,0 +1,127 @@
++# PubCast AI — avatar_likeness/parts.py
++# Copyright © 2024–2026 Josie Curtsey Cobbley (Joshua Cobbley)
++# Rearview Foresight LLC — All Rights Reserved
++# Feic Mo Chroí — See My Heart
++"""Which part of the body each picture pixel belongs to, and how strongly each bone pulls on it.
++
++Everything is measured in the drawn pose (see ``skeleton``), in metres, in the picture's x/y plane. Bones are line
++segments; a pixel belongs to the nearest one. The same distances give skin weights: close to one bone's segment and
++far from the others means weight 1 on that bone, near a joint the two neighbouring bones share it. The width of that
++blend is each bone's own radius, measured from the cut-out (a chibi's thick arm blends over a wider band than a
++finger does).
++"""
++from __future__ import annotations
++
++from typing import Dict, List, Tuple
++
++import numpy as np
++
++from . import deps
++from .skeleton import DEFORM, Fit
++
++# bone -> (start joint, end joint or end-key). End points of bones with no child bone live in ``Fit.ends``.
++SEGMENTS: Dict[str, Tuple[str, str]] = {
++    "Pelvis": ("Pelvis", "Spine_01"), "Spine_01": ("Spine_01", "Spine_02"), "Spine_02": ("Spine_02", "Spine_03"),
++    "Spine_03": ("Spine_03", "Neck_01"), "Neck_01": ("Neck_01", "Head"), "Head": ("Head", "@Head"),
++    "Clavicle_L": ("Clavicle_L", "UpperArm_L"), "UpperArm_L": ("UpperArm_L", "LowerArm_L"),
++    "LowerArm_L": ("LowerArm_L", "Hand_L"), "Hand_L": ("Hand_L", "@Hand_L"),
++    "Clavicle_R": ("Clavicle_R", "UpperArm_R"), "UpperArm_R": ("UpperArm_R", "LowerArm_R"),
++    "LowerArm_R": ("LowerArm_R", "Hand_R"), "Hand_R": ("Hand_R", "@Hand_R"),
++    "Thigh_L": ("Thigh_L", "Calf_L"), "Calf_L": ("Calf_L", "Foot_L"), "Foot_L": ("Foot_L", "@Foot_L"),
++    "Thigh_R": ("Thigh_R", "Calf_R"), "Calf_R": ("Calf_R", "Foot_R"), "Foot_R": ("Foot_R", "@Foot_R"),
++}
++GROUP: Dict[str, str] = {
++    "Pelvis": "torso", "Spine_01": "torso", "Spine_02": "torso", "Spine_03": "torso", "Clavicle_L": "torso", "Clavicle_R": "torso",
++    "Neck_01": "head", "Head": "head",
++    "UpperArm_L": "arm_L", "LowerArm_L": "arm_L", "Hand_L": "hand_L", "UpperArm_R": "arm_R", "LowerArm_R": "arm_R", "Hand_R": "hand_R",
++    "Thigh_L": "leg_L", "Calf_L": "leg_L", "Foot_L": "foot_L", "Thigh_R": "leg_R", "Calf_R": "leg_R", "Foot_R": "foot_R",
++}
++PARTS: Tuple[str, ...] = ("head", "torso", "arm_L", "arm_R", "hand_L", "hand_R", "leg_L", "leg_R", "foot_L", "foot_R")
++assert set(SEGMENTS) == set(DEFORM) == set(GROUP)
++
++
++def segment_endpoints(fit: Fit) -> Dict[str, Tuple[np.ndarray, np.ndarray]]:
++    """bone -> (start, end) as drawn, x/y only (metres)."""
++    out = {}
++    for bone, (a, b) in SEGMENTS.items():
++        end = fit.ends[b[1:]] if b.startswith("@") else fit.drawn[b]
++        out[bone] = (fit.drawn[a][:2].copy(), end[:2].copy())
++    return out
++
++
++def _dist_to_segments(xy: np.ndarray, segs: Dict[str, Tuple[np.ndarray, np.ndarray]], names: List[str]) -> np.ndarray:
++    """(N, B) distances from each point to each bone's segment."""
++    d = np.empty((len(xy), len(names)), np.float32)
++    for j, n in enumerate(names):
++        a, b = segs[n]
++        ab = b - a
++        L2 = float(ab @ ab)
++        t = np.zeros(len(xy), np.float32) if L2 < 1e-12 else np.clip(((xy - a) @ ab) / L2, 0.0, 1.0)
++        d[:, j] = np.linalg.norm(xy - (a + t[:, None] * ab), axis=1)
++    return d
++
++
++def bone_radii(fit: Fit, mask: np.ndarray, floor_y: float) -> Dict[str, float]:
++    """Half-width of the cut-out around each bone in metres (median distance-transform value along the segment)."""
++    cv2 = deps.require("cv2", "opencv-python-headless")
++    dt = cv2.distanceTransform(mask.astype(np.uint8), cv2.DIST_L2, 5)
++    s, cx = fit.scale_m_per_px, fit.cx
++    floor_m = 0.012 * fit.height_m
++    segs = segment_endpoints(fit)
++    radii: Dict[str, float] = {}
++    h, w = mask.shape
++    for bone, (a, b) in segs.items():
++        ts = np.linspace(0.1, 0.9, 9)
++        pts = a[None] + ts[:, None] * (b - a)[None]
++        px = np.clip(np.round(pts[:, 0] / s + cx).astype(int), 0, w - 1)
++        py = np.clip(np.round(floor_y - pts[:, 1] / s).astype(int), 0, h - 1)
++        vals = dt[py, px] * s
++        vals = vals[vals > 0]
++        radii[bone] = float(max(floor_m, np.median(vals))) if len(vals) else floor_m
++    return radii
++
++
++def skin_weights(xy: np.ndarray, fit: Fit, radii: Dict[str, float], max_influences: int = 4) -> Tuple[np.ndarray, np.ndarray, List[str]]:
++    """(joints (N,4) indices into the returned bone list, weights (N,4) summing to 1, bone list)."""
++    segs = segment_endpoints(fit)
++    names = list(DEFORM)
++    d = _dist_to_segments(xy, segs, names)
++    r = np.array([max(radii[n], 0.02 * fit.height_m) for n in names], np.float32)[None]
++    w = np.exp(-1.6 * (d / r) ** 2)
++    # nothing close to any bone (a prop far from the skeleton): give it to the nearest bone outright
++    far = w.max(axis=1) < 1e-4
++    if far.any():
++        w[far] = 0.0
++        w[far, np.argmin(d[far], axis=1)] = 1.0
++    idx = np.argsort(-w, axis=1)[:, :max_influences]
++    top = np.take_along_axis(w, idx, axis=1)
++    top = top / np.maximum(top.sum(axis=1, keepdims=True), 1e-9)
++    # drop negligible influences so the glTF stays light
++    top[top < 0.02] = 0.0
++    top = top / np.maximum(top.sum(axis=1, keepdims=True), 1e-9)
++    return idx.astype(np.uint16), top.astype(np.float32), names
++
++
++def label_parts(shape_hw: Tuple[int, int], mask: np.ndarray, fit: Fit) -> np.ndarray:
++    """(H, W) int8 label per picture pixel: index into ``PARTS``, or -1 outside the figure."""
++    h, w = shape_hw
++    ys, xs = np.nonzero(mask)
++    s, cx, fy = fit.scale_m_per_px, fit.cx, fit.floor_y
++    xy = np.stack([(xs - cx) * s, (fy - ys) * s], axis=1).astype(np.float32)
++    segs = segment_endpoints(fit)
++    names = list(DEFORM)
++    d = _dist_to_segments(xy, segs, names)
++    part_of = np.array([PARTS.index(GROUP[n]) for n in names], np.int8)
++    lab = part_of[np.argmin(d, axis=1)]
++    # a hat, hair or a big head: everything above the chin line is head (an arm cannot be above the chin in a standing figure)
++    chin_y = fit.drawn["Head"][1]
++    above = xy[:, 1] > chin_y
++    lab[above] = PARTS.index("head")
++    # shoes: everything below the ankle line is the foot on its side of the midline
++    ankle_y = max(fit.drawn["Foot_L"][1], fit.drawn["Foot_R"][1]) + 0.012 * fit.height_m
++    below = (xy[:, 1] < ankle_y) & (xy[:, 1] < fit.drawn["Calf_L"][1] * 0.6)
++    lab[below & (xy[:, 0] >= 0)] = PARTS.index("foot_L")
++    lab[below & (xy[:, 0] < 0)] = PARTS.index("foot_R")
++    out = np.full((h, w), -1, np.int8)
++    out[ys, xs] = lab
++    return out
+diff --git a/modules/avatar_likeness/pipeline.py b/modules/avatar_likeness/pipeline.py
+new file mode 100644
+index 00000000..c7423cc8
+--- /dev/null
++++ b/modules/avatar_likeness/pipeline.py
+@@ -0,0 +1,190 @@
++# PubCast AI — avatar_likeness/pipeline.py
++# Copyright © 2024–2026 Josie Curtsey Cobbley (Joshua Cobbley)
++# Rearview Foresight LLC — All Rights Reserved
++# Feic Mo Chroí — See My Heart
++"""One character picture in, one rigged glTF avatar out, and a way to rebuild it after the person edits it.
++
++    intake -> landmarks -> skeleton fit -> parts -> shape -> rig (bake to T-pose) -> texture atlas -> motion -> .glb
++
++``build`` runs the whole chain from image bytes. ``rebuild`` runs it from a GLB this package wrote: the artwork comes
++from the atlas inside the file, the recipe supplies everything else, and ``edits`` change what the person changed
++(moved joints, depth, back view, height, name). Both return the same ``Built`` so the host, the tests and the
++command-line tool share one path.
++"""
++from __future__ import annotations
++
++import hashlib
++from dataclasses import dataclass, field
++from typing import Any, Dict, List, Optional, Sequence, Tuple
++
++import numpy as np
++
++from . import deps, gltf_io, intake, landmarks as lmk, matte as matte_mod, motion, parts, rig, shape, skeleton, texture
++from .skeleton import NAMES
++
++VERSION = "1"
++PUB_BLOCK_M = 0.254          # modules/voxel_set_contract.PUB_BLOCK_METERS; repeated here so the package imports alone, a test pins them equal
++MIN_HEIGHT_M, MAX_HEIGHT_M = 0.15, 3.5
++
++UNSEEN = [
++    "The back and the sides of the character are not in the picture. They are generated from the front's colours (back view setting) and a rounded body shape inferred from the outline.",
++    "Depth is inferred. Parts are given rounded cross-sections sized from their own width; use the depth sliders where the character is flatter or deeper than that.",
++    "Shoes are given a sole length from the build; the picture shows them head-on.",
++]
++
++
++@dataclass
++class Settings:
++    name: str = "avatar"
++    height_m: float = 1.7
++    build: Optional[str] = None                      # adult | child | toddler; chosen from the height when None
++    pose_hint: Optional[str] = None                  # tpose | relaxed for the template fallback
++    depth: Dict[str, float] = field(default_factory=dict)
++    back_mode: str = "plain"
++    hair_rgb: Optional[Tuple[int, int, int]] = None
++    unlit: bool = True
++    joints: Dict[str, Sequence[float]] = field(default_factory=dict)       # the person's dragged joints, picture pixels
++    floor_y: Optional[float] = None                  # the person's floor line in picture pixels (feet cut off by the frame)
++
++    def to_dict(self) -> Dict[str, Any]:
++        return {"name": self.name, "height_m": round(self.height_m, 5), "build": self.build, "pose_hint": self.pose_hint,
++                "depth": {k: float(v) for k, v in self.depth.items()}, "back_mode": self.back_mode,
++                "hair_rgb": list(self.hair_rgb) if self.hair_rgb else None, "unlit": self.unlit,
++                "joints": {k: [float(v[0]), float(v[1])] for k, v in self.joints.items()}, "floor_y": self.floor_y}
++
++    @staticmethod
++    def from_dict(d: Dict[str, Any]) -> "Settings":
++        return Settings(name=str(d.get("name", "avatar")), height_m=float(d["height_m"]), build=d.get("build"), pose_hint=d.get("pose_hint"),
++                        depth={k: float(v) for k, v in (d.get("depth") or {}).items()}, back_mode=d.get("back_mode", "plain"),
++                        hair_rgb=tuple(d["hair_rgb"]) if d.get("hair_rgb") else None, unlit=bool(d.get("unlit", True)),
++                        joints={k: tuple(v) for k, v in (d.get("joints") or {}).items()}, floor_y=d.get("floor_y"))
++
++
++@dataclass
++class Built:
++    glb: bytes
++    recipe: Dict[str, Any]
++    report: Dict[str, Any]
++    cutout: intake.Cutout
++    landmarks: lmk.Landmarks
++    fit: skeleton.Fit
++    labels: np.ndarray
++    shell: shape.Shell
++    rigged: rig.Rigged
++    atlas: np.ndarray
++
++
++def validate(settings: Settings) -> None:
++    if not (MIN_HEIGHT_M <= settings.height_m <= MAX_HEIGHT_M):
++        raise intake.IntakeError(f"height must be between {MIN_HEIGHT_M} and {MAX_HEIGHT_M} metres (got {settings.height_m:g})")
++    if settings.build and settings.build not in lmk.BUILDS:
++        raise intake.IntakeError(f"build must be one of {', '.join(lmk.BUILDS)}")
++    bad = [k for k in settings.depth if k not in parts.PARTS]
++    if bad:
++        raise intake.IntakeError(f"unknown part(s) in depth: {', '.join(bad)}; parts are {', '.join(parts.PARTS)}")
++    for k, v in settings.depth.items():
++        if not (0.05 <= float(v) <= 2.5):
++            raise intake.IntakeError(f"depth for {k} must be between 0.05 and 2.5 (got {v})")
++    if settings.back_mode not in texture.BACK_MODES:
++        raise intake.IntakeError(f"back view must be one of {', '.join(texture.BACK_MODES)}")
++
++
++def _assemble(cut: intake.Cutout, settings: Settings, source: Dict[str, Any], custom_back: Optional[np.ndarray],
++              pose_model: Optional[str], data_dir: Optional[str]) -> Built:
++    validate(settings)
++    rep = cut.report
++    bbox = rep.bbox
++    if settings.floor_y is not None:
++        bbox = (bbox[0], bbox[1], bbox[2], int(round(settings.floor_y)))
++    feet_cropped = rep.touches["bottom"] and settings.floor_y is None
++    lm = lmk.find(cut.rgb, cut.alpha, bbox, settings.height_m, build=settings.build, pose_hint=settings.pose_hint,
++                  feet_cropped=feet_cropped, model_path=pose_model, data_dir=data_dir, user_edits=settings.joints or None)
++    fit = skeleton.fit(lm, bbox, settings.height_m, lmk.BUILDS[lm.build]["foot"])
++    mask = cut.alpha > 0.5
++    labels = parts.label_parts(mask.shape, mask, fit)
++    sh = shape.build_shell(cut, labels, fit, settings.depth)
++    rg = rig.rig(sh, fit, mask)
++    atlas, atlas_info = texture.build_atlas(cut, labels, sh.crop, settings.back_mode, custom_back, settings.hair_rgb)
++    drawn_base = None if lm.pose_kind == "tpose" else rig.drawn_pose_rotations(fit)
++    clips = motion.default_clips(rg.rest, rg.local, list(NAMES), drawn_base)
++
++    measures = rig.skeleton_summary(rg.rest)
++    height = float(rg.pos[:, 1].max() - rg.pos[:, 1].min())
++    warnings = list(rep.warnings) + list(lm.warnings)
++    if rg.moved_m > 0.35 * settings.height_m:
++        warnings.append("The pose in the picture is far from a T-pose, so the arms were swung a long way into the rest pose. "
++                        "Check the shoulders and elbows in the editor.")
++    report = {
++        "height_m": round(height, 4), "height_requested_m": round(settings.height_m, 4), "height_pub_blocks": round(height / PUB_BLOCK_M, 3),
++        "build": lm.build, "pose_in_picture": lm.pose_kind, "pose_detector_used": lm.detector_used,
++        "cutout_method": rep.method, "background": rep.background, "vertices": int(len(rg.pos)), "triangles": int(len(sh.faces)),
++        "bones": len(NAMES), "atlas": atlas_info, "atlas_size": [int(atlas.shape[1]), int(atlas.shape[0])],
++        "bake_max_move_m": round(rg.moved_m, 4), "measures_m": {k: round(v, 4) for k, v in measures.items()},
++        "joint_sources": {s: sum(1 for v in lm.source.values() if v == s) for s in sorted(set(lm.source.values()))},
++        "warnings": warnings, "not_in_the_picture": list(UNSEEN),
++    }
++    recipe = {"version": VERSION, "source": source, "settings": settings.to_dict(), "intake": rep.to_dict(), "landmarks": lm.to_dict(),
++              "fit": {"scale_m_per_px": fit.scale_m_per_px, "cx": fit.cx, "floor_y": fit.floor_y, "foot_length_m": fit.foot_length_m},
++              "crop": list(sh.crop), "report": report}
++    glb = gltf_io.write_glb(rg.pos, sh.uv, sh.faces, rg.joints, rg.weights, rg.local, rg.ibm, atlas, clips, recipe, settings.name, settings.unlit)
++    return Built(glb, recipe, report, cut, lm, fit, labels, sh, rg, atlas)
++
++
++def build(image: bytes, settings: Settings, *, matte_path: Optional[str] = None, pose_model: Optional[str] = None,
++          data_dir: Optional[str] = None, custom_back: Optional[np.ndarray] = None, prefer_matte: bool = False) -> Built:
++    validate(settings)
++    matte = matte_mod.load(matte_path, data_dir)
++    cut = intake.prepare(image, matte=matte, prefer_matte=prefer_matte)
++    source = {"sha256": cut.report.sha256, "source_size": list(cut.report.source_size)}
++    return _assemble(cut, settings, source, custom_back, pose_model, data_dir)
++
++
++def rebuild(glb: bytes, edits: Optional[Dict[str, Any]] = None, *, pose_model: Optional[str] = None, data_dir: Optional[str] = None,
++            custom_back: Optional[np.ndarray] = None) -> Built:
++    """Rebuild from a GLB written by ``build``. ``edits`` may hold any Settings field; ``joints`` merges into the person's earlier joints."""
++    recipe = gltf_io.read_recipe(glb)
++    if recipe is None:
++        raise intake.IntakeError("this file was not made by the avatar builder, so it has no recipe to rebuild from. Import it as a plain avatar instead.")
++    s = Settings.from_dict(recipe["settings"])
++    edits = dict(edits or {})
++    joints = {**s.joints, **{k: tuple(v) for k, v in (edits.pop("joints", None) or {}).items()}}
++    changed_back = ("back_mode" in edits and edits["back_mode"] != s.back_mode) or ("hair_rgb" in edits and edits["hair_rgb"] != (list(s.hair_rgb) if s.hair_rgb else None))
++    depth = {**s.depth, **{k: float(v) for k, v in (edits.pop("depth", None) or {}).items()}}
++    for k, v in edits.items():
++        if not hasattr(s, k):
++            raise intake.IntakeError(f"unknown setting: {k}")
++        setattr(s, k, tuple(v) if k == "hair_rgb" and v is not None else v)
++    s.joints, s.depth = joints, depth
++    atlas = gltf_io.read_atlas(glb)
++    front, back = texture.split_atlas(atlas)
++    crop = tuple(recipe["crop"])
++    wh = tuple(recipe["intake"]["working_size"])
++    x0, y0, w, h = crop
++    cv2 = deps.require("cv2", "opencv-python-headless")
++    canvas = np.zeros((wh[1], wh[0], 4), np.uint8)
++    canvas[y0:y0 + h, x0:x0 + w] = cv2.resize(front, (w, h), interpolation=cv2.INTER_LINEAR if front.shape[1] < w else cv2.INTER_AREA)
++    ri = recipe["intake"]
++    report = intake.IntakeReport(sha256=ri["sha256"], source_size=tuple(ri["source_size"]), working_size=wh, background=ri["background"],
++                                 bg_rgb=tuple(ri["bg_rgb"]), method=ri["method"], foreground_fraction=ri["foreground_fraction"],
++                                 touches=ri["touches"], bbox=tuple(ri["bbox"]), warnings=list(ri["warnings"]))
++    cut = intake.Cutout(rgb=canvas[..., :3].copy(), alpha=canvas[..., 3].astype(np.float32) / 255.0, report=report)
++    keep_back = None
++    if not changed_back and custom_back is None and s.back_mode != "custom":
++        keep_back = back[..., :3]                   # the file's own back, already as seen from behind, which is what 'custom' takes
++    use_custom = custom_back if custom_back is not None else keep_back
++    back_mode = "custom" if (use_custom is not None and s.back_mode != "custom") else s.back_mode
++    s_build = Settings.from_dict({**s.to_dict(), "back_mode": back_mode}) if back_mode != s.back_mode else s
++    built = _assemble(cut, s_build, recipe["source"], use_custom, pose_model, data_dir)
++    if back_mode != s.back_mode:      # the recipe keeps the person's choice, not the mechanism used to preserve the file's own back
++        built.recipe["settings"]["back_mode"] = s.back_mode
++        built.recipe["report"]["atlas"]["back_mode"] = s.back_mode
++        drawn_base = None if built.landmarks.pose_kind == "tpose" else rig.drawn_pose_rotations(built.fit)
++        built.glb = gltf_io.write_glb(built.rigged.pos, built.shell.uv, built.shell.faces, built.rigged.joints, built.rigged.weights,
++                                      built.rigged.local, built.rigged.ibm, built.atlas,
++                                      motion.default_clips(built.rigged.rest, built.rigged.local, list(NAMES), drawn_base),
++                                      built.recipe, s.name, s.unlit)
++    return built
++
++
++def fingerprint(glb: bytes) -> str:
++    return hashlib.sha256(glb).hexdigest()
+diff --git a/modules/avatar_likeness/rig.py b/modules/avatar_likeness/rig.py
+new file mode 100644
+index 00000000..8a343435
+--- /dev/null
++++ b/modules/avatar_likeness/rig.py
+@@ -0,0 +1,126 @@
++# PubCast AI — avatar_likeness/rig.py
++# Copyright © 2024–2026 Josie Curtsey Cobbley (Joshua Cobbley)
++# Rearview Foresight LLC — All Rights Reserved
++# Feic Mo Chroí — See My Heart
++"""Skin the shell to the canonical skeleton and carry it from the pose it was drawn in into the T-pose.
++
++The shell is built where the picture shows the body (a hand in a pocket, arms down, a lean). The mocap contract needs
++a T-pose rest. ``bake_to_rest`` moves each vertex there with the same linear blend skinning the avatar will use at
++runtime: for each bone, rotate the vertex about that bone's drawn joint so the bone's drawn direction becomes its
++canonical rest direction, then place it at the bone's canonical joint. For a figure already drawn in a T-pose the
++rotations are close to zero and nothing moves, which the tests check.
++
++Feet are the one exception: a foot's canonical direction is +Z (forward) but a front-view picture shows it pointing
++at the camera, so feet are translated, not rotated; ``shape`` already gives the shoe its forward length.
++"""
++from __future__ import annotations
++
++from dataclasses import dataclass
++from typing import Dict, List, Tuple
++
++import numpy as np
++
++from .parts import PARTS, SEGMENTS, bone_radii, segment_endpoints, skin_weights
++from .shape import Shell
++from .skeleton import BONES, DEFORM, NAMES, REST_DIR, Fit, local_translations
++
++NO_ROTATION = ("Foot_L", "Foot_R")
++
++
++@dataclass
++class Rigged:
++    pos: np.ndarray                 # (N, 3) float32, T-pose metres, feet on the floor
++    joints: np.ndarray              # (N, 4) uint16, indices into ``names``
++    weights: np.ndarray             # (N, 4) float32
++    names: List[str]                # skin joint order (= skeleton.NAMES)
++    rest: Dict[str, np.ndarray]     # joint -> (3,) T-pose position, floor-corrected
++    local: Dict[str, np.ndarray]    # joint -> glTF node translation
++    ibm: np.ndarray                 # (J, 4, 4) float32 inverse bind matrices, row-major here (the writer transposes)
++    moved_m: float                  # largest distance any vertex travelled in the bake (0 for a figure drawn in a T-pose)
++    floor_shift_m: float
++
++
++def _arc(a: np.ndarray, b: np.ndarray) -> np.ndarray:
++    """Shortest-arc rotation matrix taking unit vector a to unit vector b. Opposite vectors turn about Z."""
++    a, b = a / np.linalg.norm(a), b / np.linalg.norm(b)
++    v = np.cross(a, b)
++    c = float(a @ b)
++    if c > 1 - 1e-9:
++        return np.eye(3)
++    if c < -1 + 1e-9:
++        return np.array([[-1.0, 0, 0], [0, -1.0, 0], [0, 0, 1.0]])      # 180 degrees about Z
++    vx = np.array([[0, -v[2], v[1]], [v[2], 0, -v[0]], [-v[1], v[0], 0]])
++    return np.eye(3) + vx + vx @ vx * (1.0 / (1.0 + c))
++
++
++def bone_rotations(fit: Fit) -> Dict[str, np.ndarray]:
++    segs = segment_endpoints(fit)
++    out: Dict[str, np.ndarray] = {}
++    for bone in DEFORM:
++        if bone in NO_ROTATION:
++            out[bone] = np.eye(3)
++            continue
++        a, b = segs[bone]
++        d = np.array([b[0] - a[0], b[1] - a[1], 0.0])
++        out[bone] = np.eye(3) if np.linalg.norm(d) < 1e-9 else _arc(d, REST_DIR[bone])
++    return out
++
++
++def rig(shell: Shell, fit: Fit, mask: np.ndarray) -> Rigged:
++    radii = bone_radii(fit, mask, fit.floor_y)
++    s, cx, fy = fit.scale_m_per_px, fit.cx, fit.floor_y
++    xy = np.stack([(shell.px[:, 0] - cx) * s, (fy - shell.px[:, 1]) * s], axis=1).astype(np.float32)
++    dj, dw, dnames = skin_weights(xy, fit, radii)
++    index = {n: i for i, n in enumerate(NAMES)}
++    joints = np.vectorize(lambda i: index[dnames[i]], otypes=[np.uint16])(dj)
++
++    rot = bone_rotations(fit)
++    pos = np.zeros_like(shell.pos, dtype=np.float64)
++    for k in range(4):
++        for bi, bone in enumerate(dnames):
++            sel = (dj[:, k] == bi) & (dw[:, k] > 0)
++            if not sel.any():
++                continue
++            drawn_j, rest_j = fit.drawn[bone], fit.rest[bone]
++            moved = rest_j + (shell.pos[sel].astype(np.float64) - drawn_j) @ rot[bone].T
++            pos[sel] += dw[sel, k:k + 1] * moved
++    moved_m = float(np.linalg.norm(pos - shell.pos, axis=1).max())
++
++    # feet on the floor: lift or lower everything except the Root joint, which stays on the floor by definition
++    shift = -float(pos[:, 1].min())
++    pos[:, 1] += shift
++    rest = {n: (v.copy() if n == "Root" else v + np.array([0.0, shift, 0.0])) for n, v in fit.rest.items()}
++    ibm = np.tile(np.eye(4, dtype=np.float32), (len(NAMES), 1, 1))
++    for n in NAMES:
++        ibm[index[n], :3, 3] = -rest[n]
++    return Rigged(pos.astype(np.float32), joints, dw, list(NAMES), rest, local_translations(rest), ibm, moved_m, shift)
++
++
++def skeleton_summary(rest: Dict[str, np.ndarray]) -> Dict[str, object]:
++    """Numbers the report and the tests quote: limb lengths and widths in metres."""
++    d = lambda a, b: float(np.linalg.norm(rest[a] - rest[b]))
++    return {
++        "height_pelvis_m": float(rest["Pelvis"][1]),
++        "shoulder_width_m": d("UpperArm_L", "UpperArm_R"),
++        "hip_width_m": d("Thigh_L", "Thigh_R"),
++        "upper_arm_m": d("UpperArm_L", "LowerArm_L"), "forearm_m": d("LowerArm_L", "Hand_L"),
++        "thigh_m": d("Thigh_L", "Calf_L"), "calf_m": d("Calf_L", "Foot_L"),
++        "spine_m": d("Pelvis", "Neck_01"), "neck_to_head_m": d("Neck_01", "Head"),
++    }
++
++
++def drawn_pose_rotations(fit: Fit) -> Dict[str, np.ndarray]:
++    """Local joint rotations (quaternions x, y, z, w) that put the T-pose skeleton back into the pose the picture shows.
++
++    The bake rotates each bone's vertices by R_b to reach the T-pose; the drawn pose is the inverse. A bone's local
++    rotation is its parent's bake rotation times the transpose of its own. Playing these as the rest pose of Idle
++    and Walk makes the avatar at rest match the artwork instead of standing in a T-pose.
++    """
++    from .motion import q_from_matrix
++    R = bone_rotations(fit)
++    out: Dict[str, np.ndarray] = {}
++    for name, parent in BONES:
++        Rp = R.get(parent, np.eye(3)) if parent else np.eye(3)
++        Rb = R.get(name, np.eye(3))
++        out[name] = q_from_matrix(Rp @ Rb.T)
++    return out
+diff --git a/modules/avatar_likeness/shape.py b/modules/avatar_likeness/shape.py
+new file mode 100644
+index 00000000..8711075c
+--- /dev/null
++++ b/modules/avatar_likeness/shape.py
+@@ -0,0 +1,141 @@
++# PubCast AI — avatar_likeness/shape.py
++# Copyright © 2024–2026 Josie Curtsey Cobbley (Joshua Cobbley)
++# Rearview Foresight LLC — All Rights Reserved
++# Feic Mo Chroí — See My Heart
++"""Body shape from one picture: a closed, part-aware shell that follows the character's own outline.
++
++What this is, and what it is not. The cut-out gives the exact silhouette from the front. Depth is not in the picture,
++so it is inferred from the outline: each part gets a rounded cross-section whose size comes from that part's own width
++(a chibi head is deep, a thin arm is thin), with the torso flatter than the limbs and the shoes extended forward so
++they have a sole to walk on. This is a prior, not a reconstruction, and the report says so. The ``depth`` controls
++(one multiplier per part) are how a person corrects what a single view cannot show; a learned shape model can replace
++``build_shell``'s depth field later without touching the rig, texture or export stages.
++
++Front vertices carry the original artwork's coordinates, so the front of the character IS the supplied picture.
++"""
++from __future__ import annotations
++
++from dataclasses import dataclass
++from typing import Dict, Optional, Tuple
++
++import numpy as np
++
++from . import deps
++from .intake import Cutout
++from .parts import PARTS
++from .skeleton import Fit
++
++# cross-section depth as a fraction of the part's half-width: torso flatter than limbs; head deep enough to read as a head
++DEFAULT_DEPTH: Dict[str, float] = {"head": 1.15, "torso": 0.85, "arm_L": 1.0, "arm_R": 1.0, "hand_L": 0.8, "hand_R": 0.8,
++                                   "leg_L": 1.05, "leg_R": 1.05, "foot_L": 0.8, "foot_R": 0.8}
++BACK_RATIO = 0.9            # the back is a little shallower than the front: backs are flatter than fronts
++TARGET_ROWS = 200           # grid rows from head to floor; ~40k triangles for a full figure
++PAD_FRACTION = 0.02
++
++
++@dataclass
++class Shell:
++    pos: np.ndarray             # (N, 3) float32, drawn-pose world metres; front vertices first, then back
++    uv: np.ndarray              # (N, 2) float32, glTF convention (v down) into the front|back atlas
++    faces: np.ndarray           # (M, 3) uint32
++    px: np.ndarray              # (N, 2) float32, picture coordinates of each vertex
++    part: np.ndarray            # (N,) int8 index into PARTS
++    side: np.ndarray            # (N,) int8, 0 front 1 back
++    crop: Tuple[int, int, int, int]   # x0, y0, w, h of the picture region the atlas covers
++
++    @property
++    def n_front(self) -> int:
++        return int((self.side == 0).sum())
++
++
++def _field(mask: np.ndarray, labels: np.ndarray, fit: Fit, depth: Dict[str, float]) -> Tuple[np.ndarray, np.ndarray]:
++    """Per-pixel half-depth in pixels for the front and for the back."""
++    cv2 = deps.require("cv2", "opencv-python-headless")
++    dt = cv2.distanceTransform(mask.astype(np.uint8), cv2.DIST_L2, 5)
++    hw = np.zeros_like(dt)
++    k = np.zeros_like(dt)
++    for i, name in enumerate(PARTS):
++        sel = labels == i
++        if not sel.any():
++            continue
++        hw[sel] = max(2.0, float(np.percentile(dt[sel], 92)))
++        k[sel] = depth.get(name, DEFAULT_DEPTH[name])
++    sig = max(1.5, 0.02 * (mask.shape[0]))
++    # blur across part boundaries so a shoulder does not step; only inside the figure
++    m = mask.astype(np.float32)
++    hw = cv2.GaussianBlur(hw * m, (0, 0), sig) / np.maximum(cv2.GaussianBlur(m, (0, 0), sig), 1e-3)
++    k = cv2.GaussianBlur(k * m, (0, 0), sig) / np.maximum(cv2.GaussianBlur(m, (0, 0), sig), 1e-3)
++    d = np.minimum(dt, hw)
++    prof = k * (2.0 * d - d * d / np.maximum(hw, 1e-3))          # parabolic, 0 at the edge, k*hw at the middle
++    prof[~mask] = 0.0
++    front, back = prof.copy(), prof * BACK_RATIO
++    # shoes get a sole: their front reaches forward by the foot length while the heel stays put
++    foot_px = fit.foot_length_m / fit.scale_m_per_px
++    for name in ("foot_L", "foot_R"):
++        sel = labels == PARTS.index(name)
++        if sel.any():
++            reach = foot_px * np.sqrt(np.clip(dt / np.maximum(hw, 1e-3), 0, 1))
++            front[sel] = np.maximum(front[sel], reach[sel] * 0.8)
++            back[sel] = prof[sel] * 0.4
++    return front, back
++
++
++def build_shell(cut: Cutout, labels: np.ndarray, fit: Fit, depth: Optional[Dict[str, float]] = None,
++                rows: int = TARGET_ROWS) -> Shell:
++    cv2 = deps.require("cv2", "opencv-python-headless")
++    depth = {**DEFAULT_DEPTH, **(depth or {})}
++    mask = cut.alpha > 0.5
++    h, w = mask.shape
++    x0b, y0b, x1b, y1b = cut.report.bbox
++    pad = max(2, int(PAD_FRACTION * max(x1b - x0b, y1b - y0b)))
++    cx0, cy0 = max(0, x0b - pad), max(0, y0b - pad)
++    cx1, cy1 = min(w, x1b + pad), min(h, y1b + pad)
++    crop = (cx0, cy0, cx1 - cx0, cy1 - cy0)
++
++    front_px, back_px = _field(mask, labels, fit, depth)
++    step = max(1, int(round((y1b - y0b) / rows)))
++    gw, gh = int(np.ceil((cx1 - cx0) / step)), int(np.ceil((cy1 - cy0) / step))
++    region = np.zeros((gh * step, gw * step), np.float32)
++    region[: cy1 - cy0, : cx1 - cx0] = mask[cy0:cy1, cx0:cx1]
++    active = cv2.resize(region, (gw, gh), interpolation=cv2.INTER_AREA) > 0.2      # (gh, gw) cells, a little generous at the rim
++    # nodes are the cells' corners, (gh+1, gw+1). A node is on the rim when some, but not all, of its four cells are active.
++    pa = np.pad(active, 1, constant_values=False)
++    nb = [pa[0:gh + 1, 0:gw + 1], pa[0:gh + 1, 1:gw + 2], pa[1:gh + 2, 0:gw + 1], pa[1:gh + 2, 1:gw + 2]]
++    node_active = nb[0] | nb[1] | nb[2] | nb[3]
++    edge = node_active & ~(nb[0] & nb[1] & nb[2] & nb[3])
++    ii, jj = np.nonzero(node_active)
++    nx = np.clip(cx0 + jj * step, 0, w - 1)
++    ny = np.clip(cy0 + ii * step, 0, h - 1)
++    zf = front_px[ny, nx].astype(np.float32)
++    zb = back_px[ny, nx].astype(np.float32)
++    rim = edge[ii, jj]
++    zf[rim] = 0.0
++    zb[rim] = 0.0
++    nid = -np.ones((gh + 1, gw + 1), np.int64)
++    nid[ii, jj] = np.arange(len(ii))
++    n = len(ii)
++    s, cx, fy = fit.scale_m_per_px, fit.cx, fit.floor_y
++    X = (cx0 + jj * step - cx) * s
++    Y = (fy - (cy0 + ii * step)) * s
++    pos = np.concatenate([np.stack([X, Y, zf * s], 1), np.stack([X, Y, -zb * s], 1)]).astype(np.float32)
++    pxy = np.stack([cx0 + jj * step, cy0 + ii * step], 1).astype(np.float32)
++    px = np.concatenate([pxy, pxy])
++    u = (pxy[:, 0] - cx0) / crop[2]
++    v = (pxy[:, 1] - cy0) / crop[3]
++    uv = np.concatenate([np.stack([0.5 * u, v], 1), np.stack([0.5 + 0.5 * (1.0 - u), v], 1)]).astype(np.float32)
++    ci, cj = np.nonzero(active)
++    a, b, c, d = nid[ci, cj], nid[ci, cj + 1], nid[ci + 1, cj + 1], nid[ci + 1, cj]
++    front = np.concatenate([np.stack([a, d, c], 1), np.stack([a, c, b], 1)])
++    back = n + np.concatenate([np.stack([a, c, d], 1), np.stack([a, b, c], 1)])
++    faces = np.concatenate([front, back]).astype(np.uint32)
++    lab = labels[np.clip(pxy[:, 1].astype(int), 0, h - 1), np.clip(pxy[:, 0].astype(int), 0, w - 1)]
++    # rim nodes can sit just outside the figure (label -1): borrow the nearest inside label
++    if (lab < 0).any():
++        from scipy import ndimage
++        ind = ndimage.distance_transform_edt(labels < 0, return_distances=False, return_indices=True)
++        yy, xx = ind[0][np.clip(pxy[:, 1].astype(int), 0, h - 1), np.clip(pxy[:, 0].astype(int), 0, w - 1)], \
++                 ind[1][np.clip(pxy[:, 1].astype(int), 0, h - 1), np.clip(pxy[:, 0].astype(int), 0, w - 1)]
++        lab = np.where(lab < 0, labels[yy, xx], lab)
++    part = np.concatenate([lab, lab]).astype(np.int8)
++    side = np.concatenate([np.zeros(n), np.ones(n)]).astype(np.int8)
++    return Shell(pos, uv, faces, px, part, side, crop)
+diff --git a/modules/avatar_likeness/skeleton.py b/modules/avatar_likeness/skeleton.py
+new file mode 100644
+index 00000000..4f067dab
+--- /dev/null
++++ b/modules/avatar_likeness/skeleton.py
+@@ -0,0 +1,180 @@
++# PubCast AI — avatar_likeness/skeleton.py
++# Copyright © 2024–2026 Josie Curtsey Cobbley (Joshua Cobbley)
++# Rearview Foresight LLC — All Rights Reserved
++# Feic Mo Chroí — See My Heart
++"""The canonical PubCast skeleton, fitted to a character picture.
++
++The names, parents and rest directions here are the contract the motion-capture side already uses
++(``modules/avatar_performer.py`` ``AvatarBinding.rest_directions`` and ``MocapRetargeter.BONE_LANDMARK_PAIRS``;
++``tests/test_avatar_likeness_skeleton.py`` fails if they drift apart). Rest pose is a T-pose: spine, neck and head
++along +Y, the character's left arm along +X and right arm along -X, legs along -Y, feet along +Z, and the character
++faces +Z. Every joint has an identity rest rotation, so a joint's local translation is simply child minus parent.
++
++Two poses are kept side by side:
++
++  rest    the canonical T-pose, in metres, built from the picture's own limb lengths (so a chibi keeps its stubby
++          legs and a tall figure keeps its long ones), which is what mocap retargeting scales against.
++  drawn   where the same joints sit in the picture as drawn (a relaxed pose, a raised hand, a lean). The mesh is
++          built in the drawn pose so it matches the artwork, then ``rig.bake_to_rest`` carries it into the T-pose.
++
++World frame for both: metres, +Y up, +X = the character's left = the picture's right, +Z = the way it faces,
++origin on the floor under the pelvis.
++"""
++from __future__ import annotations
++
++from dataclasses import dataclass
++from typing import Dict, List, Optional, Tuple
++
++import numpy as np
++
++from .landmarks import Landmarks
++
++# (name, parent) in an order where a parent always precedes its children.
++BONES: Tuple[Tuple[str, Optional[str]], ...] = (
++    ("Root", None), ("Pelvis", "Root"),
++    ("Spine_01", "Pelvis"), ("Spine_02", "Spine_01"), ("Spine_03", "Spine_02"), ("Neck_01", "Spine_03"), ("Head", "Neck_01"),
++    ("Clavicle_L", "Spine_03"), ("UpperArm_L", "Clavicle_L"), ("LowerArm_L", "UpperArm_L"), ("Hand_L", "LowerArm_L"),
++    ("Clavicle_R", "Spine_03"), ("UpperArm_R", "Clavicle_R"), ("LowerArm_R", "UpperArm_R"), ("Hand_R", "LowerArm_R"),
++    ("Thigh_L", "Pelvis"), ("Calf_L", "Thigh_L"), ("Foot_L", "Calf_L"), ("Ball_L", "Foot_L"), ("Toe_L", "Ball_L"),
++    ("Thigh_R", "Pelvis"), ("Calf_R", "Thigh_R"), ("Foot_R", "Calf_R"), ("Ball_R", "Foot_R"), ("Toe_R", "Ball_R"),
++)
++NAMES: Tuple[str, ...] = tuple(n for n, _ in BONES)
++PARENT: Dict[str, Optional[str]] = dict(BONES)
++CHILDREN: Dict[str, List[str]] = {n: [c for c, p in BONES if p == n] for n in NAMES}
++
++_X, _Y, _Z = np.array([1.0, 0, 0]), np.array([0, 1.0, 0]), np.array([0, 0, 1.0])
++# Direction each bone points at rest (matches AvatarBinding.rest_directions; Ball/Toe follow Foot).
++REST_DIR: Dict[str, np.ndarray] = {
++    "Pelvis": _Y, "Spine_01": _Y, "Spine_02": _Y, "Spine_03": _Y, "Neck_01": _Y, "Head": _Y,
++    "Clavicle_L": _X, "UpperArm_L": _X, "LowerArm_L": _X, "Hand_L": _X,
++    "Clavicle_R": -_X, "UpperArm_R": -_X, "LowerArm_R": -_X, "Hand_R": -_X,
++    "Thigh_L": -_Y, "Calf_L": -_Y, "Foot_L": _Z, "Ball_L": _Z, "Toe_L": _Z,
++    "Thigh_R": -_Y, "Calf_R": -_Y, "Foot_R": _Z, "Ball_R": _Z, "Toe_R": _Z,
++}
++# The bones whose vertices move when the character moves. Root/Ball/Toe exist for the retargeter but carry no weights.
++DEFORM: Tuple[str, ...] = tuple(n for n in NAMES if n not in ("Root", "Ball_L", "Ball_R", "Toe_L", "Toe_R"))
++SPINE_FRACTIONS = (0.222, 0.5, 0.778)       # Spine_01..03 along pelvis -> neck base (REF_PROPORTIONS ratios 0.08/0.10/0.10/0.08)
++CLAVICLE_FRACTION = 0.3                      # clavicle joint sits this far from the midline toward the shoulder
++
++
++@dataclass
++class Fit:
++    scale_m_per_px: float
++    height_m: float
++    cx: float                                # picture x of the pelvis (the midline)
++    floor_y: float                           # picture y of the floor
++    rest: Dict[str, np.ndarray]              # joint -> (3,) metres, T-pose
++    drawn: Dict[str, np.ndarray]             # joint -> (3,) metres, as drawn
++    lengths: Dict[str, float]                # bone -> length to its main child, metres
++    foot_length_m: float
++    ends: Dict[str, np.ndarray]              # drawn-pose end point of the bones that have no child bone (Head, Hands, Feet)
++
++    def to_dict(self) -> Dict[str, object]:
++        return {"scale_m_per_px": self.scale_m_per_px, "height_m": self.height_m, "cx": self.cx, "floor_y": self.floor_y,
++                "foot_length_m": round(self.foot_length_m, 4),
++                "rest": {k: [round(float(x), 5) for x in v] for k, v in self.rest.items()},
++                "drawn": {k: [round(float(x), 5) for x in v] for k, v in self.drawn.items()},
++                "lengths": {k: round(v, 5) for k, v in self.lengths.items()},
++                "ends": {k: [round(float(x), 5) for x in v] for k, v in self.ends.items()}}
++
++
++def _norm(v: np.ndarray) -> float:
++    return float(np.linalg.norm(v))
++
++
++def fit(lm: Landmarks, bbox: Tuple[int, int, int, int], height_m: float, foot_fraction: float) -> Fit:
++    """Place the canonical skeleton on the picture. ``foot_fraction`` is the build's foot length as a fraction of height."""
++    P = {k: np.array(v, float) for k, v in lm.points.items()}
++    x0, y0, x1, y1 = bbox
++    floor_y = float(y1)
++    H_px = max(1.0, floor_y - float(P["head_top"][1]))
++    s = height_m / H_px
++    cx = float(P["pelvis"][0])
++
++    def W(pt: np.ndarray) -> np.ndarray:                       # picture px -> drawn world metres
++        return np.array([(pt[0] - cx) * s, (floor_y - pt[1]) * s, 0.0])
++
++    D: Dict[str, np.ndarray] = {"Root": np.array([0.0, 0.0, 0.0]), "Pelvis": W(P["pelvis"])}
++    neck_w, pel_w = W(P["neck"]), D["Pelvis"]
++    for name, f in zip(("Spine_01", "Spine_02", "Spine_03"), SPINE_FRACTIONS):
++        D[name] = pel_w + (neck_w - pel_w) * f
++    D["Neck_01"] = neck_w
++    D["Head"] = W(P["chin"]) if P["chin"][1] < P["neck"][1] else neck_w + np.array([0.0, 0.02 * height_m, 0.0])
++    head_end = W(P["head_top"])
++    for side in ("L", "R"):
++        sh = W(P[f"shoulder_{side}"])
++        D[f"Clavicle_{side}"] = np.array([CLAVICLE_FRACTION * sh[0], sh[1], 0.0])
++        D[f"UpperArm_{side}"], D[f"LowerArm_{side}"] = sh, W(P[f"elbow_{side}"])
++        D[f"Hand_{side}"] = W(P[f"wrist_{side}"])
++        D[f"Thigh_{side}"] = W(P[f"hip_{side}"])
++        D[f"Calf_{side}"], D[f"Foot_{side}"] = W(P[f"knee_{side}"]), W(P[f"ankle_{side}"])
++    foot_len = max(0.03, foot_fraction * height_m)
++    for side in ("L", "R"):
++        f = D[f"Foot_{side}"]
++        D[f"Ball_{side}"], D[f"Toe_{side}"] = f + np.array([0, 0, 0.6 * foot_len]), f + np.array([0, 0, foot_len])
++
++    # lengths of each bone to its main child, from the drawn pose
++    end = {"Head": head_end, "Hand_L": W(P["hand_tip_L"]), "Hand_R": W(P["hand_tip_R"])}
++    ends = dict(end)
++    for side in ("L", "R"):
++        ends[f"Foot_{side}"] = W(P[f"toe_{side}"])
++    main_child = {"Pelvis": "Spine_01", "Spine_01": "Spine_02", "Spine_02": "Spine_03", "Spine_03": "Neck_01", "Neck_01": "Head",
++                  "Clavicle_L": "UpperArm_L", "UpperArm_L": "LowerArm_L", "LowerArm_L": "Hand_L",
++                  "Clavicle_R": "UpperArm_R", "UpperArm_R": "LowerArm_R", "LowerArm_R": "Hand_R",
++                  "Thigh_L": "Calf_L", "Calf_L": "Foot_L", "Thigh_R": "Calf_R", "Calf_R": "Foot_R"}
++    L: Dict[str, float] = {}
++    for b, c in main_child.items():
++        L[b] = max(0.005, _norm(D[c] - D[b]))
++    for b, e in end.items():
++        L[b] = max(0.005, _norm(e - D[b]))
++    for side in ("L", "R"):
++        L[f"Foot_{side}"], L[f"Ball_{side}"] = 0.6 * foot_len, 0.4 * foot_len
++    # the spine chain is one straight line at rest, so its pieces share the pelvis->neck length
++    spine_total = _norm(D["Neck_01"] - D["Pelvis"])
++    for b, f0, f1 in (("Pelvis", 0.0, SPINE_FRACTIONS[0]), ("Spine_01", SPINE_FRACTIONS[0], SPINE_FRACTIONS[1]),
++                      ("Spine_02", SPINE_FRACTIONS[1], SPINE_FRACTIONS[2]), ("Spine_03", SPINE_FRACTIONS[2], 1.0)):
++        L[b] = max(0.005, spine_total * (f1 - f0))
++
++    # rest pose: walk the hierarchy, each child sits parent + length * rest direction (the contract's straight bones)
++    R: Dict[str, np.ndarray] = {"Root": np.zeros(3), "Pelvis": np.array([0.0, D["Pelvis"][1], 0.0])}
++    for name, parent in BONES:
++        if parent is None or name == "Pelvis":
++            continue
++        if name in ("Spine_01", "Spine_02", "Spine_03", "Neck_01"):
++            R[name] = R[parent] + _Y * L[parent]
++        elif name == "Head":
++            R[name] = R[parent] + _Y * _norm(D["Head"] - D["Neck_01"])
++        elif name.startswith("Clavicle"):
++            sgn = 1.0 if name.endswith("_L") else -1.0
++            R[name] = np.array([sgn * abs(D[name][0]), D["UpperArm_" + name[-1]][1] - 0.0, 0.0])
++        elif name.startswith("Thigh"):
++            sgn = 1.0 if name.endswith("_L") else -1.0
++            R[name] = np.array([sgn * abs(D[name][0]), R["Pelvis"][1], 0.0])
++        elif name.startswith("UpperArm"):
++            sgn = 1.0 if name.endswith("_L") else -1.0
++            R[name] = np.array([sgn * abs(D[name][0]), R["Clavicle_" + name[-1]][1], 0.0])
++        else:
++            R[name] = R[parent] + REST_DIR[parent] * L[parent]
++    return Fit(s, height_m, cx, floor_y, R, D, L, foot_len, ends)
++
++
++def local_translations(rest: Dict[str, np.ndarray]) -> Dict[str, np.ndarray]:
++    """glTF node translation for each joint: its rest position minus its parent's (rotations are identity at rest)."""
++    return {n: (rest[n] - rest[p]) if p else rest[n].copy() for n, p in BONES}
++
++
++def parity_with_mocap_contract() -> List[str]:
++    """Differences against ``avatar_performer.AvatarBinding`` (empty list = same). Needs that module's imports."""
++    from modules import avatar_performer as ap       # noqa: WPS433 - deliberate late import, the module pulls in websockets
++    bind = ap.AvatarBinding.create("MANNY")
++    problems: List[str] = []
++    for name, vec in bind.rest_directions.items():
++        mine = REST_DIR.get(name)
++        if mine is None:
++            problems.append(f"{name}: in the mocap contract but not in this skeleton")
++        elif not np.allclose(mine, vec):
++            problems.append(f"{name}: rest direction {mine.tolist()} != contract {np.asarray(vec).tolist()}")
++    for child, (parent, _) in ((k, v) for k, v in ap.MocapRetargeter.BONE_LANDMARK_PAIRS.items()):
++        if child not in PARENT:
++            problems.append(f"{child}: used by the retargeter but not in this skeleton")
++    return problems
+diff --git a/modules/avatar_likeness/texture.py b/modules/avatar_likeness/texture.py
+new file mode 100644
+index 00000000..a0a7765c
+--- /dev/null
++++ b/modules/avatar_likeness/texture.py
+@@ -0,0 +1,162 @@
++# PubCast AI — avatar_likeness/texture.py
++# Copyright © 2024–2026 Josie Curtsey Cobbley (Joshua Cobbley)
++# Rearview Foresight LLC — All Rights Reserved
++# Feic Mo Chroí — See My Heart
++"""The texture atlas: the supplied artwork on the front, and a back the picture never showed.
++
++Atlas layout: left half = the front exactly as supplied (cut-out, colours untouched); right half = the back, seen from
++behind (so a vertex at picture x samples the back image at 1 - x). Both halves share the crop of ``shape.Shell.crop``.
++
++The front is not repainted, resampled beyond a straight resize, or colour-corrected: the front of the character is
++the artwork. The back is a guess and is labelled as one. Modes, chosen by the person in the editor:
++
++  plain    the outfit as flat painted colour (no invented detail), and the head as the front's own hair or hat with the
++           face painted out in the hair colour around it. Matches the front's palette and style without inventing.
++  mirror   the front reflected through the body. Keeps every detail, including the face on the back of the head, so
++           it is offered for props and flat designs, not as a default.
++  custom   a picture the person supplies (a painted back view), fitted to the same crop.
++"""
++from __future__ import annotations
++
++from typing import Dict, Optional, Tuple
++
++import numpy as np
++
++from . import deps
++from .intake import Cutout
++from .parts import PARTS
++
++MAX_HALF = 1024
++BACK_MODES = ("plain", "mirror", "custom")
++
++
++def _bleed(rgb: np.ndarray, alpha: np.ndarray) -> np.ndarray:
++    """Push the figure's edge colours outward into the transparent area so filtering never pulls in the backdrop colour."""
++    from scipy import ndimage
++    inside = alpha > 0.5
++    idx = ndimage.distance_transform_edt(~inside, return_distances=False, return_indices=True)
++    return rgb[idx[0], idx[1]]
++
++
++def _crop(cut: Cutout, crop: Tuple[int, int, int, int]) -> Tuple[np.ndarray, np.ndarray]:
++    x0, y0, w, h = crop
++    return cut.rgb[y0:y0 + h, x0:x0 + w], cut.alpha[y0:y0 + h, x0:x0 + w]
++
++
++def _hair_colour(rgb: np.ndarray, alpha: np.ndarray, labels: np.ndarray, crop: Tuple[int, int, int, int]) -> np.ndarray:
++    """Median colour of the top third of the head pixels: hair or hat, whatever is on top."""
++    x0, y0, w, h = crop
++    lab = labels[y0:y0 + h, x0:x0 + w] == PARTS.index("head")
++    ys = np.nonzero(lab.any(axis=1))[0]
++    if len(ys) == 0:
++        return np.array([60, 50, 45], np.uint8)
++    cut = ys[0] + max(1, int(0.33 * (ys[-1] - ys[0] + 1)))
++    sel = lab.copy()
++    sel[cut:] = False
++    sel &= alpha > 0.9
++    px = rgb[sel]
++    return np.median(px, axis=0).astype(np.uint8) if len(px) else np.array([60, 50, 45], np.uint8)
++
++
++def _face(rgb: np.ndarray, head: np.ndarray) -> np.ndarray:
++    """Mask of the face inside the head region: skin-coloured pixels closed over the eyes and mouth. Empty if none found."""
++    cv2 = deps.require("cv2", "opencv-python-headless")
++    ycc = cv2.cvtColor(rgb, cv2.COLOR_RGB2YCrCb)
++    skin = (ycc[..., 1] >= 133) & (ycc[..., 1] <= 178) & (ycc[..., 2] >= 80) & (ycc[..., 2] <= 132) & (ycc[..., 0] > 70) & head
++    ys = np.nonzero(head.any(axis=1))[0]
++    if len(ys) == 0 or skin.sum() < 40:
++        return np.zeros_like(head)
++    hh = ys[-1] - ys[0] + 1
++    k = max(3, int(0.09 * hh)) | 1
++    closed = cv2.morphologyEx(skin.astype(np.uint8), cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k)))
++    n, lab, stats, _ = cv2.connectedComponentsWithStats(closed, connectivity=8)
++    if n <= 1:
++        return np.zeros_like(head)
++    face = lab == 1 + int(np.argmax(stats[1:, cv2.CC_STAT_AREA]))
++    face = cv2.dilate(face.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (max(3, k // 2) | 1,) * 2)) > 0
++    return face & head
++
++
++def _hair_around(rgb: np.ndarray, head: np.ndarray, face: np.ndarray, top: Optional[np.ndarray] = None) -> Optional[np.ndarray]:
++    """Colour of what surrounds the face (hair beside the cheeks and ears), ignoring skin, ink and, when ``top`` is the
++    colour of the crown (a hat), anything that is just more of the hat."""
++    cv2 = deps.require("cv2", "opencv-python-headless")
++    if not face.any():
++        return None
++    ys = np.nonzero(face.any(axis=1))[0]
++    ring = cv2.dilate(face.astype(np.uint8), np.ones((max(3, int(0.12 * (ys[-1] - ys[0])) | 1),) * 2, np.uint8)) > 0
++    ycc = cv2.cvtColor(rgb, cv2.COLOR_RGB2YCrCb)
++    notskin = ~((ycc[..., 1] >= 133) & (ycc[..., 1] <= 178) & (ycc[..., 2] >= 80) & (ycc[..., 2] <= 132))
++    sel = ring & ~face & head & notskin & (ycc[..., 0] > 45)
++    if top is not None:
++        sel &= np.linalg.norm(rgb.astype(np.float32) - top[None, None, :], axis=2) > 45
++    sel[: ys[0] + int(0.3 * (ys[-1] - ys[0]))] = False          # beside and below the brow line, where hair, not a hat, is
++    px = rgb[sel]
++    return np.median(px, axis=0) if len(px) >= 30 else None
++
++
++def _plain_back(rgb: np.ndarray, alpha: np.ndarray, labels: np.ndarray, crop: Tuple[int, int, int, int],
++                hair_override: Optional[Tuple[int, int, int]] = None) -> np.ndarray:
++    """The back of the outfit as flat painted colour, and the back of the head as the front's hair or hat with the face painted out."""
++    cv2 = deps.require("cv2", "opencv-python-headless")
++    x0, y0, w, h = crop
++    solid = alpha > 0.5
++    # Flat painted regions: edge-preserving smoothing, then a median wide enough to erase prints, pockets, buttons and
++    # straps (details that belong to the front) while keeping the big garment boundaries (jacket against jeans).
++    k = max(5, int(0.045 * h)) | 1
++    flat = cv2.medianBlur(cv2.pyrMeanShiftFiltering(rgb, sp=max(6, int(0.012 * h)), sr=26, maxLevel=2), min(k, 255))
++    head = (labels[y0:y0 + h, x0:x0 + w] == PARTS.index("head")) & solid
++    face = _face(rgb, head)
++    crown = _hair_colour(rgb, alpha, labels, crop).astype(np.float32)
++    hair = np.array(hair_override, np.float32) if hair_override is not None else _hair_around(rgb, head, face, crown)
++    if hair is None:
++        hair = crown
++    out = flat.copy()
++    back_head = rgb.copy()
++    if face.any():
++        ys = np.nonzero(face.any(axis=1))[0]
++        t = ((np.arange(h)[:, None] - ys[0]) / max(1, ys[-1] - ys[0])).clip(0, 1)
++        fill = np.broadcast_to(hair[None, None, :] * (1.0 - 0.12 * t[..., None]), rgb.shape)
++        soft = cv2.GaussianBlur(face.astype(np.float32), (0, 0), max(1.5, 0.01 * h))[..., None]
++        back_head = (rgb.astype(np.float32) * (1 - soft) + fill * soft).astype(np.uint8)
++    out[head] = back_head[head]
++    return out
++
++
++def build_atlas(cut: Cutout, labels: np.ndarray, crop: Tuple[int, int, int, int], back_mode: str = "plain",
++                custom_back: Optional[np.ndarray] = None, hair_override: Optional[Tuple[int, int, int]] = None) -> Tuple[np.ndarray, Dict[str, object]]:
++    """Return (RGBA uint8 atlas, info). The atlas is 2*tw x th with tw,th <= MAX_HALF."""
++    cv2 = deps.require("cv2", "opencv-python-headless")
++    if back_mode not in BACK_MODES:
++        raise ValueError(f"back_mode must be one of {', '.join(BACK_MODES)}")
++    rgb, alpha = _crop(cut, crop)
++    h, w = alpha.shape
++    f = min(1.0, MAX_HALF / max(h, w))
++    tw, th = max(2, int(round(w * f))), max(2, int(round(h * f)))
++    front_rgb = _bleed(rgb, alpha)
++    if back_mode == "plain":
++        back_rgb = _plain_back(front_rgb, alpha, labels, crop, hair_override)
++    elif back_mode == "mirror":
++        back_rgb = front_rgb
++    else:
++        if custom_back is None:
++            raise ValueError("back_mode 'custom' needs a back picture")
++        back_rgb = cv2.resize(custom_back[..., :3], (w, h), interpolation=cv2.INTER_AREA)
++    # The back, seen from behind, is the front's silhouette mirrored; its alpha is the same cut-out, mirrored.
++    a_front = alpha
++    a_back = alpha[:, ::-1]
++    back_img = back_rgb[:, ::-1]                 # seen from behind
++    if back_mode == "custom":
++        back_img = back_rgb                      # the person painted it as seen from behind already
++    def pack(img, a):
++        img = cv2.resize(img, (tw, th), interpolation=cv2.INTER_AREA if f < 1 else cv2.INTER_LINEAR)
++        a = cv2.resize(a.astype(np.float32), (tw, th), interpolation=cv2.INTER_AREA if f < 1 else cv2.INTER_LINEAR)
++        return np.dstack([img, np.round(np.clip(a, 0, 1) * 255).astype(np.uint8)])
++    atlas = np.concatenate([pack(front_rgb, a_front), pack(back_img, a_back)], axis=1)
++    return atlas, {"back_mode": back_mode, "half_size": [tw, th], "scale": round(f, 4),
++                   "hair_rgb": [int(v) for v in (hair_override or _hair_colour(rgb, alpha, labels, crop))]}
++
++
++def split_atlas(atlas: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
++    half = atlas.shape[1] // 2
++    return atlas[:, :half], atlas[:, half:]
+diff --git a/requirements-avatar.txt b/requirements-avatar.txt
+new file mode 100644
+index 00000000..35ac684b
+--- /dev/null
++++ b/requirements-avatar.txt
+@@ -0,0 +1,11 @@
++# Optional extras for the image-to-avatar builder (modules/avatar_likeness). The base app runs without them;
++# the Foundry "From a picture" page reports exactly what is missing instead of failing.
++# Install on purpose:  python -m pip install -r requirements-avatar.txt
++Pillow>=10.0
++scipy>=1.11
++opencv-python-headless>=4.8
++# Optional, better results. Each needs its model file placed by hand (nothing is downloaded at startup):
++#   onnxruntime            + isnetis.onnx               -> cut-outs on dark or busy backgrounds  (PUBCAST_AVATAR_MATTE_ONNX)
++#   mediapipe              + pose_landmarker_heavy.task -> joint detection on adult T-pose figures (PUBCAST_AVATAR_POSE_TASK)
++onnxruntime>=1.17
++mediapipe>=0.10
+diff --git a/tests/fixtures/avatar_likeness/CAST_HEIGHTS.md b/tests/fixtures/avatar_likeness/CAST_HEIGHTS.md
+new file mode 100644
+index 00000000..847cf059
+--- /dev/null
++++ b/tests/fixtures/avatar_likeness/CAST_HEIGHTS.md
+@@ -0,0 +1,23 @@
++# Cast heights for the avatar-likeness fixtures
++
++Source: Josie, in the avatar-from-image session, 2026-11-27 (07:38 PT). Her words, verbatim:
++
++> "you can measure the characters against pub blocks because Humphrey is just under 3 feet tall, the baby. Pete, the pink-haired woman, is canonically 5'7". And Repeat is 5'9". Repeat is the young man with the beard. That's his name."
++
++The pub block is defined in `modules/voxel_set_contract.py`: `PUB_BLOCK_INCHES = 10`, `PUB_BLOCK_METERS = 0.254`.
++
++| Character | Fixture file | Stated height | Inches | Metres | Pub blocks | Status |
++| --- | --- | --- | --- | --- | --- | --- |
++| Humphrey (the baby detective) | `humphrey/Baby_Detective_Character_First_Sample.png` | "just under 3 feet" | < 36 | < 0.914 | < 3.6 | Upper bound only. The pipeline's working figure is 35 in (0.889 m, 3.5 blocks). That figure is my reading of "just under", not a number Josie gave. |
++| Pete (pink-haired woman, biker jacket) | `fresh/fresh_woman_tpose_biker_jacket.png` | 5'7" | 67 | 1.7018 | 6.70 | As stated. |
++| Repeat (bearded man, camera and bag) | `fresh/fresh_man_tpose_camera_bag.png` | 5'9" | 69 | 1.7526 | 6.90 | As stated. |
++
++## Disagreement with the repository's existing heights (not changed here)
++
++`modules/avatar_imports.py` (`DEFAULT_HEIGHTS`) and `data/avatars/canonical_heights.json` currently say:
++
++- Pete: 68 in (stated today: 67 in, 5'7")
++- RePete: 70 in (stated today: 69 in, 5'9"); the repo spells the name "RePete", today's message spells it "Repeat"
++- Humphrey: not in the cast list
++
++This branch does not edit either file. Both are shared integration files, and the spelling and the one-inch difference are Josie's call. The likeness pipeline takes the height as an input on every run (`height_in`), so each run is sized from what she states and not from the repository default.
+diff --git a/tests/fixtures/avatar_likeness/fresh/fresh_man_tpose_camera_bag.png b/tests/fixtures/avatar_likeness/fresh/fresh_man_tpose_camera_bag.png
+new file mode 100644
+index 00000000..3f5b3a97
+Binary files /dev/null and b/tests/fixtures/avatar_likeness/fresh/fresh_man_tpose_camera_bag.png differ
+diff --git a/tests/fixtures/avatar_likeness/fresh/fresh_woman_tpose_biker_jacket.png b/tests/fixtures/avatar_likeness/fresh/fresh_woman_tpose_biker_jacket.png
+new file mode 100644
+index 00000000..112647a4
+Binary files /dev/null and b/tests/fixtures/avatar_likeness/fresh/fresh_woman_tpose_biker_jacket.png differ
+diff --git a/tools/avatar_likeness/render.py b/tools/avatar_likeness/render.py
+new file mode 100644
+index 00000000..10ac25f6
+--- /dev/null
++++ b/tools/avatar_likeness/render.py
+@@ -0,0 +1,115 @@
++"""Development renderer for avatar_likeness: turntables and clip frames from a GLB, and the real Studio player for walk-and-turn.
++
++Needs Playwright and a Chromium with WebGL (swiftshader is fine). Not part of the product; the product's own path is the
++Foundry page and /walk. ``viewer.html`` uses the same vendored three.js build as the Studio.
++"""
++from __future__ import annotations
++
++import base64
++import functools
++import http.server
++import io
++import os
++import shutil
++import tempfile
++import threading
++from pathlib import Path
++from typing import Dict, Iterable, List, Optional, Sequence
++
++from PIL import Image
++
++ROOT = Path(__file__).resolve().parents[2]
++GL_ARGS = ["--no-sandbox", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"]
++
++
++class _Handler(http.server.SimpleHTTPRequestHandler):
++    avatars_dir: Path
++
++    def translate_path(self, path: str) -> str:
++        if path.startswith("/__avatars__/"):
++            return str(self.avatars_dir / path[len("/__avatars__/"):].split("?")[0])
++        return super().translate_path(path)
++
++    def log_message(self, *a, **k):  # quiet
++        pass
++
++
++class Studio:
++    """Context manager: static server for the repository, a scratch folder for GLBs, one headless page."""
++
++    def __init__(self, page: str = "tools/avatar_likeness/viewer.html", viewport=(1500, 900)):
++        self.page_path, self.viewport = page, viewport
++
++    def __enter__(self) -> "Studio":
++        from playwright.sync_api import sync_playwright
++        self.tmp = Path(tempfile.mkdtemp(prefix="avatar_studio_"))
++        handler = type("H", (_Handler,), {"avatars_dir": self.tmp})
++        handler = functools.partial(handler, directory=str(ROOT))
++        self.httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
++        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
++        self.base = f"http://127.0.0.1:{self.httpd.server_address[1]}"
++        self._pw = sync_playwright().start()
++        browser = None
++        for kw in ({}, {"executable_path": os.environ.get("PLAYWRIGHT_CHROMIUM", "/usr/bin/google-chrome")}):
++            try:
++                browser = self._pw.chromium.launch(args=GL_ARGS, **kw)
++                break
++            except Exception:
++                continue
++        if browser is None:
++            raise RuntimeError("no Chromium with WebGL available")
++        self.browser = browser
++        self.page = browser.new_page(viewport={"width": self.viewport[0], "height": self.viewport[1]})
++        self.problems: List[str] = []
++        self.page.on("pageerror", lambda e: self.problems.append(str(e)))
++        self.page.on("console", lambda m: self.problems.append(m.text) if m.type == "error" else None)
++        self.page.goto(f"{self.base}/{self.page_path}")
++        return self
++
++    def __exit__(self, *exc) -> None:
++        self.browser.close()
++        self._pw.stop()
++        self.httpd.shutdown()
++        shutil.rmtree(self.tmp, ignore_errors=True)
++
++    def stage(self, glb: Path, name: Optional[str] = None) -> str:
++        dest = self.tmp / (name or Path(glb).name)
++        shutil.copyfile(glb, dest)
++        return f"/__avatars__/{dest.name}"
++
++    # viewer.html ----------------------------------------------------------------------------------------------------
++    def viewer_load(self, glb: Path) -> Dict:
++        self.page.wait_for_function("document.documentElement.dataset.ready==='1'", timeout=20000)
++        return self.page.evaluate("u => window.loadAvatar(u)", self.stage(glb))
++
++    def viewer_frame(self, **kw) -> Image.Image:
++        url = self.page.evaluate("o => window.show(o)", kw)
++        return Image.open(io.BytesIO(base64.b64decode(url.split(",", 1)[1]))).convert("RGBA")
++
++    # world_walk.html (the real Studio player) -----------------------------------------------------------------------
++    def studio_load(self, glb: Path, cid: str = "avatar") -> Dict:
++        self.page.wait_for_function("document.documentElement.dataset.ready==='1' && !!window.PubCastGLB", timeout=30000)
++        return self.page.evaluate("async ([id,u]) => window.PubCastGLB.load(id, u, id)", [cid, self.stage(glb)])
++
++    def studio_frames(self, cid: str, script: Sequence[Dict], H: int = 520, size=(520, 660)) -> List[Image.Image]:
++        """Run the player through ``script`` (each step: vx, vy, moving, dt) and return the drawn frame of every step."""
++        return [Image.open(io.BytesIO(base64.b64decode(u.split(",", 1)[1]))).convert("RGBA") for u in self.page.evaluate(
++            """([id, steps, H, w, h]) => { const G = window.PubCastGLB, out = [];
++                 const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d');
++                 for (const s of steps) { x.clearRect(0, 0, w, h); G.draw(x, id, w / 2, h - 40, H, {vx: s.vx, vy: s.vy, moving: s.moving, dt: s.dt, pxScale: 1}); out.push(c.toDataURL('image/png')); }
++                 return out; }""", [cid, list(script), H, size[0], size[1]])]
++
++
++def over(img: Image.Image, bg=(255, 255, 255)) -> Image.Image:
++    base = Image.new("RGB", img.size, bg)
++    base.paste(img, mask=img.split()[3])
++    return base
++
++
++def sheet(images: Iterable[Image.Image], height: int = 420, bg=(255, 255, 255), gap: int = 6) -> Image.Image:
++    ims = [over(i, bg).resize((max(1, int(i.width * height / i.height)), height)) for i in images]
++    out = Image.new("RGB", (sum(i.width for i in ims) + gap * (len(ims) - 1), height), bg)
++    x = 0
++    for i in ims:
++        out.paste(i, (x, 0)); x += i.width + gap
++    return out
+diff --git a/tools/avatar_likeness/viewer.html b/tools/avatar_likeness/viewer.html
+new file mode 100644
+index 00000000..0361d51d
+--- /dev/null
++++ b/tools/avatar_likeness/viewer.html
+@@ -0,0 +1,46 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>avatar_likeness viewer (development tool)</title>
++<!-- Renders a GLB at a chosen yaw, pitch, clip and time with the same three.js build the Studio uses. Not a product page:
++     tools/avatar_likeness/render.py drives it for turntables and comparison sheets. -->
++<body style="margin:0;background:#fff">
++<script type="importmap">{"imports":{"three":"/static/vendor/three-0.160.0/build/three.module.js","three/addons/":"/static/vendor/three-0.160.0/examples/jsm/"}}</script>
++<script type="module">
++import * as THREE from "three";
++import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
++import { clone } from "three/addons/utils/SkeletonUtils.js";
++const canvas = document.createElement("canvas"); document.body.appendChild(canvas);
++const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
++renderer.outputColorSpace = THREE.SRGBColorSpace;
++const scene = new THREE.Scene();
++scene.add(new THREE.HemisphereLight(0xffffff, 0x888888, 1.4));
++const key = new THREE.DirectionalLight(0xffffff, 1.6); key.position.set(1.5, 3, 4); scene.add(key);
++let avatar = null, mixer = null, clips = [], native = 1;
++window.loadAvatar = async (url) => {
++  const gltf = await new GLTFLoader().loadAsync(url);
++  if (avatar) scene.remove(avatar);
++  const root = clone(gltf.scene);
++  root.traverse(o => { if (o.isMesh) o.frustumCulled = false; });
++  const box = new THREE.Box3().setFromObject(root), size = box.getSize(new THREE.Vector3()), ctr = box.getCenter(new THREE.Vector3());
++  native = size.y;
++  root.position.set(-ctr.x, -box.min.y, -ctr.z);
++  const inner = new THREE.Group(); inner.add(root);
++  const outer = new THREE.Group(); outer.add(inner); outer.scale.setScalar(1 / size.y);
++  avatar = new THREE.Group(); avatar.add(outer); scene.add(avatar);
++  clips = gltf.animations; mixer = clips.length ? new THREE.AnimationMixer(avatar) : null;
++  return { clips: clips.map(c => ({ name: c.name, duration: c.duration })), nativeHeight: native, size: size.toArray() };
++};
++window.show = ({ yaw = 0, pitch = 0, clip = null, t = 0, w = 480, h = 640, bg = null, halfH = 0.56, aspect = null }) => {
++  if (mixer) { mixer.stopAllAction(); if (clip) { const c = clips.find(x => x.name.toLowerCase() === clip.toLowerCase()); if (c) { mixer.clipAction(c).play(); mixer.setTime(t); } } }
++  avatar.rotation.y = yaw * Math.PI / 180;
++  const A = aspect || w / h;
++  const cam = new THREE.OrthographicCamera(-halfH * A, halfH * A, halfH, -halfH, 0.01, 50);
++  const p = pitch * Math.PI / 180;
++  cam.position.set(0, 0.5 + 6 * Math.sin(p), 6 * Math.cos(p)); cam.lookAt(0, 0.5, 0);
++  renderer.setPixelRatio(1); renderer.setSize(w, h, false);
++  renderer.setClearColor(bg ? new THREE.Color(bg) : 0x000000, bg ? 1 : 0);
++  scene.updateMatrixWorld(true); renderer.render(scene, cam);
++  return canvas.toDataURL("image/png");
++};
++document.documentElement.dataset.ready = "1";
++</script>
+-- 
+2.43.0
+

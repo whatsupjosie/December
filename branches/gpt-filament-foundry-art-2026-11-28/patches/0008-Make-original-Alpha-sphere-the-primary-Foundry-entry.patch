@@ -1,0 +1,26 @@
+From 48a6ddc8933a7cd1eb7f28732865996357c871a2 Mon Sep 17 00:00:00 2001
+From: whatsupjosie <whatsupjosie@gmail.com>
+Date: Sat, 28 Nov 2026 09:43:55 -0800
+Subject: [PATCH 08/24] Make original Alpha sphere the primary Foundry entry;
+ retain portrait experiments separately
+
+---
+ static/avatar_foundry.html | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/static/avatar_foundry.html b/static/avatar_foundry.html
+index b10aa896..e913a22f 100644
+--- a/static/avatar_foundry.html
++++ b/static/avatar_foundry.html
+@@ -84,7 +84,7 @@
+ <main>
+   <!-- Preset picker -->
+   <div>
+-    <h2>Choose Your Form</h2>
++    <div class="card" style="margin-bottom:1rem"><h2>Alpha · Original energy sphere</h2><p class="art-note">The original PubCast smiley sphere: choose energy flow, floating motion, facial expressions, colour and accessories.</p><a class="btn" style="display:block;text-align:center;text-decoration:none" href="/static/alpha_orb_foundry.html">Open Alpha Orb Foundry</a></div><h2>Optional portrait forms</h2>
+     <div class="preset-grid" id="presetGrid">
+       <div style="color:var(--muted);font-size:0.75rem;padding:1rem;grid-column:1/-1">Loading presets…</div>
+     </div>
+-- 
+2.43.0
+

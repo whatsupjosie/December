@@ -1,0 +1,93 @@
+From 29bac8767ddc2ebcc656d4152da078db9dd22ea0 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 27 Nov 2026 20:44:44 -0800
+Subject: [PATCH 4/5] Add Primp's half of the side button (missed from the two
+ previous commits)
+
+A local merge check unstaged these two files, so 2258896 and b21f61f were
+pushed without them: Primp had no button and no look round trip on the
+branch, though the tests that passed ran on the complete working tree.
+This commit adds exactly the tested code: the dressing_switch.js script
+tag in static/primp.html, and in static/primp/app.mjs the leave/resume
+round trip through local recovery and the mount call.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_013UWB25qC1yUtfG4UpTVXkB
+---
+ static/primp.html    |  1 +
+ static/primp/app.mjs | 49 ++++++++++++++++++++++++++++++++++++++++++--
+ 2 files changed, 48 insertions(+), 2 deletions(-)
+
+diff --git a/static/primp.html b/static/primp.html
+index 87bcdad4..3693d61f 100644
+--- a/static/primp.html
++++ b/static/primp.html
+@@ -21,4 +21,5 @@
+ <label>Canonical height (inches)<input id="send-height" type="number" min="6" max="240" step="0.5" required></label>
+ <p class="note" id="send-note"></p>
+ <div class="row"><button value="cancel" formnovalidate>Cancel</button><button id="send-confirm" value="send" class="primary">Send</button></div></form></dialog>
++<script src="/static/js/dressing_switch.js"></script>
+ <script type="module" src="/static/primp/app.mjs"></script></body></html>
+diff --git a/static/primp/app.mjs b/static/primp/app.mjs
+index 6481ddad..80c64046 100644
+--- a/static/primp/app.mjs
++++ b/static/primp/app.mjs
+@@ -429,8 +429,53 @@ window.addEventListener('keydown', event => {
+ window.addEventListener('blur', () => finishStroke());
+ window.addEventListener('beforeunload', event => { if (dirty) { event.preventDefault(); event.returnValue = ''; } });
+ try { initRenderer(); } catch (error) { busy = true; for (const id of ['light', 'exposure', 'backdrop']) $(id).disabled = true; status(`The digital mirror could not start: ${error.message}. WebGL is required.`, true); updateControls(); }
+-openDatabase().then(() => { if (avatar) scheduleRecovery(); }).catch(error => { $('storage-status').textContent = error.message; });
++const dbReady = openDatabase();
++dbReady.then(() => { if (avatar) scheduleRecovery(); }).catch(error => { $('storage-status').textContent = error.message; });
++// ── Switch to the mirror and stage (Avatar Foundry) and back ─────────────
++// Leaving writes the open look to this device's local recovery; coming back
++// through the switch restores it, still marked unsaved if it was unsaved.
++const RESUME_KEY = 'primp:resume-after-switch';
++const resuming = sessionStorage.getItem(RESUME_KEY);
++sessionStorage.removeItem(RESUME_KEY);
++async function leaveForFoundry() {
++  if (busy) { status('Wait for the current step to finish, then switch.'); return false; }
++  finishStroke();
++  if (!avatar) return true;
++  await dbReady.catch(() => {});   // local recovery may still be opening
++  try {
++    clearTimeout(recoveryTimer);
++    await recoveryWrites.catch(() => {});
++    if (!db) throw new Error('local recovery is unavailable');
++    await checkRecoverySession();
++    recoveryRevision = await writeRecoveryRecord(db, project(), recoveryRevision);
++    sessionStorage.setItem(RESUME_KEY, dirty ? 'unsaved' : 'saved');
++    dirty = false;   // kept in recovery; no leave-page warning
++    return true;
++  } catch (error) {
++    if (!dirty) return true;
++    if (!confirm(`Your look could not be kept for when you come back (${error.message}). Leave without it? Choose Cancel, then Save look to keep a file.`)) return false;
++    dirty = false; return true;
++  }
++}
++async function resumeAfterSwitch() {
++  if (!db) throw new Error('Local recovery is unavailable, so your look could not be brought back. Use Recover local look or open your saved look.');
++  await checkRecoverySession();
++  const record = await readRecoveryRecord(db);
++  if (!record.document) throw new Error('Your look was not found in local recovery.');
++  if (await restoreProject(record.document)) {
++    recoveryRevision = record.revision;
++    if (resuming === 'unsaved') markChanged();
++    status('Back from the mirror and stage. Your look is as you left it.');
++  }
++}
++window.PubCastDressingSwitch?.mount({icon: 'mannequin', label: 'Mirror and Stage', href: '/static/avatar_foundry.html',
++  title: 'Go to the mirror and stage (Avatar Foundry). Your look comes back with you.', beforeLeave: leaveForFoundry});
++if (resuming) {
++  dbReady.then(() => run(resumeAfterSwitch)())
++    .catch(error => status(`Your look could not be brought back: ${error.message}`, true));
++}
++
+ // ?avatar=<id> (from Import Avatar's library) opens that PubCast avatar straight away.
+-const wanted = requestedAvatarId(location.search);
++const wanted = resuming ? null : requestedAvatarId(location.search);
+ loadPubcastAvatars().then(() => { if (wanted) return run(() => openPubcastAvatar(wanted))(); })
+   .catch(error => { if (wanted) status(error.message, true); });
+-- 
+2.43.0
+

@@ -1,0 +1,26 @@
+From 97909a3fa86deceb3add71e9a72e128afa3bf52b Mon Sep 17 00:00:00 2001
+From: whatsupjosie <whatsupjosie@gmail.com>
+Date: Sat, 28 Nov 2026 11:16:43 -0800
+Subject: [PATCH 33/85] Regression: unsupported bone or emotion commands must
+ report no applied motion
+
+---
+ tests/test_avatar_glb_motion_consumer_node.js | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/tests/test_avatar_glb_motion_consumer_node.js b/tests/test_avatar_glb_motion_consumer_node.js
+index 0e05fb16..8ba6893e 100644
+--- a/tests/test_avatar_glb_motion_consumer_node.js
++++ b/tests/test_avatar_glb_motion_consumer_node.js
+@@ -37,6 +37,8 @@ result = PubcastGLBMotionConsumer.consumePayload({
+ });
+ assert.strictEqual(result.ok, true);
+ assert.strictEqual(result.applied, 0);
++assert.strictEqual(result.outcome, "no_matching_bones");
++assert(result.warning);
+ 
+ result = PubcastGLBMotionConsumer.consumePayload({ avatar_id: "missing", commands: [] });
+ assert.strictEqual(result.ok, false);
+-- 
+2.43.0
+
