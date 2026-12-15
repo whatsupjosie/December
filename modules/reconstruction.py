@@ -213,9 +213,13 @@ class ShowTimeline:
 # The headless browser
 # ---------------------------------------------------------------------------------------------------------
 def find_browser() -> Dict[str, Any]:
-    """How to start a browser for rendering, or why none can be used. Never installs anything."""
+    """How to start a browser for rendering, or why none can be used. Never installs anything.
+
+    Every answer that says a browser is available names one that is really on this computer: before December 15,
+    2026, a computer with Playwright but no browser was told "Playwright's own Chromium" was there, so every rebuild
+    was accepted and then ended "failed" when the browser would not start."""
     try:
-        import playwright  # noqa: F401
+        import playwright
     except ImportError:
         return {"available": False, "reason": "Playwright is not installed (pip install playwright); "
                                               "reconstruction needs it to drive a browser"}
@@ -228,20 +232,98 @@ def find_browser() -> Dict[str, Any]:
     if found:
         return {"available": True, "executable_path": str(found), "source": "PLAYWRIGHT_BROWSERS_PATH"}
     if sys.platform.startswith("win"):
-        return {"available": True, "channel": "msedge", "source": "Microsoft Edge (installed with Windows)"}
-    return {"available": True, "channel": None, "source": "Playwright's own Chromium"}
+        edge = _windows_edge()
+        if edge:
+            return {"available": True, "channel": "msedge", "source": "Microsoft Edge (installed with Windows)",
+                    "executable_path_found": str(edge)}
+    own, looked = _playwright_headless_shell(playwright)
+    if own:
+        return {"available": True, "executable_path": str(own), "source": "Playwright's own Chromium"}
+    system = _installed_chrome()
+    if system:
+        return {"available": True, "executable_path": str(system), "source": f"Chrome or Chromium on this computer ({system})"}
+    where = f" (looked for {looked})" if looked else ""
+    return {"available": False,
+            "reason": "No browser for rendering was found on this computer. Playwright's own Chromium is not installed"
+                      f"{where}, and no Microsoft Edge, Google Chrome or Chromium was found. Install one with "
+                      "'python -m playwright install chromium-headless-shell', or set PUBCAST_RENDER_BROWSER to the "
+                      "full path of a Chrome, Chromium or Edge program."}
 
 
 def _bundled_headless_shell() -> Optional[Path]:
     root = os.environ.get("PLAYWRIGHT_BROWSERS_PATH")
-    if not root or not Path(root).is_dir():
+    if not root or root == "0" or not Path(root).is_dir():
         return None
-    names = ("chrome-headless-shell.exe", "chrome-headless-shell") if sys.platform.startswith("win") else ("chrome-headless-shell",)
+    names = ("chrome-headless-shell.exe", "chrome-headless-shell", "headless_shell.exe") if sys.platform.startswith("win") \
+        else ("chrome-headless-shell", "headless_shell")
     for directory in sorted(Path(root).glob("chromium_headless_shell-*"), reverse=True):
         for name in names:
             for candidate in directory.rglob(name):
                 if candidate.is_file() and os.access(candidate, os.X_OK):
                     return candidate
+    return None
+
+
+def _playwright_registry(package_dir: Path) -> Path:
+    """Where this Playwright keeps its browsers: the same rule Playwright's own driver uses."""
+    env = os.environ.get("PLAYWRIGHT_BROWSERS_PATH")
+    if env == "0":
+        return package_dir / "driver" / "package" / ".local-browsers"
+    if env:
+        return Path(env)
+    if sys.platform.startswith("win"):
+        return Path(os.environ.get("LOCALAPPDATA") or (Path.home() / "AppData" / "Local")) / "ms-playwright"
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Caches" / "ms-playwright"
+    return Path(os.environ.get("XDG_CACHE_HOME") or (Path.home() / ".cache")) / "ms-playwright"
+
+
+def _playwright_headless_shell(playwright_module) -> Tuple[Optional[Path], Optional[str]]:
+    """The headless Chromium this Playwright would start, if it is installed: (program, None), or (None, where it
+    was looked for). Read from Playwright's own browsers.json, so the revision is the one it expects."""
+    try:
+        package_dir = Path(playwright_module.__file__).resolve().parent
+        listing = json.loads((package_dir / "driver" / "package" / "browsers.json").read_text(encoding="utf-8"))
+        revision = next(str(b["revision"]) for b in listing.get("browsers", []) if b.get("name") == "chromium-headless-shell")
+    except (OSError, ValueError, StopIteration, KeyError, TypeError, AttributeError):
+        return None, None
+    directory = _playwright_registry(package_dir) / f"chromium_headless_shell-{revision}"
+    if sys.platform.startswith("win"):
+        program = directory / "chrome-win" / "headless_shell.exe"
+    elif sys.platform == "darwin":
+        program = directory / "chrome-mac" / "headless_shell"
+    else:
+        program = directory / "chrome-linux" / "headless_shell"
+    if program.is_file() and os.access(program, os.X_OK):
+        return program, None
+    return None, str(program)
+
+
+def _windows_edge() -> Optional[Path]:
+    """Microsoft Edge where Playwright's 'msedge' channel looks for it."""
+    suffix = Path("Microsoft") / "Edge" / "Application" / "msedge.exe"
+    prefixes = [os.environ.get("LOCALAPPDATA"), os.environ.get("PROGRAMFILES"), os.environ.get("PROGRAMFILES(X86)")]
+    drive = os.environ.get("HOMEDRIVE")
+    if drive:
+        prefixes += [drive + "\\Program Files", drive + "\\Program Files (x86)"]
+    for prefix in prefixes:
+        if prefix and (Path(prefix) / suffix).is_file():
+            return Path(prefix) / suffix
+    return None
+
+
+def _installed_chrome() -> Optional[Path]:
+    """Google Chrome, Chromium or Edge installed the ordinary way, for a computer without Playwright's own browser."""
+    for name in ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "microsoft-edge",
+                 "microsoft-edge-stable"):
+        found = shutil.which(name)
+        if found:
+            return Path(found)
+    if sys.platform == "darwin":
+        for app in ("Google Chrome.app/Contents/MacOS/Google Chrome", "Chromium.app/Contents/MacOS/Chromium",
+                    "Microsoft Edge.app/Contents/MacOS/Microsoft Edge"):
+            if (Path("/Applications") / app).is_file():
+                return Path("/Applications") / app
     return None
 
 
