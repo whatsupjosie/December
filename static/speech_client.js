@@ -35,6 +35,7 @@
     const mine = generation, abort = controller = new AbortController();
     try {
       const mixer = global.PubcastProgramAudio;
+      mixer?.externalStops.add(stop);
       if (!mixer?.allowed()) throw new Error('Speech is unavailable in this room');
       // Resume in the initiating click gesture, before network/model work.
       mixer.ensureContext(); await mixer.context.resume();

@@ -7,6 +7,8 @@ did or reported something (``actor_id``) and who it concerns (``target_id``), ke
 * The owner sees everything.
 * Someone allowed to read it sees everything except reports and notes *about themselves*.
 * Anyone else sees only what they themselves did or reported. The public sees nothing.
+* The connection address an entry came from (added 2026-12-13) is shown only to the owner and to people allowed to
+  read the log. Everyone else gets their entries without it.
 """
 from __future__ import annotations
 
@@ -33,7 +35,8 @@ def visible(entries: List[Dict[str, Any]], viewer: str, is_owner: bool, may_read
         return list(entries)
     if may_read:
         return [e for e in entries if not hidden_from(e, viewer)]
-    return [e for e in entries if _same(e.get("actor_id"), viewer) and e.get("action") != READ_ACTION]
+    return [{k: v for k, v in e.items() if k != "address"} for e in entries
+            if _same(e.get("actor_id"), viewer) and e.get("action") != READ_ACTION]
 
 
 def _marks(entry: Dict[str, Any]) -> set:
@@ -42,7 +45,8 @@ def _marks(entry: Dict[str, Any]) -> set:
 
 def related(entries: List[Dict[str, Any]], anchor_id: int) -> List[Dict[str, Any]]:
     """Everything that belongs with one entry, each labelled with why: ``linked`` (same request or incident),
-    ``same person`` (concerns the same person or system), ``same time``, or ``same type``. The entry itself is
+    ``same person`` (concerns the same person or system), ``same connection`` (sent from the same address),
+    ``same time``, or ``same type``. The entry itself is
     ``this one``. Entries that match nothing are left out."""
     anchor = next((e for e in entries if e.get("log_id") == anchor_id), None)
     if anchor is None:
@@ -62,6 +66,8 @@ def related(entries: List[Dict[str, Any]], anchor_id: int) -> List[Dict[str, Any
             why = "linked"
         elif _same(anchor.get("target_id"), entry.get("target_id")):
             why = "same person"
+        elif _same(anchor.get("address"), entry.get("address")):
+            why = "same connection"
         elif abs(entry["timestamp"] - anchor["timestamp"]) <= SAME_TIME_SECONDS:
             why = "same time"
         elif entry.get("action") == anchor.get("action"):

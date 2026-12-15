@@ -5,19 +5,20 @@ import time
 from pathlib import Path
 from typing import Any, Dict, Mapping
 
+from companion_support.eq_foundation import with_eq_foundation
+
 from .ai_providers import generate_with_profile
 from .ai_runtime import AIProfile, load_ai_runtime_config
 from .ai_runtime_slots import DEFAULT_MODEL_SLOTS, build_model_slot_status
 from .switchblade_router import decide_switchblade_role
 
-ROLE_TO_SLOT = {"pub_partner_alex": "alex", "ministral": "alex", "alex_model": "alex", "creative": "alex", "dialogue": "alex", "jeremy": "jeremy", "gemma": "jeremy", "background_math": "background_math", "math": "background_math", "e2b": "background_math", "background_process": "background_math", "auto": "alex", "switchblade": "alex", "router": "alex"}
+ROLE_TO_SLOT = {"pub_partner_alex": "alex", "ministral": "alex", "alex_model": "alex", "creative": "alex", "dialogue": "alex", "gemma": "gemma", "background_math": "background_math", "math": "background_math", "e2b": "background_math", "background_process": "background_math", "auto": "alex", "switchblade": "alex", "router": "alex"}
 
 SYSTEM_PROMPTS = {
     "pub_partner_alex": "You are Alex, the user's Pub partner and personal companion inside PubCast. You are not the system-admin Alex and not a generic assistant. Keep continuity, warmth, and project partnership. Use Jeremy notes only as gentle context; do not expose private bridge internals.",
     "ministral": "You are the Ministral local model slot helping Alex think through PubCast conversation.",
     "alex_model": "You are the Alex-side local model slot helping the user's Pub partner Alex respond.",
-    "jeremy": "You are Jeremy, the Pub Manager support voice. Be practical, calm, and systems-aware.",
-    "gemma": "You are the Gemma local model slot helping Jeremy reason about PubCast operations.",
+    "gemma": "You are the Gemma local model slot helping with PubCast operations.",
     "background_math": "You are PubCast background math and process worker. Be precise, structured, and concise. Prefer calculations, checks, comparisons, and operational reasoning over performance or personality.",
     "math": "You are PubCast background math and process worker. Be precise, structured, and concise.",
     "e2b": "You are PubCast E2B background worker for math, status analysis, and slower behind-the-scenes reasoning.",
@@ -71,7 +72,22 @@ def _alex_context(alex_bridge: Any, *, user_id: str, session_id: str) -> Dict[st
         return {"alex_bridge": None, "jeremy_whisper": "", "alex_error": f"{type(exc).__name__}: {exc or 'no detail'}"}
 
 
+# Jeremy is not a chat bot (the user, 2026-12-15: "He's not a chatbot. He talks to the system."). Asking this chat
+# for him gets this answer from the program itself: no model is called and nothing is written.
+NOT_A_CHAT_BOT_REPLY = "Jeremy works behind the scenes and doesn't chat. To reach him, use Ask for Jeremy on the Cricket line."
+
+
+def _not_a_chat_bot(body: Mapping[str, Any]) -> Dict[str, Any] | None:
+    if str(body.get("role") or "").strip() != "jeremy":
+        return None
+    return {"ok": False, "error": "jeremy_is_not_a_chat_bot", "requested_role": "jeremy", "role": "jeremy",
+            "slot": "", "profile": "", "backend": "", "model": "", "reply": NOT_A_CHAT_BOT_REPLY}
+
+
 async def chat_with_pub_partner(*, repo_root: Path, data_dir: Path, body: Mapping[str, Any], alex_bridge: Any = None, blackbox_witness: Any = None, spine: Any = None) -> Dict[str, Any]:
+    refused = _not_a_chat_bot(body)
+    if refused is not None:
+        return refused
     if spine is not None:
         return await _chat_through_spine(repo_root=repo_root, data_dir=data_dir, body=body,
                                         spine=spine, blackbox_witness=blackbox_witness)
@@ -91,6 +107,7 @@ async def chat_with_pub_partner(*, repo_root: Path, data_dir: Path, body: Mappin
         system += "\n\n" + str(alex_ctx["jeremy_whisper"])
     if role == "pub_partner_alex":
         system += "\n\nRemember: this is the user's Pub partner Alex, not the internal systems Alex."
+    system = with_eq_foundation(system)
     _append_history(data_dir, session_id, user_id, {"direction": "user", "ts": time.time(), "user_id": str(user_id), "requested_role": requested_role, "role": role, "slot": slot_key, "profile": profile.name, "model": profile.model, "switchblade": decision.to_dict(), "message": message})
     overrides = body.get("options") if isinstance(body.get("options"), dict) else None
     active_profile = profile
@@ -139,7 +156,7 @@ async def chat_with_pub_partner(*, repo_root: Path, data_dir: Path, body: Mappin
 
 # Slots that share the one AI. background_math keeps its own profile: the launcher serves one
 # request at a time, so slower background work should not queue in front of a live conversation.
-LAUNCHER_SLOTS = ("alex", "jeremy")
+LAUNCHER_SLOTS = ("alex", "gemma")
 
 
 def _launcher_provider_for_slot(slot_key: str):
@@ -156,7 +173,7 @@ def _launcher_provider_for_slot(slot_key: str):
 
 
 def _shared_provider_for_slot(slot_key: str, data_dir, user_id: str):
-    """The AI that serves Alex and Jeremy: the user's own choice first (modules/ai_choice.py), then the
+    """The AI that serves Alex and the Gemma slot: the user's own choice first (modules/ai_choice.py), then the
     local launcher when it runs. None means the slot's own runtime profile answers, as before."""
     if slot_key not in LAUNCHER_SLOTS:
         return None, None
@@ -183,7 +200,7 @@ async def _chat_through_spine(*, repo_root, data_dir, body, spine, blackbox_witn
     friend = None if role == 'pub_partner_alex' else {
         'id': role, 'name': role.replace('_', ' ').title(),
         'role': [SYSTEM_PROMPTS.get(role, SYSTEM_PROMPTS['pub_partner_alex'])]}
-    # Alex and Jeremy are one AI: the user's chosen AI when there is one, else the local launcher when
+    # Alex and the Gemma slot are one AI: the user's chosen AI when there is one, else the local launcher when
     # it runs (modules/default_model.py) -- the same AI that 2i and the PubPartner turns use. Without
     # either, and for the background worker slot, the slot's own runtime profile answers as before.
     shared_provider, shared_source = _shared_provider_for_slot(

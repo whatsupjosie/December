@@ -9,6 +9,7 @@ companion_support/anti_parroting.py
 companion_support/contradiction_tracker.py
 companion_support/conversation_pacing.py
 companion_support/eq_disambiguation_engine.py
+companion_support/eq_foundation.py
 companion_support/known_vs_novel.py
 companion_support/observation_engine.py
 companion_support/play_frame.py
@@ -64,6 +65,8 @@ modules/alex_core.py
 modules/alex_jeremy_bridge.py
 modules/alex_reply_check.py
 modules/alex_routes.py
+modules/alpha_foundry.py
+modules/alpha_performance_assets.py
 modules/appconfig.py
 modules/auth.py
 modules/auth_rate_limit.py
@@ -100,6 +103,9 @@ modules/eq_observation/reliability.py
 modules/eq_observation/scorecards.py
 modules/eq_observation/store.py
 modules/eq_population_baseline.py
+modules/evo/actor_performance.py
+modules/evo/prosody_engine.py
+modules/evo/vdi_engine.py
 modules/general_chat_service.py
 modules/governance.py
 modules/governance_routes.py
@@ -194,6 +200,7 @@ modules/pubpartner_voice.py
 modules/pubpartner_work_notes.py
 modules/purfluous_cue_cards.py
 modules/purfluous_room_read.py
+modules/request_address.py
 modules/response_execution_layer.py
 modules/route_security.py
 modules/security_log.py

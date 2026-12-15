@@ -13,6 +13,7 @@ import secrets
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -233,13 +234,15 @@ def _launch(data_dir: Path, port: int, secret: str, *, inherited_dirs: dict[str,
         env.pop(key, None)
     if inherited_dirs:
         env.update(inherited_dirs)
+    log = tempfile.TemporaryFile()      # a file, not a pipe: an unread pipe fills and stops the launcher
     proc = subprocess.Popen([sys.executable, "run_pubpartner.py", "--no-browser", "--port", str(port),
                              "--data-dir", str(data_dir)], cwd=ROOT, env=env,
-                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+                            stdout=log, stderr=subprocess.STDOUT)
     deadline = time.time() + 90
     while time.time() < deadline:
         if proc.poll() is not None:
-            raise AssertionError("PubPartner did not start:\n" + proc.stdout.read())
+            log.seek(0)
+            raise AssertionError("PubPartner did not start:\n" + log.read().decode("utf-8", "replace"))
         try:
             if httpx.get(f"http://127.0.0.1:{port}/pubpartner", timeout=2).status_code == 200:
                 return proc

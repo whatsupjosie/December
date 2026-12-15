@@ -23,6 +23,9 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
 
+from companion_support.eq_foundation import with_eq_foundation
+
+from .alex_reply_check import accusing_sentences, attributions
 from .pubpartner_voice import (
     AlexPersonalizationEngine,
     VoiceRestorationResult,
@@ -35,7 +38,7 @@ Generator = Callable[[str, str], str]
 PRIVATE_MODES = frozenset({"baby", "nanny", "madeline"})
 KNOWN_MODES = frozenset({"normal", "writing", "editor", "professional", "humphery"}) | PRIVATE_MODES
 FORMAL_MODES = frozenset({"professional", "editor", "writing"})
-ALLOWED_NAMES = frozenset({"alex", "josie", "curtsey", "madeline"})
+ALLOWED_NAMES = frozenset({"alex", "madeline"})   # plus the user's own name, passed per call
 
 _PLACEHOLDER = "⟦P{n}⟧"
 _PLACEHOLDER_RE = re.compile(r"⟦P(\d+)⟧")
@@ -49,7 +52,7 @@ _SOURCE_QUOTE_RE = re.compile(r"(^|\n)\s*(quote|quoted|lyrics|verbatim|source)\s
 _EXACT_HINT_RE = re.compile(r"\b(verbatim|word for word|exactly as (?:it is )?written|exact text|in full)\b", re.IGNORECASE)
 
 REPHRASE_RULES = (
-    "REWRITE MODE. The text below is neutral content that must reach Josie. "
+    "REWRITE MODE. The text below is neutral content that must reach the user. "
     "Say exactly this, in Alex's voice, and nothing else.\n"
     "- Add no facts, claims, names, numbers, dates, links, promises or memories that are not in the text.\n"
     "- Drop nothing: every fact, number, name, link and caveat stays.\n"
@@ -127,8 +130,8 @@ def _words(text: str) -> int:
     return len(_PLACEHOLDER_RE.sub(" ", text).split())
 
 
-def _new_names(source: str, rewrite: str) -> Set[str]:
-    known = {w.lower() for w in re.findall(r"[A-Za-z]+", source)} | set(ALLOWED_NAMES)
+def _new_names(source: str, rewrite: str, user_name: str = "") -> Set[str]:
+    known = {w.lower() for w in re.findall(r"[A-Za-z]+", source + " " + user_name)} | set(ALLOWED_NAMES)
     out: Set[str] = set()
     for sentence in re.split(r"(?<=[.!?…])\s+|\n+", rewrite):
         tokens = _CAP_RE.findall(sentence)
@@ -141,7 +144,7 @@ def _new_names(source: str, rewrite: str) -> Set[str]:
     return out
 
 
-def check_fidelity(source: str, rewrite: str, *, mode: str) -> List[str]:
+def check_fidelity(source: str, rewrite: str, *, mode: str, user_name: str = "") -> List[str]:
     """Return a list of failure names; empty means the rewrite is faithful enough to show."""
     failures: List[str] = []
     if not rewrite.strip():
@@ -158,7 +161,7 @@ def check_fidelity(source: str, rewrite: str, *, mode: str) -> List[str]:
         if quoted not in rewrite:
             failures.append("quoted_text_altered")
             break
-    added = _new_names(source, rewrite)
+    added = _new_names(source, rewrite, user_name)
     if added:
         failures.append("new_names:" + ",".join(sorted(added)[:5]))
     src_words, new_words = _words(source), _words(rewrite)
@@ -191,6 +194,22 @@ def check_fidelity(source: str, rewrite: str, *, mode: str) -> List[str]:
     return failures
 
 
+def local_model_generator() -> Generator:
+    """The launcher's own model (Gemma 4 E2B by default) as a rewrite generator. Loopback only, so
+    Alex's cartridge and the reply never leave the computer. Call from a worker thread (arestore)."""
+    def generate(system: str, user_text: str) -> str:
+        from .local_model_config import configured_url, local_api_key
+        from .model_registry import launcher_model
+        from .openai_compatible_provider import OpenAICompatibleBotAdapter
+        base, spec = configured_url(), launcher_model()
+        adapter = OpenAICompatibleBotAdapter(
+            api_key=local_api_key(base), base_url=base, default_model=spec.alias, require_api_key=True,
+            timeout=120.0, max_tokens=spec.reply_tokens, local_context_tokens=spec.context_tokens)
+        return asyncio.run(adapter.complete(user_text, system=system, history=None, model=spec.alias,
+                                            temperature=spec.temperature))
+    return generate
+
+
 class AlexRephrasingEngine(AlexPersonalizationEngine):
     """AlexPersonalizationEngine plus the model rewrite. Without a generator it behaves exactly like its parent."""
 
@@ -201,7 +220,8 @@ class AlexRephrasingEngine(AlexPersonalizationEngine):
 
     # -- prompt -----------------------------------------------------------------
     def build_system_prompt(self, voice_prompt: str, mode: str) -> str:
-        return "\n\n".join(part for part in (str(voice_prompt or "").strip(), REPHRASE_RULES, _MODE_NOTES.get(mode, _MODE_NOTES["normal"])) if part)
+        voice = with_eq_foundation(str(voice_prompt or "").strip())
+        return "\n\n".join(part for part in (voice, REPHRASE_RULES, _MODE_NOTES.get(mode, _MODE_NOTES["normal"])) if part)
 
     # -- main entry -------------------------------------------------------------
     def restore(  # type: ignore[override]
@@ -220,6 +240,7 @@ class AlexRephrasingEngine(AlexPersonalizationEngine):
         explicit_private: bool = False,
         private_session: bool = True,
         broadcast: bool = False,
+        user_name: str = "",
     ) -> VoiceRestorationResult:
         # Generic closers ("Hope this helps!") are provider voice; the rewrite pass always strips them.
         friend = dict(friend or {})
@@ -258,7 +279,12 @@ class AlexRephrasingEngine(AlexPersonalizationEngine):
             except Exception as exc:  # provider failure must never break the turn
                 receipt.failures.append(f"generator_error:{type(exc).__name__}")
                 break
-            problems = check_fidelity(masked, candidate, mode=resolved)
+            problems = check_fidelity(masked, candidate, mode=resolved, user_name=str(user_name or ""))
+            # The same two reply rules every reply already passes: the rewrite may not put them back.
+            if attributions(candidate, current_message):
+                problems.append("tells_them_what_they_feel")
+            if accusing_sentences(candidate, current_message):
+                problems.append("hints_they_are_in_danger")
             if not problems:
                 accepted_text = restore_from_model(candidate, blocks)
                 if not all(block in accepted_text for block in blocks):
@@ -305,4 +331,4 @@ class AlexRephrasingEngine(AlexPersonalizationEngine):
         return base
 
 
-__all__ = ["AlexRephrasingEngine", "RephraseReceipt", "check_fidelity", "resolve_mode", "protect_for_model", "restore_from_model", "REPHRASE_RULES"]
+__all__ = ["local_model_generator", "AlexRephrasingEngine", "RephraseReceipt", "check_fidelity", "resolve_mode", "protect_for_model", "restore_from_model", "REPHRASE_RULES"]

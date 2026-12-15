@@ -107,7 +107,8 @@ class _Report:
         if log_path.is_file():
             for _n, row in chain_rows(log_path):
                 if row and row.get("outcome") == "left_in_place":
-                    self._already_logged.add((str(row.get("path")), str(row.get("reason"))))
+                    # Logs written on Windows before 2026-12-14 hold backslashes; read them as the same path.
+                    self._already_logged.add((str(row.get("path")).replace("\\", "/"), str(row.get("reason"))))
 
     def _log(self, row: Dict[str, Any]) -> None:
         row = {"ts": time.time(), **row}
@@ -121,19 +122,19 @@ class _Report:
         try:
             target.parent.mkdir(parents=True, exist_ok=True)
             if target.exists():  # checked again right before the move
-                self.leave(store, source, root, f"something already exists at the new name {target.relative_to(root)}")
+                self.leave(store, source, root, f"something already exists at the new name {target.relative_to(root).as_posix()}")
                 return False
             os.rename(source, target)
         except OSError as exc:
             self.leave(store, source, root, f"could not move: {type(exc).__name__}: {exc}")
             return False
-        entry = {"store": store, "from": str(source.relative_to(root)), "to": str(target.relative_to(root))}
+        entry = {"store": store, "from": source.relative_to(root).as_posix(), "to": target.relative_to(root).as_posix()}
         self.moved.append(entry)
         self._log({"outcome": "moved", **entry})
         return True
 
     def leave(self, store: str, source: Path, root: Path, reason: str) -> None:
-        entry = {"store": store, "path": str(source.relative_to(root)), "reason": reason}
+        entry = {"store": store, "path": source.relative_to(root).as_posix(), "reason": reason}
         self.left.append(entry)
         if (entry["path"], reason) not in self._already_logged:
             self._already_logged.add((entry["path"], reason))
@@ -268,7 +269,7 @@ def _migrate_sessions(base: Path, report: _Report, vault: _VaultIndex) -> None:
         clash = [t for _p, t in targets if t.exists()]
         if clash:
             for path, _t in targets:
-                report.leave("sessions", path, base, f"something already exists at the new name {clash[0].relative_to(base)}")
+                report.leave("sessions", path, base, f"something already exists at the new name {clash[0].relative_to(base).as_posix()}")
             continue
         for path, target in targets:
             report.move("sessions", path, target, base)

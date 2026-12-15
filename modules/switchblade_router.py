@@ -57,8 +57,8 @@ def decide_switchblade_role(requested_role: str, message: str) -> SwitchbladeDec
             "alex_model": "alex",
             "creative": "alex",
             "dialogue": "alex",
-            "jeremy": "jeremy",
-            "gemma": "jeremy",
+            "jeremy": "",          # Jeremy is not a chat bot (2026-12-15): no slot, no model reply
+            "gemma": "gemma",
             "background_math": "background_math",
             "math": "background_math",
             "e2b": "background_math",
@@ -72,7 +72,8 @@ def decide_switchblade_role(requested_role: str, message: str) -> SwitchbladeDec
     if technical > max(creative, support):
         return SwitchbladeDecision(requested, "background_math", "background_math", "auto", "technical_math_terms", min(0.95, 0.55 + technical * 0.12))
     if support > max(creative, technical):
-        return SwitchbladeDecision(requested, "jeremy", "jeremy", "auto", "support_terms", min(0.9, 0.52 + support * 0.12))
+        # Help questions go to Alex, who has Jeremy's whisper as context. Jeremy himself is not a chat bot.
+        return SwitchbladeDecision(requested, "pub_partner_alex", "alex", "auto", "support_terms", min(0.9, 0.52 + support * 0.12))
     if creative > 0:
         return SwitchbladeDecision(requested, "pub_partner_alex", "alex", "auto", "creative_dialogue_terms", min(0.92, 0.55 + creative * 0.12))
     return SwitchbladeDecision(requested, "pub_partner_alex", "alex", "auto", "default_conversation", 0.5)

@@ -98,10 +98,14 @@ def _chat(tmp_path, role):
     return spine, result
 
 
-def test_alex_and_jeremy_use_the_one_launcher_model_when_it_runs(tmp_path, monkeypatch):
+def test_alex_and_the_gemma_helper_use_the_one_launcher_model_when_it_runs(tmp_path, monkeypatch):
+    # Jeremy is not a chat bot (Josie, 2026-12-15), so the jeremy role no longer reaches a model; the slot that
+    # was called "jeremy" is now "gemma". Changed by Claude Opus 5.5 (AI, Anthropic), 2026-12-15.
     _config(tmp_path)
     launcher_on(monkeypatch)
-    for role in ("pub_partner_alex", "jeremy"):
+    spine, result = _chat(tmp_path, "jeremy")
+    assert spine.providers == [] and result["error"] == "jeremy_is_not_a_chat_bot"
+    for role in ("pub_partner_alex", "gemma"):
         spine, result = _chat(tmp_path, role)
         assert spine.providers[0]["provider"] == "openai_compatible"
         assert spine.providers[0]["model"] == "gemma4-e2b"
