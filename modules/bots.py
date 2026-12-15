@@ -31,6 +31,10 @@ import contextvars
 OFFLINE_RESPONDERS = {'pete': ('pete_character_runtime', 'Pete'),
                       'sir_purfluous': ('sir_purfluous_runtime', 'Sir Purfluous'),
                       'repeat': ('repete_runtime', 'RePete')}
+# Not chat bots: never loaded or registered as a room chat character, never given a model reply. Jeremy is the
+# system's orchestrator (the user, 2026-12-15: "He's not a chatbot. He talks to the system."); his work runs through
+# the room conductor, Jeremy Cricket, his intake, his case memory and his vessel, none of which is a chat bot.
+NOT_CHAT_BOTS = {"jeremy": "Jeremy is the system's orchestrator, not a chat bot; he talks to the system, not in rooms"}
 # True when the most recent offline-capable reply in this task came from canned offline dialogue, not a model.
 REPLY_WAS_OFFLINE: contextvars.ContextVar[bool] = contextvars.ContextVar('REPLY_WAS_OFFLINE', default=False)
 # Show-mode parameters for the reply being generated in this task (modules/mode_resolver.py).
@@ -73,9 +77,6 @@ class BotManager:
         self._lock = asyncio.Lock()
         self._config_lock = threading.Lock()
         self.turn_requests = TurnRequests(self.data_dir)
-        # Identity text a character wears over its own prompt on every model call, from its vessel
-        # (modules/jeremy_vessel.py). Never written to the bot's JSON file.
-        self._worn_identity: Dict[str, str] = {}
         self._room_turn_locks = {}
         self._background_bursts = {}
         # (bot_id, room) -> time of the bot's last uninvited line; see _may_interject.
@@ -161,6 +162,11 @@ class BotManager:
             except ValidationError as exc:
                 logger.error("Invalid bot config at %s: %s", path, exc)
                 continue
+            if cfg.bot_id in NOT_CHAT_BOTS:
+                # An older copy of a chat file for him may still sit in a saved-work folder: it is left where it
+                # is and never loaded.
+                logger.info("Not loaded as a chat bot: %s (%s). %s", cfg.bot_id, path.name, NOT_CHAT_BOTS[cfg.bot_id])
+                continue
             # Enrich with canonical character profile if system_prompt is empty
             cfg = self._enrich_from_profile(cfg)
             self._configs[cfg.bot_id] = cfg
@@ -200,6 +206,8 @@ class BotManager:
             self._upsert_inner(config)
 
     def _upsert_inner(self, config: BotConfig) -> None:
+        if config.bot_id in NOT_CHAT_BOTS:
+            raise ValueError(f"'{config.bot_id}' is not a chat bot: {NOT_CHAT_BOTS[config.bot_id]}.")
         existing = self._configs.get(config.bot_id)
         if existing and existing.owner_id != config.owner_id:
             raise PermissionError("Bot ID already registered by another user.")
@@ -672,24 +680,9 @@ class BotManager:
         lines.append(f"{config.name}:")
         return "\n".join(lines)
 
-    def wear_identity(self, bot_id: str, text: str) -> None:
-        """Have this character wear identity text (from its vessel) on every model call. Empty text takes it off."""
-        worn = self.__dict__.setdefault("_worn_identity", {})
-        if text and text.strip():
-            worn[bot_id] = text.strip()
-        else:
-            worn.pop(bot_id, None)
-
-    def _wearing(self, config: BotConfig) -> BotConfig:
-        # Some callers build a BotManager without __init__; they wear nothing.
-        worn = (getattr(self, "_worn_identity", None) or {}).get(config.bot_id)
-        if not worn or worn in (config.system_prompt or ""):
-            return config
-        own = (config.system_prompt or "").strip()
-        return config.model_copy(update={"system_prompt": f"{own}\n\n{worn}" if own else worn})
-
     async def _call_provider(self, config: BotConfig, prompt: str) -> str:
-        config = self._wearing(config)
+        if config.bot_id in NOT_CHAT_BOTS:
+            raise RuntimeError(f"'{config.bot_id}' is not a chat bot and gets no model reply")
         # The speaking model is primary. The local canonical responder is an
         # explicitly limited contingency if credentials or provider are unavailable.
         if config.bot_id in OFFLINE_RESPONDERS:

@@ -2,8 +2,8 @@
 stand-in Ollama server on this machine in place of the model. Nothing here reaches a provider that bills.
 
 A person's line in the studio reaches the conductor; a character on the free local provider is invited to reflect
-twice, asked whether it wants to share, says yes, and speaks in the room; Jeremy's own model call carries his
-identity vessel and the Ollama model from data/bots/jeremy.json; the offer is a try in Jeremy's case memory.
+twice, asked whether it wants to share, says yes, and speaks in the room; Jeremy himself makes no model call (he is
+not a chat bot, 2026-12-15); the offer is a try in Jeremy's case memory.
 Written by Claude Opus 5.5 (AI, Anthropic), 2026-12-14.
 """
 from __future__ import annotations
@@ -95,7 +95,6 @@ with TestClient(main.app) as c:
 def _data_dir(tmp_path):
     data = tmp_path / "data"
     (data / "bots").mkdir(parents=True)
-    shutil.copyfile(ROOT / "data" / "bots" / "jeremy.json", data / "bots" / "jeremy.json")
     (data / "bots" / "nova.json").write_text(json.dumps({
         "bot_id": "nova", "name": "Nova", "provider": "ollama", "model": "nova-test:latest", "api_key_env": "",
         "rooms": ["studio"], "system_prompt": "You are Nova, a test character.", "auto_reply": True,
@@ -109,7 +108,6 @@ def _data_dir(tmp_path):
 def test_a_persons_line_leads_to_a_reflection_shared_by_choice_on_a_free_local_model(tmp_path):
     data = tmp_path / "data"
     (data / "bots").mkdir(parents=True)
-    shutil.copyfile(ROOT / "data" / "bots" / "jeremy.json", data / "bots" / "jeremy.json")
     (data / "bots" / "nova.json").write_text(json.dumps({
         "bot_id": "nova", "name": "Nova", "provider": "ollama", "model": "nova-test:latest", "api_key_env": "",
         "rooms": ["studio"], "system_prompt": "You are Nova, a test character.", "auto_reply": True,
@@ -148,10 +146,13 @@ def test_a_persons_line_leads_to_a_reflection_shared_by_choice_on_a_free_local_m
     assert any("Jeremy is asking whether you'd like to share" in b for b in bodies)
     nova_calls = [s["body"] for s in FakeOllama.seen if s["body"].get("model") == "nova-test:latest"]
     assert len(nova_calls) >= 3                                         # two reflection passes + the choice
-    jeremy_calls = [s["body"] for s in FakeOllama.seen
-                    if s["body"].get("model") == "google_gemma-3-1b-it-Q4_K_L:latest"]
-    for body in jeremy_calls:                                           # when Jeremy speaks, he wears his vessel
-        assert "conversational conscience and context broker" in json.dumps(body)
+    # Every call that carries words is Nova's. The only other call is the studio model's empty warm-up at start
+    # (modules/llm_orchestrator.py _warm_studio), which is not Jeremy's.
+    worded = [s for s in FakeOllama.seen if s["body"].get("messages") or s["body"].get("prompt")]
+    assert all(s["body"].get("model") == "nova-test:latest" for s in worded), worded
+    for s in FakeOllama.seen:                                           # Jeremy calls no model
+        assert "You are Jeremy" not in json.dumps(s["body"])
+        assert "conversational conscience and context broker" not in json.dumps(s["body"])
 
 
 def test_on_the_real_server_through_http_with_sign_in(tmp_path):
@@ -222,8 +223,10 @@ def test_on_the_real_server_through_http_with_sign_in(tmp_path):
         server.shutdown()
 
     logtext = (data / "host.log").read_text()
-    assert "Jeremy wears his identity vessel" in logtext, logtext[-3000:]
-    jeremy_calls = [s["body"] for s in FakeOllama.seen
-                    if s["body"].get("model") == "google_gemma-3-1b-it-Q4_K_L:latest"]
-    assert jeremy_calls, "Jeremy never answered on Ollama"            # auto_reply on in his own settings
-    assert all("conversational conscience and context broker" in json.dumps(b) for b in jeremy_calls)
+    assert "Jeremy's identity is in his vessel" in logtext, logtext[-3000:]
+    # Jeremy is not a chat bot (Josie, 2026-12-15): he never answers on any model, and his identity is never sent
+    # to one. Changed by Claude Opus 5.5 (AI, Anthropic), 2026-12-15.
+    assert "RoomConductor registered character: jeremy" not in logtext
+    for s in FakeOllama.seen:
+        assert s["body"].get("model") != "google_gemma-3-1b-it-Q4_K_L:latest", s
+        assert "conversational conscience and context broker" not in json.dumps(s["body"])

@@ -30,8 +30,6 @@ def host(tmp_path_factory):
     (data / "pubpartner" / "wardrobes").mkdir(parents=True)
     shutil.copyfile(ROOT / "data" / "pubpartner" / "wardrobes" / "jeremy.ppwear",
                     data / "pubpartner" / "wardrobes" / "jeremy.ppwear")
-    (data / "bots").mkdir()
-    shutil.copyfile(ROOT / "data" / "bots" / "jeremy.json", data / "bots" / "jeremy.json")
     port = _free_port()
     env = {k: v for k, v in os.environ.items()
            if k not in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY")}

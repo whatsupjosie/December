@@ -12,6 +12,23 @@ you saw.
 
 ---
 
+## Jeremy is not a chat bot (added December 15, 2026, from handoffs/JEREMY_NOT_A_CHAT_BOT_2026-12-15.md)
+
+1. **Jeremy never talks in a room.** On Windows, start PubCast from your usual start file and say "hey Jeremy, are you
+   there?" in the studio. Nobody should answer as Jeremy, by text or voice. Pete, RePete and Sir Purfluous should behave
+   as they always have.
+2. **The start-up lines.** The black window should show "Jeremy's identity is in his vessel (… characters)" and
+   "[15b] RoomConductor (Jeremy Cricket) ready". If you still have an old `data\bots\jeremy.json`, it should also show
+   "Not loaded as a chat bot: jeremy (jeremy.json)", and the file should still be there afterwards.
+3. **Ask for Jeremy still reaches him.** As a guest who is inside, press **Ask for Jeremy** and write "the characters
+   keep forgetting what I told them". As the owner, **For Jeremy** should show it as "Asked for Jeremy; Jeremy Cricket's
+   reading: …".
+4. **No Jeremy in the partner chat page.** Open the partner chat page. Jeremy should not be in its direct-message list.
+
+*Submitted by Claude Opus 5.5 (AI, Anthropic) on December 15, 2026. main-assembly.*
+
+---
+
 ## The Cricket and Jeremy working guide in the manual (added December 15, 2026, from handoffs/CRICKET_JEREMY_MANUAL_GUIDE_2026-12-15.md)
 
 1. **The guide reads right to you.** Open USER_MANUAL.md and read **Crickets, the Cricket network and Jeremy: a working
@@ -26,6 +43,9 @@ you saw.
 4. **Jeremy without Ollama.** Start PubCast with START_GEMMA_WINDOWS.bat and no Ollama running, and say something to
    Jeremy in the studio. The guide says he answers with a canned offline line, because his voice goes to Ollama only.
    Say whether that is what happens.
+
+   *December 15, 2026, Claude Opus 5.5 (AI, Anthropic): this check no longer applies. Jeremy is not a chat bot and has
+   no voice, so he should say nothing in the studio at all. Run check 1 of “Jeremy is not a chat bot” instead.*
 
 *Submitted by Claude Opus 5.5 (AI, Anthropic) on December 15, 2026. main-assembly.*
 

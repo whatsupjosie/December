@@ -1022,6 +1022,8 @@ class RoomConductor:
         """Return character_id if user addressed a specific registered character."""
         u = user_input.lower()
         for char_id, profile in self.memory._profiles.items():
+            if char_id == FACILITATOR_ID:  # people reach Jeremy through Ask for Jeremy, never as a character
+                continue
             # CharacterProfile carries display_name (there is no .name); fall back to the id.
             name = (getattr(profile, "display_name", "") or getattr(profile, "name", "") or char_id).lower()
             if not name:
@@ -1427,8 +1429,10 @@ async def create_room_conductor(
     if case_memory is not None:
         room_conductor.set_case_memory(case_memory)
     for char_id in list(memory_system._banks.keys()):
+        if char_id == FACILITATOR_ID:      # Jeremy has a memory bank, but he conducts; he is not a character
+            continue
         room_conductor._ai_states[char_id] = AIResponseState.THINKING
         logger.info("🦗 RoomConductor registered character: %s", char_id)
 
-    logger.info("✅ RoomConductor ready. %d character(s) known.", len(memory_system._banks))
+    logger.info("✅ RoomConductor ready. %d character(s) known.", len(room_conductor._ai_states))
     return room_conductor

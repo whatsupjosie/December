@@ -674,7 +674,8 @@ def went_to(kind: str, title: str) -> str:
     lead = "" if title == "owner" else title
     return {
         "help": f"The {lead} and the owner can read it." if lead else "The owner can read it.",
-        "jeremy": "It is for Jeremy. Until he can receive it, it goes to "
+        # Shown only when Jeremy's intake is not running; otherwise Jeremy Cricket passes it to his intake.
+        "jeremy": "It is for Jeremy. His intake is not running right now, so it went to "
                   + (f"the {lead} and the owner." if lead else "the owner."),
         "host": f"Sent to the {lead}. The owner can read it too." if lead else "Sent to the owner.",
         "owner": "Sent to the owner.",

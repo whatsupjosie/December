@@ -211,7 +211,8 @@ async function loadCharacters(){
     });
 
     // Also add non-bot users for DM (hardcoded for now — would come from presence)
-    ['josie','pete','sir_purfluous','jeremy'].forEach(u=>{
+    // Jeremy is not a chat bot (2026-12-15); people reach him through Ask for Jeremy on the Cricket line.
+    ['josie','pete','sir_purfluous'].forEach(u=>{
       if(!characters.find(c=>c.bot_id===u)){
         const opt=document.createElement('option');
         opt.value=u; opt.textContent=u;

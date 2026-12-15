@@ -23,11 +23,11 @@ def _write_config(root: Path):
     (config / "ai_runtime.json").write_text(json.dumps(payload), encoding="utf-8")
 
 
-def test_chat_status_exposes_alex_and_jeremy_slots(tmp_path):
+def test_chat_status_exposes_alex_and_gemma_slots(tmp_path):
     _write_config(tmp_path)
     status = chat_status(tmp_path)
     assert status["slots"]["alex"]["profile"] == "ministral_3b_local"
-    assert status["slots"]["jeremy"]["profile"] == "gemma3_1b_q4_local"
+    assert status["slots"]["gemma"]["profile"] == "gemma3_1b_q4_local"
     assert status["slots"]["background_math"]["profile"] == "gemma4_compute_q5_e2b_local"
 
 

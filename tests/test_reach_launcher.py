@@ -33,7 +33,7 @@ def test_first_run_seeds_packaged_bot_configs_without_overwrite(tmp_path):
 
     data = tmp_path / "fresh"
     seeded = run_reach._seed_packaged_bot_configs(ROOT, data)
-    assert set(seeded) == {"pete.json", "jeremy.json", "repeat.json", "sir_purfluous.json"}
+    assert set(seeded) == {"pete.json", "repeat.json", "sir_purfluous.json"}   # Jeremy is not a chat bot
     for name in seeded:
         assert (data / "bots" / name).read_bytes() == (ROOT / "data" / "bots" / name).read_bytes()
 

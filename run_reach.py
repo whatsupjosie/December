@@ -13,7 +13,8 @@ from run_pubpartner import _open_when_ready, _persistent_secret
 from modules.foresight_sidecar import Legacy2iService
 
 
-_BUILTIN_BOT_CONFIGS = ("pete.json", "jeremy.json", "repeat.json", "sir_purfluous.json")
+# Jeremy is not a chat bot (2026-12-15), so he has no chat file to seed.
+_BUILTIN_BOT_CONFIGS = ("pete.json", "repeat.json", "sir_purfluous.json")
 
 
 def _seed_packaged_bot_configs(root: Path, data: Path) -> list[str]:

@@ -1,7 +1,7 @@
 """Jeremy's identity vessel (modules/jeremy_vessel.py), wired 2026-12-14.
 
-His wardrobe file is checked, put into his own vessel, read back as the identity he wears, and BotManager adds it
-after his own prompt on every model call without touching data/bots/jeremy.json.
+His wardrobe file is checked, put into his own vessel and read back. Since 2026-12-15 Jeremy is not a chat bot, so
+nothing wears it over a model prompt.
 Written by Claude Opus 5.5 (AI, Anthropic), 2026-12-14.
 """
 import io
@@ -16,7 +16,7 @@ import pytest
 from modules.bots import BotManager
 from modules.jeremy_vessel import (
     WardrobeError, ensure_jeremy_vessel, identity_text, read_wardrobe, vessel_path, wardrobe_path,
-    wear_jeremy_identity,
+    keep_jeremy_identity,
 )
 from modules.models import BotConfig, BotProvider
 from modules.pubpartner_vessel import VesselStore
@@ -96,27 +96,14 @@ def test_a_bad_wardrobe_is_reported_not_fatal(tmp_path):
     assert ensure_jeremy_vessel(tmp_path / "nowhere")["ok"] is False
 
 
-def test_bot_manager_wears_it_over_his_own_prompt_without_saving_it(data_dir):
-    worn = {}
-    fake = SimpleNamespace(wear_identity=lambda bot_id, text: worn.setdefault(bot_id, text))
-    result = wear_jeremy_identity(data_dir, fake)
-    assert result["ok"] and result["identity_chars"] > 100 and "jeremy" in worn
-    holder = SimpleNamespace(_worn_identity={})
-    BotManager.wear_identity(holder, "jeremy", worn["jeremy"])
-    cfg = BotConfig(bot_id="jeremy", name="Jeremy Cricket", provider=BotProvider.OLLAMA, model="m",
-                    api_key_env="", system_prompt="You are Jeremy Cricket, the orchestrator.")
-    worn_cfg = BotManager._wearing(holder, cfg)
-    assert worn_cfg.system_prompt.startswith("You are Jeremy Cricket, the orchestrator.\n\nFrom your identity vessel")
-    assert cfg.system_prompt == "You are Jeremy Cricket, the orchestrator."          # the stored config is unchanged
-    assert BotManager._wearing(holder, worn_cfg).system_prompt == worn_cfg.system_prompt   # never twice
-    other = cfg.model_copy(update={"bot_id": "pete"})
-    assert BotManager._wearing(holder, other).system_prompt == cfg.system_prompt
+def test_keeping_it_reports_the_identity_and_needs_no_bot_manager(data_dir):
+    result = keep_jeremy_identity(data_dir)
+    assert result["ok"] and result["identity_chars"] > 100
+    assert "conversational conscience" in identity_text(data_dir)
 
 
-def test_running_app_wears_jeremys_vessel(main_module):
+def test_running_app_keeps_jeremys_vessel(main_module):
     state = main_module.app.state.jeremy_vessel
-    assert state["ok"], state
-    bm = main_module.bot_manager
-    assert "conversational conscience" in bm._worn_identity["jeremy"]
-    saved = json.loads((ROOT / "data" / "bots" / "jeremy.json").read_text(encoding="utf-8"))
-    assert "identity vessel" not in saved["system_prompt"]
+    assert state["ok"] and state["identity_chars"] > 100, state
+    assert main_module.bot_manager.get_config("jeremy") is None          # not a chat bot (2026-12-15)
+    assert not (ROOT / "data" / "bots" / "jeremy.json").exists()

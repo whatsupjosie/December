@@ -2465,8 +2465,8 @@ To turn it off, type this in PowerShell and start PubCast from that same window:
 
 ## Jeremy's conductor offers and his identity vessel
 
-Jeremy, the conductor who watches the rooms, now invites characters rather than steering them, and wears his own
-identity from his wardrobe file.
+Jeremy, the conductor who watches the rooms, now invites characters rather than steering them, and keeps his own
+identity from his wardrobe file in his vessel.
 
 **How to reach it**
 
@@ -2474,7 +2474,8 @@ identity from his wardrobe file.
 - To see what he has done and why (moderator or higher): `/api/internal/room-conductor/status` on PubCast's address.
   Under `stats`, `recent_decisions` lists each choice with its reason in plain words, `starters_offered` lists the conversation
   starters he offered and each character's answer, `pending_shares` lists reflections waiting for a turn to speak,
-  `free_local_characters` lists who can take part, and `jeremy_identity_vessel` says whether his identity was loaded.
+  `free_local_characters` lists who can take part. Beside `stats`, `jeremy_identity_vessel` says whether his identity
+  is in his vessel.
 
 **What it does**
 
@@ -2493,17 +2494,17 @@ identity from his wardrobe file.
   invited by these offers, because those bill. Today Pete, RePete and Sir Purfluous are on paid providers, so to see
   this working move a character to Ollama in `data/bots/<name>.json` (provider `ollama` and a model you have pulled).
 - **Jeremy's identity.** At start-up PubCast reads `data/pubpartner/wardrobes/jeremy.ppwear`, checks it has not been
-  altered, and puts it into Jeremy's own vessel, `data/pubpartner/vessels/jeremy.pubpartner`. Every time Jeremy's model
-  is called, that identity is added after his own prompt in `data/bots/jeremy.json`; the file itself is never changed.
-  To give him a new wardrobe, replace the `.ppwear` file and restart.
-- **Jeremy runs on Ollama**, model `google_gemma-3-1b-it-Q4_K_L:latest`.
+  altered, and puts it into Jeremy's own vessel, `data/pubpartner/vessels/jeremy.pubpartner`, next to each person's
+  own record. To give him a new wardrobe, replace the `.ppwear` file and restart.
+- **Jeremy uses no AI model.** He is the system's orchestrator, not a chat bot: he talks to the system, not in the
+  rooms. See **Jeremy is not a chat bot: how he talks to the system**.
 
 **If something goes wrong**
 
-- **Jeremy says nothing, or answers with a canned offline line:** Ollama isn't reachable at the address PubCast uses.
-  PubCast asks `OLLAMA_HOST`, or `http://localhost:11434` if that isn't set. If your Gemma model is served on port
+- **A character on Ollama never reflects or answers an invitation:** Ollama isn't reachable at the address PubCast
+  uses. PubCast asks `OLLAMA_HOST`, or `http://localhost:11434` if that isn't set. If your model is served on port
   11435, set `OLLAMA_HOST=http://127.0.0.1:11435` before starting PubCast, or pull the model into the Ollama on 11434.
-- **`free_local_characters` is empty:** no character other than Jeremy is on Ollama. See above.
+- **`free_local_characters` is empty:** no character is on Ollama. See above.
 - **`recent_decisions` says a character "declined" or the turn "failed" every time:** the character's model didn't
   answer in the shape the invitation needs (a yes, not yet or no). Small models sometimes can't; try a larger one.
 - **`jeremy_identity_vessel` shows an error:** the wardrobe file is missing or has been changed. PubCast keeps running
@@ -2511,12 +2512,14 @@ identity from his wardrobe file.
 
 **Checked:** automated tests (Linux): on a real start of PubCast with a stand-in Ollama, a person's line led a test
 character on Ollama to reflect twice, be asked, accept and speak in the room, with the case and the reason recorded,
-and Jeremy's own call carried his identity after his own prompt. Starters, timing, declines, waiting for a turn and the
+and no call to the model carried Jeremy's prompt. Starters, timing, declines, waiting for a turn and the
 wardrobe checks are each tested on their own. Not checked with a real Ollama, in a browser, or on Windows.
 
 *Submitted by Claude Opus 5.5 (AI, Anthropic) on December 14, 2026. main-assembly.*
 
 *Changed by Claude Opus 5.5 (AI, Anthropic) on December 15, 2026. main-assembly. Said that the lists are under `stats`. Checked on a real running PubCast (Linux). Also from reading the code, not tested on Windows: Jeremy's voice and the characters' reflections go to Ollama only. The model that START_GEMMA_WINDOWS.bat runs is not used for them, so without Ollama, Jeremy answers with a canned offline line. Everything else in the Cricket network works without any model.*
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 15, 2026. main-assembly. Jeremy is not a chat bot, so he has no voice in the rooms and no model; the lines above about his voice, his Ollama model and `data/bots/jeremy.json` were wrong and are corrected. His identity stays in his vessel. Checked on a real running PubCast (Linux) with no model and no keys. Not tested on Windows.*
 
 ## How Jeremy decides what to try next, and each person's own record
 
@@ -2587,7 +2590,7 @@ This entry ties the Cricket and Jeremy entries together: who does what, how a re
 
 - **Your Cricket:** your private line to the people running PubCast, one per person and per session. It answers greetings and how-to questions from this manual and sends everything else to a person. See **Your Cricket (your private line)**, **Sending a private request**, **Your own Cricket for each session** and **Show me and Take me there**.
 - **Jeremy Cricket:** reads what your own Cricket couldn't answer and sends it to the right place (security, the owner, whoever is in charge, or Jeremy). He also posts the short notices on the host line and asks the director for help when a Cadet is unsure. See **Jeremy Cricket decides whose request it is**.
-- **Jeremy:** the conductor. The owner works his intake from **Jeremy → Cases**. He keeps a case memory of what was tried and how it turned out, decides what to try next, invites characters to share their thoughts in the rooms, and speaks as a character himself. See **For Jeremy: Jeremy's intake**, **Jeremy's case memory: what was tried and how it turned out**, **How Jeremy decides what to try next, and each person's own record** and **Jeremy's conductor offers and his identity vessel**.
+- **Jeremy:** the conductor. The owner works his intake from **Jeremy → Cases**. He keeps a case memory of what was tried and how it turned out, decides what to try next, and invites characters to share their thoughts in the rooms. He is not a chat bot and uses no AI model. See **Jeremy is not a chat bot: how he talks to the system**, **For Jeremy: Jeremy's intake**, **Jeremy's case memory: what was tried and how it turned out**, **How Jeremy decides what to try next, and each person's own record** and **Jeremy's conductor offers and his identity vessel**.
 - **The desk:** where hosts and staff answer requests. See **The desk: answering people**.
 - **Cricket Cadets:** bots that run the switcher or a camera on the director's written order. See **Cricket Cadets: a bot on the switcher that follows your orders**.
 - **Automatic security:** notices trouble in the security log, holds trouble with the system by itself, and drafts warnings for a person to send. See the three **Automatic security** entries and **Looking into a problem three people reported**.
@@ -2596,7 +2599,7 @@ This entry ties the Cricket and Jeremy entries together: who does what, how a re
 
 **Which parts use an AI model**
 
-Only two things here use a model: Jeremy's own voice in the rooms, and the reflections and answers of the characters he invites (only characters on Ollama are invited). Both go to Ollama. The characters' own talk in the rooms uses whatever AI each character is set to, as it always has. Everything else (your Cricket's answers, Jeremy Cricket's sorting, the desk, For Jeremy, the case memory, Cadets and automatic security) follows written rules, needs no model and no internet, and keeps working when the model is off.
+Only one thing here uses a model: the reflections and answers of the characters Jeremy invites (only characters on Ollama are invited). Jeremy himself uses no model. The characters' own talk in the rooms uses whatever AI each character is set to, as it always has. Everything else (your Cricket's answers, Jeremy Cricket's sorting, the desk, For Jeremy, the case memory, Cadets and automatic security) follows written rules, needs no model and no internet, and keeps working when the model is off.
 
 **How a request travels**
 
@@ -2639,7 +2642,7 @@ For directors with Cadets: give an order a hold, a cue or a `when` line between 
 When PubCast starts, the black window (or the log) shows these lines. Each one says that a part is up:
 
 - `[4/12] CricketKeeper + SystemMemory ready`
-- `Jeremy wears his identity vessel (… characters)`
+- `Jeremy's identity is in his vessel (… characters)`
 - `Jeremy's starting library: … added, … already there (…)`
 - `Each person's case record is kept in Jeremy's vessel`
 - `[15b] RoomConductor (Jeremy Cricket) ready — conducting conversations`
@@ -2694,13 +2697,13 @@ For Jeremy and his case memory:
 
 At start-up:
 
-- **“Jeremy's identity vessel is not worn: …”** or **“Each person's case record is off: Jeremy's vessel is not there”:** `pubpartner\wardrobes\jeremy.ppwear` is missing or was changed. Put the original back and restart. Everything else keeps running without it.
+- **“Jeremy's identity is not in his vessel: …”** or **“Each person's case record is off: Jeremy's vessel is not there”:** `pubpartner\wardrobes\jeremy.ppwear` is missing or was changed. Put the original back and restart. Everything else keeps running without it.
 - **No “Jeremy's starting library” line, or “could not be seeded”:** Jeremy still learns from every real case; only his first guesses are missing. The lines after it say why.
 - **“This data folder is already in use by …”:** another PubCast or PubPartner window is using the same saved-work folder. Close it first.
 
-Jeremy as a character:
+Jeremy and the characters he invites:
 
-- **Jeremy says nothing in the rooms, or answers with a canned offline line:** Ollama isn't reachable. PubCast looks for it at OLLAMA_HOST, or http://localhost:11434 if that isn't set. Start Ollama with his model (`google_gemma-3-1b-it-Q4_K_L:latest`, set in `data\bots\jeremy.json`). The model START_GEMMA_WINDOWS.bat runs is not used for Jeremy.
+- **Jeremy never talks in the rooms:** that is right. He is not a chat bot. To reach him, use **Ask for Jeremy**. See **Jeremy is not a chat bot: how he talks to the system**.
 - **No character is ever invited to share:** only characters on Ollama are invited, and Pete, RePete and Sir Purfluous are on paid providers. See **Jeremy's conductor offers and his identity vessel**.
 
 Cadets and automatic security have their own long lists of fixes in their entries.
@@ -2710,11 +2713,12 @@ Cadets and automatic security have their own long lists of fixes in their entrie
 - Choosing a Pub Manager action (such as a mute) for a try on the For Jeremy page. For now it can only be sent to `/api/cricket/jeremy/<item>/tried` with `course`, `result` (green, red, partial or unknown), `action` (for example `mute_user`) and, if you want, `undo`. `/api/cricket/jeremy/<item>/undone` with `try` (the try's number) marks it undone.
 - Looking at or clearing one person's own record from a page.
 - The owner's own written examples in Jeremy's starting library. Today it holds this manual's entries, his protocols and the test kit's practice cases.
-- Jeremy's voice on the model that START_GEMMA_WINDOWS.bat runs.
 
 **Checked:** On a real running PubCast with sign-in required (Linux), on a temporary data folder: the five start-up lines above; a guest's Ask for Jeremy landing in For Jeremy; the which-entry question and its answer; a how-to answered from this manual; E-Pete's twin engine item waiting at start while no camera renderer was running; the library, intake and conductor addresses answering the owner, and a guest refused the intake. The rest of this entry repeats what the entries it names say was checked there. That Jeremy's voice goes to Ollama only is from reading the code, not tested on Windows. Not checked in a real browser, on Windows, a phone or a screen reader.
 
 *Submitted by Claude Opus 5.5 (AI, Anthropic) on December 15, 2026. main-assembly.*
+
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 15, 2026. main-assembly. Jeremy is not a chat bot and has no voice or model. Corrected: who does what, which parts use a model, the start-up line (now “Jeremy's identity is in his vessel”), its error line, the “Jeremy as a character” fixes, and the “Not built yet” item about his voice, which is removed because he has none. The sentence above about his voice going to Ollama was wrong. Checked on a real running PubCast (Linux). Not tested on Windows.*
 
 ## Cricket, Jeremy and the Memory library
 
@@ -2723,3 +2727,54 @@ Cadets and automatic security have their own long lists of fixes in their entrie
 - **Memory** opens the owner’s Memory library. **Jeremy** and **Alex** each have their own section. Other stores are listed below. The button under Jeremy opens the same case log. If a memory store needs attention, its status is shown on its card.
 
 *Codex (OpenAI), December 14, 2026. Navigation update based on main-assembly at 6643956. Verified on the Linux host line with Chromium and signed-in test accounts. Physical phones and screen readers were not checked.*
+
+## Jeremy is not a chat bot: how he talks to the system
+
+Josie, December 15, 2026: "He's not a chatbot. He talks to the system." Jeremy is the system's orchestrator. He has
+no voice in the rooms and uses no AI model, paid or free. His old room-chat file, `data/bots/jeremy.json`, was deleted
+on her order, and PubCast now refuses to load or register a chat bot named jeremy.
+
+**How people reach Jeremy**
+
+- **Ask for Jeremy** in your Cricket. Jeremy Cricket reads it and passes it to Jeremy's intake, **For Jeremy** (opened from **Jeremy → Cases**),
+  where the owner works it. This needs no model.
+- Help questions to the partner chat (`/api/pub-partner-chat/message`) now go to Alex, not to Jeremy.
+- Asking the partner chat for the role `jeremy` gets this answer and nothing else: “Jeremy works behind the scenes and
+  doesn't chat. To reach him, use Ask for Jeremy on the Cricket line.” No model is called and nothing is saved.
+
+**How Jeremy talks to the system** (all of these need no model, and all still run)
+
+- The room conductor: he watches the rooms, offers characters a turn, invites reflections and offers conversation
+  starters, and builds the context a character's own model reads.
+- Jeremy Cricket's sorting into For Jeremy, and his notices on the host line (knocks and “something is waiting”).
+- His case memory, his starting library, the system memory and CricketKeeper.
+- His vessel: his identity and each person's own record.
+- His whisper to Alex through the Alex and Jeremy bridge, which goes into Alex's prompt and PubPartner's packets.
+- PEQ's broker sends him its readings, and the session resurrector primes him at start.
+- Pub Manager's rules and governance count him as an AI actor, which limits what he may do on his own.
+
+**What was taken out** (these were chat or model paths)
+
+- The room-chat file and its model (Ollama Gemma), and the old step that added his identity to that model's calls.
+- His role in the partner chat, the automatic routing of help questions to that role, and its model slot, which is now
+  called **Gemma** (`gemma`) and keeps the same model choices.
+- Jeremy as a name in the direct-message list of the partner chat page, and the start step that copied his chat file.
+- The conductor counting Jeremy's memory bank as a character, and a line that says “hey jeremy” being treated as
+  talking to a character.
+
+**If something goes wrong**
+
+- **The black window says “Not loaded as a chat bot: jeremy (jeremy.json) …”:** an old copy of his chat file is still
+  in `data\bots`. That is fine; PubCast ignores it and leaves the file where it is. You can move it out of the folder.
+- **“'jeremy' is not a chat bot” when adding a bot:** that name is kept for the orchestrator. Use another name.
+- **Jeremy never answers in a room:** that is right. Use Ask for Jeremy.
+- **A partner chat that used the `jeremy` slot or role stops working:** use `gemma` instead.
+
+**Checked:** On a real running PubCast (Linux) with no model and no keys, started with an old `jeremy.json` in the
+data folder: it was not loaded, only Pete, RePete and Sir Purfluous were listed, registering jeremy was refused, the
+direct and bot chats for jeremy said not found, the partner chat gave the line above with no model, Ask for Jeremy
+landed in For Jeremy, the manual answers and the which-entry question worked, the conductor was ready and watching the
+rooms with four characters and no Jeremy among them, and his identity was in his vessel. Nine automated checks fail on
+the old code and pass on the new. Not tested on Windows or in a real browser.
+
+*Submitted by Claude Opus 5.5 (AI, Anthropic) on December 15, 2026. main-assembly.*

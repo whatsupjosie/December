@@ -1197,14 +1197,15 @@ async def lifespan(application: FastAPI):
     if cricket_keeper:
         bot_manager.set_cricket_keeper(cricket_keeper)
     # Jeremy's identity (modules/jeremy_vessel.py, 2026-12-14): his wardrobe file data/pubpartner/wardrobes/jeremy.ppwear
-    # is checked and put into his own vessel (data/pubpartner/vessels/jeremy.pubpartner), and he wears it over his own
-    # prompt on every model call. data/bots/jeremy.json is not changed. A bad or missing wardrobe is logged, never fatal.
-    from modules.jeremy_vessel import wear_jeremy_identity
-    application.state.jeremy_vessel = wear_jeremy_identity(DATA_DIR, bot_manager)
+    # is checked and put into his own vessel (data/pubpartner/vessels/jeremy.pubpartner), where each person's case
+    # record is kept too. Jeremy is not a chat bot (2026-12-15) and makes no model call, so nothing "wears" it.
+    # A bad or missing wardrobe is logged, never fatal.
+    from modules.jeremy_vessel import keep_jeremy_identity
+    application.state.jeremy_vessel = keep_jeremy_identity(DATA_DIR)
     if application.state.jeremy_vessel.get("ok"):
-        logger.info("Jeremy wears his identity vessel (%s characters)", application.state.jeremy_vessel["identity_chars"])
+        logger.info("Jeremy's identity is in his vessel (%s characters)", application.state.jeremy_vessel["identity_chars"])
     else:
-        logger.warning("Jeremy's identity vessel is not worn: %s", application.state.jeremy_vessel.get("reason"))
+        logger.warning("Jeremy's identity is not in his vessel: %s", application.state.jeremy_vessel.get("reason"))
     async def communications_chat_callback(payload):
         conductor = getattr(application.state, 'room_conductor', None)
         if conductor is not None:
@@ -2875,7 +2876,10 @@ async def register_bot(request: Request, identity: Dict[str, Any] = Depends(requ
         raise HTTPException(503, "BotManager not initialized")
     body   = await _json_dict(request)
     config = BotConfig(**body)
-    bot_manager.upsert_config(config)
+    try:
+        bot_manager.upsert_config(config)
+    except ValueError as exc:                      # a name that is not a chat bot (modules/bots.NOT_CHAT_BOTS)
+        raise HTTPException(400, str(exc)) from None
     return {"ok": True, "bot_id": config.bot_id}
 
 

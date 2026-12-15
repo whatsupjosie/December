@@ -10,10 +10,10 @@ SQLite identity vessel the program already uses for Alex (modules/pubpartner_ves
   * Alex as an entity, and the relationship the wardrobe describes;
   * the wardrobe file itself, byte for byte, as an asset, so the vessel carries its own source.
 
-The vessel is the authority (blueprint section 9.7: "every mind is a cartridge in the vessel"). Jeremy wears it on
-every model call: BotManager adds the identity text after his own system prompt when it calls a provider
-(``BotManager.wear_identity``). Nothing is written to ``data/bots/jeremy.json``; his own prompt there stays his own.
-The wardrobe says the model "wears the outfit, not an identity replacement", so it is added, never substituted.
+The vessel is the authority (blueprint section 9.7: "every mind is a cartridge in the vessel"). Jeremy is not a chat
+bot and makes no model call (the user, 2026-12-15: "He's not a chatbot. He talks to the system."), so the identity is
+kept, read by the program (``identity_text``) and shown on the status page; nothing wears it over a model prompt.
+The vessel also holds each person's case record (modules/person_cases.py).
 
 Alex's vessel (``alex.pubpartner``) is never opened here. Nothing is deleted. A changed wardrobe file updates the
 records (each record keeps its version count and the vessel's audit trail records the change).
@@ -109,7 +109,7 @@ def ensure_jeremy_vessel(data_dir: Path | str) -> Dict[str, Any]:
         raw = source.read_bytes()
         wardrobe = read_wardrobe(raw)
     except Exception as exc:
-        logger.error("Jeremy's wardrobe could not be read and was not worn: %s", exc)
+        logger.error("Jeremy's wardrobe could not be read and was not put in his vessel: %s", exc)
         return {"ok": False, "worn": False, "reason": str(exc)}
     try:
         if path.exists():
@@ -185,11 +185,8 @@ def identity_text(data_dir: Path | str) -> str:
     return "From your identity vessel (your own wardrobe, worn over your role, not replacing it):\n" + "\n".join(parts)
 
 
-def wear_jeremy_identity(data_dir: Path | str, bot_manager: Any) -> Dict[str, Any]:
-    """Make sure the vessel holds the wardrobe, then have BotManager add it to Jeremy's model calls."""
+def keep_jeremy_identity(data_dir: Path | str) -> Dict[str, Any]:
+    """Make sure the vessel holds the wardrobe, and say how much identity it holds. No model, no chat bot."""
     result = ensure_jeremy_vessel(data_dir)
-    text = identity_text(data_dir) if result.get("ok") else ""
-    if text and hasattr(bot_manager, "wear_identity"):
-        bot_manager.wear_identity(AGENT_ID, text)
-    result["identity_chars"] = len(text)
+    result["identity_chars"] = len(identity_text(data_dir)) if result.get("ok") else 0
     return result

@@ -21,7 +21,7 @@ SAFE_ACTIONS = {
     "recording.status": "Check recording status",
     "assets.check_manifest": "Check asset manifest",
     "issue.export": "Export issue report",
-    "ai.model_slots": "Check Alex/Jeremy model slot status",
+    "ai.model_slots": "Check the Alex and Gemma model slot status",
     "ai.switchblade_status": "Preview Switchblade routing and model slot selection",
     "runtime.spine_status": "Check runtime spine availability",
     "voxel.block_kit_status": "Check PubBlock voxel block kit status",

@@ -20,8 +20,10 @@ DEFAULT_MODEL_SLOTS: Dict[str, Dict[str, str]] = {
         "fallback_profile": "ollama_gemma3",
         "requested_model": "ministral 3b",
     },
-    "jeremy": {
-        "label": "Jeremy Pub Manager / system helper layer",
+    # This was called the "jeremy" slot until 2026-12-15. Jeremy is not a chat bot and uses no model, so the Gemma
+    # model it names is its own slot now; nothing of Jeremy's depends on it.
+    "gemma": {
+        "label": "Gemma helper model",
         "profile": "gemma3_1b_q4_local",
         "fallback_profile": "gemma3_1b_local",
         "requested_model": "gemma3 1b q4 interactive",
