@@ -18,7 +18,6 @@ import json
 import os
 import random
 import shutil
-import signal
 import string
 import subprocess
 import sys
@@ -104,7 +103,7 @@ def test_a_killed_program_never_leaves_the_folder_locked(tmp_path):
         with pytest.raises(data_folder_lock.DataFolderBusyError) as refused:
             data_folder_lock.acquire(tmp_path, program="second window")
         assert refused.value.holder.get("program") == "crashing host"
-        holder.send_signal(signal.SIGKILL)  # no clean-up code runs, like a crash or a closed console window
+        holder.kill()  # no clean-up code runs, like a crash or a closed console window (works on Windows too)
         holder.wait(timeout=30)
         hold = data_folder_lock.acquire(tmp_path, program="restarted host")
         hold.release()
@@ -356,7 +355,7 @@ async def test_an_old_data_folder_moves_to_the_new_names_and_nothing_is_lost(tmp
     _to_legacy_layout(tmp_path)
     (tmp_path / "pubpartner" / "guidance" / f"{id_stem('Josie')}.jsonl").rename(
         tmp_path / "pubpartner" / "guidance" / "Josie.jsonl")
-    legacy = sorted(str(p.relative_to(tmp_path)) for p in (tmp_path / "pubpartner").rglob("*")
+    legacy = sorted(p.relative_to(tmp_path).as_posix() for p in (tmp_path / "pubpartner").rglob("*")
                     if p.is_file() and p.parent.name in {"sessions", "receipts", "guidance"})
     assert "pubpartner/sessions/u_3f9c0aa1b2c3d4e5f6a7_Josie_Test_turns.jsonl" in legacy
     assert "pubpartner/sessions/u_3f9c0aa1b2c3d4e5f6a7_Josie_Test.json" in legacy

@@ -14,6 +14,7 @@ pass before we even try to boot the app.
 """
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -132,7 +133,7 @@ def test_static_directory_exists():
 
 def test_rust_binary_present():
     """ws_renderer binary should be present. Missing = animation in fallback mode (non-fatal)."""
-    binary = BIN / "ws_renderer"
+    binary = BIN / ("ws_renderer.exe" if os.name == "nt" else "ws_renderer")
     if not binary.exists():
         pytest.warns(None)  # non-fatal, just record
         pytest.skip("ws_renderer binary not found — avatar animation will run in fallback mode")
