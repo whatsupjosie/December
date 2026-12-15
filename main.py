@@ -961,6 +961,9 @@ async def lifespan(application: FastAPI):
                 rearmed_cadet.start()
             except Exception:
                 logger.exception("Camera Cadet re-entry unavailable")
+        from modules.performance.studio_webcam import StudioWebcam
+        studio_webcam = StudioWebcam()
+        application.state.studio_webcam = studio_webcam
         application.state._pubcast_lifespan_users = 1
         try:
             yield
@@ -972,6 +975,7 @@ async def lifespan(application: FastAPI):
                 await timeline_player.stop()
             if rearmed_cadet is not None:
                 await rearmed_cadet.stop()
+            await studio_webcam.close()
             await _finish_recordings_at_shutdown(application)
             if rearmed_camera_broadcast is not None:
                 await rearmed_camera_broadcast.stop()
@@ -1272,7 +1276,7 @@ async def lifespan(application: FastAPI):
     else:
         logger.info("[5b/12] IRM engine monitor — not available")
     if _HAS_AVATAR_PERFORMER and AvatarPerformerManager is not None:
-        # Use the same configured endpoint as the existing Rust camera runtime.
+        # The same renderer the Rust camera runtime talks to (PUBCAST_RUST_CAMERA_CONTROL_URL), not a second address.
         performer_manager = AvatarPerformerManager(
             ws_url=os.getenv("PUBCAST_RUST_CAMERA_CONTROL_URL", "ws://127.0.0.1:8765"))
         # Fire-and-forget: PerformerStreamer.connect() already retries forever
@@ -1311,6 +1315,7 @@ async def lifespan(application: FastAPI):
         cameras, recording, hub, blackbox=blackbox_witness,
         program_audio_state=program_audio_state, include_overlapping_compat_routes=False,
         emergency_snapshot=_studio_emergency_snapshot,
+        native_recorder=lambda: getattr(application.state, "rust_program_recorder", None),
     )
     application.include_router(production_router)
     # Kept so shutdown (first entry or a re-entry) can finish the files of takes still recording.
@@ -1398,9 +1403,15 @@ async def lifespan(application: FastAPI):
 
     from modules.rust_camera_runtime import RustCameraRuntime
     from modules.rust_camera_routes import create_rust_camera_router
+    from modules.rust_program_recorder import RustProgramRecorder
     rust_camera_runtime = RustCameraRuntime(cameras)
     application.state.rust_camera_runtime = rust_camera_runtime
-    application.include_router(create_rust_camera_router(rust_camera_runtime))
+    rust_program_recorder = RustProgramRecorder(rust_camera_runtime, DATA_DIR / "native_recordings")
+    application.state.rust_program_recorder = rust_program_recorder
+    rust_camera_runtime.recorder = rust_program_recorder
+    from modules.rust_stage import StageDirector
+    rust_stage = StageDirector(rust_camera_runtime, DATA_DIR, recording=recording, recorder=rust_program_recorder)
+    application.include_router(create_rust_camera_router(rust_camera_runtime, rust_program_recorder, rust_stage))
     try:
         await rust_camera_runtime.start()
         if rust_camera_runtime.enabled:
@@ -1420,6 +1431,12 @@ async def lifespan(application: FastAPI):
         camera_cadet.start()
     except Exception:
         logger.exception("Camera Cadet unavailable; canonical cameras and switcher remain active")
+
+    from modules.performance.studio_webcam import StudioWebcam, create_studio_webcam_router
+
+    studio_webcam = StudioWebcam()
+    application.state.studio_webcam = studio_webcam
+    application.include_router(create_studio_webcam_router())
 
     from modules.performance.avatar_adapter import AvatarPerformanceAdapter
     avatar_performance_adapter = AvatarPerformanceAdapter()
@@ -2390,6 +2407,7 @@ async def lifespan(application: FastAPI):
         await timeline_player.stop()
     if mocap is not None:
         await mocap.stop_stream()
+    await studio_webcam.close()
     await _finish_recordings_at_shutdown(application)
     _peq_watcher = getattr(application.state, "peq_observer", None)
     if _peq_watcher is not None:
@@ -2423,7 +2441,8 @@ async def lifespan(application: FastAPI):
             await pete_enhanced.shutdown_twin_engine_system()
         except Exception:
             logger.debug("e-PETE shutdown failed", exc_info=True)
-    # Stop the sender/reconnect task before the renderer it talks to.
+    # The performer link goes before the renderer it talks to: end its background connect or
+    # reconnect first, so nothing is left retrying against a renderer that is being stopped.
     await _stop_performer_link(application)
     rust_camera_runtime = getattr(application.state, "rust_camera_runtime", None)
     camera_pool = getattr(application.state, "camera_pool", None)

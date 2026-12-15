@@ -512,7 +512,24 @@ impl SkeletalAnimator {
     pub fn apply_motion_capture_frame(&mut self, joint_data: &HashMap<String, Vec<f32>>) {
         for (joint_name, data) in joint_data {
             if data.len() >= 7 {
-                let position = Point3::new(data[0], data[1], data[2]);
+                // A live joint turns; only the body's root (a joint that hangs from Root, or Root itself) is
+                // also placed. The performer sends each bone measured in the world, so a joint deeper in the
+                // body keeps its rest offset from its parent: taking the sent point as that offset pulled the
+                // figure apart into scattered pieces (seen in the Dec 6 2026 studio take). The Pub World stage
+                // painter already uses rotations alone, so both pictures of a performer now agree.
+                let placed = match self.hierarchy.find_joint(joint_name) {
+                    Some(i) => match self.hierarchy.joints[i].parent_index {
+                        None => true,
+                        Some(p) => self.hierarchy.joints[p].parent_index.is_none(),
+                    },
+                    None => true,
+                };
+                let position = if placed {
+                    Point3::new(data[0], data[1], data[2])
+                } else {
+                    let i = self.hierarchy.find_joint(joint_name).expect("joint found above");
+                    self.hierarchy.joints[i].rest_pose.position
+                };
                 let rotation = UnitQuaternion::from_quaternion(Quaternion::new(data[6], data[3], data[4], data[5]));
                 let scale    = if data.len() >= 10 { Vector3::new(data[7], data[8], data[9]) } else { Vector3::new(1.0,1.0,1.0) };
                 let xform    = JointTransform::new(position, rotation, scale);

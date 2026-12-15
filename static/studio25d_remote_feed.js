@@ -73,7 +73,8 @@
        if(!Number.isFinite(age)||age<0||age>5000)throw Error("Frame is stale or missing its age");
        if(native&&response.headers.get("x-pubcast-frame-path")!=="native-rust-gpu-readback")throw Error("Native frame proof header missing");
        const blob=await abortable(response.blob(),controller?.signal);
-       if(!blob||!blob.size||blob.size>240000)throw Error("Invalid frame size");
+       // Native frames are lossless pictures of a room; the server accepts up to 1 MB of them.
+       if(!blob||!blob.size||blob.size>(native?1000000:240000))throw Error("Invalid frame size");
        if(stopped||controller?.signal.aborted||gen!==entry.generation||entry.source!==source)return false;
        // A transport ACK alone does not prove a JPEG can be decoded.
        // Decode *before* marking the monitor as carrying a real frame.

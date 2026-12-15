@@ -147,7 +147,7 @@ def test_native_pose_only_refusal_is_preserved_at_admission_and_capture(service,
     report = preflight.recording_preflight(service.cameras, service, sources=[camera.source_id])
     assert not report["ready"]
     assert any(issue["code"] == "native_media_unavailable" for issue in report["camera_reports"][0]["issues"])
-    with pytest.raises(ValueError, match="pose control only"):
+    with pytest.raises(ValueError, match="camera video is not connected"):
         service.start_session("native_refused", [camera.source_id], profile_id="broadcast_mp4",
                               operator="test", host_override=True, countdown_seconds=0)
 
@@ -159,7 +159,7 @@ def test_native_pose_only_refusal_is_preserved_at_admission_and_capture(service,
         raise AssertionError("an encoder started before the later source was validated")
 
     monkeypatch.setattr(engine, "_spawn", forbidden_spawn)
-    with pytest.raises(ValueError, match="pose control only"):
+    with pytest.raises(ValueError, match="camera video is not connected"):
         asyncio.run(engine.start("refused_capture", [service.cameras.get("virtual_camera"), camera],
                                  service.get_profile("broadcast_mp4"), tmp_path))
     assert opened == []

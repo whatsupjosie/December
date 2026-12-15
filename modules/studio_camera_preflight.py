@@ -27,6 +27,7 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional
 
 from .cameras import CameraManager, CameraSource, CameraStatus, CameraTransport
 from .recording import RecordingService
+from . import native_video
 
 
 GATE_MINUTES = 2.0            # disk for less than this much of the take: refused
@@ -74,8 +75,10 @@ def camera_visibility_report(camera: CameraSource, status: Optional[CameraStatus
     online = bool(status.online) if status is not None else True
 
     native_control = camera.transport == CameraTransport.VOXEL_3D and camera.endpoint.startswith("rust://")
-    if native_control:
-        issues.append(_issue("native_media_unavailable", "Native voxel camera is registered for pose control only. No media stream is available."))
+    native_video_ready = native_control and native_video.available()
+    if native_control and not native_video_ready:
+        issues.append(_issue("native_media_unavailable", "Rust camera video is not connected: the renderer is not running "
+                                                         "with Rust camera control on, so this camera cannot be recorded."))
     if not online:
         issues.append(_issue("camera_offline", "Camera status is offline."))
     last_health_check = status.last_check if status is not None else None
@@ -104,7 +107,9 @@ def camera_visibility_report(camera: CameraSource, status: Optional[CameraStatus
         warnings.append(_issue("private_source", "Camera is marked private; recording needs policy approval.", "warning"))
 
     confidence = "status_only"
-    if native_control:
+    if native_video_ready:
+        confidence = "native_video"
+    elif native_control:
         confidence = "control_only"
     elif camera.transport == CameraTransport.VIRTUAL:
         confidence = "synthetic_virtual_frame"
@@ -212,6 +217,13 @@ def recording_preflight(
         camera_reports.append(report)
         if not report["recordable"]:
             issues.append(_issue("source_not_recordable", f"Camera source '{source_id}' is not currently recordable."))
+        if native_video.is_native(camera.transport, camera.endpoint):
+            # Native cameras draw the room on air, which can differ from their
+            # registry location. Use the same fail-closed check as an actual start.
+            try:
+                native_video.check_room(host_override)
+            except PermissionError as exc:
+                issues.append(_issue("native_room_refused", str(exc)))
         policy = recording.room_policy(camera.location)
         rule = str(policy.get("recording") or "allowed")
         if rule == "never" and not host_override:
@@ -263,8 +275,8 @@ def _outputs(recording: RecordingService, mode: str, sources: List[str], profile
         sound = None
     if mode not in ("data_only", "main_camera"):
         return [{"output": f"{s} ({profile_id})", "bps": rate(profile)} for s in sources]
-    # Match ModeTake._start_sound: only sources with enabled sound and a
-    # sound-capable transport produce stems.
+    # Match ModeTake._start_sound: a native camera has picture only. Counting
+    # nonexistent sound tracks can refuse a data-only take that needs no encoder.
     sound_sources = [s for s in sources if (camera := recording.cameras.get(s)) is not None
                      and camera.audio_enabled and camera.transport.value not in _NO_SOUND_TRANSPORTS]
     out = [{"output": f"{s} sound ({SOUND_PROFILE_ID})", "bps": rate(sound) if sound else None}
@@ -286,7 +298,7 @@ def machine_report(recording: RecordingService, mode: str, sources: List[str], p
     warnings: List[Dict[str, str]] = []
     outputs = _outputs(recording, mode, sources, profile_id, audio_input=audio_input)
     # The recorder supports configured binaries as well as PATH. The gate must
-    # judge the tools capture will actually use.
+    # judge the tools capture will actually use, including the standalone native encoder.
     from .capture import _ffmpeg_bin
     from .recording_modes import _ffprobe_bin
     if ffmpeg is None:

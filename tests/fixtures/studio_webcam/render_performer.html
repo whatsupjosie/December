@@ -1,0 +1,55 @@
+<!-- Renders the posed webcam test pictures in tests/fixtures/studio_webcam. Serve a folder holding this page with links: vendor -> static/vendor, avatars -> static/world/test_avatars. Call load("avatars/WalkingGirl.glb"), then pose({yawDeg, left, right, frame}); left/right are down, up, forward or out; frame is full or desk. -->
+<!doctype html><html><body style="margin:0;background:#ddd">
+<canvas id="c" width="640" height="480"></canvas>
+<script type="importmap">{"imports":{"three":"./vendor/three-0.160.0/build/three.module.js","three/addons/":"./vendor/three-0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+const canvas = document.getElementById("c");
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(640, 480, false); renderer.outputColorSpace = THREE.SRGBColorSpace;
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0xd8d8d8);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x666666, 2.2));
+const sun = new THREE.DirectionalLight(0xffffff, 2.0); sun.position.set(2, 4, 5); scene.add(sun);
+const camera = new THREE.PerspectiveCamera(40, 640 / 480, 0.05, 50);
+let root, bones = new Map(), rest = new Map(), height = 1.7;
+window.load = async url => {
+  const gltf = await new GLTFLoader().loadAsync(url);
+  root = gltf.scene; scene.add(root);
+  root.traverse(n => { if (n.isBone) { const k = n.name.toLowerCase().replace(/^mixamorig:?/, "").replace(/_(?=\d)/g, ""); bones.set(k, n); rest.set(n, n.quaternion.clone()); } });
+  root.updateWorldMatrix(true, true);
+  const box = new THREE.Box3().setFromObject(root); height = box.max.y - box.min.y;
+  return { height, names: [...bones.keys()] };
+};
+const tmp = new THREE.Quaternion(), dir = new THREE.Vector3(), axis = new THREE.Vector3();
+function aim(name, tipName, world) {   // point a bone at a direction given in the character's own frame
+  const bone = bones.get(name), tip = bones.get(tipName);
+  root.updateWorldMatrix(true, true);
+  dir.copy(world).normalize().applyQuaternion(root.quaternion);           // character frame -> world
+  bone.parent.getWorldQuaternion(tmp).invert(); dir.applyQuaternion(tmp);   // world -> parent space
+  axis.copy(tip.position).normalize().applyQuaternion(bone.quaternion);
+  bone.quaternion.premultiply(new THREE.Quaternion().setFromUnitVectors(axis, dir));
+  bone.updateWorldMatrix(false, true);
+}
+// Character frame: +x is the character's own left, +y up, +z the way it faces.
+const DOWN = [0, -1, 0];
+window.pose = ({ yawDeg = 0, left = "down", right = "down", frame = "full" }) => {
+  for (const [b, q] of rest) b.quaternion.copy(q);
+  root.rotation.y = yawDeg * Math.PI / 180;
+  const arm = (side, how) => {
+    const s = side === "l" ? 1 : -1;
+    const d = how === "forward" ? [0, 0, 1] : how === "up" ? [0, 1, 0] : how === "out" ? [s, 0, 0] : [0.15 * s, -1, 0.05];
+    const P = side === "l" ? "left" : "right";
+    const names = bones.has(P + "arm") ? [P + "arm", P + "forearm", P + "hand"] : ["upperarm_" + side, "lowerarm_" + side, "hand_" + side];
+    aim(names[0], names[1], new THREE.Vector3(...d));
+    aim(names[1], names[2], new THREE.Vector3(...d));
+  };
+  arm("l", left); arm("r", right);
+  root.updateWorldMatrix(true, true);
+  if (frame === "full") { camera.position.set(0, height * 0.6, height * 1.8); camera.lookAt(0, height * 0.58, 0); }
+  else { camera.position.set(0, height * 0.8, height * 1.05); camera.lookAt(0, height * 0.76, 0); }
+  renderer.render(scene, camera);
+  return canvas.toDataURL("image/png");
+};
+window.ready = true;
+</script></body></html>

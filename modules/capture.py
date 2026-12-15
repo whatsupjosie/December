@@ -31,7 +31,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 from urllib.parse import urlsplit, urlunsplit
 
-from . import child_lifetime
+from . import child_lifetime, native_video
 
 logger = logging.getLogger(__name__)
 
@@ -85,8 +85,12 @@ def _webcam_input(endpoint: str) -> List[str]:
     return ["-f", "dshow", "-i", device]
 
 
-def _build_ffmpeg_input(transport: str, endpoint: str) -> List[str]:
-    """Return the FFmpeg input argument list for a given camera source."""
+def _build_ffmpeg_input(transport: str, endpoint: str, profile: Any = None, take: Optional[str] = None) -> List[str]:
+    """Return the FFmpeg input argument list for a given camera source.
+
+    ``profile`` sets the size and frame rate a Rust camera is drawn at, and ``take`` tags its feed so the
+    take's report reads its own account; other sources ignore both.
+    """
     t = transport.lower()
 
     if t == "virtual":
@@ -116,7 +120,8 @@ def _build_ffmpeg_input(transport: str, endpoint: str) -> List[str]:
 
     if t == "voxel_3d":
         if endpoint.startswith("rust://"):
-            raise ValueError("Native voxel camera is registered for pose control only")
+            # Drawn by the Rust renderer for this recording (modules/native_video.py).
+            return native_video.ffmpeg_input(endpoint, profile, take)
         return ["-i", endpoint]
 
     # Unknown — try as raw input and hope for the best
@@ -463,6 +468,9 @@ class _CaptureProcess:
     log_path: Optional[Path] = None
     stopped_at: Optional[float] = None
     cmd: List[str] = field(default_factory=list)     # the FFmpeg command; its last item is the file it writes
+    # The renderer was asked to end this Rust camera's feed on the take's shared frame, so FFmpeg is
+    # given a moment to reach the end of its feed and finish by itself before it is told to stop.
+    ending_together: bool = False
     paused: bool = False
     paused_since: Optional[float] = None
     paused_seconds: float = 0.0        # time spent paused, finished pauses only
@@ -500,6 +508,12 @@ class _CaptureProcess:
 
     async def _finish(self) -> None:
         """Have FFmpeg finish the file it is writing: "q" first, then the stop signal, then kill."""
+        if self.ending_together:
+            self.ending_together = False
+            try:
+                await asyncio.wait_for(self.proc.wait(), timeout=3.0)
+            except asyncio.TimeoutError:
+                pass   # the feed did not end; stop it the ordinary way
         if self.proc.returncode is not None:
             return
         try:
@@ -522,7 +536,7 @@ class _CaptureProcess:
 
     async def pause(self) -> bool:
         """Finish this source's current piece. False when there was nothing recording to pause."""
-        if self.paused or self.proc.returncode is not None:
+        if self.paused or (self.proc.returncode is not None and not self.ending_together):
             return False
         at = time.time()
         await self._finish()
@@ -618,13 +632,14 @@ class FFmpegCaptureEngine:
         reserved_names = self._reserved_names(session_dir)
         commands = []
 
-        # Validate every source command before opening the first encoder. A
-        # later unsupported source must not strand encoders that started earlier.
+        # Validate the entire take before opening any source. A later native
+        # camera can reject a profile (size, rate or audio-only); starting earlier
+        # encoders first would leave them outside the session's cleanup registry.
         for src in sources:
             ext = profile.container.value          # mp4 / webm / wav / mov
             out_path = _reserve_output_path(session_dir, _file_stem(src.source_id), ext, reserved_names)
 
-            input_args  = _build_ffmpeg_input(src.transport.value, src.endpoint)
+            input_args  = _build_ffmpeg_input(src.transport.value, src.endpoint, profile, take=session_id)
             if mic_pending:
                 mic_pending = False
                 # Two sources cannot both open one microphone, so it goes to the first. Picture from input 0,
@@ -637,6 +652,11 @@ class FFmpegCaptureEngine:
             cmd = [self._bin, "-n", "-hide_banner"] + input_args + output_args
             commands.append((src, out_path, cmd))
 
+        if any(native_video.uses_native(cmd) for _, _, cmd in commands):
+            # Every Rust camera of this take begins on one shared frame (modules/native_video.py).
+            start_at = time.time() + native_video.START_LEAD_SECONDS
+            commands = [(src, out_path, native_video.with_start(cmd, start_at) if native_video.uses_native(cmd) else cmd)
+                        for src, out_path, cmd in commands]
         try:
             for src, out_path, cmd in commands:
                 cp = await self._spawn(cmd, src.source_id, out_path)
@@ -739,7 +759,7 @@ class FFmpegCaptureEngine:
 
     async def _spawn(self, cmd: List[str], source_id: str, out_path: Path) -> Optional["_CaptureProcess"]:
         """Start one FFmpeg process writing ``out_path``, with its log kept beside it."""
-        logger.info("FFmpeg cmd for %s: %s", source_id, " ".join(cmd))
+        logger.info("FFmpeg cmd for %s: %s", source_id, " ".join(native_video.redact(cmd)))
         log_path = out_path.with_name(out_path.name + ".ffmpeg.log")
         # Progress reports on stdout, timestamped as they arrive, say where the recording sits on the clock.
         run = cmd if "-progress" in cmd else cmd[:1] + _PROGRESS_ARGS + cmd[1:]
@@ -934,6 +954,7 @@ class FFmpegCaptureEngine:
         """
         procs = self._active.get(session_id, [])
         output_paths: List[Path] = []
+        await self._end_together(session_id, procs)
         # Every camera is told to stop at once: one slow encoder must not hold the others (or a PANIC) back.
         results = await asyncio.gather(*(cp.terminate() for cp in procs), return_exceptions=True)
         # Each piece's real length is read from the file now, before a join removes it: with the times FFmpeg
@@ -944,9 +965,36 @@ class FFmpegCaptureEngine:
                                if not isinstance(result, BaseException) and cp.proc.returncode is not None),
                              return_exceptions=True)
         reports = self._reports.setdefault(session_id, [])
-        for cp, result in zip(procs, results):
+        # A Rust camera's renderer keeps its own account of every picture: drawn, repeated to hold time, or black.
+        accounts = await asyncio.gather(*(asyncio.to_thread(native_video.feed_account, cp.cmd, cp.started_at)
+                                          if native_video.uses_native(cp.cmd) else asyncio.sleep(0, None)
+                                          for cp in procs), return_exceptions=True)
+        for cp, result, account in zip(procs, results, accounts):
             error = result if isinstance(result, BaseException) else None
             report = self._report_for(cp)
+            if isinstance(account, dict):
+                report["renderer"] = account
+                if account.get("missing_at_start"):
+                    report.setdefault("warnings", []).append(
+                        f"This camera's encoder opened {account.get('missing_at_start_seconds', 0)} s after the other "
+                        f"cameras at a start or resume, so its first {account['missing_at_start']} pictures there are "
+                        "black: missing coverage, not footage. It still has one picture per frame of the take, so "
+                        "every camera's file stays in step.")
+                if account.get("black"):
+                    report.setdefault("warnings", []).append(
+                        f"{account['black']} pictures from the renderer were black: "
+                        + "; ".join(account.get("black_reasons") or ["the camera could not be drawn"]))
+                if account.get("written") and account.get("duplicated", 0) > 0.05 * account["written"]:
+                    report.setdefault("warnings", []).append(
+                        f"The renderer could not draw {account['duplicated']} of {account['written']} pictures in time, "
+                        "so the one before was repeated to keep the clock: motion is less smooth there. "
+                        "A smaller size or lower frame rate draws faster.")
+                if account.get("unwritten_seconds", 0) >= 0.5 or account.get("max_backlog_seconds", 0) >= 1.0:
+                    report.setdefault("warnings", []).append(
+                        f"The encoder fell up to {account.get('max_backlog_seconds', 0)} s behind the cameras, and "
+                        f"{account.get('unwritten_seconds', 0)} s of pictures were still owed when the take stopped, "
+                        "so this file ends that much early. Every picture it has is on time, so cameras stay in step. "
+                        "A smaller size, lower frame rate or faster preset keeps up.")
             failure = self._stop_failure(cp, report, error)
             if failure:
                 report["failed"] = True
@@ -1065,6 +1113,7 @@ class FFmpegCaptureEngine:
         procs = self._active.get(session_id, [])
         problems: List[dict] = []
         if paused:
+            await self._end_together(session_id, procs)
             results = await asyncio.gather(*(cp.pause() for cp in procs), return_exceptions=True)
             stuck = [cp for cp, result in zip(procs, results)
                      if isinstance(result, BaseException) and cp.proc.returncode is None]
@@ -1087,8 +1136,20 @@ class FFmpegCaptureEngine:
                 logger.error("Capture for %s did not %s: %s", item["source_id"], item["phase"], item["error"])
         return problems
 
+    async def _end_together(self, session_id: str, procs: List["_CaptureProcess"]) -> None:
+        """Ask the renderer to end this take's Rust camera feeds on one frame, so their files end together."""
+        native = [cp for cp in procs if not cp.paused and cp.proc.returncode is None and native_video.uses_native(cp.cmd)]
+        if not native:
+            return
+        at = time.time() + native_video.END_LEAD_SECONDS
+        if await asyncio.to_thread(native_video.end_feeds, session_id, at):
+            for cp in native:
+                cp.ending_together = True
+
     async def _resume_all(self, session_id: str, procs: List["_CaptureProcess"]) -> List[dict]:
-        results = await asyncio.gather(*(self._resume_one(cp) for cp in procs), return_exceptions=True)
+        # One shared first frame for every Rust camera that resumes now, as at the start.
+        start_at = time.time() + native_video.START_LEAD_SECONDS
+        results = await asyncio.gather(*(self._resume_one(cp, start_at) for cp in procs), return_exceptions=True)
         problems: List[dict] = []
         started: List[_CaptureProcess] = []
         for cp, result in zip(procs, results):
@@ -1106,7 +1167,7 @@ class FFmpegCaptureEngine:
             item.pop("returncode", None)
         return problems
 
-    async def _resume_one(self, cp: "_CaptureProcess") -> Optional[dict]:
+    async def _resume_one(self, cp: "_CaptureProcess", start_at: Optional[float] = None) -> Optional[dict]:
         """Start a paused source again, writing its next piece. A dict says why it could not be."""
         if not cp.paused:
             return None
@@ -1116,6 +1177,10 @@ class FFmpegCaptureEngine:
         path = _reserve_output_path(folder, f"{cp.output_path.stem}.part{len(cp.pieces) + 1:03d}",
                                     cp.output_path.suffix.lstrip("."), self._reserved_names(folder))
         cmd = cp.cmd[:-1] + [str(path)]
+        if native_video.uses_native(cmd):
+            # The renderer may have restarted during the pause, with a new key.
+            cmd = native_video.refresh(cmd)
+            cmd = native_video.with_start(cmd, start_at if start_at is not None else time.time())
         if "-re" in cmd:
             # A file camera plays on while the take is paused, as a live one does: it comes back where it has got to.
             at = cmd.index("-re") + 1

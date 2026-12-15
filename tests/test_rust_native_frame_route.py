@@ -4,7 +4,7 @@ import hashlib
 import json
 
 from modules.rust_camera_routes import create_rust_camera_router
-from modules.rust_camera_runtime import RustCameraRuntime, SNAPSHOT_PROTOCOL
+from modules.rust_camera_runtime import PROTOCOL, RustCameraRuntime, SNAPSHOT_PROTOCOL
 from modules.cameras import CameraManager
 
 
@@ -44,6 +44,8 @@ def test_verified_native_frame_route_returns_checked_png_and_headers():
 
 
 def test_runtime_only_claims_frame_after_stage_three_payload():
+    # Answers modelled on the v1 renderer (camera_control.rs acks echo camera_id and revision;
+    # ws_renderer.rs stage 3 snapshots name the Program camera and the revision the frame used).
     class Socket:
         def __init__(self):
             self.sent = []
@@ -98,16 +100,23 @@ def test_runtime_only_claims_frame_after_stage_three_payload():
                     "camera_revision": camera["revision"],
                 },
             })
+        async def close(self):
+            pass
 
     async def scenario():
         cameras = CameraManager()
         runtime = RustCameraRuntime(cameras, enabled=True, token="t")
         assert cameras.set_program_source("rust_cam_1")
         runtime._ws = Socket()
+        before = runtime.status()
+        cameras.set_program_source("rust_cam_1")
+        async with runtime._state_lock:          # what the mirror does on a cut
+            await runtime._reconcile_cameras()
         await runtime.snapshot()
-        return runtime.status()
+        return before, runtime.status()
 
-    status = asyncio.run(scenario())
+    before, status = asyncio.run(scenario())
+    assert before["frame_path_proven"] is False and before["stage"] == 1
     assert status["stage"] == 3
     assert status["frame_path_proven"] is True
     assert status["scene_queue_proven"] is True

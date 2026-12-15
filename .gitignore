@@ -50,3 +50,5 @@ data/logs/ws_renderer*.log
 # the living copy on each machine is never overwritten by a pull.
 data/pubpartner/vessels/jeremy.pubpartner
 data/pubpartner/vessels/jeremy.pubpartner-*
+# Native Program recordings are runtime data, not code
+data/native_recordings/

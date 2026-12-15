@@ -47,6 +47,9 @@ class V1Socket:
             return json.dumps(dict(result, stage=3, frame_path_proven=True,
                 camera=dict(camera_id=sid, mode=c["mode"], revision=c["revision"]), frame=frame))
         action = req["action"]
+        if action == "key":
+            # This legacy receiver deliberately has no raw camera-video service.
+            return json.dumps(dict(result, ok=False, error="unsupported action"))
         self.commands.append(dict(req))
         if action == "hello":
             return json.dumps(result)
@@ -86,8 +89,25 @@ class NativeProgramAuthorityTests(unittest.IsolatedAsyncioTestCase):
         await self.connect()
 
     async def connect(self):
-        async def connect(url):
-            return self.socket
+        socket = self.socket
+
+        class Connection:
+            # websockets.connect supports both await and async-with. The control
+            # connection and optional video probe must have separate sockets.
+            def __await__(self):
+                async def open_control():
+                    return socket
+                return open_control().__await__()
+
+            async def __aenter__(self):
+                self.probe = V1Socket()
+                return self.probe
+
+            async def __aexit__(self, *exc):
+                await self.probe.close()
+
+        def connect(url, **_options):
+            return Connection()
         with patch.dict(sys.modules, {"websockets": SimpleNamespace(connect=connect)}):
             await self.runtime.start()
 

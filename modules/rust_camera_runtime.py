@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any, Optional
 from urllib.parse import urlparse
 
+from modules import native_video
 from modules.cameras import CameraManager, CameraPoseEvent, CameraSource, CameraSwitchEvent, CameraTransport
 
 PROTOCOL = "pubcast.camera.control.v1"
@@ -29,6 +30,16 @@ START_TIMEOUT_SECONDS = 30.0
 # A renderer that keeps dying is left down: at most this many restarts per window.
 RESTART_LIMIT = 5
 RESTART_WINDOW_SECONDS = 60.0
+
+STAGE_PROTOCOL = "pubcast.renderer.stage.v1"
+
+
+class StageRefused(RuntimeError):
+    """The renderer answered and said no: it still shows the room it showed, so nothing is in doubt."""
+
+
+VIDEO_PROTOCOL = native_video.PROTOCOL
+
 
 class RustCameraRuntime:
     def __init__(self, cameras:CameraManager, *, url:Optional[str]=None, token:Optional[str]=None, enabled:Optional[bool]=None):
@@ -53,6 +64,13 @@ class RustCameraRuntime:
         self._watcher = None   # waits on the renderer process we own
         self._hung = False     # the last request went unanswered, so the process is suspect
         self._restarts = []
+        self.recorder=None   # finalized before the renderer it reads from goes away
+        # The 2.5D stage the host asked for (modules/rust_stage.py); sent again after a reconnect.
+        self._stage = None
+        self.stage_info:Optional[dict]=None
+        self.stage_error:Optional[str]="the renderer's room has not been confirmed; set or clear the room before recording"
+        self.stage_rules:dict={}   # stage id -> recording rule, for the recorder
+        self._stage_lock = asyncio.Lock()
         self._registered_sources = {}
         self._mirrored_modes = {}
         self._mirrored_poses = {}
@@ -64,6 +82,9 @@ class RustCameraRuntime:
         self._mirror_dirty = False   # canonical camera state changed since the last reconciliation began
         self._reconciler = None      # the one running reconciliation task, if any
         self.last_ack:Optional[dict]=None; self.last_snapshot:Optional[dict]=None; self.last_error:Optional[str]=None
+        # Camera video for the studio's recorder (modules/native_video.py): open once the renderer answers hello.
+        self.video_error:Optional[str]=None
+        native_video.set_room_source(self.room_on_air)
         self.ensure_minimum_voxel_cameras()
 
     def ensure_minimum_voxel_cameras(self, minimum:int=2)->None:
@@ -98,31 +119,32 @@ class RustCameraRuntime:
     async def _connect(self)->None:
         if self._ws is not None or self._sub is not None:
             await self._drop_link()   # a renderer that is still running keeps its performers
+        self.stage_error = "the renderer's room has not been confirmed; set or clear the room before recording"
         self._clear_mirror_state()
         self._control_fault = None
         self.last_ack = self.last_snapshot = self.last_error = None
+        spawned_here = False
         import websockets
         try:
-            self._ws=await websockets.connect(self.url)
-        except OSError:
-            await self._stop_local_renderer()   # one of ours that no longer answers
-            await self._start_local_renderer()
-            deadline=time.monotonic()+START_TIMEOUT_SECONDS
-            while True:
-                try:
-                    self._ws=await websockets.connect(self.url)
-                    break
-                except OSError:
-                    process=self._renderer_process
-                    if process is not None and process.returncode is not None:
-                        code=process.returncode
-                        await self._stop_local_renderer()
-                        raise RuntimeError(f"packaged Rust renderer exited with code {code}{self._log_tail()}")
-                    if time.monotonic()>=deadline:
-                        await self._stop_local_renderer()
-                        raise RuntimeError("packaged Rust renderer did not open its camera-control socket"+self._log_tail())
-                    await asyncio.sleep(0.05)
-        try:
+            try:
+                self._ws=await websockets.connect(self.url, max_size=8*1024**2)
+            except OSError:
+                if self._renderer_process is not None:
+                    await self._stop_local_renderer()   # one of ours that no longer answers
+                await self._start_local_renderer()
+                spawned_here = True
+                deadline=time.monotonic()+START_TIMEOUT_SECONDS
+                while True:
+                    try:
+                        self._ws=await websockets.connect(self.url, max_size=8*1024**2)
+                        break
+                    except OSError:
+                        process=self._renderer_process
+                        if process is not None and process.returncode is not None:
+                            raise RuntimeError(f"packaged Rust renderer exited with code {process.returncode}{self._log_tail()}")
+                        if time.monotonic()>=deadline:
+                            raise RuntimeError("packaged Rust renderer did not open its camera-control socket"+self._log_tail())
+                        await asyncio.sleep(0.05)
             ack = await self._request("hello")
             if not ack.get("ok"):
                 raise RuntimeError(ack.get("error") or "camera hello rejected")
@@ -130,9 +152,122 @@ class RustCameraRuntime:
                 self._sub = self.cameras.subscribe(self._on_camera_event)
             async with self._state_lock:
                 await self._reconcile_cameras()
-        except BaseException:
-            await self._teardown()
+            await self._open_video()
+            if self._stage is not None:
+                # After a reconnect or a restarted renderer, put the room back on air.
+                try:
+                    await self._send_stage("set", self._stage)
+                    self.stage_error = None
+                except Exception as exc:
+                    self.stage_error = f"the room could not be restored: {exc}"
+            elif spawned_here and self._renderer_process is not None and self._renderer_process.returncode is None:
+                # This process starts without a stage. An already running renderer may still show a
+                # private room from another host, and the protocol has no read-only room query. Keep
+                # that attachment unconfirmed until an explicit set/clear, without changing its scene.
+                self.stage_info = None
+                self.stage_error = None
+        except BaseException as start_failure:
+            # A failed or cancelled handshake releases a renderer we just launched. If that
+            # cleanup fails too, the start failure is still what is reported.
+            try:
+                await self._teardown()
+            except BaseException as cleanup_failure:
+                raise start_failure from cleanup_failure
             raise
+
+    async def _open_video(self)->None:
+        """Ask the renderer where its camera video is served, so Rust cameras can be recorded.
+
+        A renderer without the video service still gives pose control and the Program stream; only recording
+        a Rust camera is refused then, with this error in the status.
+        """
+        import websockets
+        request_id = uuid.uuid4().hex
+        envelope = {"protocol": VIDEO_PROTOCOL, "token": self.token, "request_id": request_id, "action": "key"}
+        try:
+            # Its own socket, as for the stage: an older renderer that does not know this request must not
+            # cost the camera-control connection.
+            async with websockets.connect(self.url) as ws:
+                await asyncio.wait_for(ws.send(json.dumps(envelope, separators=(",", ":"))), timeout=5)
+                reply = json.loads(await asyncio.wait_for(ws.recv(), timeout=5))
+            if not isinstance(reply, dict) or reply.get("protocol") != VIDEO_PROTOCOL or reply.get("request_id") != request_id:
+                raise RuntimeError("this renderer does not serve camera video (rebuild it from rust_crate)")
+            native_video.set_provider(reply)
+            self.video_error = None
+        except Exception as exc:
+            native_video.clear_provider()
+            self.video_error = f"camera video unavailable: {exc}"
+
+    async def _send_stage(self, action:str, stage:Optional[dict])->None:
+        """One request on its own socket, so camera control is never disturbed."""
+        import websockets
+        request_id = uuid.uuid4().hex
+        message = {"protocol":STAGE_PROTOCOL,"token":self.token,"request_id":request_id,"action":action}
+        if stage is not None:
+            message["stage"] = stage
+        try:
+            async with websockets.connect(self.url) as ws:
+                await asyncio.wait_for(ws.send(json.dumps(message,separators=(",",":"))), timeout=5)
+                reply = json.loads(await asyncio.wait_for(ws.recv(), timeout=20))
+        except (OSError, asyncio.TimeoutError, websockets.WebSocketException, ValueError) as exc:
+            raise RuntimeError(f"the renderer did not answer the room request: {type(exc).__name__}") from exc
+        if reply.get("protocol") != STAGE_PROTOCOL:
+            raise StageRefused("this renderer is an older build without rooms; rebuild it")
+        if reply.get("request_id") != request_id:
+            raise RuntimeError("the renderer's answer was for another room request")
+        if reply.get("ok") is not True:
+            raise StageRefused(reply.get("error") or "the renderer refused the room")
+
+    def room_on_air(self)->dict:
+        """For the recorder (modules/native_video.py): the room the renderer shows, and whether that is in doubt.
+
+        In doubt while a room change is pending, after a change the renderer did not confirm (it may or may not
+        have switched), and after a room that could not be restored on reconnect, until a room is confirmed again.
+        """
+        return {"on_air": self.stage_info, "in_doubt": self.stage_error}
+
+    async def set_stage(self, stage:dict, info:dict)->None:
+        if self._stage_lock.locked():
+            # StageDirector checked live takes immediately before this call. Queuing here would let a
+            # new take start after that check and before this room is sent to the renderer.
+            raise RuntimeError("Another room change is in progress; wait for its answer before changing rooms")
+        async with self._stage_lock:
+            if not self.enabled or not self.status().get("connected"):
+                raise RuntimeError("The Rust renderer is not connected")
+            # Known before it can appear on a frame, so the recorder can never meet an unlabelled room.
+            self.stage_rules[stage["id"]] = info["recording"]
+            previous_doubt = self.stage_error
+            pending = f"the change to {info.get('room') or stage.get('id')} was not confirmed"
+            # A raw camera take must not start on the old room's permission while the renderer may already
+            # show the new room. Serialize changes so one acknowledgement cannot clear another's doubt.
+            self.stage_error = pending + " (waiting for the renderer)"
+            try:
+                await self._send_stage("set", stage)
+            except StageRefused:
+                self.stage_error = previous_doubt  # a definite no preserves the previous certainty, or doubt
+                raise
+            except Exception as exc:
+                self.stage_error = f"{pending} ({exc})"
+                raise
+            self._stage, self.stage_info, self.stage_error = stage, info, None
+
+    async def clear_stage(self)->None:
+        if self._stage_lock.locked():
+            raise RuntimeError("Another room change is in progress; wait for its answer before changing rooms")
+        async with self._stage_lock:
+            if not self.enabled or not self.status().get("connected"):
+                raise RuntimeError("The Rust renderer is not connected")
+            previous_doubt = self.stage_error
+            self.stage_error = "clearing the room was not confirmed (waiting for the renderer)"
+            try:
+                await self._send_stage("clear", None)
+            except StageRefused:
+                self.stage_error = previous_doubt
+                raise
+            except Exception as exc:
+                self.stage_error = f"clearing the room was not confirmed ({exc})"
+                raise
+            self._stage = self.stage_info = self.stage_error = None
 
     async def stop(self)->None:
         self._wanted = False
@@ -140,16 +275,39 @@ class RustCameraRuntime:
             await self._teardown()
 
     async def _teardown(self)->None:
+        """Finish any recording first, then let go of the link and any renderer we started."""
+        native_video.clear_provider()
+        self.stage_error = "the renderer is disconnected; its room has not been confirmed"
+        recording_failure = None
         try:
-            await self._drop_link()
+            try:
+                if self.recorder is not None:
+                    await self.recorder.stop()
+            except BaseException as exc:
+                recording_failure = exc
         finally:
-            await self._stop_local_renderer()
+            # A failed summary write (or cancellation) must not leave a renderer, socket, subscriber
+            # or mirror task alive. Preserve the recording failure after completing this teardown.
+            try:
+                try:
+                    await self._drop_link()
+                finally:
+                    await self._stop_local_renderer()
+            except BaseException as cleanup_failure:
+                if recording_failure is not None:
+                    raise recording_failure from cleanup_failure
+                raise
+        if recording_failure is not None:
+            raise recording_failure
 
     async def _drop_link(self)->None:
-        if self._sub is not None: self.cameras.unsubscribe(self._sub); self._sub=None
+        subscription, self._sub = self._sub, None
+        if subscription is not None:
+            self.cameras.unsubscribe(subscription)
         pending=list(self._tasks)
         for task in pending: task.cancel()
         if pending: await asyncio.gather(*pending,return_exceptions=True)
+        self._tasks.clear()
         self._mirror_dirty = False; self._reconciler = None
         ws, self._ws = self._ws, None
         self._clear_mirror_state()
@@ -172,7 +330,10 @@ class RustCameraRuntime:
             try:
                 if process_exited or self._hung:
                     self._hung = False
-                    await self._teardown()
+                    try:
+                        await self._teardown()   # finishes a recording that was running on the old renderer
+                    except Exception as exc:
+                        self.last_error = f"the recording on the stopped renderer did not finish cleanly: {exc}"
                 await self._connect()
             except asyncio.CancelledError:
                 raise
@@ -187,6 +348,8 @@ class RustCameraRuntime:
         self.last_snapshot=None
         await asyncio.sleep(0.5)
         await self._recover(process_exited=True)
+
+
 
     def _renderer_binary(self)->Path:
         configured=os.getenv("PUBCAST_RENDERER_BINARY","").strip()
@@ -543,4 +706,6 @@ class RustCameraRuntime:
                 "renderer_log":str(self._log_path()),"renderer_restarts":len(self._restarts),
                 "renderer_adapter":(snapshot or {}).get("frame",{}).get("adapter") if isinstance((snapshot or {}).get("frame"),dict) else None,
                 "last_ack":self.last_ack,"last_snapshot":self.last_snapshot,"last_error":self.last_error,
-                "camera_control_fault":self._control_fault}
+                "camera_control_fault":self._control_fault,
+                "camera_video":(dict(native_video.provider().public(), ready=True) if native_video.available()
+                                else {"ready":False,"error":self.video_error})}

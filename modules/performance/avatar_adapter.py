@@ -11,6 +11,17 @@ CANONICAL_ALIASES={
  "left_hip":"left_hip","left_knee":"left_knee","left_ankle":"left_ankle","left_foot":"left_foot",
  "right_hip":"right_hip","right_knee":"right_knee","right_ankle":"right_ankle","right_foot":"right_foot",
 }
+# Tracker words -> the PubCast skeleton point names MocapRetargeter reads (same rules as
+# modules/mocap_precision.py POSE_LANDMARK_MAP: each point is named for the bone that ends there).
+SKELETON_POINTS={
+ "hips":"Pelvis","spine":"Spine_01","chest":"Spine_03","neck":"Neck_01","head":"Head",
+ "left_elbow":"UpperArm_L","left_wrist":"LowerArm_L","left_hand":"Hand_L",
+ "right_elbow":"UpperArm_R","right_wrist":"LowerArm_R","right_hand":"Hand_R",
+ "left_hip":"Thigh_L","left_knee":"Calf_L","left_ankle":"Foot_L","left_foot":"Toe_L",
+ "right_hip":"Thigh_R","right_knee":"Calf_R","right_ankle":"Foot_R","right_foot":"Toe_R",
+}
+# Tracker words used only to build other points (the shoulders make the clavicles and Spine_03).
+TRACKER_POINTS={"left_shoulder","right_shoulder"}
 # Common MediaPipe landmark indexes -> canonical names.
 MEDIAPIPE={0:"head",11:"left_shoulder",12:"right_shoulder",13:"left_elbow",14:"right_elbow",15:"left_wrist",16:"right_wrist",
            23:"left_hip",24:"right_hip",25:"left_knee",26:"right_knee",27:"left_ankle",28:"right_ankle",31:"left_foot",32:"right_foot"}
@@ -75,12 +86,43 @@ class AvatarPerformanceAdapter:
         conf=sum((j["confidence"] for j in joints.values()),0.0)/max(1,len(joints))
         return CanonicalPerformancePacket(avatar_id=avatar_id,timestamp=float(timestamp or time.time()),frame_index=frame_index,joints=joints,blendshapes=bs,source=source,global_confidence=conf)
 
+    @staticmethod
+    def skeleton_points(joints:Mapping[str,Mapping[str,float]])->Dict[str,dict]:
+        """Name the packet's points the way the performer's retargeter reads them.
+
+        The packet uses tracker words ("hips", "left_elbow"); MocapRetargeter measures each bone between two
+        points named for the 25-bone PubCast skeleton ("Pelvis", "UpperArm_L"), the names that
+        modules/mocap_precision.py gives MediaPipe landmarks (POSE_LANDMARK_MAP, SYNTHETIC_JOINTS and its
+        clavicle step). This follows those same rules, so both ways in to the performer agree. A point the
+        packet already names in skeleton form (for example "Spine_01") passes through unchanged.
+        """
+        out:Dict[str,dict]={}
+        for name,p in joints.items():
+            target=SKELETON_POINTS.get(name)
+            if target is None and name not in TRACKER_POINTS:
+                out.setdefault(name,dict(p))
+            elif target is not None:
+                out[target]=dict(p)
+        def mid(a,b,wa=0.5):
+            return {k:(a[k]*wa+b[k]*(1.0-wa)) if k!="confidence" else min(a.get(k,1.0),b.get(k,1.0)) for k in ("x","y","z","confidence")}
+        ls,rs=joints.get("left_shoulder"),joints.get("right_shoulder")
+        if ls and rs:
+            out.setdefault("Spine_03",mid(ls,rs))
+            # mocap_precision: the clavicle point sits 0.3 of the way from the shoulder girdle to each shoulder.
+            out["Clavicle_L"]=mid(out["Spine_03"],ls,0.3)
+            out["Clavicle_R"]=mid(out["Spine_03"],rs,0.3)
+        if "Neck_01" not in out and "Spine_03" in out and joints.get("head"):
+            # Halfway from the shoulder girdle to the head. (mocap_precision approximates the neck from the
+            # left shoulder alone, which leans the head to one side.)
+            out["Neck_01"]=mid(out["Spine_03"],joints["head"])
+        return out
+
     def to_precision_frame(self, packet:CanonicalPerformancePacket):
         """Convert the capture-neutral packet to the existing performer contract."""
         import numpy as np
         from modules.avatar_performer import PrecisionMocapFrame, JointPose, Quaternion
         poses={}
-        for name,j in packet.joints.items():
+        for name,j in self.skeleton_points(packet.joints).items():
             poses[name]=JointPose(
                 position=np.array([j["x"],j["y"],j["z"]],dtype=np.float64),
                 rotation=Quaternion.identity(),

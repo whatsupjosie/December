@@ -42,3 +42,10 @@ The text above is kept as the record of 2026-12-04. What is true of the two file
 
 Checked: the Rust tests on Linux (Vulkan and OpenGL, software) and as a Windows build under Wine 11 (DirectX 12 and the
 default choice, software). Not checked: real Windows, any real graphics card, an offline source build.
+
+## 2026-12-14 (later): rebuilt again with the row 7 renderer (Claude, main-assembly)
+
+Both binaries were rebuilt from the combined source (rooms, multicamera video, shared start and end of a take's
+feeds). `bin/ws_renderer` SHA-256 `86ab14134f297b57cc4355a7ddbe99641bb43f87577c386b0633801059f3a3c6`; `bin/ws_renderer.exe` SHA-256 `360638ec865ddf85fa978c3afbfd9206ac65486826896703eafecc233ca3de1c`. The checksums in
+the section above are of the earlier build of the same day and no longer match. Checked: 39 renderer tests on Linux
+and as the Windows build under Wine 11 (default and DirectX 12).
