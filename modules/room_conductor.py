@@ -707,8 +707,11 @@ class RoomConductor:
         result = {"completed": "green", "declined": "red", "deferred": "partial"}.get(state, "unknown")
         try:
             case = self._cases.open_case("conductor", ref, situation)
+            # An offer is Jeremy's own harmless course (the character may decline), so Pub Manager's gate lets
+            # Jeremy make it on his own (modules/jeremy_cases.gate).
             self._cases.record_try(case["id"], course, result,
-                                   confirmed=f"turn request ended {state}", by=by)
+                                   confirmed=f"turn request ended {state}", by=by,
+                                   action="invite", actor="system:jeremy")
         except Exception as exc:
             logger.debug("jeremy: case memory skipped for %s: %s", ref, exc)
 

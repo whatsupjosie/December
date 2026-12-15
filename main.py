@@ -1531,6 +1531,36 @@ async def lifespan(application: FastAPI):
     from modules.jeremy_cases import JeremyCases
     global jeremy_cases
     jeremy_cases = JeremyCases(DATA_DIR / "system" / "system_memory.db")
+    # The starting library (modules/case_library.py, blueprint 9.3, 2026-12-15): the user manual's procedures, Jeremy's
+    # protocols and the test kit's development cases, seeded at every start (nothing already there is added twice). It
+    # is a first guess only, kept apart from results seen. Never fatal: a start without it still has every case seen.
+    try:
+        from modules.case_library import seed_library
+        from modules.cricket_manual import CricketManual as _LibraryManual
+        application.state.case_library = seed_library(jeremy_cases, manual=_LibraryManual())
+        logger.info("Jeremy's starting library: %s added, %s already there (%s)", application.state.case_library["added"],
+                    application.state.case_library["already_there"], application.state.case_library["from"])
+    except Exception as exc:
+        application.state.case_library = {"ok": False, "reason": str(exc)}
+        logger.exception("Jeremy's starting library could not be seeded")
+    # Each person's own case record (modules/person_cases.py, blueprint 9.3): what helped this person and what did not,
+    # kept as evidence in Jeremy's own vessel (data/pubpartner/vessels/jeremy.pubpartner), under the keeper
+    # jeremy_cricket. Not in Alex's book: Cricket data does not cross into PubPartner without the owner's say.
+    global person_cases
+    person_cases = None
+    try:
+        from modules.jeremy_vessel import vessel_path as _jeremy_vessel_path
+        from modules.person_cases import PersonCases
+        from modules.pubpartner_vessel.memory import EvidenceMemory
+        from modules.pubpartner_vessel.store import VesselStore
+        if _jeremy_vessel_path(DATA_DIR).is_file():
+            person_cases = PersonCases(EvidenceMemory(VesselStore.open(_jeremy_vessel_path(DATA_DIR))))
+            logger.info("Each person's case record is kept in Jeremy's vessel")
+        else:
+            logger.warning("Each person's case record is off: Jeremy's vessel is not there")
+    except Exception:
+        person_cases = None
+        logger.exception("Each person's case record could not be opened in Jeremy's vessel")
     # Three different people reporting the same problem start an investigation (modules/investigation.py): security's
     # checklist (system error, hack, virus) and the trace from a command to an address to an account.
     from modules.investigation import Investigations
@@ -1638,7 +1668,7 @@ async def lifespan(application: FastAPI):
         viewer=_cricket_viewer, may_send=_cricket_may_send, barred=_cricket_barred, name_of=_cricket_name_of,
         people=_people_names, senior=_is_senior, in_charge=_in_charge, on_change=_cricket_changed,
         session_here=_cricket_session_here, on_jeremy=_jeremy_first_look, record_case=_jeremy_case,
-        cases=jeremy_cases),
+        cases=jeremy_cases, person_cases=person_cases),
         roster=cricket_roster, places=ManualMap(Path(__file__).resolve().parent), intake=jeremy_intake,
         door_for=lambda user, role, room: pubworld_doors.room_status(user, role, room),
         investigate=investigation_router.investigate))
@@ -5269,6 +5299,7 @@ cricket_line: Optional[CricketLine] = None
 cricket_roster = None          # modules/cricket_roster.CricketRoster, set at startup
 jeremy_intake = None           # modules/jeremy_queue.JeremyIntake: Jeremy's inbox, set at startup
 jeremy_cases = None            # modules/jeremy_cases.JeremyCases: Jeremy's case memory, set at startup
+person_cases = None            # modules/person_cases.PersonCases: each person's case record, in Jeremy's vessel
 
 
 def _system_check_line() -> str:
@@ -5284,6 +5315,31 @@ def _system_check_line() -> str:
             + (f" Not running or not complete: {', '.join(down)}." if down else ""))
 
 
+def _what_led_to(item: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """The case this intake item came from, for a trail of association (blueprint 9.3: "Every memory is a stepping
+    stone to and from somewhere"): the Cricket case of the request itself, or else the same person's own request in
+    the last day whose manual answer did not get them there (they tried the manual, it failed, then this came to
+    Jeremy). Only the case's id is kept, never anyone's words. None when nothing led to it."""
+    rid = item.get("report_id") or ""
+    if jeremy_cases is None or not rid:
+        return None
+    case = jeremy_cases.find("cricket", rid)
+    if case is not None or cricket_line is None:
+        return case
+    try:
+        user = cricket_line.about(rid)["user"]
+        since = time.time() - 86400
+        for earlier in cricket_line.mine(user):
+            if earlier["id"] == rid or (earlier.get("updated") or 0) < since:
+                continue
+            case = jeremy_cases.find("cricket", earlier["id"])
+            if case and case["tries"] and case["tries"][-1]["result"] in ("red", "partial"):
+                return case
+    except Exception:
+        logger.exception("What led to Jeremy's item %s could not be read", item.get("id"))
+    return None
+
+
 async def _jeremy_first_look(item: Dict[str, Any]) -> None:
     """Something went into Jeremy's intake. For a failing system Jeremy runs the system check and keeps it with the
     item; either way he says on the host line that it is there (never anyone's words), for the owner to open."""
@@ -5292,7 +5348,8 @@ async def _jeremy_first_look(item: Dict[str, Any]) -> None:
         jeremy_intake.attach_check(item["id"], note)
     if jeremy_cases is not None:                      # a case for it from the start, so every try is kept
         from modules.jeremy_cases import situation_for_intake
-        jeremy_cases.open_case("intake", item["id"], situation_for_intake(item))
+        came_from = _what_led_to(item)               # a trail of association (blueprint 9.3)
+        jeremy_cases.open_case("intake", item["id"], situation_for_intake(item), led_from=came_from["id"] if came_from else "")
     await _jeremy(f"{item['from']} put something in front of me ({item['urgency']}): {item['subject']}."
                   + (f" {note}" if note else "") + " The owner can open it under For Jeremy in the Cricket.",
                   ref=item["id"])

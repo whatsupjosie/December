@@ -576,6 +576,7 @@ The brain and the heart share one case memory.
   - Unknown courses go last, and only when harmless and undoable.
   - When the list runs out, pass it up with everything that was tried.
 - **Update, December 14, 2026 (RAN, built), Claude Opus 5.5:** the whole-copy home is built and wired: modules/jeremy_cases.py, in Jeremy's own store (data/system/system_memory.db, beside SystemMemory). Every try on an item in Jeremy's intake is kept with its result (worked, partly, didn't, not known), and odds are counted from an even first guess with how sure it is said in words. For Jeremy in the Cricket ranks what worked before, puts a course that failed on this item last, keeps the item open on a red light and closes it on a green one. The Cricket's "Did that get you there?" is recorded: writing back is a miss for that manual entry, the person closing it is a hit. Not built yet: the per-person home in the vessel's EvidenceMemory, trails, verify-or-ask, the question chooser, Pub Manager's gate on tries, and the starting library below. See docs/sessions/2026-12-13_wire_it_in_session.md, section "Jeremy's case memory".
+- **Update, December 15, 2026 (RAN, built), Claude Opus 5.5:** the rest of this section is built and wired: verify-or-ask (lean on it, ask, check first, from the number of results, the build and their age), Pub Manager's decision classes as the gate on every try, one try at a time, a failed try undone before the next, unknown courses last and only when harmless and undoable, passing it up with every try listed, trails of association with a dig limit by urgency, and the starting library (the user manual, Jeremy's protocols, the test kit's development cases, never the held-out ones), kept apart from results seen. The per-person home is in Jeremy's own vessel's EvidenceMemory, not Alex's book, pending Josie's say (section 8). Not built: her written examples (not found) and her saved conversations (her decision). See handoffs/JEREMY_REASONING_CHAPTER_2026-12-15.md.
 - **The starting library:**
   - the user manual's procedures;
   - Jeremy's protocols;
@@ -590,6 +591,7 @@ The four question choosers become one service.
 - **What it does.** Given the possibilities still open and their odds, it picks the question that best separates them, and words it kindly.
 - **Who uses it:** the calibration screen, Alex in conversation, PEQ's follow-ups, and every Cricket when it needs to clarify.
 - **Her rules apply everywhere:** never tell people how they feel; no safety-check questions; treat jokes as jokes.
+- **Update, December 15, 2026 (RAN, built), Claude Opus 5.5:** the one chooser is modules/question_chooser.py, with her rules built in. Every Cricket uses it to ask which of two manual entries is meant, and Jeremy uses it in verify-or-ask. The calibration screen, Alex in conversation, PEQ's follow-ups and CRE-EQ's planner are not switched to it yet, so nothing already tested changes; whether to switch them is Josie's call. See handoffs/JEREMY_REASONING_CHAPTER_2026-12-15.md.
 
 ### 9.5 The catalog and the librarian
 

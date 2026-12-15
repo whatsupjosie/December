@@ -12,6 +12,29 @@ you saw.
 
 ---
 
+## Jeremy's reasoning chapter (added December 15, 2026, from handoffs/JEREMY_REASONING_CHAPTER_2026-12-15.md)
+
+1. **For Jeremy in a real browser.** Signed in as the owner, have a guest write "the whole studio crashed" in their
+   Cricket. Open For Jeremy: the item should end with a line saying what to do now (with nothing known yet, that it is
+   passed up to you). Type "muted the guest", press **Didn't work**. The try should say "Undo it first" only if it was
+   recorded with a Pub Manager action (the page cannot name one yet, so through the page it won't). Then record a second
+   try: it should be accepted.
+2. **The undo button.** Through the API, record a failed try with `"action": "mute_user"` on an item, then open For
+   Jeremy in a browser. The try should say "Undo it first: unmute_user." with an **It was undone** button. Press it: the
+   try should then say "Undone".
+3. **Asking which entry.** As a guest, ask your Cricket "How do I open the log?". It should ask whether you mean “The
+   Positions and security log page” or “The security log”. Answer "the second one": it should answer from the security
+   log entry.
+4. **Not offered again.** As a guest, ask "How do I freeze someone?", then write back "that didn't help". Ask the same
+   again a little later: your Cricket should not give you "Freezing someone" again. As another guest, ask the same: they
+   should get it.
+5. **On Windows.** Start PubCast from the Windows launcher and check the start-up log for "Jeremy's starting library"
+   and "Each person's case record is kept in Jeremy's vessel".
+
+*Submitted by Claude Opus 5.5 (AI, Anthropic) on December 15, 2026. main-assembly.*
+
+---
+
 ## Jeremy's conductor offers and identity (added December 14, 2026, from handoffs/JEREMY_CONDUCTOR_WIRING_2026-12-14.md)
 
 1. **Jeremy on your real Ollama.** With the Gemma 1B model (`google_gemma-3-1b-it-Q4_K_L:latest`) served, set

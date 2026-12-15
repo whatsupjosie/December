@@ -18,7 +18,7 @@ import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -119,6 +119,14 @@ class Found:
 
 
 @dataclass
+class Tie:
+    """Two sections answer about as well and in different words: the Cricket asks which one is meant
+    (modules/question_chooser.py) instead of guessing. ``scores`` are their match scores."""
+    titles: Tuple[str, str]
+    scores: Tuple[float, float]
+
+
+@dataclass
 class Piece:
     """One thing the Cricket can hand over: a whole section, or one line of its "If something goes wrong"."""
     title: str
@@ -200,6 +208,7 @@ class CricketManual:
         self._stamp: Optional[float] = None
         self.pieces: List[Piece] = []
         self._idf: Dict[str, float] = {}
+        self._tie: Optional[Tie] = None
 
     def _load(self) -> None:
         try:
@@ -224,16 +233,29 @@ class CricketManual:
         self._load()
         return bool(self.pieces)
 
-    def find(self, question: str) -> Optional[Found]:
-        """The best piece, or None when the manual has no clear answer (then a person answers, as before)."""
+    def find(self, question: str, skip: Optional[Callable[[str], bool]] = None) -> Optional[Found]:
+        """The best piece, or None when the manual has no clear answer (then a person answers, as before).
+        ``skip(title)`` leaves out entries that must not be offered, such as one that did not get this person there
+        before (modules/person_cases.py)."""
+        found, _ = self.find_or_tie(question, skip)
+        return found
+
+    def find_or_tie(self, question: str, skip: Optional[Callable[[str], bool]] = None) -> Tuple[Optional[Found], Optional[Tie]]:
+        """As find, and when there is no answer because two sections answer about as well, the two of them."""
+        self._tie: Optional[Tie] = None
+        found = self._find(question, skip)
+        return found, (None if found is not None else self._tie)
+
+    def _find(self, question: str, skip: Optional[Callable[[str], bool]] = None) -> Optional[Found]:
         self._load()
-        if not self.pieces:
+        pieces = [p for p in self.pieces if not (skip and skip(p.title))]
+        if not pieces:
             return None
         asked = list(dict.fromkeys(words_of(question)))
         if not asked:
             return None
         # A message the person is looking at, quoted back nearly whole, is the surest match there is.
-        for piece in self.pieces:
+        for piece in pieces:
             if piece.message:
                 said = set(words_of(piece.message))
                 if len(said) >= 2 and len(said & set(asked)) >= max(2, math.ceil(len(said) * 0.75)):
@@ -243,7 +265,7 @@ class CricketManual:
         troubled = bool(_TROUBLE.search(str(question).replace("\u2019", "'")))
         rare = 1.0 + math.log(1 + len(self.pieces))       # a word no section uses
         scored: List[Tuple[float, int, Piece]] = []
-        for index, piece in enumerate(self.pieces):
+        for index, piece in enumerate(pieces):
             hits = [w for w in asked if w in piece.weighted]
             # it must share a word with the title, or with what is on screen for a "goes wrong" line
             if not hits or max(piece.weighted[w] for w in hits) < 3.0:
@@ -275,22 +297,38 @@ class CricketManual:
             # Two sections answer about as well. Hand over the first and name the other, if it uses the same words.
             if rival[1].kind == "section" and best.kind == "section" and set(found) <= set(rival[1].weighted):
                 return Found(best, also=rival[1].title)
+            self._tie = Tie((best.title, rival[1].title), (best_score, rival[0]))
             return None
         return Found(best)
 
-    def answer(self, question: str, seed: str = "", voice: Optional[Dict[str, Any]] = None) -> Optional[Dict[str, str]]:
+    def entry(self, title: str) -> Optional["Piece"]:
+        """The entry with this title (a section before a "goes wrong" line), or None."""
+        self._load()
+        named = [p for p in self.pieces if p.title == title]
+        return next((p for p in named if p.kind == "section"), named[0] if named else None)
+
+    def answer_with(self, title: str, seed: str = "", voice: Optional[Dict[str, Any]] = None) -> Optional[Dict[str, str]]:
+        """The Cricket's answer from one named entry: used once a person has said which of two entries they meant."""
+        piece = self.entry(title)
+        return None if piece is None else self._say(Found(piece), seed or title, voice)
+
+    def answer(self, question: str, seed: str = "", voice: Optional[Dict[str, Any]] = None,
+               skip: Optional[Callable[[str], bool]] = None) -> Optional[Dict[str, str]]:
         """What the Cricket says, or None. `seed` picks the opening line so it isn't the same every time. `voice` is
         the person's own Cricket's lines (``openers``, ``openers_for_a_message``, ``closer``, from its cartridge);
         without it, the lines above."""
-        found = self.find(question)
+        found = self.find(question, skip)
         if found is None:
             return None
+        return self._say(found, seed or question, voice)
+
+    def _say(self, found: Found, seed: str, voice: Optional[Dict[str, Any]]) -> Dict[str, str]:
         piece = found.piece
         voice = voice or {}
         openers = tuple(voice.get("openers") or OPENERS)
         for_message = tuple(voice.get("openers_for_a_message") or OPENERS_FOR_A_MESSAGE)
         closer = str(voice.get("closer") or CLOSER)
-        pick = sum(map(ord, seed or question))
+        pick = sum(map(ord, seed))
         if piece.kind == "trouble":
             words = (f"{for_message[pick % len(for_message)]} "
                      f"It's in the manual under “{piece.title}”:\n\n{piece.text}\n\n{closer}")

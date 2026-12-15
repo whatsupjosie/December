@@ -2501,3 +2501,61 @@ and Jeremy's own call carried his identity after his own prompt. Starters, timin
 wardrobe checks are each tested on their own. Not checked with a real Ollama, in a browser, or on Windows.
 
 *Submitted by Claude Opus 5.5 (AI, Anthropic) on December 14, 2026. main-assembly.*
+
+## How Jeremy decides what to try next, and each person's own record
+
+Jeremy now checks before he leans on what worked before, keeps to Pub Manager's safety rules on every try, remembers
+what helped each person, follows what led to a problem, and asks one question when two answers are a close call.
+
+**How to reach it**
+
+- **For Jeremy** in the Cricket panel (owner only). Each open item now ends with one line saying what to do now: try a
+  course, ask one question first, or pass it up to you with everything tried listed. Each course says **lean on it**,
+  **ask**, **check first** or **untried**. If something came before it (the same person's how-to that didn't get them
+  there), the item says what led to it.
+- The library: `/api/cricket/jeremy/library` on PubCast's address (owner only). `counts.library` says how many entries
+  came from each source of the starting library.
+- Each person's own record is kept in Jeremy's vessel, `data/pubpartner/vessels/jeremy.pubpartner`.
+
+**What it does**
+
+- **Check before leaning on it.** A course that worked three or more times recently: lean on it. Fewer than three
+  results: ask before relying on it. It worked only on an older build of PubCast, or its last result is more than 180
+  days old: check first.
+- **Pub Manager's rules on every try.** Kicking and banning are only ever done by a person. Muting, holding, freezing
+  and the like are done automatically only when Pub Manager approves. Jeremy's own harmless courses (pointing someone to
+  the manual, inviting a character) are always allowed. A course nobody has described is only tried by a person.
+- **One try at a time.** A try whose result isn't known yet must be settled first. A try that failed and has an undo
+  (muting is undone by unmuting) must be undone first: press **It was undone** on that try, then record the next.
+- **Passing it up.** When nothing fresh is left, Jeremy passes it to you with every try listed.
+- **How far he digs.** When fewer than two courses are known, he looks at related matters: one step for a small matter,
+  two for a medium one, three for an important or critical one.
+- **One question.** When two courses are a close call, he asks one question that would settle it, for a medium or
+  important matter. A critical one is never held up by a question; a small one doesn't take your time.
+- **Each person's own record.** When a manual entry didn't get someone there (they wrote back for a person), their
+  Cricket doesn't offer them that entry again. Someone else still gets it.
+- **Asking which you mean.** When two manual entries answer equally well, your Cricket asks which one you mean. Say
+  "the first one", "the second one", or a few words of the title, and it answers from that entry.
+- **The starting library.** At every start PubCast adds the user manual's entries, Jeremy's protocols and the test
+  kit's practice cases. These are a first guess only, never counted as results, and said as such ("never tried for
+  real; the starting library has it fit 5 of 6 of its cases").
+
+**If something goes wrong**
+
+- **"A failed try is undone before the next"** when recording a try: the last try failed and has an undo. Do the undo,
+  press **It was undone** on it, then record the next try.
+- **"One try at a time"**: the last try has no result yet. Record how it turned out first.
+- **"... may not try that"**: Pub Manager's rules don't let that actor make that try. A person can.
+- **The start-up log has no "Jeremy's starting library" line**, or says it could not be seeded: Jeremy still works from
+  every case seen; only the first guesses are missing. The log line after it says why.
+- **"Each person's case record is off: Jeremy's vessel is not there"**: his wardrobe file is missing, so his vessel was
+  not made. Put `data/pubpartner/wardrobes/jeremy.ppwear` back and restart.
+- **The Cricket keeps asking which entry you mean:** your answer didn't clearly pick one. Use "first" or "second".
+
+**Checked:** automated tests on Linux, including a real start of PubCast with sign-in required: the library is seeded,
+a miss for one person is kept in Jeremy's vessel and that entry isn't offered to them again, the which-entry question
+and its answer, a failed mute blocking the next try until it is undone, and a crash linked to the how-to before it. The
+For Jeremy lines and the **It was undone** button were checked with a simulated page (jsdom) against the real server,
+not in a real browser. Not checked on Windows, a phone or a screen reader.
+
+*Submitted by Claude Opus 5.5 (AI, Anthropic) on December 15, 2026. main-assembly.*

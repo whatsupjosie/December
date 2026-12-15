@@ -31,10 +31,28 @@ Ranking is by chance of working, then by how much evidence stands behind it. The
 fixing it and the cost and disruption of each course; none of those is recorded anywhere yet, so they are not
 guessed at here. Nothing in this file decides or acts: it records and it ranks, and a person chooses.
 
-No AI. No network. Works offline. Built by Claude Opus 5.5 (AI, Anthropic), 2026-12-14.
+The rest of the reasoning chapter (blueprint 9.3), added 2026-12-15:
+  - The safety gate on tries: Pub Manager's decision classes (modules/pub_manager_decision.ACTION_POLICIES). A course
+    may name a Pub Manager action or one of Jeremy's own harmless courses (an invitation a character may decline,
+    pointing a person to a manual entry). An automatic actor ("system:...") may record a try only where the class
+    lets it: never class D, class C only with a person's approval, classes A and B only with Pub Manager's approved
+    decision, and a course nobody has described never. One try at a time: a try whose result is not known yet is
+    settled before the next. A failed try is undone before the next, when it has something to undo.
+  - Unknown courses go last, and are offered only when harmless and undoable. When the list runs out, it is passed
+    up with everything that was tried.
+  - Verify-or-ask: each offered course says whether to lean on it, check first (it worked on another build of the
+    program, or long ago) or ask (too few results, or a close call), and the one question chooser
+    (modules/question_chooser.py) picks the question. A priority limit decides how far to dig and whether asking is
+    worth the time.
+  - Trails of association beyond one step: what led to a case and what it led to (led_from), and other matters where
+    the same course worked. Each step says why it was taken.
+  - The build each try happened on is kept with it.
+
+No AI. No network. Works offline. Built by Claude Opus 5.5 (AI, Anthropic), 2026-12-14 and 2026-12-15.
 """
 from __future__ import annotations
 
+import os
 import re
 import secrets
 import sqlite3
@@ -49,6 +67,20 @@ RESULTS = (GREEN, RED, PARTIAL, UNKNOWN)
 RESULT_WORDS = {GREEN: "worked", RED: "didn't work", PARTIAL: "partly worked", UNKNOWN: "not known yet"}
 
 CLOSE_MATCH = 0.5          # share of situation words two situations must have in common to count as similar
+STALE_DAYS = 180           # a result older than this is checked before it is leaned on
+LEAN_ON = 3                # known results a course needs before it is leaned on without asking
+
+# The priority limit on how far to dig (blueprint 9.3, from her November 27 design): how many steps of association
+# to follow, and whether a question to a person is worth their time at this urgency. A critical matter is not held
+# up by a question; a small one does not take a person's time.
+DIG = {"low": 1, "medium": 2, "high": 3, "critical": 3}
+ASK = {"low": False, "medium": True, "high": True, "critical": False}
+
+# Jeremy's own courses, which change nothing that can't be taken back.
+JEREMY_COURSES = {
+    "invite": "an invitation a character may decline",
+    "manual_entry": "pointing a person to an entry of the user manual",
+}
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS cases (
@@ -63,7 +95,101 @@ CREATE TABLE IF NOT EXISTS case_tries (
     by TEXT NOT NULL DEFAULT '', at REAL NOT NULL, was TEXT NOT NULL DEFAULT '', changed REAL);
 CREATE INDEX IF NOT EXISTS tries_of ON case_tries(case_id, n);
 CREATE INDEX IF NOT EXISTS tries_course ON case_tries(course_key);
+CREATE INDEX IF NOT EXISTS cases_led ON cases(led_from);
+CREATE TABLE IF NOT EXISTS course_profiles (
+    course_key TEXT PRIMARY KEY, course TEXT NOT NULL, action TEXT NOT NULL DEFAULT '', harmless INTEGER,
+    undo TEXT, source TEXT NOT NULL DEFAULT '', at REAL NOT NULL);
 """
+# Columns added after the first version; added to an older store when it is opened. Nothing is dropped.
+_LATER_COLUMNS = {"build": "TEXT NOT NULL DEFAULT ''", "action": "TEXT NOT NULL DEFAULT ''",
+                  "undo": "TEXT NOT NULL DEFAULT ''", "undone": "REAL", "undone_by": "TEXT NOT NULL DEFAULT ''",
+                  "undone_how": "TEXT NOT NULL DEFAULT ''", "actor": "TEXT NOT NULL DEFAULT ''"}
+
+
+class NotYet(ValueError):
+    """A try that must wait: the last try's result is not known, or a failed try has not been undone."""
+
+
+class Refused(PermissionError):
+    """Pub Manager's decision classes do not let this actor make this try."""
+
+
+_BUILD: Optional[str] = None
+
+
+def current_build() -> str:
+    """The build of the program running now: PUBCAST_BUILD if set, else the commit in .git, else "unknown"."""
+    global _BUILD
+    if _BUILD is None:
+        found = os.environ.get("PUBCAST_BUILD", "").strip()
+        if not found:
+            git = Path(__file__).resolve().parents[1] / ".git"
+            try:
+                head = (git / "HEAD").read_text(encoding="utf-8").strip()
+                if head.startswith("ref: "):
+                    ref = head[5:]
+                    loose = git / ref
+                    if loose.is_file():
+                        found = loose.read_text(encoding="utf-8").strip()
+                    else:
+                        for line in (git / "packed-refs").read_text(encoding="utf-8").splitlines():
+                            if line.endswith(" " + ref):
+                                found = line.split()[0]
+                else:
+                    found = head
+            except OSError:
+                found = ""
+        _BUILD = (found[:10] if found else "unknown")
+    return _BUILD
+
+
+def is_automatic(actor: str) -> bool:
+    return str(actor).startswith("system:")
+
+
+def profile_of(action: str, undo: Optional[str] = None) -> Dict[str, Any]:
+    """What is known about a course from its action: who may do it, whether it is harmless, and how it is undone.
+    ``harmless`` and ``undo`` are None when nobody has said."""
+    action = str(action or "").strip()
+    if action in JEREMY_COURSES:
+        return {"action": action, "class": "jeremy", "harmless": True, "undo": "" if undo is None else undo,
+                "words": JEREMY_COURSES[action]}
+    try:
+        from .pub_manager_decision import ACTION_POLICIES
+    except Exception:                                       # pragma: no cover - the policy file is part of the build
+        ACTION_POLICIES = {}
+    policy = ACTION_POLICIES.get(action)
+    if policy is not None:
+        rollback = policy.rollback_action or ""
+        return {"action": action, "class": policy.authority_class, "harmless": False,
+                "undo": rollback if undo is None else undo, "reversible": policy.reversible,
+                "words": policy.description}
+    return {"action": "", "class": "", "harmless": None, "undo": undo, "words": ""}
+
+
+def gate(action: str, actor: str, decision: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """Pub Manager's decision classes as the safety gate (blueprint 9.3). Says who may make this try and why.
+    ``decision`` is Pub Manager's own (PubManagerDecisionEngine.evaluate) when an automatic actor has one."""
+    p = profile_of(action)
+    automatic = is_automatic(actor)
+    if p["class"] == "jeremy":
+        return {"may": True, "who": "Jeremy", "class": "jeremy", "why": f"{p['words']}: harmless and undoable"}
+    if p["class"] == "D":
+        return {"may": not automatic, "who": "a person", "class": "D",
+                "why": "Pub Manager's class D: a person must do this, never anything automatic"}
+    if p["class"] == "C":
+        ok = (not automatic) or bool(decision and decision.get("approved"))
+        return {"may": ok, "who": "a person's approval", "class": "C",
+                "why": "Pub Manager's class C: never automatic without a person's approval"}
+    if p["class"] in ("A", "B"):
+        approved = bool(decision and decision.get("approved"))
+        ok = (not automatic) or approved
+        return {"may": ok, "who": "Pub Manager's approval" if automatic else "a person", "class": p["class"],
+                "why": f"Pub Manager's class {p['class']}: automatic only when Pub Manager approves it"
+                       + (" (it did)" if approved else (" (it has not)" if automatic else ""))}
+    return {"may": not automatic, "who": "a person", "class": "",
+            "why": "nobody has said whether it is harmless and undoable, so only a person may try it"}
+
 
 _IDS = re.compile(r"\b[A-Za-z]{1,4}[-_][0-9a-f]{4,}\b")
 _WORD = re.compile(r"[a-z0-9]+")
@@ -115,6 +241,10 @@ class JeremyCases:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self._db() as db:
             db.executescript(_SCHEMA)
+            have = {r[1] for r in db.execute("PRAGMA table_info(case_tries)")}
+            for name, kind in _LATER_COLUMNS.items():
+                if name not in have:
+                    db.execute(f"ALTER TABLE case_tries ADD COLUMN {name} {kind}")
 
     @contextmanager
     def _db(self) -> Iterator[sqlite3.Connection]:
@@ -148,26 +278,102 @@ class JeremyCases:
             row = db.execute("SELECT * FROM cases WHERE source = ? AND ref = ?", (str(source)[:40], str(ref)[:80])).fetchone()
             return None if row is None else self._case(db, row)
 
-    def record_try(self, case_id: str, course: str, result: str, confirmed: str = "", by: str = "") -> Dict[str, Any]:
+    def record_try(self, case_id: str, course: str, result: str, confirmed: str = "", by: str = "", *,
+                   action: str = "", undo: Optional[str] = None, actor: str = "",
+                   decision: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         """One try and how it turned out. A green result closes the case ("if we get the green light, then we are
-        done"); any other result leaves it open for the next try."""
+        done"); any other result leaves it open for the next try.
+
+        ``action`` names what kind of course it is (a Pub Manager action or one of Jeremy's own), ``undo`` how it is
+        taken back if it fails (for a Pub Manager action, its rollback), ``actor`` who made the try when that is not
+        ``by`` (an automatic actor starts with "system:"), and ``decision`` Pub Manager's decision for it.
+        Raises Refused when the gate does not let the actor make it, and NotYet when the last try must be settled
+        or undone first."""
         course = " ".join(str(course).split())[:400]
         if not course_key(course):
             raise ValueError("Say what was tried.")
         if result not in RESULTS:
             raise ValueError("The result is green, red, partial or unknown.")
+        actor = str(actor or by)[:80]
+        allowed = gate(action, actor, decision)
+        if not allowed["may"]:
+            raise Refused(f"{actor or 'This actor'} may not try that: {allowed['why']}.")
+        profile = profile_of(action, undo)
         now = self.clock()
         with self._db() as db:
             row = db.execute("SELECT * FROM cases WHERE id = ?", (str(case_id),)).fetchone()
             if row is None:
                 raise KeyError(case_id)
-            n = db.execute("SELECT COUNT(*) FROM case_tries WHERE case_id = ?", (row["id"],)).fetchone()[0] + 1
-            cur = db.execute("INSERT INTO case_tries (case_id, n, course, course_key, result, confirmed, by, at) "
-                             "VALUES (?,?,?,?,?,?,?,?)", (row["id"], n, course, course_key(course), result,
-                                                          str(confirmed)[:200], str(by)[:80], now))
+            last = db.execute("SELECT * FROM case_tries WHERE case_id = ? ORDER BY n DESC LIMIT 1", (row["id"],)).fetchone()
+            if last is not None and last["result"] == UNKNOWN:
+                raise NotYet(f"One try at a time: try {last['n']} ({last['course']}) has no result yet. "
+                             "Say how it turned out first.")
+            if last is not None and last["result"] in (RED, PARTIAL) and last["undo"] and last["undone"] is None:
+                raise NotYet(f"A failed try is undone before the next: undo try {last['n']} ({last['course']}) "
+                             f"with {last['undo']} first, then record that it was undone.")
+            n = (last["n"] if last is not None else 0) + 1
+            cur = db.execute("INSERT INTO case_tries (case_id, n, course, course_key, result, confirmed, by, at, build, "
+                             "action, undo, actor) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                             (row["id"], n, course, course_key(course), result, str(confirmed)[:200], str(by)[:80],
+                              now, current_build(), profile["action"], str(profile["undo"] or "")[:200], actor))
+            if profile["action"] or undo is not None:
+                self._profile_tx(db, course, profile, "a try")
             if result == GREEN and row["status"] != "closed":
                 db.execute("UPDATE cases SET status = 'closed', closed = ? WHERE id = ?", (now, row["id"]))
             return self._try(db.execute("SELECT * FROM case_tries WHERE id = ?", (cur.lastrowid,)).fetchone())
+
+    def undone(self, try_id: int, by: str, how: str = "") -> Dict[str, Any]:
+        """A failed try was taken back, so the next one may go ahead."""
+        with self._db() as db:
+            row = db.execute("SELECT * FROM case_tries WHERE id = ?", (int(try_id),)).fetchone()
+            if row is None:
+                raise KeyError(try_id)
+            if row["undone"] is None:
+                db.execute("UPDATE case_tries SET undone = ?, undone_by = ?, undone_how = ? WHERE id = ?",
+                           (self.clock(), str(by)[:80], " ".join(str(how or row["undo"] or "undone").split())[:200],
+                            row["id"]))
+            return self._try(db.execute("SELECT * FROM case_tries WHERE id = ?", (row["id"],)).fetchone())
+
+    def describe_course(self, course: str, *, action: str = "", harmless: Optional[bool] = None,
+                        undo: Optional[str] = None, source: str = "") -> Dict[str, Any]:
+        """Say what a course is: its action, whether it is harmless, how it is undone ("" when nothing needs undoing).
+        The starting library uses this for the manual's entries; a person may describe a course of their own."""
+        profile = profile_of(action, undo)
+        if harmless is not None and profile["class"] in ("", "jeremy"):
+            profile["harmless"] = bool(harmless)
+        with self._db() as db:
+            self._profile_tx(db, course, profile, source)
+        return self.profile(course)
+
+    def _profile_tx(self, db: sqlite3.Connection, course: str, profile: Dict[str, Any], source: str) -> None:
+        key = course_key(course)
+        if not key:
+            raise ValueError("Say what the course is.")
+        old = db.execute("SELECT * FROM course_profiles WHERE course_key = ?", (key,)).fetchone()
+        harmless = profile.get("harmless")
+        undo = profile.get("undo")
+        if old is not None:
+            harmless = old["harmless"] if harmless is None else harmless
+            undo = old["undo"] if undo is None else undo
+            action = profile["action"] or old["action"]
+        else:
+            action = profile["action"]
+        db.execute("INSERT OR REPLACE INTO course_profiles (course_key, course, action, harmless, undo, source, at) "
+                   "VALUES (?,?,?,?,?,?,?)", (key, " ".join(str(course).split())[:400], action,
+                                              None if harmless is None else int(bool(harmless)),
+                                              None if undo is None else str(undo)[:200],
+                                              (old["source"] if old is not None and not source else str(source)[:80]),
+                                              self.clock()))
+
+    def profile(self, course: str) -> Dict[str, Any]:
+        with self._db() as db:
+            row = db.execute("SELECT * FROM course_profiles WHERE course_key = ?", (course_key(course),)).fetchone()
+        if row is None:
+            return {"action": "", "harmless": None, "undo": None, "source": "", "class": ""}
+        p = profile_of(row["action"], row["undo"])
+        return {"action": row["action"], "class": p["class"],
+                "harmless": None if row["harmless"] is None else bool(row["harmless"]),
+                "undo": row["undo"], "source": row["source"]}
 
     def settle(self, try_id: int, result: str, confirmed: str) -> Dict[str, Any]:
         """A try whose result was not known yet is now known. The earlier result is kept beside the new one."""
@@ -197,13 +403,66 @@ class JeremyCases:
                        (self.clock(), " ".join(str(summary or row["summary"]).split())[:600], row["id"]))
             return self._case(db, db.execute("SELECT * FROM cases WHERE id = ?", (row["id"],)).fetchone())
 
+    def seed_many(self, records: List[Dict[str, Any]]) -> Dict[str, int]:
+        """The starting library (blueprint 9.3), in one transaction. Each record: ``source`` (where it comes from, in
+        words: "the user manual", "Jeremy's protocols", "the test kit"), ``ref`` (stable, so seeding again adds
+        nothing), ``situation``, ``course``, ``result`` (green or red where the source says so, else unknown),
+        ``note`` and optionally ``action``/``harmless``/``undo`` for the course's profile. Library entries are kept
+        apart from real results: they are written by "library:<source>", counted only as a modest first guess, and
+        never as a result that was seen. Nothing is deleted when a source drops an entry."""
+        added = skipped = 0
+        now = self.clock()
+        with self._db() as db:
+            for r in records:
+                situation = " ".join(str(r["situation"]).split())[:200]
+                course = " ".join(str(r["course"]).split())[:400]
+                key = course_key(course)
+                if not key or not situation:
+                    skipped += 1
+                    continue
+                ref = f"{r['ref']}"[:80]
+                row = db.execute("SELECT * FROM cases WHERE source = 'library' AND ref = ?", (ref,)).fetchone()
+                if row is None:
+                    case_id = "L-" + secrets.token_hex(5)
+                    db.execute("INSERT INTO cases (id, source, ref, situation, summary, status, created, closed) "
+                               "VALUES (?, 'library', ?, ?, ?, 'closed', ?, ?)",
+                               (case_id, ref, situation, f"from the starting library: {r['source']}"[:600], now, now))
+                else:
+                    case_id = row["id"]
+                if db.execute("SELECT 1 FROM case_tries WHERE case_id = ? AND course_key = ?", (case_id, key)).fetchone():
+                    skipped += 1
+                    continue
+                n = db.execute("SELECT COUNT(*) FROM case_tries WHERE case_id = ?", (case_id,)).fetchone()[0] + 1
+                result = r.get("result", UNKNOWN)
+                result = result if result in RESULTS else UNKNOWN
+                db.execute("INSERT INTO case_tries (case_id, n, course, course_key, result, confirmed, by, at, build, "
+                           "action) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                           (case_id, n, course, key, result, str(r.get("note") or "")[:200],
+                            f"library:{r['source']}"[:80], now, current_build(), str(r.get("action") or "")[:40]))
+                if r.get("action") or r.get("harmless") is not None or r.get("undo") is not None:
+                    profile = profile_of(r.get("action") or "", r.get("undo"))
+                    if r.get("harmless") is not None and profile["class"] in ("", "jeremy"):
+                        profile["harmless"] = bool(r["harmless"])
+                    self._profile_tx(db, course, profile, f"library:{r['source']}")
+                added += 1
+        return {"added": added, "skipped": skipped}
+
+    def library_counts(self) -> Dict[str, int]:
+        with self._db() as db:
+            return {r[0][len("library:"):]: r[1] for r in db.execute(
+                "SELECT by, COUNT(*) FROM case_tries WHERE by LIKE 'library:%' GROUP BY by")}
+
     # ---- reading ---------------------------------------------------------------------------------------------------
 
     @staticmethod
     def _try(row: sqlite3.Row) -> Dict[str, Any]:
+        keys = row.keys()
+        get = (lambda k, d="": row[k] if k in keys else d)
         return {"id": row["id"], "n": row["n"], "course": row["course"], "result": row["result"],
                 "result_words": RESULT_WORDS[row["result"]], "confirmed": row["confirmed"], "by": row["by"],
-                "at": row["at"], "was": row["was"].split() if row["was"] else []}
+                "at": row["at"], "was": row["was"].split() if row["was"] else [], "build": get("build"),
+                "action": get("action"), "undo": get("undo"), "undone": get("undone", None),
+                "undone_how": get("undone_how"), "actor": get("actor")}
 
     def _case(self, db: sqlite3.Connection, row: sqlite3.Row) -> Dict[str, Any]:
         tries = [self._try(t) for t in db.execute("SELECT * FROM case_tries WHERE case_id = ? ORDER BY n", (row["id"],))]
@@ -226,10 +485,12 @@ class JeremyCases:
         return close, "similar matters"
 
     @staticmethod
-    def chance(green: int, red: int, partial: int) -> float:
+    def chance(green: int, red: int, partial: int, library_fits: int = 0, library_misses: int = 0) -> float:
         """Chance of working, counted from results and starting from an even first guess (one imagined success and
-        one imagined failure), so one lucky result is not read as a sure thing. A partial result counts as half."""
-        return (green + 0.5 * partial + 1.0) / (green + red + partial + 2.0)
+        one imagined failure), so one lucky result is not read as a sure thing. A partial result counts as half.
+        What the starting library says (its own cases, not results seen here) moves the first guess at half weight."""
+        return ((green + 0.5 * partial + 0.5 * library_fits + 1.0)
+                / (green + red + partial + 0.5 * (library_fits + library_misses) + 2.0))
 
     @staticmethod
     def how_sure(known: int) -> str:
@@ -241,48 +502,253 @@ class JeremyCases:
             return f"a rough guess from {known} results"
         return f"from {known} results"
 
-    def odds(self, situation: str) -> Dict[str, Any]:
-        """Every course tried in this situation (or similar ones), with how often it worked."""
+    def odds(self, situation: str, *, exact: bool = False) -> Dict[str, Any]:
+        """Every course tried in this situation (or similar ones), with how often it worked. ``exact`` keeps to the
+        one situation (used when following a trail, where each step is its own matter)."""
         with self._db() as db:
-            situations, basis = self._similar(db, situation)
+            if exact:
+                situations, basis = [" ".join(str(situation).split())[:200]], "that matter"
+            else:
+                situations, basis = self._similar(db, situation)
             if not situations:
                 return {"basis": "nothing like it yet", "situations": [], "courses": []}
             marks = ",".join("?" * len(situations))
-            rows = db.execute(f"SELECT t.course, t.course_key, t.result, t.at FROM case_tries t JOIN cases c "
+            rows = db.execute(f"SELECT t.course, t.course_key, t.result, t.at, t.build, t.by FROM case_tries t JOIN cases c "
                               f"ON c.id = t.case_id WHERE c.situation IN ({marks}) ORDER BY t.at", situations).fetchall()
+            profiles = {r["course_key"]: r for r in db.execute("SELECT * FROM course_profiles")}
         courses: Dict[str, Dict[str, Any]] = {}
         for r in rows:
-            c = courses.setdefault(r["course_key"], {"course": r["course"], GREEN: 0, RED: 0, PARTIAL: 0, UNKNOWN: 0})
+            c = courses.setdefault(r["course_key"], {"course": r["course"], GREEN: 0, RED: 0, PARTIAL: 0, UNKNOWN: 0,
+                                                     "worked_on": set(), "last_known": None,
+                                                     "lib": {GREEN: 0, RED: 0, PARTIAL: 0, UNKNOWN: 0}, "lib_from": set()})
+            if str(r["by"]).startswith("library:"):        # the starting library: a first guess, never a seen result
+                c["lib"][r["result"]] += 1
+                c["lib_from"].add(r["by"][len("library:"):])
+                continue
             if r["result"] == GREEN or not c.get("green_wording"):  # shown as last written when it worked
                 c["course"] = r["course"]
                 c["green_wording"] = c.get("green_wording") or r["result"] == GREEN
             c[r["result"]] += 1
+            if r["result"] == GREEN:
+                c["worked_on"].add(r["build"] or "unknown")
+            if r["result"] != UNKNOWN:
+                c["last_known"] = r["at"]
         out = []
         for key, c in courses.items():
             known = c[GREEN] + c[RED] + c[PARTIAL]
-            p = self.chance(c[GREEN], c[RED], c[PARTIAL])
+            lib = c["lib"]
+            p = self.chance(c[GREEN], c[RED], c[PARTIAL], lib[GREEN], lib[RED])
+            prof = profiles.get(key)
+            p_action = prof["action"] if prof is not None else ""
+            p_undo = prof["undo"] if prof is not None else None
+            base = profile_of(p_action, p_undo)
+            harmless = base["harmless"] if prof is None or prof["harmless"] is None else bool(prof["harmless"])
             out.append({"course": c["course"], "key": key, "worked": c[GREEN], "failed": c[RED],
                         "partly": c[PARTIAL], "not_known": c[UNKNOWN], "chance": round(p, 3),
-                        "how_sure": self.how_sure(known),
-                        "said": f"worked {c[GREEN]} of {known} time{'s' if known > 1 else ''}"
-                                + (f" ({c[PARTIAL]} partly)" if c[PARTIAL] else "")
-                                if known else "tried, result not known yet"})
+                        "how_sure": self.how_sure(known), "known": known,
+                        "worked_on": sorted(c["worked_on"]), "last_known": c["last_known"],
+                        "action": base["action"], "harmless": harmless, "undo": base["undo"],
+                        "library": {"fits": lib[GREEN], "misses": lib[RED], "from": sorted(c["lib_from"])},
+                        "said": (f"worked {c[GREEN]} of {known} time{'s' if known > 1 else ''}"
+                                 + (f" ({c[PARTIAL]} partly)" if c[PARTIAL] else "")
+                                 if known else
+                                 f"never tried for real; the starting library ({', '.join(sorted(c['lib_from']))}) "
+                                 f"has it fit {lib[GREEN]} of {lib[GREEN] + lib[RED]} of its cases"
+                                 if lib[GREEN] + lib[RED] else
+                                 f"in the starting library ({', '.join(sorted(c['lib_from']))}), not tried yet"
+                                 if c["lib_from"] and not c[UNKNOWN] else "tried, result not known yet")
+                                + (f"; the starting library has it fit {lib[GREEN]} of {lib[GREEN] + lib[RED]} of its cases"
+                                   if known and lib[GREEN] + lib[RED] else "")})
         out.sort(key=lambda c: (-c["chance"], -(c["worked"] + c["failed"] + c["partly"]), c["course"]))
         return {"basis": basis, "situations": situations, "courses": out}
 
-    def suggest(self, situation: str, case_id: str = "", limit: int = 5) -> Dict[str, Any]:
-        """What to try next, best chance first. Anything already tried on this case without a green light goes to the
-        end, marked, so a course that failed here is never offered first again."""
+    # ---- verify-or-ask, trails and the safety gate when choosing ---------------------------------------------------
+
+    def check(self, course: Dict[str, Any]) -> Dict[str, str]:
+        """Verify-or-ask for one course: lean on it, check first, or ask. Always with the reason."""
+        if not course["known"]:
+            return {"do": "untried", "why": "no result is known for it yet"}
+        build = current_build()
+        if course["worked"] and build != "unknown" and build not in course["worked_on"]:
+            return {"do": "check first",
+                    "why": f"it worked on build {', '.join(course['worked_on'])}, and this is {build}; "
+                           "the program has changed since"}
+        if course["last_known"] is not None:
+            days = (self.clock() - course["last_known"]) / 86400.0
+            if days > STALE_DAYS:
+                return {"do": "check first", "why": f"its last known result is {int(days)} days old"}
+        if course["known"] < LEAN_ON:
+            return {"do": "ask", "why": f"only {course['known']} result{'s' if course['known'] > 1 else ''}, "
+                                        f"fewer than {LEAN_ON}"}
+        return {"do": "lean on it", "why": self.how_sure(course["known"])}
+
+    def trail(self, situation: str, case_id: str = "", depth: int = 2, limit: int = 12) -> List[Dict[str, Any]]:
+        """Trails of association beyond one step ("Every memory is a stepping stone to and from somewhere"): what led
+        to a case and what it led to, and other matters where the same course worked. Each step says why it was
+        taken. Breadth first, at most ``depth`` steps and ``limit`` matters."""
+        start = " ".join(str(situation).split())[:200]
+        found: List[Dict[str, Any]] = []
+        seen = {start}
+        frontier = [(start, str(case_id or ""))]
+        with self._db() as db:
+            near, _ = self._similar(db, start)
+            seen.update(near)
+            for step in range(1, max(0, int(depth)) + 1):
+                nxt: List[tuple] = []
+                for here, one_case in frontier:
+                    ids = [one_case] if one_case else [r["id"] for r in db.execute(
+                        "SELECT id FROM cases WHERE situation = ? ORDER BY created DESC LIMIT 50", (here,))]
+                    links: List[tuple] = []
+                    for cid in ids:
+                        row = db.execute("SELECT led_from FROM cases WHERE id = ?", (cid,)).fetchone()
+                        if row is not None and row["led_from"]:
+                            src = db.execute("SELECT id, situation FROM cases WHERE id = ?", (row["led_from"],)).fetchone()
+                            if src is not None:
+                                links.append((src["situation"], src["id"], f"what led to it: case {src['id']}"))
+                        for led in db.execute("SELECT id, situation FROM cases WHERE led_from = ? LIMIT 20", (cid,)):
+                            links.append((led["situation"], led["id"], f"what it led to: case {led['id']}"))
+                    worked = [r["course_key"] for r in db.execute(
+                        "SELECT DISTINCT t.course_key FROM case_tries t JOIN cases c ON c.id = t.case_id "
+                        "WHERE c.situation = ? AND t.result = 'green' AND t.by NOT LIKE 'library:%'", (here,))]
+                    for key in worked[:10]:
+                        for other in db.execute(
+                                "SELECT DISTINCT c.situation, t.course FROM case_tries t JOIN cases c ON c.id = t.case_id "
+                                "WHERE t.course_key = ? AND t.result = 'green' AND c.situation != ? "
+                                "AND t.by NOT LIKE 'library:%' LIMIT 20",
+                                (key, here)):
+                            links.append((other["situation"], "", f"“{other['course']}” worked both there and here"))
+                    for there, cid, why in links:
+                        if there in seen:
+                            continue
+                        seen.add(there)
+                        found.append({"situation": there, "step": step, "why": why, "from": here})
+                        nxt.append((there, cid))
+                        if len(found) >= limit:
+                            return found
+                frontier = nxt
+                if not frontier:
+                    break
+        return found
+
+    def suggest(self, situation: str, case_id: str = "", limit: int = 5, *, urgency: str = "medium",
+                actor: str = "a person", up_to: str = "the owner") -> Dict[str, Any]:
+        """What to try next, best chance first, through the safety gate.
+
+        Courses with known results come first, ranked by chance. A course already tried on this case without a green
+        light goes to the end, marked, so it is never offered first again. A course whose result has never been
+        known goes after every known one, and is offered only when it is harmless and undoable. When the near
+        matters give fewer than two courses, trails are followed as far as the urgency allows. Each offered course
+        says whether to lean on it, check first or ask; ``next`` says what to do now, and when the list has run out,
+        ``pass_up`` carries everything that was tried."""
+        from .pub_manager_decision import canonical_urgency
+        urgency = canonical_urgency(urgency)
         found = self.odds(situation)
         here: Dict[str, str] = {}
+        tried_here: List[Dict[str, Any]] = []
         if case_id:
             with self._db() as db:
-                for t in db.execute("SELECT course_key, result FROM case_tries WHERE case_id = ? ORDER BY n", (case_id,)):
+                for t in db.execute("SELECT * FROM case_tries WHERE case_id = ? ORDER BY n", (case_id,)):
                     here[t["course_key"]] = t["result"]
-        fresh = [c for c in found["courses"] if c["key"] not in here]
-        done_here = [dict(c, here=RESULT_WORDS[here[c["key"]]]) for c in found["courses"] if c["key"] in here]
-        ranked = fresh[:limit] + done_here
-        return {"basis": found["basis"], "courses": ranked, "said": self.explain(ranked, found["basis"])}
+                    tried_here.append(self._try(t))
+
+        def marked(c: Dict[str, Any], via: str = "", step: int = 0) -> Dict[str, Any]:
+            g = gate(c["action"], actor)
+            c = dict(c, gate=g, check=self.check(c))
+            if via:
+                c.update(via=via, step=step)
+            if not g["may"]:
+                c["offered"], c["not_offered_because"] = False, g["why"]
+            elif not c["known"] and not (c["harmless"] and c["undo"] is not None):
+                c["offered"] = False
+                c["not_offered_because"] = "its result has never been known, and it is not known to be harmless and undoable"
+            else:
+                c["offered"] = True
+            return c
+
+        known = [marked(c) for c in found["courses"] if c["key"] not in here and c["known"]]
+        unknown = [marked(c) for c in found["courses"] if c["key"] not in here and not c["known"]]
+        done_here = [dict(marked(c), here=RESULT_WORDS[here[c["key"]]], offered=False)
+                     for c in found["courses"] if c["key"] in here]
+        dug: Dict[str, Any] = {"allowed": DIG[urgency], "steps": 0, "trail": []}
+        trail_known: List[Dict[str, Any]] = []
+        if sum(1 for c in known + unknown if c["offered"]) < 2:
+            steps = self.trail(situation, case_id, depth=DIG[urgency])
+            dug["trail"] = steps
+            dug["steps"] = max((s["step"] for s in steps), default=0)
+            have = {c["key"] for c in found["courses"]}
+            for s in steps:
+                for c in self.odds(s["situation"], exact=True)["courses"]:
+                    if c["key"] in have or c["key"] in here or not c["known"]:
+                        continue
+                    have.add(c["key"])
+                    trail_known.append(marked(c, via=f"from a related matter ({s['why']})", step=s["step"]))
+        dug["said"] = (f"Priority {urgency} allows {DIG[urgency]} step{'s' if DIG[urgency] > 1 else ''} of association"
+                       + (f"; {dug['steps']} taken" if dug["trail"] else "; none needed" if len(known + unknown) >= 2
+                          else "; nothing further along"))
+        # What led to this case, and what it led to, is always shown, even when no digging was needed for courses.
+        dug["came_from"] = [s for s in (dug["trail"] or (self.trail(situation, case_id, depth=1) if case_id else []))
+                            if s["step"] == 1 and s["why"].startswith(("what led to it", "what it led to"))]
+        if dug["came_from"]:
+            dug["said"] += "; " + "; ".join(f"{s['why'].split(':')[0]}: “{s['situation']}”" for s in dug["came_from"])
+        trail_known.sort(key=lambda c: (c["step"], -c["chance"]))
+        ranked = known[:limit] + trail_known[:limit] + [c for c in unknown if c["offered"]][:limit] + done_here
+        not_offered = [c for c in known + trail_known + unknown if not c["offered"]]
+        ranked = [c for c in ranked if c["offered"] or c.get("here")]
+        result = {"basis": found["basis"], "courses": ranked, "not_offered": not_offered, "urgency": urgency,
+                  "dug": dug}
+        result["next"] = self._next(ranked, urgency, tried_here, up_to)
+        result["pass_up"] = result["next"].get("pass_up")
+        held = ""
+        if not ranked and not_offered:
+            held = (f"\nThe record lists {len(not_offered)} course{'s' if len(not_offered) > 1 else ''} for this, but "
+                    "none is offered: " + "; ".join(f"{c['course']} ({c['not_offered_because']})"
+                                                     for c in not_offered[:3])
+                    + (f"; and {len(not_offered) - 3} more" if len(not_offered) > 3 else "") + ".")
+        first = (self.explain(ranked, found["basis"]) if ranked or not not_offered
+                 else "Nothing like this has been tried for real yet.")
+        result["said"] = first + held + "\n" + result["next"]["said"]
+        return result
+
+    def _next(self, ranked: List[Dict[str, Any]], urgency: str, tried_here: List[Dict[str, Any]],
+              up_to: str) -> Dict[str, Any]:
+        """What to do now, with its reason: try the best course, ask the one question that would settle it, or pass it
+        up with everything tried."""
+        fresh = [c for c in ranked if c["offered"] and not c.get("here")]
+        if not fresh:
+            lines = [f"{t['n']}. {t['course']}: {t['result_words']}"
+                     + (f" (undone: {t['undone_how']})" if t.get("undone") else "") for t in tried_here]
+            said = (f"Nothing left to try from what Jeremy knows. Passing it up to {up_to}"
+                    + (", with everything tried on it:\n" + "\n".join(lines) if lines else ", with nothing tried yet."))
+            return {"do": "pass up", "said": said, "pass_up": {"to": up_to, "tried": tried_here, "said": said}}
+        top = fresh[0]
+        ask_ok = ASK[urgency]
+        if top["check"]["do"] in ("ask", "check first") and ask_ok:
+            from .question_chooser import Possibility, Question, choose
+            options = [c for c in fresh if c["known"]][:3] or fresh[:2]
+            questions = [Question(f"Has “{top['course']}” already been tried on this, outside the record",
+                                  {"yes": [c["course"] for c in options if c is not top], "no": [c["course"] for c in options]},
+                                  legibility=0.9, reversibility=1.0)]
+            chosen = choose([Possibility(c["course"], c["chance"]) for c in options], questions,
+                            ask_between="Which should go first: {a}, or {b}")
+            if chosen["ask"]:
+                return {"do": "ask", "question": chosen["question"], "chooser": chosen,
+                        "said": f"Ask before trying: {chosen['question']} ({top['course']}: {top['check']['why']}; "
+                                f"{chosen['why']}.)"}
+            return {"do": "try", "course": top["course"], "chooser": chosen,
+                    "said": f"Try {top['course']} next, but {top['check']['do']}: {top['check']['why']}. "
+                            f"No question asked: {chosen['why']}."}
+        if top["check"]["do"] in ("ask", "check first"):
+            return {"do": "try", "course": top["course"],
+                    "said": f"Try {top['course']} next ({top['check']['do']}: {top['check']['why']}). At {urgency} "
+                            "priority no question is asked: "
+                            + ("a critical matter is not held up by one." if urgency == "critical"
+                               else "a small matter does not take a person's time.")}
+        if top["check"]["do"] == "untried":
+            return {"do": "try", "course": top["course"],
+                    "said": f"Try {top['course']} next. It has never been tried, but it is harmless and "
+                            f"{'can be undone' if top.get('undo') else 'leaves nothing to undo'}."}
+        return {"do": "try", "course": top["course"],
+                "said": f"Try {top['course']} next: lean on it ({top['check']['why']})."}
 
     @staticmethod
     def explain(courses: List[Dict[str, Any]], basis: str) -> str:
@@ -292,27 +758,34 @@ class JeremyCases:
         lines = []
         for i, c in enumerate(courses, 1):
             tail = f"; already tried on this one: {c['here']}" if c.get("here") else ""
-            lines.append(f"{i}. {c['course']} ({c['said']}, {c['how_sure']}{tail})")
+            via = f"; {c['via']}" if c.get("via") else ""
+            check = f"; {c['check']['do']}" if c.get("check") and not c.get("here") else ""
+            lines.append(f"{i}. {c['course']} ({c['said']}, {c['how_sure']}{via}{check}{tail})")
         return f"From {basis}, best chance first:\n" + "\n".join(lines)
 
     def recent(self, limit: int = 30) -> List[Dict[str, Any]]:
         with self._db() as db:
-            return [self._case(db, r) for r in db.execute("SELECT * FROM cases ORDER BY created DESC LIMIT ?", (int(limit),))]
+            return [self._case(db, r) for r in db.execute(
+                "SELECT * FROM cases WHERE source != 'library' ORDER BY created DESC LIMIT ?", (int(limit),))]
 
     def situations(self) -> List[Dict[str, Any]]:
         """Each kind of matter, how often it came up and its courses' odds: the library's overview."""
         with self._db() as db:
-            rows = db.execute("SELECT situation, COUNT(*) AS n, SUM(status = 'open') AS open FROM cases "
-                              "GROUP BY situation ORDER BY n DESC").fetchall()
-        return [{"situation": r["situation"], "cases": r["n"], "open": r["open"],
+            rows = db.execute("SELECT situation, SUM(source != 'library') AS n, "
+                              "SUM(status = 'open' AND source != 'library') AS open, SUM(source = 'library') AS lib "
+                              "FROM cases GROUP BY situation ORDER BY n DESC, situation").fetchall()
+        return [{"situation": r["situation"], "cases": r["n"], "open": r["open"], "from_the_library": r["lib"],
                  "courses": self.odds(r["situation"])["courses"]} for r in rows]
 
     def counts(self) -> Dict[str, Any]:
         with self._db() as db:
-            cases = db.execute("SELECT status, COUNT(*) FROM cases GROUP BY status").fetchall()
-            tries = db.execute("SELECT result, COUNT(*) FROM case_tries GROUP BY result").fetchall()
-        return {"cases": {r[0]: r[1] for r in cases}, "tries": {r[0]: r[1] for r in tries}}
+            cases = db.execute("SELECT status, COUNT(*) FROM cases WHERE source != 'library' GROUP BY status").fetchall()
+            tries = db.execute("SELECT result, COUNT(*) FROM case_tries WHERE by NOT LIKE 'library:%' "
+                               "GROUP BY result").fetchall()
+        return {"cases": {r[0]: r[1] for r in cases}, "tries": {r[0]: r[1] for r in tries},
+                "library": self.library_counts()}
 
 
-__all__ = ["JeremyCases", "situation_for_intake", "manual_situation", "manual_course", "course_key",
+__all__ = ["JeremyCases", "situation_for_intake", "manual_situation", "manual_course", "course_key", "gate",
+           "profile_of", "current_build", "is_automatic", "NotYet", "Refused", "DIG", "ASK", "JEREMY_COURSES",
            "GREEN", "RED", "PARTIAL", "UNKNOWN", "RESULTS", "RESULT_WORDS"]

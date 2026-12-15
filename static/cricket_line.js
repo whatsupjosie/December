@@ -477,7 +477,17 @@
       card.dataset.item = i.id;
       if (i.check) card.append(el('div', { className: 'cr-meta', textContent: i.check }));
       // Jeremy's case memory (modules/jeremy_cases.py): what was tried on this one, and what worked before
-      (i.tried || []).forEach(t => card.append(el('div', { className: 'cr-meta', textContent: `Tried ${t.n}: ${t.course} (${t.result_words})` })));
+      (i.tried || []).forEach(t => {
+        const line = el('div', { className: 'cr-meta', textContent: `Tried ${t.n}: ${t.course} (${t.result_words})`
+          + (t.undone ? `. Undone${t.undone_how ? `: ${t.undone_how}` : ''}.` : '') });
+        // A failed try is undone before the next (blueprint 9.3): its undo is named, and saying it was done opens the next try
+        if (i.status !== 'done' && (t.result === 'red' || t.result === 'partial') && t.undo && !t.undone) {
+          line.append(' ', el('span', { textContent: `Undo it first: ${t.undo}.` }), ' ',
+            press(forJeremy, 'It was undone', `/api/cricket/jeremy/${encodeURIComponent(i.id)}/undone`, { try: t.n },
+                  'Kept: that try was undone. The next try can go ahead.'));
+        }
+        card.append(line);
+      });
       if (i.status === 'done') {
         card.append(el('div', { className: 'cr-meta', textContent: `Done by ${i.done_by}: ${i.outcome}` }));
         return card;
@@ -492,12 +502,15 @@
           use.setAttribute('aria-label', `Use: ${c.course}`);
           use.addEventListener('click', () => { outcome.value = c.course; outcome.focus(); });
           before.append(el('div', { className: 'cr-row' },
-            el('span', { textContent: `${c.course}: ${c.said}, ${c.how_sure}${c.here ? `. Already tried on this one: ${c.here}` : ''}` }), use));
+            el('span', { textContent: `${c.course}: ${c.said}, ${c.how_sure}${c.check && !c.here ? ` (${c.check.do})` : ''}${c.here ? `. Already tried on this one: ${c.here}` : ''}` }), use));
         });
         card.append(before);
+        if (suggest.next && suggest.next.said) card.append(el('div', { className: 'cr-meta cr-next', textContent: suggest.next.said }));
       } else if (suggest) {
         card.append(el('div', { className: 'cr-meta', textContent: suggest.said }));
       }
+      ((suggest && suggest.dug && suggest.dug.came_from) || []).forEach(step => card.append(
+        el('div', { className: 'cr-meta', textContent: `${step.why.split(':')[0][0].toUpperCase()}${step.why.split(':')[0].slice(1)}: ${step.situation}` })));
       const tried = path => (result, label, done) => press(forJeremy, label, path, () => ({ course: outcome.value, result }), done);
       const at = tried(`/api/cricket/jeremy/${encodeURIComponent(i.id)}/tried`);
       card.append(el('div', { className: 'cr-row' }, outcome),

@@ -387,7 +387,9 @@ class CricketLine:
                 "SELECT from_user FROM messages WHERE report_id = ? AND from_staff = 1", (report_id,))]
             people = db.execute("SELECT COUNT(*) FROM messages WHERE report_id = ? AND from_staff = 0",
                                 (report_id,)).fetchone()[0]
-        return said == [MANUAL_SENDER] and people == 2
+        # A Cricket that first asked which of two entries was meant, then answered, has answered twice
+        # (modules/question_chooser.py); the person's next message is still the first that needs a person.
+        return bool(said) and all(s == MANUAL_SENDER for s in said) and people == len(said) + 1
 
     def manual_only_and_not_written_back(self, report_id: str) -> bool:
         """Only the manual has answered, and the person has not written again since they asked."""
@@ -396,7 +398,7 @@ class CricketLine:
                 "SELECT from_user FROM messages WHERE report_id = ? AND from_staff = 1", (report_id,))]
             people = db.execute("SELECT COUNT(*) FROM messages WHERE report_id = ? AND from_staff = 0",
                                 (report_id,)).fetchone()[0]
-        return said == [MANUAL_SENDER] and people == 1
+        return bool(said) and all(s == MANUAL_SENDER for s in said) and people == len(said)
 
     def urgency_of(self, report_id: str) -> str:
         with self._db() as db:
@@ -655,6 +657,9 @@ class LineHost:
     record_case: Optional[Callable[[str, Dict[str, Any]], Awaitable[Any]]] = None
     # Jeremy's case memory (modules/jeremy_cases.JeremyCases): tries, results and odds
     cases: Any = None
+    # cases inside each person's own book (modules/person_cases.PersonCases): what helped this person, so their
+    # Cricket does not offer them again a manual entry that did not get them there
+    person_cases: Any = None
 
 
 def went_to(kind: str, title: str) -> str:
@@ -713,7 +718,7 @@ def create_cricket_router(line: CricketLine, host: LineHost, manual: Optional[Cr
             said = small_talk(question, mine.get("name", "your Cricket"), seed=mine.get("seed", ""))
             if said:
                 return {"local_answer": said, "source_ids": ["talk"]}
-            found = manual.answer(question, seed=mine.get("seed", ""), voice=mine.get("voice"))
+            found = manual.answer(question, seed=mine.get("seed", ""), voice=mine.get("voice"), skip=mine.get("skip"))
             if found:
                 return {"local_answer": found["text"], "source_ids": ["manual:" + found["title"]]}
             return {"source_ids": []}
@@ -739,11 +744,13 @@ def create_cricket_router(line: CricketLine, host: LineHost, manual: Optional[Cr
             logger.exception("Could not issue a Cricket")
             return None
 
-    async def consult(user: str, cricket: Dict[str, Any], words: str, seed: str) -> Optional[Dict[str, Any]]:
+    async def consult(user: str, cricket: Dict[str, Any], words: str, seed: str,
+                      skip: Optional[Callable[[str], bool]] = None) -> Optional[Dict[str, Any]]:
         """The person's own Cricket answers, through the network (its binding is checked first), or None."""
         if network is None or not cricket:
             return None
-        asked[cricket["binding_id"]] = {"name": cricket["name"], "seed": seed, "voice": cricket.get("voice")}
+        asked[cricket["binding_id"]] = {"name": cricket["name"], "seed": seed, "voice": cricket.get("voice"),
+                                        "skip": skip}
         try:
             guidance = await network.consult(user, cricket["binding_id"], words)
         except (PermissionError, ValueError):
@@ -794,25 +801,65 @@ def create_cricket_router(line: CricketLine, host: LineHost, manual: Optional[Cr
     # manual's entry did not get them there; closing it themselves without writing back means it did. Silence stays
     # "not known". Only the entry's title is kept, never the question.
     def manual_tried(rid: str, title: str) -> None:
-        if host.cases is None:
-            return
         from .jeremy_cases import UNKNOWN, manual_course, manual_situation
-        try:
-            case = host.cases.open_case("cricket", rid, manual_situation(title))
-            host.cases.record_try(case["id"], manual_course(title), UNKNOWN, "", "cricket")
-        except Exception:
-            logger.exception("Jeremy's case memory did not take the manual answer to %s", rid)
+        if host.cases is not None:
+            try:
+                case = host.cases.open_case("cricket", rid, manual_situation(title))
+                host.cases.record_try(case["id"], manual_course(title), UNKNOWN, "", "cricket", action="manual_entry",
+                                      actor="system:cricket")
+            except Exception:
+                logger.exception("Jeremy's case memory did not take the manual answer to %s", rid)
+        if host.person_cases is not None:              # the same try, in the person's own book
+            try:
+                host.person_cases.tried(line.about(rid)["user"], manual_situation(title), manual_course(title), rid)
+            except Exception:
+                logger.exception("The person's own book did not take the manual answer to %s", rid)
 
     def manual_result(rid: str, result: str, how: str) -> None:
-        if host.cases is None:
-            return
-        try:
-            case = host.cases.find("cricket", rid)
-            pending = [t for t in (case or {}).get("tries", []) if t["result"] == "unknown"]
-            if pending:
-                host.cases.settle(pending[-1]["id"], result, how)
-        except Exception:
-            logger.exception("Jeremy's case memory did not take the result for %s", rid)
+        case = None
+        if host.cases is not None:
+            try:
+                case = host.cases.find("cricket", rid)
+                pending = [t for t in (case or {}).get("tries", []) if t["result"] == "unknown"]
+                if pending:
+                    host.cases.settle(pending[-1]["id"], result, how)
+            except Exception:
+                logger.exception("Jeremy's case memory did not take the result for %s", rid)
+        if host.person_cases is not None and case and case.get("tries"):
+            try:
+                from .jeremy_cases import manual_situation
+                course = case["tries"][-1]["course"]
+                title = course[len("the manual's entry “"):-1] if course.startswith("the manual's entry “") else course
+                host.person_cases.result(line.about(rid)["user"], manual_situation(title), course, result, rid, how)
+            except Exception:
+                logger.exception("The person's own book did not take the result for %s", rid)
+
+    def not_again_for(user: str) -> Optional[Callable[[str], bool]]:
+        """Entries that did not get this person there before, from their own book: not offered to them again."""
+        if host.person_cases is None:
+            return None
+        from .jeremy_cases import course_key, manual_course
+        failed = host.person_cases.failed_for(user)
+        return (lambda title: course_key(manual_course(title)) in failed) if failed else None
+
+    # The one question chooser (modules/question_chooser.py, blueprint 9.4): when two manual entries answer about as
+    # well, the Cricket asks which one is meant, and the person's answer picks the entry. Kept in memory only: after a
+    # restart an unanswered question simply goes to a person, as before.
+    clarifying: Dict[str, Dict[str, Any]] = {}
+
+    def ask_which(rid: str, words: str, skip: Optional[Callable[[str], bool]]) -> Optional[str]:
+        from .question_chooser import Possibility, choose
+        found, tie = manual.find_or_tie(words, skip)
+        if found is not None or tie is None:
+            return None
+        a, b = tie.titles
+        chosen = choose([Possibility(a, tie.scores[0]), Possibility(b, tie.scores[1])], said=words,
+                        ask_between="Is it “{a}” you're after, or “{b}”")
+        if not chosen["ask"]:
+            return None
+        clarifying[rid] = {"options": [a, b], "why": chosen["why"]}
+        return (f"{chosen['question']} Both are in the manual. Just say which, and I'll show you that one. "
+                "If it's neither, say so and I'll find someone who can sort it out.")
 
     def person(identity: Dict[str, Any]) -> tuple:
         # 403, not 401: a page that is not signed in must not be bounced to the login screen for having a Cricket on it
@@ -892,11 +939,19 @@ def create_cricket_router(line: CricketLine, host: LineHost, manual: Optional[Cr
         answered = False
         if made["new"] and made["report"]["kind"] == "help" and not named and line.urgency_of(rid) == SMALL:
             mine = await issue(user, room)
-            said = await consult(user, mine, words, rid) if mine else None
+            skip = not_again_for(user)
+            said = await consult(user, mine, words, rid, skip) if mine else None
             if said is None and mine is None:                # no roster: the manual directly, as before
-                found = manual.answer(words, seed=rid)
+                found = manual.answer(words, seed=rid, skip=skip)
                 said = {"text": found["text"], "title": found["title"], "talk": False} if found else None
-            if said and said["talk"]:
+            which = ask_which(rid, words, skip) if said is None else None
+            if which:
+                line.answer_by_cricket(rid, mine["name"] if mine else cricket_name(await host.name_of(user)), which,
+                                       "CASE_CRICKET_CLARIFY", "asked which manual entry")
+                made["report"] = line.get(rid, Viewer(user))
+                answered = True
+                told = "Your Cricket asked which part of the manual you mean. Write back to say."
+            elif said and said["talk"]:
                 line.answer_by_cricket(rid, mine["name"], said["text"], "CASE_CRICKET_TALK", "talk")
                 made["report"] = line.get(rid, Viewer(user))
                 answered = True
@@ -911,6 +966,11 @@ def create_cricket_router(line: CricketLine, host: LineHost, manual: Optional[Cr
                 told = "Your Cricket found it in the manual. Write back if you still need a person."
             elif is_how_to(words):
                 line.manual_miss(rid, words)
+            if skip is not None and not answered:
+                plain = manual.find(words)
+                if plain is not None and skip(plain.piece.title):
+                    told += (f" Your Cricket didn't offer “{plain.piece.title}” again, because it didn't get you "
+                             "there last time.")
         routed = None
         if made["new"] and not answered and not named and not senior_named:
             routed = await jeremy_cricket_reads(user, rid, made["report"]["kind"], words, charge["title"])
@@ -958,7 +1018,8 @@ def create_cricket_router(line: CricketLine, host: LineHost, manual: Optional[Cr
         case = host.cases.find("intake", item["id"])
         out = dict(item, tried=case["tries"] if case else [])
         if item["status"] == "waiting":
-            out["suggest"] = host.cases.suggest(situation_for_intake(item), case["id"] if case else "")
+            out["suggest"] = host.cases.suggest(situation_for_intake(item), case["id"] if case else "",
+                                                urgency=item.get("urgency") or "medium", up_to="you, the owner")
         return out
 
     @router.get("/jeremy")
@@ -974,11 +1035,13 @@ def create_cricket_router(line: CricketLine, host: LineHost, manual: Optional[Cr
         by = jeremy_reader(identity)
         if host.cases is None:
             raise HTTPException(404, "Jeremy's case memory is not running.")
-        from .jeremy_cases import GREEN, RESULTS, UNKNOWN, situation_for_intake
+        from .jeremy_cases import GREEN, RESULTS, UNKNOWN, NotYet, Refused, situation_for_intake
         body = await body_of(request)
         course, result = body.get("course"), body.get("result")
         if not isinstance(course, str) or not isinstance(result, str) or result not in RESULTS:
             raise HTTPException(400, "Say what was tried, and whether it worked (green, red, partial or unknown).")
+        action = body.get("action") if isinstance(body.get("action"), str) else ""
+        undo = body.get("undo") if isinstance(body.get("undo"), str) else None
         item = intake.get(item_id[:40])
         if item is None:
             raise HTTPException(404, "There is no such item.")
@@ -986,7 +1049,12 @@ def create_cricket_router(line: CricketLine, host: LineHost, manual: Optional[Cr
             raise HTTPException(409, "That item is already done.")
         case = host.cases.open_case("intake", item["id"], situation_for_intake(item))
         try:
-            tried = host.cases.record_try(case["id"], course, result, "the owner's account", by)
+            tried = host.cases.record_try(case["id"], course, result, "the owner's account", by, action=action[:40],
+                                          undo=undo)
+        except NotYet as exc:
+            raise HTTPException(409, str(exc)) from None
+        except Refused as exc:
+            raise HTTPException(403, str(exc)) from None
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from None
         done = None
@@ -1000,6 +1068,24 @@ def create_cricket_router(line: CricketLine, host: LineHost, manual: Optional[Cr
                     logger.exception("Jeremy's case memory did not close item %s", item["id"])
         return {"ok": True, "item": with_library(item), "tried": tried, "case": done or case["id"],
                 "kept_open": item["status"] == "waiting"}
+
+    @router.post("/jeremy/{item_id}/undone")
+    async def jeremy_undone(item_id: str, request: Request, identity: Dict[str, Any] = Depends(current_identity)):
+        """A failed try was taken back (blueprint 9.3: "a failed try is undone before the next"). Owner only."""
+        by = jeremy_reader(identity)
+        if host.cases is None:
+            raise HTTPException(404, "Jeremy's case memory is not running.")
+        body = await body_of(request)
+        case = host.cases.find("intake", item_id[:40])
+        tries = (case or {}).get("tries", [])
+        n = body.get("try")
+        chosen = [t for t in tries if t["n"] == n] if isinstance(n, int) else tries[-1:]
+        if not chosen:
+            raise HTTPException(404, "There is no such try.")
+        how = body.get("how") if isinstance(body.get("how"), str) else ""
+        done = host.cases.undone(chosen[0]["id"], by, how)
+        item = intake.get(item_id[:40])
+        return {"ok": True, "tried": done, "item": with_library(item) if item else None}
 
     @router.get("/jeremy/library")
     async def jeremy_library(identity: Dict[str, Any] = Depends(current_identity)):
@@ -1052,13 +1138,23 @@ def create_cricket_router(line: CricketLine, host: LineHost, manual: Optional[Cr
         except CricketLineError as exc:
             raise refused(exc) from None
         for rid in written:
+            asker = line.about(rid)["user"].casefold() == user.casefold()
+            pending = clarifying.pop(rid, None) if asker else None
+            if pending is not None:                        # they said which manual entry they meant
+                from .question_chooser import match_answer
+                picked = match_answer(str(body.get("text") or ""), pending["options"])
+                said = manual.answer_with(picked, seed=rid) if picked else None
+                if said is not None:
+                    line.answer_from_manual(rid, cricket_name(await host.name_of(user)), said["text"], said["title"])
+                    manual_tried(rid, said["title"])
+                    await host.on_change("message", rid, {})
+                    continue
             # the first time a request the manual answered needs a person, the hosts hear of it as a new one
-            first = line.about(rid)["user"].casefold() == user.casefold() and line.only_the_manual_answered(rid) \
-                and after.get("status") == WAITING
+            first = asker and line.only_the_manual_answered(rid) and after.get("status") == WAITING
             if first:
                 manual_result(rid, "red", "they wrote back for a person")
             await host.on_change("new" if first else "message", rid, {})
-        return {"ok": True, "report": after, "sent_to": len(written)}
+        return {"ok": True, "report": line.get(report_id, viewer), "sent_to": len(written)}
 
     @router.post("/reports/{report_id}/mark")
     async def mark(report_id: str, request: Request, identity: Dict[str, Any] = Depends(current_identity)):
