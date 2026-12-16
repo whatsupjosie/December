@@ -512,6 +512,9 @@ class CadetCorps:
         self.help_wait, self.help_after = float(help_wait), float(help_after)
         self._tasks: Dict[str, asyncio.Task] = {}
         self._order_tasks: set[asyncio.Task] = set()
+        # Runtime ownership is authoritative for local revocation, not a database lookup.
+        self._order_claims: Dict[str, Tuple[str, str, str]] = {}
+        self._pending_stops: Dict[str, Tuple[str, str, float]] = {}
         self._cues: Dict[str, asyncio.Event] = {}
         self._runs: Dict[str, _Run] = {}
         self._questions: Dict[str, Dict[str, Any]] = {}
@@ -557,42 +560,82 @@ class CadetCorps:
             self.cameras.unsubscribe_switch_intent(self._listener)
             self._listener = None
         tasks = list(self._order_tasks | set(self._tasks.values()))
-        # A task cancelled before its first instruction never reaches its finally block.
-        with self._db() as db:
-            rows = db.execute(f"SELECT id FROM orders WHERE state IN ({','.join('?' * len(ACTIVE))})", ACTIVE).fetchall()
-        for row in rows:
-            self._end(row["id"], STOPPED, "The program shut down.")
+        # Revoke live authority before attempting any persistence during shutdown.
+        for key, (order_id, _name, _equipment) in list(self._order_claims.items()):
+            self._revoke_order(key, order_id, STOPPED, "The program shut down.",
+                               "The program shut down.", persist=False)
         for key, run in list(self._runs.items()):
             self._release_follows(key, "The program shut down.", run=run)
         for task in tasks:
-            task.cancel()
+            if not task.done():
+                task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
+        self._flush_pending_stops()
+        try:
+            with self._db() as db:
+                rows = db.execute(f"SELECT id FROM orders WHERE state IN ({','.join('?' * len(ACTIVE))})", ACTIVE).fetchall()
+            for row in rows:
+                if row["id"] not in self._pending_stops:
+                    self._end(row["id"], STOPPED, "The program shut down.")
+        except sqlite3.Error as exc:
+            logger.error("Cadet shutdown persistence unavailable: error_type=%s", type(exc).__name__)
         self._tasks.clear()
         self._order_tasks.difference_update(tasks)
+        self._order_claims.clear()
         self._cues.clear()
         self._questions.clear()
         self._runs.clear()
 
     def _switch_commanded(self) -> None:
-        """A valid switch command, even if it did not change Program or Preview, revokes automation."""
+        """Revoke live switcher orders without consulting the order database first."""
         if self._acting:
             return
-        marks = ",".join("?" * len(ACTIVE))
-        with self._db() as db:
-            rows = db.execute("SELECT o.id, o.cadet, o.cadet_key FROM orders o JOIN cadets c ON c.key = o.cadet_key"
-                              f" WHERE c.equipment = 'switcher' AND o.state IN ({marks})", ACTIVE).fetchall()
-        for row in rows:
-            self._let_go(row["id"], row["cadet_key"], row["cadet"],
-                         "Someone switched by hand, so the Cadet let go of the switcher.", "switched_by_hand")
+        for key, (order_id, name, equipment) in list(self._order_claims.items()):
+            if equipment == "switcher":
+                self._let_go(order_id, key, name,
+                             "Someone switched by hand, so the Cadet let go of the switcher.", "switched_by_hand")
 
     def _let_go(self, order_id: str, key: str, cadet: str, note: str, reason: str) -> None:
-        if not self._end(order_id, LET_GO, note):
+        if not self._revoke_order(key, order_id, LET_GO, note, "The order let go."):
             return  # a late notification from an old order cannot revoke its replacement
-        self._release_follows(key, "The order let go.")
-        task = self._tasks.get(key)
-        if task is not None:
-            task.cancel()
         self._audit_terminal("CADET_LET_GO", "cadet:" + cadet, cadet, f"order={order_id} reason={reason}")
+
+    def _revoke_order(self, key: str, order_id: str, state: str, note: str, why: str,
+                      *, persist: bool = True) -> bool:
+        claim = self._order_claims.get(key)
+        if claim is None or claim[0] != order_id:
+            return False
+        self._order_claims.pop(key)
+        self._pending_stops[order_id] = (state, note, self.clock())
+        try:
+            self._release_follows(key, why)
+        finally:
+            task = self._tasks.get(key)
+            if task is not None:
+                task.cancel()
+        if persist:
+            self._persist_pending_stop(order_id)
+        return True
+
+    def _persist_pending_stop(self, order_id: str) -> None:
+        pending = self._pending_stops.get(order_id)
+        if pending is None:
+            return
+        try:
+            self._end(order_id, pending[0], pending[1])
+        except sqlite3.Error as exc:
+            logger.error("Cadet stopped locally; persistence pending: order=%s error_type=%s",
+                         order_id, type(exc).__name__)
+
+    def _flush_pending_stops(self) -> bool:
+        for order_id in tuple(self._pending_stops):
+            self._persist_pending_stop(order_id)
+        return not self._pending_stops
+
+    def _forget_claim(self, order_id: str) -> None:
+        for key, claim in tuple(self._order_claims.items()):
+            if claim[0] == order_id:
+                self._order_claims.pop(key)
 
     # —— Cadets ——
     def _equipment_words(self, equipment: str) -> str:
@@ -636,6 +679,7 @@ class CadetCorps:
         return row
 
     def cadet(self, name: Any) -> Dict[str, Any]:
+        self._flush_pending_stops()
         row = self._cadet_row(name)
         with self._db() as db:
             orders = [self._order_out(o) for o in db.execute(
@@ -660,14 +704,18 @@ class CadetCorps:
     # —— orders ——
     def _order_out(self, row: sqlite3.Row) -> Dict[str, Any]:
         steps = json.loads(row["steps"])
-        question = json.loads(row["question"]) if row["question"] else None
+        pending = self._pending_stops.get(row["id"])
+        state, note, ended = pending if pending is not None else (row["state"], row["note"], row["ended"])
+        question = json.loads(row["question"]) if pending is None and row["question"] else None
         return {"id": row["id"], "cadet": row["cadet"], "given_by": row["given_by"], "steps": steps,
                 "lines": [step_words(s) for s in steps], "style": json.loads(row["style"]), "repeat": row["repeat"],
-                "state": row["state"], "state_words": STATE_WORDS[row["state"]], "at_step": row["at_step"],
-                "round": row["round"], "started": row["started"], "ended": row["ended"], "note": row["note"],
+                "state": state, "state_words": STATE_WORDS[state] + (" (not yet saved)" if pending else ""),
+                "persistence_pending": pending is not None, "at_step": row["at_step"],
+                "round": row["round"], "started": row["started"], "ended": ended, "note": note,
                 "live": row["live"], "choices": json.loads(row["choices"] or "[]"), "question": question}
 
     def order(self, order_id: str) -> Dict[str, Any]:
+        self._flush_pending_stops()
         with self._db() as db:
             row = db.execute("SELECT * FROM orders WHERE id = ?", (str(order_id),)).fetchone()
         if row is None:
@@ -786,6 +834,8 @@ class CadetCorps:
     def give(self, name: Any, by: str, steps: Any, style: Any, repeat: Any, may_frame: bool) -> Dict[str, Any]:
         if self._stopping:
             raise CadetError(409, "The Cadet network is shutting down.")
+        if not self._flush_pending_stops():
+            raise CadetError(503, "A stopped order has not been saved yet. No new order was accepted.")
         try:
             loop = asyncio.get_running_loop()
         except RuntimeError:
@@ -820,7 +870,7 @@ class CadetCorps:
             raise CadetError(503, "The order could not be audited. Nothing moved.") from None
         self._cues[row["key"]] = asyncio.Event()
         task = loop.create_task(self._run(order_id, row["key"], row["name"], row["equipment"]))
-        self._track_order_task(row["key"], order_id, task)
+        self._track_order_task(row["key"], order_id, task, row["name"], row["equipment"])
         return self.order(order_id)
 
     def cue(self, name: Any, by: str) -> Dict[str, Any]:
@@ -852,13 +902,29 @@ class CadetCorps:
         return self.order(asked["order"])
 
     def halt(self, name: Any, by: str) -> Dict[str, Any]:
-        row = self._cadet_row(name)
-        order_id = self._halt(row, by, "Stopped by " + by + ".")
-        if order_id is None:
-            raise CadetError(409, f"Cadet {row['name']} isn't following an order.")
-        return self.order(order_id)
+        key = str(name or "").strip().casefold()
+        claim = self._order_claims.get(key)
+        if claim is not None:
+            order_id = claim[0]
+            self._revoke_order(key, order_id, STOPPED, "Stopped by " + by + ".", "The order was stopped.")
+            self._audit_terminal("CADET_ORDER_STOPPED", by, "cadet:" + claim[1], f"order={order_id}")
+        else:
+            row = self._cadet_row(name)
+            order_id = self._halt(row, by, "Stopped by " + by + ".")
+            if order_id is None:
+                raise CadetError(409, f"Cadet {row['name']} isn't following an order.")
+        try:
+            return self.order(order_id)
+        except sqlite3.Error:
+            raise CadetError(503, "The Cadet stopped locally, but its order storage is unavailable.") from None
 
     def _halt(self, row: sqlite3.Row, by: str, note: str) -> Optional[str]:
+        claim = self._order_claims.get(row["key"])
+        if claim is not None:
+            order_id = claim[0]
+            if self._revoke_order(row["key"], order_id, STOPPED, note, "The order was stopped."):
+                self._audit_terminal("CADET_ORDER_STOPPED", by, "cadet:" + row["name"], f"order={order_id}")
+                return order_id
         with self._db() as db:
             current = db.execute(f"SELECT id FROM orders WHERE cadet_key = ? AND state IN "
                                  f"({','.join('?' * len(ACTIVE))})", (row["key"], *ACTIVE)).fetchone()
@@ -866,10 +932,7 @@ class CadetCorps:
             return None
         if not self._end(current["id"], STOPPED, note):
             return None
-        self._release_follows(row["key"], "The order was stopped.")
-        task = self._tasks.get(row["key"])
-        if task is not None:
-            task.cancel()
+        # This is a persisted orphan, not a live claim. Never cancel a task by name alone.
         self._audit_terminal("CADET_ORDER_STOPPED", by, "cadet:" + row["name"], f"order={current['id']}")
         return current["id"]
 
@@ -880,7 +943,8 @@ class CadetCorps:
         except Exception as exc:
             logger.error("Cadet terminal audit failed: action=%s error_type=%s", action, type(exc).__name__)
 
-    def _track_order_task(self, key: str, order_id: str, task: asyncio.Task) -> None:
+    def _track_order_task(self, key: str, order_id: str, task: asyncio.Task, name: str, equipment: str) -> None:
+        self._order_claims[key] = (order_id, name, equipment)
         self._tasks[key] = task
         self._order_tasks.add(task)
         task.add_done_callback(lambda finished: self._order_task_done(key, order_id, finished))
@@ -888,17 +952,23 @@ class CadetCorps:
     def _order_task_done(self, key: str, order_id: str, task: asyncio.Task) -> None:
         # Also handles tasks cancelled before their coroutine ever starts.
         self._order_tasks.discard(task)
+        exc = None if task.cancelled() else task.exception()
         try:
-            if task.cancelled():
+            if order_id in self._pending_stops:
+                self._persist_pending_stop(order_id)
+            elif task.cancelled():
                 self._end(order_id, STOPPED, "Order cancelled.")
-            else:
-                exc = task.exception()
-                if exc is not None:
-                    logger.error("Cadet order task failed: order=%s error_type=%s", order_id, type(exc).__name__)
-                    self._end(order_id, FAILED, "The order task failed unexpectedly.")
-                elif self._still_going(order_id):
-                    self._end(order_id, FAILED, "The order task ended without a terminal result.")
+            elif exc is not None:
+                logger.error("Cadet order task failed: order=%s error_type=%s", order_id, type(exc).__name__)
+                self._end(order_id, FAILED, "The order task failed unexpectedly.")
+            elif self._still_going(order_id):
+                self._end(order_id, FAILED, "The order task ended without a terminal result.")
+        except sqlite3.Error as error:
+            self._pending_stops.setdefault(order_id, (STOPPED if task.cancelled() else FAILED,
+                                                       "The order task ended; persistence was unavailable.", self.clock()))
+            logger.error("Cadet terminal persistence unavailable: order=%s error_type=%s", order_id, type(error).__name__)
         finally:
+            self._forget_claim(order_id)
             if self._tasks.get(key) is task:
                 self._tasks.pop(key, None)
                 self._cues.pop(key, None)
@@ -915,6 +985,8 @@ class CadetCorps:
             logger.error("Cadet failure notification failed: order=%s error_type=%s", args[0], type(exc).__name__)
 
     def _set(self, order_id: str, **fields: Any) -> None:
+        if order_id in self._pending_stops:
+            return
         marks = ",".join("?" * len(ACTIVE))
         with self._db() as db:
             db.execute("UPDATE orders SET " + ", ".join(f"{k} = ?" for k in fields) + f" WHERE id = ? AND state IN ({marks})",
@@ -922,17 +994,30 @@ class CadetCorps:
 
     def _end(self, order_id: str, state: str, note: str) -> bool:
         """Ends an order that is still going; an order that already ended stays as it ended."""
+        requested_state = state
+        pending = self._pending_stops.get(order_id)
+        state, note, ended = pending if pending is not None else (state, note, self.clock())
         marks = ",".join("?" * len(ACTIVE))
         with self._db() as db:
-            return db.execute(f"UPDATE orders SET state = ?, ended = ?, note = ?, question = '' WHERE id = ? "
-                              f"AND state IN ({marks})", (state, self.clock(), note, order_id, *ACTIVE)).rowcount == 1
+            if pending is not None:
+                db.execute("PRAGMA busy_timeout = 100")  # do not stall manual control on a contended write
+            changed = db.execute(f"UPDATE orders SET state = ?, ended = ?, note = ?, question = '' WHERE id = ? "
+                                 f"AND state IN ({marks})", (state, ended, note, order_id, *ACTIVE)).rowcount == 1
+        self._pending_stops.pop(order_id, None)
+        self._forget_claim(order_id)
+        return changed and state == requested_state
 
     def _still_going(self, order_id: str) -> bool:
+        if order_id in self._pending_stops:
+            return False
         with self._db() as db:
             row = db.execute("SELECT state FROM orders WHERE id = ?", (order_id,)).fetchone()
         return row is not None and row["state"] in ACTIVE
 
     def _state(self, order_id: str) -> Optional[str]:
+        pending = self._pending_stops.get(order_id)
+        if pending is not None:
+            return pending[0]
         with self._db() as db:
             row = db.execute("SELECT state FROM orders WHERE id = ?", (order_id,)).fetchone()
         return None if row is None else row["state"]
