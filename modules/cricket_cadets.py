@@ -44,7 +44,7 @@ import time
 from pathlib import Path
 from typing import Any, Awaitable, Callable, Dict, List, Optional, Tuple
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, StrictInt
 
 from .cameras import CameraSwitchEvent
 
@@ -158,9 +158,11 @@ def _person(value: Any) -> str:
 
 
 def _seconds(value: Any, what: str, most: float = MAX_HOLD) -> float:
+    if isinstance(value, bool):
+        raise CadetError(400, f"{what} is a number of seconds.")
     try:
         seconds = float(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         raise CadetError(400, f"{what} is a number of seconds.") from None
     if not math.isfinite(seconds) or not 0 <= seconds <= most:
         raise CadetError(400, f"{what} is from 0 to {int(most)} seconds.")
@@ -326,11 +328,15 @@ def _read_condition(verb: str, text: str, number: int) -> Dict[str, Any]:
 
 
 def _clean_step(step: Any, may_drive: bool, top: bool = True) -> Dict[str, Any]:
-    if not isinstance(step, dict) or step.get("do") not in STEP_WORDS:
+    if (not isinstance(step, dict) or not isinstance(step.get("do"), str)
+            or step["do"] not in STEP_WORDS):
         raise CadetError(400, "Each step is one of: " + ", ".join(STEP_WORDS) + ".")
     kind = step["do"]
     if not top and kind not in SUB_STEPS:
         raise CadetError(400, f"A {kind} step can't go inside a when or an if.")
+    until = step.get("until")
+    if until is not None and (kind not in ("follow", "decide") or until != "cue" or not top):
+        raise CadetError(400, "Until cue is only valid for a top-level follow or decide step.")
     out: Dict[str, Any]
     if kind in ("preview", "program", "let_go", "wide"):
         out = {"do": kind, "camera": _camera(step.get("camera"))}
@@ -372,19 +378,24 @@ def _clean_step(step: Any, may_drive: bool, top: bool = True) -> Dict[str, Any]:
     elif kind == "cover":
         out = {"do": "cover", "camera": _camera(step.get("camera")), "person": _person(step.get("person"))}
     elif kind == "decide":
-        style = step.get("style") or "talk_show"
-        if style not in STYLES:
+        style = step.get("style", "talk_show")
+        if not isinstance(style, str) or style not in STYLES:
             raise CadetError(400, "The styles are " + ", ".join(STYLES) + ".")
-        out = {"do": "decide", "style": style, "preview": bool(step.get("preview"))}
+        preview = step.get("preview", False)
+        if not isinstance(preview, bool):
+            raise CadetError(400, "Preview must be true or false.")
+        out = {"do": "decide", "style": style, "preview": preview}
         if step.get("main"):
             out["main"] = _person(step.get("main"))
         if step.get("seconds") is not None:
             out["seconds"] = _seconds(step.get("seconds"), "Deciding", MAX_DECIDE)
+            if out["seconds"] <= 0:
+                raise CadetError(400, "A timed decision needs a positive duration; omit it for an ongoing decision.")
         if step.get("until") == "cue":
             out["until"] = "cue"
     else:                                                   # when / if
         event = step.get("event")
-        if event not in set(CONDITIONS.values()):
+        if not isinstance(event, str) or event not in CONDITIONS.values():
             raise CadetError(400, "A condition is talks, stops talking, moves, stops moving, comes in or leaves.")
         then = step.get("then")
         if not isinstance(then, list) or not then or len(then) > MAX_SUB_STEPS:
@@ -410,7 +421,9 @@ def check_order(steps: Any, style: Any, repeat: Any, may_frame: bool) -> Dict[st
     if len(steps) > MAX_STEPS:
         raise CadetError(400, f"An order is up to {MAX_STEPS} steps.")
     clean = [_clean_step(step, may_frame) for step in steps]
-    style = style if isinstance(style, dict) else {}
+    if style is not None and not isinstance(style, dict):
+        raise CadetError(400, "Order style must be an object.")
+    style = {} if style is None else style
     transition = style.get("transition") or "cut"
     if transition not in TRANSITIONS:
         raise CadetError(400, "The style's transition is cut or dissolve.")
@@ -1337,13 +1350,13 @@ class Order(BaseModel):
     text: Optional[str] = None
     steps: Optional[List[Dict[str, Any]]] = None
     style: Dict[str, Any] = {}
-    repeat: int = 1
+    repeat: StrictInt = 1
 
 
 class Answer(BaseModel):
     model_config = ConfigDict(extra="forbid")
     question: str
-    choice: int
+    choice: StrictInt
 
 
 def create_cadet_router(corps: CadetCorps, viewer: Callable[[Dict[str, Any]], Any], cameras: Any,
