@@ -397,8 +397,9 @@ def _clean_step(step: Any, may_drive: bool, top: bool = True) -> Dict[str, Any]:
 
 
 def _takes_time(step: Dict[str, Any]) -> bool:
-    return (step["do"] in ("cue", "when") or (step["do"] == "hold" and step["seconds"] > 0) or step.get("until") == "cue"
-            or (step["do"] == "decide" and step.get("seconds")))
+    return (step["do"] == "cue" or (step["do"] == "hold" and step["seconds"] > 0)
+            or step.get("until") == "cue"
+            or (step["do"] == "decide" and step.get("seconds", 0) > 0))
 
 
 def check_order(steps: Any, style: Any, repeat: Any, may_frame: bool) -> Dict[str, Any]:
@@ -419,7 +420,8 @@ def check_order(steps: Any, style: Any, repeat: Any, may_frame: bool) -> Dict[st
     hold_after = _seconds(style.get("hold_after_take", 0), "The hold after each take")
     if isinstance(repeat, bool) or not isinstance(repeat, int) or not 1 <= repeat <= MAX_REPEAT:
         raise CadetError(400, f"Run the order 1 to {MAX_REPEAT} times.")
-    if repeat > 1 and not hold_after and not any(_takes_time(s) for s in clean):
+    paced_take = hold_after > 0 and any(s["do"] in ("program", "cut") for s in clean)
+    if repeat > 1 and not paced_take and not any(_takes_time(s) for s in clean):
         # nothing in a round takes any time, so every round would flash past at once
         raise CadetError(400, "To run an order more than once, give it a hold, a cue or a hold after each take; "
                               "otherwise every round goes by in an instant.")
@@ -502,6 +504,7 @@ class CadetCorps:
         self._runs: Dict[str, _Run] = {}
         self._questions: Dict[str, Dict[str, Any]] = {}
         self._acting = False
+        self._stopping = False
         self._listener: Optional[int] = None
         with self._db() as db:
             db.executescript("""
@@ -532,10 +535,12 @@ class CadetCorps:
 
     # —— watching for someone switching by hand ——
     def start(self) -> None:
+        self._stopping = False
         if self._listener is None and self.cameras is not None:
             self._listener = self.cameras.subscribe(self._camera_changed)
 
     async def stop_all(self) -> None:
+        self._stopping = True
         if self._listener is not None:
             self.cameras.unsubscribe(self._listener)
             self._listener = None
@@ -548,6 +553,10 @@ class CadetCorps:
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
+        self._tasks.clear()
+        self._cues.clear()
+        self._questions.clear()
+        self._runs.clear()
 
     def _camera_changed(self, event: Any) -> None:
         """Program or preview moved. If the Cadet didn't move it, someone is working the switcher by hand."""
@@ -590,6 +599,7 @@ class CadetCorps:
         elif equipment not in EQUIPMENT:
             raise CadetError(400, "A Cadet can run: the switcher, or one camera (camera:CAMERA).")
         with self._db() as db:
+            db.execute("BEGIN IMMEDIATE")
             if db.execute("SELECT 1 FROM cadets WHERE key = ?", (name.casefold(),)).fetchone():
                 raise CadetError(409, f"There is already a Cadet called {name}.")
             busy = db.execute("SELECT name FROM cadets WHERE equipment = ?", (equipment,)).fetchone()
@@ -758,6 +768,8 @@ class CadetCorps:
             check(step, number, False)
 
     def give(self, name: Any, by: str, steps: Any, style: Any, repeat: Any, may_frame: bool) -> Dict[str, Any]:
+        if self._stopping:
+            raise CadetError(409, "The Cadet network is shutting down.")
         row = self._cadet_row(name)
         checked = check_order(steps, style, repeat, may_frame)
         if any(s["do"] == "let_go" for s in checked["steps"]) and self.let_go_camera is None and self.follower is None:
@@ -766,6 +778,10 @@ class CadetCorps:
             self.awareness.poll()                                  # who is here right now, not a moment ago
         self._against_the_room(checked["steps"], row["equipment"], row["key"])
         with self._db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            if db.execute("SELECT 1 FROM cadets WHERE key = ? AND equipment = ?",
+                          (row["key"], row["equipment"])).fetchone() is None:
+                raise CadetError(409, "The Cadet assignment changed. Give the order again.")
             if db.execute(f"SELECT 1 FROM orders WHERE cadet_key = ? AND state IN ({','.join('?' * len(ACTIVE))})",
                           (row["key"], *ACTIVE)).fetchone():
                 raise CadetError(409, f"Cadet {row['name']} is already following an order. Stop it first.")
@@ -798,7 +814,7 @@ class CadetCorps:
         """The director's or the owner's answer to a Cadet's question (from the host line or the Cricket panel)."""
         row = self._cadet_row(name)
         asked = self._questions.get(row["key"])
-        if asked is None or asked["id"] != question_id:
+        if asked is None or asked["id"] != question_id or self._state(asked["order"]) != WAITING_FOR_HELP:
             raise CadetError(409, f"Cadet {row['name']} isn't waiting on that question any more.")
         if isinstance(choice, bool) or not isinstance(choice, int) or not 0 <= choice < len(asked["choices"]):
             raise CadetError(400, "Pick one of the Cadet's choices.")
@@ -996,16 +1012,20 @@ class CadetCorps:
                 except Exception:
                     logger.exception("Could not ask on the host line")
             try:
-                await asyncio.wait_for(asked["event"].wait(), max(0.0, deadline - asyncio.get_running_loop().time()))
+                if not asked["event"].is_set():
+                    await asyncio.wait_for(asked["event"].wait(), max(0.0, deadline - asyncio.get_running_loop().time()))
                 pick = asked["answer"]
                 self._choice(run, actor, "help", f"{asked['by']} answered: {choices[pick]}")
             except asyncio.TimeoutError:
                 pick = safe
                 self._choice(run, actor, "help", f"nobody answered in {self.help_wait:g} seconds: {choices[pick]}")
                 if self.tell_director is not None:
-                    await self.tell_director(run.id, f"Cadet {run.name} asked for help and nobody answered in "
+                    try:
+                        await asyncio.wait_for(self.tell_director(run.id, f"Cadet {run.name} asked for help and nobody answered in "
                                                      f"{self.help_wait:g} seconds, so it chose: {choices[pick]}. "
-                                                     f"The question: {question}")
+                                                     f"The question: {question}"), timeout=min(self.help_wait, 1.0))
+                    except Exception:
+                        logger.exception("Could not deliver Cadet help timeout notification")
         finally:
             if self._questions.get(run.key) is asked:
                 self._questions.pop(run.key, None)
