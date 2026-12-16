@@ -883,6 +883,20 @@ class CadetCorps:
         return None if row is None else row["state"]
 
     def _switch(self, action_id: str, body: Dict[str, Any], actor: str) -> Dict[str, Any]:
+        # Recheck live privacy at dispatch, including implicit cut sources. Preflight may be stale.
+        if action_id == "camera.cut":
+            sources = (self.cameras.get_program_source(), self.cameras.get_preview_source())
+            if any(source is None for source in sources):
+                raise ValueError("Both program and preview must be set before cut")
+        elif action_id in ("camera.switch.program", "camera.switch.preview"):
+            source = self.cameras.get(body.get("source_id"))
+            if source is None:
+                raise ValueError(f"Camera source '{body.get('source_id')}' not found")
+            sources = (source,)
+        else:
+            raise ValueError("A Cadet may only switch program or preview, or cut.")
+        if any(getattr(source, "is_private", True) for source in sources):
+            raise ValueError("A Cadet cannot switch a private camera.")
         self._acting = True
         try:
             return self.perform(action_id, body, actor)
