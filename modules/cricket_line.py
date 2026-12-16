@@ -366,20 +366,23 @@ class CricketLine:
             db.execute("UPDATE reports SET status = ?, updated = ?, working = '' WHERE id = ?", (ANSWERED, now, report_id))
         self._note(action, "cricket", row["concerning"] or None, f"request={report_id} {detail}")
 
-    def route_to(self, report_id: str, kind: str, why: str) -> None:
+    def route_to(self, report_id: str, kind: str, why: str) -> bool:
         """Jeremy Cricket decided whose request this is (modules/jeremy_queue.route). From now on it is read by whoever
         answers that kind, and the owner. Only Help me and Ask for Jeremy are ever moved, and never one that names
         someone: those keep the rules they were sent under."""
         if kind not in KINDS:
             raise CricketLineError(400, "No such place to send it.")
         with self._db() as db:
+            db.execute("BEGIN IMMEDIATE")
             row = self._row(db, report_id)
-            if row["kind"] not in ("help", "jeremy") or row["restricted"] or row["concerning"] or row["unclear"] != "[]":
-                return
+            if (row["status"] != WAITING or row["kind"] not in ("help", "jeremy") or row["restricted"]
+                    or row["concerning"] or row["unclear"] != "[]"):
+                return False
             db.execute("UPDATE reports SET routed = ? WHERE id = ?", (kind if kind != row["kind"] else "", report_id))
             if kind == "security" and row["urgency"] == SMALL:      # security starts important, as when sent as security
                 db.execute("UPDATE reports SET urgency = ? WHERE id = ?", (IMPORTANT, report_id))
         self._note("CASE_ROUTED", "jeremy_cricket", None, f"request={report_id} to={kind} why={why[:120]}")
+        return True
 
     def only_the_manual_answered(self, report_id: str) -> bool:
         """True while every answer so far came from the manual, and only one of them (so a second "still stuck"
@@ -793,7 +796,8 @@ def create_cricket_router(line: CricketLine, host: LineHost, manual: Optional[Cr
             return None
         to, why = decided
         if to != JEREMY:
-            line.route_to(rid, to, why)
+            if not line.route_to(rid, to, why):
+                return None
             told = {"host": "Jeremy Cricket sent it to whoever is in charge. The owner can read it too.",
                     "security": "Jeremy Cricket sent it to security. The owner can read it too.",
                     "owner": "Jeremy Cricket sent it to the owner."}[to]
