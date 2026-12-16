@@ -104,6 +104,8 @@ def test_manual_override_releases_follow_even_if_audit_fails(tmp_path):
 
             rig.corps.log = audit
             rig.cameras.set_program_source("cam_c")
+            # Verify synchronous release, not eventual cleanup by the order coroutine.
+            assert rig.follower.following("cam_b") is None
             await asyncio.wait_for(asyncio.gather(task, return_exceptions=True), 2)
             assert rig.corps.order(order["id"])["state"] == LET_GO
             assert rig.follower.following("cam_b") is None
@@ -206,3 +208,16 @@ def test_stalled_failure_notification_is_bounded(tmp_path):
             await rig.corps.stop_all()
 
     asyncio.run(run())
+
+
+def test_order_without_execution_loop_is_refused_before_persistence(tmp_path):
+    rig = Rig(tmp_path)
+    rig.corps.put_on("Pip", "switcher", "dee")
+    try:
+        with pytest.raises(CadetError) as e:
+            rig.corps.give("Pip", "dee", read_lines("take cam_a"), {}, 1, False)
+        assert e.value.status == 503
+        assert rig.corps.cadet("Pip")["recent"] == []
+        assert not rig.switches and not rig.corps._tasks
+    finally:
+        asyncio.run(rig.corps.stop_all())
