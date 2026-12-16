@@ -214,3 +214,48 @@ def test_precreated_character_bank_does_not_bypass_mixed_identity_filter(tmp_pat
     assert restarted.get_bank("pete") is not None  # startup identity is authoritative
     assert _contents(restarted, "pete") == set()  # historical rows are ambiguous
     assert len(memory_engine.recent_for_user(tmp_path, user_id="pete")) == 2
+
+
+def test_a_person_written_by_the_real_personal_ai_writer_is_never_a_character(tmp_path: Path):
+    """The mixed-identity rule must hold for rows the real writer produces, not only for hand-built ones.
+
+    Found 2026-12-16 by tools/probe_character_memory.py: the real writer (MemoryIngestor) leaves feature_id empty and
+    records the source in payload_json, so a filter on feature_id alone never matched and a person with one misfiled
+    character-room row was still listed, read back and registered as a character after a restart."""
+    import asyncio
+
+    block = ContextBlock.new(content="Prefers short cold opens", source=ContextSource.PERSONAL_AI, kind=ContextKind.PREFERENCE,
+                             author_id="ann", session_id="default", room_id="personal_ai", project_id="pubcast", importance=0.9)
+    assert asyncio.run(MemoryIngestor(tmp_path, project_id="pubcast").ingest(block)).accepted
+    row = memory_engine.recent_for_user(tmp_path, user_id="ann")[0]
+    assert not row.get("feature_id"), "the real writer leaves feature_id empty; this test must not assume otherwise"
+
+    memory_engine.record_event(tmp_path, session_id="persistent", project_id="pubcast", user_id="ann",
+                               room_id="character_ann", feature_id="live_room", event_type="episodic",
+                               summary="legacy misfiled room memory")
+    first = UniversalMemorySystem(data_dir=tmp_path)
+    first.store("newcast_character", "Valid character memory")
+
+    assert memory_engine.character_memory_ids(tmp_path) == ["newcast_character"]
+    assert memory_engine.recent_character_memories(tmp_path, character_id="ann") == []
+    for _ in range(2):
+        restarted = _restart(tmp_path)
+        assert restarted.get_bank("ann") is None
+        assert "ann" not in restarted.character_ids()
+        assert _contents(restarted, "newcast_character") == {"Valid character memory"}
+
+
+def test_a_row_with_a_broken_payload_cannot_break_the_character_readers(tmp_path: Path):
+    """json_extract raises on malformed JSON; one bad payload_json row must not take memory discovery down."""
+    first = UniversalMemorySystem(data_dir=tmp_path)
+    first.store("newcast_character", "Valid character memory")
+    memory_engine.record_event(tmp_path, session_id="default", project_id="pubcast", user_id="zed", room_id="elsewhere",
+                               event_type="note", summary="an ordinary row")
+    conn = memory_engine._conn(tmp_path)
+    try:
+        conn.execute("UPDATE memory_events SET payload_json='{not json' WHERE user_id='zed'")
+        conn.commit()
+    finally:
+        conn.close()
+    assert memory_engine.character_memory_ids(tmp_path) == ["newcast_character"]
+    assert memory_engine.recent_character_memories(tmp_path, character_id="newcast_character")

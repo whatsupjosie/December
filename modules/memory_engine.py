@@ -122,6 +122,14 @@ def recent_for_user(data_dir: Path, *, user_id: str, limit: int = 20) -> List[Di
 CHARACTER_MEMORY_SESSION_ID = 'persistent'
 PERSONAL_AI_FEATURE_ID = 'personal_ai'
 
+# What marks a row as a person's. Found 2026-12-16 with tools/probe_character_memory.py: the real personal-AI writer
+# (modules/memory_ingestor.py) never sets feature_id; it leaves it empty and records the source in payload_json
+# ({"source": "personal_ai"}). A test that inserts feature_id='personal_ai' by hand proves nothing about real rows, and
+# a filter on feature_id alone let a person be listed (and registered) as a character. So a row is a person's when
+# either marker is there. json_valid() guards rows whose payload is not JSON; json_extract would raise on those.
+_PERSON_ROW = ("(person.feature_id=? OR CASE WHEN json_valid(person.payload_json) "
+               "THEN json_extract(person.payload_json, '$.source') END = ?)")
+
 
 def character_memory_ids(data_dir: Path, *, project_id: str = 'pubcast') -> List[str]:
     """Return the ids of characters whose memory bank saved rows; never a person's id."""
@@ -132,9 +140,9 @@ def character_memory_ids(data_dir: Path, *, project_id: str = 'pubcast') -> List
             "SELECT DISTINCT bank.user_id FROM memory_events AS bank "
             "WHERE bank.session_id=? AND bank.project_id=? AND bank.room_id = 'character_' || bank.user_id "
             "AND NOT EXISTS (SELECT 1 FROM memory_events AS person "
-            "WHERE person.user_id=bank.user_id AND person.feature_id=?) "
+            "WHERE person.user_id=bank.user_id AND " + _PERSON_ROW + ") "
             "ORDER BY bank.user_id",
-            (CHARACTER_MEMORY_SESSION_ID, project_id, PERSONAL_AI_FEATURE_ID),
+            (CHARACTER_MEMORY_SESSION_ID, project_id, PERSONAL_AI_FEATURE_ID, PERSONAL_AI_FEATURE_ID),
         ).fetchall()
         return [str(r['user_id']) for r in rows if r['user_id']]
     finally:
@@ -150,9 +158,10 @@ def recent_character_memories(data_dir: Path, *, character_id: str, project_id: 
             "SELECT bank.* FROM memory_events AS bank "
             "WHERE bank.user_id=? AND bank.session_id=? AND bank.project_id=? AND bank.room_id=? "
             "AND NOT EXISTS (SELECT 1 FROM memory_events AS person "
-            "WHERE person.user_id=bank.user_id AND person.feature_id=?) "
+            "WHERE person.user_id=bank.user_id AND " + _PERSON_ROW + ") "
             "ORDER BY bank.ts DESC LIMIT ?",
-            (character_id, CHARACTER_MEMORY_SESSION_ID, project_id, f'character_{character_id}', PERSONAL_AI_FEATURE_ID, limit),
+            (character_id, CHARACTER_MEMORY_SESSION_ID, project_id, f'character_{character_id}',
+             PERSONAL_AI_FEATURE_ID, PERSONAL_AI_FEATURE_ID, limit),
         ).fetchall()
         return [_row(r) for r in rows]
     finally:
