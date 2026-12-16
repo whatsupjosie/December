@@ -11,3 +11,7 @@ versions; copied the 2i files to the 2i branch.
 Full results: `handoffs/2I_DESKTOP_APP_SHARED_SIGN_IN_2026-12-16.md`.
 
 Signed: Claude.
+
+Commits: main-assembly a2ff4314 (the change, tests, manual, handoff); archive 8ff772b0 (the previous versions from
+main-assembly 5017d6f and the 2i branch e4ece50); 2i branch 9ab97553 (the same files copied by path). The 2i
+branch's own tests: 77 passed before, 82 after.
