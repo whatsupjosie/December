@@ -2625,6 +2625,64 @@ not in a real browser. Not checked on Windows, a phone or a screen reader.
 
 *Changed by Claude Opus 5.5 (AI, Anthropic) on December 15, 2026. main-assembly. **Check before leaning on it** said a course had to work three times; it needs three known results of any kind, so the wording was corrected to match the program. See also **Crickets, the Cricket network and Jeremy: a working guide**.*
 
+*Changed by Claude Opus 5.5 (AI, Anthropic) on December 16, 2026. main-assembly. What worked before now comes from matters alike to this one, each counted by how alike it is, instead of from matters sharing half their words. **Ask** now also shows when the results come only from similar matters and are worth fewer than three together. See the next entry, **Jeremy learns from matters alike to this one**.*
+
+## Jeremy learns from matters alike to this one
+
+Jeremy now looks back on matters that are alike to the one in front of him, not just ones worded the same, and says
+how alike they are and why. A matter that is only similar counts for less than the same matter.
+
+**How to reach it**
+
+- **Jeremy → Cases** (owner only). On each open item, **What worked before (...)** says where the courses came from:
+  **the same kind of matter**, **similar matters**, or **the same kind of matter and 2 similar ones**. A course learned
+  from a similar matter ends with, for example, "learned from e_pete: twin engine health, 70% alike (same who, what,
+  where; partly the same how)", and its certainty says how many of its results came from similar matters and what they
+  are worth together.
+- The library, `/api/cricket/jeremy/library` (owner only), lists each kind of matter with its own results only.
+
+**What it does**
+
+- **Every case has the shape of a stepping stone:** who raised it or what it is about, what the matter is, where (a
+  room or a piece of equipment), when, why (a reason the program gave) and how (what is happening). An answer nobody
+  gave stays unknown, and an unknown is never counted as a difference.
+- **How alike two matters are** comes from how many of those answers they share, and how rare the shared details are.
+  Two how-to questions are not alike just because both came to a Cricket; "Opening the security log" is alike to "The
+  security log", but not to "Sessions: opening and closing". When what the matter is, or what is happening, has
+  nothing in common, the two are not alike enough to learn from.
+- **The program's own account of what is happening** is part of the shape: E-Pete's account of the twin engine, and
+  the error that stopped a Cadet. So an engine "emergency" and an engine "incomplete" are near, not the same; a Cadet
+  stopped by a missing camera learns from another Cadet stopped by a missing camera, not from one whose renderer was
+  busy. When E-Pete raises the same thing again with a newer account, the case follows the newest.
+- **Nobody's own words go in.** Not a request's words, not a director's cue note in a Cadet's order, not automatic
+  security's wording (it can name an account).
+- **Counting:** the same matter counts in full; a similar one counts by how alike it is (at most 95%); anything under
+  50% alike does not count. A course that failed on this very matter is not put first because it worked on a similar
+  one. Results from similar matters need to be worth three results together before Jeremy will **lean on it**;
+  until then he says **ask**.
+- A copy that already has cases is updated when it starts: every case gets its shape from its own situation. Nothing
+  is deleted.
+
+**If something goes wrong**
+
+- **A course you expected isn't offered:** the matter it worked on may be less than 50% alike. Cases → the item says
+  where its courses came from. The same matter is always included.
+- **Two matters you know are the same aren't matched:** their wording or account differs too much. Note them for the
+  owner of the code, with both situations as Cases shows them; the closeness rules are in `modules/case_shape.py`.
+- **The library page shows fewer courses for a kind of matter than an item does:** that is expected. The library
+  lists each matter's own results; the item also weighs similar matters.
+
+**Checked:** automated tests on Linux, including a real start of PubCast with sign-in required: a store from before
+this change was filled in at start; the real E-Pete's own report (no renderer on the test machine) was offered the
+course that fixed three earlier twin engine emergencies, said as learned from a similar matter and not leaned on; a
+Cadet stopped by a missing camera was not offered the engine restart; a failed try went last. The closeness rules were
+checked against the real starting library (111 manual entries and the test kit). Speed: on a store of 3,000 cases,
+one item's suggestions took about 0.1 seconds and the library page 0.1 seconds (Linux test machine, not Josie's
+laptop). Not checked on Windows, a phone, or in a real browser on the Cases page itself.
+
+*Submitted by Claude Opus 5.5 (AI, Anthropic) on December 16, 2026. main-assembly. Handoff:
+handoffs/JEREMY_ANALOGY_2026-12-16.md.*
+
 ## Crickets, the Cricket network and Jeremy: a working guide
 
 This entry ties the Cricket and Jeremy entries together: who does what, how a request travels, how to get the most out of them, how to check they are running, and how to fix them. Each part has its own entry with the details; this one names it in bold.

@@ -48,6 +48,14 @@ The rest of the reasoning chapter (blueprint 9.3), added 2026-12-15:
     the same course worked. Each step says why it was taken.
   - The build each try happened on is kept with it.
 
+Matters alike to each other, added 2026-12-16 (her stepping stones and the series of Venn diagrams):
+  - Every case keeps its stepping-stone shape (modules/case_shape.py): who, what, where, when, why and how, from the
+    situation and, where the program wrote one, its own account of what is happening (``detail_for_intake``).
+  - A new matter learns from every case alike enough to it, closest first, each counted by how alike it is: the same
+    shape counts 1, a near one less, one below CLOSE_ENOUGH not at all. Rare shared details count most, so two how-to
+    questions are not alike just because both came to a Cricket. Each course says which matter it was learned from and
+    why the two are alike. This replaces the earlier rule that a matter was similar when half its words were the same.
+
 No AI. No network. Works offline. Built by Claude Opus 5.5 (AI, Anthropic), 2026-12-14 and 2026-12-15.
 """
 from __future__ import annotations
@@ -62,11 +70,12 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterator, List, Optional
 
+from .case_shape import CLOSE_ENOUGH, READER_VERSION as SHAPE_READER, Rarity, Shape, closeness, shape_of
+
 GREEN, RED, PARTIAL, UNKNOWN = "green", "red", "partial", "unknown"
 RESULTS = (GREEN, RED, PARTIAL, UNKNOWN)
 RESULT_WORDS = {GREEN: "worked", RED: "didn't work", PARTIAL: "partly worked", UNKNOWN: "not known yet"}
 
-CLOSE_MATCH = 0.5          # share of situation words two situations must have in common to count as similar
 STALE_DAYS = 180           # a result older than this is checked before it is leaned on
 LEAN_ON = 3                # known results a course needs before it is leaned on without asking
 
@@ -97,6 +106,10 @@ CREATE TABLE IF NOT EXISTS case_tries (
 CREATE INDEX IF NOT EXISTS tries_of ON case_tries(case_id, n);
 CREATE INDEX IF NOT EXISTS tries_course ON case_tries(course_key);
 CREATE INDEX IF NOT EXISTS cases_led ON cases(led_from);
+CREATE TABLE IF NOT EXISTS case_shapes (
+    case_id TEXT PRIMARY KEY REFERENCES cases(id), shape_key TEXT NOT NULL, shape TEXT NOT NULL,
+    detail TEXT NOT NULL DEFAULT '', reader INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS shapes_key ON case_shapes(shape_key);
 CREATE TABLE IF NOT EXISTS course_profiles (
     course_key TEXT PRIMARY KEY, course TEXT NOT NULL, action TEXT NOT NULL DEFAULT '', harmless INTEGER,
     undo TEXT, source TEXT NOT NULL DEFAULT '', at REAL NOT NULL);
@@ -224,6 +237,24 @@ def situation_for_intake(item: Dict[str, Any]) -> str:
     return f"{sender}: {subject}"[:200]
 
 
+def detail_for_intake(item: Dict[str, Any]) -> str:
+    """The program's own account of what is happening in an intake item, for the "how" of its stepping-stone shape.
+
+    Only from senders whose summary the program writes itself: E-Pete's account of the twin engine, and the error that
+    stopped a Cadet. For a Cadet only the error text after the step is kept, because the step's wording can carry the
+    director's typed cue note. Nothing from requests (a person's own words stay with their request; Jeremy Cricket's
+    reading is already in the situation) and nothing from automatic security (its wording can name an account)."""
+    sender = str(item.get("sender") or "")
+    subject = str(item.get("subject") or "")
+    summary = " ".join(str(item.get("summary") or "").split())
+    if sender == "e_pete":
+        return summary[:400]
+    if sender == "jeremy_cricket" and subject.startswith("Cadet ") and subject.endswith("could not finish an order"):
+        _, sep, error = summary.rpartition("): ")
+        return error[:400] if sep else ""
+    return ""
+
+
 def manual_situation(title: str) -> str:
     """A how-to question that the Cricket answered from one entry of the user manual."""
     return f"how-to answered from the manual: {str(title)[:150]}"
@@ -246,6 +277,20 @@ class JeremyCases:
             for name, kind in _LATER_COLUMNS.items():
                 if name not in have:
                     db.execute(f"ALTER TABLE case_tries ADD COLUMN {name} {kind}")
+            # Every case gets its stepping-stone shape (modules/case_shape.py). A store made before shapes existed is
+            # filled in here, from each case's own situation; a shape read by an older reader is read again with the
+            # detail kept beside it. Nothing is dropped.
+            for row in db.execute("SELECT c.id, c.situation, s.detail FROM cases c LEFT JOIN case_shapes s "
+                                  "ON s.case_id = c.id WHERE s.case_id IS NULL OR s.reader < ?",
+                                  (SHAPE_READER,)).fetchall():
+                self._put_shape(db, row["id"], row["situation"], row["detail"] or "")
+
+    @staticmethod
+    def _put_shape(db: sqlite3.Connection, case_id: str, situation: str, detail: str = "") -> None:
+        detail = " ".join(str(detail or "").split())[:400]
+        shape = shape_of(situation, detail)
+        db.execute("INSERT OR REPLACE INTO case_shapes (case_id, shape_key, shape, detail, reader) VALUES (?,?,?,?,?)",
+                   (case_id, shape.key(), shape.to_json(), detail, SHAPE_READER))
 
     @contextmanager
     def _db(self) -> Iterator[sqlite3.Connection]:
@@ -260,9 +305,14 @@ class JeremyCases:
 
     # ---- writing ---------------------------------------------------------------------------------------------------
 
-    def open_case(self, source: str, ref: str, situation: str, led_from: str = "") -> Dict[str, Any]:
+    def open_case(self, source: str, ref: str, situation: str, led_from: str = "", detail: str = "") -> Dict[str, Any]:
         """The case for this item, made the first time it is asked for. ``source`` and ``ref`` say where it came from
-        (an intake item, a Cricket request); the same pair always gives back the same case."""
+        (an intake item, a Cricket request); the same pair always gives back the same case.
+
+        ``detail`` is the program's own account of what is happening (``detail_for_intake``), never a person's words.
+        It fills the "how" of the case's stepping-stone shape. A later, different account replaces it (an item that
+        is raised again keeps only its newest summary, so the case follows what is happening now); opening the case
+        again without one changes nothing."""
         source, ref = str(source)[:40], str(ref)[:80]
         with self._db() as db:
             row = db.execute("SELECT * FROM cases WHERE source = ? AND ref = ?", (source, ref)).fetchone()
@@ -272,6 +322,11 @@ class JeremyCases:
                            (case_id, source, ref, " ".join(str(situation).split())[:200], self.clock(),
                             str(led_from)[:40]))
                 row = db.execute("SELECT * FROM cases WHERE id = ?", (case_id,)).fetchone()
+                self._put_shape(db, row["id"], row["situation"], detail)
+            elif detail:
+                kept = db.execute("SELECT detail FROM case_shapes WHERE case_id = ?", (row["id"],)).fetchone()
+                if kept is None or kept["detail"] != " ".join(str(detail).split())[:400]:
+                    self._put_shape(db, row["id"], row["situation"], detail)
             return self._case(db, row)
 
     def find(self, source: str, ref: str) -> Optional[Dict[str, Any]]:
@@ -428,6 +483,7 @@ class JeremyCases:
                     db.execute("INSERT INTO cases (id, source, ref, situation, summary, status, created, closed) "
                                "VALUES (?, 'library', ?, ?, ?, 'closed', ?, ?)",
                                (case_id, ref, situation, f"from the starting library: {r['source']}"[:600], now, now))
+                    self._put_shape(db, case_id, situation, "")
                 else:
                     case_id = row["id"]
                 if db.execute("SELECT 1 FROM case_tries WHERE case_id = ? AND course_key = ?", (case_id, key)).fetchone():
@@ -471,19 +527,48 @@ class JeremyCases:
                 "summary": row["summary"], "status": row["status"], "created": row["created"], "closed": row["closed"],
                 "led_from": row["led_from"], "tries": tries}
 
-    def _similar(self, db: sqlite3.Connection, situation: str) -> tuple:
-        """The situations to learn from: the same one if it has been seen, otherwise ones sharing most of its words."""
-        situation = " ".join(str(situation).split())[:200]
-        seen = [r["situation"] for r in db.execute("SELECT DISTINCT situation FROM cases")]
-        if situation in seen:
-            return [situation], "the same kind of matter"
-        mine = _words(situation)
-        close = []
-        for other in seen:
-            theirs = _words(other)
-            if mine and theirs and len(mine & theirs) / len(mine | theirs) >= CLOSE_MATCH:
-                close.append(other)
-        return close, "similar matters"
+    # ---- how alike two matters are (her stepping stones and the series of Venn diagrams) ----------------------------
+
+    @staticmethod
+    def _groups(db: sqlite3.Connection) -> Dict[str, Any]:
+        """Every shape of matter Jeremy holds, with its cases, and how rare each detail is among them."""
+        groups: Dict[str, Dict[str, Any]] = {}
+        for r in db.execute("SELECT s.shape_key, s.shape, c.id, c.situation FROM case_shapes s "
+                            "JOIN cases c ON c.id = s.case_id"):
+            g = groups.setdefault(r["shape_key"], {"shape": Shape.from_json(r["shape"]), "situations": [], "ids": []})
+            g["ids"].append(r["id"])
+            if r["situation"] not in g["situations"]:
+                g["situations"].append(r["situation"])
+        return {"groups": groups, "rarity": Rarity([g["shape"] for g in groups.values()])}
+
+    def _query_shape(self, db: sqlite3.Connection, situation: str, detail: str = "", case_id: str = "") -> Shape:
+        """The shape to compare: the program's current account when one is given, else the case's kept shape."""
+        if case_id and not detail:
+            row = db.execute("SELECT shape FROM case_shapes WHERE case_id = ?", (str(case_id),)).fetchone()
+            if row is not None:
+                return Shape.from_json(row["shape"])
+        return shape_of(" ".join(str(situation).split())[:200], detail)
+
+    def _near(self, db: sqlite3.Connection, situation: str, detail: str = "", case_id: str = "",
+              index: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
+        """The matters to learn from, closest first: the same shape (alike 1.0), then every other shape at least
+        CLOSE_ENOUGH alike, each with how alike it is and why. Josie, 2026-11-27: "a proximity search", not "just a
+        word search", "like a series of Venn diagrams"."""
+        index = index or self._groups(db)
+        mine = self._query_shape(db, situation, detail, case_id)
+        near = []
+        for key, g in index["groups"].items():
+            c = closeness(mine, g["shape"], index["rarity"])
+            if c.score >= CLOSE_ENOUGH:
+                near.append({"key": key, "situations": g["situations"], "ids": g["ids"], "alike": c})
+        near.sort(key=lambda n: (-n["alike"].score, n["situations"][0]))
+        return near
+
+    def alike(self, situation: str, detail: str = "", case_id: str = "", limit: int = 10) -> List[Dict[str, Any]]:
+        """The matters alike to this one, for a person to read: each situation, how alike, and why."""
+        with self._db() as db:
+            return [{"situation": n["situations"][0], "cases": len(n["ids"]), "alike": round(n["alike"].score, 2),
+                     "said": n["alike"].said()} for n in self._near(db, situation, detail, case_id)[:limit]]
 
     @staticmethod
     def chance(green: int, red: int, partial: int, library_fits: int = 0, library_misses: int = 0) -> float:
@@ -503,33 +588,79 @@ class JeremyCases:
             return f"a rough guess from {known} results"
         return f"from {known} results"
 
-    def odds(self, situation: str, *, exact: bool = False) -> Dict[str, Any]:
-        """Every course tried in this situation (or similar ones), with how often it worked. ``exact`` keeps to the
-        one situation (used when following a trail, where each step is its own matter)."""
+    def odds(self, situation: str, *, exact: bool = False, detail: str = "", case_id: str = "") -> Dict[str, Any]:
+        """Every course tried in this matter and in matters alike to it, with how often it worked.
+
+        Each case counts by how alike its matter is (1 for the same shape, less for a near one, nothing below
+        CLOSE_ENOUGH), so the same matter always weighs more than a similar one, and a course that failed in this very
+        matter is never outweighed by a near one at the same count. ``worked``, ``failed`` and ``partly`` are the plain
+        counts; ``chance`` comes from the weighted ones. ``exact`` keeps to the one situation (used when following a
+        trail, where each step is its own matter)."""
         with self._db() as db:
+            weight: Dict[str, float] = {}
+            alike_of: Dict[str, Any] = {}
             if exact:
                 situations, basis = [" ".join(str(situation).split())[:200]], "that matter"
+                ids = [r["id"] for r in db.execute("SELECT id FROM cases WHERE situation = ?", situations)]
+                weight = {i: 1.0 for i in ids}
             else:
-                situations, basis = self._similar(db, situation)
-            if not situations:
+                near = self._near(db, situation, detail, case_id)
+                for n in near:
+                    for i in n["ids"]:
+                        weight[i] = n["alike"].score
+                        alike_of[i] = n
+            if not weight:
                 return {"basis": "nothing like it yet", "situations": [], "courses": []}
-            marks = ",".join("?" * len(situations))
-            rows = db.execute(f"SELECT t.course, t.course_key, t.result, t.at, t.build, t.by FROM case_tries t JOIN cases c "
-                              f"ON c.id = t.case_id WHERE c.situation IN ({marks}) ORDER BY t.at", situations).fetchall()
+            ids = list(weight)
+            rows = []
+            for i in range(0, len(ids), 500):
+                chunk = ids[i:i + 500]
+                rows += db.execute(f"SELECT t.course, t.course_key, t.result, t.at, t.build, t.by, t.case_id "
+                                   f"FROM case_tries t WHERE t.case_id IN ({','.join('?' * len(chunk))})",
+                                   chunk).fetchall()
+            rows.sort(key=lambda r: r["at"])
             profiles = {r["course_key"]: r for r in db.execute("SELECT * FROM course_profiles")}
+        if not exact:
+            # Said from where something was actually tried: a case opened just now, with nothing tried on it yet,
+            # is not yet anything to learn from.
+            tried = {r["case_id"] for r in rows}
+            same = [n for n in near if n["alike"].score >= 1.0 and tried & set(n["ids"])]
+            others = [n for n in near if n["alike"].score < 1.0 and tried & set(n["ids"])]
+            situations = [x for n in same + others for x in n["situations"]]
+            if same and others:
+                basis = f"the same kind of matter and {len(others)} similar one{'s' if len(others) > 1 else ''}"
+            elif same:
+                basis = "the same kind of matter"
+            elif others:
+                basis = "similar matters"
+            else:
+                return {"basis": "nothing like it yet", "situations": [], "courses": []}
         courses: Dict[str, Dict[str, Any]] = {}
         for r in rows:
+            w = weight[r["case_id"]]
             c = courses.setdefault(r["course_key"], {"course": r["course"], GREEN: 0, RED: 0, PARTIAL: 0, UNKNOWN: 0,
+                                                     "w": {GREEN: 0.0, RED: 0.0, PARTIAL: 0.0},
                                                      "worked_on": set(), "last_known": None,
-                                                     "lib": {GREEN: 0, RED: 0, PARTIAL: 0, UNKNOWN: 0}, "lib_from": set()})
+                                                     "lib": {GREEN: 0, RED: 0, PARTIAL: 0, UNKNOWN: 0},
+                                                     "lib_w": {GREEN: 0.0, RED: 0.0}, "lib_from": set(),
+                                                     "alike": {}, "on_similar": 0})
+            near = alike_of.get(r["case_id"])
+            if near is not None and near["alike"].score < 1.0:
+                c["alike"].setdefault(near["key"], near)
             if str(r["by"]).startswith("library:"):        # the starting library: a first guess, never a seen result
                 c["lib"][r["result"]] += 1
+                if r["result"] in (GREEN, RED):
+                    c["lib_w"][r["result"]] += w
                 c["lib_from"].add(r["by"][len("library:"):])
                 continue
             if r["result"] == GREEN or not c.get("green_wording"):  # shown as last written when it worked
                 c["course"] = r["course"]
                 c["green_wording"] = c.get("green_wording") or r["result"] == GREEN
             c[r["result"]] += 1
+            if r["result"] in c["w"]:
+                c["w"][r["result"]] += w
+                if w < 1.0:
+                    c["on_similar"] += 1
             if r["result"] == GREEN:
                 c["worked_on"].add(r["build"] or "unknown")
             if r["result"] != UNKNOWN:
@@ -537,16 +668,24 @@ class JeremyCases:
         out = []
         for key, c in courses.items():
             known = c[GREEN] + c[RED] + c[PARTIAL]
+            known_w = round(c["w"][GREEN] + c["w"][RED] + c["w"][PARTIAL], 3)
             lib = c["lib"]
-            p = self.chance(c[GREEN], c[RED], c[PARTIAL], lib[GREEN], lib[RED])
+            p = self.chance(c["w"][GREEN], c["w"][RED], c["w"][PARTIAL], c["lib_w"][GREEN], c["lib_w"][RED])
             prof = profiles.get(key)
             p_action = prof["action"] if prof is not None else ""
             p_undo = prof["undo"] if prof is not None else None
             base = profile_of(p_action, p_undo)
             harmless = base["harmless"] if prof is None or prof["harmless"] is None else bool(prof["harmless"])
+            sure = self.how_sure(known)
+            if c["on_similar"]:
+                sure += (f", {c['on_similar']} of them on similar matters, counted by how alike they are "
+                         f"(worth {known_w:g} results together)")
+            alike = [{"situation": n["situations"][0], "alike": round(n["alike"].score, 2), "said": n["alike"].said()}
+                     for n in sorted(c["alike"].values(), key=lambda n: -n["alike"].score)][:3]
             out.append({"course": c["course"], "key": key, "worked": c[GREEN], "failed": c[RED],
                         "partly": c[PARTIAL], "not_known": c[UNKNOWN], "chance": round(p, 3),
-                        "how_sure": self.how_sure(known), "known": known,
+                        "how_sure": sure, "known": known, "known_w": known_w, "on_similar": c["on_similar"],
+                        "alike": alike,
                         "worked_on": sorted(c["worked_on"]), "last_known": c["last_known"],
                         "action": base["action"], "harmless": harmless, "undo": base["undo"],
                         "library": {"fits": lib[GREEN], "misses": lib[RED], "from": sorted(c["lib_from"])},
@@ -559,8 +698,9 @@ class JeremyCases:
                                  f"in the starting library ({', '.join(sorted(c['lib_from']))}), not tried yet"
                                  if c["lib_from"] and not c[UNKNOWN] else "tried, result not known yet")
                                 + (f"; the starting library has it fit {lib[GREEN]} of {lib[GREEN] + lib[RED]} of its cases"
-                                   if known and lib[GREEN] + lib[RED] else "")})
-        out.sort(key=lambda c: (-c["chance"], -(c["worked"] + c["failed"] + c["partly"]), c["course"]))
+                                   if known and lib[GREEN] + lib[RED] else "")
+                                + (f"; learned from {alike[0]['situation']}, {alike[0]['said']}" if alike else "")})
+        out.sort(key=lambda c: (-c["chance"], -c["known_w"], c["course"]))
         return {"basis": basis, "situations": situations, "courses": out}
 
     # ---- verify-or-ask, trails and the safety gate when choosing ---------------------------------------------------
@@ -581,6 +721,10 @@ class JeremyCases:
         if course["known"] < LEAN_ON:
             return {"do": "ask", "why": f"only {course['known']} result{'s' if course['known'] > 1 else ''}, "
                                         f"fewer than {LEAN_ON}"}
+        if course.get("known_w", course["known"]) < LEAN_ON:
+            # Results on matters only alike to this one count by how alike they are, so they need more of them.
+            return {"do": "ask", "why": f"{course['known']} results, but {course.get('on_similar', 0)} of them on "
+                                        f"similar matters only, worth {course['known_w']:g} together, fewer than {LEAN_ON}"}
         return {"do": "lean on it", "why": self.how_sure(course["known"])}
 
     def trail(self, situation: str, case_id: str = "", depth: int = 2, limit: int = 12) -> List[Dict[str, Any]]:
@@ -592,8 +736,7 @@ class JeremyCases:
         seen = {start}
         frontier = [(start, str(case_id or ""))]
         with self._db() as db:
-            near, _ = self._similar(db, start)
-            seen.update(near)
+            seen.update(x for n in self._near(db, start, case_id=str(case_id or "")) for x in n["situations"])
             for step in range(1, max(0, int(depth)) + 1):
                 nxt: List[tuple] = []
                 for here, one_case in frontier:
@@ -632,7 +775,7 @@ class JeremyCases:
         return found
 
     def suggest(self, situation: str, case_id: str = "", limit: int = 5, *, urgency: str = "medium",
-                actor: str = "a person", up_to: str = "the owner") -> Dict[str, Any]:
+                actor: str = "a person", up_to: str = "the owner", detail: str = "") -> Dict[str, Any]:
         """What to try next, best chance first, through the safety gate.
 
         Courses with known results come first, ranked by chance. A course already tried on this case without a green
@@ -643,7 +786,7 @@ class JeremyCases:
         ``pass_up`` carries everything that was tried."""
         from .pub_manager_decision import canonical_urgency
         urgency = canonical_urgency(urgency)
-        found = self.odds(situation)
+        found = self.odds(situation, case_id=case_id, detail=detail)
         here: Dict[str, str] = {}
         tried_here: List[Dict[str, Any]] = []
         if case_id:
@@ -775,8 +918,11 @@ class JeremyCases:
             rows = db.execute("SELECT situation, SUM(source != 'library') AS n, "
                               "SUM(status = 'open' AND source != 'library') AS open, SUM(source = 'library') AS lib "
                               "FROM cases GROUP BY situation ORDER BY n DESC, situation").fetchall()
+        # Each kind of matter with its own record only. Matters alike to one another are weighed on the item in front of
+        # Jeremy (suggest); here they would count the same result in several rows, and the alike search for every row
+        # took 28 seconds on a store of 3,000 cases (measured 2026-12-16). Counted alone it is a plain lookup.
         return [{"situation": r["situation"], "cases": r["n"], "open": r["open"], "from_the_library": r["lib"],
-                 "courses": self.odds(r["situation"])["courses"]} for r in rows]
+                 "courses": self.odds(r["situation"], exact=True)["courses"]} for r in rows]
 
     def counts(self) -> Dict[str, Any]:
         with self._db() as db:
@@ -787,6 +933,6 @@ class JeremyCases:
                 "library": self.library_counts()}
 
 
-__all__ = ["JeremyCases", "situation_for_intake", "manual_situation", "manual_course", "course_key", "gate",
+__all__ = ["JeremyCases", "situation_for_intake", "detail_for_intake", "manual_situation", "manual_course", "course_key", "gate",
            "profile_of", "current_build", "is_automatic", "NotYet", "Refused", "DIG", "ASK", "JEREMY_COURSES",
            "GREEN", "RED", "PARTIAL", "UNKNOWN", "RESULTS", "RESULT_WORDS"]

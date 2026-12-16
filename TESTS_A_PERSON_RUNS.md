@@ -248,3 +248,17 @@ browser step was checked there and these were not.
    `py -3 tools\twoi_checks\desktop_app_probe.py`. It should end with 30 passed.
 
 *Added by Claude Opus 5.5 (AI, Anthropic) on December 16, 2026, on main-assembly. Run on Linux only so far.*
+
+---
+
+## Jeremy learns from matters alike to this one (added December 16, 2026, from handoffs/JEREMY_ANALOGY_2026-12-16.md)
+
+1. **See it on the Cases page in a real browser.** Start PubCast on your laptop and sign in as the owner. Open
+   **Jeremy → Cases**. If E-Pete has put "twin engine health" there, its **What worked before** line should say where
+   its courses came from (the same kind of matter, or similar matters), and a course learned from a similar matter
+   should end "learned from ..., NN% alike (...)". It should read cleanly, with nothing cut off.
+2. **Speed on your laptop.** In PowerShell 5, in the PubCast folder:
+   `py -3 -m pytest tests/test_jeremy_analogy.py tests/test_jeremy_analogy_live.py`. Both should pass. If the live one
+   says it was skipped, E-Pete found your twin engine healthy, which is fine.
+
+*Added by Claude Opus 5.5 (AI, Anthropic) on December 16, 2026, on main-assembly. Run on Linux only so far.*

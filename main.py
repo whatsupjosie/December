@@ -5524,9 +5524,10 @@ async def _jeremy_first_look(item: Dict[str, Any]) -> None:
     if kept and jeremy_intake is not None:
         jeremy_intake.attach_check(item["id"], kept)
     if jeremy_cases is not None:                      # a case for it from the start, so every try is kept
-        from modules.jeremy_cases import situation_for_intake
+        from modules.jeremy_cases import detail_for_intake, situation_for_intake
         came_from = _what_led_to(item)               # a trail of association (blueprint 9.3)
-        jeremy_cases.open_case("intake", item["id"], situation_for_intake(item), led_from=came_from["id"] if came_from else "")
+        jeremy_cases.open_case("intake", item["id"], situation_for_intake(item), led_from=came_from["id"] if came_from else "",
+                               detail=detail_for_intake(item))
     await _jeremy(f"{item['from']} put something in front of me ({item['urgency']}): {item['subject']}."
                   + (f" {note}" if note else "") + " The owner can open it under Cases in Jeremy.",
                   ref=item["id"])

@@ -1079,12 +1079,13 @@ def create_cricket_router(line: CricketLine, host: LineHost, manual: Optional[Cr
         """An intake item with its tries so far and, while it is open, what worked before for this kind of matter."""
         if host.cases is None:
             return item
-        from .jeremy_cases import situation_for_intake
+        from .jeremy_cases import detail_for_intake, situation_for_intake
         case = host.cases.find("intake", item["id"])
         out = dict(item, tried=case["tries"] if case else [])
         if item["status"] == "waiting":
             out["suggest"] = host.cases.suggest(situation_for_intake(item), case["id"] if case else "",
-                                                urgency=item.get("urgency") or "medium", up_to="you, the owner")
+                                                urgency=item.get("urgency") or "medium", up_to="you, the owner",
+                                                detail=detail_for_intake(item))
         return out
 
     @router.get("/jeremy")
@@ -1100,7 +1101,7 @@ def create_cricket_router(line: CricketLine, host: LineHost, manual: Optional[Cr
         by = jeremy_reader(identity)
         if host.cases is None:
             raise HTTPException(404, "Jeremy's case memory is not running.")
-        from .jeremy_cases import GREEN, RESULTS, UNKNOWN, NotYet, Refused, situation_for_intake
+        from .jeremy_cases import GREEN, RESULTS, UNKNOWN, NotYet, Refused, detail_for_intake, situation_for_intake
         body = await body_of(request)
         course, result = body.get("course"), body.get("result")
         if not isinstance(course, str) or not isinstance(result, str) or result not in RESULTS:
@@ -1112,7 +1113,7 @@ def create_cricket_router(line: CricketLine, host: LineHost, manual: Optional[Cr
             raise HTTPException(404, "There is no such item.")
         if item["status"] != "waiting":
             raise HTTPException(409, "That item is already done.")
-        case = host.cases.open_case("intake", item["id"], situation_for_intake(item))
+        case = host.cases.open_case("intake", item["id"], situation_for_intake(item), detail=detail_for_intake(item))
         try:
             tried = host.cases.record_try(case["id"], course, result, "the owner's account", by, action=action[:40],
                                           undo=undo)
