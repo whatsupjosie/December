@@ -2768,6 +2768,8 @@ Cadets and automatic security have their own long lists of fixes in their entrie
 
 *Codex (OpenAI), December 14, 2026. Navigation update based on main-assembly at 6643956. Verified on the Linux host line with Chromium and signed-in test accounts. Physical phones and screen readers were not checked.*
 
+*Changed by Claude (AI, Anthropic) on December 16, 2026. main-assembly, local branch claude/gpt-debug-2026-12-16. The **Jeremy** and **Memory** windows now fit the screen and scroll. Before, each was as tall as its contents, so on a phone, or on any screen with a long case log or the full list of memory stores, the lower part was cut off and could not be reached. The Memory library card for Jeremy's case memory also now says to look under **Jeremy → Cases**; it still said the old **For Jeremy** section. Checked in Chromium on the Linux host with 15 closed cases, at 1280×900, 390×700 and 390×480: the window ends inside the screen and the last case can be scrolled into view. Not checked on a real phone, on Windows or with a screen reader.*
+
 ## Jeremy is not a chat bot: how he talks to the system
 
 Josie, December 15, 2026: "He's not a chatbot. He talks to the system." Jeremy is the system's orchestrator. He has

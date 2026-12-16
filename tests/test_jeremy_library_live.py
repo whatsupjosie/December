@@ -159,6 +159,24 @@ def test_for_jeremy_on_the_real_page(host):  # noqa: F811
         card.get_by_role("button", name="Worked").click()
         sync_api.expect(box.locator(".cr-note")).to_contain_text("Kept in Jeremy’s case memory as worked", timeout=20000)
         sync_api.expect(box.locator(f".cr-card[data-item='{item['id']}']")).to_contain_text("Done by josie", timeout=20000)
+
+        # Found 2026-12-16: the two dialogs were height: fit-content (the browser's default for <dialog>), so on a short
+        # screen they ran off the bottom and nothing in them could be scrolled to. Each must fit the window and scroll.
+        page.keyboard.press("Escape")
+        page.set_viewport_size({"width": 390, "height": 480})
+        for opener, name in (("#memoryBtn", "Memory library"), ("#jeremyBtn", "Jeremy")):
+            page.locator(opener).click()
+            dialog = page.get_by_role("dialog", name=name)
+            sync_api.expect(dialog).to_be_visible()
+            sync_api.expect(dialog.locator(".cr-card").first).to_be_visible(timeout=20000)
+            fit = dialog.evaluate("d => { const r = d.getBoundingClientRect(), b = d.querySelector('.cr-body');"
+                                  " return {bottom: r.bottom, high: innerHeight, over: b.scrollHeight - b.clientHeight}; }")
+            assert fit["bottom"] <= fit["high"], (name, fit)
+            assert fit["over"] > 0, (name, "needs a long list to prove scrolling", fit)
+            last = dialog.locator(".cr-card").last
+            last.scroll_into_view_if_needed(timeout=3000)
+            assert last.bounding_box()["y"] + last.bounding_box()["height"] <= fit["high"], (name, last.bounding_box())
+            page.keyboard.press("Escape")
         assert not errors, errors
         browser.close()
     done = [i for i in jeremy(base) if i["id"] == item["id"]][0]

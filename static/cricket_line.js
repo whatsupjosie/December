@@ -34,7 +34,10 @@
     display: flex; flex-direction: column; background: var(--cr-panel); color: var(--cr-ink);
     border: 2px solid var(--cr-accent); border-radius: 14px; box-shadow: 0 12px 40px rgba(0,0,0,.55);
     font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
-  :is(#memoryPanel, #jeremyPanel) { margin: 0; left: auto; max-width: none; max-height: none; box-sizing: border-box; }
+  /* A <dialog> is height: fit-content with 1em padding by default. Without height: auto it grew with its content past the
+     bottom of the screen and nothing inside could be scrolled to (found 2026-12-16: 15 cases = a 2,100 px panel on a 700 px
+     screen). height: auto lets top + bottom size it like the Cricket panel, and .cr-body then scrolls. */
+  :is(#memoryPanel, #jeremyPanel) { margin: 0; padding: 0; left: auto; height: auto; max-width: none; max-height: none; box-sizing: border-box; }
   :is(#memoryPanel, #jeremyPanel):not([open]), #memoryBtn[hidden], #jeremyBtn[hidden] { display: none; }
   :is(#memoryPanel, #jeremyPanel)::backdrop { background: rgba(0, 0, 0, .4); }
   #memoryBtn.cricket-floating { bottom: calc(119px + env(safe-area-inset-bottom, 0px)); }
