@@ -397,7 +397,7 @@ def _clean_step(step: Any, may_drive: bool, top: bool = True) -> Dict[str, Any]:
 
 
 def _takes_time(step: Dict[str, Any]) -> bool:
-    return (step["do"] in ("hold", "cue", "when") or step.get("until") == "cue"
+    return (step["do"] in ("cue", "when") or (step["do"] == "hold" and step["seconds"] > 0) or step.get("until") == "cue"
             or (step["do"] == "decide" and step.get("seconds")))
 
 
@@ -540,6 +540,11 @@ class CadetCorps:
             self.cameras.unsubscribe(self._listener)
             self._listener = None
         tasks = list(self._tasks.values())
+        # A task cancelled before its first instruction never reaches its finally block.
+        with self._db() as db:
+            rows = db.execute(f"SELECT id FROM orders WHERE state IN ({','.join('?' * len(ACTIVE))})", ACTIVE).fetchall()
+        for row in rows:
+            self._end(row["id"], STOPPED, "The program shut down.")
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
@@ -736,9 +741,14 @@ class CadetCorps:
                         kind == "if" and step["event"] == "leaves"))
                 if step["person_key"].startswith("?") and step["event"] == "leaves" and kind == "when":
                     raise CadetError(400, f"{where}: {step['person']} isn't here, so they can't leave.")
+                previous_coverage, previous_wide = set(covered), wide
                 for sub in step["then"]:
                     sub.setdefault("line", step.get("line"))
                     check(sub, number, True)
+                # Conditional coverage cannot establish unconditional prerequisites.
+                covered.clear()
+                covered.update(previous_coverage)
+                wide = previous_wide
             if kind == "frame" and self.frame is None:
                 raise CadetError(409, "Framing isn't available in this program.")
             if kind == "let_go" and self.let_go_camera is None and self.follower is None:
@@ -862,8 +872,10 @@ class CadetCorps:
         self.log("CADET_CHOICE", actor, camera, f"order={run.id} given_by={run.order['given_by']} {words}"[:400])
 
     # —— following ——
-    def _release_follows(self, key: str, why: str) -> None:
-        run = self._runs.get(key)
+    def _release_follows(self, key: str, why: str, *, run: Optional[_Run] = None) -> None:
+        run = self._runs.get(key) if run is None else run
+        if self._runs.get(key) is not run:
+            return
         if run is None or self.follower is None:
             return
         run.ending = True
@@ -974,16 +986,17 @@ class CadetCorps:
         self._set(run.id, state=WAITING_FOR_HELP, before_help=before,
                   question=json.dumps({"id": question_id, "question": question, "choices": choices}))
         self.log("CADET_HELP_ASKED", actor, run.name, f"order={run.id} question={question_id}")
+        deadline = asyncio.get_running_loop().time() + self.help_wait
         try:
             if self.ask is not None:
                 try:
-                    await self.ask(run.id, question_id, run.name,
+                    await asyncio.wait_for(self.ask(run.id, question_id, run.name,
                                    f"Jeremy Cricket: Cadet {run.name} asks: {question} It is holding a safe shot.",
-                                   choices)
+                                   choices), timeout=self.help_wait)
                 except Exception:
                     logger.exception("Could not ask on the host line")
             try:
-                await asyncio.wait_for(asked["event"].wait(), self.help_wait)
+                await asyncio.wait_for(asked["event"].wait(), max(0.0, deadline - asyncio.get_running_loop().time()))
                 pick = asked["answer"]
                 self._choice(run, actor, "help", f"{asked['by']} answered: {choices[pick]}")
             except asyncio.TimeoutError:
@@ -994,7 +1007,8 @@ class CadetCorps:
                                                      f"{self.help_wait:g} seconds, so it chose: {choices[pick]}. "
                                                      f"The question: {question}")
         finally:
-            self._questions.pop(run.key, None)
+            if self._questions.get(run.key) is asked:
+                self._questions.pop(run.key, None)
             if self._state(run.id) == WAITING_FOR_HELP:
                 self._set(run.id, state=before if before in ACTIVE else RUNNING, question="")
         return pick
@@ -1265,6 +1279,7 @@ class CadetCorps:
             self._end(order_id, DONE, "")
             self.log("CADET_ORDER_DONE", actor, name, f"order={order_id}")
         except asyncio.CancelledError:
+            self._end(order_id, STOPPED, "Order cancelled.")
             raise
         except _StopOrder:
             self._end(order_id, STOPPED, "Stopped, as the answer to the Cadet's question said.")
@@ -1284,7 +1299,7 @@ class CadetCorps:
             if self.to_jeremy is not None:
                 await self.to_jeremy(order_id, f"Cadet {name} could not finish an order", words)
         finally:
-            self._release_follows(key, "The order ended.")
+            self._release_follows(key, "The order ended.", run=run)
             if self._runs.get(key) is run:
                 self._runs.pop(key, None)
             if self._tasks.get(key) is asyncio.current_task():
