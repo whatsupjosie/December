@@ -285,7 +285,7 @@ def forge(value):
         pressure=(.12+.88*np.sin(np.pi*u)**.4)*(.24+.76*(.5+.5*np.sin(t*37+phase+.7*np.sin(t*19)))**.65)
         start=len(rp)
         for j,angle in enumerate(t):
-            alpha=float(pressure[j]*rng_ring.uniform(.55,1.))
+            alpha=float(pressure[j]*rng_ring.uniform(.16,.42))   # faint wisps inside the aura
             for side in (-1,1):
                 rr=min(1.36,r[j]+side*width*pressure[j])
                 rp.append((rr*math.cos(angle),rr*math.sin(angle),-1.08+.022*math.sin(angle*4+i)))
@@ -301,27 +301,25 @@ def forge(value):
                 rc.append((1.,1.,1.,float(.08*math.sin(math.pi*j/40))))
         for j in range(len(t)-1):
             k=start+2*j;ri.extend((k,k+1,k+2,k+1,k+3,k+2))
-    # Soft glow under the strokes (owner, 2026-12-15: "The halo needs to be a little more glowy"): wide bands
-    # whose brightness peaks in the middle and fades to nothing at both edges, uneven around the circle so the
-    # turning shows. Same mesh and material as the strokes, so it turns and pulses with them.
-    rng_glow=np.random.default_rng(611)
-    for i in range(7):
-        centre=rng_glow.uniform(1.16,1.31);half=rng_glow.uniform(.035,.085);peak=rng_glow.uniform(.10,.22)
-        phase=rng_glow.uniform(0,math.tau);n=257
-        t=np.linspace(0,math.tau,n)
-        start=len(rp)
-        for j,angle in enumerate(t):
-            k=peak*(.45+.55*(.5+.5*math.sin(angle*2+phase))*(.6+.4*math.sin(angle*5+i)))
-            for offset,weight in ((-half,0.),(0.,1.),(half,0.)):
-                r=min(1.36,centre+offset)
-                rp.append((r*math.cos(angle),r*math.sin(angle),-1.09))
-                rc.append((1.,1.,1.,float(k*weight)))
-        for j in range(n-1):
-            k0=start+3*j
-            for row in (0,1):
-                a0=k0+row;b0=k0+3+row
-                ri.extend((a0,a0+1,b0,a0+1,b0+1,b0))
-    ring=b.mesh("RearEnergyRing",np.array(rp)*radius,ri,b.mat("Rear ring energy",(*neon(rgb(d["halo"])),.95),alpha=True),colors=rc)
+    # The aura (owner, 2026-12-15: "The halo needs to be a little more glowy"; then "[the rear ring] should be
+    # fainter ... I think of it as an aura"): one smooth glow from the sphere's edge out to the ring's outer limit,
+    # strongest a little way out and fading to nothing at both edges, uneven around the circle so its turning
+    # shows. Same mesh and material as the wisps, so it turns and pulses with them.
+    radii=np.linspace(1.0,1.36,13)
+    profile=np.sin(np.pi*(radii-1.0)/.36)**1.6*np.exp(-((radii-1.17)/.16)**2)
+    profile/=profile.max()
+    n=361;t=np.linspace(0,math.tau,n);start=len(rp)
+    for j,angle in enumerate(t):
+        k=.30*(.55+.45*(.5+.5*math.sin(angle*2+.7))*(.7+.3*math.sin(angle*5+1.9)))
+        for r,w in zip(radii,profile):
+            rp.append((r*math.cos(angle),r*math.sin(angle),-1.09))
+            rc.append((1.,1.,1.,float(k*w)))
+    rows=len(radii)
+    for j in range(n-1):
+        for row in range(rows-1):
+            a0=start+j*rows+row;b0=a0+rows
+            ri.extend((a0,a0+1,b0,a0+1,b0+1,b0))
+    ring=b.mesh("RearEnergyRing",np.array(rp)*radius,ri,b.mat("Rear ring energy",(*neon(rgb(d["halo"])),.8),alpha=True),colors=rc)
     # Pivot is in the ring plane: rotate around local Z without changing offset.
     children.append(ring)
     # Hand-drawn surface flow: real curved ribbon strokes of varying lengths,
