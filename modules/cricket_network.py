@@ -9,11 +9,15 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import math
 import time
 from dataclasses import dataclass
 from enum import Enum
 from typing import Any, Awaitable, Callable, Mapping
+
+
+logger = logging.getLogger(__name__)
 
 
 class Application(str, Enum):
@@ -177,6 +181,7 @@ class CricketNetwork:
             raise
         except Exception:
             # Do not expose internal errors or unrelated context to the requester.
+            logger.error("Cricket consultation failed", exc_info=False)
             self._check(actor, binding)
             return Guidance(binding_id, binding.revision, "", (), "context_or_advisor_unavailable")
 
