@@ -513,6 +513,7 @@ class CadetCorps:
         self.awareness, self.follower, self.manual, self.ask = awareness, follower, manual, ask
         self.help_wait, self.help_after = float(help_wait), float(help_after)
         self._tasks: Dict[str, asyncio.Task] = {}
+        self._order_tasks: set[asyncio.Task] = set()
         self._cues: Dict[str, asyncio.Event] = {}
         self._runs: Dict[str, _Run] = {}
         self._questions: Dict[str, Dict[str, Any]] = {}
@@ -557,16 +558,19 @@ class CadetCorps:
         if self._listener is not None:
             self.cameras.unsubscribe(self._listener)
             self._listener = None
-        tasks = list(self._tasks.values())
+        tasks = list(self._order_tasks | set(self._tasks.values()))
         # A task cancelled before its first instruction never reaches its finally block.
         with self._db() as db:
             rows = db.execute(f"SELECT id FROM orders WHERE state IN ({','.join('?' * len(ACTIVE))})", ACTIVE).fetchall()
         for row in rows:
             self._end(row["id"], STOPPED, "The program shut down.")
+        for key, run in list(self._runs.items()):
+            self._release_follows(key, "The program shut down.", run=run)
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
         self._tasks.clear()
+        self._order_tasks.difference_update(tasks)
         self._cues.clear()
         self._questions.clear()
         self._runs.clear()
@@ -584,12 +588,13 @@ class CadetCorps:
                          "Someone switched by hand, so the Cadet let go of the switcher.", "switched_by_hand")
 
     def _let_go(self, order_id: str, key: str, cadet: str, note: str, reason: str) -> None:
-        self._end(order_id, LET_GO, note)
-        self.log("CADET_LET_GO", "cadet:" + cadet, cadet, f"order={order_id} reason={reason}")
+        if not self._end(order_id, LET_GO, note):
+            return  # a late notification from an old order cannot revoke its replacement
         self._release_follows(key, "The order let go.")
-        task = self._tasks.pop(key, None)
+        task = self._tasks.get(key)
         if task is not None:
             task.cancel()
+        self._audit_terminal("CADET_LET_GO", "cadet:" + cadet, cadet, f"order={order_id} reason={reason}")
 
     # —— Cadets ——
     def _equipment_words(self, equipment: str) -> str:
@@ -783,6 +788,10 @@ class CadetCorps:
     def give(self, name: Any, by: str, steps: Any, style: Any, repeat: Any, may_frame: bool) -> Dict[str, Any]:
         if self._stopping:
             raise CadetError(409, "The Cadet network is shutting down.")
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            raise CadetError(503, "The Cadet execution loop is unavailable.") from None
         row = self._cadet_row(name)
         checked = check_order(steps, style, repeat, may_frame)
         if any(s["do"] == "let_go" for s in checked["steps"]) and self.let_go_camera is None and self.follower is None:
@@ -803,12 +812,17 @@ class CadetCorps:
                        " VALUES (?,?,?,?,?,?,?,?,?)",
                        (order_id, row["key"], row["name"], by, json.dumps(checked["steps"]),
                         json.dumps(checked["style"]), checked["repeat"], RUNNING, self.clock()))
-        self.log("CADET_ORDER", by, "cadet:" + row["name"],
-                 f"order={order_id} steps={len(checked['steps'])} repeat={checked['repeat']}"
-                 f" transition={checked['style']['transition']}")
+        try:
+            self.log("CADET_ORDER", by, "cadet:" + row["name"],
+                     f"order={order_id} steps={len(checked['steps'])} repeat={checked['repeat']}"
+                     f" transition={checked['style']['transition']}")
+        except Exception as exc:
+            self._end(order_id, FAILED, "The order could not be audited and was not executed.")
+            logger.error("Cadet order admission audit failed: order=%s error_type=%s", order_id, type(exc).__name__)
+            raise CadetError(503, "The order could not be audited. Nothing moved.") from None
         self._cues[row["key"]] = asyncio.Event()
-        self._tasks[row["key"]] = asyncio.get_running_loop().create_task(
-            self._run(order_id, row["key"], row["name"], row["equipment"]))
+        task = loop.create_task(self._run(order_id, row["key"], row["name"], row["equipment"]))
+        self._track_order_task(row["key"], order_id, task)
         return self.order(order_id)
 
     def cue(self, name: Any, by: str) -> Dict[str, Any]:
@@ -852,25 +866,68 @@ class CadetCorps:
                                  f"({','.join('?' * len(ACTIVE))})", (row["key"], *ACTIVE)).fetchone()
         if current is None:
             return None
-        self._end(current["id"], STOPPED, note)
-        self.log("CADET_ORDER_STOPPED", by, "cadet:" + row["name"], f"order={current['id']}")
+        if not self._end(current["id"], STOPPED, note):
+            return None
         self._release_follows(row["key"], "The order was stopped.")
-        task = self._tasks.pop(row["key"], None)
+        task = self._tasks.get(row["key"])
         if task is not None:
             task.cancel()
+        self._audit_terminal("CADET_ORDER_STOPPED", by, "cadet:" + row["name"], f"order={current['id']}")
         return current["id"]
 
-    def _set(self, order_id: str, **fields: Any) -> None:
-        with self._db() as db:
-            db.execute("UPDATE orders SET " + ", ".join(f"{k} = ?" for k in fields) + " WHERE id = ?",
-                       (*fields.values(), order_id))
+    def _audit_terminal(self, action: str, actor: str, target: str, details: str) -> None:
+        # A logging outage must not defeat a stop or a manual override.
+        try:
+            self.log(action, actor, target, details)
+        except Exception as exc:
+            logger.error("Cadet terminal audit failed: action=%s error_type=%s", action, type(exc).__name__)
 
-    def _end(self, order_id: str, state: str, note: str) -> None:
+    def _track_order_task(self, key: str, order_id: str, task: asyncio.Task) -> None:
+        self._tasks[key] = task
+        self._order_tasks.add(task)
+        task.add_done_callback(lambda finished: self._order_task_done(key, order_id, finished))
+
+    def _order_task_done(self, key: str, order_id: str, task: asyncio.Task) -> None:
+        # Also handles tasks cancelled before their coroutine ever starts.
+        self._order_tasks.discard(task)
+        try:
+            if task.cancelled():
+                self._end(order_id, STOPPED, "Order cancelled.")
+            else:
+                exc = task.exception()
+                if exc is not None:
+                    logger.error("Cadet order task failed: order=%s error_type=%s", order_id, type(exc).__name__)
+                    self._end(order_id, FAILED, "The order task failed unexpectedly.")
+                elif self._still_going(order_id):
+                    self._end(order_id, FAILED, "The order task ended without a terminal result.")
+        finally:
+            if self._tasks.get(key) is task:
+                self._tasks.pop(key, None)
+                self._cues.pop(key, None)
+            asked = self._questions.get(key)
+            if asked is not None and asked["order"] == order_id:
+                self._questions.pop(key, None)
+
+    async def _notify_failure(self, callback: Optional[Callable[..., Awaitable[None]]], *args: Any) -> None:
+        if callback is None:
+            return
+        try:
+            await asyncio.wait_for(callback(*args), timeout=self.help_wait)
+        except Exception as exc:
+            logger.error("Cadet failure notification failed: order=%s error_type=%s", args[0], type(exc).__name__)
+
+    def _set(self, order_id: str, **fields: Any) -> None:
+        marks = ",".join("?" * len(ACTIVE))
+        with self._db() as db:
+            db.execute("UPDATE orders SET " + ", ".join(f"{k} = ?" for k in fields) + f" WHERE id = ? AND state IN ({marks})",
+                       (*fields.values(), order_id, *ACTIVE))
+
+    def _end(self, order_id: str, state: str, note: str) -> bool:
         """Ends an order that is still going; an order that already ended stays as it ended."""
         marks = ",".join("?" * len(ACTIVE))
         with self._db() as db:
-            db.execute(f"UPDATE orders SET state = ?, ended = ?, note = ?, question = '' WHERE id = ? "
-                       f"AND state IN ({marks})", (state, self.clock(), note, order_id, *ACTIVE))
+            return db.execute(f"UPDATE orders SET state = ?, ended = ?, note = ?, question = '' WHERE id = ? "
+                              f"AND state IN ({marks})", (state, self.clock(), note, order_id, *ACTIVE)).rowcount == 1
 
     def _still_going(self, order_id: str) -> bool:
         with self._db() as db:
@@ -1323,34 +1380,34 @@ class CadetCorps:
             while run.follows and self._still_going(order_id):
                 await self._check_follows(run, actor)
                 await asyncio.sleep(TICK)
-            self._end(order_id, DONE, "")
-            self.log("CADET_ORDER_DONE", actor, name, f"order={order_id}")
+            if self._end(order_id, DONE, ""):
+                self._audit_terminal("CADET_ORDER_DONE", actor, name, f"order={order_id}")
         except asyncio.CancelledError:
             self._end(order_id, STOPPED, "Order cancelled.")
             raise
         except _StopOrder:
-            self._end(order_id, STOPPED, "Stopped, as the answer to the Cadet's question said.")
-            self.log("CADET_ORDER_STOPPED", actor, name, f"order={order_id} reason=answer")
+            self._release_follows(key, "The order was stopped.", run=run)
+            if self._end(order_id, STOPPED, "Stopped, as the answer to the Cadet's question said."):
+                self._audit_terminal("CADET_ORDER_STOPPED", actor, name, f"order={order_id} reason=answer")
         except OrderProblem as exc:
             words = f"Step {number} ({step_words(step) if step else 'start'}): {exc}"[:300]
-            self._end(order_id, FAILED, words)
-            self.log("CADET_STEP_FAILED", actor, name, f"order={order_id} step={number} kind=order")
-            if self.tell_director is not None:
-                await self.tell_director(order_id, f"Cadet {name} stopped. {words} The order is under Cadets in "
-                                                   "the Cricket panel.")
+            self._release_follows(key, "The order failed.", run=run)
+            if self._end(order_id, FAILED, words):
+                self._audit_terminal("CADET_STEP_FAILED", actor, name, f"order={order_id} step={number} kind=order")
+                await self._notify_failure(self.tell_director, order_id,
+                                           f"Cadet {name} stopped. {words} The order is under Cadets in the Cricket panel.")
         except Exception as exc:                          # a part of the system, not the order
             logger.exception("Cadet %s could not finish order %s", name, order_id)
             words = f"Step {number} ({step_words(step) if step else 'start'}): {exc}"[:300]
-            self._end(order_id, FAILED, words)
-            self.log("CADET_STEP_FAILED", actor, name, f"order={order_id} step={number} kind=system")
-            if self.to_jeremy is not None:
-                await self.to_jeremy(order_id, f"Cadet {name} could not finish an order", words)
+            self._release_follows(key, "The order failed.", run=run)
+            if self._end(order_id, FAILED, words):
+                self._audit_terminal("CADET_STEP_FAILED", actor, name, f"order={order_id} step={number} kind=system")
+                await self._notify_failure(self.to_jeremy, order_id, f"Cadet {name} could not finish an order", words)
         finally:
             self._release_follows(key, "The order ended.", run=run)
             if self._runs.get(key) is run:
                 self._runs.pop(key, None)
-            if self._tasks.get(key) is asyncio.current_task():
-                self._tasks.pop(key, None)
+            # Task tracking, including cancelled-before-start tasks, is finalized by its done callback.
 
 
 class PutOn(BaseModel):
