@@ -306,7 +306,7 @@ def forge(value):
     # strongest a little way out and fading to nothing at both edges, uneven around the circle so its turning
     # shows. Same mesh and material as the wisps, so it turns and pulses with them.
     radii=np.linspace(1.0,1.36,13)
-    profile=np.sin(np.pi*(radii-1.0)/.36)**1.6*np.exp(-((radii-1.17)/.16)**2)
+    profile=np.clip(np.sin(np.pi*(radii-1.0)/.36),0,1)**1.6*np.exp(-((radii-1.17)/.16)**2)   # clip: sin(pi) is a hair below 0
     profile/=profile.max()
     n=361;t=np.linspace(0,math.tau,n);start=len(rp)
     for j,angle in enumerate(t):

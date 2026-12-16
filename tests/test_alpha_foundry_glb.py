@@ -127,3 +127,16 @@ def test_sketch_stroke_topology_and_transparency():
         m=next(x for x in j["meshes"] if x["name"]==name)
         assert m["primitives"][0]["mode"]==4
         assert "COLOR_0" in m["primitives"][0]["attributes"]
+
+
+def test_every_number_in_the_file_is_finite():
+    """Added 2026-12-15: the aura's edge once wrote NaN transparency (sin(pi) is a hair below 0); the position
+    checks above did not catch it, so every float the file holds is checked here."""
+    import numpy as np
+    raw,_=forge({})
+    n=struct.unpack_from("<I",raw,12)[0];j=json.loads(raw[20:20+n]);binary=20+n+8
+    for acc in j["accessors"]:
+        if acc["componentType"]!=5126:continue
+        view=j["bufferViews"][acc["bufferView"]];k={"SCALAR":1,"VEC2":2,"VEC3":3,"VEC4":4,"MAT4":16}[acc["type"]]
+        values=np.frombuffer(raw,dtype="<f4",count=acc["count"]*k,offset=binary+view.get("byteOffset",0)+acc.get("byteOffset",0))
+        assert np.isfinite(values).all(),acc.get("name",acc["bufferView"])
