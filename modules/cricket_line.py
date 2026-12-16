@@ -264,6 +264,7 @@ class CricketLine:
         with self._lock:
             db = sqlite3.connect(self.path, timeout=10.0)
             db.row_factory = sqlite3.Row
+            db.execute("PRAGMA foreign_keys = ON")
             try:
                 with db:
                     yield db
@@ -356,6 +357,7 @@ class CricketLine:
         Answered the same way as a manual answer: if they write back, it goes to people."""
         now = self.clock()
         with self._db() as db:
+            db.execute("BEGIN IMMEDIATE")
             row = self._row(db, report_id)
             if row["status"] != WAITING:
                 return
@@ -478,6 +480,7 @@ class CricketLine:
         room, view = (str(v or "")[:80] if isinstance(v, str) else "" for v in (room, view))
         key, now = user.casefold(), self.clock()
         with self._db() as db:
+            db.execute("BEGIN IMMEDIATE")
             if request_id:
                 old = db.execute("SELECT * FROM reports WHERE reporter_key = ? AND request_id = ?", (key, request_id)).fetchone()
                 if old is not None:
@@ -561,6 +564,7 @@ class CricketLine:
         user = viewer.user
         raised: List[Tuple[str, str, Optional[str]]] = []
         with self._db() as db:
+            db.execute("BEGIN IMMEDIATE")
             row = self._row(db, report_id)
             staff = self._access(row, viewer)
             if row["status"] == CLOSED:
@@ -608,6 +612,7 @@ class CricketLine:
 
     def close(self, report_id: str, viewer: Viewer) -> None:
         with self._db() as db:
+            db.execute("BEGIN IMMEDIATE")
             row = self._row(db, report_id)
             self._access(row, viewer)
             if row["status"] == CLOSED:
@@ -622,6 +627,7 @@ class CricketLine:
              restricted: bool = False) -> None:
         """Staff correct how urgent a report is, or record who it concerns."""
         with self._db() as db:
+            db.execute("BEGIN IMMEDIATE")
             row = self._row(db, report_id)
             if not self._access(row, viewer):
                 raise CricketLineError(403, "Only staff can change that.")
