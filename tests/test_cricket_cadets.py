@@ -271,3 +271,85 @@ def test_a_camera_that_goes_away_mid_order_is_said_to_the_director(tmp_path):
         assert "Cadet Pip stopped. Step 3 (program cam_c)" in rig.director[1] and not rig.jeremy
 
     asyncio.run(run())
+
+
+@pytest.mark.parametrize("order,style", [
+    ("take cam_a\nhold 0", {}),
+    ("when Dana talks: take cam_a\ntake cam_b", {}),
+    ("preview cam_a\npreview cam_b", {"hold_after_take": 1}),
+])
+def test_repeat_requires_an_unconditional_pacing_step(order, style):
+    with pytest.raises(CadetError, match="hold"):
+        check_order(read_lines(order), style, 2, False)
+    check_order(read_lines("take cam_a\nhold 0.5"), {}, 2, False)
+
+
+def test_conditional_coverage_does_not_satisfy_decide_preflight(tmp_path):
+    from types import SimpleNamespace
+
+    async def run():
+        dana = SimpleNamespace(key="dana", name="Dana")
+        awareness = SimpleNamespace(poll=lambda: None, find=lambda name: [dana],
+                                    why_not=lambda person, **kw: None)
+        rig = Rig(tmp_path, awareness=awareness)
+        try:
+            rig.corps.put_on("Pip", "switcher", "dee")
+            for order, message in (
+                ("if Dana talks: wide cam_a\ncover cam_b Dana\ndecide talk_show for 1 seconds", "wide shot"),
+                ("wide cam_a\nif Dana talks: cover cam_b Dana\ndecide talk_show for 1 seconds", "shows whom"),
+            ):
+                with pytest.raises(CadetError, match=message):
+                    rig.corps.give("Pip", "dee", read_lines(order), {}, 1, False)
+            assert rig.corps.cadet("Pip")["recent"] == []
+            assert rig.switches == []
+        finally:
+            await rig.corps.stop_all()
+    asyncio.run(run())
+
+
+def test_shutdown_stops_unstarted_and_running_orders_without_stale_tasks(tmp_path):
+    async def run():
+        rig = Rig(tmp_path)
+        rig.corps.put_on("Pip", "switcher", "dee")
+        first = rig.corps.give("Pip", "dee", read_lines("cue"), {}, 1, False)
+        await rig.corps.stop_all()
+        assert rig.corps.order(first["id"])["state"] == STOPPED
+        assert rig.corps.cadet("Pip")["current"] is None
+        with pytest.raises(CadetError, match="shutting down"):
+            rig.corps.give("Pip", "dee", read_lines("cue"), {}, 1, False)
+        rig.corps.start()
+        second = rig.corps.give("Pip", "dee", read_lines("cue"), {}, 1, False)
+        await settle(rig.corps, "Pip", {WAITING_FOR_CUE})
+        await rig.corps.stop_all()
+        assert rig.corps.order(second["id"])["state"] == STOPPED
+        assert not (rig.corps._tasks or rig.corps._runs or rig.corps._cues or rig.corps._questions)
+    asyncio.run(run())
+
+
+def test_help_delivery_and_timeout_notification_cannot_block_safe_stop(tmp_path):
+    async def run():
+        calls = []
+
+        async def stalled_send(*args):
+            await asyncio.Event().wait()
+
+        async def notify(order_id, words):
+            calls.append(words)
+            if len(calls) == 1:
+                await asyncio.Event().wait()
+
+        rig = Rig(tmp_path, ask=stalled_send, help_wait=0.05)
+        rig.corps.tell_director = notify
+        try:
+            rig.corps.put_on("Pip", "switcher", "dee")
+            rig.corps.give("Pip", "dee", read_lines("take cam_a\ncue\ntake cam_c"), {}, 1, False)
+            await settle(rig.corps, "Pip", {WAITING_FOR_CUE})
+            rig.cameras.remove("cam_c")
+            rig.corps.cue("Pip", "dee")
+            failed = await settle(rig.corps, "Pip", {FAILED})
+            assert "cam_c" in failed["note"]
+            assert calls and "nobody answered" in calls[0]
+            assert rig.cameras.get_program_source().source_id == "cam_a"
+        finally:
+            await rig.corps.stop_all()
+    asyncio.run(run())
