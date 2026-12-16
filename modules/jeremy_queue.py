@@ -35,6 +35,7 @@ into the intake, the security log or the case memory.
 from __future__ import annotations
 
 import re
+import logging
 import secrets
 import sqlite3
 import threading
@@ -43,7 +44,9 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 
-from .cricket_line import CRITICAL, IMPORTANT, SMALL, URGENCIES, service_order
+from .cricket_line import AGED_AFTER, CRITICAL, IMPORTANT, SMALL, URGENCIES, service_order
+
+logger = logging.getLogger(__name__)
 
 HOST, SECURITY, OWNER, JEREMY = "host", "security", "owner", "jeremy"
 DESTINATIONS = (HOST, SECURITY, OWNER, JEREMY)
@@ -134,8 +137,8 @@ class JeremyIntake:
             return
         try:
             self.log(action, actor, None, details)
-        except Exception:                                    # the item is already saved; the log line is not essential
-            pass
+        except Exception:
+            logger.exception("Jeremy intake audit event failed: %s", action)
 
     @staticmethod
     def _out(row: sqlite3.Row) -> Dict[str, Any]:
@@ -154,6 +157,7 @@ class JeremyIntake:
         subject, summary = str(subject)[:120], " ".join(str(summary).split())[:400]
         now = self.clock()
         with self._db() as db:
+            db.execute("BEGIN IMMEDIATE")
             old = db.execute("SELECT * FROM intake WHERE status = 'waiting' AND sender = ? AND subject = ?",
                              (sender, subject)).fetchone()
             if old is not None:
@@ -202,15 +206,16 @@ class JeremyIntake:
             raise ValueError("Say what was done.")
         now = self.clock()
         with self._db() as db:
+            db.execute("BEGIN IMMEDIATE")
             row = db.execute("SELECT * FROM intake WHERE id = ?", (str(item_id),)).fetchone()
             if row is None:
                 raise KeyError(item_id)
             if row["status"] == "done":
                 return self._out(row)
-            waited_small = row["urgency"] == SMALL and now - row["waiting_since"] >= 20.0
+            waited_small = row["urgency"] == SMALL and now - row["waiting_since"] >= AGED_AFTER
             db.execute("UPDATE intake SET status = 'done', done_at = ?, done_by = ?, outcome = ? WHERE id = ?",
                        (now, str(by)[:80], outcome, row["id"]))
-            if row["urgency"] != CRITICAL:
+            if waited_small or row["urgency"] == IMPORTANT:
                 db.execute("INSERT INTO intake_state (key, value) VALUES ('last_was_waited_small', ?) "
                            "ON CONFLICT(key) DO UPDATE SET value = excluded.value", ("1" if waited_small else "0",))
             made = self._out(db.execute("SELECT * FROM intake WHERE id = ?", (row["id"],)).fetchone())
