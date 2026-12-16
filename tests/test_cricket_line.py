@@ -303,3 +303,33 @@ def test_the_cricket_answers_from_the_manual_and_writing_back_reaches_a_person(l
     assert [r["id"] for r in line.desk(OWNER) if r["status"] == "waiting"] == [ann, bo]   # her first place
     line.manual_miss(bo, "How do I   sit down?")
     assert log[-1][0] == "CASE_MANUAL_MISS" and "asked=How do I sit down?" in log[-1][3]
+
+
+def test_routing_reports_truthfully_refuses_protected_and_closed_requests(tmp_path):
+    desk = CricketLine(tmp_path / "route.db", clock=Clock())
+    protected = desk.open("guest1", "Guest", "help", "private concern", restricted=True)["report"]["id"]
+    assert desk.route_to(protected, "security", "test") is False
+    allowed = desk.open("guest2", "Guest", "help", "audio problem")["report"]["id"]
+    assert desk.route_to(allowed, "security", "test") is True
+    desk.close(allowed, OWNER)
+    assert desk.route_to(allowed, "host", "test") is False
+
+
+def test_concurrent_same_request_returns_one_report_without_errors(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    count = 8
+    instances = [CricketLine(tmp_path / "retry.db") for _ in range(count)]
+    start = Barrier(count)
+
+    def send(desk):
+        start.wait(timeout=5)
+        return desk.open("guest", "Guest", "help", "same request", request_id="retry-123456")
+
+    with ThreadPoolExecutor(max_workers=count) as workers:
+        results = list(workers.map(send, instances))
+    assert len({item["report"]["id"] for item in results}) == 1
+    assert sum(item["new"] for item in results) == 1
+    (report,) = instances[0].mine("guest")
+    assert len(report["messages"]) == 1
