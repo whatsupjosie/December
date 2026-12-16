@@ -1,0 +1,61 @@
+From e418b2a435a6e28d7df09481f959a9cfddc76ffd Mon Sep 17 00:00:00 2001
+From: whatsupjosie <whatsupjosie@gmail.com>
+Date: Sun, 13 Dec 2026 16:05:16 -0800
+Subject: [PATCH 2/3] Cover mixed-scope identity and repeated restart
+ preservation
+
+---
+ tests/test_character_memory_privacy.py | 40 ++++++++++++++++++++++++++
+ 1 file changed, 40 insertions(+)
+
+diff --git a/tests/test_character_memory_privacy.py b/tests/test_character_memory_privacy.py
+index 4c62e343..90c05a92 100644
+--- a/tests/test_character_memory_privacy.py
++++ b/tests/test_character_memory_privacy.py
+@@ -174,3 +174,43 @@ def test_only_owner_and_staff_read_or_add_character_memories(memory_client):
+     unknown = client.get("/api/memory/nobody/recent", headers=owner)
+     assert unknown.status_code == 200 and unknown.json()["count"] == 0
+     assert system.get_bank("nobody") is None
++
++
++@pytest.mark.parametrize("session_id,project_id,room_id", [
++    ("default", "pubcast", "personal_ai"),
++    ("persistent", "pubcast", "personal_ai"),
++    ("other", "other_project", "another_room"),
++    ("persistent", "pubcast", "character_mixed_person"),
++])
++def test_mixed_identity_is_not_reloaded(tmp_path, session_id, project_id, room_id):
++    first = UniversalMemorySystem(data_dir=tmp_path)
++    first.store("mixed_person", "Legacy misfiled room line")
++    first.store("newcast_character", "Valid character memory")
++    memory_engine.record_event(
++        tmp_path, session_id=session_id, project_id=project_id,
++        user_id="mixed_person", room_id=room_id, feature_id="personal_ai",
++        event_type="fact", summary="Private personal note",
++    )
++    before = memory_engine.recent_for_user(tmp_path, user_id="mixed_person")
++    assert memory_engine.character_memory_ids(tmp_path) == ["newcast_character"]
++    assert memory_engine.recent_character_memories(tmp_path, character_id="mixed_person") == []
++    for _ in range(2):
++        restarted = _restart(tmp_path)
++        assert restarted.get_bank("mixed_person") is None
++        assert "mixed_person" not in restarted.character_ids()
++        assert _contents(restarted, "newcast_character") == {"Valid character memory"}
++        assert memory_engine.recent_for_user(tmp_path, user_id="mixed_person") == before
++
++
++def test_precreated_character_bank_does_not_bypass_mixed_identity_filter(tmp_path):
++    first = UniversalMemorySystem(data_dir=tmp_path)
++    first.store("pete", "Ambiguous historical row")
++    memory_engine.record_event(
++        tmp_path, session_id="default", project_id="pubcast", user_id="pete",
++        room_id="personal_ai", feature_id="personal_ai", event_type="fact",
++        summary="Personal note from same handle",
++    )
++    restarted = _restart(tmp_path)
++    assert restarted.get_bank("pete") is not None  # startup identity is authoritative
++    assert _contents(restarted, "pete") == set()  # historical rows are ambiguous
++    assert len(memory_engine.recent_for_user(tmp_path, user_id="pete")) == 2
+-- 
+2.43.0
+

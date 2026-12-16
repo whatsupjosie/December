@@ -1,0 +1,20 @@
+PASS owner stores a memory for Pete  [200]
+PASS owner stores a memory for a character outside the startup five  [200]
+PASS a signed-in non-staff person cannot add character memories  [403]
+PASS Ann saves a personal-AI memory  [{"accepted":true,"entry_id":"df46cc590e0a449d","reason":"","scoped_user_id":"ann"}]
+PASS no token: Pete's memories are refused  [401]
+PASS signed-in non-staff: Pete's memories are refused  [403]
+PASS Bob cannot read under Ann's id  [403]
+PASS Ann has no character bank (owner sees nothing under her id)  [{"character":"ann","memories":[],"count":0}]
+FAIL mixed identity excluded from discovery
+FAIL mixed identity excluded from direct SQL reader
+PASS AFTER RESTART: Pete's memory came back  [200]
+PASS AFTER RESTART: the new character's memory came back  [{"character":"newcast_character","results":[{"memory_id":"71a6a65444bc4f23","content":"newcast-1797419780 likes the blue stage light","memory_type":"episodic","]
+FAIL AFTER RESTART: Ann still has no character bank  [{"character":"ann","memories":[{"memory_id":"32c5a9d65a9d536e","content":"legacy-ann-1797419780 misfiled room memory","memory_type":"episodic","importance":0.5,]
+PASS AFTER RESTART: Ann still reads her own personal memory  [200]
+PASS AFTER RESTART: Bob cannot see Ann's personal memory  [200]
+PASS AFTER RESTART: no token is still refused  [401]
+PASS conductor registered the new character at startup  [pete, repeat, sir_purfluous, default, ann, newcast_character]
+FAIL conductor did NOT register Ann as a character
+PASS legacy and personal rows remain on disk
+RESULT: 15/19 checks passed
