@@ -146,3 +146,25 @@ def test_finishing_fresh_small_item_does_not_erase_aged_small_turn(tmp_path):
     intake.done(aged["id"], "owner", "resolved")
     intake.done(fresh["id"], "owner", "resolved")
     assert [item["id"] for item in intake.waiting()] == [important["id"], other["id"]]
+
+
+def test_concurrent_completion_preserves_one_authoritative_outcome(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    count = 8
+    instances = [JeremyIntake(tmp_path / "done.db") for _ in range(count)]
+    item = instances[0].raise_item("alex", "close once", IMPORTANT, "pending")
+    start = Barrier(count)
+
+    def resolve(pair):
+        index, intake = pair
+        start.wait(timeout=5)
+        return intake.done(item["id"], f"actor-{index}", f"resolution-{index}")
+
+    with ThreadPoolExecutor(max_workers=count) as workers:
+        results = list(workers.map(resolve, enumerate(instances)))
+    assert len({result["outcome"] for result in results}) == 1
+    assert len({result["done_by"] for result in results}) == 1
+    assert not instances[0].waiting()
+    assert instances[0].get(item["id"])["outcome"] == results[0]["outcome"]
