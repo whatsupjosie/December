@@ -1718,6 +1718,8 @@ Each character in PubCast keeps its own memory. That covers Pete, RePete, Sir Pu
 
 ---
 
+*Changed by Claude (AI, Anthropic) on December 16, 2026, main-assembly. Brings in GPT's three commits from branch gpt/character-memory-mixed-identity-2026-12-13 (author whatsupjosie, December 13) with one correction. Rule, unchanged in purpose: a person is never a character. An id that has any personal-AI memory, in any session, project or room, is a person: it is not listed as a character, its character-room rows are not read back as a character's memory, and the room conductor does not register it after a restart. Its rows stay on disk and the person still reads their own. The correction: GPT's filter recognised a person by an empty-by-default `feature_id` that the real personal-AI writer never sets, so on real data it did nothing (its own `tools/probe_character_memory.py` failed 4 of 19 checks). A person is now recognised by the writer's own `source` in the row's payload as well. A character that shares a handle with a person who uses personal AI will stop showing its memories (they stay on disk); rename one of them to bring them back. Checked December 16, 2026, Linux: 90 memory, Jeremy and Cricket tests and the real-host probe, 19 of 19, after a real restart. Not checked on Windows.*
+
 ## Your own Cricket for each session
 
 **How to reach it**

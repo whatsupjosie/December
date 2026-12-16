@@ -23,3 +23,9 @@ Windows, a real GPU, a phone, a screen reader, a real local model, the Windows l
 
 ## Method note
 A first broad run showed 43 failures. All were my test environment (no pytest-asyncio; a Chromium path mismatch; no software Vulkan adapter), not defects; each was re-run once the environment was complete and passed.
+
+## Update, later on December 16: integrated into main-assembly
+- GPT's three commits from `gpt/character-memory-mixed-identity-2026-12-13` (author kept) and the real-writer correction were added to main-assembly after the owner said to integrate what is ready. 90 tests (character memory, memory access, Jeremy, Cricket, PubPartner memory) pass on the combined tree, and the real-host probe `tools/probe_character_memory.py .` passes 19 of 19. Signed manual line added under "Character memory".
+- Known consequence, said in the manual: a character that shares a handle with a person who uses personal AI stops showing its memories (kept on disk).
+- Left out on purpose: `chatgpt/shared-eq-reconciliation-2026-12-14` (never run, conflicts in three files, owner said do not promote). On GitHub as its own branch; patch also in the download bundle.
+- Not yet done: reading `handoffs/INTEGRATION_RUN_2026-12-09.md` on parts-assembly to find everything else that belongs in main-assembly; the Dec 6-9 GPT branches (day-audit, recording-reconciliation, shared-eq-human-context, studio-live-performer, studio-mocap-wiring) were not examined.
