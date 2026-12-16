@@ -3364,6 +3364,8 @@ that every production or hardware configuration has been accepted.
 
 Checked on Linux with Chrome and software graphics: the Alpha tests (26), the Alpha browser test, the Pub World 3D tests (9), and a clip recorded on the page's own clock. The halo's direction was measured from that clip. Not checked: a real graphics card, a phone.*
 
+*Updated by Claude (AI, Anthropic), December 15, 2026, at the owner's direction (the rear ring "should be fainter ... I think of it as an aura"): the halo is now a faint, soft aura. One smooth glow starts at the sphere's edge, is strongest a little way out and fades to nothing at the outer edge. The halo's strokes are faint wisps inside it. It still turns clockwise as you face Alpha; the turning code is unchanged. Checked on Linux with Chrome and software graphics: the Alpha and Pub World 3D tests (35). Not checked: a real graphics card, a phone.*
+
 ---
 
 ## Alpha in Pub World: direction, speech and gestures
