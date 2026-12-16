@@ -291,6 +291,65 @@ def test_without_the_host_packages_it_still_opens_offline(data_dir):
     assert not (data_dir / "users.db").exists()
 
 
+def test_for_the_desktop_app_without_the_host_packages_it_stops_and_says_why(data_dir):
+    # tools/desktop-2i asks for 2i with sign-in or nothing (--account-only): it carries its own
+    # offline copy, so the launcher must not quietly open an account-less one in its place.
+    blocker = "import sys, runpy; sys.modules['uvicorn'] = None; sys.argv = sys.argv[1:]; runpy.run_path(sys.argv[0], run_name='__main__')"
+    env = {k: v for k, v in os.environ.items() if not k.startswith("PUBCAST_")}
+    done = subprocess.run([sys.executable, "-c", blocker, str(LAUNCHER), "--no-browser", "--account-only",
+                           "--port", str(_free_port()), "--pubcast-port", str(_free_port()),
+                           "--data-dir", str(data_dir)],
+                          cwd=ROOT, env=env, capture_output=True, text=True, timeout=60)
+    assert done.returncode == 3, done.stdout + done.stderr
+    assert "2i could not open with sign-in" in done.stdout
+    assert "requirements-2i.txt" in done.stdout
+    assert "offline" not in done.stdout
+    assert not (data_dir / "users.db").exists()
+
+
+def test_offline_and_account_only_together_are_refused(data_dir):
+    done = subprocess.run([sys.executable, str(LAUNCHER), "--no-browser", "--offline", "--account-only",
+                           "--port", str(_free_port()), "--pubcast-port", str(_free_port())],
+                          cwd=ROOT, capture_output=True, text=True, timeout=30)
+    assert done.returncode == 2, done.stdout + done.stderr
+
+
+def test_for_the_desktop_app_closing_its_input_closes_2i_and_frees_the_folder(data_dir):
+    # The app holds the launcher's standard input; when the app goes, for any reason, 2i closes
+    # cleanly and lets go of the data folder.
+    port = _free_port()
+    env = {k: v for k, v in os.environ.items() if not k.startswith("PUBCAST_")}
+    log = tempfile.TemporaryFile()
+    process = subprocess.Popen([sys.executable, str(LAUNCHER), "--no-browser", "--account-only", "--exit-with-stdin",
+                                "--port", str(port), "--pubcast-port", str(_free_port()), "--data-dir", str(data_dir)],
+                               cwd=ROOT, env=env, stdin=subprocess.PIPE, stdout=log, stderr=subprocess.STDOUT)
+    try:
+        stop = time.monotonic() + 30
+        while time.monotonic() < stop:
+            try:
+                if _request(port, "GET", "/api/auth/status")[0] == 200:
+                    break
+            except OSError:
+                time.sleep(0.1)
+        else:
+            raise AssertionError("2i did not answer")
+        _make_account(port)
+        process.stdin.close()
+        assert process.wait(20) == 0
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.wait(10)
+    with pytest.raises(OSError):
+        _request(port, "GET", "/api/auth/status")
+    freed = subprocess.run([sys.executable, "-c",
+                            "import sys; sys.path.insert(0, sys.argv[2]); from modules import data_folder_lock as d; "
+                            "d.acquire(sys.argv[1], program='PubCast (main.py)').release()",
+                            str(data_dir), str(ROOT)], capture_output=True, text=True, timeout=20)
+    assert freed.returncode == 0, freed.stderr
+    assert (data_dir / "users.db").exists()
+
+
 def test_offline_flag_skips_accounts(data_dir):
     host = Launcher("--offline", "--data-dir", str(data_dir), "--pubcast-port", str(_free_port()))
     try:

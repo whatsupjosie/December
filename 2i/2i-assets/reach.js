@@ -92,6 +92,10 @@ function pinEditorDocument() {
       history.replaceState({...history.state,twoiWriter:editorWriter,twoiOfflineDocument:documentId},'');
       return;
     }
+    // Until Reach confirms who owns this workspace, documentId is only a
+    // placeholder. Pinning it would carry it through a sign-in redirect and
+    // open an empty manuscript instead of the owner's own.
+    if(!serverReady)return;
     const url=new URL(location.href);url.searchParams.set('document',documentId);
     history.replaceState({...history.state,twoiWriter:editorWriter},'',url);
   }catch(error){console.warn('Could not pin the editor URL:',error.message);}
@@ -926,6 +930,18 @@ async function startReach() {
     addChat('notice','Other unsaved browser copies exist. They remain available separately in My manuscripts; no other editor\'s draft was silently adopted.');
   if(recovery?.id===documentId) {
     try {validateDocumentState(recovery.state);documentTitle=recovery.title;revision=recovery.revision||0;loadDocState(recovery.state);documentDirty=!!recovery.dirty;recoverySafe=true;} catch {addChat('notice','A recovery copy could not be loaded. Use Restore autosave or import your .2i file.');}
+  }
+  // A browser that has not opened 2i for this account before (2i on its own
+  // and 2i inside PubCast are different addresses, so they keep separate
+  // browser notes) opens the account's latest saved manuscript, not a blank one.
+  if(networked && documentId === freshOwnerDocumentId && !recovery && !requestedDocumentId && !studioResume) {
+    try {
+      const latest=((await api('/api/writers-room/documents')).documents||[])[0];
+      if(latest&&typeof latest.id==='string'){
+        documentId=latest.id;workspace.documentId=latest.id;freshOwnerDocumentId=null;
+        try{localStorage.setItem(WORKSPACE_KEY,JSON.stringify(workspace));}catch{}
+      }
+    } catch(error) {console.warn('Could not list saved manuscripts:',error.message);}
   }
   if(networked && documentId === freshOwnerDocumentId && !recovery && !requestedDocumentId && !studioResume) {
     setSaveStatus('New manuscript · not yet saved');

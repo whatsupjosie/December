@@ -223,3 +223,28 @@ browser step was checked there and these were not.
 - **December 13, 2026, Claude Sonnet 5.5.** On your laptop, from the Counter: open **Invite an AI**, **Scene Builder**, **Avatar Controls**, **Pete Director** and **Connect a camera**. Each should open in its own tray. In Connect a camera, press **Connect** and check you see your own camera. (Opened on Linux with a simulated camera only.)
 - **December 13, 2026, Claude Sonnet 5.5.** On your laptop, with your real camera set as the program camera: press **ON AIR** on the Launch page, check that the **REC** light on the Control Room's bottom bar lights, press **MARK**, then press ON AIR again to stop. Play the recording back and check it has your picture and sound. (Run on Linux with a virtual camera only.)
 - **December 14, 2026, Claude Sonnet 5.5.** Open the **PubWorld Set** and the **Lighting Explorer** side by side. Pick a few looks, pressing **Apply to studio** each time, and say whether each one looks right on the stage. (The numbers were checked; whether it looks good is a person's call.)
+
+---
+
+## The 2i Windows app with the shared sign-in (added December 16, 2026, from handoffs/2I_DESKTOP_APP_SHARED_SIGN_IN_2026-12-16.md)
+
+1. **Build and install it on Windows.** In PowerShell 5, in `tools\desktop-2i`: `npm install`, then `npm run dist`.
+   Run `dist\2i-Setup-<version>.exe`. It should install without asking and open 2i.
+2. **On its own.** With PubCast closed, open 2i. The window should say "2i" and ask you to sign in (or make your
+   account). Use your PubCast name and password. Type a line, save, close the window, open 2i again: the line is
+   there.
+3. **Inside PubCast.** Start PubCast, then open 2i from the Start menu. The window should say "2i (inside PubCast)"
+   and show PubCast's sign-in page. Sign in: you should come back to 2i with the same manuscript, not a blank page.
+4. **Offline.** Rename your PubCast folder for a moment and open 2i. It should say "2i (offline, no sign-in)" and
+   why. Then, in PowerShell, `Set-Content -Path "$env:APPDATA\2i\pubcast-folder.txt" -Value "<the renamed folder>"`
+   and open 2i again: it should be back on its own with sign-in. Put the folder's name back afterwards.
+5. **Saving a copy.** In the app, use Save a copy: the Windows Save dialog should open, and the file it writes
+   should open again in 2i.
+6. **The browser tests on your laptop.** In PowerShell 5, in the PubCast folder: `py -m playwright install chromium`,
+   then `py -3 -m pytest tests/test_2i_adversarial_saves.py tests/test_2i_save_freshness_browser.py
+   tests/test_2i_format_matrix.py tests/conversation_ownership/test_twoi_chat_exports.py`. They need a browser that
+   Claude's cloud machine can't download.
+7. **The app check on Windows.** In PowerShell 5, in the PubCast folder, after step 1's `npm install`:
+   `py -3 tools\twoi_checks\desktop_app_probe.py`. It should end with 30 passed.
+
+*Added by Claude Opus 5.5 (AI, Anthropic) on December 16, 2026, on main-assembly. Run on Linux only so far.*

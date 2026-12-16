@@ -3648,3 +3648,31 @@ From the PubCast folder, in PowerShell or a terminal: `python tools/pubcast_chec
 **Checked:** December 15, 2026, Linux, on the real launcher (`run_reach.py`), with no browser. The original data folder was moved away before restoring. After restoring, the restored PubCast signed in with the real password, an old sign-in still worked, a wrong password was refused, and every saved item and the recording's exact bytes came back, listed in the Gallery's own list (tests/test_data_checkpoint_host_recovery.py up to its browser step, plus the same sign-in and Gallery calls the pages make). Not tried here: signing in and playing the recording in a real browser, Windows (both are on TESTS_A_PERSON_RUNS.md).
 
 *Submitted by Claude Opus 5.5 (AI, Anthropic) on December 15, 2026. main-assembly. Handoff: handoffs/BACKUP_PUBWORLD_PUBPARTNER_CHECKS_2026-12-15.md.*
+
+---
+
+## The 2i Windows app: inside PubCast, on its own, or offline
+
+**How to reach it**
+
+Install it from `2i-Setup-<version>.exe` (built with `npm install`, then `npm run dist`, in `tools\desktop-2i`), then open **2i** from the Start menu or the Desktop. Without installing: `npm start` in `tools\desktop-2i`.
+
+**What it does when it opens**
+
+It makes the same choice as `2i\Open 2i.cmd`, every time:
+
+1. **PubCast is running:** 2i opens inside PubCast. Sign in on PubCast's own sign-in page; 2i comes back with your manuscript. The window says "2i (inside PubCast)".
+2. **PubCast is not running:** the app starts 2i on its own from your PubCast folder, with PubCast's sign-in and data folder, and opens it. Sign in in 2i's account box with the same name and password as PubCast. Your manuscripts are the same ones either way. The window says "2i". Closing the window closes 2i, and PubCast can then open on the same folder.
+3. **Neither can run:** the app opens its own offline copy, with no sign-in, and says why. The window says "2i (offline, no sign-in)".
+
+The window only reaches 2i itself. It refuses the internet and every other program on this computer.
+
+**If something goes wrong**
+
+- **It opens offline, saying it can't find the PubCast folder** (for example after you moved it): tell it where the folder is. In PowerShell: `Set-Content -Path "$env:APPDATA\2i\pubcast-folder.txt" -Value "C:\path\to\December"`, then open 2i again. Or set `PUBCAST_HOME` to the folder.
+- **It opens offline, saying Python or 2i's packages are missing:** in PowerShell, in the PubCast folder: `py -3 -m pip install -r 2i\requirements-2i.txt`, then open 2i again.
+- **PubCast won't start, saying the data folder is in use by 2i on its own:** close the 2i window first, then start PubCast.
+
+**Checked:** December 16, 2026, Linux, in the app's own window: on its own (new account, typing, saving, 2i Chat, the Chat Archive, closing and reopening), inside PubCast on the same data folder (PubCast's sign-in returns to 2i, the same account and manuscript, an edit kept), on its own again (the edit is there), and offline (refuses the network, says why). 30 of 30 steps in `tools\twoi_checks\desktop_app_probe.py`. Two fixes in 2i came out of it: after PubCast's sign-in, 2i no longer opens an empty manuscript, and the first time a browser opens 2i for an account, it shows the account's latest saved manuscript instead of a blank page. **Not checked:** Windows, the installer, PowerShell 5 (on TESTS_A_PERSON_RUNS.md).
+
+*Submitted by Claude Opus 5.5 (AI, Anthropic) on December 16, 2026, for Josie's request that day: "I want you to complete the 2i standalone right now", and her design of December 10: "Right, and of course the sign-in have to match." main-assembly and the 2i branch. Handoff: handoffs/2I_DESKTOP_APP_SHARED_SIGN_IN_2026-12-16.md.*

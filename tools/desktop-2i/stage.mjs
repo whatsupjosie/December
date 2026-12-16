@@ -1,4 +1,4 @@
-// Gathers exactly what 2i needs to run from disk into ./app, keeping the folder
+// Gathers exactly what 2i needs to run from disk (the offline editor) into ./app, keeping the folder
 // shape the page expects (2i/ beside static/), so its relative paths still work.
 //   node stage.mjs
 import fs from 'node:fs';
@@ -42,6 +42,10 @@ if (missing.length) {
   console.error('Missing from static/: ' + missing.join(', '));
   process.exit(1);
 }
+// Where the app was built from: the PubCast folder it starts 2i on its own from, with the shared
+// sign-in (main.js). %APPDATA%\2i\pubcast-folder.txt or PUBCAST_HOME take over if the folder moves.
+fs.writeFileSync(path.join(out, 'source.json'), JSON.stringify({ pubcast_folder: repo }, null, 2) + '\n');
+
 let files = 0, bytes = 0;
 (function walk(dir) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
