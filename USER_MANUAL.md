@@ -1952,13 +1952,13 @@ Everyone entering the PubCast studio has signed a waiver: it is a studio, and an
    - `cut` swaps program and preview.
    - `hold SECONDS` (or `wait SECONDS`) holds before the next step, up to 600 seconds.
    - `cue WHAT YOU'RE WAITING FOR` stops until you press **Cue**.
-   - `frame CAMERA SCENE MARK`, then a framing (close_up, medium_shot, full_shot, wide_shot) and a pan (deliberate, smooth, whip, shaky) if you want, points a rehearsal camera at a mark. Only the owner may order this, because framing is still the rehearsal Camera Cadet.
+   - `frame CAMERA SCENE MARK`, then a framing (close_up, medium_shot, full_shot, wide_shot) and a pan (deliberate, smooth, whip, shaky) if you want, points a rehearsal camera at a mark. Only the owner may order this, because framing is still the rehearsal Camera Cadet. The order stays active while it owns a framing assignment, even when its last instruction has run. Stop the order, explicitly let go within the order, or take the camera by hand to end that assignment.
    - `follow CAMERA PERSON`, then a framing, a pan and `until cue` if you want, keeps a rehearsal camera on a person who moves. Only the owner may order this, for the same reason. Without `until cue`, the order keeps following until you stop it or someone takes the camera by hand.
    - `cover CAMERA PERSON` tells the Cadet which camera shows that person. `wide CAMERA` tells it which camera is the wide shot.
    - `decide STYLE` lets the Cadet choose the shot itself from who is talking. Before it, the order needs a `wide` line and at least one `cover` or `follow` line. After the style you can add `on preview` (it only puts its choice on preview and leaves program to you), `main PERSON` (the main subject: wins when people talk over each other, and is the shot it goes back to in quiet), and `for 5 minutes`, `for 30 seconds` or `until cue`. With none of those it keeps deciding until you stop it.
    - The styles: **talk_show** cuts to whoever is talking, goes wide when two talk at once or after 4 seconds of quiet, and holds each shot at least 2.5 seconds. **interview** stays on whoever was talking through quiet and through people talking over each other, and holds each shot at least 4 seconds. **calm** is like talk_show but holds each shot at least 6 seconds and goes wide after 8 seconds of quiet. With no style named it uses talk_show.
    - `when PERSON talks: STEP; STEP` waits until it happens, then does the steps. `if PERSON talks: STEP; STEP` does the steps only if it is so right now, and otherwise skips them. Instead of `talks` you can write `stops talking`, `moves`, `stops moving`, `comes in` or `leaves`. After the colon go up to 10 steps, separated by `;` or `,`: preview, program, cut, hold, frame, follow, cover, wide or let go.
-   - `let go CAMERA` lets go of a camera it is framing or following.
+   - `let go CAMERA` releases a camera the current order is framing or following. It cannot release a standalone rehearsal assignment or a camera owned by another order.
    - A line starting with `#` is a note to yourself and is skipped.
    The cameras you can name are listed above the box. A person is named by their account name or the name they show.
 3. Choose the style of changing shots: **Cut** or **Dissolve**, how many milliseconds a dissolve lasts (up to 4000), how many seconds to hold each shot it takes, and how many times to run the whole order (up to 50).
@@ -1974,9 +1974,9 @@ A Cadet put on a camera works that camera only: `follow PERSON` (no camera neede
 
 A Cadet never starts or stops recording; an order line about recording is refused. Every switch and every choice it makes itself is written in the security log with the Cadet as the one who did it and the person who gave the order, in plain words, like “cut to cam_b: Dana is talking”.
 
-If anyone switches program or preview by hand while a Cadet on the switcher is working, it lets go at once. If anyone moves a camera a Cadet is driving, that Cadet lets go at once. The card says “Let go: someone took it back by hand”, and it does nothing more until it gets a new order.
+If anyone issues a valid program, preview or Take command by hand while a Cadet on the switcher is working, it lets go, even if the chosen camera is already on that bus. If anyone moves a camera a Cadet is driving, that Cadet lets go at once. The card says “Let go: someone took it back by hand”, and it does nothing more until it gets a new order.
 
-To run an order more than once, give it a hold, a cue or a hold after each take; otherwise every round would go by in an instant, and the Cadet refuses it. **let go**, **frame** and **follow** are refused where the rehearsal cameras are not running.
+To repeat an order, include an unconditional positive hold, a cue, a timed decision, or a positive hold-after-take with an unconditional program or cut instruction. A condition that might already be true, a zero-second hold, or a preview-only sequence with a hold-after-take does not guarantee pacing. **let go**, **frame** and **follow** are refused where the rehearsal cameras are not running.
 
 **If something goes wrong**
 
@@ -1990,6 +1990,7 @@ To run an order more than once, give it a hold, a cue or a hold after each take;
 - **“a Cadet can't tell yet whether someone stands”** nothing in the program reports standing or sitting yet. Use talks, moves, comes in or leaves.
 - **“Only the owner may order a Cadet to frame a camera …”** or **“… to follow someone …”** framing and following need the owner.
 - **The card says “Waiting for help”:** the Cadet asked something on the host line. Press one of its buttons there or on the card.
+- **A stopped order says “not yet saved”:** its live authority has been revoked, but the order database could not save the terminal state. Restore access to the order database. The program retries the save on order reads and before admitting a new order; it does not accept a new order while a terminal save is pending. If Stand down could not be saved, repeat Stand down after storage returns.
 - **The card says “Stopped at a step” and names a camera that went away:** it is also said on the host line. Give the order again once the camera is back.
 - **The card says “Stopped at a step” for a part of the program (for example “Camera Cadet rehearsal is disabled”):** Jeremy Cricket has raised it to Jeremy; the owner sees it under **For Jeremy**.
 - **A camera won’t follow someone and says they aren’t on the stage:** following needs the person’s place on the stage in metres, which today only a stage actor in the loaded stage scene has. People walking the pub rooms don’t have one yet.
