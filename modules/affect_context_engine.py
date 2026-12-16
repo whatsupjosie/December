@@ -29,7 +29,14 @@ SCHEMA_VERSION = 1
 
 # ── Tuning constants ─────────────────────────────────────────────────────────
 BASELINE_ALPHA        = 0.05   # EW decay; ~20 turns to adapt
-MATURITY_FULL_AT      = 12     # turns before maturity reaches 1.0
+MATURITY_FULL_AT      = 12     # turns at which the SAMPLE share of maturity is full
+# Knowing someone takes time, not only messages (Oct 3 donor, DECEMBER_CHAT_COMPARISON_2026-12-13).
+# These three weights and the 7 days / 3 sessions are the donor's design choices, not validated constants.
+MATURITY_FULL_DAYS    = 7.0    # days between first and last turn at which the TIME share is full
+MATURITY_FULL_SESSIONS = 3     # distinct sessions at which the SESSION share is full
+MATURITY_W_SAMPLE, MATURITY_W_SESSIONS, MATURITY_W_DAYS = 0.25, 0.35, 0.40
+RECENT_ALPHA          = 0.30   # fast recent-state average; never becomes the norm by persisting
+_SESSION_IDS_KEPT     = 16     # the share saturates at MATURITY_FULL_SESSIONS; never store more than this
 CONFIDENCE_FLOOR      = 0.35   # below this: observing, emit nothing
 ESCALATE_CONFIDENCE   = 0.60   # required to enter a care state
 ESCALATE_SUSTAIN      = 3      # turns of concurring evidence to escalate
@@ -244,6 +251,17 @@ class PersonalBaseline:
         self.mean: Dict[str, float] = {}
         self.var:  Dict[str, float] = {}
         self.n = 0
+        # A separate FAST recent-state average. It may move quickly; it never becomes the
+        # reference distribution merely because it persisted for a few turns.
+        self.recent_mean: Dict[str, float] = {}
+        self.recent_alpha = RECENT_ALPHA
+        # Time and independent-session evidence, kept beside the moments.
+        self.first_seen_at: Optional[float] = None
+        self.last_seen_at: Optional[float] = None
+        self.session_ids: set = set()
+        # False only for a baseline saved before time was tracked (see from_dict). Its history
+        # cannot be dated, so it keeps the sample-only maturity it always had instead of dropping.
+        self.time_tracked = True
 
     def z(self, features: Dict[str, float]) -> Dict[str, float]:
         """
@@ -259,8 +277,12 @@ class PersonalBaseline:
             out[k] = max(-Z_CLAMP, min(Z_CLAMP, raw))
         return out
 
-    def update(self, features: Dict[str, float]) -> None:
-        """Fold this turn into the baseline. Call AFTER z()."""
+    def update(self, features: Dict[str, float], *, observed_at: Optional[float] = None,
+               session_id: Optional[str] = None) -> None:
+        """Fold this turn into the baseline. Call AFTER z().
+
+        Message volume alone must never manufacture familiarity, so the time and the session
+        of each turn are kept too (see `maturity`)."""
         a = self.alpha
         for k, x in features.items():
             if k not in self.mean:
@@ -270,7 +292,30 @@ class PersonalBaseline:
                 mu_new = (1 - a) * self.mean[k] + a * x
                 self.var[k] = (1 - a) * self.var[k] + a * (x - mu_new) ** 2
                 self.mean[k] = mu_new
+            if k not in self.recent_mean:
+                self.recent_mean[k] = x
+            else:
+                self.recent_mean[k] = (1 - self.recent_alpha) * self.recent_mean[k] + self.recent_alpha * x
         self.n += 1
+        if observed_at is not None:
+            try:
+                t = float(observed_at)
+            except (TypeError, ValueError):
+                t = float("nan")
+            if math.isfinite(t):
+                self.first_seen_at = t if self.first_seen_at is None else min(self.first_seen_at, t)
+                self.last_seen_at = t if self.last_seen_at is None else max(self.last_seen_at, t)
+        if session_id and len(self.session_ids) < _SESSION_IDS_KEPT:
+            self.session_ids.add(str(session_id))
+
+    def recent_trajectory_z(self) -> Dict[str, float]:
+        """Where the person is RIGHT NOW (fast average), in units of their own slow norm."""
+        out: Dict[str, float] = {}
+        for k, x in self.recent_mean.items():
+            mu = self.mean.get(k, x)
+            sd = math.sqrt(self.var.get(k, 0.0)) + _EPS
+            out[k] = max(-Z_CLAMP, min(Z_CLAMP, (x - mu) / sd)) if self.n >= 2 else 0.0
+        return out
 
     def feature_reliability(self) -> Dict[str, float]:
         """
@@ -308,11 +353,25 @@ class PersonalBaseline:
 
     @property
     def maturity(self) -> float:
-        """How well we know this person. Gates confidence at cold start."""
-        return min(1.0, self.n / MATURITY_FULL_AT)
+        """How well we know this person: across samples, sessions AND time. Gates confidence at cold start.
+
+        Samples are only a quarter of it. Fourteen messages in one minute describe one encounter,
+        not a personal norm, and used to read as full familiarity (maturity 1.0)."""
+        sample = min(1.0, self.n / MATURITY_FULL_AT)
+        if not self.time_tracked:
+            return sample                      # a baseline from before time was tracked: unchanged
+        sessions = min(1.0, max(0, len(self.session_ids) - 1) / max(1, MATURITY_FULL_SESSIONS - 1))
+        if self.first_seen_at is None or self.last_seen_at is None:
+            days = 0.0
+        else:
+            days = min(1.0, max(0.0, self.last_seen_at - self.first_seen_at) / (MATURITY_FULL_DAYS * 86400.0))
+        return min(1.0, MATURITY_W_SAMPLE * sample + MATURITY_W_SESSIONS * sessions + MATURITY_W_DAYS * days)
 
     def to_dict(self) -> Dict[str, Any]:
-        return {"alpha": self.alpha, "mean": self.mean, "var": self.var, "n": self.n}
+        return {"alpha": self.alpha, "mean": self.mean, "var": self.var, "n": self.n,
+                "recent_mean": self.recent_mean, "recent_alpha": self.recent_alpha,
+                "first_seen_at": self.first_seen_at, "last_seen_at": self.last_seen_at,
+                "session_ids": sorted(self.session_ids), "time_tracked": self.time_tracked}
 
     @classmethod
     def from_dict(cls, d: Dict[str, Any]) -> "PersonalBaseline":
@@ -320,6 +379,21 @@ class PersonalBaseline:
         b.mean = dict(d.get("mean", {}))
         b.var  = dict(d.get("var", {}))
         b.n    = int(d.get("n", 0))
+        b.recent_mean = dict(d.get("recent_mean") or b.mean)
+        try:
+            b.recent_alpha = float(d.get("recent_alpha", RECENT_ALPHA))
+        except (TypeError, ValueError):
+            b.recent_alpha = RECENT_ALPHA
+        for key in ("first_seen_at", "last_seen_at"):
+            try:
+                t = float(d[key]) if d.get(key) is not None else None
+            except (TypeError, ValueError):
+                t = None
+            setattr(b, key, t if t is not None and math.isfinite(t) else None)
+        b.session_ids = {str(x) for x in list(d.get("session_ids") or [])[:_SESSION_IDS_KEPT] if str(x)}
+        # A save from before time was tracked has observations but no time fields. Its history cannot
+        # be dated, so it keeps the maturity it always had; only baselines built from here on are timed.
+        b.time_tracked = bool(d["time_tracked"]) if "time_tracked" in d else not (b.n > 0 and "first_seen_at" not in d)
         return b
 
 
@@ -2400,7 +2474,8 @@ class AffectContextEngine:
         suppressed = steerage.pop("_suppressed", False)
 
         # 8. Fold this turn into memory (AFTER scoring)
-        baseline.update(raw)
+        baseline.update(raw, observed_at=now, session_id=session_id)
+        recent_trajectory = baseline.recent_trajectory_z()
         sess.history.append({
             "latency_z":   z.get("latency", 0.0),
             "len_z":       z.get("msg_length", 0.0),
@@ -2455,7 +2530,7 @@ class AffectContextEngine:
                 "investment": round(investment, 3),
                 "turn_index": sess.turn_index,
             },
-            "affect": {**axes, "drivers": drivers},
+            "affect": {**axes, "drivers": drivers, "recent_trajectory_z": recent_trajectory},
             "reading": {
                 "state": top_state,
                 # 'steady' is an observation, not an absence. When nothing is
