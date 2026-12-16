@@ -80,6 +80,7 @@ class CameraCadetRuntime:
         self._task = None
         self._sub = None
         self._assignments = {}
+        self._frame_owners = {}
         self._command_revisions = {}
         self._frames = {}
         self.last_error = None
@@ -115,10 +116,9 @@ class CameraCadetRuntime:
         if task is not None:
             task.cancel()
             await asyncio.gather(task, return_exceptions=True)
-        self.operator.close()
-        self._assignments.clear()
-        for source_id in tuple(self._follows):
+        for source_id in tuple(self._assignments) + tuple(self._follows):
             self.release(source_id, "The camera runtime stopped.")
+        self.operator.close()
         self._command_revisions.clear()
         self._frames.clear()
         self.operator.scene = SceneGraph()
@@ -131,7 +131,13 @@ class CameraCadetRuntime:
         self._assignments.pop(source_id, None)
         self._command_revisions.pop(source_id, None)
         self._frames.pop(source_id, None)
+        owner = self._frame_owners.pop(source_id, None)
         follow = self._follows.pop(source_id, None)
+        if owner is not None:
+            try:
+                owner[1](source_id, "ended", why or "Let go.")
+            except Exception:
+                log.exception("A frame assignment listener failed")
         if follow is not None:
             follow.tell(source_id, "ended", why or "Let go.")
 
@@ -244,6 +250,27 @@ class CameraCadetRuntime:
         return None if follow is None else follow.subject
 
     def assign(self, source_id, request):
+        self._assign(source_id, request)
+        return self.status()
+
+    def assign_for_order(self, source_id, request, *, notify):
+        """Return a release handle belonging only to this framing assignment."""
+        if not callable(notify):
+            raise TypeError("An order-owned frame requires a revocation listener")
+        self._assign(source_id, request)
+        token = object()
+        self._frame_owners[source_id] = (token, notify)
+
+        def release_owned(why):
+            owner = self._frame_owners.get(source_id)
+            if owner is None or owner[0] is not token:
+                return False
+            self.release(source_id, why)
+            return True
+
+        return release_owned
+
+    def _assign(self, source_id, request):
         self._may_drive(source_id)
         manifest, p = self._mark(request)
         # The native renderer uses +Z at yaw zero and positive pitch up;
@@ -255,11 +282,13 @@ class CameraCadetRuntime:
                 pan_style=PanStyle(request.pan_style), visible_zoom=request.visible_zoom))
         self._assignments[source_id] = (request, manifest, p)
         self._command_revisions[source_id] = self.cameras.pose_command_revision(source_id)
-        return self.status()
 
     def tick(self):
         scene = SceneGraph()
-        for source_id, (request, manifest, p) in tuple(self._assignments.items()):
+        for source_id, assignment in tuple(self._assignments.items()):
+            if self._assignments.get(source_id) is not assignment:
+                continue  # another camera's revocation may have ended the same order
+            request, manifest, p = assignment
             try:
                 current, current_p = self._mark(request)
                 source = self.cameras.get(source_id)
@@ -268,12 +297,12 @@ class CameraCadetRuntime:
                         or source.endpoint != "rust://" + source_id
                         or not self.rust.cadet_control_ready(source_id)
                         or self.cameras.pose_command_revision(source_id) != self._command_revisions.get(source_id)):
-                    self.release(source_id)
+                    self.release(source_id, "The scene or the camera changed, or the renderer stopped answering.")
                     continue
                 scene.register(SceneObject("mark:" + source_id, request.mark_id,
                     Vec3(*p), Vec3(.4, .9, .3)))
             except (TypeError, ValueError, AttributeError):
-                self.release(source_id)
+                self.release(source_id, "The authored blocking mark is no longer valid.")
         now = self.clock()
         for source_id, follow in tuple(self._follows.items()):
             try:
@@ -301,10 +330,9 @@ class CameraCadetRuntime:
                         self.release(source_id, "The camera runtime stopped after a fault.")
                 await asyncio.sleep(.1)
         finally:
-            self.operator.close()
-            self._assignments.clear()
-            for source_id in tuple(self._follows):
+            for source_id in tuple(self._assignments) + tuple(self._follows):
                 self.release(source_id, "The camera runtime stopped.")
+            self.operator.close()
             self._command_revisions.clear()
             self._frames.clear()
 

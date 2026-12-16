@@ -483,6 +483,7 @@ class _Run:
         self.coverage: Dict[str, str] = {}          # person key -> camera that shows them
         self.wide: Optional[str] = None
         self.follows: Dict[str, Tuple[str, str]] = {}    # camera -> (person key, name)
+        self.frame_leases: Dict[str, Callable[[str], bool]] = {}
         self.asked: set = set()
         self.ending = False
         self.choices: List[str] = []
@@ -494,7 +495,7 @@ class CadetCorps:
 
     def __init__(self, db_path: Path, cameras: Any, perform: Callable[[str, Dict[str, Any], str], Dict[str, Any]],
                  log: Callable[[str, str, str, str], Any],
-                 frame: Optional[Callable[[str, Dict[str, Any]], Any]] = None,
+                 frame: Optional[Callable[..., Callable[[str], bool]]] = None,
                  let_go: Optional[Callable[[str], Any]] = None,
                  tell_director: Optional[Callable[[str, str], Awaitable[None]]] = None,
                  to_jeremy: Optional[Callable[[str, str, str], Awaitable[None]]] = None,
@@ -571,7 +572,7 @@ class CadetCorps:
             self._revoke_order(key, order_id, STOPPED, "The program shut down.",
                                "The program shut down.", persist=False)
         for key, run in list(self._runs.items()):
-            self._release_follows(key, "The program shut down.", run=run)
+            self._release_equipment(key, "The program shut down.", run=run)
         for task in tasks:
             if not task.done():
                 task.cancel()
@@ -616,7 +617,7 @@ class CadetCorps:
         try:
             run = self._runs.get(key)
             if run is not None and run.id == order_id:
-                self._release_follows(key, why, run=run)
+                self._release_equipment(key, why, run=run)
         finally:
             task = self._tasks.get(key)
             if task is not None:
@@ -1072,13 +1073,21 @@ class CadetCorps:
         self.log("CADET_CHOICE", actor, camera, f"order={run.id} given_by={run.order['given_by']} {words}"[:400])
 
     # —— following ——
-    def _release_follows(self, key: str, why: str, *, run: Optional[_Run] = None) -> None:
+    def _release_equipment(self, key: str, why: str, *, run: Optional[_Run] = None) -> None:
         run = self._runs.get(key) if run is None else run
         if self._runs.get(key) is not run:
             return
-        if run is None or self.follower is None:
+        if run is None:
             return
         run.ending = True
+        for camera, release in list(run.frame_leases.items()):
+            run.frame_leases.pop(camera, None)
+            try:
+                release(why)
+            except Exception:
+                logger.exception("Could not release frame assignment for camera %s", camera)
+        if self.follower is None:
+            return
         for camera in list(run.follows):
             run.follows.pop(camera, None)
             try:
@@ -1355,6 +1364,24 @@ class CadetCorps:
         return reason
 
     # —— running an order ——
+    def _frame_news(self, run: _Run) -> Callable[[str, str, str], None]:
+        def news(camera: str, what: str, words: str) -> None:
+            if (what != "ended" or run.ending or self._runs.get(run.key) is not run
+                    or camera not in run.frame_leases):
+                return
+            run.frame_leases.pop(camera)
+            if words == HAND_ON_CAMERA:
+                self._let_go(run.id, run.key, run.name,
+                             f"Someone moved camera {camera} by hand, so the Cadet let go.", "camera_by_hand")
+                return
+            note = f"Camera {camera} lost its framing assignment: {words}"[:300]
+            if self._revoke_order(run.key, run.id, FAILED, note, "The order lost a camera."):
+                self._audit_terminal("CADET_STEP_FAILED", "cadet:" + run.name, run.name,
+                                     f"order={run.id} camera={camera} kind=frame_revoked")
+                if self.tell_director is not None:
+                    self._soon(self._notify_failure(self.tell_director, run.id, f"Cadet {run.name} stopped. {note}"))
+        return news
+
     async def _do(self, run: _Run, step: Dict[str, Any], number: int, actor: str, key: str,
                   style: Dict[str, Any], dissolve: Optional[Dict[str, Any]]) -> None:
         kind = step["do"]
@@ -1403,11 +1430,16 @@ class CadetCorps:
                 await self.sleep(style["hold_after_take"])
         elif kind == "frame":
             try:
-                self.frame(step["camera"], {"scene_id": step["scene"], "mark_id": step["mark"],
-                                            "framing": step["framing"], "pan_style": step["pan"]})
+                release = self.frame(step["camera"], {"scene_id": step["scene"], "mark_id": step["mark"],
+                                                      "framing": step["framing"], "pan_style": step["pan"]},
+                                     notify=self._frame_news(run))
+                if not callable(release):
+                    raise RuntimeError("The camera runtime did not return an order-owned framing handle")
+                run.frame_leases[step["camera"]] = release
             except (ValueError, KeyError) as exc:
                 raise OrderProblem(str(exc)) from None
             self.log("CADET_FRAME", actor, step["camera"], f"order={run.id} step={number}")
+            self._live(run, f"Framing {step['mark']} on {step['camera']}.")
         elif kind == "follow":
             self._start_follow(run, step)
             self.log("CADET_FOLLOW", actor, step["camera"],
@@ -1423,8 +1455,12 @@ class CadetCorps:
                 run.follows.pop(step["camera"], None)
                 if self.follower is not None:
                     self.follower.release(step["camera"], "The order let go.")
-            elif self.let_go_camera is not None:
-                self.let_go_camera(step["camera"])
+            elif step["camera"] in run.frame_leases:
+                release = run.frame_leases.pop(step["camera"])
+                if not release("The order let go."):
+                    raise OrderProblem(f"camera {step['camera']} is no longer owned by this order")
+            else:
+                raise OrderProblem(f"camera {step['camera']} is not owned by this order")
             self.log("CADET_LET_GO_CAMERA", actor, step["camera"], f"order={run.id} step={number}")
         elif kind == "cover":
             run.coverage[step["person_key"]] = step["camera"]
@@ -1476,8 +1512,8 @@ class CadetCorps:
                     await self._do(run, step, number, actor, key, style, dissolve)
                     if not self._still_going(order_id):
                         return
-            # the steps are done; cameras still following someone keep going until let go, stopped or a hand
-            while run.follows and self._still_going(order_id):
+            # Continuous camera assignments keep their parent order active until released or stopped.
+            while (run.follows or run.frame_leases) and self._still_going(order_id):
                 await self._check_follows(run, actor)
                 await asyncio.sleep(TICK)
             if self._end(order_id, DONE, ""):
@@ -1486,12 +1522,12 @@ class CadetCorps:
             self._end(order_id, STOPPED, "Order cancelled.")
             raise
         except _StopOrder:
-            self._release_follows(key, "The order was stopped.", run=run)
+            self._release_equipment(key, "The order was stopped.", run=run)
             if self._end(order_id, STOPPED, "Stopped, as the answer to the Cadet's question said."):
                 self._audit_terminal("CADET_ORDER_STOPPED", actor, name, f"order={order_id} reason=answer")
         except OrderProblem as exc:
             words = f"Step {number} ({step_words(step) if step else 'start'}): {exc}"[:300]
-            self._release_follows(key, "The order failed.", run=run)
+            self._release_equipment(key, "The order failed.", run=run)
             if self._end(order_id, FAILED, words):
                 self._audit_terminal("CADET_STEP_FAILED", actor, name, f"order={order_id} step={number} kind=order")
                 await self._notify_failure(self.tell_director, order_id,
@@ -1499,12 +1535,12 @@ class CadetCorps:
         except Exception as exc:                          # a part of the system, not the order
             logger.exception("Cadet %s could not finish order %s", name, order_id)
             words = f"Step {number} ({step_words(step) if step else 'start'}): {exc}"[:300]
-            self._release_follows(key, "The order failed.", run=run)
+            self._release_equipment(key, "The order failed.", run=run)
             if self._end(order_id, FAILED, words):
                 self._audit_terminal("CADET_STEP_FAILED", actor, name, f"order={order_id} step={number} kind=system")
                 await self._notify_failure(self.to_jeremy, order_id, f"Cadet {name} could not finish an order", words)
         finally:
-            self._release_follows(key, "The order ended.", run=run)
+            self._release_equipment(key, "The order ended.", run=run)
             if self._runs.get(key) is run:
                 self._runs.pop(key, None)
             # Task tracking, including cancelled-before-start tasks, is finalized by its done callback.

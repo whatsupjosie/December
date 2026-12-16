@@ -5749,14 +5749,14 @@ async def _boot_from_link(link: Any, by: str, target: str, reason: str) -> None:
         asyncio.create_task(hub.broadcast_system_event({"type": "user_kicked", "payload": {"user_id": target}}))
 
 
-def _cadet_frame(source_id: str, assignment: Dict[str, Any]) -> Any:
-    """A Cadet's framing step goes through the Camera Cadet runtime, the same as the owner's own framing route."""
+def _cadet_frame(source_id: str, assignment: Dict[str, Any], *, notify) -> Any:
+    """Return an order-owned framing handle from the canonical rehearsal camera runtime."""
     from modules.camera_cadet_runtime import CadetAssignment
     try:
         request = CadetAssignment(**assignment)
     except Exception as exc:                         # pydantic's own wording of a bad mark or framing
         raise ValueError(str(exc)) from None
-    return app.state.camera_cadet.assign(source_id, request)
+    return app.state.camera_cadet.assign_for_order(source_id, request, notify=notify)
 
 
 async def _cadet_tells_director(order_id: str, words: str) -> None:

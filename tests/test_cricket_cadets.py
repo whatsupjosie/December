@@ -144,7 +144,7 @@ def test_switching_by_hand_takes_the_switcher_back_at_once(tmp_path):
 
 def test_a_wrong_order_goes_to_the_director_and_a_broken_part_to_jeremy(tmp_path):
     async def run():
-        def broken(source_id, assignment):
+        def broken(source_id, assignment, *, notify):
             raise RuntimeError("Camera Cadet rehearsal is disabled")
 
         rig = Rig(tmp_path, frame=broken)
