@@ -114,6 +114,20 @@ def _open_when_ready(url: str, probe: str, deadline: float = 30.0) -> None:
     webbrowser.open(url)
 
 
+def _stop_when_stdin_closes(server) -> None:
+    """The desktop app holds this process's standard input open; when the app goes, so does 2i, cleanly.
+
+    A clean stop matters: the account database and manuscript store finish their writes, and the
+    data folder lock is let go, before the process ends.
+    """
+    try:
+        while sys.stdin.buffer.read(4096):
+            pass
+    except (OSError, ValueError):
+        pass
+    server.should_exit = True
+
+
 def _bind(port: int) -> socket.socket:
     listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     if os.name == "nt":
@@ -155,7 +169,16 @@ def main():
     parser.add_argument("--offline", action="store_true",
                         help="open the offline editor with no sign-in, even if accounts are available")
     parser.add_argument("--no-browser", action="store_true")
+    parser.add_argument("--account-only", action="store_true",
+                        help="used by the 2i desktop app (tools/desktop-2i): if 2i can't run with sign-in, "
+                             "stop with exit code 3 and the reason instead of opening the offline editor "
+                             "(the app carries its own offline copy)")
+    parser.add_argument("--exit-with-stdin", action="store_true",
+                        help="used by the 2i desktop app: close 2i cleanly when standard input closes, "
+                             "which happens when the app's window closes or the app stops for any reason")
     options = parser.parse_args()
+    if options.offline and options.account_only:
+        parser.error("--offline and --account-only ask for opposite things")
 
     if not options.offline and pubcast_running(options.pubcast_port):
         url = f"http://127.0.0.1:{options.pubcast_port}/2i"
@@ -197,11 +220,19 @@ def main():
                                  daemon=True).start()
             server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=options.port,
                                                    log_level="warning", reload=False))
+            if options.exit_with_stdin:
+                threading.Thread(target=_stop_when_stdin_closes, args=(server,), daemon=True).start()
             try:
                 server.run(sockets=[listener])
             finally:
                 hold.release()
             return 0 if server.started else 1
+        if options.account_only:
+            listener.close()
+            print(f"2i could not open with sign-in: {reason}.", flush=True)
+            print("To sign in on its own, install them with:  py -3 -m pip install -r 2i\\requirements-2i.txt",
+                  flush=True)
+            return 3
         print(f"2i is opening offline, with no sign-in: {reason}.", flush=True)
         print("To sign in on its own, install them with:  py -3 -m pip install -r 2i\\requirements-2i.txt", flush=True)
 

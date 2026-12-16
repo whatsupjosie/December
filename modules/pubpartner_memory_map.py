@@ -411,7 +411,7 @@ def _jeremy_cases(data_dir: Path, ctx: Dict[str, Any]) -> Dict[str, Any]:
     e = _entry("jeremy_cases", "Jeremy's case memory and protocols",
                "Whole-copy matters: each item Jeremy dealt with, every try and how it turned out (worked, partly, didn't, "
                "not known), and his protocols and insights. Never anyone's own words.",
-               "Not offered to a friend's reply. The owner reads it under For Jeremy in the Cricket, where each open item "
+               "Not offered to a friend's reply. The owner reads it under Jeremy → Cases, where each open item "
                "shows what worked before for that kind of matter, best chance first; GET /api/cricket/jeremy/library "
                "gives the whole of it.", path, data_dir)
     if not path.is_file():

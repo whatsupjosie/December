@@ -465,3 +465,5 @@ tests/test_contextual_meaning.py
 companion_support/eq_foundation.py
 modules/pubpartner_rephrase.py
 modules/request_address.py
+tools/twoi_checks/desktop_app_probe.py
+tests/test_2i_sign_in_keeps_manuscript_node.js
