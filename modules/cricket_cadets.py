@@ -41,8 +41,9 @@ import math
 import secrets
 import sqlite3
 import time
+from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Awaitable, Callable, Dict, List, Optional, Tuple
+from typing import Any, Awaitable, Callable, Dict, Iterator, List, Mapping, Optional, Tuple
 
 from pydantic import BaseModel, ConfigDict, StrictInt
 
@@ -543,10 +544,15 @@ class CadetCorps:
         for row in stale:
             self.log("CADET_ORDER_STOPPED", "cadet:" + row["cadet"], row["cadet"], f"order={row['id']} reason=restart")
 
-    def _db(self) -> sqlite3.Connection:
+    @contextmanager
+    def _db(self) -> Iterator[sqlite3.Connection]:
         db = sqlite3.connect(self.path)
         db.row_factory = sqlite3.Row
-        return db
+        try:
+            with db:
+                yield db
+        finally:
+            db.close()
 
     # —— watching for someone switching by hand ——
     def start(self) -> None:
@@ -608,7 +614,9 @@ class CadetCorps:
         self._order_claims.pop(key)
         self._pending_stops[order_id] = (state, note, self.clock())
         try:
-            self._release_follows(key, why)
+            run = self._runs.get(key)
+            if run is not None and run.id == order_id:
+                self._release_follows(key, why, run=run)
         finally:
             task = self._tasks.get(key)
             if task is not None:
@@ -690,11 +698,22 @@ class CadetCorps:
                 "put_on_by": row["put_on_by"], "at": row["at"], "current": current, "recent": orders}
 
     def stand_down(self, name: Any, by: str) -> None:
-        row = self._cadet_row(name)
-        self._halt(row, by, "Stood down.")
-        with self._db() as db:
-            db.execute("DELETE FROM cadets WHERE key = ?", (row["key"],))
-        self.log("CADET_STOOD_DOWN", by, "cadet:" + row["name"], f"equipment={row['equipment']}")
+        key = str(name or "").strip().casefold()
+        claim = self._order_claims.get(key)
+        stopped = False
+        try:
+            if claim is not None:
+                stopped = self._halt({"key": key, "name": claim[1]}, by, "Stood down.") is not None
+            if not self._flush_pending_stops():
+                raise CadetError(503, "A stopped order has not been saved yet. Stand down was not saved.")
+            row = self._cadet_row(name)
+            self._halt(row, by, "Stood down.")
+            with self._db() as db:
+                db.execute("DELETE FROM cadets WHERE key = ?", (row["key"],))
+        except sqlite3.Error:
+            raise CadetError(503, "The Cadet stopped locally, but stand down was not saved." if stopped
+                             else "The order storage is unavailable; stand down was not confirmed.") from None
+        self._audit_terminal("CADET_STOOD_DOWN", by, "cadet:" + row["name"], f"equipment={row['equipment']}")
 
     def all(self) -> List[Dict[str, Any]]:
         with self._db() as db:
@@ -904,21 +923,19 @@ class CadetCorps:
     def halt(self, name: Any, by: str) -> Dict[str, Any]:
         key = str(name or "").strip().casefold()
         claim = self._order_claims.get(key)
-        if claim is not None:
-            order_id = claim[0]
-            self._revoke_order(key, order_id, STOPPED, "Stopped by " + by + ".", "The order was stopped.")
-            self._audit_terminal("CADET_ORDER_STOPPED", by, "cadet:" + claim[1], f"order={order_id}")
-        else:
-            row = self._cadet_row(name)
+        try:
+            row = {"key": key, "name": claim[1]} if claim is not None else self._cadet_row(name)
             order_id = self._halt(row, by, "Stopped by " + by + ".")
-            if order_id is None:
-                raise CadetError(409, f"Cadet {row['name']} isn't following an order.")
+        except sqlite3.Error:
+            raise CadetError(503, "The order storage is unavailable; no stop could be confirmed.") from None
+        if order_id is None:
+            raise CadetError(409, f"Cadet {row['name']} isn't following an order.")
         try:
             return self.order(order_id)
         except sqlite3.Error:
             raise CadetError(503, "The Cadet stopped locally, but its order storage is unavailable.") from None
 
-    def _halt(self, row: sqlite3.Row, by: str, note: str) -> Optional[str]:
+    def _halt(self, row: sqlite3.Row | Mapping[str, Any], by: str, note: str) -> Optional[str]:
         claim = self._order_claims.get(row["key"])
         if claim is not None:
             order_id = claim[0]
