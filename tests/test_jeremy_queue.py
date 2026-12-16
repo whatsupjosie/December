@@ -113,3 +113,36 @@ def test_e_pete_tells_jeremy_when_the_engine_is_critical(tmp_path):
     pete.to_jeremy = None                                     # with nobody to tell, the engine carries on as before
     asyncio.run(pete._handle_twin_engine_health_change(TwinEngineHealth.GOOD, TwinEngineHealth.EMERGENCY))
     assert len(said) == 3
+
+
+def test_concurrent_intake_instances_deduplicate_without_losing_reports(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    count = 8
+    instances = [JeremyIntake(tmp_path / "concurrent.db") for _ in range(count)]
+    start = Barrier(count)
+
+    def submit(intake):
+        start.wait(timeout=5)
+        return intake.raise_item("e_pete", "renderer", IMPORTANT, "degraded")
+
+    with ThreadPoolExecutor(max_workers=count) as workers:
+        results = list(workers.map(submit, instances))
+    assert len({item["id"] for item in results}) == 1
+    assert sum(item["new"] for item in results) == 1
+    (item,) = instances[0].waiting()
+    assert item["times"] == count
+
+
+def test_finishing_fresh_small_item_does_not_erase_aged_small_turn(tmp_path):
+    now = [1000.0]
+    intake = JeremyIntake(tmp_path / "fair.db", clock=lambda: now[0])
+    aged = intake.raise_item("alex", "old small", SMALL, "a")
+    other = intake.raise_item("alex", "another old small", SMALL, "b")
+    now[0] += 25
+    important = intake.raise_item("pub_manager", "important", IMPORTANT, "c")
+    fresh = intake.raise_item("alex", "fresh small", SMALL, "d")
+    intake.done(aged["id"], "owner", "resolved")
+    intake.done(fresh["id"], "owner", "resolved")
+    assert [item["id"] for item in intake.waiting()] == [important["id"], other["id"]]
