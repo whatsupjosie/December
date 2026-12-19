@@ -4,11 +4,11 @@ Josie, December 12, 2026: "I think we should probably put it and our quality sta
 
 This folder is for every AI, agent and engineer who works in this repository: Claude, GPT, Codex, Fable, Gemini, a person, anyone. Read it before you change anything. Read the quality standards again before you report that anything is done.
 
-## Mandatory obstacle recovery — preserve the objective, change the method (2026-12-19)
+## Universal problem-solving rule — preserve the objective, change the method (2026-12-19)
 
 Owner's direction: "If you can't drive there, fly. If you can't fly, teleport. If you can't teleport, maybe ask a neighbor if they have the key."
 
-Whenever a blocker arises, distinguish failure of the current method from impossibility of the objective. Diagnose and double-check assumptions; actively try materially different authorized routes, including indirect retrieval, existing reusable solutions, alternate tools and recovery sources. If fixing the original mechanism is impractical, pursue a safer, stable, functional alternative that meets the same requirements or improves on them. Do not repeat a failed approach indefinitely or stop at the first obstacle. Preserve existing work, respect permissions and safety boundaries, and verify the actual result. Record attempted routes, evidence, remaining limitations and any genuinely owner-only decision. Never fabricate success or bypass authorization.
+This rule applies to every problem and obstacle in every task, not merely recovery, including design, implementation, debugging, integration, testing, research, access, performance and deployment. Whenever a blocker arises, distinguish failure of the current method from impossibility of the objective. Diagnose and double-check assumptions; actively try materially different authorized routes, including indirect retrieval, existing reusable solutions, alternate tools and recovery sources. If fixing the original mechanism is impractical, pursue a safer, stable, functional alternative that meets the same requirements or improves on them. Do not repeat a failed approach indefinitely or stop at the first obstacle. Preserve existing work, respect permissions and safety boundaries, and verify the actual result. Record attempted routes, evidence, remaining limitations and any genuinely owner-only decision. Never fabricate success or bypass authorization.
 
 ## Read in this order
 
