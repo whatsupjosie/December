@@ -6,7 +6,9 @@ This folder is for every AI, agent and engineer who works in this repository: Cl
 
 ## Universal problem-solving rule — preserve the objective, change the method (2026-12-19)
 
-Owner's direction: "If you can't drive there, fly. If you can't fly, teleport. If you can't teleport, maybe ask a neighbor if they have the key."
+Owner's direction (expanded, 2026-12-19): "Look, if you can't walk, take your bike. If your leg hurts too much, take the bus. If driving is out then fly. If flying is out, then teleport. If you can't teleport, ask your neighbor if they have a key. If they don't have a key, ask them if they have any ideas. And if they don't have any ideas, ask them if they know somebody who might."
+
+When direct alternatives are exhausted, expand the search beyond your own methods: consult available expertise, documentation, other authorized tools and sources, and follow referrals to further expertise. A source that cannot solve the problem may still identify someone or something that can. Treat this as an active problem-solving obligation, not just a recovery procedure.
 
 This rule applies to every problem and obstacle in every task, not merely recovery, including design, implementation, debugging, integration, testing, research, access, performance and deployment. Whenever a blocker arises, distinguish failure of the current method from impossibility of the objective. Diagnose and double-check assumptions; actively try materially different authorized routes, including indirect retrieval, existing reusable solutions, alternate tools and recovery sources. If fixing the original mechanism is impractical, pursue a safer, stable, functional alternative that meets the same requirements or improves on them. Do not repeat a failed approach indefinitely or stop at the first obstacle. Preserve existing work, respect permissions and safety boundaries, and verify the actual result. Record attempted routes, evidence, remaining limitations and any genuinely owner-only decision. Never fabricate success or bypass authorization.
 
