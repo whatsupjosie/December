@@ -3758,3 +3758,7 @@ While a Cadet is running the switcher, an authorized manual Program, Preview or 
 In the signed-in PubCast host, open your private Cricket line and ask for a manual procedure. When you report whether it helped, the existing private case book records the same structured who/what/where/when/why/how case format used by Jeremy's system-wide case memory. Unknown details remain unknown. This is an internal connection: it adds no button, does not expose private cases to other people, and does not change which manual entry the Cricket recommends. Old case history is not rewritten. If a case result is absent, check the host log for the existing private-book write error and verify that Jeremy's own vessel is initialized.
 
 *ChatGPT (OpenAI), December 26, 2026. Recovery publication; combined remote host verification pending.*
+
+
+### Memory catalog — December 26, 2026
+The existing owner-only PubPartner memory catalog now includes calibration interview and audio-file counts, studio memory event counts, and private character transcript/thread counts. It does not expose private messages, names or audio, or grant recall access. Missing stores remain unknown; damaged or unreadable stores produce generic warnings. ChatGPT (OpenAI); combined host acceptance pending.

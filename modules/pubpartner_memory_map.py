@@ -537,9 +537,164 @@ def _peq(data_dir: Path, ctx: Dict[str, Any]) -> Dict[str, Any]:
     return _count_private_store(entry, root, ("notes",))
 
 
+def _catalog_path(entry: Dict[str, Any], data_dir: Path, path: Path, *, directory: bool = False):
+    """Return lstat for an existing writer-owned path, without following links.
+
+    Missing data is not damage: standalone programs may not create these stores.
+    Never copy a private filename, raw error or a symlink destination into the report.
+    """
+    current = data_dir
+    try:
+        parts = path.relative_to(data_dir).parts
+        for index, part in enumerate(parts):
+            current = current / part
+            info = current.lstat()
+            want_dir = index < len(parts) - 1 or directory
+            if not (stat.S_ISDIR(info.st_mode) if want_dir else stat.S_ISREG(info.st_mode)):
+                entry["problems"].append("store path has a link or unexpected file type")
+                return None
+        return info
+    except FileNotFoundError:
+        entry["ok"] = None
+    except (OSError, ValueError):
+        entry["problems"].append("store path could not be inspected")
+    return None
+
+
+def _count_event_database(entry: Dict[str, Any], data_dir: Path, path: Path, *, transcripts: bool = False) -> Dict[str, Any]:
+    info = _catalog_path(entry, data_dir, path)
+    if info is None:
+        return entry
+    _fill_scan(entry, 1, info.st_size, info.st_mtime)
+    try:
+        connection = _ro(path)
+        try:
+            if not transcripts:
+                entry["counts"] = {"events": int(connection.execute("SELECT COUNT(*) FROM memory_events").fetchone()[0])}
+            else:
+                counts = {"messages": int(connection.execute("SELECT COUNT(*) FROM messages").fetchone()[0]),
+                          "registered_threads": None, "unregistered_message_threads": None}
+                # Older stores have messages but no threads table. Their one-way thread IDs
+                # do not tell us who owns them. Do not create that table or guess the owners.
+                if connection.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='threads'").fetchone():
+                    counts["registered_threads"] = int(connection.execute("SELECT COUNT(*) FROM threads").fetchone()[0])
+                    counts["unregistered_message_threads"] = int(connection.execute(
+                        "SELECT COUNT(DISTINCT m.thread_id) FROM messages m "
+                        "WHERE NOT EXISTS (SELECT 1 FROM threads t WHERE t.thread_id=m.thread_id)").fetchone()[0])
+                entry["counts"] = counts
+        finally:
+            connection.close()
+    except (OSError, sqlite3.Error):
+        entry["problems"].append("database counts could not be read")
+    return entry
+
+
+def _studio_memory_events(data_dir: Path, ctx: Dict[str, Any]) -> Dict[str, Any]:
+    path = data_dir / "memory" / "pubcast_memory.db"
+    entry = _entry("studio_memory_events", "Studio and memory event store",
+                   "The existing memory engine's saved events, including character bank records and separately scoped personal events.",
+                   "The conductor reloads its character-bank records and the existing memory routes apply their own authorization. "
+                   "This catalog only counts all event rows; it does not authorize recall or expose event values.", path, data_dir)
+    return _count_event_database(entry, data_dir, path)
+
+
+def _private_character_transcripts(data_dir: Path, ctx: Dict[str, Any]) -> Dict[str, Any]:
+    path = data_dir / "private_character_transcripts" / "conversations.sqlite3"
+    entry = _entry("private_character_transcripts", "Private character transcripts",
+                   "Owner/character/conversation-scoped direct chat messages and registered thread metadata.",
+                   "The character service reads the current private thread and the account export reads its registered threads. "
+                   "Legacy thread metadata may be unavailable. The catalog contains counts, not identities, labels or messages.",
+                   path, data_dir)
+    return _count_event_database(entry, data_dir, path, transcripts=True)
+
+
+def _calibration_interviews(data_dir: Path, ctx: Dict[str, Any]) -> Dict[str, Any]:
+    from .pubpartner_calibration import MODES
+
+    root = data_dir / "pubpartner" / "calibration"
+    entry = _entry("calibration_interviews", "Calibration interviews",
+                   "Private, evidence-linked interviews and explicitly recorded audio samples.",
+                   "The calibration service reads the signed-in person's own interviews. This catalog counts records and audio files "
+                   "only; it neither reads sample audio nor decides whether a verdict has reached all readers.", root, data_dir)
+    if _catalog_path(entry, data_dir, root, directory=True) is None:
+        return entry
+    counts = {"interviews": 0, "audio_samples": 0}
+    files = size = 0
+    newest = 0.0
+    damaged = unreadable = 0
+
+    def uuid_hex(value: str) -> bool:
+        return len(value) == 32 and all(c in "0123456789abcdef" for c in value)
+
+    def children(folder: Path):
+        nonlocal unreadable
+        try:
+            for path in folder.iterdir():
+                try:
+                    info = path.lstat()
+                except OSError:
+                    unreadable += 1
+                    continue
+                if stat.S_ISLNK(info.st_mode):
+                    unreadable += 1
+                    continue
+                yield path, info
+        except FileNotFoundError:
+            pass
+        except OSError:
+            unreadable += 1
+
+    def count_file(info) -> None:
+        nonlocal files, size, newest
+        files += 1
+        size += info.st_size
+        newest = max(newest, info.st_mtime)
+
+    for person, person_info in children(root):
+        if not stat.S_ISDIR(person_info.st_mode):
+            continue
+        for path, info in children(person):
+            if stat.S_ISREG(info.st_mode) and path.suffix == ".json" and uuid_hex(path.stem):
+                count_file(info)
+                try:
+                    with path.open("rb") as handle:
+                        record = json.load(handle)
+                    if (isinstance(record, dict) and record.get("id") == path.stem
+                            and isinstance(record.get("user_id"), str)
+                            and record.get("mode") in MODES
+                            and record.get("state") in ("formal", "open", "closed")
+                            and isinstance(record.get("questions"), list)):
+                        counts["interviews"] += 1
+                    else:
+                        damaged += 1
+                except (ValueError, RecursionError, TypeError):
+                    damaged += 1
+                except OSError:
+                    unreadable += 1
+            elif stat.S_ISDIR(info.st_mode) and path.name == "audio":
+                # The writer uses person/audio/<interview-id>/<audio-id>.<format>.
+                # Walk only this shape; never open the audio or follow links.
+                for interview, interview_info in children(path):
+                    if not stat.S_ISDIR(interview_info.st_mode) or not uuid_hex(interview.name):
+                        continue
+                    for sample, sample_info in children(interview):
+                        if (stat.S_ISREG(sample_info.st_mode) and uuid_hex(sample.stem)
+                                and sample.suffix in (".webm", ".ogg", ".m4a", ".wav")):
+                            count_file(sample_info)
+                            counts["audio_samples"] += 1
+    _fill_scan(entry, files, size, newest)
+    entry["counts"] = counts
+    if damaged:
+        entry["problems"].append(f"{damaged} damaged interview record(s) skipped")
+    if unreadable:
+        entry["problems"].append(f"{unreadable} file or folder(s) could not be safely read")
+    return entry
+
+
 COLLECTORS: Tuple[Callable[[Path, Dict[str, Any]], Dict[str, Any]], ...] = (
     _exact_words, _turn_log, _receipts, _relationship, _vessel, _jeremy, _stones, _alex_core, _archive, _work_notes, _cartridges, _backups,
     _file_names, _jeremy_cases, _eq_observation, _peq,
+    _calibration_interviews, _studio_memory_events, _private_character_transcripts,
 )
 
 NOTES = (
