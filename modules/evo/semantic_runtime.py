@@ -55,6 +55,11 @@ class SemanticRuntime:
         if not changed_paths:
             return SemanticCommit(state=before, changed=False)
 
+        # A nested subscriber can exhaust the bus recursion budget. Refuse the
+        # write before committing rather than publish a revision nobody hears.
+        # Both the commit and the subsequent publish are synchronous; neither
+        # invokes a handler before the bus performs its own capacity check.
+        self.event_bus.ensure_dispatch_capacity()
         committed = self.store.commit(after, expected_revision=before.revision)
         event = EventEnvelope(
             source="semantic_runtime",

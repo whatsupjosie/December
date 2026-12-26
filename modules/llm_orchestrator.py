@@ -331,6 +331,10 @@ class LLMOrchestrator:
 
     def __init__(self) -> None:
         self._studio_model = _STUDIO_MODEL
+        compute_think = os.getenv("PUBCAST_COMPUTE_THINK", "false").strip().casefold()
+        if compute_think not in {"", "0", "false", "no", "off", "1", "true", "yes", "on"}:
+            logger.warning("Invalid PUBCAST_COMPUTE_THINK; using false")
+        self._compute_think = compute_think in {"1", "true", "yes", "on"}
         self._architect_timeout_s = _ARCH_TIMEOUT
         self._architect_enabled = True
         self._architect_max_concurrency = 1
@@ -519,7 +523,8 @@ class LLMOrchestrator:
         model_name = (studio_model or self._studio_model).strip() or self._studio_model
 
         messages: List[Dict[str, str]] = []
-        sys_prompt = ctx.studio_system()
+        from .twoi_wordnet import speaking_context
+        sys_prompt = await speaking_context(ctx.studio_system(), prompt)
         if extra_system:
             sys_prompt = (sys_prompt + "\n\n" + extra_system).strip()
         if sys_prompt:
@@ -529,18 +534,23 @@ class LLMOrchestrator:
 
         try:
             async with httpx.AsyncClient(timeout=float(os.getenv("OLLAMA_TIMEOUT", "180"))) as c:
-                r = await c.post(
-                    f"{_OLLAMA_HOST}/api/chat",
-                    json={
-                        "model": model_name,
-                        "messages": messages,
-                        "stream": False,
-                        "keep_alive": _OLLAMA_KEEP_ALIVE,
-                        "options": {"temperature": temperature, "num_ctx": int(num_ctx or 2048), "num_predict": max_tokens},
-                    },
-                )
-                r.raise_for_status()
-                text = r.json().get("message", {}).get("content", "").strip()
+                from .twoi_wordnet import consult
+
+                async def send(extra):
+                    messages[0]["content"] = sys_prompt + ("\n" + extra if extra else "")
+                    r = await c.post(
+                        f"{_OLLAMA_HOST}/api/chat",
+                        json={
+                            "model": model_name,
+                            "messages": messages,
+                            "stream": False,
+                            "keep_alive": _OLLAMA_KEEP_ALIVE,
+                            "options": {"temperature": temperature, "num_ctx": int(num_ctx or 2048), "num_predict": max_tokens},
+                        },
+                    )
+                    r.raise_for_status()
+                    return r.json().get("message", {}).get("content", "").strip()
+                text = await consult(prompt, send, lambda r: r)
                 return OrchestratorResult(
                     text=text,
                     role_used="studio",
@@ -597,6 +607,7 @@ class LLMOrchestrator:
                     "messages": messages,
                     "stream": False,
                     "keep_alive": _ARCH_KEEP_ALIVE,
+                    "think": self._compute_think,
                     "options": {
                         "temperature": temperature,
                         "num_ctx": _ARCH_CTX,
@@ -652,6 +663,10 @@ class LLMOrchestrator:
                         ),
                         timeout=self._architect_timeout_s,
                     )
+                if not text:
+                    logger.warning("Orchestrator: Architect returned no text — falling back to Studio")
+                    self._breaker.record_failure()
+                    return None
                 self._breaker.record_success()
                 self._arch_calls += 1
                 return text

@@ -84,13 +84,22 @@ class EventBus:
                     return True
         return False
 
+    def ensure_dispatch_capacity(self) -> int:
+        """Reject an exhausted synchronous dispatch budget before a caller commits.
+
+        The budget is thread-local; callers performing a synchronous commit may
+        check it before changing state, provided no callbacks run before publish.
+        """
+        depth = getattr(self._local, "dispatch_depth", 0)
+        if depth >= self._max_dispatch_depth:
+            raise RuntimeError("event dispatch recursion limit reached")
+        return depth
+
     def publish(self, event: EventEnvelope, *, fail_fast: bool = False) -> DispatchResult:
         if not isinstance(event, EventEnvelope):
             raise TypeError("EventBus accepts EventEnvelope instances only")
 
-        depth = getattr(self._local, "dispatch_depth", 0)
-        if depth >= self._max_dispatch_depth:
-            raise RuntimeError("event dispatch recursion limit reached")
+        depth = self.ensure_dispatch_capacity()
 
         with self._lock:
             if event.event_id in self._seen:

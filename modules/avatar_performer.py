@@ -401,23 +401,47 @@ class MocapRetargeter:
         )
 
     def retarget(self, frame: PrecisionMocapFrame) -> Dict[str, JointPose]:
-        """
-        Convert world-space joint_poses into LOCAL-space bone rotations.
-        Returns a new dict with correct LOCAL rotations scaled to avatar proportions.
-        """
-        poses = frame.joint_poses
+        """Convert world-space joint poses into scaled local bone rotations."""
+        return self._retarget(frame, None, None)
 
-        if not poses:
+    def retarget_with_feedback(self, frame: PrecisionMocapFrame):
+        """Return the real retargeted pose and its frame-local advisory report."""
+        from runtime.spine.performers.motion_feedback import tracking_feedback
+
+        dropped: Dict[str, str] = {}
+        invalid: set[str] = set()
+        poses = self._retarget(frame, dropped, invalid)
+        return poses, tracking_feedback(self.BONE_LANDMARK_PAIRS, frame.joint_poses, poses, dropped, invalid)
+
+    @staticmethod
+    def _valid_source_pose(pose: JointPose) -> bool:
+        return (pose.position.shape == (3,) and np.isfinite(pose.position).all()
+                and math.isfinite(pose.confidence)
+                and np.isfinite(pose.rotation.to_numpy()).all())
+
+    def _retarget(self, frame: PrecisionMocapFrame, dropped: Optional[Dict[str, str]],
+                  invalid_channels: Optional[set[str]]) -> Dict[str, JointPose]:
+        if not frame.joint_poses:
             return {}
-
+        # Remove invalid measurements before scale estimation, corrective rotations
+        # or finger/root processing. Keep the valid side of the actual capture.
+        invalid = {name for name, pose in frame.joint_poses.items() if not self._valid_source_pose(pose)}
+        if invalid_channels is not None:
+            invalid_channels.update(invalid)
+        poses = {name: pose for name, pose in frame.joint_poses.items() if name not in invalid}
         scale = self._compute_scale_factor(poses)
         # Do not fabricate the hidden half of an asymmetric performance.
         # Mirroring is available explicitly for preview/debug, not capture.
-        poses = dict(poses)
         retargeted: Dict[str, JointPose] = {}
 
         for joint_name, (parent_lm, child_lm) in self.BONE_LANDMARK_PAIRS.items():
+            if parent_lm in invalid or child_lm in invalid:
+                if dropped is not None:
+                    dropped[joint_name] = "invalid_landmark"
+                continue
             if parent_lm not in poses or child_lm not in poses:
+                if dropped is not None and (parent_lm in poses or child_lm in poses):
+                    dropped[joint_name] = "missing_landmark"
                 continue
 
             parent_pos = poses[parent_lm].position
@@ -425,11 +449,15 @@ class MocapRetargeter:
             conf = min(poses[parent_lm].confidence, poses[child_lm].confidence)
 
             if conf < 0.05:
+                if dropped is not None:
+                    dropped[joint_name] = "low_confidence"
                 continue
 
             world_dir = child_pos - parent_pos
             world_mag = np.linalg.norm(world_dir)
             if world_mag < 1e-6:
+                if dropped is not None:
+                    dropped[joint_name] = "degenerate_segment"
                 continue
             world_dir_n = world_dir / world_mag
 
@@ -859,7 +887,7 @@ class AvatarPerformer:
         confidence = mocap_frame.global_confidence
         self.stack.update(dt, has_live_mocap=bool(mocap_frame.joint_poses), mocap_confidence=confidence)
 
-        live_poses = self.retargeter.retarget(mocap_frame)
+        live_poses, motion_feedback = self.retargeter.retarget_with_feedback(mocap_frame)
         idle_poses = self.idle.get_pose()
         blended    = self._blend_layers(idle_poses, live_poses)
 
@@ -906,6 +934,7 @@ class AvatarPerformer:
             layer_info=self.stack.as_dict(),
         )
         await self.streamer.send_frame(performed)
+        return motion_feedback
 
     async def feed_dropout(self):
         """Call when mocap signal is completely lost for this frame."""
@@ -1066,7 +1095,7 @@ class AvatarPerformerManager:
         if performer is None:
             logger.warning(f"No performer for avatar_id={mocap_frame.avatar_id}")
             return
-        await performer.feed_frame(mocap_frame)
+        return await performer.feed_frame(mocap_frame)
 
     async def broadcast_dropout(self):
         """

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import time
+import math
 from dataclasses import dataclass, field
 from typing import Any, Dict, Mapping, Optional
 
@@ -35,6 +36,7 @@ class CanonicalPerformancePacket:
     blendshapes:Dict[str,float]=field(default_factory=dict)
     source:str="unknown"
     global_confidence:float=1.0
+    motion_feedback:Optional[Dict[str,Any]]=None
 
 class AvatarPerformanceAdapter:
     """Normalize capture separately from avatar-specific retarget/rendering."""
@@ -83,7 +85,10 @@ class AvatarPerformanceAdapter:
             for k,v in face.items():
                 try: bs[str(k)]=max(0.0,min(1.0,float(v.get("score",v.get("value",0))) if isinstance(v,Mapping) else float(v)))
                 except (TypeError,ValueError): pass
-        conf=sum((j["confidence"] for j in joints.values()),0.0)/max(1,len(joints))
+        # Keep malformed numeric measurements available for the retargeter's
+        # explicit invalid-channel report, but never report NaN confidence.
+        conf = sum((j["confidence"] if all(math.isfinite(v) for v in j.values()) else 0.0
+                    for j in joints.values()), 0.0) / max(1, len(joints))
         return CanonicalPerformancePacket(avatar_id=avatar_id,timestamp=float(timestamp or time.time()),frame_index=frame_index,joints=joints,blendshapes=bs,source=source,global_confidence=conf)
 
     @staticmethod
@@ -137,5 +142,5 @@ class AvatarPerformanceAdapter:
             if getattr(manager,"_streamer",None) is None:
                 raise RuntimeError("avatar performer manager has not started")
             manager.create_performer(avatar_id,preset=preset)
-        await manager.route_frame(self.to_precision_frame(packet))
+        packet.motion_feedback = await manager.route_frame(self.to_precision_frame(packet))
         return packet

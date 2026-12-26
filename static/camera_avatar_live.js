@@ -18,6 +18,7 @@ const cameraId = params.get("camera") || "wide_shot";
 const avatarUrl = params.get("avatar") || "/assets/avatar/manny.glb";
 const avatarId = params.get("avatar_id") || "avatar";
 const publish = params.get("publish") === "1";
+const cue = params.get("cue");
 const WIDTH = 640, HEIGHT = 360, POLL_MS = 50, PUBLISH_MS = 250;
 const DEG = Math.PI / 180;
 
@@ -73,7 +74,9 @@ async function tick() {
   if (polling) return;
   polling = true;
   try {
-    const res = await fetch(`/api/camera-view/state/${encodeURIComponent(cameraId)}?avatar=${encodeURIComponent(avatarId)}`, { credentials: "same-origin", cache: "no-store" });
+    const query = new URLSearchParams({avatar: avatarId});
+    if (cue !== null) query.set("cue", cue);
+    const res = await fetch(`/api/camera-view/state/${encodeURIComponent(cameraId)}?${query}`, { credentials: "same-origin", cache: "no-store" });
     if (!res.ok) throw new Error(`camera state ${res.status}`);
     const state = await res.json();
     applyPose(state.pose);
@@ -82,7 +85,7 @@ async function tick() {
       if (result.ok) debug.applied += result.applied;
       else debug.error = result.error || "motion not applied";
     }
-    debug.lastMotion = { source: state.motion.source, t: state.server_time };
+    debug.lastMotion = { source: state.motion.source, cue: state.motion.cue || null, t: state.server_time };
     debug.ticks += 1;
   } catch (err) {
     debug.error = String(err && err.message || err);
@@ -115,7 +118,7 @@ function frame(now) {
   renderer.render(scene, camera);
   debug.frames += 1;
   if (now - lastPublishAt >= PUBLISH_MS) { lastPublishAt = now; publishFrame(); }
-  hud.textContent = `${cameraId}  tick ${debug.ticks}  frame ${debug.frames}${publish ? `  published ${debug.published}` : ""}${debug.error ? `\n${debug.error}` : ""}`;
+  hud.textContent = `${cameraId}${cue !== null ? `  rehearsal: ${cue}` : ""}  tick ${debug.ticks}  frame ${debug.frames}${publish ? `  published ${debug.published}` : ""}${debug.error ? `\n${debug.error}` : ""}`;
   requestAnimationFrame(frame);
 }
 

@@ -12,5 +12,5 @@ def create_performance_router(adapter:AvatarPerformanceAdapter, manager:Any)->AP
             packet=await adapter.route_to_manager(body.get("frame",body),manager,avatar_id=avatar_id,preset=str(body.get("preset") or "MANNY"),source=str(body.get("source") or "auto"))
         except (ValueError,RuntimeError) as exc:
             raise HTTPException(409,str(exc))
-        return {"ok":True,"avatar_id":avatar_id,"source":packet.source,"joint_count":len(packet.joints),"blendshape_count":len(packet.blendshapes),"confidence":packet.global_confidence}
+        return {"ok":True,"avatar_id":avatar_id,"source":packet.source,"joint_count":len(packet.joints),"blendshape_count":len(packet.blendshapes),"confidence":packet.global_confidence,"motion_feedback":packet.motion_feedback}
     return r

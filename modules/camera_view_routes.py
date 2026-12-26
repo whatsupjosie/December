@@ -11,8 +11,9 @@ origin, so a camera with rotation ``[0, 0, 0]`` looks along -z): ``rotation`` is
 positive looks up, pan positive turns to the right, roll positive rolls clockwise on screen. ``static/camera_rig.js``
 documents pan 0 as +z instead; that disagreement is recorded in the handoff ledger and not silently resolved here.
 
-The motion source is a deterministic host-clock performance (breathing, a head turn, a waving arm). It is a demo
-performer standing in for a real mocap/performer feed, and every response says so in ``motion.source``.
+The default motion source is a deterministic host-clock demo performer (breathing, head turn, waving arm).
+An explicitly selected Thursday rotation rehearsal is available as a separate, labeled source. Neither source
+claims to be a live mocap/performer feed. Every response identifies its source in ``motion.source``.
 """
 from __future__ import annotations
 
@@ -24,6 +25,7 @@ from typing import Any, Callable, Dict
 from fastapi import APIRouter, Depends, HTTPException
 
 from modules.route_security import require_role
+from modules.thursday_cue_preview import CUE_NAMES, cue_preview_motion
 
 _AVATAR_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 
@@ -51,13 +53,17 @@ def create_camera_view_router(cameras: Any, clock: Callable[[], float] = time.mo
     router = APIRouter(prefix="/api/camera-view", tags=["Camera View"])
 
     @router.get("/state/{camera_id}")
-    async def state(camera_id: str, avatar: str = "avatar", identity: Dict[str, Any] = Depends(require_role("crew"))):
+    async def state(camera_id: str, avatar: str = "avatar", cue: str | None = None, identity: Dict[str, Any] = Depends(require_role("crew"))):
         if not _AVATAR_ID.fullmatch(avatar):
             raise HTTPException(400, "avatar must be 1-64 letters, digits, '_' or '-'")
         source = cameras.get(camera_id)
         if source is None:
             raise HTTPException(404, "camera not found")
+        if cue is not None and cue not in CUE_NAMES:
+            raise HTTPException(400, "unsupported rotation preview; available: " + ", ".join(CUE_NAMES))
         now = clock()
+        motion = (cue_preview_motion(avatar, cue, now) if cue is not None
+                  else {"source": "demo_performer", **demo_motion(avatar, now)})
         return {
             "camera_id": camera_id,
             "pose": {
@@ -66,7 +72,7 @@ def create_camera_view_router(cameras: Any, clock: Callable[[], float] = time.mo
             },
             "program": getattr(cameras.get_program_source(), "source_id", None) == camera_id,
             "server_time": now,
-            "motion": {"source": "demo_performer", **demo_motion(avatar, now)},
+            "motion": motion,
         }
 
     return router

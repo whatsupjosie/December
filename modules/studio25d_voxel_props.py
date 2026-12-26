@@ -33,9 +33,23 @@ class PlacementChange(BaseModel):
     placement: Placement | None
 
 
+def _requires_remeasurement(prop: Prop) -> bool:
+    """Do not promote a planned finer repair before its donor quality gate."""
+    for variant in prop.variants:
+        if variant.get("variant_id") != "adaptive_overlay":
+            continue
+        for key in ("quality_assurance", "repair_effort"):
+            policy = variant.get(key)
+            if isinstance(policy, dict) and policy.get("requires_remeasure_before_bake") is True:
+                return True
+    return False
+
+
 def _validate_production_prop(prop: Prop) -> None:
     if not prop.visual_patch_approved:
         raise HTTPException(422, "Select an approved Visual Patch Kit prop")
+    if _requires_remeasurement(prop):
+        raise HTTPException(422, "Remeasure this finer adaptive preview before mesh export or production placement")
     if not 0 < len(prop.blocks) <= MAX_BLOCKS:
         raise HTTPException(422, f"A production prop must have 1 to {MAX_BLOCKS} voxels")
 
@@ -72,7 +86,7 @@ def create_voxel_placement_router(data_dir: Path) -> APIRouter:
         return {"props": [
             {"prop_id": prop.prop_id, "label": prop.label}
             for prop in list_props(data_dir)
-            if prop.visual_patch_approved and 0 < len(prop.blocks) <= MAX_BLOCKS
+            if prop.visual_patch_approved and not _requires_remeasurement(prop) and 0 < len(prop.blocks) <= MAX_BLOCKS
         ]}
 
     @router.get("/assets/{prop_id}/glb")
