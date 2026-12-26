@@ -1,0 +1,9 @@
+# Saturday recovery · 2026-12-26
+
+The `Saturday/` subtree is a byte-for-byte and mode-for-mode copy of the tracked files of `whatsupjosie/Saturday` at commit `813e925ff213d6c254d05dbaaee0ca18c9878d9d`. The donor's `main` and `Itterationwallet-blackbox-oublette` refs pointed to that commit during retrieval. The 54-file tree had Git ID `b1b5935e442d981787c7fa9dabb78a7699fb6900` in the donor and after staging it here. Each original path starts at `Saturday/`. The donor repository was left intact. Its history remains at the source. [Donor revision](https://github.com/whatsupjosie/Saturday/tree/813e925ff213d6c254d05dbaaee0ca18c9878d9d)
+
+`pubcast_event_core/__init__.py` is the original package entry point. It imports `contracts.py` and `runtime.py`. Both donor refs and the previous commit lack those files. The preserved nested handoff ZIP has 52 members and supplies neither dependency. Searches in the connected Drive and the project history did not yield either source. The package remains blocked on recovering its contracts and runtime. The archive copy should be treated as evidence of the available source.
+
+The visual kit includes reference snapshots alongside its implementations. Active December implementations already include the exact contact and interaction-fit modules and the visual package initializer. December has evolved versions of the event bus, patch workflow, styling aide, visual coordinator and voxel adapter, used by the `/stage` visual patch flow and its proposal and approval routes. The Saturday motion-feedback coordinator was recovered from the donor. Its old inputs use `performer:animated` with a `retarget_report`, and its advisory/repair consumers require a compatible live connection. See the assembly ledger for current integration and verification status.
+
+*Codex, 2026-12-26.*
