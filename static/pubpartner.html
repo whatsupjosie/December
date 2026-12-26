@@ -348,6 +348,22 @@
             <button type="button" id="calibrationApproveRetrospective" disabled>Approve summary</button>
           </div>
         </fieldset>
+        <fieldset id="calibrationSystemFeedback" hidden>
+          <legend>How did this specific reply come across?</legend>
+          <p>Choose a saved interview answer linked to a private archived reply. Review it before recording your own observations.</p>
+          <button type="button" id="calibrationLoadSystemFeedback">Review selected reply</button>
+          <div id="calibrationSystemFeedbackReview" hidden>
+            <p>Partner's reply (up to 600 characters)</p>
+            <blockquote id="calibrationSystemFeedbackReply" style="white-space:pre-wrap"></blockquote>
+            <p>Your saved interview answer</p>
+            <blockquote id="calibrationSystemFeedbackAnswer" style="white-space:pre-wrap"></blockquote>
+            <fieldset><legend>Select all descriptions that fit this reply</legend>
+              <div id="calibrationSystemFeedbackChoices"></div>
+            </fieldset>
+            <label style="display:flex;align-items:center;gap:.65rem;min-height:44px"><input type="checkbox" id="calibrationSystemFeedbackConfirmed"> I approve these observations, including none of the listed descriptions if I selected none.</label>
+            <button type="button" id="calibrationApproveSystemFeedback" disabled>Record approved observations</button>
+          </div>
+        </fieldset>
         <label>What should your partner remember or do differently? (optional, applied only when you approve)
           <textarea id="calibrationLesson" rows="3" maxlength="600"></textarea>
         </label>

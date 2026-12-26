@@ -317,6 +317,7 @@
     say('Additional feedback saved with your interview.');
   }
   function renderEvidence() {
+    resetSystemFeedback();
     const selector = $('calibrationEvidence');
     const prior = selector.selectedOptions[0];
     selector.replaceChildren();
@@ -376,6 +377,62 @@
     renderRetrospective();
     say('Your approved summary was recorded for this moment.');
   }
+  let systemFeedbackReview = null;
+  let systemFeedbackGeneration = 0;
+  function selectedSystemQuestion() {
+    return state.doc?.mode === 'system' ? $('calibrationEvidence').selectedOptions[0]?.dataset.question : null;
+  }
+  function resetSystemFeedback() {
+    systemFeedbackGeneration++;
+    systemFeedbackReview = null;
+    show('calibrationSystemFeedback', state.doc?.mode === 'system');
+    show('calibrationSystemFeedbackReview', false);
+    $('calibrationSystemFeedbackReply').textContent = '';
+    $('calibrationSystemFeedbackAnswer').textContent = '';
+    $('calibrationSystemFeedbackChoices').replaceChildren();
+    $('calibrationSystemFeedbackConfirmed').checked = false;
+    $('calibrationApproveSystemFeedback').disabled = true;
+  }
+  async function loadSystemFeedback() {
+    resetSystemFeedback();
+    const generation = systemFeedbackGeneration;
+    const question = selectedSystemQuestion(), interview = state.doc?.id;
+    const caller = user(), bearer = token();
+    if (!question) { say('Select an answered System Calibration question linked to a saved reply.'); return; }
+    const path = '/calibration/interviews/' + encodeURIComponent(interview) + '/perception-feedback';
+    const result = await call(path + '?question_id=' + encodeURIComponent(question));
+    if (generation !== systemFeedbackGeneration || state.doc?.id !== interview || selectedSystemQuestion() !== question || user() !== caller || token() !== bearer) return;
+    if (result.already_recorded) { say('This reply already has approved perception feedback.'); return; }
+    $('calibrationSystemFeedbackReply').textContent = result.reply;
+    $('calibrationSystemFeedbackAnswer').textContent = result.answer;
+    for (const [value, name] of Object.entries(result.choices)) {
+      const label = document.createElement('label');
+      label.style.cssText = 'display:flex;align-items:center;gap:.65rem;min-height:44px';
+      const checkbox = document.createElement('input');
+      checkbox.type = 'checkbox'; checkbox.value = value;
+      label.append(checkbox, document.createTextNode(name));
+      $('calibrationSystemFeedbackChoices').append(label);
+    }
+    systemFeedbackReview = { interview, question, path, generation, caller, bearer };
+    show('calibrationSystemFeedbackReview', true);
+    say('Review the reply and confirm the descriptions that match your own experience.');
+  }
+  async function approveSystemFeedback() {
+    const review = systemFeedbackReview;
+    if (!review || review.generation !== systemFeedbackGeneration || state.doc?.id !== review.interview || selectedSystemQuestion() !== review.question || user() !== review.caller || token() !== review.bearer || !$('calibrationSystemFeedbackConfirmed').checked) return;
+    const reads = [...$('calibrationSystemFeedbackChoices').querySelectorAll('input:checked')].map(input => input.value);
+    $('calibrationApproveSystemFeedback').disabled = true;
+    try {
+      await call(review.path, 'POST', {question_id:review.question, approved:true, observed_reads:reads});
+      if (systemFeedbackGeneration === review.generation && user() === review.caller && token() === review.bearer) {
+        resetSystemFeedback();
+        say('Your approved observations were recorded for this reply.');
+      }
+    } catch (error) {
+      if (systemFeedbackGeneration === review.generation) $('calibrationApproveSystemFeedback').disabled = !$('calibrationSystemFeedbackConfirmed').checked;
+      throw error;
+    }
+  }
   async function approveLesson() {
     const text = $('calibrationLesson').value.trim();
     if (!text) { say('Write the specific correction you want your partner to retain.'); return; }
@@ -394,6 +451,7 @@
     abortRecording();
     if (state.doc) await call('/calibration/interviews/' + state.doc.id + '/close', 'POST', {});
     state.doc = null;
+    resetSystemFeedback();
     gate.hidden = true;
     show('calibrationSetup', true);
     show('calibrationInterview', false);
@@ -416,6 +474,7 @@
     abortRecording();
     clearAudioPreview();
     state = emptyState();
+    resetSystemFeedback();
     gate.hidden = true;
     show('calibrationSetup', true);
     for (const id of ['calibrationInterview', 'calibrationContinuation', 'calibrationRetrospective',
@@ -567,7 +626,7 @@
     if (current && [...$('calibrationPartner').options].some(o=>o.value===current)) $('calibrationPartner').value = current;
     await listPrevious();
   }));
-  $('calibrationDismiss').addEventListener('click', () => { abortRecording(); gate.hidden = true; });
+  $('calibrationDismiss').addEventListener('click', () => { abortRecording(); resetSystemFeedback(); gate.hidden = true; });
   $('calibrationStart').addEventListener('click', wrap(start));
   $('calibrationResume').addEventListener('click', wrap(resume));
   $('calibrationMoment').addEventListener('change', selectMoment);
@@ -587,6 +646,12 @@
     $('calibrationClarificationText').textContent = question;
     say('You can answer in additional feedback, or simply continue talking.');
   }));
+  $('calibrationEvidence').addEventListener('change', resetSystemFeedback);
+  $('calibrationLoadSystemFeedback').addEventListener('click', wrap(loadSystemFeedback));
+  $('calibrationSystemFeedbackConfirmed').addEventListener('change', () => {
+    $('calibrationApproveSystemFeedback').disabled = !systemFeedbackReview || !$('calibrationSystemFeedbackConfirmed').checked;
+  });
+  $('calibrationApproveSystemFeedback').addEventListener('click', wrap(approveSystemFeedback));
   $('calibrationApplyLesson').addEventListener('click', wrap(approveLesson));
   $('calibrationEvidence').addEventListener('change', renderRetrospective);
   $('calibrationRetrospectiveSummary').addEventListener('change', event => {

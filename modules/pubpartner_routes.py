@@ -1464,6 +1464,90 @@ async def calibration_close(interview_id: str, request: Request, identity: Dict[
         raise HTTPException(status_code=404, detail="calibration interview not found")
 
 
+# Existing PerceptionReader vocabulary, presented without its predicted answers.
+_SYSTEM_CALIBRATION_READS = {
+    "may_read_as_script_or_brush_off": "Scripted or dismissive",
+    "may_read_as_telling_them_how_they_feel": "Telling me how I feel",
+    "may_read_as_orders": "Giving orders",
+    "may_read_as_overwhelming": "Overwhelming",
+    "may_read_as_curt": "Curt",
+    "invites_a_reply": "Invited me to reply",
+}
+
+
+def _system_calibration_reply(user: str, interview_id: str, question_id: str) -> tuple[dict, str, dict]:
+    """Bind a saved System Calibration answer to its exact private reply and prediction.
+
+    The client cannot select a prediction independently of the interview evidence.
+    No new inference, cross-person lookup, or public feedback destination.
+    """
+    try:
+        interview = _calibration_store().get(user_id=user, interview_id=interview_id)
+    except (FileNotFoundError, CalibrationError):
+        raise HTTPException(404, "calibration interview not found") from None
+    if interview.get("mode") != "system" or interview.get("state") == "formal":
+        raise HTTPException(400, "finish the formal System Calibration interview first")
+    question = next((q for q in interview.get("questions", []) if q.get("id") == question_id), {})
+    answer = question.get("answer")
+    evidence = answer.get("evidence", {}) if isinstance(answer, dict) else {}
+    refs = {key: evidence.get(key) for key in ("session_id", "turn_id", "source_id")}
+    if not all(isinstance(v, str) and v for v in refs.values()):
+        raise HTTPException(400, "the saved answer must refer to an archived reply")
+    spine = get_spine()
+    try:
+        turns = spine.find_archived_turns(user_id=user, session_id=refs["session_id"],
+                                          refs={(refs["turn_id"], refs["source_id"])})
+        exact = spine.restore_source(user_id=user, session_id=refs["session_id"], source_id=refs["source_id"])
+    except (OSError, ValueError, KeyError):
+        raise HTTPException(404, "archived private reply not found") from None
+    turn = turns[0] if len(turns) == 1 else {}
+    friend = ((turn.get("fcp1") or {}).get("f") or {}).get("id")
+    reply = turn.get("friend_response")
+    prediction_id = (turn.get("eq_perception") or {}).get("prediction_id")
+    if ((exact.get("metadata") or {}).get("audience") != "private"
+            or friend != interview.get("partner_id") or not isinstance(reply, str) or not reply
+            or not isinstance(prediction_id, str) or not prediction_id):
+        raise HTTPException(404, "archived private reply or retained prediction not found")
+    provenance = {**refs, "interview_id": interview_id, "question_id": question_id}
+    return {"reply": reply[:600], "answer": answer["text"], "truncated": len(reply) > 600}, prediction_id, provenance
+
+
+@router.get("/calibration/interviews/{interview_id}/perception-feedback")
+async def system_calibration_preview(interview_id: str, question_id: str, request: Request,
+                                     identity: Dict[str, Any] = Depends(current_identity)) -> Dict[str, Any]:
+    user = _scoped_user_id(request=request, identity=identity)
+    moment, prediction, provenance = await asyncio.to_thread(_system_calibration_reply, user, interview_id, question_id)
+    try:
+        recorded = _eq_layer().calibration_perception_status(user_id=user, prediction_id=prediction,
+                                                            turn_id=provenance["turn_id"])
+    except LookupError:
+        raise HTTPException(404, "no retained reply prediction for this moment") from None
+    return {"ok": True, **moment, "already_recorded": recorded, "choices": _SYSTEM_CALIBRATION_READS}
+
+
+@router.post("/calibration/interviews/{interview_id}/perception-feedback")
+async def system_calibration_feedback(interview_id: str, request: Request,
+                                      identity: Dict[str, Any] = Depends(current_identity)) -> Dict[str, Any]:
+    body = await _json_dict(request)
+    user = _scoped_user_id(request=request, identity=identity, explicit_value=body.get("user_id"))
+    if set(body) - {"user_id", "question_id", "approved", "observed_reads"} or body.get("approved") is not True:
+        raise HTTPException(400, "explicit approval of the saved answer's observed reads is required")
+    qid, reads = body.get("question_id"), body.get("observed_reads")
+    if (not isinstance(qid, str) or not qid or not isinstance(reads, list)
+            or len(reads) > len(_SYSTEM_CALIBRATION_READS)
+            or not all(isinstance(r, str) and r in _SYSTEM_CALIBRATION_READS for r in reads)):
+        raise HTTPException(400, "choose the observed reply reads for a saved answer")
+    _, prediction, provenance = await asyncio.to_thread(_system_calibration_reply, user, interview_id, qid)
+    try:
+        score = _eq_layer().record_perception_feedback(user_id=user, prediction_id=prediction,
+                                                       observed_reads=reads, calibration=provenance)
+    except LookupError:
+        raise HTTPException(404, "no retained reply prediction for this moment") from None
+    except ObservationError as exc:
+        raise HTTPException(409, str(exc)) from None
+    return {"ok": True, "perception_scorecard": score}
+
+
 @router.post("/calibration/interviews/{interview_id}/approve")
 async def calibration_approve(interview_id: str, request: Request,
                               identity: Dict[str, Any] = Depends(current_identity)) -> Dict[str, Any]:

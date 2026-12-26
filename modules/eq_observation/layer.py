@@ -266,8 +266,19 @@ class ObservationLayer:
             self.store.save_state(user_id, state)
         return {"notes": notes, "trust": reliability.to_dict()["weights"]}
 
+    def calibration_perception_status(self, *, user_id: str, prediction_id: str,
+                                      turn_id: str) -> bool:
+        """Check the retained reply prediction without revealing its predicted reads."""
+        with self.store.lock(user_id):
+            rows = self.store.read_stream(user_id, "perception")
+            if not any(r.get("kind") == "prediction" and r.get("id") == prediction_id
+                       and r.get("turn_id") == turn_id and r.get("subject") == "reply" for r in rows):
+                raise LookupError("no retained reply prediction for this moment")
+            return any(r.get("kind") == "feedback" and r.get("prediction_id") == prediction_id for r in rows)
+
     def record_perception_feedback(self, *, user_id: str, prediction_id: str,
-                                   observed_reads: Iterable[str]) -> Dict[str, Any]:
+                                   observed_reads: Iterable[str],
+                                   calibration: Optional[Mapping[str, str]] = None) -> Dict[str, Any]:
         """An observer said how something actually came across (System Calibration or an audience).
         One feedback per prediction; a second is refused."""
         clean = sorted({str(r).strip()[:64] for r in observed_reads if isinstance(r, str) and r.strip()})
@@ -276,15 +287,20 @@ class ObservationLayer:
         with self.store.lock(user_id):
             rows = self.store.read_stream(user_id, "perception")
             prediction = next((r for r in rows if r.get("kind") == "prediction" and r.get("id") == prediction_id), None)
-            if prediction is None:
+            if prediction is None or (calibration is not None and (
+                    prediction.get("turn_id") != calibration.get("turn_id")
+                    or prediction.get("subject") != "reply")):
                 raise LookupError("no recorded prediction with that id")
             if any(r.get("kind") == "feedback" and r.get("prediction_id") == prediction_id for r in rows):
                 raise ObservationError("this prediction already has feedback")
             state = self.store.load_state(user_id)
             card = Scorecard(state.get("perception_scorecard"))
             score_perception(card, prediction.get("expected_reads") or [], clean)
-            self.store.append(user_id, "perception", {"kind": "feedback", "prediction_id": prediction_id,
-                                                      "observed_reads": clean, "at": time.time()})
+            feedback = {"kind": "feedback", "prediction_id": prediction_id,
+                        "observed_reads": clean, "at": time.time()}
+            if calibration is not None:
+                feedback["calibration"] = dict(calibration)
+            self.store.append(user_id, "perception", feedback)
             lines = dict(state.get("stream_lines") or {})
             lines["perception"] = int(lines.get("perception", 0)) + 1
             state.update({"perception_scorecard": card.to_dict(), "stream_lines": lines})
