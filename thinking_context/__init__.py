@@ -60,6 +60,7 @@ from .jeremy import (
 try:
     from .mount import (
         ThinkingContext,
+        attach_conductor,
         get_thinking_context,
         mount,
     )
@@ -67,6 +68,7 @@ except ImportError:
     # fastapi not installed — mount/ThinkingContext unavailable
     # Memory, Jeremy, and extractor components still work fine
     ThinkingContext = None       # type: ignore
+    attach_conductor = None      # type: ignore
     get_thinking_context = None  # type: ignore
     mount = None                 # type: ignore
 from .protocols import (
@@ -80,6 +82,7 @@ from .sqlite_backend import SQLiteMemoryBank, SQLiteMemorySystem
 __all__ = [
     # Core entry point
     "mount",
+    "attach_conductor",
     "ThinkingContext",
     "get_thinking_context",
     # Protocols (implement these in your adapter)

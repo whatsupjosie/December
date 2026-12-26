@@ -119,6 +119,7 @@ class CricketRoster:
                 binding_id TEXT PRIMARY KEY, person TEXT NOT NULL, cricket_id TEXT NOT NULL, name TEXT NOT NULL,
                 session_id TEXT NOT NULL, session_name TEXT NOT NULL, issued REAL NOT NULL, retired REAL)""")
             db.execute("CREATE INDEX IF NOT EXISTS issued_person ON issued(person, retired)")
+            db.execute("CREATE INDEX IF NOT EXISTS issued_live_session ON issued(session_id) WHERE retired IS NULL")
 
     @contextlib.contextmanager
     def _db(self) -> Iterator[sqlite3.Connection]:
@@ -192,6 +193,11 @@ class CricketRoster:
         session_id, session_name = str(session_id or STANDING), str(session_name or STANDING_NAME)
         cart = self._cartridge(person, name)
         with self._lock, self._db() as db:
+            # Session selection can predate a slow cartridge load. Recheck while
+            # holding the roster write reservation, before retiring anything.
+            db.execute("BEGIN IMMEDIATE")
+            if session_id != STANDING and not self.is_open(session_id):
+                raise ValueError("Cricket session has ended")
             row = db.execute("SELECT * FROM issued WHERE person = ? COLLATE NOCASE AND session_id = ? AND retired IS NULL",
                              (person, session_id)).fetchone()
             if row is None:
@@ -208,9 +214,27 @@ class CricketRoster:
                 "session_name": row["session_name"], "issued": row["issued"], "new": new}
 
     def retire_session(self, session_id: str) -> int:
-        with self._lock, self._db() as db:
-            return db.execute("UPDATE issued SET retired = ? WHERE session_id = ? AND retired IS NULL",
-                              (self.clock(), str(session_id))).rowcount
+        with self._lock:
+            with self._db() as db:
+                db.execute("PRAGMA busy_timeout = 100")
+                count = db.execute("UPDATE issued SET retired = ? WHERE session_id = ? AND retired IS NULL",
+                                   (self.clock(), str(session_id))).rowcount
+            for key, binding in list(self._bindings.items()):
+                if binding.session_id == session_id:
+                    self._bindings.pop(key, None)
+            return count
+
+    def has_live_issues(self, session_id: str) -> bool:
+        with self._db() as db:
+            db.execute("PRAGMA busy_timeout = 100")
+            return db.execute("SELECT 1 FROM issued WHERE session_id=? AND retired IS NULL LIMIT 1",
+                              (session_id,)).fetchone() is not None
+
+    def issued_sessions(self):
+        with self._db() as db:
+            db.execute("PRAGMA busy_timeout = 100")
+            return [r[0] for r in db.execute(
+                "SELECT DISTINCT session_id FROM issued WHERE retired IS NULL AND session_id<>?", (STANDING,))]
 
     def binding(self, person: str, binding_id: str) -> Optional[Binding]:
         """The live binding, only for the person it was issued to. The resolver for CricketNetwork."""
@@ -220,9 +244,12 @@ class CricketRoster:
             self.retire_session(row["session_id"])
             row = None
         if row is None or row["person"].casefold() != str(person).casefold():
-            self._bindings.pop(str(binding_id), None)
+            with self._lock:
+                self._bindings.pop(str(binding_id), None)
             return None
         with self._lock:
+            if row["session_id"] != STANDING and not self.is_open(row["session_id"]):
+                return None
             made = self._bindings.get(row["binding_id"])
             if made is None or made.expires_at <= self.monotonic():
                 made = self._bindings[row["binding_id"]] = Binding(

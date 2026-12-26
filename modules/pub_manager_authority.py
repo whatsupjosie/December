@@ -10,6 +10,7 @@ BlackBox write is required before automatic or human approval becomes executable
 """
 from __future__ import annotations
 
+import asyncio
 import inspect
 import json
 import logging
@@ -24,12 +25,13 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 
 from .alex_jeremy_bridge import AUTHORITY_ACTIONS, _canonical_authority_action
 from .pub_manager_decision import ACTION_POLICIES, PubManagerDecisionEngine
+from .pub_manager_recovery import interpret_execution_result
 from .route_security import bound_actor, require_role
 
 logger = logging.getLogger("pubcast.pub_manager")
 SCHEMA_VERSION = "PubManagerAuthority.v2"
 _APPROVED_STATUSES = {"auto_approved", "human_approved"}
-_TERMINAL_STATUSES = {"executed", "execution_failed", "denied", "expired", "revoked"}
+_TERMINAL_STATUSES = {"executed", "execution_failed", "execution_uncertain", "denied", "expired", "revoked"}
 
 
 def _safe(value: str, fallback: str = "unknown") -> str:
@@ -205,6 +207,18 @@ class PubManagerAuthorityStore:
             row["updated_at"] = time.time()
             with self._lock:
                 _atomic_write(path, row)
+        execution = _dict(row.get("execution"))
+        if (row.get("consumed_at") or row.get("status") in {"executed", "execution_failed"}) and not execution.get("state"):
+            # Interpret old receipts conservatively without rewriting history or
+            # reissuing a consumed grant. A missing result is not a success.
+            legacy_status = row.get("status")
+            state = {"executed": "completed", "execution_failed": "failed"}.get(legacy_status, "uncertain")
+            row["execution"] = interpret_execution_result(
+                execution.get("result"), operation_id=str(row["request_id"]),
+                action_id=str(row["action"]), state=state, error=str(execution.get("error") or ""),
+            )
+            row["execution"]["legacy_status"] = legacy_status
+            row["status"] = self._execution_status(row["execution"]["state"])
         return row
 
     def decide(self, request_id: str, *, approved: bool, reviewer: str, reason: str = "") -> Dict[str, Any]:
@@ -212,7 +226,7 @@ class PubManagerAuthorityStore:
             row = self.get(request_id)
             if not row:
                 raise FileNotFoundError(request_id)
-            if row.get("status") in {"executed", "execution_failed"}:
+            if row.get("consumed_at") or row.get("status") in {"executed", "execution_failed", "execution_uncertain"}:
                 raise ValueError(f"request cannot be decided from status {row.get('status')}")
             if float(row.get("expires_at") or 0) < time.time():
                 row["status"] = "expired"
@@ -398,21 +412,69 @@ class PubManagerAuthorityStore:
             row["consumed_by"] = proposed["consumed_by"]
             row["status"] = "consumed"
             row["updated_at"] = time.time()
+            self._set_execution(row, state="accepted")
             _atomic_write(self._path(request_id), row)
             return row
 
-    def mark_execution_result(self, request_id: str, *, ok: bool, result: Any = None, error: str = "") -> Dict[str, Any]:
+    @staticmethod
+    def _execution_status(state: str) -> str:
+        return {"completed": "executed", "failed": "execution_failed", "uncertain": "execution_uncertain"}.get(state, "consumed")
+
+    def _set_execution(self, row: Dict[str, Any], *, state: str | None = None, result: Any = None, error: str = "") -> Dict[str, Any]:
+        previous = _dict(row.get("execution"))
+        outcome = interpret_execution_result(
+            result, operation_id=row["request_id"], action_id=row["action"], state=state, error=error,
+            not_before=previous.get("dispatched_at") or row.get("consumed_at"),
+        )
+        now = time.time()
+        outcome["accepted_at"] = previous.get("accepted_at") or row.get("consumed_at")
+        outcome["dispatched_at"] = now if outcome["state"] == "dispatched" else previous.get("dispatched_at")
+        outcome["recorded_at"] = now
+        outcome["completed_at"] = now if outcome["state"] in {"completed", "failed", "uncertain"} else None
+        outcome["history"] = [*previous.get("history", []), {"state": outcome["state"], "at": now}]
+        row["execution"] = outcome
+        return outcome
+
+    def _mark_dispatched(self, request_id: str) -> Dict[str, Any]:
         with self._lock:
             row = self.get(request_id)
             if not row:
                 raise FileNotFoundError(request_id)
-            row["status"] = "executed" if ok else "execution_failed"
-            row["executed_at"] = time.time()
-            row["execution"] = {"ok": bool(ok), "result": result if ok else None, "error": str(error or "")[:1000]}
+            if not row.get("consumed_at") or _dict(row.get("execution")).get("state") != "accepted":
+                raise PermissionError("authority request is not awaiting dispatch")
+            self._set_execution(row, state="dispatched")
             row["updated_at"] = time.time()
-            self._record_event("pub_manager_execution_result", row, status=row["status"], error=str(error or "")[:500])
+            # The durable receipt precedes the call. A process loss after this
+            # point requires reconciliation, never an automatic replay.
+            _atomic_write(self._path(request_id), row)
+            self._record_event("pub_manager_execution_dispatched", row, execution_state="dispatched")
+            return row
+
+    def mark_execution_result(self, request_id: str, *, ok: bool, result: Any = None, error: str = "", state: str | None = None) -> Dict[str, Any]:
+        with self._lock:
+            row = self.get(request_id)
+            if not row:
+                raise FileNotFoundError(request_id)
+            if not row.get("consumed_at"):
+                raise PermissionError("authority request must be consumed before recording execution")
+            outcome = self._set_execution(row, state=state if ok or state == "uncertain" else "failed", result=result, error=error)
+            row["status"] = self._execution_status(outcome["state"])
+            row["executed_at"] = outcome["completed_at"]
+            row["updated_at"] = time.time()
+            self._record_event(
+                "pub_manager_execution_result", row, status=row["status"], execution_state=outcome["state"],
+                goal_verified=outcome["goal_verified"], error=outcome["error"][:500],
+            )
             _atomic_write(self._path(request_id), row)
             return row
+
+    def _record_uncertain_execution(self, request_id: str, error: str) -> None:
+        try:
+            self.mark_execution_result(request_id, ok=False, state="uncertain", error=error)
+        except Exception:
+            # The previously persisted dispatch still prevents replay. Preserve
+            # the original cancellation/error even if its receipt cannot be saved.
+            logger.exception("Could not record uncertain execution %s; dispatch requires reconciliation", request_id)
 
     async def execute_decision(self, request_id: str, *, actor: str = "pub_manager") -> Dict[str, Any]:
         row = self.get(request_id)
@@ -431,14 +493,20 @@ class PubManagerAuthorityStore:
         self.consume_authorization(request_id, consumed_by=actor)
         if self._executor is None:
             return self.mark_execution_result(request_id, ok=False, error="no executor registered")
+        row = self._mark_dispatched(request_id)
         try:
             result = self._executor(row)
             if inspect.isawaitable(result):
                 result = await result
-            return self.mark_execution_result(request_id, ok=True, result=result)
-        except Exception as exc:
-            self.mark_execution_result(request_id, ok=False, error=str(exc))
+        except asyncio.CancelledError:
+            self._record_uncertain_execution(request_id, "execution was interrupted after dispatch; reconcile the effect before any new action")
             raise
+        except Exception as exc:
+            # A thrown error may follow an external side effect. The call
+            # failed; whether its intended effect happened is still unknown.
+            self._record_uncertain_execution(request_id, str(exc))
+            raise
+        return self.mark_execution_result(request_id, ok=True, result=result)
 
     def health(self) -> Dict[str, Any]:
         rows = self.list(limit=1000)
@@ -611,11 +679,16 @@ def create_pub_manager_control_router(store: PubManagerAuthorityStore, bridge: A
         executed = None
         if bool(body.get("execute_immediately")) and row.get("approved") and row.get("action") not in AUTHORITY_ACTIONS:
             try:
-                executed = await store.execute_decision(row["request_id"], actor=str(body.get("requested_by") or "pub_manager"))
+                executed = await store.execute_decision(row["request_id"], actor=payload["requested_by"])
                 row = executed
             except Exception as exc:
                 raise HTTPException(503, f"decision approved but execution failed: {exc}")
-        return {"ok": True, "decision": row, "executed": executed is not None}
+        outcome = _dict(row.get("execution"))
+        return {
+            "ok": outcome.get("ok", True), "decision": row,
+            "executed": bool(outcome.get("state") == "completed"),
+            "execution_state": outcome.get("state"), "goal_verified": outcome.get("goal_verified"),
+        }
 
     @router.post("/decisions/{request_id}/evidence")
     async def add_decision_evidence(request_id: str, request: Request, identity: Dict[str, Any] = Depends(require_role("mod"))):
@@ -643,7 +716,8 @@ def create_pub_manager_control_router(store: PubManagerAuthorityStore, bridge: A
             raise HTTPException(409, str(exc))
         except Exception as exc:
             raise HTTPException(503, str(exc))
-        return {"ok": True, "decision": row}
+        outcome = _dict(row.get("execution"))
+        return {"ok": bool(outcome.get("ok")), "decision": row, "execution_state": outcome.get("state"), "goal_verified": outcome.get("goal_verified")}
 
     @router.get("/health")
     async def health():

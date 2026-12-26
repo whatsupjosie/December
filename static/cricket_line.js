@@ -74,7 +74,10 @@
   :is(#cricketPanel, #memoryPanel, #jeremyPanel) input.cr-switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: currentColor; transition: left .12s; }
   :is(#cricketPanel, #memoryPanel, #jeremyPanel) input.cr-switch:checked { background: var(--cr-accent); border-color: var(--cr-accent); }
   :is(#cricketPanel, #memoryPanel, #jeremyPanel) input.cr-switch:checked::after { left: 18px; background: var(--cr-bg); }
-  :is(#cricketPanel, #memoryPanel, #jeremyPanel) input.cr-switch:focus-visible { outline: 2px solid var(--cr-accent); outline-offset: 2px; }`;
+  :is(#cricketPanel, #memoryPanel, #jeremyPanel) input.cr-switch:focus-visible { outline: 2px solid var(--cr-accent); outline-offset: 2px; }
+  #jeremyProtocols form :is(input, select, textarea, button) { font: inherit; font-size: max(1rem, 1em); min-height: 48px; max-width: 100%; box-sizing: border-box; }
+  #jeremyProtocols form fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+  #jeremyProtocols form legend { padding: 0; margin-bottom: .5rem; }`;
 
   const el = (tag, props, ...kids) => {
     const node = document.createElement(tag);
@@ -128,13 +131,16 @@
   const talks = section('cricketTalks', 'Talking-tos');
   const forJeremy = section('cricketJeremy', 'Cases');                // Jeremy's intake: the owner reads it
   const memoryAsks = section('cricketMemory', 'Memory requests');           // asking to see one memory (2026-12-13)
+  const curiosity = section("jeremyCuriosity", "Curiosity");
   const caseLibrary = section('jeremyCaseLog', 'Case log');
+  const operatingContext = section('jeremyOperatingContext', 'Operating context');
+  const protocols = section('jeremyProtocols', 'Protocols');
   const jeremyButton = el('button', { id: 'jeremyBtn', type: 'button', textContent: 'Jeremy', hidden: true });
   const jeremyHeading = el('strong', { id: 'jeremyTitle', textContent: 'Jeremy' });
   const closeJeremy = el('button', { type: 'button', textContent: 'Close', autofocus: true });
   const jeremyPanel = el('dialog', { id: 'jeremyPanel' },
     el('header', {}, jeremyHeading, closeJeremy),
-    el('div', { className: 'cr-body' }, forJeremy.box, caseLibrary.box));
+    el('div', { className: 'cr-body' }, forJeremy.box, curiosity.box, operatingContext.box, protocols.box, caseLibrary.box));
   jeremyPanel.setAttribute('aria-labelledby', jeremyHeading.id);
   jeremyButton.setAttribute('aria-haspopup', 'dialog');
   jeremyButton.setAttribute('aria-controls', jeremyPanel.id);
@@ -151,10 +157,16 @@
   jeremyPanel.addEventListener('keydown', event => event.stopPropagation());
   jeremyPanel.addEventListener('close', () => {
     if (jeremyPanel.open) return;
+    projectName.value = '';
+    curiosity.box.open = false;
+    curiosity.list.replaceChildren();
+    curiosity.note.textContent = '';
     caseLibrary.box.open = false;
     caseLibrary.list.replaceChildren();
     delete caseLibrary.list.dataset.shape;
     caseLibrary.note.textContent = '';
+    operatingContext.box.open = protocols.box.open = false;
+    operatingContext.list.replaceChildren();
   });
   const caseLogLink = () => {
     const link = el('button', { type: 'button', textContent: 'Jeremy’s case log', hidden: true });
@@ -232,7 +244,8 @@
                                     body: body ? JSON.stringify(body) : undefined });
     let data = null;
     try { data = await res.json(); } catch (_) { data = null; }
-    if (!res.ok) throw new Error((data && typeof data.detail === 'string' && data.detail) || `The studio answered ${res.status}.`);
+    if (!res.ok) throw new Error((data && typeof data.detail === 'string' && data.detail)
+      || (data && typeof data.detail?.message === 'string' && data.detail.message) || `The studio answered ${res.status}.`);
     return data;
   }
 
@@ -485,8 +498,18 @@
     const button = el('button', { type: 'button', textContent: label });
     button.addEventListener('click', async () => {
       button.disabled = true;
-      try { await call(method, path, typeof body === 'function' ? body() : body); part.note.textContent = done; await refresh(); if (typeof body === 'function') button.disabled = false; }
-      catch (error) { part.note.textContent = `Not done: ${error.message}`; button.disabled = false; }
+      try {
+        const reply = await call(method, path, typeof body === 'function' ? body() : body);
+        part.note.textContent = typeof done === 'function' ? done(reply) : done;
+        await refresh();
+        if (typeof body === 'function') button.disabled = false;
+      }
+      catch (error) {
+        part.note.textContent = path.endsWith('/tried') && error instanceof TypeError
+          ? 'Delivery unconfirmed. Check the case or retry the same entry here.'
+          : `Not done: ${error.message}`;
+        button.disabled = false;
+      }
     });
     return button;
   }
@@ -539,10 +562,29 @@
   }
 
   // What Jeremy Cricket, Alex, the Pub Manager and E-Pete put in front of Jeremy (GET /api/cricket, owner only).
+  // A timer can rebuild a case card after the server commits but before the
+  // browser gets a receipt. Keep unresolved requests outside that card.
+  const pendingTries = new Map();
+  let attemptSession = '';
+  function syncAttemptSession() {
+    const next = window.ReachAuth?.getToken?.() || '';
+    if (attemptSession !== next) pendingTries.clear();
+    attemptSession = next;
+  }
+
   function renderJeremy() {
+    syncAttemptSession();
     const items = state.jeremy;
     jeremyButton.hidden = cricketLogLink.hidden = memoryLogLink.hidden = !Array.isArray(items);
-    forJeremy.box.hidden = caseLibrary.box.hidden = jeremyButton.hidden;
+    forJeremy.box.hidden = curiosity.box.hidden = caseLibrary.box.hidden = operatingContext.box.hidden = protocols.box.hidden = jeremyButton.hidden;
+    if (jeremyButton.hidden) {
+      clearProtocolView();
+      pendingTries.clear();
+    }
+    const openRevisions = new Map((Array.isArray(items) ? items : []).filter(i => i.status === 'waiting').map(i => [i.id, i.revision]));
+    for (const [id, pending] of pendingTries) {
+      if (pending.revision !== openRevisions.get(id)) pendingTries.delete(id);
+    }
     if (jeremyButton.hidden && jeremyPanel.open) jeremyPanel.close();
     if (!Array.isArray(items)) return;
     const open = items.filter(i => i.status === 'waiting');
@@ -552,7 +594,31 @@
         el('div', { textContent: `${i.from} · ${i.urgency}${i.times > 1 ? ` · ${i.times} times` : ''} · ${i.subject}` }),
         el('div', { className: 'cr-meta', textContent: i.summary }));
       card.dataset.item = i.id;
+      const provenance = el('details', {}, el('summary', { textContent: 'Incident and report references' }));
+      provenance.append(el('p', { className: 'cr-meta', textContent:
+        'Reports of the same occurrence must share one incident reference. Different report IDs alone do not prove different incidents. Linking this item applies to future attempts; earlier evidence needs a recorded correction.' }));
+      const source = el('input', { type: 'text', maxLength: 80, value: i.incident_source || 'owner' });
+      source.setAttribute('aria-label', `Incident reference source for ${i.id}`);
+      const reference = el('input', { type: 'text', maxLength: 160, value: i.incident_ref || '', placeholder: 'Incident reference' });
+      reference.setAttribute('aria-label', `Incident reference for ${i.id}`);
+      const reason = el('input', { type: 'text', maxLength: 600, placeholder: 'Why these reports describe this occurrence' });
+      reason.setAttribute('aria-label', `Reason for incident link ${i.id}`);
+      provenance.append(el('p', { className: 'cr-meta', textContent: i.incident_ref
+        ? `Current incident: ${i.incident_source} / ${i.incident_ref}`
+        : 'Incident identity is unverified. Its history is kept, but it cannot count as an independent success.' }),
+        el('div', { className: 'cr-row' }, source, reference, reason),
+        press(forJeremy, 'Save incident link', `/api/cricket/jeremy/${encodeURIComponent(i.id)}/incident`,
+          () => ({ incident_source: source.value, incident_ref: reference.value, reason: reason.value, revision: i.revision }),
+          'Incident link saved. Earlier attempts retain their original evidence.'),
+        el('div', { className: 'cr-meta', textContent: `Intake report: ${i.id}. ` +
+          (i.reports || []).map(r => `${r.source}: ${r.ref}`).join('; ') }));
+      card.append(provenance);
       if (i.check) card.append(el('div', { className: 'cr-meta', textContent: i.check }));
+      if (i.operating_context && i.operating_context.snapshot_id) {
+        const saved = el('details', {}, el('summary', { textContent: 'System observation when this case arrived' }));
+        saved.append(contextView(i.operating_context));
+        card.append(saved);
+      }
       // Jeremy's case memory (modules/jeremy_cases.py): what was tried on this one, and what worked before
       (i.tried || []).forEach(t => {
         const line = el('div', { className: 'cr-meta', textContent: `Tried ${t.n}: ${t.course} (${t.result_words})`
@@ -563,6 +629,46 @@
             press(forJeremy, 'It was undone', `/api/cricket/jeremy/${encodeURIComponent(i.id)}/undone`, { try: t.n },
                   'Kept: that try was undone. The next try can go ahead.'));
         }
+        if (i.done_try === t.id && t.result === 'green' && !t.undone) {
+          line.append(' ', press(forJeremy, 'Record reversal', `/api/cricket/jeremy/${encodeURIComponent(i.id)}/undone`,
+                                 { try: t.n }, 'The reversal was recorded.'));
+        }
+        if (i.status !== 'done' && t.result === 'unknown') {
+          const path = `/api/cricket/jeremy/${encodeURIComponent(i.id)}/settle`;
+          for (const [result, label] of [['green', 'Worked'], ['red', 'Didn’t work'], ['partial', 'Partly worked']]) {
+            line.append(' ', press(forJeremy, label, path, { try: t.n, result }, 'Outcome recorded.'));
+          }
+        }
+        const kept = t.evidence || {};
+        const original = t.original_evidence || {};
+        const context = kept.evidence_context ? JSON.parse(kept.evidence_context) : null;
+        const correction = el('details', {}, el('summary', { textContent: `Evidence for try ${t.n}` }));
+        correction.append(el('p', { textContent: context
+          ? `Recorded situation: ${context.situation}. ${context.detail || ''}`
+          : 'The original situation detail was not recorded. It remains unknown.' }),
+          el('p', { textContent: `Original incident: ${original.incident_source || 'unknown'} / ${original.incident_ref || 'unknown'}. ` +
+            `Current evidence link: ${kept.incident_source || 'unknown'} / ${kept.incident_ref || 'unknown'}.` }));
+        (kept.corrections || []).forEach(c => correction.append(el('p', { className: 'cr-meta',
+          textContent: `Correction by ${c.by}: ${c.reason}` })));
+        const correctedSource = el('input', { type: 'text', maxLength: 80, value: kept.incident_source || i.incident_source || 'owner' });
+        correctedSource.setAttribute('aria-label', `Corrected incident source for try ${t.n} in ${i.id}`);
+        const correctedRef = el('input', { type: 'text', maxLength: 160, value: kept.incident_ref || i.incident_ref || '' });
+        correctedRef.setAttribute('aria-label', `Corrected incident reference for try ${t.n} in ${i.id}`);
+        const correctedSituation = el('input', { type: 'text', maxLength: 200, value: context?.situation || '', placeholder: 'Situation at the time of this attempt' });
+        correctedSituation.setAttribute('aria-label', `Corrected situation for try ${t.n} in ${i.id}`);
+        const correctedDetail = el('input', { type: 'text', maxLength: 400, value: context?.detail || '', placeholder: 'Program observation at that time' });
+        correctedDetail.setAttribute('aria-label', `Corrected detail for try ${t.n} in ${i.id}`);
+        const correctionReason = el('input', { type: 'text', maxLength: 600, placeholder: 'Evidence and reason for this correction' });
+        correctionReason.setAttribute('aria-label', `Evidence correction reason for try ${t.n} in ${i.id}`);
+        correction.append(el('p', { className: 'cr-meta', textContent:
+          'A correction preserves the original observation. Use only the program’s situation and observation, never a person’s private words. It does not change the time or procedure originally tried.' }),
+          el('div', { className: 'cr-row' }, correctedSource, correctedRef, correctedSituation, correctedDetail, correctionReason),
+          press(forJeremy, 'Record evidence correction', `/api/cricket/jeremy/${encodeURIComponent(i.id)}/evidence-correction`, () => ({
+            try: t.n, expected: kept.correction || 0, reason: correctionReason.value,
+            incident_source: correctedSource.value, incident_ref: correctedRef.value,
+            ...(correctedSituation.value ? { situation: correctedSituation.value, detail: correctedDetail.value } : {})
+          }), 'Correction recorded beside the original evidence.'));
+        line.append(correction);
         card.append(line);
       });
       if (i.status === 'done') {
@@ -570,16 +676,30 @@
         return card;
       }
       const outcome = el('input', { type: 'text', maxLength: 400, placeholder: 'What was tried' });
+      let selectedCourse = null;
       outcome.setAttribute('aria-label', `What was tried about ${i.subject}`);
       const suggest = i.suggest;
+      if (suggest?.unattributed_history) card.append(el('p', { className: 'cr-meta', textContent:
+        `The case store also holds ${suggest.unattributed_history} earlier attempt reports whose original context was not recorded. They remain in their case histories and are not matched to this situation.` }));
       if (suggest && suggest.courses && suggest.courses.length) {
-        const before = el('div', { className: 'cr-meta cr-before' }, el('div', { textContent: `What worked before (${suggest.basis}), best chance first:` }));
+        const before = el('div', { className: 'cr-meta cr-before' }, el('div', { textContent: `Repair options (${suggest.basis})` }));
         suggest.courses.forEach(c => {
           const use = el('button', { type: 'button', textContent: 'Use this' });
           use.setAttribute('aria-label', `Use: ${c.course}`);
-          use.addEventListener('click', () => { outcome.value = c.course; outcome.focus(); });
+          use.addEventListener('click', () => {
+            outcome.value = c.course;
+            selectedCourse = c;
+            outcome.focus();
+          });
+          const evidence = c.current_evidence;
+          const current = evidence?.known_cases
+            ? `. Current build: ${evidence.worked} worked, ${evidence.failed} failed, ${evidence.partly} partly`
+            : '';
+          const qualification = c.check && !c.here ? `. ${c.check.do}: ${c.check.why}` : '';
+          const excluded = Object.keys(evidence?.excluded || {}).length
+            ? `. Evidence limits: ${Object.keys(evidence.excluded).join('; ')}` : '';
           before.append(el('div', { className: 'cr-row' },
-            el('span', { textContent: `${c.course}: ${c.said}, ${c.how_sure}${c.check && !c.here ? ` (${c.check.do})` : ''}${c.here ? `. Already tried on this one: ${c.here}` : ''}` }), use));
+            el('span', { textContent: `${c.course}: ${c.said}, ${c.how_sure}${current}${qualification}${excluded}${c.here ? `. Already tried on this one: ${c.here}` : ''}` }), use));
         });
         card.append(before);
         if (suggest.next && suggest.next.said) card.append(el('div', { className: 'cr-meta cr-next', textContent: suggest.next.said }));
@@ -588,16 +708,48 @@
       }
       ((suggest && suggest.dug && suggest.dug.came_from) || []).forEach(step => card.append(
         el('div', { className: 'cr-meta', textContent: `${step.why.split(':')[0][0].toUpperCase()}${step.why.split(':')[0].slice(1)}: ${step.situation}` })));
-      const tried = path => (result, label, done) => press(forJeremy, label, path, () => ({ course: outcome.value, result }), done);
+      const pending = pendingTries.get(i.id);
+      if (pending) outcome.value = pending.course;
+      const tried = path => (result, label, done) => {
+        let sent;
+        return press(forJeremy, label, path, () => {
+          syncAttemptSession();
+          const prior = pendingTries.get(i.id);
+          sent = prior && prior.revision === i.revision && prior.result === result && prior.course === outcome.value
+            ? prior : { course: outcome.value, result, revision: i.revision,
+              ...(selectedCourse?.course === outcome.value ? {
+                action: selectedCourse.action || '',
+                ...(typeof selectedCourse.undo === 'string' ? { undo: selectedCourse.undo } : {})
+              } : {}),
+              operation_id: crypto.getRandomValues(new Uint32Array(4)).join('-') };
+          pendingTries.set(i.id, sent);
+          return sent;
+        }, reply => {
+          if (pendingTries.get(i.id) === sent) pendingTries.delete(i.id);
+          return typeof done === 'function' ? done(reply) : done;
+        });
+      };
       const at = tried(`/api/cricket/jeremy/${encodeURIComponent(i.id)}/tried`);
       card.append(el('div', { className: 'cr-row' }, outcome),
         el('div', { className: 'cr-row' },
-          at('green', 'Worked', 'Done. Kept in Jeremy’s case memory as worked.'),
+          at('green', 'Worked', reply => reply.kept_open
+            ? 'Result kept in case history. The current incident is still open.'
+            : 'Done. Kept in Jeremy’s case memory as worked.'),
           at('partial', 'Partly', 'Kept open. Jeremy’s case memory has it as partly worked.'),
           at('red', 'Didn’t work', 'Kept open for the next try. Jeremy’s case memory has it as didn’t work.'),
-          at('unknown', 'Done, not sure yet', 'Done. Kept in Jeremy’s case memory with the result not known.')));
+          at('unknown', 'Not sure yet', 'Kept open until the outcome is known.')));
       return card;
     });
+  }
+
+  function contextView(context) {
+    const time = new Date(context.observed_at * 1000).toLocaleString();
+    const words = value => value === true ? 'yes' : value === false ? 'no' : 'not checked';
+    return el('div', { className: 'cr-meta' },
+      el('p', { textContent: `Observed ${time}. This describes system state; it does not authorize actions.` }),
+      el('ul', {}, ...(context.systems || []).map(s => el('li', {
+        textContent: `${s.system.replaceAll('_', ' ')}: initialized ${words(s.initialized)}; available ${words(s.available)}; output verified ${words(s.output_verified)}.`
+      }))));
   }
 
   function loadMemorySection(section, path, mayRead, renderSection) {
@@ -618,6 +770,186 @@
       }
     });
   }
+
+  loadMemorySection(operatingContext, '/api/jeremy/operating-context', () => Array.isArray(state?.jeremy), data => {
+    operatingContext.list.replaceChildren(contextView(data.context));
+  });
+
+  // Explicit protocol edits retain the words and compare the revision actually read.
+  const protocolForm = el('form', { method: 'post', action: '/api/jeremy/protocols', className: 'cr-list' });
+  protocolForm.setAttribute('aria-label', 'Revise a protocol');
+  const protocolTopic = el('input', { id: 'jeremyProtocolTopic', name: 'topic', type: 'text', required: true, maxLength: 120 });
+  const protocolScope = el('input', { id: 'jeremyProtocolScope', name: 'scope', type: 'text', required: true, maxLength: 120, value: 'global' });
+  for (const input of [protocolTopic, protocolScope]) {
+    input.setAttribute('autocapitalize', 'none'); input.setAttribute('autocorrect', 'off'); input.spellcheck = false;
+  }
+  const protocolRead = el('button', { type: 'button', textContent: 'Read current protocol' });
+  const protocolCurrent = el('div', { className: 'cr-meta', id: 'jeremyProtocolCurrent' });
+  const protocolOperation = el('select', { id: 'jeremyProtocolOperation', name: 'operation', required: true },
+    el('option', { value: '', textContent: 'Choose what this change means' }),
+    ...[['establish', 'Establish a rule'], ['supplement', 'Add to a rule'], ['replace', 'Replace selected entries'],
+        ['retract', 'Retract selected entries'], ['archive', 'Keep this text as a reference'], ['clarify', 'Clarify selected entries']]
+      .map(([value, textContent]) => el('option', { value, textContent })));
+  const protocolTargets = el('input', { id: 'jeremyProtocolTargets', name: 'target_ids', type: 'text', maxLength: 1000 });
+  protocolTargets.setAttribute('inputmode', 'numeric');
+  const protocolText = el('textarea', { id: 'jeremyProtocolText', name: 'content', rows: 5, required: true, maxLength: 20000 });
+  const protocolSave = el('button', { type: 'submit', textContent: 'Save protocol revision' });
+  const protocolHint = el('p', { id: 'jeremyProtocolHint', className: 'cr-meta',
+    textContent: 'Read the current revision first. Entry IDs identify the clauses to change. Keeping a reference leaves the active rule intact. Original entries remain in history. Automatic answers currently use the global scope; other scopes are not applied automatically.' });
+  protocolTargets.setAttribute('aria-describedby', protocolHint.id);
+  const field = (label, input) => el('div', { className: 'cr-list' }, el('label', { htmlFor: input.id, textContent: label }), input);
+  const protocolFields = el('fieldset', { className: 'cr-list' }, el('legend', { textContent: 'Revise a protocol' }));
+  protocolFields.append(field('Topic (required)', protocolTopic), field('Scope (required)', protocolScope), protocolRead,
+    protocolCurrent, protocolHint, field('Change (required)', protocolOperation),
+    field('Entry IDs, separated by commas', protocolTargets), field('Exact text or revision note (required)', protocolText), protocolSave);
+  protocolForm.append(protocolFields);
+  protocols.box.insertBefore(protocolForm, protocols.list);
+  let loadedProtocol = null, protocolReadGeneration = 0, protocolSaving = false;
+  function clearProtocolView() {
+    loadedProtocol = null; ++protocolReadGeneration;
+    protocolCurrent.replaceChildren(); protocols.list.replaceChildren();
+    protocols.note.textContent = ''; protocolText.value = ''; protocolTargets.value = '';
+  }
+  function showProtocol(view, history = []) {
+    loadedProtocol = { topic: view.topic, scope: view.scope, revision: view.revision };
+    const text = el('div', { textContent: view.content || (view.status === 'ambiguous'
+      ? 'Unresolved entries: Jeremy will not answer from this rule until its meaning is resolved.' : 'No active rule.') });
+    text.style.whiteSpace = 'pre-wrap';
+    protocolCurrent.replaceChildren(el('p', { textContent: `Revision ${view.revision} · ${view.status}. Active entries: ${(view.active_ids || []).join(', ') || 'none'}. Clarifications: ${(view.clarification_ids || []).join(', ') || 'none'}. Unresolved entries: ${(view.unresolved_ids || []).join(', ') || 'none'}.` }), text);
+    if (history.length) {
+      const details = el('details', {}, el('summary', { textContent: 'Retained protocol history' }));
+      details.append(el('ul', {}, ...history.map(entry => {
+        const date = new Date(entry.created_at * 1000).toLocaleString();
+        const line = el('li', { textContent: `Entry ${entry.id} · ${entry.operation || 'legacy'} · ${entry.source || 'source unknown'} · ${date}: ${entry.content}` });
+        line.style.whiteSpace = 'pre-wrap'; return line;
+      })));
+      protocolCurrent.append(details);
+    }
+  }
+  async function readProtocol() {
+    if (protocolSaving) return;
+    if (!protocolTopic.reportValidity() || !protocolScope.reportValidity()) return;
+    const topic = protocolTopic.value, scope = protocolScope.value;
+    const generation = ++protocolReadGeneration;
+    try {
+      const data = await call('GET', `/api/jeremy/protocols?topic=${encodeURIComponent(topic)}&scope=${encodeURIComponent(scope)}`);
+      if (generation !== protocolReadGeneration || topic !== protocolTopic.value || scope !== protocolScope.value || jeremyButton.hidden) return;
+      showProtocol(data.view, data.history);
+      protocols.note.textContent = `Read revision ${data.view.revision}.`;
+    } catch (error) { if (generation === protocolReadGeneration) protocols.note.textContent = error.message; }
+  }
+  protocolRead.addEventListener('click', readProtocol);
+  for (const input of [protocolTopic, protocolScope]) input.addEventListener('input', () => {
+    loadedProtocol = null; ++protocolReadGeneration;
+    protocolCurrent.replaceChildren();
+  });
+  protocolTargets.addEventListener('input', () => protocolTargets.setCustomValidity(''));
+  protocolForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (!loadedProtocol || loadedProtocol.topic !== protocolTopic.value || loadedProtocol.scope !== protocolScope.value) {
+      protocols.note.textContent = 'Read this topic and scope before saving a revision.'; protocolRead.focus(); return;
+    }
+    const targetWords = protocolTargets.value.trim();
+    const ids = targetWords ? targetWords.split(',').map(value => Number(value.trim())) : [];
+    if (ids.some(value => !Number.isSafeInteger(value) || value < 1)) {
+      protocolTargets.setCustomValidity('Use positive entry IDs separated by commas.'); protocolTargets.reportValidity(); return;
+    }
+    if (protocolSaving) return;
+    ++protocolReadGeneration;
+    protocolSaving = protocolFields.disabled = true;
+    try {
+      const result = await call('POST', '/api/jeremy/protocols', { ...loadedProtocol,
+        expected_revision: loadedProtocol.revision, operation: protocolOperation.value,
+        target_ids: ids, content: protocolText.value });
+      if (!token() || jeremyButton.hidden) { clearProtocolView(); return; }
+      showProtocol(result.view);
+      protocols.note.textContent = `Saved entry ${result.entry_id}, revision ${result.view.revision}. Earlier entries remain in history.`;
+      protocolText.value = ''; protocolTargets.value = ''; protocolOperation.value = '';
+    } catch (error) {
+      protocols.note.textContent = `Not saved: ${error.message} Your text is still here. Read the protocol again if its revision changed.`;
+    } finally { protocolSaving = protocolFields.disabled = false; }
+  });
+  loadMemorySection(protocols, '/api/jeremy/protocols', () => Array.isArray(state?.jeremy), data => {
+    protocols.list.replaceChildren(...(data.views || []).map(view => {
+      const choose = el('button', { type: 'button', textContent: `Read ${view.topic} (${view.status})` });
+      choose.addEventListener('click', () => {
+        if (protocolSaving) return;
+        protocolTopic.value = view.topic; protocolScope.value = view.scope; loadedProtocol = null; readProtocol();
+      });
+      return choose;
+    }));
+  });
+
+  const curiosityPath = '/api/cricket/jeremy/curiosity';
+  const projectName = el('input', { maxLength: 160, placeholder: 'Shelved project', required: true });
+  projectName.setAttribute('aria-label', 'Shelved project');
+  const projectForm = el('form', { className: 'cr-row' }, projectName,
+    el('button', { type: 'submit', textContent: 'Add to passive' }));
+  curiosity.box.insertBefore(projectForm, curiosity.list);
+  projectForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    const project = projectName.value.trim();
+    const submit = projectForm.querySelector('button');
+    submit.disabled = true;
+    try {
+      await call('POST', curiosityPath, { project, lane: 'passive' });
+      if (projectName.value.trim() === project) projectName.value = '';
+      await showCuriosity(0);
+    } catch (error) {
+      curiosity.note.textContent = error.message;
+    } finally {
+      submit.disabled = false;
+    }
+  });
+  let curiosityRequest = 0;
+  async function showCuriosity(offset, entry, lane) {
+    const request = ++curiosityRequest;
+    const visible = () => request === curiosityRequest && curiosity.box.open &&
+      jeremyPanel.open && Array.isArray(state?.jeremy);
+    if (!visible()) return;
+    curiosity.note.textContent = 'Loading…';
+    try {
+      if (entry) await call('POST', curiosityPath, { id: entry.id, version: entry.version, lane });
+      const page = await call('GET', curiosityPath + '?offset=' + offset);
+      if (!visible()) return;
+      const control = (label, action) => el('button', { type: 'button', textContent: label, onclick: action });
+      const date = seconds => new Date(seconds * 1000).toLocaleString();
+      curiosity.list.replaceChildren(control('Refresh', () => showCuriosity(offset)));
+      if (offset) curiosity.list.append(control('Previous', () => showCuriosity(offset - 50)));
+      for (const item of page.entries) {
+        const active = item.lane === 'active';
+        const due = item.due * 1000 <= Date.now() ? 'due at next idle opportunity' : 'due ' + date(item.due);
+        curiosity.list.append(el('div', { className: 'cr-card' },
+          el('strong', { textContent: item.situation }),
+          el('div', { textContent: (active ? 'Active' : 'Passive') + ' · ' + item.status + ' · ' + due }),
+          el('div', { className: 'cr-meta', textContent: item.checked == null ?
+            'Awaiting first review' : date(item.checked) + ' · ' + item.note }),
+          control(active ? 'Move to passive (3 days)' : 'Move to active (5 minutes)',
+            () => showCuriosity(offset, item, active ? 'passive' : 'active'))));
+        if (item.source === 'project') {
+          const requestPlan = control('Request blueprint', async () => {
+            if (!visible()) return;
+            requestPlan.disabled = true;
+            try {
+              await call('POST', '/api/cricket/jeremy/blueprints', {project_id: item.id, version: item.version});
+              if (!visible()) return;
+              requestPlan.textContent = 'Queued for next idle review';
+              curiosity.note.textContent = 'Look for the private pitch in Host Line. No work authorized.';
+            } catch (error) {
+              if (visible()) curiosity.note.textContent = error.message;
+              requestPlan.disabled = false;
+            }
+          });
+          curiosity.list.lastElementChild.append(requestPlan);
+        }
+      }
+      if (page.more) curiosity.list.append(control('Next', () => showCuriosity(offset + 50)));
+      curiosity.note.textContent = page.entries.length ? '' : 'No follow-ups on this page.';
+    } catch (error) {
+      if (visible()) curiosity.note.textContent = error.message;
+    }
+  }
+  curiosity.box.addEventListener('toggle', () => showCuriosity(0));
 
   loadMemorySection(caseLibrary, '/api/cricket/jeremy/library', () => Array.isArray(state?.jeremy), data => {
     const result = { green: 'Worked', red: 'Didn’t work', partial: 'Partly worked', unknown: 'Outcome unknown' };
@@ -1109,16 +1441,41 @@
     button.dataset.news = answers || waiting || booted || atDoor.length ? '1' : '0';
   }
 
+  function clearOwnerDesk() {
+    ++curiosityRequest;
+    syncAttemptSession();
+    pendingTries.clear();
+    state = mine = null;
+    button.hidden = panel.hidden = memoryButton.hidden = jeremyButton.hidden = true;
+    if (jeremyPanel.open) jeremyPanel.close();
+    if (memoryPanel.open) memoryPanel.close();
+    projectName.value = '';
+    clearProtocolView();
+    clearMemoryStores();
+    for (const part of [curiosity, forJeremy, caseLibrary, operatingContext]) {
+      part.list.replaceChildren();
+      delete part.list.dataset.shape;
+      part.note.textContent = '';
+    }
+  }
+  window.addEventListener('pubcast:session-changed', clearOwnerDesk);
+  window.addEventListener('storage', () => {
+    if (attemptSession !== (window.ReachAuth?.getToken?.() || '')) clearOwnerDesk();
+  });
+
   async function refresh() {
     clearTimeout(timer);
     if (inflight) { again = true; return; }
+    syncAttemptSession();
     if (!token()) {
+      clearProtocolView();
       memoryButton.hidden = jeremyButton.hidden = true;
       if (jeremyPanel.open) jeremyPanel.close();
       if (memoryPanel.open) memoryPanel.close();
     }
     if (token() && !document.hidden) {
       inflight = true;
+      const session = attemptSession;
       try {
         const where = (window.PubCastWhere && window.PubCastWhere()) || {};
         state = await call('GET', '/api/cricket' + (where.room ? `?room=${encodeURIComponent(where.room)}` : ''));
@@ -1129,8 +1486,13 @@
         try { cadetsState = state.staff ? await call('GET', '/api/cricket/cadets') : null; } catch (_) { cadetsState = null; }   // the director and the owner
         try { atDoor = mine && mine.may_admit ? (await call('GET', '/api/governance/waiting-room')).waiting : []; }
         catch (_) { atDoor = []; }
-        button.hidden = false;
-        render();
+        if (session === window.ReachAuth?.getToken?.()) {
+          button.hidden = false;
+          render();
+        } else {
+          clearOwnerDesk();
+          again = true;
+        }
       } catch (error) {
         memoryButton.hidden = jeremyButton.hidden = true;
         if (jeremyPanel.open) jeremyPanel.close();

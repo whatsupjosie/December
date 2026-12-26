@@ -397,6 +397,10 @@ class AlexJeremyBridge:
             affect=getattr(alex, "_last_affect_reading", None),
             data_label=data_label,
         )
+        self._publish_current_self_report(
+            evidence=getattr(alex, "_last_text_state_evidence", None), user_id=user_id,
+            session_id=session_id, room_id=room_id, data_label=data_label,
+        )
         self._publish_population(user_id=user_id, session_id=session_id, room_id=room_id, text=text,
                                  affect=getattr(alex, "_last_affect_reading", None), data_label=data_label,
                                  metadata=metadata)
@@ -593,6 +597,30 @@ class AlexJeremyBridge:
         return shared_view(judgment.to_dict(), label, event_id=req.event_id or req.correlation_id)
 
 
+    def _publish_current_self_report(self, *, evidence: Any, user_id: str, session_id: str,
+                                     room_id: str, data_label: DataLabel) -> None:
+        """Carry an explicit current assertion or correction to System Alex.
+
+        This reports what the person said, not an independent diagnosis or an
+        instruction to reset the battery. Quoted, other-subject, qualified and
+        mixed evidence cannot silently replace a person's previous self-report.
+        The broker and adjudicator retain their existing scope, expiry, privacy
+        and disagreement rules; no additional personal-memory store is created.
+        """
+        if evidence is None or evidence.subject_id != user_id:
+            return
+        mentions = evidence.mentions(("tired", "exhausted", "drained"))
+        affirmed = any(m.eligible for m in mentions)
+        denied = any(m.denied for m in mentions)
+        if affirmed == denied:
+            return
+        self.emotional_orchestrator.publish_secondary(
+            source="participant_self_report", subject_id=user_id, session_id=session_id,
+            room_id=room_id, dimensions={"fatigue": 1.0 if affirmed else 0.0},
+            confidence=0.60, provenance="Current source-bound personal-state wording; bounded lexical attribution",
+            event_id=evidence.source_id, expires_after=90.0, data_label=data_label,
+        )
+
     def _publish_population(self, *, user_id: str, session_id: str, room_id: str, text: str,
                             affect: Any, data_label: DataLabel, metadata: Optional[Dict[str, Any]]) -> None:
         """The typical-person reading of this line, weighted by how little System Alex knows the person yet.
@@ -635,6 +663,12 @@ class AlexJeremyBridge:
             avoid.append("stacked_next_steps")
         if float(signals.get("care_attention", 0.0) or 0.0) >= 0.55:
             guidance.append("increase_care_attention")
+        if (getattr(judgment, "selected_source", {}).get("fatigue") == "participant_self_report"
+                and getattr(judgment, "dimensions", {}).get("fatigue") == 0.0):
+            guidance.append(
+                "The person currently denies fatigue. Do not carry an earlier fatigue reading forward as a fact. "
+                "Follow the current request; independent conflicting evidence remains uncertain."
+            )
         return {
             "schema": "pubcast.system_alex.conversation_guidance.v1",
             "advisory_only": True,
@@ -645,7 +679,8 @@ class AlexJeremyBridge:
         }
 
     def recalled_for_speaker(self, *, user_id: str, query: str, limit: int = 3,
-                             max_chars: int = 280, days_back: int = 365) -> list[Dict[str, Any]]:
+                             max_chars: int = 280, days_back: int = 365,
+                             recall_scope: str = "") -> list[Dict[str, Any]]:
         """Bounded, relevance-selected remembered content for Alex's OWN private prompt.
 
         Never persisted to the shared packet and never given to Jeremy's whisper; callers
@@ -656,7 +691,8 @@ class AlexJeremyBridge:
         if alex is None or not (query or "").strip():
             return []
         try:
-            found = alex.memory.recall(query=query, days_back=days_back, limit=max(1, int(limit)))
+            found = alex.memory.recall(query=query, days_back=days_back, limit=max(1, int(limit)),
+                                        recall_scope=recall_scope)
         except Exception:
             return []
         from .alex_core import _tokens
@@ -683,7 +719,7 @@ class AlexJeremyBridge:
             # memories when the user expressly asks for them.
             found = sorted(
                 (m for day in alex.memory._diary.values() for m in day
-                 if m.timestamp >= cutoff and len(m.content.strip()) >= 12
+                 if m.recall_scope == recall_scope and m.timestamp >= cutoff and len(m.content.strip()) >= 12
                  and not m.content.startswith("Entered PubCast session ")),
                 key=lambda m: m.timestamp, reverse=True,
             )[:max(1, int(limit)) * 4]

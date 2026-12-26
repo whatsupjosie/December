@@ -99,10 +99,17 @@ def read_wardrobe(raw: bytes) -> Dict[str, Any]:
     }
 
 
-def ensure_jeremy_vessel(data_dir: Path | str) -> Dict[str, Any]:
+def ensure_jeremy_vessel(data_dir: Path | str, *, packaged: Path | None = None) -> Dict[str, Any]:
     """Put the wardrobe into Jeremy's vessel (made if missing). Returns what happened; never raises."""
     data_dir = Path(data_dir)
     source, path = wardrobe_path(data_dir), vessel_path(data_dir)
+    # Bootstrap from the shipped wardrobe only when the profile has no local
+    # source. A local directory, broken link or malformed file needs attention.
+    using_package = packaged is not None and not source.exists() and not source.is_symlink()
+    if using_package:
+        source = packaged
+        if source.is_symlink() or path.is_symlink():
+            return {"ok": False, "worn": False, "reason": "Cannot bootstrap through a symbolic link"}
     if not source.is_file():
         return {"ok": False, "worn": False, "reason": f"no wardrobe file at {source}"}
     try:
@@ -123,6 +130,8 @@ def ensure_jeremy_vessel(data_dir: Path | str) -> Dict[str, Any]:
         if not created and current.get("wardrobe.sha256") == wardrobe["sha256"]:
             return {"ok": True, "worn": True, "created": False, "updated": False, "vessel": str(path),
                     "wardrobe_sha256": wardrobe["sha256"]}
+        if using_package and not created:
+            return {"ok": False, "worn": False, "reason": "Existing vessel preserved. Restore its local wardrobe."}
         for name in TEXT_PARTS + (LOCAL_ADAPTER,):
             if name in wardrobe["text"]:
                 store.set_identity(f"wardrobe.{name}", wardrobe["text"][name], authority="owner")
@@ -185,8 +194,8 @@ def identity_text(data_dir: Path | str) -> str:
     return "From your identity vessel (your own wardrobe, worn over your role, not replacing it):\n" + "\n".join(parts)
 
 
-def keep_jeremy_identity(data_dir: Path | str) -> Dict[str, Any]:
+def keep_jeremy_identity(data_dir: Path | str, *, packaged: Path | None = None) -> Dict[str, Any]:
     """Make sure the vessel holds the wardrobe, and say how much identity it holds. No model, no chat bot."""
-    result = ensure_jeremy_vessel(data_dir)
+    result = ensure_jeremy_vessel(data_dir, packaged=packaged)
     result["identity_chars"] = len(identity_text(data_dir)) if result.get("ok") else 0
     return result

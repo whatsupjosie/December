@@ -224,6 +224,7 @@ class RoomConductorConfig:
     min_pause_between_speakers: float = 1.0
     max_contribution_duration:  float = 15.0
     conversation_timeout:       float = 30.0
+    recent_message_id_limit:     int   = 4096  # in-process ingress receipts, not a chat/memory limit
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -662,6 +663,12 @@ class RoomConductor:
         # Room watching
         self._rooms: Dict[str, RoomSceneState] = {}
         self._room_lock = asyncio.Lock()
+        self._shutdown_lock = asyncio.Lock()
+        self._stopping = False
+        if self._cfg.recent_message_id_limit < 1:
+            raise ValueError("recent_message_id_limit must be positive")
+        self._seen_message_ids: Dict[Tuple[str, str], None] = {}
+        self._duplicate_messages = 0
 
         # Reflection tracking
         self._reflections:       Dict[str, List[AIReflection]] = defaultdict(list)
@@ -696,10 +703,21 @@ class RoomConductor:
         self._decisions.append(entry)
         logger.info("🦗 jeremy(%s): %s, because %s", room_id or "-", what, why)
 
-    def _spawn(self, coro: Any) -> asyncio.Task:
-        task = asyncio.create_task(coro)
+    def _spawn(self, coro: Any, *, name: Optional[str] = None) -> asyncio.Task:
+        if self._stopping:
+            if inspect.iscoroutine(coro):
+                coro.close()
+            raise RuntimeError("RoomConductor is shutting down")
+        task = asyncio.create_task(coro, name=name)
         self._tasks.add(task)
-        task.add_done_callback(self._tasks.discard)
+
+        def finished(done: asyncio.Task) -> None:
+            self._tasks.discard(done)
+            if not done.cancelled() and (exc := done.exception()) is not None:
+                logger.error("Jeremy background task failed: %s", exc,
+                             exc_info=(type(exc), exc, exc.__traceback__))
+
+        task.add_done_callback(finished)
         return task
 
     def _record_case(self, ref: str, situation: str, course: str, state: str, by: str) -> None:
@@ -708,7 +726,8 @@ class RoomConductor:
             return
         result = {"completed": "green", "declined": "red", "deferred": "partial"}.get(state, "unknown")
         try:
-            case = self._cases.open_case("conductor", ref, situation)
+            case = self._cases.open_case("conductor", ref, situation,
+                                         incident_source="conductor_turn", incident_ref=ref)
             # An offer is Jeremy's own harmless course (the character may decline), so Pub Manager's gate lets
             # Jeremy make it on his own (modules/jeremy_cases.gate).
             self._cases.record_try(case["id"], course, result,
@@ -788,9 +807,13 @@ class RoomConductor:
     async def watch_room(self, room_id: str) -> None:
         """Start watching a room. Idempotent."""
         async with self._room_lock:
-            if room_id in self._rooms:
+            if self._stopping:
+                raise RuntimeError("RoomConductor is shutting down")
+            state = self._rooms.get(room_id)
+            if state is not None and state.watcher_task is not None and not state.watcher_task.done():
                 return
-            state = RoomSceneState(room_id=room_id)
+            if state is None:
+                state = RoomSceneState(room_id=room_id)
             state.watcher_task = asyncio.create_task(
                 self._watcher_loop(room_id),
                 name=f"jeremy:{room_id}",
@@ -827,20 +850,60 @@ class RoomConductor:
         logger.info("🦗 Jeremy released room '%s'.", room_id)
 
     async def shutdown(self) -> None:
-        for rid in list(self._rooms.keys()):
-            await self.release_room(rid)
-        for task in list(self._tasks):
-            task.cancel()
+        """Finish owned tasks before the host closes their memory/provider owners."""
+        async with self._shutdown_lock:
+            self._stopping = True
+            try:
+                for rid in list(self._rooms):
+                    await self.release_room(rid)
+                tasks = list(self._tasks)
+                for task in tasks:
+                    task.cancel()
+                if tasks:
+                    await asyncio.gather(*tasks, return_exceptions=True)
+                self._tasks.clear()
+                # A queued invitation belongs to the ended room session. Do not
+                # silently replay it after restart or count cancellation as failure.
+                for reflection in self._pending_shares.values():
+                    reflection.share_outcome = "interrupted"
+                    self._ai_states[reflection.ai_character_id] = AIResponseState.THINKING
+                self._pending_shares.clear()
+                self._reflecting.clear()
+                async with self.orchestrator._lock:
+                    self.orchestrator._queue.clear()
+                    self.orchestrator.state.active_speaker = None
+                    self.orchestrator.state.speaking_until = 0.0
+                    self.orchestrator.state.waiting_for_user = False
+            finally:
+                self._stopping = False
         logger.info("🦗 Jeremy Cricket has taken his final bow.")
 
     # ── Message ingestion ─────────────────────────────────────────────────────
 
-    async def on_message(self, room_id: str, user_id: str, text: str) -> None:
+    async def on_message(
+        self, room_id: str, user_id: str, text: str, *, message_id: Optional[str] = None
+    ) -> bool:
         """
-        Call this every time a chat message arrives.
-        Updates scene state and records memory for AI characters.
+        Ingest a committed hub message; return whether this delivery was new.
+
+        Stable hub IDs suppress repeat delivery within this conductor's bounded
+        process-local receipt window. Text is never a key: two equal messages
+        with distinct IDs are two real messages. Unkeyed legacy calls still work.
+        Durable client retry handling remains the hub's ChatCommitStore's job.
         """
+        if message_id is not None and (not isinstance(message_id, str) or not message_id):
+            raise ValueError("message_id must be a nonempty string when supplied")
         async with self._room_lock:
+            if self._stopping:
+                return False
+            if message_id is not None:
+                key = (room_id, message_id)
+                if key in self._seen_message_ids:
+                    self._duplicate_messages += 1
+                    return False
+                self._seen_message_ids[key] = None
+                while len(self._seen_message_ids) > self._cfg.recent_message_id_limit:
+                    self._seen_message_ids.pop(next(iter(self._seen_message_ids)))
             state = self._rooms.get(room_id)
 
         if state:
@@ -857,7 +920,7 @@ class RoomConductor:
 
         # Store in character memory if the speaker is a registered character
         bank = self.memory._banks.get(user_id)
-        if bank:
+        if bank is not None:
             bank.add(MemoryEntry(
                 content     = text,
                 memory_type = MemoryType.EPISODIC,
@@ -867,6 +930,7 @@ class RoomConductor:
             ))
 
         self.orchestrator.update_context(text[:120])
+        return True
 
     # ── Conducting — the whisper layer ────────────────────────────────────────
 
@@ -1039,6 +1103,15 @@ class RoomConductor:
             ]):
                 return char_id
         return None
+
+    def schedule_conversation_turn(
+        self, user_input: str, conversation_context: Dict[str, Any]
+    ) -> asyncio.Task:
+        """Schedule a turn under the same shutdown owner as room watchers/offers."""
+        return self._spawn(
+            self.process_conversation_turn(user_input, conversation_context),
+            name=f"jeremy:turn:{conversation_context.get('room_id', '')}",
+        )
 
     async def process_conversation_turn(
         self, user_input: str, conversation_context: Dict[str, Any]
@@ -1280,9 +1353,13 @@ class RoomConductor:
                     odds = self._cases.odds(f"conversation starter offer to {char_id}")
                     course = next((c for c in odds.get("courses", [])
                                    if c.get("course") == f"offer a {ttype.value} starter"), None)
-                    if course is not None:
-                        priority = round(min(1.0, priority * (0.5 + float(course["chance"]))), 4)
-                        reason += f", weighted by earlier tries ({course['said']}, {course['how_sure']})"
+                    observed = course.get("current_evidence", {}) if course is not None else {}
+                    from .jeremy_cases import LEAN_ON
+                    estimate = float(observed.get("observed_chance", 0.5))
+                    if estimate < 0.5 or observed.get("known_w", 0) >= LEAN_ON:
+                        priority = round(min(1.0, priority * (0.5 + estimate)), 4)
+                        reason += (f", weighted by current build {observed['build']} outcomes "
+                                   f"from {observed['known_cases']} cases")
                 except Exception as exc:
                     logger.debug("jeremy: starter odds skipped: %s", exc)
             trigger = ConversationTrigger(
@@ -1394,6 +1471,12 @@ class RoomConductor:
             "starters_offered":  list(self._starters_offered)[-10:],
             "recent_decisions":  list(self._decisions)[-10:],
             "case_memory":       self._cases is not None,
+            "ingress":           {
+                "duplicate_deliveries": self._duplicate_messages,
+                "recent_message_ids": len(self._seen_message_ids),
+                "receipt_capacity": self._cfg.recent_message_id_limit,
+                "scope": "process",
+            },
             "rules_by_room":     {room: list(st.rules) for room, st in self._rooms.items()},
         }
 

@@ -7,8 +7,9 @@ future AI explanations without requiring the full runtime to be alive.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from math import isfinite
 from time import time
-from typing import Any, Dict, Iterable, List, Literal
+from typing import Any, Dict, Iterable, List, Literal, Mapping
 
 Severity = Literal["ok", "warn", "error"]
 
@@ -34,6 +35,106 @@ APPROVAL_REQUIRED_ACTIONS = {
     "system.install_dependency": "Install a dependency",
     "files.delete": "Delete files",
 }
+
+_EXECUTION_STATES = {"accepted", "dispatched", "completed", "failed", "uncertain"}
+
+
+def interpret_execution_result(
+    result: Any,
+    *,
+    operation_id: str,
+    action_id: str,
+    state: str | None = None,
+    error: str = "",
+    not_before: float | None = None,
+) -> Dict[str, Any]:
+    """Separate a command's reported outcome from an observed postcondition.
+
+    ``completed`` means the executor returned, not that its intended effect was
+    observed. Existing owners may attach a ``postcondition`` containing the exact
+    operation/action IDs, a boolean ``verified``, ``condition``, ``observer``,
+    ``observed_at`` and a nonempty ``evidence`` mapping. This is an owner-to-owner
+    contract, not a way for a request or a model to grant itself authority.
+
+    ``goal_verified`` is None until that evidence is supplied; False denotes a
+    checked condition that was not met. An explicit downstream failure always
+    remains a failure. Diagnostic data inside arbitrary result fields is not
+    recursively interpreted as command failure.
+    """
+    if not operation_id or not action_id:
+        raise ValueError("execution outcome requires operation_id and action_id")
+    payload = result if isinstance(result, Mapping) else {}
+    declared = state if state is not None else payload.get("execution_state", "completed")
+    resolved = declared if isinstance(declared, str) and declared in _EXECUTION_STATES else "uncertain"
+    outcome_error = str(error or "")[:1000]
+    if resolved != declared:
+        outcome_error = outcome_error or "executor reported an invalid execution state"
+
+    failure = payload if payload.get("ok") is False else None
+    # The engineering adapter wraps StudioControl's result this way. Do not
+    # mistake a successful wrapper call for a successful downstream command.
+    wrapped = payload.get("result") if payload.get("executor") else None
+    if resolved == "completed" and isinstance(wrapped, Mapping) and "execution_state" in wrapped:
+        downstream = wrapped["execution_state"]
+        resolved = downstream if isinstance(downstream, str) and downstream in _EXECUTION_STATES else "uncertain"
+        if resolved != downstream:
+            outcome_error = outcome_error or "downstream executor reported an invalid execution state"
+    if failure is None and isinstance(wrapped, Mapping) and wrapped.get("ok") is False:
+        failure = wrapped
+    if result is False or failure is not None:
+        resolved = "failed"
+        outcome_error = outcome_error or str((failure or {}).get("error") or "executor reported failure")[:1000]
+    elif outcome_error and resolved == "completed":
+        resolved = "failed"
+
+    postcondition: Dict[str, Any] = {
+        "status": "unverified", "verified": None,
+        "reason": "No correlated postcondition observation was supplied.",
+    }
+    observation = payload.get("postcondition")
+    if isinstance(observation, Mapping):
+        observed_at = observation.get("observed_at")
+        evidence = observation.get("evidence")
+        valid = (
+            observation.get("operation_id") == operation_id
+            and observation.get("action_id") == action_id
+            and isinstance(observation.get("verified"), bool)
+            and isinstance(observation.get("condition"), str)
+            and bool(observation["condition"].strip())
+            and isinstance(observation.get("observer"), str)
+            and bool(observation["observer"].strip())
+            and isinstance(observed_at, (int, float)) and not isinstance(observed_at, bool)
+            and 0 < observed_at <= time() + 5 and isfinite(observed_at)
+            and (not_before is None or observed_at >= not_before)
+            and isinstance(evidence, Mapping) and bool(evidence)
+        )
+        if not valid:
+            postcondition["reason"] = "Postcondition evidence is incomplete or does not match this operation."
+        elif resolved not in {"completed", "failed"}:
+            postcondition["reason"] = "Execution has not reported completion; its postcondition remains unverified."
+        elif resolved == "failed" and observation["verified"]:
+            postcondition["reason"] = "A success observation cannot override an explicit execution failure."
+        else:
+            verified = observation["verified"]
+            postcondition = {
+                "status": "verified" if verified else "not_met", "verified": verified,
+                "operation_id": operation_id, "action_id": action_id,
+                "condition": observation["condition"].strip()[:1000],
+                "observer": observation["observer"].strip()[:160],
+                "observed_at": observed_at, "evidence": dict(evidence),
+            }
+            if not verified:
+                resolved = "failed"
+                outcome_error = outcome_error or "observed postcondition was not met"
+
+    return {
+        "schema_version": "PubManagerExecution.v1",
+        "operation_id": operation_id, "action_id": action_id,
+        "state": resolved, "ok": resolved == "completed", "result": result,
+        "error": outcome_error, "goal_verified": postcondition["verified"],
+        "postcondition": postcondition,
+        "reconciliation_required": resolved in {"accepted", "dispatched", "uncertain"},
+    }
 
 
 @dataclass
@@ -96,6 +197,12 @@ def build_snapshot(raw: Dict[str, Any] | None = None) -> PubManagerSnapshot:
     ]
     for system in systems:
         info = raw.get(system, {}) if isinstance(raw.get(system, {}), dict) else {}
+        if not info:
+            statuses.append(SystemStatus(
+                system=system, severity="warn", message="Status has not been observed.",
+                data={"observed": False},
+            ))
+            continue
         severity = info.get("severity") or ("error" if info.get("error") else "warn" if info.get("warning") else "ok")
         if severity not in {"ok", "warn", "error"}:
             severity = "warn"
@@ -106,7 +213,9 @@ def build_snapshot(raw: Dict[str, Any] | None = None) -> PubManagerSnapshot:
 
 def suggest_recovery(snapshot: PubManagerSnapshot) -> List[Dict[str, str]]:
     suggestions: List[Dict[str, str]] = []
-    by_system = {status.system: status for status in snapshot.statuses}
+    # Missing observations should invite inspection, not invent a subsystem
+    # fault and recommend changing something the host has not inspected.
+    by_system = {status.system: status for status in snapshot.statuses if status.data.get("observed") is not False}
     if by_system.get("audio") and by_system["audio"].severity != "ok":
         suggestions.append({"action_id": "program_audio.stop_all", "reason": "Audio is reporting trouble."})
     if by_system.get("motion") and by_system["motion"].severity != "ok":
@@ -143,5 +252,5 @@ def issue_report(snapshot: PubManagerSnapshot, recent_errors: Iterable[str] | No
 __all__ = [
     "APPROVAL_REQUIRED_ACTIONS", "SAFE_ACTIONS", "PubManagerSnapshot", "SystemStatus",
     "approval_required_actions", "build_snapshot", "issue_report", "safe_actions", "suggest_recovery",
-    "validate_action",
+    "validate_action", "interpret_execution_result",
 ]

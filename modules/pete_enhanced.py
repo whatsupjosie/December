@@ -18,11 +18,13 @@ from __future__ import annotations
 
 import asyncio
 import importlib.util
+import inspect
 import logging
 import os
 import psutil
 import time
 from pathlib import Path
+from .epete_incidents import HealthIncidents, SOURCE as HEALTH_INCIDENT_SOURCE
 from typing import Dict, Any, Optional, Set, List, TYPE_CHECKING
 from dataclasses import dataclass, field
 from enum import Enum
@@ -227,6 +229,8 @@ class TwinEngineMetrics:
     # Performance tracking
     total_pipeline_latency: float = 0.0  # Motion → Rust → Browser
     timestamp: float = field(default_factory=time.time)
+    # A default/error result is not an observed health transition.
+    observation_valid: bool = False
 
 class TwinEngineHealth(Enum):
     """Health status for the complete twin engine system"""
@@ -250,6 +254,8 @@ class PeteEnhanced(BasePete):
     # After the last one fails e-PETE stops starting it and only looks for it every RENDERER_WATCH_S seconds.
     RENDERER_RETRY_DELAYS_S = (2.0, 4.0, 8.0, 16.0, 32.0, 60.0)
     RENDERER_WATCH_S = 60.0
+    JEREMY_REPORT_RETRY_S = 30.0
+    JEREMY_REPORT_TIMEOUT_S = 5.0
     
     def __init__(
         self,
@@ -297,13 +303,31 @@ class PeteEnhanced(BasePete):
         self._recovery_gave_up = False
         self._recovery_last_reason = ""
         self._emergency_episode_open = False
+        # The producer owns occurrence identity. Jeremy receives observations;
+        # neither a process restart nor a retry counter creates another outage.
+        # The mounted host supplies a read-only receipt lookup before startup.
+        # Standalone legacy users without a recipient have no receipt owner to
+        # consult; the ledger remains their authoritative producer state.
+        self.incident_history_exists: Optional[Any] = None
+        self._health_incidents = HealthIncidents(
+            Path(data_dir) / "system" / "e_pete_health.db",
+            prior_reports=lambda: (self.incident_history_exists(HEALTH_INCIDENT_SOURCE)
+                                   if self.incident_history_exists is not None else False))
+        self._health_incident: Dict[str, Any] = {"status": "unknown", "incident_source": "", "incident_ref": "",
+                                                "reason": "No measured health sample yet."}
+        self._health_incident_error = ""
+        self._health_report_error = ""
+        self._health_report_retry_at = 0.0
+        self._health_report_provenance = "not_delivered"
         self._runtime_mode = "uninitialized"
         self._runtime_activation = "not_started"
         self._runtime_notes: List[str] = []
         self._runtime_components = self._detect_runtime_components()
         # E-Pete talks to Jeremy directly (the user, 2026-12-04: only Alex, the Pub Manager and "EP as the orchestrator
         # and engine control operator" do). main.py sets this to put an item in Jeremy's intake
-        # (modules/jeremy_queue.py): async to_jeremy(subject, urgency, summary).
+        # (modules/jeremy_queue.py): async to_jeremy(subject, urgency, summary,
+        # *, incident_source, incident_ref, report_id), returning False if intake
+        # is unavailable. Older three-argument consumers remain unqualified.
         self.to_jeremy: Optional[Any] = None
         # Who starts and stops the renderer process. main.py sets this to the camera runtime
         # (modules/rust_camera_runtime.py), which starts the renderer with the camera-control password; e-PETE then
@@ -574,8 +598,24 @@ class PeteEnhanced(BasePete):
         old_health = self._twin_engine_health
         self._twin_engine_health = self._assess_twin_engine_health(self._twin_metrics)
 
+        previous_ref = self._health_incident.get("incident_ref", "")
+        self._health_incident = {"status": "unknown", "incident_source": "", "incident_ref": "",
+                                 "reason": "The health sample was not observed successfully."}
+        if self._twin_metrics.observation_valid:
+            try:
+                self._health_incident = self._health_incidents.observe(
+                    self._twin_engine_health.value, self._twin_metrics.timestamp)
+                self._health_incident_error = ""
+            except Exception as exc:
+                reason = str(exc) or type(exc).__name__
+                if reason != self._health_incident_error:
+                    logger.warning("e-PETE incident identity unavailable; reports remain unqualified: %s", reason)
+                self._health_incident_error = reason
+                self._health_incident["reason"] = "The observed episode could not be saved: " + reason
+
         # Handle health changes
-        if self._twin_engine_health != old_health:
+        if (self._twin_engine_health != old_health
+                or (self._health_incident.get("incident_ref") and previous_ref != self._health_incident["incident_ref"])):
             await self._handle_twin_engine_health_change(old_health, self._twin_engine_health)
 
         # Optimize performance based on current load
@@ -586,6 +626,10 @@ class PeteEnhanced(BasePete):
         if self._twin_engine_health in [TwinEngineHealth.CRITICAL, TwinEngineHealth.EMERGENCY]:
             await self._handle_twin_engine_emergency()
 
+        # Resume a report saved before a crash or a temporarily unavailable
+        # Jeremy callback. Ordinary checks drain one retained report; transition
+        # notices also attempt delivery. A failure waits JEREMY_REPORT_RETRY_S.
+        await self._flush_health_report()
         self._last_twin_engine_check = time.time()
 
     async def _collect_twin_engine_metrics(self) -> TwinEngineMetrics:
@@ -599,6 +643,7 @@ class PeteEnhanced(BasePete):
             # normalize without forcing a duplicate bridge.
             bridge_status = BridgeStatus.DISCONNECTED
             bridge_metrics = None
+            bridge_observed = False
             if self.bridge:
                 raw_status = (
                     self.bridge.get_status() if hasattr(self.bridge, "get_status") else
@@ -606,13 +651,15 @@ class PeteEnhanced(BasePete):
                     getattr(self.bridge, "status", BridgeStatus.DISCONNECTED)
                 )
                 if isinstance(raw_status, dict):
-                    raw_status = raw_status.get("status", BridgeStatus.DISCONNECTED)
+                    raw_status = raw_status.get("status")
                 if isinstance(raw_status, BridgeStatus):
                     bridge_status = raw_status
+                    bridge_observed = True
                 else:
                     raw_status_value = raw_status.value if hasattr(raw_status, "value") else str(raw_status)
                     try:
                         bridge_status = BridgeStatus(raw_status_value)
+                        bridge_observed = True
                     except Exception:
                         bridge_status = BridgeStatus.DISCONNECTED
 
@@ -659,7 +706,8 @@ class PeteEnhanced(BasePete):
                 if bridge_status == BridgeStatus.CONNECTED and isinstance(bridge_metrics, dict) else 0.0,
                 
                 # Performance
-                total_pipeline_latency=total_latency
+                total_pipeline_latency=total_latency,
+                observation_valid=bridge_observed,
             )
             
         except Exception as e:
@@ -734,15 +782,68 @@ class PeteEnhanced(BasePete):
             await self._report_status("e-PETE: runtime emergency/fallback condition detected; recovery limited to real available components.")
             await self._tell_jeremy("critical", "The twin engine is in an emergency or fallback condition; recovery is limited to the parts really available.")
 
-    async def _tell_jeremy(self, urgency: str, summary: str) -> None:
-        """Put the engine's state in front of Jeremy. A repeat of the same open matter is counted, not added again."""
-        if self.to_jeremy is None:
+    async def _tell_jeremy(self, urgency: str, summary: str, *, event: str = "health") -> None:
+        """Keep the producer report before delivery; never infer an occurrence from its words."""
+        report = {"subject": "twin engine health", "urgency": urgency,
+                  "summary": f"{summary} Engine restarts so far: {self._rust_engine_restart_count}.",
+                  "incident_source": "", "incident_ref": "", "report_id": ""}
+        occurrence = getattr(self, "_health_incident", {})
+        store = getattr(self, "_health_incidents", None)
+        if store is not None and occurrence.get("incident_ref"):
+            try:
+                store.report(occurrence, f"{event}:{occurrence['transition']}", report["subject"], urgency,
+                             report["summary"], time.time())
+            except Exception as exc:
+                self._health_report_error = str(exc) or type(exc).__name__
+                logger.warning("e-PETE could not save its source report; sending it unqualified: %s", exc)
+            else:
+                await self._flush_health_report()
+                return
+        if self.to_jeremy is not None:
+            try:
+                await self._deliver_health_report(report)
+            except Exception as exc:  # Telling Jeremy must never stop the engine's recovery.
+                logger.warning("e-PETE could not reach Jeremy: %s", exc)
+
+    async def _deliver_health_report(self, report: Dict[str, Any]) -> None:
+        """Call the configured adapter once, without retrying a callback TypeError as another signature."""
+        callback = self.to_jeremy
+        args = (report["subject"], report["urgency"], report["summary"])
+        provenance = {key: report[key] for key in ("incident_source", "incident_ref", "report_id")}
+        try:
+            signature = inspect.signature(callback)
+        except (TypeError, ValueError):
+            provenance = {}
+        else:
+            # Compatibility consumers cannot silently gain provenance. The
+            # mounted PubCast adapter accepts all three fields.
+            for fields in (provenance, {key: provenance[key] for key in ("incident_source", "incident_ref")}, {}):
+                try:
+                    signature.bind(*args, **fields)
+                except TypeError:
+                    continue
+                provenance = fields
+                break
+        result = await asyncio.wait_for(callback(*args, **provenance), timeout=self.JEREMY_REPORT_TIMEOUT_S)
+        if result is False:
+            raise RuntimeError("Jeremy's intake is not available yet.")
+        self._health_report_provenance = "identified" if provenance.get("incident_ref") else "unqualified"
+
+    async def _flush_health_report(self) -> None:
+        store = getattr(self, "_health_incidents", None)
+        if store is None or self.to_jeremy is None or self._clock() < self._health_report_retry_at:
             return
         try:
-            await self.to_jeremy("twin engine health", urgency, f"{summary} Engine restarts so far: "
-                                 f"{self._rust_engine_restart_count}.")
-        except Exception as exc:                          # telling Jeremy must never stop the engine's own recovery
-            logger.warning("e-PETE could not reach Jeremy: %s", exc)
+            report = store.pending()
+            if report is None:
+                return
+            await self._deliver_health_report(report)
+            store.delivered(report["report_id"], time.time())
+            self._health_report_error = ""
+        except Exception as exc:
+            self._health_report_error = str(exc) or type(exc).__name__
+            self._health_report_retry_at = self._clock() + self.JEREMY_REPORT_RETRY_S
+            logger.warning("e-PETE retained its report for retry; Jeremy delivery is not acknowledged: %s", exc)
 
     async def _optimize_twin_engine_performance(self):
         """Optimize twin engine performance based on current load"""
@@ -931,7 +1032,7 @@ class PeteEnhanced(BasePete):
         self._recovery_gave_up = True
         self._recovery_next_at = self._clock() + self.RENDERER_WATCH_S
         logger.error("e-PETE: %s Stopped trying; looking once a minute for a renderer to come up.", why)
-        await self._tell_jeremy("critical", f"{why} I stopped trying and look once a minute for it.")
+        await self._tell_jeremy("critical", f"{why} I stopped trying and look once a minute for it.", event="recovery_stopped")
 
     def _end_emergency_episode(self) -> None:
         """The emergency is over (a renderer is alive again): the next one starts with fresh tries."""
@@ -1004,6 +1105,18 @@ class PeteEnhanced(BasePete):
             "runtime_mode": self._runtime_mode,
             "guest_visible": False,
             "components": component_status,
+            "incident_observation": {
+                # Public technical diagnostics contain no incident IDs or
+                # report text. Those remain on Jeremy's authorized desk.
+                "status": self._health_incident.get("status", "unknown"),
+                "measured": self._twin_metrics.observation_valid,
+                "identity_saved": bool(self._health_incident.get("incident_ref")),
+                "storage_available": (False if self._health_incident_error
+                                      else True if self._health_incidents._known_file else None),
+                "delivery_acknowledged": not bool(self._health_report_error)
+                    and self._health_report_provenance != "not_delivered",
+                "delivered_provenance": self._health_report_provenance,
+            },
             
             # Bridge (Python → renderer/Rust/fallback)
             "bridge": {

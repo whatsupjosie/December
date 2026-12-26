@@ -219,6 +219,12 @@ class Positions:
                        f"session={session_id} position={saved['position']} saved={saved['id']}")
         return self._session_view(row)
 
+    def is_closed(self, session_id: str) -> bool:
+        """A missing session is not evidence that it closed."""
+        with self._db() as db:
+            return db.execute("SELECT 1 FROM sessions WHERE id=? AND closed IS NOT NULL",
+                              (session_id,)).fetchone() is not None
+
     def close_session(self, session_id: str, by: str) -> None:
         with self._db() as db:
             changed = db.execute("UPDATE sessions SET closed = ? WHERE id = ? AND closed IS NULL",
@@ -226,12 +232,6 @@ class Positions:
         if not changed:
             raise PositionError(404, "There is no open session with that number.")
         self.audit("SESSION_CLOSE", by, None, f"session={session_id}")
-
-    def is_closed(self, session_id: str) -> bool:
-        """Confirm a recorded close. An unknown session is never a closed session."""
-        with self._db() as db:
-            return db.execute("SELECT 1 FROM sessions WHERE id = ? AND closed IS NOT NULL",
-                              (session_id,)).fetchone() is not None
 
     # ---- giving and taking back -------------------------------------------------------------------------------
     @staticmethod

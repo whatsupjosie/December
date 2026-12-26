@@ -224,8 +224,16 @@ async def protocol_evidence(system_memory, query: str, *, permits: Callable[[Any
     predicate must authorize each record before returning its contents.
     """
     rows = await system_memory.get_protocols(query=query, max_results=10)
-    return tuple({"id": str(row.id), "topic": row.topic, "content": row.content}
-                 for row in rows if permits(row) is True)
+    evidence = []
+    for row in rows:
+        if not all(permits(source) is True for source in (getattr(row, "source_entries", None) or [row])):
+            continue
+        item = {"id": str(row.id), "topic": row.topic, "content": row.content}
+        if getattr(row, "source_ids", None):
+            item.update(source_ids=[str(entry_id) for entry_id in row.source_ids],
+                        scope=row.protocol_scope, revision=row.protocol_revision)
+        evidence.append(item)
+    return tuple(evidence)
 
 def studio_action_catalog(binding: Binding, *, permits: Callable[[Binding, Mapping[str, Any]], bool],
                           manifest=None):

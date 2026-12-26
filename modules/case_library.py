@@ -37,6 +37,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from .jeremy_cases import GREEN, RED, UNKNOWN, manual_course, manual_situation
+from .system_memory import protocol_course_text, protocol_reference, read_protocol_views
 
 logger = logging.getLogger(__name__)
 
@@ -78,17 +79,23 @@ def from_manual(manual: Any) -> List[Dict[str, Any]]:
 
 
 def from_protocols(db_path: Path) -> List[Dict[str, Any]]:
-    """Jeremy's protocols, from SystemMemory's own table in the same store. Listed, not offered, until tried."""
+    """SystemMemory's complete current rules, never archived or unresolved versions."""
+    path = Path(db_path).resolve()
+    if not path.is_file():
+        return []
     try:
-        db = sqlite3.connect(Path(db_path), timeout=10.0)
+        db = sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=10.0)
         try:
-            rows = db.execute("SELECT id, topic, content FROM system_memory WHERE entry_type = 'protocol'").fetchall()
+            views = read_protocol_views(db)
         finally:
             db.close()
     except sqlite3.Error:
+        logger.exception("Jeremy's current protocols could not be read for the starting library")
         return []
-    return [{"source": "Jeremy's protocols", "ref": f"protocol:{r[0]}", "situation": f"protocol: {r[1]}",
-             "course": str(r[2])[:400], "result": UNKNOWN, "note": "one of Jeremy's protocols"} for r in rows]
+    return [{"source": "Jeremy's protocols", "ref": protocol_reference(view),
+             "situation": f"protocol: {view['topic']}", "course": protocol_course_text(view["content"]),
+             "result": UNKNOWN, "note": "a current protocol reference, not an observed result"}
+            for view in views if view["status"] == "active"]
 
 
 def _load(path: Path, name: str) -> List[Dict[str, Any]]:

@@ -37,7 +37,7 @@ import logging
 import os
 import re
 import time
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -70,6 +70,7 @@ from modules.host_control import create_host_control_router
 from modules.production_notes import create_production_notes_router
 from modules.pubworld_private import PubWorldPrivate
 from modules.cricket_line import CricketLine, CricketLineError, KIND_WORDS, LineHost, Viewer, create_cricket_router
+from modules.cricket_line import recover_intake_results
 from modules.positions import Positions, STANDING_ACCOUNT_ROLES
 from modules.positions_routes import PositionsHost, Presence, create_positions_router
 from modules.avatar_studio_bridge import AvatarStudioBridge, create_avatar_studio_router
@@ -136,10 +137,10 @@ except ImportError:
     CricketKeeper = None
 
 try:
-    from thinking_context import mount as tc_mount, CharacterProfile
+    from thinking_context import attach_conductor as tc_attach_conductor, CharacterProfile
     _HAS_THINKING_CONTEXT = True
 except ImportError:
-    tc_mount         = None
+    tc_attach_conductor = None
     CharacterProfile = None
 
 try:
@@ -529,6 +530,12 @@ program_audio_state:     Any = None
 bubble_jeremy_adapter: Any = None
 
 
+def _action_observation(operation_id: str, action_id: str, verified: bool, condition: str,
+                        observer: str, evidence: Dict[str, Any]) -> Dict[str, Any]:
+    return {"operation_id": operation_id, "action_id": action_id, "verified": verified,
+            "condition": condition, "observer": observer, "observed_at": time.time(), "evidence": evidence}
+
+
 async def _execute_pub_manager_engineering_action(row: Dict[str, Any]) -> Dict[str, Any]:
     """Execute the small, explicit set of deterministic engineering actions.
 
@@ -562,30 +569,56 @@ async def _execute_pub_manager_engineering_action(row: Dict[str, Any]) -> Dict[s
             },
         }
         write_json(snapshot_path, payload)
-        return {"executor": "fallback_runtime_snapshot", "path": str(snapshot_path)}
+        readback = json.loads(snapshot_path.read_text(encoding="utf-8"))
+        return {"executor": "fallback_runtime_snapshot", "path": str(snapshot_path), "fallback": True,
+                "ok": readback == payload, "error": "" if readback == payload else "Snapshot readback did not match.",
+                "snapshot_readback_matches": readback == payload,
+                "scope": "Bounded runtime snapshot only; the full studio save was unavailable."}
 
     if action == "reduce_performance":
         if performance_manager is None:
             raise RuntimeError("PerformanceManager is unavailable")
-        return {"executor": "performance_manager", **performance_manager.set_profile("low")}
+        result = performance_manager.set_profile("low")
+        observed = performance_manager.active_profile
+        return {"executor": "performance_manager", **result,
+                "postcondition": _action_observation(row["request_id"], action, observed == "low",
+                    "PerformanceManager's active profile is low; frame rate was not measured.",
+                    "performance_manager", {"active_profile": observed})}
 
     if action == "stop_recording":
         if recording is None:
             raise RuntimeError("RecordingService is unavailable")
-        sessions = recording.list_sessions() if hasattr(recording, "list_sessions") else []
+        if not all(callable(getattr(recording, name, None)) for name in ("list_sessions", "get_session", "stop_session")):
+            raise RuntimeError("RecordingService cannot inspect and stop its sessions")
+        sessions = recording.list_sessions()
         active = []
         for item in sessions or []:
             state = item.get("state") if isinstance(item, dict) else getattr(item, "state", None)
             state_value = getattr(state, "value", state)
             if str(state_value).lower() in {"active", "recording", "countdown"}:
                 active.append(item)
+        if any(not (item.get("session_id") if isinstance(item, dict) else getattr(item, "session_id", None))
+               for item in active):
+            raise RuntimeError("An active recording has no addressable session identity")
+        if not active:
+            return {"executor": "recording_service", "stopped_sessions": [],
+                    "scope": "No active or countdown sessions were found; no stop was performed."}
         stopped = []
         for item in active:
             session_id = item.get("session_id") if isinstance(item, dict) else getattr(item, "session_id", None)
             if session_id:
                 recording.stop_session(session_id)
                 stopped.append(session_id)
-        return {"executor": "recording_service", "stopped_sessions": stopped}
+        after = {}
+        for session_id in stopped:
+            current = recording.get_session(session_id)
+            state = current.get("state") if isinstance(current, dict) else getattr(current, "state", None)
+            after[session_id] = str(getattr(state, "value", state)).lower()
+        return {"executor": "recording_service", "stopped_sessions": stopped,
+                "postcondition": _action_observation(row["request_id"], action,
+                    all(state == "stopped" for state in after.values()),
+                    "Target session metadata is stopped; playable media and browser capture were not verified.",
+                    "recording_service", {"target_count": len(stopped), "states": after})}
 
     raise RuntimeError(f"No engineering executor is registered for {action!r}")
 
@@ -902,6 +935,16 @@ async def _finish_recordings_at_shutdown(application: FastAPI) -> None:
         await service.shutdown()
 
 
+async def _close_studio_webcam_at_shutdown(application: FastAPI) -> None:
+    """Retain an unconfirmed native capture without skipping other service cleanup."""
+    owner = getattr(application.state, "studio_webcam", None)
+    if owner is not None:
+        try:
+            await owner.close()
+        except Exception:
+            logger.exception("Studio webcam shutdown is unconfirmed; its owner is retained and host re-entry must retry it")
+
+
 async def _stop_performer_link(application: FastAPI) -> None:
     """End the owned sender and reconnect task before stopping its renderer."""
     task = getattr(application.state, "avatar_performer_connect_task", None)
@@ -917,6 +960,62 @@ async def _stop_performer_link(application: FastAPI) -> None:
 
 
 @asynccontextmanager
+async def _jeremy_intake_recovery(cases, intake):
+    async def recover():
+        try:
+            await recover_intake_results(cases, intake, _jeremy_case)
+        except Exception:
+            logger.exception("Jeremy's intake recovery could not finish this batch")
+
+        if cases is not None and cricket_roster is not None and positions is not None:
+            try:
+                await asyncio.to_thread(cases.recover_crickets, positions, cricket_roster)
+            except Exception:
+                logger.exception("Jeremy deferred Cricket housekeeping")
+
+    stopping = asyncio.Event()
+
+    def foreground_work():
+        return (intake is None or cadet_corps is None or cadet_corps.has_orders()
+                or intake.has_foreground_work())
+
+    async def idle_reviews():
+        from modules.jeremy_curiosity import review
+        turn = 1
+        while not stopping.is_set():
+            try:
+                await asyncio.wait_for(stopping.wait(), timeout=30)
+                return
+            except asyncio.TimeoutError:
+                pass
+            try:
+                if cases is not None and await asyncio.to_thread(
+                        review, cases, _jeremy_operating_context, turn, foreground=foreground_work,
+                        owner_names=userdb.owner_search_names,
+                        audio=program_audio_state,
+                        pete=pete_enhanced, recording=recording, stopping=stopping,
+                        recording_dir=getattr(recording, "recordings_dir", None)):
+                    turn += 1
+            except Exception:
+                logger.exception("Jeremy postponed an idle review")
+
+    async def periodic_recovery():
+        while True:
+            await asyncio.sleep(5)
+            await recover()
+
+    await recover()
+    task = asyncio.create_task(periodic_recovery())
+    idle = asyncio.create_task(idle_reviews())
+    try:
+        yield
+    finally:
+        stopping.set()
+        task.cancel()
+        await asyncio.gather(task, idle, return_exceptions=True)
+
+
+@asynccontextmanager
 async def lifespan(application: FastAPI):
     global hub, bot_manager, room_manager, inference, cameras, recording, blackbox_witness
     global governance, cricket_keeper, system_memory, ethereal_mgr, avatar_studio, vault, evo_orchestrator
@@ -926,27 +1025,17 @@ async def lifespan(application: FastAPI):
     global production_log, timeline_player, waiting_room_manager, hotspot_manager, pipeline_sessions
     global alex_core_instance, alex_bridge, pub_manager_authority, program_audio_state, universal_memory_system, memory_ingestor, bubble_jeremy_adapter
     global irm_controller, performer_manager, cred_store
-    global stt_engine, tts_engine
     global cadet_corps, cadet_awareness
+    global stt_engine, tts_engine, jeremy_intake, jeremy_cases
 
     # This app singleton's lifespan can be entered more than once within a
     # single process: every `with TestClient(app) as c:` against the same
     # `application` object re-triggers ASGI lifespan startup regardless of
     # which fixture or test file constructed that TestClient. Before this
-    # guard existed, every re-entry replayed the entire 12-step boot below —
-    # re-registering every router (confirmed cause of
-    # test_02_routing.py::test_no_duplicate_http_routes failing only under
-    # full-suite order), rebuilding every global singleton from scratch and
-    # discarding whatever the previous entry had already set up, and
-    # re-running step 9's tc_mount(), which is itself non-idempotent and
-    # wraps a new lifespan around the previously-installed one on every call
-    # (confirmed cause of an unbounded RecursionError once enough boots
-    # accumulate in one process — reproduced directly outside pytest: 20
-    # repeated TestClient opens against the same app object with this guard
-    # absent grow the wrapping depth by exactly one layer per open with no
-    # bound). application.state persists on the app singleton across separate
-    # lifespan executions, so it is the correct place to record "already
-    # booted" and make every entry after the first a no-op.
+    # guard existed, re-entry registered routers again and replaced global
+    # owners. Keep those owners on application.state and re-arm their resources.
+    # ThinkingContext now attaches to the existing RoomConductor without wrapping
+    # this lifespan or creating another scheduler or memory store.
     if getattr(application.state, "_pubcast_booted", False):
         # Nested TestClients may enter this singleton from another event loop
         # while its owning lifespan is still active. They borrow the live app;
@@ -958,138 +1047,146 @@ async def lifespan(application: FastAPI):
             finally:
                 application.state._pubcast_lifespan_users -= 1
             return
+        # A failed native stop still owns its capture and scene-data exclusion.
+        # Confirm cleanup before replacing that owner or re-arming other services;
+        # a failed retry refuses this entry without opening more resources.
+        previous_webcam = getattr(application.state, "studio_webcam", None)
+        if previous_webcam is not None:
+            await previous_webcam.close()
         from modules import data_folder_lock
-        rearmed_folder_lock = data_folder_lock.acquire(DATA_DIR, program="PubCast (main.py)")
-        application.state.data_folder_lock = rearmed_folder_lock
-        # The app-object boot guard intentionally prevents re-registering routers
-        # and re-wrapping ThinkingContext on repeated TestClient/lifespan entries.
-        # e-PETE is different: its clean shutdown terminates the owned renderer
-        # subprocess and disconnects the shared bridge. Re-arm only that runtime
-        # component here so the persistent app singleton does not expose stale
-        # "connected" diagnostics on a later lifespan entry.
-        # SystemMemory owns a SQLite connection and is closed at lifespan exit.
-        # Re-open that connection without replaying full boot; RoomConductor keeps
-        # the same SystemMemory object reference across app-singleton re-entry.
-        if blackbox_witness is not None:
-            blackbox_witness.reopen()
-            await blackbox_witness.start_chat_replay()
-        rearmed_system_memory = getattr(application.state, "system_memory", None)
-        if rearmed_system_memory is not None and getattr(rearmed_system_memory, "_conn", None) is None:
-            try:
-                await rearmed_system_memory.init()
-            except Exception:
-                logger.warning("Re-entrant SystemMemory re-arm failed", exc_info=True)
+        # Hold the folder through re-entry setup and writer teardown, just as on cold start.
+        with data_folder_lock.acquire(DATA_DIR, program="PubCast (main.py)") as rearmed_folder_lock:
+            application.state.data_folder_lock = rearmed_folder_lock
+            # The app-object boot guard intentionally prevents re-registering routers
+            # on repeated TestClient/lifespan entries.
+            # e-PETE is different: its clean shutdown terminates the owned renderer
+            # subprocess and disconnects the shared bridge. Re-arm only that runtime
+            # component here so the persistent app singleton does not expose stale
+            # "connected" diagnostics on a later lifespan entry.
+            # SystemMemory owns a SQLite connection and is closed at lifespan exit.
+            # Re-open that connection without replaying full boot; RoomConductor keeps
+            # the same SystemMemory object reference across app-singleton re-entry.
+            if blackbox_witness is not None:
+                blackbox_witness.reopen()
+                await blackbox_witness.start_chat_replay()
+            rearmed_system_memory = getattr(application.state, "system_memory", None)
+            if rearmed_system_memory is not None and getattr(rearmed_system_memory, "_conn", None) is None:
+                try:
+                    await rearmed_system_memory.init()
+                except Exception:
+                    logger.warning("Re-entrant SystemMemory re-arm failed", exc_info=True)
 
-        rearmed_pete = getattr(application.state, "pete_enhanced", None)
-        if rearmed_pete is not None and hasattr(rearmed_pete, "initialize_twin_engine_system"):
-            try:
-                await rearmed_pete.initialize_twin_engine_system()
-                pete_enhanced_routes.set_pete_enhanced_instance(rearmed_pete)
-            except Exception:
-                logger.warning("Re-entrant e-PETE runtime re-arm failed", exc_info=True)
+            rearmed_pete = getattr(application.state, "pete_enhanced", None)
+            if rearmed_pete is not None and hasattr(rearmed_pete, "initialize_twin_engine_system"):
+                try:
+                    await rearmed_pete.initialize_twin_engine_system()
+                    pete_enhanced_routes.set_pete_enhanced_instance(rearmed_pete)
+                except Exception:
+                    logger.warning("Re-entrant e-PETE runtime re-arm failed", exc_info=True)
 
-        rearmed_twin = getattr(application.state, "twin_engine", None)
-        if rearmed_twin is not None and hasattr(rearmed_twin, "startup"):
-            try:
-                await rearmed_twin.startup()
-            except Exception:
-                logger.warning("Re-entrant TwinEngineService re-arm failed", exc_info=True)
+            rearmed_twin = getattr(application.state, "twin_engine", None)
+            if rearmed_twin is not None and hasattr(rearmed_twin, "startup"):
+                try:
+                    await rearmed_twin.startup()
+                except Exception:
+                    logger.warning("Re-entrant TwinEngineService re-arm failed", exc_info=True)
 
-        rearmed_conductor = getattr(application.state, 'room_conductor', None)
-        if rearmed_conductor is not None and bot_manager is not None:
-            for room in sorted({room for cfg in bot_manager.list_configs() for room in cfg.rooms}):
-                await rearmed_conductor.watch_room(room)
+            rearmed_conductor = getattr(application.state, 'room_conductor', None)
+            if rearmed_conductor is not None and bot_manager is not None:
+                for room in sorted({room for cfg in bot_manager.list_configs() for room in cfg.rooms}):
+                    await rearmed_conductor.watch_room(room)
 
-        # Re-entry reuses the already-constructed subsystem owners. Emit explicit
-        # reused-and-ready evidence so startup diagnostics do not go silent.
-        if surface_manager is not None:
-            logger.info("[14] Surface manager ready — reused existing owner")
-        if voxel_asset_manager is not None:
-            asset_count = len(getattr(voxel_asset_manager, "assets", {}) or getattr(voxel_asset_manager, "_assets", {}) or {})
-            logger.info("[16] Voxel asset manager ready — reused existing owner (%d assets)", asset_count)
-        if studio_control is not None:
-            logger.info("[18] Studio Control ready — reused existing owner")
-        if evo_orchestrator is not None:
-            await evo_orchestrator.start(evo_orchestrator._engine_node, evo_orchestrator._camera_manager)
-        rearmed_camera_broadcast = getattr(application.state, "camera_broadcast", None)
-        if rearmed_camera_broadcast is not None:
-            rearmed_camera_broadcast.start()
-        rearmed_camera_pool = getattr(application.state, "camera_pool", None)
-        if rearmed_camera_pool is not None:
-            rearmed_camera_pool.start()
-        rearmed_rust_camera = getattr(application.state, "rust_camera_runtime", None)
-        if rearmed_rust_camera is not None:
-            try:
-                await rearmed_rust_camera.start()
-            except Exception:
-                logger.exception("Rust camera re-entry unavailable")
-        rearmed_performer = getattr(application.state, "avatar_performer_manager", None)
-        if rearmed_performer is not None:
-            application.state.avatar_performer_connect_task = asyncio.create_task(rearmed_performer.start())
-        rearmed_cadet = getattr(application.state, "camera_cadet", None)
-        if rearmed_cadet is not None:
-            try:
-                rearmed_cadet.start()
-            except Exception:
-                logger.exception("Camera Cadet re-entry unavailable")
-        if cadet_awareness is not None:
-            cadet_awareness.start()
-        if cadet_corps is not None:
-            cadet_corps.start()
-        from modules.performance.studio_webcam import StudioWebcam
-        studio_webcam = StudioWebcam()
-        application.state.studio_webcam = studio_webcam
-        application.state._pubcast_lifespan_users = 1
-        try:
-            yield
-        finally:
-            application.state._pubcast_lifespan_users = 0
-            if cadet_corps is not None:
-                await cadet_corps.stop_all()
-            if cadet_awareness is not None:
-                await cadet_awareness.stop()
-            # Re-entry holds the data folder again for as long as it runs (the first boot let it go at shutdown).
-            rearmed_folder_lock.release()
-            if timeline_player is not None:
-                await timeline_player.stop()
-            if rearmed_cadet is not None:
-                await rearmed_cadet.stop()
-            await studio_webcam.close()
-            await _finish_recordings_at_shutdown(application)
+            # Re-entry reuses the already-constructed subsystem owners. Emit explicit
+            # reused-and-ready evidence so startup diagnostics do not go silent.
+            if surface_manager is not None:
+                logger.info("[14] Surface manager ready — reused existing owner")
+            if voxel_asset_manager is not None:
+                asset_count = len(getattr(voxel_asset_manager, "assets", {}) or getattr(voxel_asset_manager, "_assets", {}) or {})
+                logger.info("[16] Voxel asset manager ready — reused existing owner (%d assets)", asset_count)
+            if studio_control is not None:
+                logger.info("[18] Studio Control ready — reused existing owner")
+            if evo_orchestrator is not None:
+                await evo_orchestrator.start(evo_orchestrator._engine_node, evo_orchestrator._camera_manager)
+            rearmed_camera_broadcast = getattr(application.state, "camera_broadcast", None)
             if rearmed_camera_broadcast is not None:
-                await rearmed_camera_broadcast.stop()
-            await _stop_performer_link(application)
+                rearmed_camera_broadcast.start()
+            rearmed_camera_pool = getattr(application.state, "camera_pool", None)
+            if rearmed_camera_pool is not None:
+                rearmed_camera_pool.start()
+            rearmed_rust_camera = getattr(application.state, "rust_camera_runtime", None)
             if rearmed_rust_camera is not None:
                 try:
-                    await rearmed_rust_camera.stop()
+                    await rearmed_rust_camera.start()
                 except Exception:
-                    logger.exception("Rust camera re-entry shutdown failed")
-            if rearmed_camera_pool is not None:
-                rearmed_camera_pool.close()
-            if evo_orchestrator is not None:
-                await evo_orchestrator.stop()
-            if rearmed_conductor is not None:
-                await rearmed_conductor.shutdown()
-            if bot_manager is not None:
-                await bot_manager.shutdown()
-            if blackbox_witness is not None:
-                await blackbox_witness.stop_chat_replay()
-                blackbox_witness.close()
-            if rearmed_pete is not None and hasattr(rearmed_pete, "shutdown_twin_engine_system"):
+                    logger.exception("Rust camera re-entry unavailable")
+            rearmed_performer = getattr(application.state, "avatar_performer_manager", None)
+            if rearmed_performer is not None:
+                application.state.avatar_performer_connect_task = asyncio.create_task(rearmed_performer.start())
+            rearmed_cadet = getattr(application.state, "camera_cadet", None)
+            if rearmed_cadet is not None:
                 try:
-                    await rearmed_pete.shutdown_twin_engine_system()
+                    rearmed_cadet.start()
                 except Exception:
-                    logger.debug("Re-entrant e-PETE shutdown failed", exc_info=True)
-            if rearmed_twin is not None and hasattr(rearmed_twin, "shutdown"):
-                try:
-                    await rearmed_twin.shutdown()
-                except Exception:
-                    logger.debug("Re-entrant TwinEngineService shutdown failed", exc_info=True)
-            if rearmed_system_memory is not None and hasattr(rearmed_system_memory, "close"):
-                try:
-                    await rearmed_system_memory.close()
-                except Exception:
-                    logger.debug("Re-entrant SystemMemory shutdown failed", exc_info=True)
+                    logger.exception("Camera Cadet re-entry unavailable")
+            from modules.performance.studio_webcam import StudioWebcam
+            studio_webcam = StudioWebcam(
+                scene_data_active=application.state.production_router.recording_modes.scene_data_active)
+            application.state.studio_webcam = studio_webcam
+            recording.scene_data_start_check = studio_webcam.assert_scene_data_available
+            application.state._pubcast_lifespan_users = 1
+            try:
+                if cadet_awareness is not None:
+                    cadet_awareness.start()
+                if cadet_corps is not None:
+                    cadet_corps.start()
+                async with _jeremy_intake_recovery(jeremy_cases, jeremy_intake):
+                    yield
+            finally:
+                application.state._pubcast_lifespan_users = 0
+                if timeline_player is not None:
+                    await timeline_player.stop()
+                if cadet_corps is not None:
+                    await cadet_corps.stop_all()
+                if cadet_awareness is not None:
+                    await cadet_awareness.stop()
+                if rearmed_cadet is not None:
+                    await rearmed_cadet.stop()
+                await _close_studio_webcam_at_shutdown(application)
+                await _finish_recordings_at_shutdown(application)
+                if rearmed_camera_broadcast is not None:
+                    await rearmed_camera_broadcast.stop()
+                await _stop_performer_link(application)
+                if rearmed_rust_camera is not None:
+                    try:
+                        await rearmed_rust_camera.stop()
+                    except Exception:
+                        logger.exception("Rust camera re-entry shutdown failed")
+                if rearmed_camera_pool is not None:
+                    rearmed_camera_pool.close()
+                if evo_orchestrator is not None:
+                    await evo_orchestrator.stop()
+                if rearmed_conductor is not None:
+                    await rearmed_conductor.shutdown()
+                if bot_manager is not None:
+                    await bot_manager.shutdown()
+                if blackbox_witness is not None:
+                    await blackbox_witness.stop_chat_replay()
+                    blackbox_witness.close()
+                if rearmed_pete is not None and hasattr(rearmed_pete, "shutdown_twin_engine_system"):
+                    try:
+                        await rearmed_pete.shutdown_twin_engine_system()
+                    except Exception:
+                        logger.debug("Re-entrant e-PETE shutdown failed", exc_info=True)
+                if rearmed_twin is not None and hasattr(rearmed_twin, "shutdown"):
+                    try:
+                        await rearmed_twin.shutdown()
+                    except Exception:
+                        logger.debug("Re-entrant TwinEngineService shutdown failed", exc_info=True)
+                if rearmed_system_memory is not None and hasattr(rearmed_system_memory, "close"):
+                    try:
+                        await rearmed_system_memory.close()
+                    except Exception:
+                        logger.debug("Re-entrant SystemMemory shutdown failed", exc_info=True)
         return
     # Hold the data folder before the first write, so a second PubCast or PubPartner window on the same folder
     # stops with a plain message instead of forking memory records (modules/data_folder_lock.py). Let go at the
@@ -1132,7 +1229,14 @@ async def lifespan(application: FastAPI):
         try:
             requested_tick_hz = float(os.getenv("PUBCAST_CHOREO_TICK_HZ", "30"))
             tick_hz = max(10.0, min(60.0, requested_tick_hz))
-            choreo_controller = ChoreographyController(hub=hub, tick_hz=tick_hz)
+            choreo_controller = ChoreographyController(
+                hub=hub,
+                tick_hz=tick_hz,
+                scene_frame_sink=(
+                    bubble_routes_module.consume_choreography_frame
+                    if _HAS_BUBBLE_STACK and bubble_routes_module is not None else None
+                ),
+            )
             # The status route (modules/runtime_control_routes.py) looks on app.state, as for
             # performance_manager above; without this it reported "unavailable" while this ran.
             application.state.choreo_controller = choreo_controller
@@ -1173,6 +1277,7 @@ async def lifespan(application: FastAPI):
     )
 
     # 3a. Auth / user database
+    application.state.check_owner_session = userdb.check_owner_session
     try:
         await userdb.init_db()
         await userdb.create_owner_if_not_exists()
@@ -1294,8 +1399,9 @@ async def lifespan(application: FastAPI):
     # is checked and put into his own vessel (data/pubpartner/vessels/jeremy.pubpartner), where each person's case
     # record is kept too. Jeremy is not a chat bot (2026-12-15) and makes no model call, so nothing "wears" it.
     # A bad or missing wardrobe is logged, never fatal.
-    from modules.jeremy_vessel import keep_jeremy_identity
-    application.state.jeremy_vessel = keep_jeremy_identity(DATA_DIR)
+    from modules.jeremy_vessel import keep_jeremy_identity, wardrobe_path
+    application.state.jeremy_vessel = keep_jeremy_identity(
+        DATA_DIR, packaged=wardrobe_path(Path(__file__).resolve().parent / "data"))
     if application.state.jeremy_vessel.get("ok"):
         logger.info("Jeremy's identity is in his vessel (%s characters)", application.state.jeremy_vessel["identity_chars"])
     else:
@@ -1306,16 +1412,19 @@ async def lifespan(application: FastAPI):
             room = payload['room']
             if any(room in cfg.rooms for cfg in bot_manager.list_configs()):
                 await conductor.watch_room(room)
-                await conductor.on_message(room, str(payload.get('user_id') or ''), str(payload.get('text') or ''))
+                accepted = await conductor.on_message(
+                    room, str(payload.get('user_id') or ''), str(payload.get('text') or ''),
+                    message_id=payload.get('message_id'))
+                if not accepted:
+                    return  # This committed hub event has already reached the conductor/cast.
                 # A person's line (never a character's, an AI walker's or a nudge) is a conversation turn: Jeremy may
                 # invite a character on a free local model to reflect, then ask whether it wants to share
                 # (modules/room_conductor.py, wired 2026-12-14). In the background so chat never waits on it.
                 _uid = str(payload.get('user_id') or '')
                 if _uid and not _uid.startswith('__') and not payload.get('nudge') and not bot_manager._is_machine(_uid):
-                    _turn = asyncio.create_task(conductor.process_conversation_turn(
-                        str(payload.get('text') or ''), {'room_id': room, 'user_id': _uid}))
-                    _turn.add_done_callback(lambda t: t.cancelled() or not t.exception() or
-                                            logger.warning("Jeremy conversation turn failed: %s", t.exception()))
+                    conductor.schedule_conversation_turn(
+                        str(payload.get('text') or ''),
+                        {'room_id': room, 'user_id': _uid, 'message_id': payload.get('message_id')})
         await bot_manager.on_chat_message(payload)
     hub.on_chat_callback = communications_chat_callback
     bot_manager.bridge = nudge_bridge
@@ -1420,11 +1529,24 @@ async def lifespan(application: FastAPI):
         _performance_sends.add(task)
         task.add_done_callback(_performance_sends.discard)
 
+    def _authorize_performance_control(identity: dict) -> bool:
+        # Reuse the production director's existing delegation. Physics controls
+        # do not create a second owner or grant somebody slate editing rights.
+        from modules.auth import role_gte
+        slate_router = getattr(application.state, "slate_router", None)
+        slate = slate_router.store.current() if slate_router else None
+        if slate and slate.get("phase") != "ended":
+            actor = identity.get("user_id")
+            return actor == slate.get("director_id") or actor in slate.get("editors", [])
+        return role_gte(identity.get("role", "guest"), "mod")
+
     performance_authority = PerformanceAuthority(record=production_router.recording_modes.record_event,
-                                                 broadcast=_broadcast_performance)
+                                                 broadcast=_broadcast_performance,
+                                                 storage_path=DATA_DIR / "performance_baseline.json")
     application.state.performance_authority = performance_authority
     production_router.recording_modes.snapshot_providers.append(performance_authority.snapshot)
-    application.include_router(create_performance_router(performance_authority))
+    application.include_router(create_performance_router(
+        performance_authority, authorize_control=_authorize_performance_control))
     # Reconstruction: render a stopped take from its show data, from any camera (modules/reconstruction.py).
     from modules.reconstruction_routes import ReconstructionService, create_reconstruction_router
     reconstruction_service = ReconstructionService(recording)
@@ -1524,8 +1646,9 @@ async def lifespan(application: FastAPI):
 
     from modules.performance.studio_webcam import StudioWebcam, create_studio_webcam_router
 
-    studio_webcam = StudioWebcam()
+    studio_webcam = StudioWebcam(scene_data_active=production_router.recording_modes.scene_data_active)
     application.state.studio_webcam = studio_webcam
+    recording.scene_data_start_check = studio_webcam.assert_scene_data_available
     application.include_router(create_studio_webcam_router())
 
     from modules.performance.avatar_adapter import AvatarPerformanceAdapter
@@ -1589,7 +1712,7 @@ async def lifespan(application: FastAPI):
     application.include_router(create_positions_router(positions, presence, PositionsHost(
         people=_account_people, inside=_people_inside, lift=governance_router.lift, read_log=governance.get_audit_log,
         write_log=governance._audit, verify_log=governance.verify_audit, barred=_cricket_barred,
-        changed=_positions_changed, muted=governance.is_muted, role_of=_role_of, frozen=_is_held_still,
+        changed=_positions_changed, session_closed=_jeremy_session_closed, muted=governance.is_muted, role_of=_role_of, frozen=_is_held_still,
         chat_banned=speech.chat_banned, chat_bans=speech.chat_bans, muted_by=governance.muted_by,
         standing=lambda: [{"user": b.user_id, "kind": b.ban_type.value, "reason": b.reason, "by": b.issued_by}
                           for b in governance.active_bans()],
@@ -1597,7 +1720,6 @@ async def lifespan(application: FastAPI):
         bring_back=lambda identity, target: _bring_back(host_router.host, identity, target),
         talks=lambda identity: _talks_for(host_router.host, identity),
         appoint_talk=_appoint_talk,
-        close_crickets=_close_session_crickets,
         decide_talk=lambda identity, target, outcome: _decide_talk(host_router.host, identity, target, outcome))))
     application.state.slate_router.store.may_open = lambda user: (not _cricket_barred(user)
                                                                  and positions.can(user, None, "open_production"))
@@ -1635,24 +1757,15 @@ async def lifespan(application: FastAPI):
     cricket_roster.is_open = lambda sid: sid == _STANDING_SESSION or any(s["id"] == sid for s in positions.sessions())
     # What a Cricket can't answer, Jeremy Cricket reads: the host, security, the owner or Jeremy (modules/jeremy_queue.py).
     from modules.jeremy_queue import JeremyIntake
-    global jeremy_intake
     jeremy_intake = JeremyIntake(DATA_DIR / "crickets" / "jeremy_intake.db", log=governance._audit)
     # Jeremy's case memory (modules/jeremy_cases.py): every try and how it turned out, and the odds from them. It lives
     # in Jeremy's own store, next to SystemMemory, not in a database of its own.
-    from modules.jeremy_cases import JeremyCases
-    global jeremy_cases
+    from modules.jeremy_cases import JeremyCases, current_build
+    # Seed and review use the same cached identity. Keep archive I/O off the event loop.
+    await asyncio.to_thread(current_build)
     jeremy_cases = JeremyCases(DATA_DIR / "system" / "system_memory.db")
-    for queued_item in jeremy_intake.waiting():
-        _remember_jeremy_intake_case(queued_item)
-    # Also recover a close interrupted between the positions commit and the housekeeping receipt.
-    try:
-        pending_cleanup = set(jeremy_cases.open_refs("cricket_cleanup"))
-        issued_sessions = {row["session_id"] for row in cricket_roster.issued()}
-        pending_cleanup.update(sid for sid in issued_sessions if positions.is_closed(sid))
-        for session_id in sorted(pending_cleanup):
-            _close_session_crickets(session_id)
-    except Exception:
-        logger.exception("Could not recover pending Cricket housekeeping")
+    for queued_item in await asyncio.to_thread(jeremy_intake.waiting):
+        await asyncio.to_thread(_remember_jeremy_intake_case, queued_item)
     # The starting library (modules/case_library.py, blueprint 9.3, 2026-12-15): the user manual's procedures, Jeremy's
     # protocols and the test kit's development cases, seeded at every start (nothing already there is added twice). It
     # is a first guess only, kept apart from results seen. Never fatal: a start without it still has every case seen.
@@ -1789,7 +1902,8 @@ async def lifespan(application: FastAPI):
         viewer=_cricket_viewer, may_send=_cricket_may_send, barred=_cricket_barred, name_of=_cricket_name_of,
         people=_people_names, senior=_is_senior, in_charge=_in_charge, on_change=_cricket_changed,
         session_here=_cricket_session_here, on_jeremy=_jeremy_first_look, record_case=_jeremy_case,
-        cases=jeremy_cases, person_cases=person_cases, protocols=system_memory),
+        cases=jeremy_cases, person_cases=person_cases, protocols=system_memory,
+        consult_alex_dialogue=_jeremy_dialogue_consult),
         roster=cricket_roster, places=ManualMap(Path(__file__).resolve().parent), intake=jeremy_intake,
         door_for=lambda user, role, room: pubworld_doors.room_status(user, role, room),
         investigate=investigation_router.investigate))
@@ -1991,49 +2105,8 @@ async def lifespan(application: FastAPI):
     else:
         logger.info("[8/12] BYOK — not available")
 
-    # 9. ThinkingContext
-    #
-    # tc_mount() is not idempotent: it captures whatever is currently set as
-    # application.router.lifespan_context and wraps a NEW lifespan around it,
-    # then reassigns application.router.lifespan_context to that wrapper. This
-    # boot sequence *is* application.router.lifespan_context (it runs on every
-    # ASGI lifespan startup, once per app boot). Calling tc_mount() from inside
-    # it therefore wraps this very lifespan around its own previously-installed
-    # wrapper on every re-entrant boot (a second TestClient/server start on the
-    # same app object, a test suite that opens more than one TestClient against
-    # main.app, a process restart of the ASGI lifespan without a fresh app
-    # object) — each boot nests one more layer, with no matching unwrap. The
-    # chain is unbounded: enough accumulated boots against the same app
-    # eventually exceed Python's recursion limit on entry/exit of the nested
-    # async-context-manager chain (observed directly: RecursionError inside
-    # TestClient.wait_startup on the ~500th cumulative full-suite boot).
-    #
-    # application.state persists on the app singleton across separate lifespan
-    # executions (Starlette does not reset it between boots), so it is a valid
-    # place to mark "already mounted for this app object" and skip re-wrapping
-    # on every subsequent boot. This guards the call site only; it does not
-    # modify thinking_context/mount.py, whose documented contract is a single
-    # call at app-build time — this restores that contract without touching
-    # the library.
-    if _HAS_THINKING_CONTEXT and tc_mount is not None:
-        if getattr(application.state, "thinking_context", None) is not None:
-            logger.info("[9/12] ThinkingContext — already mounted on this app, skipping re-mount")
-        else:
-            try:
-                adapter    = PubCastContextAdapter(hub, bot_manager)
-                characters = _build_character_profiles()
-                tc_mount(
-                    application, adapter,
-                    characters=characters,
-                    snapshot_path=str(DATA_DIR / "memory_snapshot.json"),
-                    startup_rooms=["studio", "green_room"],
-                )
-                logger.info("[9/12] ThinkingContext registered — %d characters (its wrapper lifespan "
-                            "only runs on the next app start; RoomConductor [12/12] drives rooms now)", len(characters))
-            except Exception as exc:
-                logger.warning("[9/12] ThinkingContext failed: %s", exc)
-    else:
-        logger.info("[9/12] ThinkingContext — not available")
+    # 9. ThinkingContext's compatibility handle is attached to RoomConductor in
+    # step 15b. This host owns its lifecycle and memory; mount() is for standalone hosts.
 
     # 10. Ethereal Avatars
     if _HAS_ETHEREAL and EtherealAvatarManager is not None:
@@ -2138,6 +2211,8 @@ async def lifespan(application: FastAPI):
             if _HAS_BUBBLE_STACK and bubble_routes_module is not None and hasattr(bubble_routes_module, "get_bubble_summary"):
                 _room_conductor.set_bubble_summary_provider(bubble_routes_module.get_bubble_summary)
             application.state.room_conductor = _room_conductor
+            if _HAS_THINKING_CONTEXT and tc_attach_conductor is not None:
+                tc_attach_conductor(application, _room_conductor)
             for room in sorted({room for cfg in bot_manager.list_configs() for room in cfg.rooms}):
                 await _room_conductor.watch_room(room)
             logger.info("[15b] RoomConductor (Jeremy Cricket) ready — conducting conversations")
@@ -2187,6 +2262,8 @@ async def lifespan(application: FastAPI):
                 owns_bridge=False,
             )
             candidate_pete.to_jeremy = _e_pete_to_jeremy
+            # This read-only receipt check does not assign episode identity.
+            candidate_pete.incident_history_exists = lambda source: jeremy_intake.has_incident_source(source)
             # The camera runtime owns the renderer process; e-PETE connects to it and asks it to restart.
             candidate_pete.renderer_owner = getattr(application.state, "rust_camera_runtime", None)
             pete_ready = await candidate_pete.initialize_twin_engine_system()
@@ -2494,7 +2571,8 @@ async def lifespan(application: FastAPI):
     application.state.data_dir = DATA_DIR
     application.state._pubcast_lifespan_users = 1
 
-    yield
+    async with _jeremy_intake_recovery(jeremy_cases, jeremy_intake):
+        yield
     application.state._pubcast_lifespan_users = 0
 
     # — Shutdown —
@@ -2512,7 +2590,7 @@ async def lifespan(application: FastAPI):
         await timeline_player.stop()
     if mocap is not None:
         await mocap.stop_stream()
-    await studio_webcam.close()
+    await _close_studio_webcam_at_shutdown(application)
     await _finish_recordings_at_shutdown(application)
     _peq_watcher = getattr(application.state, "peq_observer", None)
     if _peq_watcher is not None:
@@ -2713,6 +2791,7 @@ async def serve_airlock():
 
 @app.get("/health")
 async def health():
+    local_model_service = getattr(app.state, "local_model_service", None)
     return {
         "status": "ok", "version": "5.5.0",
         "systems": {
@@ -2720,6 +2799,7 @@ async def health():
             "rooms":              len(room_manager.list_rooms()) if room_manager else 0,
             "bots":               len(bot_manager.list_configs()) if bot_manager else 0,
             "inference":          inference.status() if inference else None,
+            "local_model":        local_model_service.snapshot() if local_model_service else None,
             "cameras":            len(cameras.list_sources()) if cameras else 0,
             "recording_profiles": len(recording.list_profiles()) if recording else 0,
             "governance":         governance is not None,
@@ -4433,13 +4513,46 @@ async def pub_manager_action(request: Request, identity: Dict[str, Any] = Depend
     result = validate_action(action_id)
     if result.get("requires_approval"):
         return {"ok": False, "result": result, "message": "Action requires explicit approval or is unknown."}
-    execution = await _execute_pub_manager_recovery_action(action_id)
+    from modules.pub_manager_recovery import interpret_execution_result
+    import uuid
+    operation_id = "recovery-" + uuid.uuid4().hex
+    started_at = time.time()
+    try:
+        execution = await _execute_pub_manager_recovery_action(action_id)
+        # The readback is part of this same dispatched operation. If it fails
+        # after a write, retain correlation and require inspection before retry.
+        if action_id == "assets.check_manifest":
+            execution["postcondition"] = _action_observation(operation_id, action_id, execution.get("ok") is True,
+                "The avatar manifest exists and parses as JSON; referenced assets were not rendered.",
+                "filesystem_readback", {"manifest_readable": execution.get("ok") is True,
+                                         "entries": execution.get("entries")})
+        elif action_id == "issue.export":
+            saved = json.loads(Path(execution["path"]).read_text(encoding="utf-8"))
+            execution["postcondition"] = _action_observation(operation_id, action_id, saved == execution["report"],
+                "The issue report was written and read back.", "filesystem_readback",
+                {"report_matches": saved == execution["report"]})
+        outcome = interpret_execution_result(execution, operation_id=operation_id, action_id=action_id,
+                                             not_before=started_at)
+    except Exception as exc:
+        # A lost result can follow a real effect. Keep the operation identity and
+        # require inspection; never turn that uncertainty into an automatic retry.
+        outcome = interpret_execution_result(None, operation_id=operation_id, action_id=action_id,
+            state="uncertain", error="The executor did not return a complete result.", not_before=started_at)
+        code = exc.status_code if isinstance(exc, HTTPException) else 500
+        detail = exc.detail if isinstance(exc, HTTPException) else "The command outcome is uncertain. Inspect the system before retrying."
+        logger.warning("Recovery action %s did not return a result (%s)", action_id, type(exc).__name__)
+        return JSONResponse(status_code=code, content={"ok": False, "detail": detail, "result": result,
+            "outcome": outcome, "goal_verified": None, "actor": str(identity.get("user_id") or "director")})
     return {
-        "ok": True,
+        "ok": outcome["ok"],
         "result": result,
         "execution": execution,
+        "outcome": outcome,
+        "goal_verified": outcome["goal_verified"],
         "actor": str(identity.get("user_id") or "director"),
-        "message": "Recovery action executed.",
+        "message": ("The observed result was verified." if outcome["goal_verified"] is True
+                    else "The action failed." if outcome["state"] == "failed"
+                    else "The action returned; its intended result has not been verified."),
     }
 @app.get("/api/pub-manager/issue-report")
 async def pub_manager_issue_report():
@@ -4701,6 +4814,7 @@ async def register_session_user(request: Request, identity: Dict[str, Any] = Dep
         care_profile=care_profile,
     )
     entry_context = await _alex_entry_context(
+        identity=identity,
         user_id=user_id,
         session_id=session_id,
         project_id=project_id,
@@ -4722,8 +4836,14 @@ async def session_roster(session_id: str):
     return {'ok': True, 'session_id': session_id, 'participants': session_runtime.get_roster(DATA_DIR, session_id)}
 
 
+def _may_read_own_context(identity: Dict[str, Any], user_id: str) -> bool:
+    """Administrative participant actions do not grant another person's private context."""
+    return bool(identity.get("authenticated") and identity.get("user_id") == user_id)
+
+
 async def _alex_entry_context(
     *,
+    identity: Dict[str, Any],
     user_id: str,
     session_id: str,
     project_id: str,
@@ -4732,7 +4852,7 @@ async def _alex_entry_context(
     metadata: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """Build the Alex/Jeremy entry packet, preferring warm resurrection when available."""
-    if not alex_bridge:
+    if not alex_bridge or not _may_read_own_context(identity, user_id):
         return {"packet": None, "jeremy_whisper": "", "resurrection": None}
 
     try:
@@ -4860,8 +4980,9 @@ async def update_session_role(session_id: str, request: Request, identity: Dict[
         )
     except KeyError as exc:
         raise HTTPException(404, str(exc))
-    bridge_packet = alex_bridge.current_packet(user_id=participant.get('user_id'), session_id=session_id) if alex_bridge else None
-    return {'ok': True, 'participant': participant, 'alex_bridge': bridge_packet, 'jeremy_whisper': alex_bridge.jeremy_whisper(user_id=participant.get('user_id'), session_id=session_id) if alex_bridge else ''}
+    private_reply = alex_bridge and _may_read_own_context(identity, participant.get('user_id'))
+    bridge_packet = alex_bridge.current_packet(user_id=participant.get('user_id'), session_id=session_id) if private_reply else None
+    return {'ok': True, 'participant': participant, 'alex_bridge': bridge_packet, 'jeremy_whisper': alex_bridge.jeremy_whisper(user_id=participant.get('user_id'), session_id=session_id) if private_reply else ''}
 
 
 @app.get("/api/session/{session_id}/call-menu")
@@ -4879,6 +5000,7 @@ async def resolve_dressing_room(request: Request, identity: Dict[str, Any] = Dep
     project_id = _bounded_text(body.get('project_id') or 'default', max_len=120)
     resolved = session_runtime.resolve_dressing_room(DATA_DIR, session_id=session_id, user_id=user_id, display_name=display_name, project_id=project_id)
     entry_context = await _alex_entry_context(
+        identity=identity,
         user_id=user_id,
         session_id=session_id,
         project_id=project_id,
@@ -4997,7 +5119,9 @@ async def alex_jeremy_signal(request: Request, identity: Dict[str, Any] = Depend
         reason=_bounded_text(body.get('reason') or 'unspecified', max_len=240),
         payload=_object_or_empty(body.get('payload'), field_name='payload'),
     )
-    return {'ok': True, 'alex_bridge': packet, 'jeremy_whisper': alex_bridge.jeremy_whisper(user_id=user_id, session_id=body.get('session_id') or 'default')}
+    private_reply = _may_read_own_context(identity, user_id)
+    return {'ok': True, 'alex_bridge': packet if private_reply else None,
+            'jeremy_whisper': alex_bridge.jeremy_whisper(user_id=user_id, session_id=body.get('session_id') or 'default') if private_reply else ''}
 
 
 @app.get("/api/alex-jeremy/packet")
@@ -5477,37 +5601,109 @@ jeremy_cases = None            # modules/jeremy_cases.JeremyCases: Jeremy's case
 person_cases = None            # modules/person_cases.PersonCases: each person's case record, in Jeremy's vessel
 
 
-def _close_session_crickets(session_id: str) -> bool:
-    """Record the closed-session request, give it to Jeeves, and verify the roster before closing the case."""
+def _jeremy_operating_context() -> Dict[str, Any]:
+    """Observe existing owners without starting anything or copying their private payloads."""
+    from modules.jeremy_operating_context import snapshot
+    conductor = getattr(app.state, "room_conductor", None)
+    owners = {
+        "runtime": True, "hub": hub is not None,
+        "room_conductor": conductor is not None and not getattr(conductor, "_stopping", False),
+        "system_memory": system_memory is not None and getattr(system_memory, "_conn", None) is not None,
+        "intake": jeremy_intake is not None, "case_library": jeremy_cases is not None,
+        "authority": pub_manager_authority is not None, "audio": program_audio_state is not None,
+        "recording": recording is not None, "motion": mocap is not None,
+        "performance": performance_manager is not None, "storage": DATA_DIR.is_dir(),
+    }
+    rows = {name: {"system": name, "initialized": initialized,
+                   "available": None if initialized else False,
+                   "reason": "owner_initialized" if initialized else "owner_absent"}
+            for name, initialized in owners.items()}
+    rows["runtime"].update(available=True, reason="state_read")
+    readers = {
+        "room_conductor": lambda: {"watcher_count": conductor.get_stats()["rooms_watched"]},
+        "audio": lambda: {"mix_sequence": program_audio_state.status()["mix_sequence"]},
+        "performance": lambda: {"profile": performance_manager.active_profile},
+    }
+    def recording_state():
+        sessions = recording.list_sessions()
+        states = [item.get("state") if isinstance(item, dict) else getattr(item, "state", None)
+                  for item in sessions]
+        return {"session_count": len(sessions), "active_session_count": sum(
+            str(getattr(state, "value", state)).lower() in {"active", "recording", "countdown"} for state in states)}
+    readers["recording"] = recording_state
+    for name, read in readers.items():
+        if not owners[name]:
+            continue
+        try:
+            rows[name].update(facts=read(), reason="state_read")
+        except Exception:
+            rows[name].update(available=False, reason="read_failed")
+    return snapshot(list(rows.values()))
+
+
+def _system_check_line(context: Optional[Dict[str, Any]] = None) -> str:
+    from modules.jeremy_operating_context import summary
+    return summary(context if context is not None else _jeremy_operating_context())
+
+
+async def _jeremy_owner(identity: Dict[str, Any] = Depends(current_identity)) -> Dict[str, Any]:
+    # Match the existing intake boundary, including when development auth is off.
+    if not identity.get("authenticated"):
+        raise HTTPException(401, "Sign in to read Jeremy's operating context and protocols.")
+    if identity.get("role") != "owner":
+        raise HTTPException(403, "Only the owner reads or changes Jeremy's protocols.")
+    return identity
+
+
+@app.get("/api/jeremy/operating-context")
+async def jeremy_operating_context(identity: Dict[str, Any] = Depends(_jeremy_owner)):
+    context = _jeremy_operating_context()
+    return {"ok": True, "context": context, "summary": _system_check_line(context)}
+
+
+@app.get("/api/jeremy/protocols")
+async def jeremy_protocols_view(topic: str = "", scope: str = "global",
+                               identity: Dict[str, Any] = Depends(_jeremy_owner)):
+    if system_memory is None or getattr(system_memory, "_conn", None) is None:
+        raise HTTPException(503, "Jeremy's protocol store is not running.")
+    if not scope.strip() or len(scope) > 120 or len(topic) > 120:
+        raise HTTPException(400, "Use a topic and scope of at most 120 characters.")
+    history = await system_memory.get_protocol_history(topic or None, scope=scope)
+    if topic:
+        view = await system_memory.get_protocol_view(topic, scope=scope)
+        return {"ok": True, "view": view, "history": history}
+    topics = sorted({row["topic"] for row in history})
+    return {"ok": True, "views": [await system_memory.get_protocol_view(name, scope=scope) for name in topics]}
+
+
+@app.post("/api/jeremy/protocols")
+async def jeremy_protocol_revision(request: Request, identity: Dict[str, Any] = Depends(_jeremy_owner)):
+    from modules.system_memory import ProtocolRevisionConflict
+    if system_memory is None or getattr(system_memory, "_conn", None) is None:
+        raise HTTPException(503, "Jeremy's protocol store is not running.")
+    body = await _json_dict(request)
+    topic, content, scope = body.get("topic"), body.get("content", ""), body.get("scope", "global")
+    operation, revision, targets = body.get("operation"), body.get("expected_revision"), body.get("target_ids", [])
+    if not isinstance(topic, str) or not topic.strip() or len(topic) > 120 or not isinstance(content, str) \
+            or len(content) > 20000 or not isinstance(scope, str) or not scope.strip() or len(scope) > 120:
+        raise HTTPException(400, "Give a topic, scope and the exact protocol text (at most 20,000 characters).")
+    if not isinstance(operation, str) or operation not in {"establish", "supplement", "replace", "retract", "archive", "clarify"} \
+            or type(revision) is not int or revision < 0 or not isinstance(targets, list) \
+            or any(type(target) is not int or target < 1 for target in targets):
+        raise HTTPException(400, "Choose an operation, the revision you read and any target entry IDs.")
     try:
-        if not positions.is_closed(session_id):
-            raise ValueError("Session closure is not confirmed")
-        case = jeremy_cases.open_case("cricket_cleanup", session_id, "Retire Crickets from a closed session")
-        if case["status"] == "open":
-            from modules.jeeves import retire_crickets
-
-            retire_crickets(case, positions, cricket_roster)
-        if cricket_roster.issued(session_id):
-            raise RuntimeError("Closed session still has issued Crickets")
-        if case["status"] == "open":
-            jeremy_cases.close(case["id"], "Jeeves processed the closed session. The roster confirms no issued bindings remain.")
-        return True
-    except Exception:
-        logger.exception("Cricket housekeeping pending for session %s", session_id)
-        return False
-
-
-def _system_check_line() -> str:
-    """Jeremy's first look at a failing system: which of the studio's parts are running (the Pub Manager's status)."""
-    try:
-        status = _pub_manager_raw_status()
-    except Exception as exc:
-        return f"System check could not run: {exc}"[:300]
-    parts = {name: part for name, part in status.items() if isinstance(part, dict)}
-    down = [name.replace("_", " ") for name, part in parts.items()
-            if part.get("warning") or part.get("severity") in ("warn", "error")]
-    return (f"System check: {len(parts) - len(down)} of {len(parts)} parts running."
-            + (f" Not running or not complete: {', '.join(down)}." if down else ""))
+        entry_id = await system_memory.store_protocol(
+            topic, content, operation=operation, target_ids=targets, scope=scope,
+            expected_revision=revision, source="owner:" + str(identity["user_id"]),
+            effective_from=body.get("effective_from"), effective_until=body.get("effective_until"))
+    except ProtocolRevisionConflict as exc:
+        raise HTTPException(409, {"message": "The protocol changed. Read it again before revising it.",
+                                  "expected_revision": exc.expected_revision,
+                                  "current_revision": exc.current_revision}) from None
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from None
+    return {"ok": True, "entry_id": entry_id,
+            "view": await system_memory.get_protocol_view(topic, scope=scope)}
 
 
 def _what_led_to(item: Dict[str, Any]) -> Optional[Dict[str, Any]]:
@@ -5516,13 +5712,25 @@ def _what_led_to(item: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     the last day whose manual answer did not get them there (they tried the manual, it failed, then this came to
     Jeremy). Only the case's id is kept, never anyone's words. None when nothing led to it."""
     rid = item.get("report_id") or ""
-    if jeremy_cases is None or not item.get("subject", "").startswith("request ") or not rid:
+    if jeremy_cases is None or cricket_line is None or not rid:
         return None
-    case = jeremy_cases.find("cricket", rid)
-    if case is not None or cricket_line is None:
-        return case
+    # Only the private-line escalation producer (cricket_line.jeremy_cricket_reads)
+    # uses this exact subject and receipt. Cadets, investigations, memory requests
+    # and engine monitors also carry report IDs; those are different namespaces.
+    from modules.jeremy_queue import CRICKET_REQUEST_SOURCE
+    source = item.get("report_source") or "jeremy_cricket"
+    if (item.get("sender") != "jeremy_cricket" or item.get("subject") != f"request {rid}"
+            or source not in (CRICKET_REQUEST_SOURCE, "jeremy_cricket")
+            or not any(report.get("source") == source and report.get("ref") == rid
+                       for report in item.get("reports", []))):
+        return None
     try:
+        # Resolve the real request before its case; a retained case alone does not
+        # establish that this item actually originated on the private line.
         user = cricket_line.about(rid)["user"]
+        case = jeremy_cases.find("cricket", rid)
+        if case is not None:
+            return case
         since = time.time() - 86400
         for earlier in cricket_line.mine(user):
             if earlier["id"] == rid or (earlier.get("updated") or 0) < since:
@@ -5530,6 +5738,11 @@ def _what_led_to(item: Dict[str, Any]) -> Optional[Dict[str, Any]]:
             case = jeremy_cases.find("cricket", earlier["id"])
             if case and case["tries"] and case["tries"][-1]["result"] in ("red", "partial"):
                 return case
+    except CricketLineError as exc:
+        if exc.status == 404:
+            logger.warning("Cricket request provenance missing for Jeremy item %s", item.get("id"))
+        else:
+            logger.exception("What led to Jeremy's item %s could not be read", item.get("id"))
     except Exception:
         logger.exception("What led to Jeremy's item %s could not be read", item.get("id"))
     return None
@@ -5552,29 +5765,37 @@ async def _jeremy_rule_for(item: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         return None
 
 
-def _remember_jeremy_intake_case(item: Dict[str, Any]) -> None:
-    """Update the case from its durable intake source. A case failure cannot stop a critical alert."""
+async def _jeremy_dialogue_consult(user: str, report_id: str, brief: str, cards_only: bool = False) -> Dict[str, Any]:
+    from modules.pub_partner_chat import consult_alex_for_scene
+    return await consult_alex_for_scene(repo_root=Path(__file__).resolve().parent,
+                                        spine=app.state.pubpartner_spine,
+                                        user=user, report_id=report_id, brief=brief, cards_only=cards_only)
+
+
+def _remember_jeremy_intake_case(item):
     if jeremy_cases is None:
         return
     try:
-        from modules.jeremy_cases import detail_for_intake, situation_for_intake
-
-        came_from = _what_led_to(item)
-        jeremy_cases.open_case("intake", item["id"], situation_for_intake(item), led_from=came_from["id"] if came_from else "",
-                               detail=detail_for_intake(item))
+        origin = _what_led_to(item)
+        jeremy_cases.open_intake(item, led_from=origin["id"] if origin else "")
     except Exception:
-        logger.exception("Jeremy could not save case for intake %s", item.get("id"))
+        logger.exception("Jeremy could not save intake case %s", item.get("id"))
 
 
 async def _jeremy_first_look(item: Dict[str, Any]) -> None:
-    """Keep the case current and call the host's attention to new or more urgent reports."""
+    """Something went into Jeremy's intake. For a failing system Jeremy runs the system check and keeps it with the
+    item; either way he says on the host line that it is there (never anyone's words), for the owner to open."""
+    alert = item.get("new", True) or item.get("urgency_raised")
+    private = item.get("private_dialogue")
     _remember_jeremy_intake_case(item)
-    alert = item.get("new") or item.get("urgency_raised")
-    critical = item.get("urgency") == "critical"
-    needs_check = critical and not str(item.get("check") or "").startswith("System check:")
-    if not alert and not needs_check:
+    if not alert and item.get("urgency") != "critical":
         return
-    note = _system_check_line() if critical else ""
+    context = _jeremy_operating_context()
+    if jeremy_intake is not None:
+        jeremy_intake.attach_operating_context(item["id"], context)
+        item = jeremy_intake.get(item["id"]) or item
+        context = item.get("operating_context") or context
+    note = _system_check_line(context) if item.get("urgency") == "critical" else ""
     rule = await _jeremy_rule_for(item)
     kept = note
     if rule is not None:                              # the rule he holds that applies, kept whole with the item
@@ -5583,14 +5804,15 @@ async def _jeremy_first_look(item: Dict[str, Any]) -> None:
     if kept and jeremy_intake is not None:
         try:
             current = jeremy_intake.get(item["id"])
-            if current and (critical or current["urgency"] != "critical"):
+            if current and (item.get("urgency") == "critical" or current["urgency"] != "critical"):
                 jeremy_intake.attach_check(item["id"], kept)
         except Exception:
-            logger.exception("Jeremy could not save the system check for intake %s", item["id"])
-    if alert:
-        await _jeremy(f"{item['from']} put something in front of me ({item['urgency']}): {item['subject']}."
-                      + (f" {note}" if note else "") + " The owner can open it under Cases in Jeremy.",
-                      ref=item["id"])
+            logger.exception("Could not save intake check %s", item["id"])
+    if private or not alert:
+        return
+    await _jeremy(f"{item['from']} put something in front of me ({item['urgency']}): {item['subject']}."
+                  + (f" {note}" if note else "") + " The owner can open it under Cases in Jeremy.",
+                  ref=item["id"])
 
 
 async def _jeremy_case(line: str, item: Dict[str, Any]) -> Optional[str]:
@@ -5599,11 +5821,11 @@ async def _jeremy_case(line: str, item: Dict[str, Any]) -> Optional[str]:
     known, so the course is remembered without claiming it worked."""
     if jeremy_cases is None:
         return None
-    from modules.jeremy_cases import UNKNOWN, situation_for_intake
-    case = jeremy_cases.open_case("intake", item["id"], situation_for_intake(item))
+    from modules.jeremy_cases import UNKNOWN
+    case = jeremy_cases.open_intake(item)
     if not case["tries"] and item.get("outcome"):
         jeremy_cases.record_try(case["id"], item["outcome"], UNKNOWN, "marked done without a result", item.get("done_by", ""))
-    return jeremy_cases.close(case["id"], line)["id"]
+    return jeremy_cases.close(case["id"], line, closing_try=item.get("done_try"))["id"]
 
 
 def _security_on_duty() -> bool:
@@ -5839,16 +6061,32 @@ async def _cadet_to_jeremy(order_id: str, subject: str, words: str) -> None:
     """A part of the system stopped a Cadet. Cadets report to Jeremy Cricket, and Jeremy Cricket raises it to Jeremy."""
     if jeremy_intake is None:
         return
-    item = jeremy_intake.raise_item("jeremy_cricket", subject, "important", words, report_id=order_id)
-    await _jeremy_first_look(item)
+    from modules.jeremy_queue import CADET_ORDER_SOURCE
+    item = jeremy_intake.raise_item("jeremy_cricket", subject, "important", words, report_id=order_id,
+                                    report_source=CADET_ORDER_SOURCE)
+    if item.get("new") or item.get("urgency_raised") or item.get("summary_changed"):
+        await _jeremy_first_look(item)
 
 
-async def _e_pete_to_jeremy(subject: str, urgency: str, summary: str) -> None:
-    """E-Pete talks to Jeremy directly."""
+async def _e_pete_to_jeremy(
+    subject: str, urgency: str, summary: str, *, incident_source: str = "", incident_ref: str = "",
+    report_id: str = ""
+) -> bool:
+    """E-Pete reports an identified occurrence when its monitor knows one.
+
+    Repeated health text alone is a report, not proof of an independent incident.
+    Existing callers without provenance retain their report for owner review.
+    """
     if jeremy_intake is None:
-        return
-    item = jeremy_intake.raise_item("e_pete", subject, urgency, summary)
-    await _jeremy_first_look(item)
+        return False
+    item = jeremy_intake.raise_item(
+        "e_pete", subject, urgency, summary, report_id=report_id,
+        incident_source=incident_source, incident_ref=incident_ref,
+    )
+    if item.get("new") or item.get("urgency_raised") or item.get("summary_changed"):
+        await _jeremy_first_look(item)
+    return True
+
 positions: Optional[Positions] = None
 _host_control: Any = None                      # who is in the waiting room right now (modules/host_control.py)
 presence: Optional[Presence] = None
@@ -5963,6 +6201,16 @@ def _cricket_viewer_of(user: str, role: str) -> Viewer:
     """Like _cricket_viewer, for someone we are about to notify (this does not count as them being active)."""
     reach = positions.reach(user, role) if positions is not None else {}
     return Viewer(user, is_owner=role == "owner", reach=reach)
+
+
+async def _jeremy_session_closed(session_id: str) -> bool:
+    if jeremy_cases is None or cricket_roster is None or positions is None:
+        return False
+    try:
+        return await asyncio.to_thread(jeremy_cases.retire_crickets, session_id, positions, cricket_roster)
+    except Exception:
+        logger.exception("Jeremy deferred Cricket retirement for %s", session_id)
+        return False
 
 
 async def _positions_changed() -> None:
@@ -6826,17 +7074,8 @@ async def websocket_room(ws: WebSocket, room: str):
 
             await hub.handle_message(ws, room, raw)
 
-            if tc:
-                try:
-                    data = json.loads(raw)
-                    if data.get("type") == "chat":
-                        asyncio.create_task(tc.on_message(
-                            room,
-                            identity["user_id"] if identity["authenticated"] else data.get("user_id", data.get("user", "anon")),
-                            data.get("text", ""),
-                        ))
-                except Exception:
-                    pass
+            # Accepted, persisted messages reach Jeremy through the hub callback.
+            # Raw frames (including rejected or replayed sends) are not another ingress.
 
     except WebSocketDisconnect:
         pass

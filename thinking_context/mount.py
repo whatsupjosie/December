@@ -84,7 +84,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Callable, List, Optional
 
-from fastapi import APIRouter, FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request
 
 from .jeremy import JeremyCricket, JeremyConfig, create_jeremy_cricket
 from .memory import CharacterProfile, UniversalMemorySystem
@@ -98,14 +98,15 @@ logger = logging.getLogger("thinking_context")
 
 class ThinkingContext:
     """
-    The live instance created by mount().
+    The live instance created by mount() or attached to a host-owned conductor.
     Stored at app.state.thinking_context.
     Use it to manage room lifecycles at runtime.
     """
 
-    def __init__(self, jeremy: JeremyCricket, memory: UniversalMemorySystem) -> None:
+    def __init__(self, jeremy: Any, memory: Any, *, owned_by_host: bool = False) -> None:
         self._jeremy = jeremy
         self._memory = memory
+        self._owned_by_host = owned_by_host
         self._started_at = time.time()
 
     async def watch_room(self, room_id: str) -> None:
@@ -116,7 +117,9 @@ class ThinkingContext:
         """Stop watching a room. Call when a room closes."""
         await self._jeremy.release_room(room_id)
 
-    async def on_message(self, room_id: str, user_id: str, text: str) -> None:
+    async def on_message(
+        self, room_id: str, user_id: str, text: str, *, message_id: Optional[str] = None
+    ) -> Optional[bool]:
         """
         Notify Jeremy about a new message.
         Call this from your chat broadcast path — fire and forget.
@@ -124,17 +127,33 @@ class ThinkingContext:
         Example in your hub/broadcast function:
             asyncio.create_task(tc.on_message(room_id, user_id, text))
         """
+        if self._owned_by_host:
+            return await self._jeremy.on_message(room_id, user_id, text, message_id=message_id)
         await self._jeremy.on_message(room_id, user_id, text)
 
     @property
-    def memory(self) -> UniversalMemorySystem:
+    def conductor(self) -> Any:
+        """The existing scheduler behind this compatibility handle."""
+        return self._jeremy
+
+    @property
+    def memory(self) -> Any:
         """Direct access to the memory system if you need it."""
         return self._memory
 
     def stats(self) -> dict:
+        stats = self._jeremy.get_stats()
+        if self._owned_by_host:
+            # The legacy public endpoint only exposed these aggregates. Detailed
+            # room rules, decisions and offers belong to the host's staff route.
+            stats = {key: stats[key] for key in (
+                "rooms_watched", "characters_known", "orchestrator",
+                "total_reflections", "mode",
+            ) if key in stats}
         return {
             "uptime_seconds": round(time.time() - self._started_at, 1),
-            "jeremy":         self._jeremy.get_stats(),
+            "lifecycle_owner": "host" if self._owned_by_host else "thinking_context",
+            "jeremy":         stats,
         }
 
 
@@ -163,6 +182,37 @@ def get_thinking_context(request: Request) -> ThinkingContext:
 # mount() — the entry point
 # ─────────────────────────────────────────────────────────────────────────────
 
+def attach_conductor(
+    app: FastAPI, conductor: Any, *, include_router: bool = True
+) -> ThinkingContext:
+    """Expose a host-owned RoomConductor without starting another scheduler.
+
+    The host retains startup, shutdown, message delivery and memory ownership.
+    Reattaching the same owner is harmless and never wraps the app's lifespan.
+    Standalone applications should continue to call mount() at app-build time.
+    """
+    if getattr(app.state, "_thinking_context_mode", None) == "standalone":
+        raise RuntimeError("ThinkingContext already owns this app's standalone lifecycle.")
+    for method in ("watch_room", "release_room", "on_message", "get_stats"):
+        if not callable(getattr(conductor, method, None)):
+            raise TypeError(f"The host conductor must provide {method}().")
+    memory = getattr(conductor, "memory", None)
+    if memory is None:
+        raise TypeError("The host conductor must provide its existing memory system.")
+    tc = getattr(app.state, "thinking_context", None)
+    if tc is not None and (
+        not isinstance(tc, ThinkingContext) or not tc._owned_by_host or tc.conductor is not conductor
+    ):
+        raise RuntimeError("A different ThinkingContext conductor is already attached to this app.")
+    if tc is None:
+        tc = ThinkingContext(conductor, memory, owned_by_host=True)
+        app.state.thinking_context = tc
+    app.state._thinking_context_mode = "host"
+    if include_router:
+        _include_status_router(app)
+    return tc
+
+
 def mount(
     app:                 FastAPI,
     adapter:             Any,
@@ -190,6 +240,9 @@ def mount(
     """
 
     _validate_adapter(adapter)
+    if getattr(app.state, "_thinking_context_mode", None) is not None:
+        raise RuntimeError("ThinkingContext is already configured for this app; use one lifecycle owner.")
+    app.state._thinking_context_mode = "standalone"
 
     # ── Build lifespan ────────────────────────────────────────────────────────
 
@@ -225,45 +278,54 @@ def mount(
         tc = ThinkingContext(jeremy, memory)
         application.state.thinking_context = tc
 
-        for room_id in (startup_rooms or []):
-            await tc.watch_room(room_id)
-            logger.info("ThinkingContext: watching room '%s'", room_id)
+        try:
+            for room_id in (startup_rooms or []):
+                await tc.watch_room(room_id)
+                logger.info("ThinkingContext: watching room '%s'", room_id)
 
-        logger.info("✅ ThinkingContext: mounted and ready.")
+            logger.info("✅ ThinkingContext: mounted and ready.")
 
-        # Run existing lifespan if any
-        if _existing_lifespan:
-            async with _existing_lifespan(application):
+            # Run existing lifespan if any
+            if _existing_lifespan:
+                async with _existing_lifespan(application):
+                    yield
+            else:
                 yield
-        else:
-            yield
-
-        # ── shutdown ──────────────────────────────────────────────────────────
-        logger.info("ThinkingContext: shutting down Jeremy...")
-        await jeremy.shutdown()
-
-        logger.info("ThinkingContext: saving memory to %s", snapshot_path)
-        memory.serialize(snapshot_path)
-        logger.info("ThinkingContext: memory saved.")
+        finally:
+            # Also clean up when the host startup or request lifespan raises.
+            logger.info("ThinkingContext: shutting down Jeremy...")
+            try:
+                await jeremy.shutdown()
+                logger.info("ThinkingContext: saving memory to %s", snapshot_path)
+                memory.serialize(snapshot_path)
+                logger.info("ThinkingContext: memory saved.")
+            finally:
+                application.state.thinking_context = None
 
     app.router.lifespan_context = _lifespan
 
     # ── Optional status router ────────────────────────────────────────────────
 
     if include_router:
-        router = APIRouter(prefix="/thinking-context", tags=["thinking-context"])
-
-        @router.get("/status")
-        async def status(request: Request):
-            tc = get_thinking_context(request)
-            return tc.stats()
-
-        app.include_router(router)
+        _include_status_router(app)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Internal helpers
 # ─────────────────────────────────────────────────────────────────────────────
+
+def _include_status_router(app: FastAPI) -> None:
+    if getattr(app.state, "_thinking_context_status_registered", False):
+        return
+
+    async def status(request: Request):
+        return get_thinking_context(request).stats()
+
+    # include_router also merges lifespans in FastAPI, even for a status-only
+    # router. Direct registration keeps an externally owned lifespan untouched.
+    app.add_api_route("/thinking-context/status", status, methods=["GET"], tags=["thinking-context"])
+    app.state._thinking_context_status_registered = True
+
 
 def _validate_adapter(adapter: Any) -> None:
     """Give a clear error if the adapter is missing required methods."""

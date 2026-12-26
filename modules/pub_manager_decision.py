@@ -258,6 +258,25 @@ class PubManagerDecisionEngine:
     def __init__(self, data_dir: Path | str) -> None:
         self.preferences = ConditionalPreferenceModel(data_dir)
 
+    @staticmethod
+    def review_interpretation(*, original: str, question: str, explicit_goal: str,
+                              dictionary: tuple, comparison: dict | None = None) -> dict:
+        """Advisory decision, separate from action policies and execution leases."""
+        if comparison:
+            disposition = 'compare_only'
+            reason = ('The two labels share a dictionary sense. Their identity, format and '
+                      'permissions are unverified. Keep the proposed connection out of confirmed routes.')
+        elif explicit_goal and explicit_goal in original:
+            disposition = 'use_stated_goal'
+            reason = 'Use the separately stated outcome. Keep the illustration out of operational checks.'
+        else:
+            disposition = 'hold'
+            reason = ('No independent outcome is recorded. Keep the illustration on file '
+                      'without treating it as a literal request or starting work.')
+        return dict(recipient='pub_manager', original=original, question=question,
+                    disposition=disposition, reason=reason, dictionary=dictionary,
+                    comparison=comparison, goal=explicit_goal if disposition == 'use_stated_goal' else '')
+
     def policy_snapshot(self) -> Dict[str, Any]:
         return {
             "schema_version": SCHEMA_VERSION,

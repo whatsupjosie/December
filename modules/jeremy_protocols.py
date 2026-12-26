@@ -122,15 +122,23 @@ def protocol_text(protocol: Dict[str, Any]) -> str:
 
 
 async def seed_protocols(system_memory: Any) -> Dict[str, Any]:
-    """Add each protocol whose topic has none in SystemMemory yet. Returns what was added and what was already there."""
+    """Seed only a topic with no history; never reactivate a withdrawn or unresolved rule."""
+    from .system_memory import ProtocolRevisionConflict
     added: List[str] = []
     there: List[str] = []
     for protocol in PROTOCOLS:
-        if await system_memory.get_protocols(topic=protocol["topic"], max_results=1):
+        if await system_memory.get_protocol_history(topic=protocol["topic"]):
             there.append(protocol["topic"])
             continue
-        await system_memory.store_protocol(topic=protocol["topic"], content=protocol_text(protocol),
-                                           importance=protocol["importance"], tags=list(protocol["tags"]))
+        try:
+            await system_memory.store_protocol(topic=protocol["topic"], content=protocol_text(protocol),
+                                               importance=protocol["importance"], tags=list(protocol["tags"]),
+                                               operation="establish", expected_revision=0,
+                                               source=f"manual_seed:{protocol['topic']}")
+        except ProtocolRevisionConflict:
+            # Another startup or an owner wrote this topic after the read. Their history wins.
+            there.append(protocol["topic"])
+            continue
         added.append(protocol["topic"])
     return {"ok": True, "added": added, "already_there": there,
             "left_out": {"proving_ground": "no such course in this program", "avatar": "no manual entry says it"}}
@@ -196,13 +204,15 @@ async def held_rule(system_memory: Any, topic: Optional[str]) -> Optional[Dict[s
     if system_memory is None or not topic:
         return None
     try:
-        rows = await system_memory.get_protocols(topic=topic, max_results=1)
+        view = await system_memory.get_protocol_view(topic)
     except Exception:
         logger.exception("Jeremy's protocol %s could not be read", topic)
         return None
-    if not rows:
+    if view["status"] != "active":
         return None
-    return {"topic": topic, "content": str(rows[0].content), "id": getattr(rows[0], "id", "")}
+    return {"topic": topic, "content": view["content"], "id": max(view["active_ids"]),
+            "source_ids": view["source_ids"], "revision": view["revision"], "scope": view["scope"],
+            "legacy_intent": view["legacy_intent"]}
 
 
 def protocol_situation(topic: str) -> str:
@@ -211,8 +221,9 @@ def protocol_situation(topic: str) -> str:
 
 
 def protocol_course(content: str) -> str:
-    """The same course the starting library uses: the protocol's words, first 400 characters."""
-    return str(content)[:400]
+    """The same bounded identity the starting library uses, without cutting off rule qualifications."""
+    from .system_memory import protocol_course_text
+    return protocol_course_text(content)
 
 
 def answer_text(rule: Dict[str, Any]) -> str:

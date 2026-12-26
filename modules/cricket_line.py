@@ -20,6 +20,7 @@ No AI is used and nothing here operates any control: a Cricket carries the messa
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import re
@@ -351,18 +352,19 @@ class CricketLine:
         it goes to people and they keep the place in line they had from the start. Not a turn on the desk."""
         self.answer_by_cricket(report_id, cricket, text, "CASE_MANUAL_ANSWER", f"manual={title[:80]}")
 
-    def answer_by_cricket(self, report_id: str, cricket: str, text: str, action: str, detail: str) -> None:
+    def answer_by_cricket(self, report_id: str, cricket: str, text: str, action: str, detail: str) -> bool:
         """The person's own Cricket answers, from the manual or in a few words of its own (a greeting, a thanks).
         Answered the same way as a manual answer: if they write back, it goes to people."""
         now = self.clock()
         with self._db() as db:
             row = self._row(db, report_id)
             if row["status"] != WAITING:
-                return
+                return False
             db.execute("INSERT INTO messages (report_id, at, from_user, from_name, from_staff, text) VALUES (?,?,?,?,?,?)",
                        (report_id, now, MANUAL_SENDER, str(cricket)[:40], 1, text))
             db.execute("UPDATE reports SET status = ?, updated = ?, working = '' WHERE id = ?", (ANSWERED, now, report_id))
         self._note(action, "cricket", row["concerning"] or None, f"request={report_id} {detail}")
+        return True
 
     def route_to(self, report_id: str, kind: str, why: str) -> None:
         """Jeremy Cricket decided whose request this is (modules/jeremy_queue.route). From now on it is read by whoever
@@ -468,7 +470,7 @@ class CricketLine:
     # ---- writing ----------------------------------------------------------------------------------------------
     def open(self, user: str, name: str, kind: Any, text: Any, room: Any = "", view: Any = "", request_id: Any = "",
              *, concerning: str = "", unclear: Sequence[str] = (), restricted: bool = False,
-             sessions: Sequence[str] = ()) -> Dict[str, Any]:
+             sessions: Sequence[str] = (), private_dialogue: bool = False) -> Dict[str, Any]:
         """A person tells their Cricket something. Returns {"report": their view, "new": bool, "grouped": count}.
         The same `request_id` sent twice (a retry after a dropped connection) is one report, not two."""
         if kind not in KINDS:
@@ -502,11 +504,12 @@ class CricketLine:
                        " waiting_since, urgency, concerning, unclear, restricted, sessions, request_id, address)"
                        " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                        (report_id, key, user, str(name or user)[:40], kind, room, view, WAITING, now, now, now,
-                        first_urgency(kind, text), concerning, json.dumps(list(unclear)[:10]), int(restricted),
+                        SMALL if private_dialogue else first_urgency(kind, text), concerning, json.dumps(list(unclear)[:10]),
+                        int(restricted or private_dialogue),
                         json.dumps(list(sessions)[:20]), request_id, current_address()))
             db.execute("INSERT INTO messages (report_id, at, from_user, from_name, from_staff, text) VALUES (?,?,?,?,0,?)",
                        (report_id, now, user, str(name or user)[:40], text))
-            grouped = self._relate(db, report_id, key, kind, text, now)
+            grouped = 0 if private_dialogue else self._relate(db, report_id, key, kind, text, now)
             made = {"report": self._view(db, self._row(db, report_id), None), "new": True, "grouped": grouped}
         self.flush_log()
         return made
@@ -662,6 +665,43 @@ class LineHost:
     person_cases: Any = None
     # Jeremy's protocols (modules/jeremy_protocols.py): his SystemMemory, read when a rule question reaches him
     protocols: Any = None
+    consult_alex_dialogue: Optional[Callable[[str, str, str, bool], Awaitable[Dict[str, Any]]]] = None
+
+
+async def deliver_intake_result(cases, intake, item, record_case):
+    """Reconcile the intake and acknowledge the case note only after it is saved."""
+    item = await asyncio.to_thread(cases.reconcile_intake, intake, item)
+    try_id = item["done_try"]
+    if try_id is None or not cases.pending_intake_note(item["id"], try_id):
+        return item
+    if record_case is not None:
+        from .jeremy_queue import case_line
+        try:
+            await record_case(case_line(item), item)
+        except Exception:
+            cases.defer_intake(item["id"])
+            logger.exception("Jeremy's case memory could not save the case note for %s", item["id"])
+            return item
+    cases.finish_intake_note(item["id"], try_id)
+    return item
+
+
+async def recover_intake_results(cases, intake, record_case) -> None:
+    """Drain a bounded batch, isolating a stalled item from unrelated work."""
+    for item_id in await asyncio.to_thread(cases.pending_intakes):
+        try:
+            item = await asyncio.to_thread(intake.get, item_id)
+            if item is None:
+                cases.defer_intake(item_id)
+                logger.warning("Jeremy has a recovery receipt for missing intake item %s", item_id)
+                continue
+            await deliver_intake_result(cases, intake, item, record_case)
+        except Exception:
+            logger.exception("Jeremy could not reconcile intake item %s", item_id)
+            try:
+                cases.defer_intake(item_id)
+            except Exception:
+                logger.exception("Jeremy could not defer the intake receipt for %s", item_id)
 
 
 def intake_summary(kind: str, why: str) -> str:
@@ -774,13 +814,15 @@ def create_cricket_router(line: CricketLine, host: LineHost, manual: Optional[Cr
         return {"text": guidance.text, "title": source[len("manual:"):] if source.startswith("manual:") else "",
                 "talk": source == "talk"}
 
-    async def jeremy_cricket_reads(user: str, rid: str, kind: str, words: str, title: str) -> Optional[Dict[str, Any]]:
+    async def jeremy_cricket_reads(user: str, rid: str, kind: str, words: str, title: str, *,
+                                       private_dialogue: bool = False) -> Optional[Dict[str, Any]]:
         """Jeremy Cricket reads a request the person's own Cricket could not answer and decides whose it is
         (modules/jeremy_queue.route): the host, security, the owner or Jeremy. A request for Jeremy goes into his
         intake (with a crash still on the help desk, so people answer at once). Returns where it went, or None."""
         from .jeremy_queue import JEREMY, route
         try:
-            decided = route(kind, words, line.urgency_of(rid))
+            decided = ((JEREMY, "the owner explicitly requested a private script consult") if private_dialogue
+                       else route(kind, words, line.urgency_of(rid)))
         except Exception:
             logger.exception("Jeremy Cricket could not read request %s", rid)
             return None
@@ -795,17 +837,18 @@ def create_cricket_router(line: CricketLine, host: LineHost, manual: Optional[Cr
             return {"to": to, "told": told}
         if intake is None:
             return None
+        from .jeremy_queue import CRICKET_REQUEST_SOURCE
         item = intake.raise_item("jeremy_cricket", f"request {rid}", line.urgency_of(rid),
-                                 intake_summary(kind, why), rid)
-        if item.get("new") and host.on_jeremy is not None:
+                                 intake_summary(kind, why), rid, report_source=CRICKET_REQUEST_SOURCE)
+        if (item.get("new") or item.get("urgency_raised") or item.get("summary_changed")) and host.on_jeremy is not None:
             try:
-                await host.on_jeremy(item)
+                await host.on_jeremy({**item, "private_dialogue": True} if private_dialogue else item)
             except Exception:
                 logger.exception("Jeremy did not take his first look at %s", item["id"])
         lead = "" if title == "owner" else title
         also = went_to("help", title) if kind == "help" else \
             (f"The {lead} and the owner can read it too." if lead else "The owner can read it too.")
-        return {"to": JEREMY, "told": "Jeremy Cricket passed it to Jeremy. " + also}
+        return {"to": JEREMY, "told": "Jeremy Cricket passed it to Jeremy. " + also, "item_id": item["id"]}
 
     # ---- A rule question that reaches Jeremy is answered from his protocols (2026-12-15) ---------------------------
     # The rule as he holds it, with no model, and the answer kept as a try in his case memory and the person's own book.
@@ -840,7 +883,8 @@ def create_cricket_router(line: CricketLine, host: LineHost, manual: Optional[Cr
         ruled[rid] = {"kind": kind, "words": words, "title": title}
         if host.cases is not None:
             try:
-                case = host.cases.open_case("cricket", rid, situation)
+                case = host.cases.open_case("cricket", rid, situation,
+                                            incident_source="cricket_request", incident_ref=rid)
                 host.cases.record_try(case["id"], course, UNKNOWN, "", "jeremy", action="protocol",
                                       actor="system:jeremy")
             except Exception:
@@ -860,7 +904,8 @@ def create_cricket_router(line: CricketLine, host: LineHost, manual: Optional[Cr
         from .jeremy_cases import UNKNOWN, manual_course, manual_situation
         if host.cases is not None:
             try:
-                case = host.cases.open_case("cricket", rid, manual_situation(title))
+                case = host.cases.open_case("cricket", rid, manual_situation(title),
+                                            incident_source="cricket_request", incident_ref=rid)
                 host.cases.record_try(case["id"], manual_course(title), UNKNOWN, "", "cricket", action="manual_entry",
                                       actor="system:cricket")
             except Exception:
@@ -973,7 +1018,14 @@ def create_cricket_router(line: CricketLine, host: LineHost, manual: Optional[Cr
             raise HTTPException(403, why)
         room = body.get("room") if isinstance(body.get("room"), str) else ""
         words = body.get("text") if isinstance(body.get("text"), str) else ""
-        named = people_named(words, await host.people(), user)
+        cards_only = words.lower().startswith("dialogue cards:")
+        dialogue_prefix = "dialogue cards:" if cards_only else "dialogue consult:"
+        dialogue = body.get("kind") == "jeremy" and words.lower().startswith(dialogue_prefix)
+        if dialogue and not desk_viewer(identity).is_owner:
+            raise HTTPException(403, "Only the owner can ask Jeremy for a dialogue consult.")
+        if dialogue and not words[len(dialogue_prefix):].strip():
+            raise HTTPException(400, "Add a fictional scene brief after the dialogue prefix.")
+        named = [] if dialogue else people_named(words, await host.people(), user)
         concerning = named[0] if len(named) == 1 else ""
         charge = host.in_charge(room[:80])
         # naming anyone who helps run things sends it to the owner alone, however many people the words name
@@ -984,7 +1036,7 @@ def create_cricket_router(line: CricketLine, host: LineHost, manual: Optional[Cr
         try:
             made = line.open(user, await host.name_of(user), body.get("kind"), body.get("text"), room, body.get("view"),
                              body.get("request_id"), concerning=concerning, unclear=named if len(named) > 1 else (),
-                             restricted=senior_named, sessions=charge["sessions"])
+                             restricted=senior_named, sessions=charge["sessions"], private_dialogue=dialogue)
         except CricketLineError as exc:
             raise refused(exc) from None
         told = went_to(made["report"]["kind"], charge["title"])
@@ -1032,17 +1084,43 @@ def create_cricket_router(line: CricketLine, host: LineHost, manual: Optional[Cr
                              "there last time.")
         routed = None
         rule_answer = None
-        if made["new"] and not answered and not named and not senior_named:
+        if made["new"] and not answered and not named and not senior_named and not dialogue:
             rule_answer = await jeremy_answers_rule(user, rid, made["report"]["kind"], words, charge["title"])
             if rule_answer is not None:
                 answered = True
                 told = rule_answer["told"]
                 made["report"] = line.get(rid, Viewer(user))
         if made["new"] and not answered and not named and not senior_named:
-            routed = await jeremy_cricket_reads(user, rid, made["report"]["kind"], words, charge["title"])
+            routed = await jeremy_cricket_reads(user, rid, made["report"]["kind"], words, charge["title"],
+                                                  private_dialogue=dialogue)
             if routed is not None:
                 told = routed["told"]
                 made["report"] = line.get(rid, Viewer(user))
+        dialogue_result = None
+        if dialogue and routed and routed["to"] == "jeremy":
+            dialogue_result = {"status": "unavailable"}
+            if host.consult_alex_dialogue is not None:
+                try:
+                    result = await host.consult_alex_dialogue(
+                        user, rid, words[len(dialogue_prefix):].strip(), cards_only)
+                    evidence = {k: result[k] for k in ("input_kind", "eq_model", "peq") if k in result}
+                    dialogue_result.update(stage=result.get("stage", "model"), **evidence)
+                    reply = str(result.get("reply") or "").strip()
+                    if result.get("ok") and reply and line.answer_by_cricket(
+                            rid, "Jeremy", reply, "CASE_DIALOGUE_CONSULT", "editor=jeremy consulted=alex"):
+                        answered = True
+                        intake.done(routed["item_id"], "jeremy", "Jeremy selected a dialogue response after consulting Alex.")
+                        dialogue_result = {"status": "answered", "model": result.get("model", ""), "cards": result.get("cards", []),
+                                           "selected_from": result.get("selected_from", "not_uniquely_matched"),
+                                           "response_source": result.get("response_source", "model"),
+                                           **({"drafts": result["drafts"]} if "drafts" in result else {}), **evidence}
+                except Exception:
+                    logger.exception("Alex dialogue consult failed for request %s", rid)
+            told = (("Jeremy chose between two cue-card responses. No model generated this answer."
+                     if dialogue_result.get("response_source") == "cue_cards" else
+                     "Jeremy and Alex drafted alternatives. Jeremy’s selection is in this request.") if answered else
+                    "No complete dialogue consult came back. The request remains open.")
+            made["report"] = line.get(rid, Viewer(user))
         if made["new"] and made["grouped"] >= 3 and investigate is not None:
             try:
                 await investigate(rid)
@@ -1052,7 +1130,8 @@ def create_cricket_router(line: CricketLine, host: LineHost, manual: Optional[Cr
             # answered from the manual: pages are told, the hosts are not pinged; that waits until a person is needed
             await host.on_change("message" if answered else "new", rid, {"grouped": made["grouped"]})
         return {"ok": True, "report": made["report"], "went_to": told, "manual": manual_title, "place": place,
-                "routed": routed["to"] if routed else "", "rule": rule_answer["topic"] if rule_answer else ""}
+                "routed": routed["to"] if routed else "", "rule": rule_answer["topic"] if rule_answer else "",
+                **({"dialogue_consult": dialogue_result} if dialogue_result is not None else {})}
 
     # ---- Show me and Take me there: where a manual entry sends a person (static/cricket_show_me.js) ------------
     @router.get("/place")
@@ -1089,20 +1168,66 @@ def create_cricket_router(line: CricketLine, host: LineHost, manual: Optional[Cr
                                                 detail=detail_for_intake(item))
         return out
 
+    async def reconcile_green(item: Dict[str, Any]) -> Dict[str, Any]:
+        return await deliver_intake_result(host.cases, intake, item, host.record_case)
+
     @router.get("/jeremy")
     async def jeremy_items(identity: Dict[str, Any] = Depends(current_identity)):
         jeremy_reader(identity)
         return {"items": [with_library(i) for i in intake.items()]}
 
+    @router.post("/jeremy/{item_id}/incident")
+    async def jeremy_incident(item_id: str, request: Request, identity: Dict[str, Any] = Depends(current_identity)):
+        """The owner identifies one physical occurrence, shared by any reports of it."""
+        by = jeremy_reader(identity)
+        if host.cases is None:
+            raise HTTPException(404, "Jeremy's case memory is not running.")
+        body = await body_of(request)
+        if not isinstance(body.get("reason"), str):
+            raise HTTPException(400, "Say why these reports belong to this incident.")
+        try:
+            item = intake.bind_incident(item_id, body.get("incident_source"), body.get("incident_ref"),
+                                        by=by, reason=body["reason"], expected_revision=body.get("revision"))
+        except KeyError:
+            raise HTTPException(404, "There is no such item.") from None
+        except ValueError as exc:
+            raise HTTPException(409 if "changed" in str(exc) else 400, str(exc)) from None
+        case = host.cases.open_intake(item)
+        return {"ok": True, "item": with_library(item), "case": case["id"]}
+
+    @router.post("/jeremy/{item_id}/evidence-correction")
+    async def jeremy_evidence_correction(item_id: str, request: Request,
+                                         identity: Dict[str, Any] = Depends(current_identity)):
+        """An attributed correction is separate from editing today's case description."""
+        by = jeremy_reader(identity)
+        if host.cases is None:
+            raise HTTPException(404, "Jeremy's case memory is not running.")
+        from .jeremy_cases import NotYet
+        body = await body_of(request)
+        case = host.cases.find("intake", item_id)
+        attempt = next((t for t in (case or {}).get("tries", []) if type(body.get("try")) is int
+                        and t["n"] == body["try"]), None)
+        if attempt is None:
+            raise HTTPException(404, "There is no such attempt.")
+        try:
+            corrected = host.cases.correct_evidence(attempt["id"], by=by, reason=body.get("reason"),
+                expected=body.get("expected"), incident_source=body.get("incident_source"),
+                incident_ref=body.get("incident_ref"), situation=body.get("situation"), detail=body.get("detail"))
+        except NotYet as exc:
+            raise HTTPException(409, str(exc)) from None
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from None
+        return {"ok": True, "evidence": corrected, "item": with_library(intake.get(item_id))}
+
     @router.post("/jeremy/{item_id}/tried")
     async def jeremy_tried(item_id: str, request: Request, identity: Dict[str, Any] = Depends(current_identity)):
         """Josie, 2026-12-12: "if we get the green light, then we are done. And if we get another red light, then we go
         on to the next." Worked closes the item. Didn't work or partly keeps it open, with the try kept, for the next
-        one. Not sure yet closes it with the result left unknown."""
+        one. An unknown outcome stays open until the existing attempt is settled."""
         by = jeremy_reader(identity)
         if host.cases is None:
             raise HTTPException(404, "Jeremy's case memory is not running.")
-        from .jeremy_cases import GREEN, RESULTS, UNKNOWN, NotYet, Refused, detail_for_intake, situation_for_intake
+        from .jeremy_cases import GREEN, RESULTS, UNKNOWN, NotYet, Refused, detail_for_intake, situation_for_intake, profile_of
         body = await body_of(request)
         course, result = body.get("course"), body.get("result")
         if not isinstance(course, str) or not isinstance(result, str) or result not in RESULTS:
@@ -1112,28 +1237,89 @@ def create_cricket_router(line: CricketLine, host: LineHost, manual: Optional[Cr
         item = intake.get(item_id[:40])
         if item is None:
             raise HTTPException(404, "There is no such item.")
+        expected_revision = body.get("revision")
+        operation = None
+        if "operation_id" in body:
+            operation_id = body["operation_id"]
+            if not isinstance(operation_id, str) or not re.fullmatch(r"[a-zA-Z0-9_.:-]{1,80}", operation_id):
+                raise HTTPException(400, "A valid attempt operation ID is required.")
+            if type(expected_revision) is not int or expected_revision < 1:
+                raise HTTPException(400, "An attempt operation ID requires the incident revision.")
+            action = action.strip()
+            operation = (operation_id, json.dumps(
+                [" ".join(course.split())[:400], result, action[:40],
+                 None if undo is None else undo[:200], expected_revision], ensure_ascii=False))
+        item = await reconcile_green(item)
+        case = host.cases.find("intake", item["id"])
+        if operation is not None and case is not None:
+            try:
+                receipt = host.cases.intake_receipt(case["id"], operation)
+            except NotYet as exc:
+                raise HTTPException(409, str(exc)) from None
+            if receipt is not None:
+                return {"ok": True, "item": with_library(item), "tried": receipt, "case": case["id"],
+                        "kept_open": item["status"] == "waiting"}
+        if "revision" in body and (type(expected_revision) is not int or expected_revision != item["revision"]):
+            raise HTTPException(409, "This incident changed. Reload the intake before recording another attempt.")
+        last = (case or {}).get("tries", [])[-1:]
+        profile = profile_of(action[:40], undo)
+        same_green = (last and result == GREEN and last[0]["result"] == GREEN
+                      and last[0]["course"] == " ".join(course.split())[:400]
+                      and last[0]["action"] == profile["action"]
+                      and last[0]["undo"] == str(profile["undo"] or "")[:200])
         if item["status"] != "waiting":
+            if operation is None and same_green and last[0]["undone"] is None and item["done_try"] == last[0]["id"]:
+                return {"ok": True, "item": with_library(item), "tried": last[0],
+                        "case": case["id"], "kept_open": False}
             raise HTTPException(409, "That item is already done.")
-        case = host.cases.open_case("intake", item["id"], situation_for_intake(item), detail=detail_for_intake(item))
+        if (same_green and expected_revision is None
+                and (last[0]["undone"] is not None or last[0]["intake_revision"] != item["revision"])):
+            raise HTTPException(409, "That result belongs to an earlier incident. Reload before recording a new attempt.")
+        case = host.cases.open_intake(item)
         try:
             tried = host.cases.record_try(case["id"], course, result, "the owner's account", by, action=action[:40],
-                                          undo=undo)
+                                          undo=undo, intake_revision=item["revision"], operation=operation, intake_item=item)
         except NotYet as exc:
             raise HTTPException(409, str(exc)) from None
         except Refused as exc:
             raise HTTPException(403, str(exc)) from None
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from None
-        done = None
-        if result in (GREEN, UNKNOWN):
-            item = intake.done(item["id"], by, course)
-            if host.record_case is not None:
-                from .jeremy_queue import case_line
-                try:
-                    done = await host.record_case(case_line(item), item)
-                except Exception:
-                    logger.exception("Jeremy's case memory did not close item %s", item["id"])
-        return {"ok": True, "item": with_library(item), "tried": tried, "case": done or case["id"],
+        if result == GREEN:
+            item = await reconcile_green(item)
+        else:
+            item = intake.get(item["id"]) or item
+        return {"ok": True, "item": with_library(item), "tried": tried, "case": case["id"],
+                "kept_open": item["status"] == "waiting"}
+
+    @router.post("/jeremy/{item_id}/settle")
+    async def jeremy_settle(item_id: str, request: Request, identity: Dict[str, Any] = Depends(current_identity)):
+        """Resolve an existing pending attempt, without recording another execution."""
+        by = jeremy_reader(identity)
+        if host.cases is None:
+            raise HTTPException(404, "Jeremy's case memory is not running.")
+        from .jeremy_cases import GREEN, RED, PARTIAL, NotYet
+        body = await body_of(request)
+        n, result = body.get("try"), body.get("result")
+        if type(n) is not int or result not in (GREEN, RED, PARTIAL):
+            raise HTTPException(400, "Choose an attempt and a known outcome.")
+        item = intake.get(item_id[:40])
+        case = host.cases.find("intake", item_id[:40])
+        chosen = next((t for t in (case or {}).get("tries", []) if t["n"] == n), None)
+        if item is None or chosen is None:
+            raise HTTPException(404, "There is no such attempt.")
+        item = await reconcile_green(item)
+        if item["status"] != "waiting":
+            if chosen["result"] == result:
+                return {"ok": True, "item": with_library(item), "tried": chosen, "kept_open": False}
+            raise HTTPException(409, "That item is already done.")
+        try:
+            tried = host.cases.settle(chosen["id"], result, "the owner's account", pending_only=True, by=by)
+        except NotYet as exc:
+            raise HTTPException(409, str(exc)) from None
+        if result == GREEN:
+            item = await reconcile_green(item)
+        return {"ok": True, "item": with_library(item), "tried": tried,
                 "kept_open": item["status"] == "waiting"}
 
     @router.post("/jeremy/{item_id}/undone")
@@ -1152,7 +1338,89 @@ def create_cricket_router(line: CricketLine, host: LineHost, manual: Optional[Cr
         how = body.get("how") if isinstance(body.get("how"), str) else ""
         done = host.cases.undone(chosen[0]["id"], by, how)
         item = intake.get(item_id[:40])
-        return {"ok": True, "tried": done, "item": with_library(item) if item else None}
+        return {"ok": True, "tried": done, "item": with_library(await reconcile_green(item)) if item else None}
+
+    @router.get("/jeremy/findings")
+    async def private_findings(before: Optional[int] = None, identity: Dict[str, Any] = Depends(current_identity)):
+        from fastapi.responses import JSONResponse
+        from .jeremy_curiosity import messages
+        if not identity.get("authenticated") or identity.get("role") != "owner":
+            raise HTTPException(403, "Private owner messages require owner sign-in.")
+        actor = jeremy_reader(identity)
+        if host.cases is None:
+            raise HTTPException(404, "Case memory unavailable.")
+        if before is not None and not 0 < before < 2**63:
+            raise HTTPException(400, "Invalid blueprint page.")
+        rows = await asyncio.to_thread(messages, host.cases, before)
+        if before is not None or any("blueprint" in row or "interpretation" in row for row in rows):
+            from . import userdb
+            if not await asyncio.to_thread(userdb.is_owner, actor):
+                if before is not None:
+                    raise HTTPException(403, "Current owner account required.")
+                rows = [row for row in rows if "interpretation" not in row]
+                for row in rows:
+                    row.pop("blueprint", None)
+        return JSONResponse({"messages": rows},
+                            headers={"Cache-Control": "private, no-store"})
+
+    @router.post("/jeremy/blueprints")
+    async def blueprint_review(request: Request, identity: Dict[str, Any] = Depends(current_identity)):
+        from . import jeremy_blueprints
+        if not identity.get("authenticated") or identity.get("role") != "owner":
+            raise HTTPException(403, "Owner sign-in required.")
+        actor = jeremy_reader(identity)
+        from . import userdb
+        if not await asyncio.to_thread(userdb.is_owner, actor):
+            raise HTTPException(403, "Only a current owner account can decide or request a blueprint.")
+        if host.cases is None:
+            raise HTTPException(404, "Case memory unavailable.")
+        if request.headers.get("content-type", "").split(";")[0].strip() != "application/json":
+            raise HTTPException(415, "Use the private blueprint controls.")
+        payload = await body_of(request)
+        try:
+            if set(payload) == {"project_id", "version"}:
+                queued = await asyncio.to_thread(jeremy_blueprints.request_review, host.cases,
+                                                 payload["project_id"], payload["version"])
+                result = "queued" if queued else None
+            else:
+                result = await asyncio.to_thread(jeremy_blueprints.decide, host.cases, actor, payload)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from None
+        except sqlite3.OperationalError:
+            raise HTTPException(503, "Case memory busy. Refresh before retrying.") from None
+        if not result:
+            raise HTTPException(409, "This revision or decision changed. Refresh the blueprint.")
+        return {"state": result, "started": False}
+
+    @router.get("/jeremy/curiosity")
+    async def curiosity(offset: int = 0, identity: Dict[str, Any] = Depends(current_identity)):
+        from .jeremy_curiosity import entries
+        jeremy_reader(identity)
+        if host.cases is None:
+            raise HTTPException(404, "Case memory unavailable.")
+        if not 0 <= offset <= 2147483647:
+            raise HTTPException(400, "Invalid page.")
+        page = await asyncio.to_thread(entries, host.cases, offset)
+        return {"entries": page[:50], "more": len(page) > 50}
+
+    @router.post("/jeremy/curiosity")
+    async def move_followup(request: Request, identity: Dict[str, Any] = Depends(current_identity)):
+        from .jeremy_curiosity import schedule, shelve
+        jeremy_reader(identity)
+        if host.cases is None:
+            raise HTTPException(404, "Case memory unavailable.")
+        data = await body_of(request)
+        try:
+            if "project" in data:
+                await asyncio.to_thread(shelve, host.cases, data["project"], data.get("lane"))
+                return {"ok": True}
+            changed = await asyncio.to_thread(schedule, host.cases, data.get("id"),
+                                              data.get("version"), data.get("lane"))
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from None
+        if not changed:
+            raise HTTPException(409, "The entry changed. Refresh Curiosity before moving it.")
+        return {"ok": True}
 
     @router.get("/jeremy/library")
     async def jeremy_library(identity: Dict[str, Any] = Depends(current_identity)):

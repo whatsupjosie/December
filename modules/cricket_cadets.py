@@ -528,6 +528,10 @@ class CadetCorps:
         db.row_factory = sqlite3.Row
         return db
 
+    def has_orders(self) -> bool:
+        """Read only whether the director has work in flight, including a wait for a cue."""
+        return bool(self._tasks)
+
     # —— watching for someone switching by hand ——
     def start(self) -> None:
         if self._listener is None and self.cameras is not None:
