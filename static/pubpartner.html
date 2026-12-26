@@ -327,6 +327,25 @@
         <label>Additional feedback<textarea id="calibrationExtra" rows="3" maxlength="16000"></textarea></label>
         <button type="button" id="calibrationSaveExtra">Save additional feedback</button><button type="button" id="calibrationClarify">Ask for clarification</button><p id="calibrationClarificationText"></p>
         <label>Answer this correction refers to <select id="calibrationEvidence"></select></label>
+        <fieldset id="calibrationRetrospective" hidden>
+          <legend>Review this archived moment</legend>
+          <blockquote id="calibrationRetrospectiveExchange" style="white-space:pre-wrap"></blockquote>
+          <p id="calibrationRetrospectiveTruncated" hidden>Long messages are shown as excerpts.</p>
+          <p>Your interview answer</p>
+          <blockquote id="calibrationRetrospectiveAnswer" style="white-space:pre-wrap"></blockquote>
+          <p id="calibrationRetrospectiveStatus"></p>
+          <div id="calibrationRetrospectiveReview">
+            <label>Choose the summary that fits your answer
+              <select id="calibrationRetrospectiveSummary">
+                <option value="">Choose a summary</option>
+                <option value="something_was_going_on">Something was going on for me.</option>
+                <option value="nothing_was_going_on">Nothing was going on for me.</option>
+                <option value="partly">It was mixed or uncertain.</option>
+              </select>
+            </label>
+            <button type="button" id="calibrationApproveRetrospective" disabled>Approve summary</button>
+          </div>
+        </fieldset>
         <label>What should your partner remember or do differently? (optional, applied only when you approve)
           <textarea id="calibrationLesson" rows="3" maxlength="600"></textarea>
         </label>

@@ -33,6 +33,14 @@ The data folder is `reach_userdata` next to the repository folder, the same defa
 
 With the bundled local model: `START_GEMMA_WINDOWS.bat` (or `run_smollm.py`) starts the model and, in this copy, PubPartner on its own beside it, with the same model PubCast uses (gemma4-e2b). The model runtime goes in `runtime\windows-x64`, as for PubCast.
 
+## Private calibration and the memory library
+
+In **Memory → Calibration → User Calibration**, select an archived exchange, answer in your own words, and finish the formal interview. **Review this archived moment** shows the exchange alongside your saved interview answer. Long messages are marked as excerpts. Choose the summary that fits and select **Approve summary** to score the private observation. You can reopen the interview to review the same exchange after it leaves the recent list. Approval is available while its observation is retained. **Approve and apply correction** saves guidance for future turns.
+
+The owner's **Memory library** lists **EQ observations** and **PEQ watcher notes** by store counts, location and reading problems. To check the catalog offline, run `python -m modules.pubpartner_memory_map --data-dir <your data folder>` or open `pubpartner/memory_status.json` in that folder. PubPartner can list existing PEQ watcher files from the shared data folder. PubCast runs that watcher.
+
+*Codex, December 26, 2026.*
+
 ## Bringing newer PubPartner files over from main-assembly
 
 Copy by path, never merge. In PowerShell 5, from the repository folder with this branch checked out:

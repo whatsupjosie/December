@@ -1536,14 +1536,22 @@ async def calibration_approve(interview_id: str, request: Request,
 @router.get("/calibration/moments")
 async def calibration_moments(request: Request, session_id: str = "pubpartner_live",
                               friend_id: str = "alex",
+                              interview_id: Optional[str] = None,
                               identity: Dict[str, Any] = Depends(current_identity)) -> Dict[str, Any]:
-    """Actual recent exchanges across sessions, scoped by user and partner.
+    """Actual recent exchanges, or exchanges linked to the caller's saved interview.
 
     Encounter rows are pointers only. Read real replies from the session turn log
     and original user messages from VerbatimVault. Never fabricate EQ findings.
     """
     user_id = _scoped_user_id(request=request, identity=identity)
     spine = get_spine()
+    if interview_id is not None:
+        try:
+            interview = _calibration_store().get(user_id=user_id, interview_id=interview_id)
+        except (CalibrationError, FileNotFoundError):
+            raise HTTPException(status_code=404, detail="calibration interview not found")
+        linked = await asyncio.to_thread(_calibration_linked_moments, spine, user_id, interview)
+        return {"ok": True, "moments": _with_observation_notes(spine, user_id, linked, include_reasons=False)}
     fid = str(friend_id or "alex")[:120]
     preferred = str(session_id or "pubpartner_live")[:120]
     encounters = spine.list_relationship_encounters(
@@ -1560,36 +1568,67 @@ async def calibration_moments(request: Request, session_id: str = "pubpartner_li
         except (OSError, ValueError, KeyError, FileNotFoundError):
             continue
         for turn in reversed(turns):
-            if not isinstance(turn, dict) or not (turn.get("provider_result") or {}).get("ok"):
+            if not isinstance(turn, dict):
                 continue
-            source = turn.get("source") or {}
-            source_id = str(source.get("id") or "")
-            if not source_id or (sid, source_id) in seen:
+            source_id = (turn.get("source") or {}).get("id")
+            if not isinstance(source_id, str) or (sid, source_id) in seen:
                 continue
-            turn_friend = str(((turn.get("fcp1") or {}).get("f") or {}).get("id") or fid)
-            if turn_friend != fid:
-                continue
-            try:
-                exact = spine.restore_source(user_id=user_id, session_id=sid, source_id=source_id)
-            except (OSError, ValueError, KeyError, FileNotFoundError):
-                continue
-            user_text = str(exact.get("text") or "")
-            partner_text = str(turn.get("friend_response") or "")
-            if not user_text or not partner_text:
+            moment = _calibration_archived_moment(spine, user_id, sid, fid, turn)
+            if moment is None:
                 continue
             seen.add((sid, source_id))
-            moments.append({
-                "session_id": sid, "source_id": source_id,
-                "turn_id": str(turn.get("turn_id") or (turn.get("receipt") or {}).get("receipt_id") or ""),
-                "user_excerpt": user_text[:600], "partner_excerpt": partner_text[:600],
-                "truncated": len(user_text) > 600 or len(partner_text) > 600,
-            })
+            moments.append(moment)
             if len(moments) >= 30:
                 return {"ok": True, "moments": _with_observation_notes(spine, user_id, moments)}
     return {"ok": True, "moments": _with_observation_notes(spine, user_id, moments)}
 
 
-def _with_observation_notes(spine: PubPartnerSpine, user_id: str, moments: list) -> list:
+def _calibration_archived_moment(spine: PubPartnerSpine, user_id: str, sid: str, fid: str,
+                                 turn: dict, *, linked: bool = False) -> Optional[dict]:
+    source_id = (turn.get("source") or {}).get("id")
+    turn_friend = ((turn.get("fcp1") or {}).get("f") or {}).get("id")
+    if not isinstance(source_id, str) or not source_id or not (turn.get("provider_result") or {}).get("ok"):
+        return None
+    if turn_friend != fid and (linked or turn_friend):
+        return None
+    try:
+        exact = spine.restore_source(user_id=user_id, session_id=sid, source_id=source_id)
+    except (OSError, ValueError, KeyError):
+        return None
+    if linked and (exact.get("metadata") or {}).get("audience") in {"shared", "public"}:
+        return None
+    user_text = str(exact.get("text") or "")
+    partner_text = str(turn.get("friend_response") or "")
+    if not user_text or not partner_text:
+        return None
+    return {
+        "session_id": sid, "source_id": source_id,
+        "turn_id": str(turn.get("turn_id") or (turn.get("receipt") or {}).get("receipt_id") or ""),
+        "user_excerpt": user_text[:600], "partner_excerpt": partner_text[:600],
+        "truncated": len(user_text) > 600 or len(partner_text) > 600,
+    }
+
+
+def _calibration_linked_moments(spine: PubPartnerSpine, user_id: str, interview: dict) -> list:
+    if interview.get("mode") != "user":
+        return []
+    sessions: dict[str, set[tuple[str, str]]] = {}
+    for question in interview.get("questions", []):
+        evidence = (question.get("answer") or {}).get("evidence") or {}
+        sid, turn_id, source_id = (evidence.get(key) for key in ("session_id", "turn_id", "source_id"))
+        if sid and turn_id and source_id:
+            sessions.setdefault(sid, set()).add((turn_id, source_id))
+    moments = []
+    for sid, refs in sessions.items():
+        for turn in spine.find_archived_turns(user_id=user_id, session_id=sid, refs=refs):
+            moment = _calibration_archived_moment(spine, user_id, sid, interview["partner_id"], turn, linked=True)
+            if moment is not None:
+                moments.append(moment)
+    return moments
+
+
+def _with_observation_notes(spine: PubPartnerSpine, user_id: str, moments: list, *,
+                            include_reasons: bool = True) -> list:
     """Add what the EQ observation layer noticed about each listed moment, if anything.
 
     Additive: existing keys and order are unchanged; a flagged moment gains "observation"
@@ -1601,6 +1640,8 @@ def _with_observation_notes(spine: PubPartnerSpine, user_id: str, moments: list)
         notes = layer.moment_notes(user_id=user_id, turn_ids=[m.get("turn_id") for m in moments])
     except Exception:
         return moments
+    if not include_reasons:
+        notes = {turn_id: {"answered": note["answered"]} for turn_id, note in notes.items()}
     return [{**m, "observation": notes[m["turn_id"]]} if m.get("turn_id") in notes else m for m in moments]
 
 @router.post("/calibration/interviews/{interview_id}/audio")
@@ -1698,12 +1739,30 @@ async def eq_observation_verdict(request: Request, identity: Dict[str, Any] = De
         raise HTTPException(status_code=400, detail="answer must be one of " + ", ".join(_EQ_VERDICTS))
     if body.get("approved") is not True:
         raise HTTPException(status_code=400, detail="approved must be true: only the person's approved account is recorded")
-    if body.get("calm") not in (True, False, None):
+    if body.get("calm") is not None and type(body["calm"]) is not bool:
         raise HTTPException(status_code=400, detail="calm must be true, false or null")
+    interview_id = str(body.get("interview_id") or "")[:64]
+    question_id = body.get("question_id")
+    evidence = None
+    if bool(interview_id) != (question_id is not None):
+        raise HTTPException(status_code=400, detail="interview_id and question_id are required together")
+    if question_id is not None:
+        if not isinstance(question_id, str) or not question_id:
+            raise HTTPException(status_code=400, detail="question_id must identify a saved answer")
+        try:
+            interview = _calibration_store().get(user_id=user, interview_id=interview_id)
+        except (FileNotFoundError, CalibrationError):
+            raise HTTPException(status_code=404, detail="calibration interview not found")
+        if interview.get("mode") != "user" or interview.get("state") == "formal":
+            raise HTTPException(status_code=400, detail="finish the formal User Calibration interview first")
+        question = next((row for row in interview["questions"] if row["id"] == question_id), {})
+        evidence = (question.get("answer") or {}).get("evidence") or {}
+        if evidence.get("turn_id") != turn_id or not evidence.get("session_id") or not evidence.get("source_id"):
+            raise HTTPException(status_code=400, detail="the saved answer must refer to this archived moment")
     try:
         result = _eq_layer().apply_calibration_verdict(user_id=user, turn_id=turn_id, verdict={
             "answer": body["answer"], "approved": True, "calm": body.get("calm"),
-            "interview_id": str(body.get("interview_id") or "")[:64]})
+            "interview_id": interview_id, "question_id": question_id}, evidence=evidence)
     except LookupError:
         raise HTTPException(status_code=404, detail="no recorded reading for that turn")
     except ObservationError as exc:

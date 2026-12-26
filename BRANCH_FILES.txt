@@ -352,6 +352,7 @@ tests/test_companion_provider_bridge.py
 tests/test_companion_sync_durability.py
 tests/test_contextual_meaning.py
 tests/test_default_model.py
+tests/test_eq_observation.py
 tests/test_five_round_sync_transactions.py
 tests/test_hosted_adapters_audit.py
 tests/test_install_local_model.py

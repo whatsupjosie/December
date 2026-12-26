@@ -27,7 +27,8 @@ from modules.pubpartner_vessel_backup import backup_vessel_if_changed
 ROOT = Path(__file__).resolve().parents[1]
 BASE = dict(user_id="u", friend="alex", provider={"provider": "mock"}, project_id="p", room_id="phone")
 STORE_IDS = ["exact_words", "turn_log", "receipts", "relationship", "vessel", "jeremy", "stones",
-             "alex_core", "archive", "work_notes", "cartridges", "backups", "file_names", "jeremy_cases"]
+             "alex_core", "archive", "work_notes", "cartridges", "backups", "file_names", "jeremy_cases",
+             "eq_observation", "peq"]
 
 
 @pytest.fixture(autouse=True)
@@ -140,6 +141,58 @@ def test_memory_map_cli_ok_and_missing_folder(tmp_path, capsys):
         build_memory_map(tmp_path, verify=["bogus"])
 
 
+def test_memory_map_counts_private_observation_stores_without_copying_private_data(tmp_path):
+    from modules.eq_observation import ObservationLayer
+    from modules.peq_observer import PEQObserver, Turn
+
+    writes = ObservationLayer(tmp_path)
+    watcher = PEQObserver(tmp_path, broker=None)
+    people = ("private-account-first", "private-account-second")
+    for i, person in enumerate(people):
+        writes.observe_turn(user_id=person, session_id="private-session", turn_id=f"private-turn-{i}",
+                            source_id="private-source", text="privatevocabulary")
+        turn = Turn(subject_id=person, text="privatevocabulary", t=1750000000.0 + i,
+                    source="pubpartner_page", room="private-room-label")
+        profile = watcher._person(person)
+        profile.learn(turn.text, turn.t)
+        watcher._save(turn, profile, None, False)
+    writes.perceive_reply(user_id=people[0], turn_id="private-turn-0", reply="That sounds lovely.")
+
+    before = snapshot(tmp_path)
+    report = build_memory_map(tmp_path)
+    stores = {s["id"]: s for s in report["stores"]}
+    eq = stores["eq_observation"]
+    peq = stores["peq"]
+    assert eq["path"] == "pubpartner/eq_observation" and eq["files"] == 5
+    assert eq["counts"] == {"saved_states": 2, "readings": 2, "perception": 1}
+    assert peq["path"] == "peq/people" and peq["files"] == 4
+    assert peq["counts"] == {"saved_states": 2, "notes": 2}
+    assert eq["ok"] and peq["ok"] and report["ok"]
+    for private_value in (*people, "privatevocabulary", "private-room-label", "private-turn-0", "private-source"):
+        assert private_value not in json.dumps(report)
+    assert snapshot(tmp_path) == before
+
+
+def test_memory_map_private_store_damage_is_reported_without_identifiers(tmp_path):
+    from modules.eq_observation.store import PersonStore
+
+    folder = PersonStore(tmp_path).folder("private-account")
+    folder.mkdir(parents=True)
+    (folder / "state.json").write_text("private undecodable state", encoding="utf-8")
+    with (folder / "readings.jsonl").open("w", encoding="utf-8") as stream:
+        stream.write('{"turn_id":"private-turn"}\n{"broken":"private broken line"')
+
+    before = snapshot(tmp_path)
+    report = build_memory_map(tmp_path)
+    stores = {s["id"]: s for s in report["stores"]}
+    assert stores["eq_observation"]["counts"] == {"saved_states": 0, "readings": 1, "perception": 0}
+    assert stores["eq_observation"]["ok"] is False and report["ok"] is False
+    assert "saved_states" in " ".join(report["warnings"]) and "readings" in " ".join(report["warnings"])
+    assert stores["peq"]["exists"] is False and stores["peq"]["ok"] is None
+    assert "private" not in json.dumps(report["warnings"])
+    assert snapshot(tmp_path) == before
+
+
 def test_memory_map_reports_a_jeremy_that_did_not_open_and_a_missing_vessel(tmp_path):
     report = build_memory_map(tmp_path, runtime={"jeremy_open": False, "vessel_mounted": True})
     by = {s["id"]: s for s in report["stores"]}
@@ -217,19 +270,35 @@ def test_launchers_only_call_scripts_that_exist_or_are_pinned():
 
 def test_app_starts_without_2i_writes_memory_status_and_backs_up_once(tmp_path, monkeypatch):
     import pubpartner_app
+    from modules.auth import create_access_token
+    from modules.eq_observation import ObservationLayer
 
     monkeypatch.setattr(pubpartner_app, "DATA_DIR", tmp_path)
     monkeypatch.setattr(pubpartner_app, "TWOI_DIR", tmp_path / "no-2i")
     monkeypatch.setenv("PUBCAST_ENFORCE_AUTH", "0")
+    ObservationLayer(tmp_path).observe_turn(user_id="catalog-fixture-account", session_id="s", turn_id="t",
+                                           source_id="src", text="A private saved reading.")
     headers = {"X-Client-Id": "owner"}
     copies = lambda: sorted((tmp_path / "pubpartner" / "backups" / "vessel").glob("alex-*.pubpartner"))  # noqa: E731
     with TestClient(pubpartner_app.app) as client:
         assert client.get("/2i", headers=headers).status_code == 404
         status = json.loads((tmp_path / "pubpartner" / "memory_status.json").read_text(encoding="utf-8"))
         assert status["format"] == "PubPartnerMemoryMap.v1" and status["ok"], status["warnings"]
+        assert [s["id"] for s in status["stores"]] == STORE_IDS
+        saved_eq = next(s for s in status["stores"] if s["id"] == "eq_observation")
+        assert saved_eq["counts"]["readings"] == 1
         assert len(copies()) == 1
+        monkeypatch.setenv("PUBCAST_ENFORCE_AUTH", "1")
+        guest = create_access_token({"sub": "guest", "role": "guest"})
+        owner = create_access_token({"sub": "owner", "role": "owner"})
+        assert client.get("/api/pubpartner/memory").status_code == 401
+        assert client.get("/api/pubpartner/memory", headers={"Authorization": f"Bearer {guest}"}).status_code == 403
+        headers = {"Authorization": f"Bearer {owner}"}
         response = client.get("/api/pubpartner/memory", params={"verify": "all"}, headers=headers)
         assert response.status_code == 200 and response.json()["ok"] is True
+        assert [s["id"] for s in response.json()["stores"]] == STORE_IDS
+        assert next(s for s in response.json()["stores"] if s["id"] == "eq_observation") == saved_eq
+        assert "catalog-fixture-account" not in response.text
         assert client.get("/api/pubpartner/memory", params={"verify": "bogus"}, headers=headers).status_code == 400
     with TestClient(pubpartner_app.app):
         pass
