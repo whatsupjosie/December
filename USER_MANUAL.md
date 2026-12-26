@@ -3751,3 +3751,10 @@ The window only reaches 2i itself. It refuses the internet and every other progr
 While a Cadet is running the switcher, an authorized manual Program, Preview or Take command takes control back even when it leaves the same camera selected. Open the Cricket panel’s Cadets section to see **Let go** on that order. To resume automation, give the Cadet a new order from the same panel.
 
 *Codex, 2026-12-26.*
+
+
+### Jeremy: shared case shape in private Cricket memory — December 26, 2026
+
+In the signed-in PubCast host, open your private Cricket line and ask for a manual procedure. When you report whether it helped, the existing private case book records the same structured who/what/where/when/why/how case format used by Jeremy's system-wide case memory. Unknown details remain unknown. This is an internal connection: it adds no button, does not expose private cases to other people, and does not change which manual entry the Cricket recommends. Old case history is not rewritten. If a case result is absent, check the host log for the existing private-book write error and verify that Jeremy's own vessel is initialized.
+
+*ChatGPT (OpenAI), December 26, 2026. Recovery publication; combined remote host verification pending.*

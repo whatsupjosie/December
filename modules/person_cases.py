@@ -23,9 +23,11 @@ No AI. No network. Built by Claude Opus 5.5 (AI, Anthropic), 2026-12-15.
 """
 from __future__ import annotations
 
+import json
 import logging
 from typing import Any, Dict, List, Optional, Set
 
+from .case_shape import READER_VERSION, Shape, shape_of
 from .jeremy_cases import GREEN, PARTIAL, RED, RESULT_WORDS, RESULTS, UNKNOWN, course_key
 
 logger = logging.getLogger(__name__)
@@ -44,6 +46,18 @@ class PersonCases:
         self.keeper = str(keeper)
 
     @staticmethod
+    def _case_shape(situation: str) -> Dict[str, Any]:
+        """Use the whole-copy shape contract, on the existing program-authored situation only.
+
+        Person identifiers, raw requests and explanations do not enter the shape.
+        Old claims are projected on read; immutable observations are never rewritten.
+        """
+        situation = str(situation or "")[:200]
+        shape = shape_of(situation) if situation.strip() else Shape()
+        return {"case_shape": json.loads(shape.to_json()), "case_shape_key": shape.key(),
+                "case_shape_reader": READER_VERSION}
+
+    @staticmethod
     def _text(situation: str, course: str) -> str:
         return f"{' '.join(str(situation).split())[:200]} | {course_key(course)[:200]}"
 
@@ -54,7 +68,8 @@ class PersonCases:
             actor_id=self.keeper, subject_id=str(person), event_type="case_try",
             content=f"Tried {course} for: {situation}"[:1000], source_kind="case",
             literalness=Literalness.LITERAL.value, source_ref=f"{ref}:tried"[:300],
-            metadata={"situation": situation[:200], "course": course[:400], "ref": str(ref)[:80]})
+            metadata={"situation": situation[:200], "course": course[:400], "ref": str(ref)[:80],
+                      **self._case_shape(situation)})
         return event.to_dict() if hasattr(event, "to_dict") else {"event_id": event.event_id}
 
     def result(self, person: str, situation: str, course: str, result: str, ref: str, how: str = "") -> Optional[Dict[str, Any]]:
@@ -68,14 +83,15 @@ class PersonCases:
             actor_id=self.keeper, subject_id=str(person), event_type="case_result",
             content=f"{course}: {RESULT_WORDS[result]} ({how or 'no reason given'})"[:1000], source_kind="case",
             literalness=Literalness.LITERAL.value, source_ref=f"{ref}:result:{result}"[:300],
-            metadata={"situation": situation[:200], "course": course[:400], "ref": str(ref)[:80], "result": result})
+            metadata={"situation": situation[:200], "course": course[:400], "ref": str(ref)[:80], "result": result,
+                      **self._case_shape(situation)})
         polarity = EvidencePolarity.CONTRADICT.value if result == RED else EvidencePolarity.SUPPORT.value
         claim = self.memory.propose_claim(
             event_id=event.event_id, subject_id=str(person), predicate=PREDICATE,
             value={"situation": situation[:200], "course": course[:400]},
             normalized_text=self._text(situation, course), claim_type="case", scope="global", salience=0.4,
             proactive_use=False, evidence_polarity=polarity, evidence_weight=0.5 if result == PARTIAL else 1.0,
-            independence_key=f"case:{ref}"[:300], metadata={"kept_by": self.keeper})
+            independence_key=f"case:{ref}"[:300], metadata={"kept_by": self.keeper, **self._case_shape(situation)})
         return self._shape(claim)
 
     @staticmethod
@@ -89,7 +105,8 @@ class PersonCases:
             band = f"helped them {BANDS.get(d.get('status', ''), d.get('status', ''))}"
         return {"situation": value.get("situation", ""), "course": value.get("course", ""),
                 "status": d.get("status"), "confidence": round(float(d.get("confidence", 0.0)), 3),
-                "helped": helped, "did_not": missed, "band": band, "claim_id": d.get("claim_id")}
+                "helped": helped, "did_not": missed, "band": band, "claim_id": d.get("claim_id"),
+                **PersonCases._case_shape(value.get("situation", ""))}
 
     def for_person(self, person: str, situation: str = "") -> List[Dict[str, Any]]:
         """What has been tried for this person and how it went, with the band, optionally for one kind of matter."""
