@@ -54,8 +54,12 @@ REPO = Path(__file__).resolve().parent.parent
 STATIC_DIR = REPO / "static"
 HOST_DIR = Path(__file__).resolve().parent / "render_host"
 ORIGIN = "http://pubcast-render.invalid"
-RENDERER_FILES = ("static/production25d_core.js", "static/production25d_renderer.js", "static/world_walk_glb.js",
+RENDERER_FILES = ("static/production25d_core.js", "static/performance_influence.js",
+                  "static/glb_bind_pose_repair.js", "static/production25d_renderer.js", "static/world_walk_glb.js",
                   "modules/render_host/reconstruct.html", "modules/render_host/reconstruct.js")
+BUNDLED_AVATAR_URLS = {"/assets/pete_avatar_pubcast_v56.glb": "pete_avatar_pubcast_v56.glb"}
+DEFAULT_AVATAR_URLS = {"female": "/static/world/test_avatars/WalkingGirl.glb",
+                       "male": "/static/world/test_avatars/MakeHuman_Male.glb"}
 STUDIO25D_PREFIX = "p25d_"
 FPS_CHOICES = (24, 25, 30)
 # Picture sizes. Each one is the studio's 1280x720 picture drawn at more pixels, not stretched afterwards.
@@ -99,6 +103,9 @@ class ShowTimeline:
     complete: bool
     notes: List[str] = field(default_factory=list)
     mixes: List[Tuple[float, Dict[str, Any]]] = field(default_factory=list)   # (show time, Program mix)
+    # Gestures and scene resets share one ordered stream. Separate lists would
+    # lose whether a new cue came before or after a reset at the same timestamp.
+    animation_events: List[Tuple[float, Dict[str, Any]]] = field(default_factory=list)
 
     @classmethod
     def read(cls, path: Path) -> "ShowTimeline":
@@ -109,6 +116,7 @@ class ShowTimeline:
         stage_t: List[float] = []
         stages: List[Dict[str, Any]] = []
         gestures: List[Tuple[float, Dict[str, Any]]] = []
+        animation_events: List[Tuple[float, Dict[str, Any]]] = []
         mixes: List[Tuple[float, Dict[str, Any]]] = []
         last_t = 0.0
         for entry in iter_show_data(path):
@@ -132,6 +140,10 @@ class ShowTimeline:
                     stages.append(stage)
                 for g in data.get("gestures") or []:
                     gestures.append((t, g))
+                    animation_events.append((t, {"kind": "gesture", "data": g}))
+                control = data.get("control")
+                if isinstance(control, dict) and control.get("action") == "back_to_one":
+                    animation_events.append((t, {"kind": "reset", "data": control}))
             elif kind == "audio.mix" and isinstance(data.get("channels"), dict):
                 mixes.append((t, data))
             elif kind == "take.paused":
@@ -152,10 +164,12 @@ class ShowTimeline:
         order = sorted(range(len(stage_t)), key=lambda i: (stage_t[i], i))
         stage_t, stages = [stage_t[i] for i in order], [stages[i] for i in order]
         gestures.sort(key=lambda g: g[0])
+        animation_events.sort(key=lambda event: event[0])
         mixes.sort(key=lambda m: m[0])
         closed.sort()
         cuts.insert(0, Cut(0.0, header.get("program"), 0.0, None))
-        return cls(header, end_t, closed, cuts, stage_t, stages, gestures, footer is not None, notes, mixes)
+        return cls(header, end_t, closed, cuts, stage_t, stages, gestures, footer is not None, notes, mixes,
+                   animation_events)
 
     @property
     def paused_seconds(self) -> float:
@@ -334,11 +348,13 @@ def _content_type(path: Path) -> str:
 
 
 def _serve_path(url_path: str) -> Optional[Path]:
-    """The repository file for a render-host URL, never anything outside static/ or render_host/."""
+    """Serve local render files and the exact bundled Pete avatar used by the live studio."""
     if url_path.startswith("/static/"):
         root, rel = STATIC_DIR, url_path[len("/static/"):]
     elif url_path.startswith("/__render__/"):
         root, rel = HOST_DIR, url_path[len("/__render__/"):]
+    elif url_path in BUNDLED_AVATAR_URLS:
+        root, rel = REPO / "assets", BUNDLED_AVATAR_URLS[url_path]
     else:
         return None
     target = (root / rel).resolve()
@@ -347,6 +363,24 @@ def _serve_path(url_path: str) -> Optional[Path]:
     except ValueError:
         return None
     return target if target.is_file() else None
+
+
+def _source_asset_manifest(stages: Sequence[Dict[str, Any]]) -> Dict[str, Any]:
+    """Identify the original local asset bytes used to reconstruct the recorded stage."""
+    urls = set()
+    for stage in stages:
+        for performer in stage.get("performers", []):
+            value = performer.get("avatar_url") or DEFAULT_AVATAR_URLS.get(performer.get("avatar"))
+            if isinstance(value, str):
+                urls.add(value)
+        for value in (stage.get("assets") or {}).values():
+            if isinstance(value, str):
+                urls.add(value)
+    result = {}
+    for url in sorted(urls):
+        path = _serve_path(url)
+        result[url] = {"sha256": _sha256(path), "bytes": path.stat().st_size} if path is not None else {"missing": True}
+    return result
 
 
 class RenderHost:
@@ -368,7 +402,7 @@ class RenderHost:
         from playwright.async_api import async_playwright
         self._pw = await async_playwright().start()
         try:
-            options: Dict[str, Any] = {"headless": True, "args": BROWSER_ARGS}
+            options: Dict[str, Any] = {"headless": True, "chromium_sandbox": True, "args": BROWSER_ARGS}
             if self.browser_info.get("executable_path"):
                 options["executable_path"] = self.browser_info["executable_path"]
             elif self.browser_info.get("channel"):
@@ -428,6 +462,10 @@ class RenderHost:
         signature = json.dumps(spec, sort_keys=True)
         if signature == self._prepared:
             return {}
+        # prepare() may replace some of the old scene before an asset fails.
+        # A failed attempt must not leave the prior signature marked as loaded,
+        # otherwise returning to that scene would skip its necessary reload.
+        self._prepared = None
         report = await self.page.evaluate("s=>PubCastReconstruct.prepare(s)", spec)
         self._prepared = signature
         return report
@@ -753,8 +791,8 @@ async def reconstruct(take_dir: Path, request: Request, *, progress: Optional[Ca
                                                    **child_lifetime.spawn_kwargs())   # ends with the host
     child_lifetime.adopt(encoder.pid)
     host_report: Dict[str, Any] = {}
-    gesture_i = 0
-    gestures = sorted(timeline.gestures, key=lambda g: g[0])
+    animation_i = 0
+    animation_events = timeline.animation_events
     try:
         async with RenderHost(browser) as host:
             host_report = {"browser": host.version, "browser_source": host.browser_info.get("source")}
@@ -770,6 +808,15 @@ async def reconstruct(take_dir: Path, request: Request, *, progress: Optional[Ca
                     take_t = i / fps
                     stage, shot, what = plan_frame(timeline, request.camera, take_t, host.packages)
                     show_t = timeline.show_time(take_t)
+                    black_output = stage is None
+                    if stage is None:
+                        # Program can leave the virtual studio while its actors
+                        # keep performing. Advance the last known supported
+                        # stage and its ordered cues under a black output, so a
+                        # camera cut cannot lose a reset or freeze a gesture.
+                        known_stage = timeline.stage_at(show_t)
+                        if known_stage is not None and known_stage.get("package") in host.packages:
+                            stage = known_stage
                     if stage is not None:
                         key = json.dumps({k: stage.get(k) for k in ("package", "assets", "hologram")}, sort_keys=True) + \
                               json.dumps([(p.get("id"), p.get("avatar"), p.get("avatar_url")) for p in stage.get("performers", [])])
@@ -781,15 +828,16 @@ async def reconstruct(take_dir: Path, request: Request, *, progress: Optional[Ca
                             if report:
                                 prepared.append({"at": round(take_t, 3), **report})
                     fired = []
-                    while gesture_i < len(gestures) and gestures[gesture_i][0] <= show_t:
-                        if gestures[gesture_i][0] > prev_show_t or i == 0:
-                            fired.append(gestures[gesture_i][1])
-                        gesture_i += 1
+                    while animation_i < len(animation_events) and animation_events[animation_i][0] <= show_t:
+                        if animation_events[animation_i][0] > prev_show_t or i == 0:
+                            fired.append(animation_events[animation_i][1])
+                        animation_i += 1
                     prev_show_t = show_t
                     scene = stage if stage is not None else {"performers": [], "blackout": True}
                     blank_shot = {"shot": {"center": [0.5, 0.5], "zoom": 1}}
                     batch.append({"stamp": i, "dt": 0 if i == 0 else 1 / fps, "scene": scene,
-                                  "gestures": fired if stage is not None else [], **(shot or blank_shot)})
+                                  "animation_events": fired if stage is not None else [],
+                                  "black_output": black_output, **(shot or blank_shot)})
                     if not stretches or stretches[-1]["shows"] != what:
                         stretches.append({"from": round(take_t, 4), "to": None, "shows": what})
                     stretches[-1]["to"] = round((i + 1) / fps, 4)
@@ -848,13 +896,9 @@ async def reconstruct(take_dir: Path, request: Request, *, progress: Optional[Ca
         bad = take_dir / f".{final.stem}.rejected.mp4"
         os.replace(partial, bad)
         raise ReconstructionError("The reconstruction failed its checks and was not added to the take: " + "; ".join(problems))
-    try:
-        os.link(partial, final)              # never replaces a file that already exists
-        partial.unlink()
-    except OSError:
-        if final.exists():
-            raise ReconstructionError(f"{final.name} appeared while rendering; nothing was overwritten")
-        os.replace(partial, final)
+    # Removable filesystems may not support hard links. Their exclusive-copy
+    # fallback can take time for a large take; keep it off the server loop.
+    publication_notes = await asyncio.to_thread(_publish_verified_video, partial, final)
 
     for s in stretches:
         if s["shows"].startswith("black"):
@@ -870,13 +914,14 @@ async def reconstruct(take_dir: Path, request: Request, *, progress: Optional[Ca
                  "performance_frames": len(timeline.stages), "cuts": len(timeline.cuts) - 1,
                  "gestures": len(timeline.gestures)},
         "frames": total, "expected_seconds": round(expected, 4),
-        "stretches": stretches, "frame_notes": frame_notes, "notes": timeline.notes,
+        "stretches": stretches, "frame_notes": frame_notes, "notes": [*timeline.notes, *publication_notes],
         "sound": [{"file": t.path.name, "sha256": _sha256(t.path),
                    "source_id": t.source_id,
                    "placement": next((p["pieces"] for p in placements if p["file"] == t.path.name), []),
                    "mix": next((p.get("mix") for p in placements if p["file"] == t.path.name), None)} for t in sound],
         "sound_notes": sound_notes,
-        "renderer": {**host_report, "files": {name: _sha256(REPO / name) for name in RENDERER_FILES}},
+        "renderer": {**host_report, "files": {name: _sha256(REPO / name) for name in RENDERER_FILES},
+                     "assets": _source_asset_manifest(timeline.stages)},
         "verification": {"ffprobe": info, "decode": decoded},
         "render_seconds": round(time.monotonic() - started, 2),
     }
@@ -884,6 +929,40 @@ async def reconstruct(take_dir: Path, request: Request, *, progress: Optional[Ca
     with manifest_path.open("x", encoding="utf-8") as stream:
         json.dump(manifest, stream, indent=2, default=str)
     return manifest
+
+
+def _publish_verified_video(partial: Path, final: Path) -> List[str]:
+    """Publish without replacing an arrival, retaining the verified source on failure."""
+    def collision() -> ReconstructionError:
+        return ReconstructionError(f"{final.name} appeared while rendering; nothing was overwritten. "
+                                   f"The verified video is retained at {partial.name}")
+
+    try:
+        os.link(partial, final)
+    except FileExistsError as error:
+        raise collision() from error
+    except OSError:
+        # An exists()+replace sequence can erase a file that arrives between
+        # those calls. Exclusive creation claims the pathname atomically even
+        # when links are unavailable. No successful manifest is written until
+        # the complete copy has been flushed and closed.
+        try:
+            with partial.open("rb") as source, final.open("xb") as output:
+                shutil.copyfileobj(source, output, length=1024 * 1024)
+                output.flush()
+                os.fsync(output.fileno())
+        except FileExistsError as error:
+            raise collision() from error
+        except OSError as error:
+            # Preserve both paths rather than risking someone else's file in a
+            # cleanup race. The incomplete copy has no completion manifest.
+            raise ReconstructionError(f"Video publication failed: {error}. The verified video is retained at "
+                                      f"{partial.name}; {final.name} may be incomplete and has no manifest") from error
+    try:
+        partial.unlink()
+    except OSError as error:
+        return [f"The video was published, but its verified working copy remains at {partial.name}: {error}"]
+    return []
 
 
 def _unique(directory: Path, stem: str, suffix: str) -> Path:

@@ -8,7 +8,7 @@ import asyncio
 import math
 import time
 from dataclasses import asdict, dataclass, field
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 from .choreography_runtime import Choreography, ChoreographyStep
 
@@ -156,8 +156,10 @@ class AvatarSim:
 class ChoreoController:
     """Server-owned choreography runtime + action cue broadcaster."""
 
-    def __init__(self, hub: Any, *, tick_hz: float = 30.0) -> None:
+    def __init__(self, hub: Any, *, tick_hz: float = 30.0,
+                 scene_frame_sink: Optional[Callable[[str, Dict[str, Any], float], Optional[Dict[str, Any]]]] = None) -> None:
         self._hub = hub
+        self._scene_frame_sink = scene_frame_sink
         self._tick_hz = max(1.0, float(tick_hz))
         self._task: Optional[asyncio.Task] = None
         self._running: bool = False
@@ -303,6 +305,7 @@ class ChoreoController:
         prev_states: Dict[str, Dict[str, List[float]]] = {}
         final_targets: Optional[Dict[str, tuple[List[float], float]]] = None
         previous_tick = time.perf_counter() - interval
+        previous_scene_time = 0.0
         try:
             while self._running and self._choreo:
                 start = time.perf_counter()
@@ -331,6 +334,18 @@ class ChoreoController:
                         and abs(self._wrap_angle(a.rotation[1] - bounded_targets[a.id][1])) <= 1e-6
                         for a in self._avatars
                     )
+                    if not done and self._constraints.enabled:
+                        for avatar in self._avatars:
+                            target, yaw = bounded_targets[avatar.id]
+                            blocked = self._final_pose_blockers(avatar, target, yaw)
+                            if blocked:
+                                # Waiting cannot reach a target along a frozen
+                                # dimension. Use the existing error/status path
+                                # instead of broadcasting identical frames forever.
+                                raise ValueError(
+                                    f"Final pose for {avatar.id} is blocked by nonpositive "
+                                    f"{', '.join(blocked)}; change the constraint and restart the sequence"
+                                )
                 prev_states = {
                     a.id: {"position": list(a.position), "rotation": list(a.rotation)}
                     for a in self._avatars
@@ -349,6 +364,13 @@ class ChoreoController:
                     ],
                     "room": self._room,
                 }
+                scene_dt = self._choreo.current_time - previous_scene_time
+                if self._scene_frame_sink is not None and scene_dt > 0:
+                    context = self._scene_frame_sink(self._room, payload, scene_dt)
+                    if context is not None:
+                        payload["bubble_context"] = context
+                        payload["scene_time_seconds"] = context["time_seconds"]
+                previous_scene_time = self._choreo.current_time
                 for step in started_steps:
                     if step.animation_type in self._actions:
                         await self.cue_action(room=self._room, avatar_id=step.avatar_id,
@@ -382,19 +404,55 @@ class ChoreoController:
             self._clamp(position[2], c.z_min, c.z_max),
         ]
 
+    def _final_pose_blockers(self, avatar: AvatarSim, target: List[float], yaw: float) -> List[str]:
+        """Name frozen dimensions that prevent the existing arrival tolerance.
+
+        A zero rate is valid while its coordinate is already satisfied. Compare
+        the combined frozen position error, matching the runner's distance test,
+        so small horizontal and vertical residuals cannot leave it waiting forever.
+        """
+        c = self._constraints
+        dx, dy, dz = (goal - actual for goal, actual in zip(target, avatar.position))
+        frozen_h = c.max_horizontal_speed <= 0.0
+        frozen_v = c.max_vertical_speed <= 0.0
+        position_error = math.hypot(dx if frozen_h else 0.0,
+                                    dy if frozen_v else 0.0,
+                                    dz if frozen_h else 0.0)
+        blocked = []
+        if position_error > 1e-6:
+            if frozen_h and (dx != 0.0 or dz != 0.0):
+                blocked.append("max_horizontal_speed")
+            if frozen_v and dy != 0.0:
+                blocked.append("max_vertical_speed")
+        if (c.max_turn_rate_deg <= 0.0
+                and abs(self._wrap_angle(yaw - avatar.rotation[1])) > 1e-6):
+            blocked.append("max_turn_rate_deg")
+        return blocked
+
     def _apply_constraints(self, prev_states: Dict[str, Dict[str, List[float]]], dt: float) -> None:
         c = self._constraints
         if not c.enabled:
             return
-        max_h_step = max(0.01, c.max_horizontal_speed * dt)
-        max_v_step = max(0.01, c.max_vertical_speed * dt)
-        max_turn_step = max(0.1, c.max_turn_rate_deg * dt)
+        valid_dt = math.isfinite(dt) and dt > 0.0
+        elapsed = dt if valid_dt else 0.0
+        # A minimum allowance per update would make slow movement and turns
+        # faster at higher tick rates, and would allow movement at a zero rate.
+        max_h_step = max(0.0, c.max_horizontal_speed) * elapsed
+        max_v_step = max(0.0, c.max_vertical_speed) * elapsed
+        max_turn_step = max(0.0, c.max_turn_rate_deg) * elapsed
 
         for avatar in self._avatars:
             prev = prev_states.get(avatar.id)
             if not prev:
                 # First frame: only hard bounds.
                 avatar.position = self._bounded_position(avatar.position)
+                continue
+
+            if not valid_dt:
+                # The runtime has already assigned its requested pose. Keep the
+                # last accepted transform when no positive finite time passed.
+                avatar.position = self._bounded_position(prev["position"])
+                avatar.rotation = list(prev["rotation"])
                 continue
 
             px, py, pz = prev["position"]
@@ -408,7 +466,7 @@ class ChoreoController:
             dx = cx - px
             dz = cz - pz
             horizontal_dist = math.hypot(dx, dz)
-            if horizontal_dist > max_h_step and horizontal_dist > 1e-9:
+            if horizontal_dist > max_h_step:
                 scale = max_h_step / horizontal_dist
                 dx *= scale
                 dz *= scale

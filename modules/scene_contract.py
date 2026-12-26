@@ -40,12 +40,15 @@ sites don't need to change as long as the same attribute names are honored
 """
 from __future__ import annotations
 
+import math
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
+
+from .physics_environment import EnvironmentConfig, _finite_number
 
 
 # ---------------------------------------------------------------------------
@@ -226,19 +229,61 @@ class Contact:
 # solver — same caveat the original sandbox code states about itself.
 # ---------------------------------------------------------------------------
 class Engine:
-    def __init__(self, gravity_m_s2: float = 9.80665, air_drag: float = 0.02, steps: int = 48):
-        self.gravity = gravity_m_s2
-        self.air_drag = air_drag
+    def __init__(self, gravity_m_s2: Optional[float] = None, air_drag: Optional[float] = None,
+                 steps: int = 48, *, environment: Optional[EnvironmentConfig] = None):
+        if type(steps) is not int or not 1 <= steps <= 2000:
+            raise ValueError("steps must be an integer from 1 to 2000")
+        if environment is not None and not isinstance(environment, EnvironmentConfig):
+            raise ValueError("environment must be an EnvironmentConfig")
+        self.environment = environment if environment is not None else EnvironmentConfig()
+        changes = {}
+        if gravity_m_s2 is not None:
+            changes["gravity_m_s2"] = gravity_m_s2
+        if air_drag is not None:
+            changes["air_drag"] = air_drag
+        self.environment = self.environment.with_overrides(**changes)
         self.steps = steps
 
-    async def predict_secondary_contacts(self, source_id: str, position, velocity, time_budget: float) -> List[Contact]:
-        scene: Optional[Scene] = getattr(self, "_scene", None)
+    @property
+    def gravity(self) -> float:
+        return self.environment.gravity_m_s2
+
+    @gravity.setter
+    def gravity(self, value: float) -> None:
+        self.environment = self.environment.with_overrides(gravity_m_s2=value)
+
+    @property
+    def air_drag(self) -> float:
+        return self.environment.air_drag
+
+    @air_drag.setter
+    def air_drag(self, value: float) -> None:
+        self.environment = self.environment.with_overrides(air_drag=value)
+
+    async def predict_secondary_contacts(
+        self, source_id: str, position, velocity, time_budget: float, *,
+        environment: Optional[EnvironmentConfig] = None,
+        scene: Optional[Scene] = None,
+    ) -> List[Contact]:
+        # A chain can pin its environment and staged scene without rebinding
+        # this engine's defaults for another concurrent request.
+        environment = self.environment if environment is None else environment
+        if not isinstance(environment, EnvironmentConfig):
+            raise ValueError("environment must be an EnvironmentConfig")
+        time_budget = _finite_number(time_budget, "time_budget")
+        if scene is not None and not isinstance(scene, Scene):
+            raise ValueError("scene must be a Scene")
+        scene = getattr(self, "_scene", None) if scene is None else scene
         if scene is None or time_budget <= 0:
             return []
+        duration = min(time_budget, 0.9)
+        # Validate before NumPy conversion as well as before sampling, so an
+        # integer outside float range is a validation error, not an overflow.
+        # Only the bounded prediction horizon is integrated, not unused time.
+        environment.trajectory_state(position, velocity, duration)
         start = np.asarray(position, dtype=np.float64)
         v0 = np.asarray(velocity, dtype=np.float64)
         source = scene.objects.get(source_id)
-        duration = min(time_budget, 0.9)
 
         # --- Adaptive step count. A fixed step count tunnels straight through
         # small/fast-moving targets: at high launch speed, a fixed-`steps`
@@ -249,29 +294,36 @@ class Engine:
         # further than half the smallest target extent in the scene, bounded
         # to a sane range so a very slow launch doesn't cost thousands of
         # samples.
-        speed = float(np.linalg.norm(v0))
+        # hypot avoids overflowing the squares of representable components.
+        speed = math.hypot(*v0)
+        if not math.isfinite(speed):
+            raise ValueError("velocity magnitude exceeds finite numeric range")
         min_extent = min((float(np.min(o.extent)) for oid, o in scene.objects.items() if oid != source_id), default=0.05)
         if speed > 1e-6 and min_extent > 1e-6:
-            required_steps = int(np.ceil((speed * duration) / (0.5 * min_extent)))
+            # The ratio may exceed float range even with finite inputs. Apply
+            # the existing work budget before converting the ratio to an int.
+            required_steps = math.ceil(min(2000.0, (speed * duration) / (0.5 * min_extent)))
         else:
             required_steps = self.steps
         steps = max(self.steps, min(2000, required_steps))
 
         for i in range(1, steps + 1):
             t = duration * (i / steps)
-            drag = max(0.0, 1.0 - self.air_drag * t)
-            p = np.array([
-                start[0] + v0[0] * t * drag,
-                start[1] + v0[1] * t - 0.5 * self.gravity * t * t,
-                start[2] + v0[2] * t * drag,
-            ])
+            point, impact_velocity = environment.trajectory_state(start, v0, t)
+            p = np.asarray(point)
             for oid, obj in scene.objects.items():
                 if oid == source_id:
                     continue
                 if obj.aabb_contains_point(p):
-                    rel_speed = float(np.linalg.norm(v0)) * drag
-                    normal = (p - obj.position)
-                    n_norm = float(np.linalg.norm(normal))
+                    with np.errstate(over="ignore", invalid="ignore"):
+                        relative_velocity = np.asarray(impact_velocity) - obj.velocity
+                        normal = p - obj.position
+                    if relative_velocity.shape != (3,) or normal.shape != (3,):
+                        raise ValueError("contact position and velocity must contain three numbers")
+                    rel_speed = math.hypot(*relative_velocity)
+                    n_norm = math.hypot(*normal)
+                    if not math.isfinite(rel_speed) or not math.isfinite(n_norm):
+                        raise ValueError("contact exceeds finite numeric range")
                     normal = normal / n_norm if n_norm > 1e-9 else np.array([0.0, 1.0, 0.0])
                     return [Contact(
                         attacker_id=source_id, target_id=oid, timestamp=t,

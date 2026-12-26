@@ -174,12 +174,19 @@ function paintWorld(c,pkg,state,shot,dt,s,x0,y0,zoom){
  drawVoxelProp(c,state.voxelProp,shift);
  const glb=state.avatarBridge;
  for(const p of state.performers||[]){
-    const pos=p.position||[.5,.82],x=pos[0]*W,y=pos[1]*H;
+    const pos=p.position||[.5,.82];
     const height=220+(pos[1]-.8)*115;
+    // Stage projection only: the response remains SI metres in the recorded
+    // frame. A displayed adult spans 1.75 m; floor depth is foreshortened .35.
+    // Rendering another camera never integrates the response a second time.
+    const metresToPixels=height/1.75,body=p.response?.body_offset_m||[0,0,0];
+    const x=pos[0]*W+(Number.isFinite(body[0])?body[0]:0)*metresToPixels;
+    const y=pos[1]*H+(Number.isFinite(body[2])?body[2]:0)*metresToPixels*.35;
     if(!glb?.has?.(p.id)) continue; // no fake sprite fallback
-    try{glb.draw(c,p.id,x,y,height,{vx:p.vx||0,vy:p.vy||0,moving:!!p.moving,dt:dt||0,pxScale:(state.pixelScale||1)*zoom,
-      cacheFrame:true,reuseFrame:state.reuseActorFrame===true,frameStamp:state.actorFrameStamp});}
-    catch(e){if(!state.avatarError)state.avatarError="3D actor render failed: "+e.message;}
+    try{if(glb.draw(c,p.id,x,y,height,{vx:p.vx||0,vy:p.vy||0,moving:!!p.moving,dt:dt||0,pxScale:(state.pixelScale||1)*zoom,
+      response:p.response,cacheFrame:true,reuseFrame:state.reuseActorFrame===true,frameStamp:state.actorFrameStamp})===false)
+        throw Error("renderer declined the actor frame");}
+    catch(e){if(!state.avatarError)state.avatarError="3D actor render failed ("+p.id+"): "+e.message;}
  }
  drawFurniture(c,pkg,assets,shift);
 }

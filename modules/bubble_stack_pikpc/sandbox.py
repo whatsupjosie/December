@@ -1,11 +1,13 @@
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from enum import Enum
+import math
 from typing import Dict, List, Optional, Tuple
 
 from .core import AABB, BubbleConfig, OrderEvent, OrderEventType, Vec3
 from .engine import BubbleStackEngine, FrameObject, StepResult
+from ..physics_environment import EnvironmentConfig, STANDARD_EARTH_GRAVITY_M_S2, _finite_number
 
 
 class SandboxAction(str, Enum):
@@ -38,22 +40,6 @@ class SandboxOutcome(str, Enum):
     CHAIR_SHIFTED = "chair_shifted"
 
 
-
-
-@dataclass(slots=True)
-class EnvironmentConfig:
-    """Physical assumptions for the sandbox.
-
-    Earth gravity is explicit because Bubble Stack/PIKPC should never smuggle
-    planetary assumptions into consequence resolution. Future demos can change
-    this value for moon, Mars, underwater, or stylized worlds without changing
-    the consequence rules.
-    """
-
-    gravity_m_s2: float = 9.80665
-    air_drag: float = 0.02
-    table_surface_y: float = 1.10
-    floor_y: float = 0.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -99,7 +85,7 @@ class ActorPhysicalProfile:
         if mass_kg <= 0 or height_m <= 0:
             raise ValueError("actor physical profiles require positive mass and height")
         # Conservative demo heuristics only. Swap with real biomechanics later.
-        body_weight_n = mass_kg * 9.80665
+        body_weight_n = mass_kg * STANDARD_EARTH_GRAVITY_M_S2
         return cls(
             profile_id=profile_id,
             label=label,
@@ -209,6 +195,7 @@ class PhysicsResolution:
     actor_profile: Dict[str, float | str]
     applied_force_newtons: float
     applied_impulse_newton_seconds: float
+    environment: Dict[str, object] = field(default_factory=dict)
 
 
 @dataclass(slots=True)
@@ -240,6 +227,7 @@ class SandboxTrace:
     actor_profile: Dict[str, float | str] = field(default_factory=dict)
     summaries: List[SandboxFrameSummary] = field(default_factory=list)
     physics_resolutions: List[PhysicsResolution] = field(default_factory=list)
+    environment: Dict[str, object] = field(default_factory=dict)
 
     def as_dict(self) -> Dict[str, object]:
         return {
@@ -249,6 +237,7 @@ class SandboxTrace:
             "actor_profile": self.actor_profile,
             "summaries": [asdict(s) for s in self.summaries],
             "physics_resolutions": [asdict(r) for r in self.physics_resolutions],
+            "environment": self.environment,
         }
 
 
@@ -272,7 +261,9 @@ class PubBlockSandbox:
             raise ValueError("grid_blocks must be positive")
         self.grid_blocks = grid_blocks
         self.block_size = block_size
-        self.environment = environment or EnvironmentConfig()
+        if environment is not None and not isinstance(environment, EnvironmentConfig):
+            raise ValueError("environment must be an EnvironmentConfig")
+        self.environment = environment if environment is not None else EnvironmentConfig()
         self.actor_profile = actor_profile or ActorPhysicalProfile.demo_adult_male()
         self.frame_index = 0
         self.cup_state = "on_table"
@@ -318,6 +309,7 @@ class PubBlockSandbox:
 
     def load_still(self, settle_frames: int = 6) -> SandboxTrace:
         trace = SandboxTrace((self.grid_blocks, self.grid_blocks), self.block_size, self.environment.gravity_m_s2, self.actor_profile.as_dict())
+        trace.environment = self.environment.to_dict()
         for _ in range(settle_frames):
             result = self._step(SandboxAction.LOAD)
             trace.summaries.append(self._summarize(result, SandboxAction.LOAD))
@@ -405,6 +397,25 @@ class PubBlockSandbox:
 
 
     def _apply_actor_strength_limits(self, intent: KineticIntent) -> Tuple[KineticIntent, Optional[str]]:
+        # Validate the calculations this legacy demo actually performs, not
+        # just each vector component. Its squared vector norm can overflow
+        # even when the components themselves are finite.
+        intent = replace(intent, force_vector=Vec3(*(
+            _finite_number(value, "force_vector") for value in intent.force_vector.as_tuple()
+        )))
+        if not all(math.isfinite(value) for value in (
+            intent.impulse, intent.force_newtons, intent.impulse_newton_seconds,
+        )):
+            raise ValueError("sandbox force exceeds finite numeric range")
+        if self.environment.physics_mode == "freeplay":
+            # Apply the energy adjustment once at the input boundary; all
+            # downstream contact calculations receive the same adjusted intent.
+            force = intent.force_vector * math.sqrt(self.environment.exaggeration_multiplier)
+            scaled = replace(intent, force_vector=force)
+            if not all(math.isfinite(v) for v in (*force.as_tuple(), scaled.impulse,
+                                                  scaled.force_newtons, scaled.impulse_newton_seconds)):
+                raise ValueError("theatrical force exceeds finite numeric range")
+            return scaled, "Theatrical mode: actor strength limits deliberately overridden."
         limit = self.actor_profile.max_throw_force_n if intent.action == SandboxAction.THROW_CUP else self.actor_profile.max_hand_force_n
         requested = intent.force_newtons
         if requested <= limit or requested <= 0:
@@ -466,15 +477,19 @@ class PubBlockSandbox:
             # For pushes, the cup slides along the tabletop unless it leaves the
             # table or contacts another object.
             speed = impulse / max(0.001, self.cup.material.mass)
-            self.cup.velocity = direction * speed
+            velocity = direction * speed
+            # Shared trajectory validation may fail. Compute the path before
+            # publishing a new live pose/state so callers can retry safely.
+            hit = self._resolve_cup_path(intent)
+            terminal = self._terminal_cup_position(intent) if hit is None else hit[1]
+            self.cup.velocity = velocity
             self.cup_state = "airborne" if intent.action == SandboxAction.THROW_CUP else "sliding"
             outcomes.append(SandboxOutcome.CUP_MOVED)
-            hit = self._resolve_cup_path(intent)
             if hit is None:
                 # End position is deterministic and still physics-informed: a
                 # push ends along its tabletop slide; a throw lands on its sampled
                 # ballistic terminal point if it hits nothing else first.
-                self.cup.center = self._terminal_cup_position(intent)
+                self.cup.center = terminal
                 notes.append("Cup path produced no contact with vase, chair, wall, floor, or table edge.")
             else:
                 target_id, point = hit
@@ -519,6 +534,7 @@ class PubBlockSandbox:
             actor_profile=self.actor_profile.as_dict(),
             applied_force_newtons=round(intent.force_newtons, 4),
             applied_impulse_newton_seconds=round(intent.impulse_newton_seconds, 4),
+            environment=self.environment.to_dict(),
         )
 
     def _apply_vase_impact(self, intent: KineticIntent, point: Vec3, outcomes: List[SandboxOutcome], affected: List[str], notes: List[str]) -> None:
@@ -582,12 +598,8 @@ class PubBlockSandbox:
         samples: List[Vec3] = []
         for i in range(1, steps + 1):
             t = duration * (i / steps)
-            drag = max(0.0, 1.0 - self.environment.air_drag * t)
-            p = Vec3(
-                start.x + v0.x * t * drag,
-                start.y + v0.y * t - 0.5 * self.environment.gravity_m_s2 * t * t,
-                start.z + v0.z * t * drag,
-            )
+            position, _ = self.environment.trajectory_state(start.as_tuple(), v0.as_tuple(), t)
+            p = Vec3(*position)
             samples.append(p)
         return samples
 
@@ -744,4 +756,3 @@ def run_pub_block_demo() -> SandboxTrace:
 
 def run_pub_block_option_demo() -> SandboxTrace:
     return PubBlockSandbox().run_cup_option_demo()
-

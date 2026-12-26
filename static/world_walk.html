@@ -1160,19 +1160,23 @@ function setTarget(pt, byHost) {
   if (route) S.path = route;
 }
 function stepTowards(dt) {
+  if (!Number.isFinite(dt) || dt <= 0) return false;
   if (!S.target || !S.view.zones.length) return false;
   const v = S.view, p = S.pos;
   while (S.path && S.path.length && Math.hypot(S.path[0][0] - p[0], S.path[0][1] - p[1]) <= ARRIVE_PX) S.path.shift();
   const wp = (S.path && S.path.length) ? S.path[0] : S.target;
   const dx = wp[0] - p[0], dy = wp[1] - p[1], d = Math.hypot(dx, dy);
-  if (d <= ARRIVE_PX) {
+  const maxStep = walkSpeedPx(p, dx, dy) * dt;
+  // Arrival consumes the same movement budget as the rest of the walk.
+  if (d <= ARRIVE_PX && d <= maxStep && walkable(v, wp)) {
     if (wp === S.target || !(S.path && S.path.length)) { S.pos = [S.target[0], S.target[1]]; S.target = null; S.path = []; S.moving = false; return true; }
     S.path.shift(); return true;
   }
   // give up when creeping gets nowhere (no closer to the next waypoint for 3 seconds): it stands still instead of shuffling forever
-  if (!S.stall || S.stall.wp !== wp || d < S.stall.best - 1) S.stall = { wp, best: d, t: 0 }; else S.stall.t += dt;
+  if (!S.stall || S.stall.wp !== wp || d < S.stall.best) S.stall = { wp, best: d, t: 0 }; else S.stall.t += dt;
   if (S.stall.t > 3) { S.target = null; S.path = []; S.moving = false; S.stall = null; return true; }
-  const len = Math.min(d, Math.max(1, walkSpeedPx(p, dx, dy) * dt));
+  // Keep fractional pixels: a minimum step per frame changes real speed with the display's refresh rate.
+  const len = Math.min(d, maxStep);
   const step = creepStep(v, p, dx, dy, len);
   if (!step) { S.target = null; S.path = []; S.moving = false; return true; }            // boxed in: stop
   S.pos = step.pos; S.vel = step.dir; S.moving = true;
@@ -1186,10 +1190,11 @@ function keyDir() {
   return [dx, dy];
 }
 function stepKeys(dt) {
+  if (!Number.isFinite(dt) || dt <= 0) return false;
   const [dx, dy] = keyDir(); if (!dx && !dy) return false;
   if (!S.view || !S.view.zones.length) return false;
   S.target = null; S.path = []; S.pendingDoor = null;
-  const len = Math.max(1, walkSpeedPx(S.pos, dx, dy) * (HELD.has("Shift") ? 1.8 : 1) * dt);
+  const len = walkSpeedPx(S.pos, dx, dy) * (HELD.has("Shift") ? 1.8 : 1) * dt;
   const step = creepStep(S.view, S.pos, dx, dy, len);
   if (!step) { S.moving = false; return true; }
   S.pos = step.pos; S.vel = step.dir; S.moving = true; return true;

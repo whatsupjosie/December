@@ -4,8 +4,8 @@
  */
 (function(){
 "use strict";
-const Core=window.PubCast25D, Render=window.PubCast25DRenderer, Store=window.PubCast25DStore, Capture=window.PubCast25DCapture;
-if(!Core||!Render||!Store||!Capture){document.body.textContent="Studio dependencies could not load";return;}
+const Core=window.PubCast25D, Render=window.PubCast25DRenderer, Store=window.PubCast25DStore, Capture=window.PubCast25DCapture, Influence=window.PubCastInfluence;
+if(!Core||!Render||!Store||!Capture||!Influence||!window.PubCastPerformanceStage){document.body.textContent="Studio dependencies could not load";return;}
 const $=id=>document.getElementById(id);
 const el={genre:$("genre"),description:$("description"),state:$("state"),alert:$("alert"),events:$("events"),
 program:$("program"),preview:$("preview"),programShot:$("programShot"),previewShot:$("previewShot"),
@@ -17,6 +17,7 @@ assetInfo:$("assetInfo"),avatarStatus:$("avatarStatus"),switcherLink:$("switcher
 const world=document.createElement("canvas");world.width=Core.W;world.height=Core.H;
 const lastFrame=document.createElement("canvas");lastFrame.width=Core.W;lastFrame.height=Core.H;
 const state={pkg:null,voxelProp:null,performers:[],assets:{},avatarBridge:null,avatarError:"",
+influence:{...Influence.defaults(),wind_mps:[15,0,0]},influenceBusy:false,sceneDataRequested:false,
 programId:null,previewId:null,
 session:null,startingProduction:false,media:null,mediaError:null,recorder:null,videoStream:null,micStream:null,audioContext:null,micSource:null,
 micGain:null,micAnalyser:null,audioDest:null,recordingPromise:null,recordingComplete:null,recordingStarting:null,
@@ -30,7 +31,16 @@ previewBars:false,lastPanicSeq:0,lastBlackoutSeq:0,lastBarsSeq:0,cuePollBusy:fal
 const webcam=window.PubCastStudioWebcam.create({
  button:$("studioWebcamToggle"),camera:$("studioWebcamIndex"),status:$("studioWebcamStatus"),
  selectedActor:()=>el.performer.value,bridge:()=>state.avatarBridge,
+ beforeStart:()=>{if(state.influenceBusy)throw Error("Wait for the stage restore before starting webcam performance.");},
 });
+let influencePanel=null;
+const stageClient=window.PubCastPerformanceStage.create({snapshot:performanceSnapshot,apply:applyPerformanceStage,
+ beforeControl:()=>{if(webcam.actor())throw Error("Stop webcam performance before saving or restoring replayable scene data.");
+   if(state.castingPete||state.voxelSaving||state.assetLoads||state.startingProduction||state.endingProduction)
+   throw Error("Wait for casting, set loading, or the production transition before changing the starting state.");},
+ onBusy:value=>{state.influenceBusy=value;influencePanel?.busy(value);lockStageInputs(value);},
+ onState:result=>influencePanel?.hostState(result),
+ onStatus:(message,bad)=>influencePanel?.message(message,bad)});
 let selectedServer=null,selectionVersion=0;
 const framingOverrides=new Map();let framingControls=null;
 const effectiveShot=id=>framingOverrides.get(id)||Core.shot(state.pkg,id);
@@ -57,6 +67,100 @@ function emit(type,payload){
  const e=Core.event(state.session,type,payload||{},Date.now());
  return e;
 }
+function poolSceneIssue(){
+ if(state.influenceBusy)return "The stage is being restored. Camera previews are rendered locally.";
+ if(framingOverrides.size)return "Adjusted camera presets are rendered locally. Reset them before creating a camera pool.";
+ if(webcam.actor())return "Webcam body and face motion is rendered locally; camera workers do not receive it.";
+ if(state.influence.enabled)return "Live wind response is rendered locally; camera workers do not receive it.";
+ if(state.voxelProp||Object.values(state.assets).some(Boolean))return "Pooled camera jobs require the bundled set assets. This set is rendered locally.";
+ for(const p of state.performers){
+   const response=p.response;
+   if(response&&["body_offset_m","body_velocity_mps","hair_offset_m","hair_velocity_mps","face_offset_m"].some(key=>response[key]?.some(value=>value!==0)))
+     return "Retained physical response is rendered locally. Back to One can restore the saved position before creating a camera pool.";
+   const info=state.avatarBridge?.info?.(p.id);
+   if(info?.gesture)return "Live gesture animation is rendered locally; camera workers do not receive gesture cues.";
+   if(info?.jaw)return "Mouth animation is rendered locally; camera workers do not receive mouth weights.";
+   const expected=new URL("./world/test_avatars/"+(p.avatar==="female"?"WalkingGirl":"MakeHuman_Male")+".glb",location.href).href;
+   if(info?.sourceUrl!==expected)return "Shared camera previews require the bundled performers to finish loading. This stage is rendered locally.";
+ }
+ return "";
+}
+function poolSnapshot(){
+ const issue=poolSceneIssue();if(issue)throw Error(issue);
+ return {package:state.pkg.id,performers:state.performers.map(p=>({id:p.id,slot:p.slot,avatar:p.avatar,
+   position:p.position.slice(),vx:p.vx||0,vy:p.vy||0,moving:!!p.moving})),lowerThird:state.lowerThird,
+   lowerText:state.lowerText,scores:state.scores.slice(),blackout:state.blackout};
+}
+function performanceSnapshot(){
+ if(!state.pkg)throw Error("Load a studio set first.");
+ if(webcam.actor())throw Error("Webcam body and face motion is captured by local Program video. Stop webcam performance, then reconnect stage data before recording a replayable scene master.");
+ const assets={};
+ for(const [key,img] of Object.entries(state.assets)){
+   if(!img?.src)continue;
+   const url=new URL(img.src,location.href);
+   if(url.origin!==location.origin||!url.pathname.startsWith("/static/"))
+     throw Error("Scene data needs saved set images. This local image can still be captured in the Program video.");
+   assets[key]=url.pathname;
+ }
+ return {package:state.pkg.id,performers:state.performers.map(p=>{
+   const info=state.avatarBridge?.info?.(p.id);
+   const url=p.avatar_url||(info?.sourceUrl?new URL(info.sourceUrl,location.href).pathname:null);
+   return {id:p.id,slot:p.slot,avatar:p.avatar,position:p.position.slice(),vx:p.vx||0,vy:p.vy||0,moving:!!p.moving,
+     ...(url?{avatar_url:url}:{}),jaw:info?.jaw||0,influence:Influence.profile(p.influence),
+     ...(p.response?{response:structuredClone(p.response)}:{})};
+ }),influence:structuredClone(state.influence),assets,lowerThird:state.lowerThird,lowerText:state.lowerText,
+ scores:state.scores.slice(),blackout:state.blackout,voxelProp:state.voxelProp?structuredClone(state.voxelProp):null};
+}
+async function applyPerformanceStage(scene,command={}){
+ const partial=command.scope==="selected",ids=new Set(command.performer_ids||[]);
+ const panic=state.panicActive;
+ if(scene.package!==state.pkg?.id){
+   if(state.session)throw Error("This saved scene uses another set. End production before restoring it.");
+   loadGenre(scene.package,true);
+ }
+ state.panicActive=state.panicActive||panic;
+ // The host omits absent optional fields. Carrying old performer fields forward
+ // would retain later wind velocity or a replacement avatar through a reset.
+ const received=new Map(scene.performers.map(p=>[p.id,p]));
+ state.performers=(partial?state.performers:scene.performers).map(p=>{
+   if(partial&&!ids.has(p.id))return p;
+   const saved=received.get(p.id);return {...structuredClone(saved),motionUntil:performance.now()+(saved.moving?450:0)};
+ });
+ if(!partial||command.reset_environment)state.influence=scene.influence?structuredClone(scene.influence):Influence.defaults();
+ if(!partial||command.reset_prop){
+   ++voxelRequestGeneration;
+   showVoxelPlacement(scene.voxelProp?structuredClone(scene.voxelProp):null);
+ }
+ if(!partial){
+   state.lowerThird=!!scene.lowerThird;state.lowerText=scene.lowerText||"";
+   state.scores=(scene.scores||[0,0]).slice();state.blackout=state.panicActive||!!scene.blackout;
+ }
+ const assets=partial?state.assets:{};
+ for(const [key,url] of Object.entries(partial?{}:scene.assets||{})){
+   if(state.assets[key]?.src===new URL(url,location.href).href){assets[key]=state.assets[key];continue;}
+   assets[key]=await new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>resolve(img);
+     img.onerror=()=>reject(Error("Saved set image failed to load: "+url));img.src=url;});
+ }
+ state.assets=assets;state.assetByPackage[state.pkg.id]=assets;
+ const selected=el.performer.value;el.performer.replaceChildren();
+ for(const p of state.performers){const option=document.createElement("option");option.value=p.id;option.textContent=p.slot+" ("+p.id+")";el.performer.appendChild(option);}
+ if(state.performers.some(p=>p.id===selected))el.performer.value=selected;
+ state.avatarGeneration++;await loadActors(true);
+ state.peteActor=state.performers.find(p=>p.avatar_url==="/assets/pete_avatar_pubcast_v56.glb")?.id||null;
+ for(const p of state.performers)if(!partial||ids.has(p.id)){
+   if(command.action==="back-to-one")state.avatarBridge?.stopClip?.(p.id);
+   state.avatarBridge?.setJaw?.(p.id,p.jaw||0);
+ }
+ influencePanel?.refresh();setControls();
+}
+async function reconnectPerformance(){
+ await stageClient.connect(true);
+}
+function lockStageInputs(busy){
+ for(const id of ["moveLeft","moveRight","gesture","reset","scoreLeft","scoreRight","backFile","midFile","frontFile","clearAssets","lower","black"])
+   $(id).disabled=busy;
+ if(state.pkg)setControls();
+}
 function showStageSlate(slate){
  state.slate=Core.slateTake(slate);
  syncSlateSetup();
@@ -79,14 +183,14 @@ async function safe(fn){
 function setControls(){
  const active=!!state.session&&!state.startingProduction,rec=!!state.recorder,stopping=!!state.recordingPromise,starting=!!state.recordingStarting;
  framingControls?.refresh();
- el.start.disabled=!!state.session||state.startingProduction||state.castingPete||!!state.voxelSaving;el.genre.disabled=el.start.disabled||!!Core.PACKAGES[state.slate?.packageId];el.stop.disabled=!active||stopping||state.endingProduction;
+ el.start.disabled=state.influenceBusy||!!state.session||state.startingProduction||state.castingPete||!!state.voxelSaving;el.genre.disabled=el.start.disabled||!!Core.PACKAGES[state.slate?.packageId];el.stop.disabled=!active||stopping||state.endingProduction;
  el.record.disabled=!active||state.endingProduction||state.panicActive||!!state.remoteProgram||rec||stopping||starting||!state.storageReady;
  $("cut").disabled=$("fade").disabled=!active||!!state.endingProduction;
  for(const button of el.camera.children)button.disabled=state.startingProduction||!!state.endingProduction;
  el.recordStop.disabled=(!rec&&!starting)||stopping;
  el.recordStop.textContent=starting?"CANCEL RECORDING START":"STOP RECORDING";
  el.record.disabled=el.record.disabled||!!state.recovery;
- $("voxelPlacementControls").disabled=!!state.session||state.startingProduction||!!state.voxelSaving;
+ $("voxelPlacementControls").disabled=state.influenceBusy||!!state.session||state.startingProduction||!!state.voxelSaving;
  $("castPete").disabled=el.start.disabled||!!state.castingPete||!!state.peteActor;
  $("speakPete").disabled=!active||!state.peteActor||!!state.peteSpeaking||state.panicActive||state.endingProduction;
  $("stopPete").disabled=!state.peteSpeaking;
@@ -145,12 +249,15 @@ async function voxelRequest(endpoint,options){
 }
 function showVoxelPlacement(placement){
  state.voxelProp=placement;
- $("voxelProp").value=placement?.prop_id||"";
+ const select=$("voxelProp");
+ if(placement?.prop_id&&![...select.options].some(option=>option.value===placement.prop_id))
+   select.add(new Option(placement.label||placement.prop_id,placement.prop_id));
+ select.value=placement?.prop_id||"";
  $("voxelX").value=placement?Math.round(placement.x*100):35;
  $("voxelY").value=placement?Math.round(placement.y*100):76;
  $("voxelSize").value=placement?Math.round(placement.size*100):15;
  $("voxelAngle").value=placement?.angle??0;
- $("voxelStatus").textContent=placement?`Placed: ${placement.label}`:"No voxel prop placed.";
+ $("voxelStatus").textContent=placement?`Placed: ${placement.label||placement.prop_id}`:"No voxel prop placed.";
 }
 let voxelRequestGeneration=0;
 async function loadVoxelPlacement(pkg){
@@ -188,10 +295,12 @@ function refreshVoxelPlacement(){
  loadVoxelPlacement(state.pkg).catch(error=>log("VOXEL PREFLIGHT: "+error.message));
 }
 
-function loadGenre(id){
+function loadGenre(id,restoring=false){
+ if(state.influenceBusy&&!restoring)throw Error("Wait for the stage restore before changing the set.");
  if(state.session||state.startingProduction||state.castingPete||state.voxelSaving)throw Error("Finish production, casting, or set setup before changing the set");
  const pkg=Core.PACKAGES[id];if(!pkg)throw Error("Unknown package "+id);
  Core.validate(pkg);
+ stageClient.discardGestures();
  void webcam.stop();
  // All GLB actor instances belong to ONE current production package.
  // Clear before replacing; unique IDs prevent an old async loader from
@@ -204,7 +313,7 @@ function loadGenre(id){
  state.pkg=pkg;framingOverrides.clear();
  state.voxelProp=null;refreshVoxelPlacement();
  state.performers=pkg.performers.map(p=>({id:"p25d-"+pkg.id+"-"+p.id,slot:p.slot,position:p.position.slice(),
- avatar:p.avatar,moving:false,vx:0,vy:0,motionUntil:0}));
+ avatar:p.avatar,moving:false,vx:0,vy:0,motionUntil:0,influence:Influence.profile()}));
  state.programId=pkg.cameras[0].id;state.previewId=pkg.cameras[1].id;
  state.assets=state.assetByPackage[id]||(state.assetByPackage[id]={});
  state.blackout=false;state.panicActive=false;state.lowerThird=false;state.lowerText=pkg.graphics;
@@ -216,6 +325,7 @@ function loadGenre(id){
  }
  buildCameras();setControls();log("SET "+pkg.title+" / "+pkg.cameras.length+" camera configurations");
  loadActors();
+ influencePanel?.refresh();
 }
 async function choosePreview(id){
  if(state.startingProduction||state.endingProduction)throw Error("Wait for the production transition to finish");
@@ -364,24 +474,27 @@ async function syncServerVideoCues(){
  finally{state.cuePollBusy=false;}
 }
 function move(delta){
+ if(state.influenceBusy)throw Error("Wait for the stage restore to finish before moving a performer.");
  const p=state.performers.find(p=>p.id===el.performer.value);if(!p)return;
  const old=p.position[0];p.position[0]=Math.min(.9,Math.max(.1,Math.round((old+delta)*100)/100));
  p.vx=delta;p.vy=0;p.moving=true;p.motionUntil=performance.now()+450;
  cue("blocking",{performer:p.id,from:old,to:p.position[0],y:p.position[1]});
 }
-function animate(){
+async function animate(){
+ if(state.influenceBusy)throw Error("Wait for the stage restore to finish before playing a gesture.");
  const p=state.performers.find(p=>p.id===el.performer.value);
  if(!p)return;
  const patterns="wave|gesture|talk|cheer|nod|react|point|look|greet";
  if(!state.avatarBridge?.playClip?.(p.id,patterns))return error("No matching real gesture animation in "+p.id+"'s loaded GLB");
+ state.sceneDataRequested=true;
+ stageClient.queueGesture(p.id,patterns);
  cue("animation",{performer:p.id,clipPattern:patterns});
+ await stageClient.publish(performance.now(),true);
 }
-function reset(){
- for(let i=0;i<state.performers.length;i++){
-  const p=state.performers[i];p.position=state.pkg.performers[i].position.slice();
-  p.moving=false;p.vx=0;p.vy=0;
- }
- cue("blocking.reset",{});log("Stage blocking reset");
+async function reset(){
+ if(!el.performer.value)throw Error("Select a performer first.");
+ await stageClient.command("back-to-one",{scope:"selected",performer_ids:[el.performer.value]});
+ cue("blocking.reset",{performer:el.performer.value});
 }
 async function startProduction(){
  if(state.session||state.startingProduction||state.castingPete||state.voxelSaving)throw Error("Production, casting, or set setup is already underway");
@@ -839,26 +952,40 @@ function downloadBlob(blob,name){
  setTimeout(()=>URL.revokeObjectURL(url),15000);
 }
 function chooseImage(input,key){
+ if(state.influenceBusy)throw Error("Wait for the stage restore before changing set images.");
  const file=input.files?.[0];if(!file)return;
  if(file.size>24*1024*1024)throw Error("Asset too large; supply an image smaller than 24 MB");
  if(!file.type.startsWith("image/"))throw Error("Only image assets are supported");
- const url=URL.createObjectURL(file),image=new Image();
- image.onload=()=>{const prev=state.assetUrls[state.pkg.id+key];if(prev)URL.revokeObjectURL(prev);
+ const url=URL.createObjectURL(file),image=new Image(),packageId=state.pkg.id;
+ state.assetLoads=(state.assetLoads||0)+1;
+ image.onload=()=>{
+  state.assetLoads--;if(state.pkg.id!==packageId){URL.revokeObjectURL(url);return;}
+  const prev=state.assetUrls[state.pkg.id+key];if(prev)URL.revokeObjectURL(prev);
   state.assetUrls[state.pkg.id+key]=url;state.assets[key]=image;
   el.assetInfo.textContent=state.pkg.title+" · "+key+" replaced with "+file.name+" ("+image.naturalWidth+"×"+image.naturalHeight+")";
   emit("set.asset",{layer:key,name:file.name,width:image.naturalWidth,height:image.naturalHeight});
   log("ART "+key+" "+file.name);
  };
- image.onerror=()=>{URL.revokeObjectURL(url);error("Could not decode image "+file.name)};
+ image.onerror=()=>{state.assetLoads--;URL.revokeObjectURL(url);error("Could not decode image "+file.name)};
  image.src=url;
 }
-async function loadActors(){
- if(!state.pkg)return;
+async function loadActors(strict=false){
+ if(!state.pkg){if(strict)throw Error("No studio set loaded for this restore.");return;}
  const bridge=window.PubCastGLB;
- if(!bridge){el.avatarStatus.textContent="3D GLB engine unavailable; stage rendering continues without substitute actors.";return;}
+ if(!bridge){el.avatarStatus.textContent="3D GLB engine unavailable; stage rendering continues without substitute actors.";
+   if(strict)throw Error("The saved stage is on the host, but its avatar renderer is unavailable. Reconnect after it loads.");return;}
  state.avatarBridge=bridge;state.avatarError="";
  const generation=state.avatarGeneration;
- if(state.avatarLoadingGeneration===generation)return; // avoid double simultaneous loads
+ const verify=()=>{
+   if(!strict)return;
+   if(generation!==state.avatarGeneration)throw Error("The set changed while its avatars were loading.");
+   for(const p of state.performers){
+     const source=p.avatar_url||"./world/test_avatars/"+(p.avatar==="female"?"WalkingGirl":"MakeHuman_Male")+".glb";
+     if(!bridge.has(p.id)||bridge.info(p.id)?.sourceUrl!==new URL(source,location.href).href)
+       throw Error("The host restored the stage, but "+p.slot+" could not be loaded. Reconnect stage data to retry.");
+   }
+ };
+ if(state.avatarLoadingGeneration===generation){await state.avatarLoadTask;verify();return;}
  state.avatarLoadingGeneration=generation;
  const previous=state.avatarLoadTask;
  const work=async()=>{
@@ -867,10 +994,11 @@ async function loadActors(){
  const failures=[],loaded=[];
  for(const p of state.performers.slice()){
   if(generation!==state.avatarGeneration)break;
-  if(bridge.has(p.id)){loaded.push(p.id);state.loadedActorIds.add(p.id);continue;}
+  const file=p.avatar==="female"?"WalkingGirl.glb":"MakeHuman_Male.glb";
+  const source=p.avatar_url||"./world/test_avatars/"+file;
+  if(bridge.has(p.id)&&bridge.info(p.id)?.sourceUrl===new URL(source,location.href).href){loaded.push(p.id);state.loadedActorIds.add(p.id);continue;}
   try{
-    const file=p.avatar==="female"?"WalkingGirl.glb":"MakeHuman_Male.glb";
-    const info=await bridge.load(p.id,"./world/test_avatars/"+file,p.slot);
+    const info=await bridge.load(p.id,source,p.slot);
     if(generation!==state.avatarGeneration){bridge.clear(p.id);break;}
     state.loadedActorIds.add(p.id);
     loaded.push(p.id+" ("+info.clips.length+" animations)");
@@ -885,7 +1013,7 @@ async function loadActors(){
  // Finish stale loaders before starting replacements, so their cleanup cannot
  // clear the new generation's live actor.
  state.avatarLoadTask=work();
- return state.avatarLoadTask;
+ await state.avatarLoadTask;verify();
 }
 async function castPete(){
  if(state.session||state.castingPete||state.peteActor)return;
@@ -899,6 +1027,8 @@ async function castPete(){
   await bridge.load(actor,"/assets/pete_avatar_pubcast_v56.glb","Pete",{requireJaw:true});
   state.loadedActorIds.add(actor);
   state.peteActor=actor;
+  state.performers.find(p=>p.id===actor).avatar_url="/assets/pete_avatar_pubcast_v56.glb";
+  influencePanel?.refresh();
   $("peteStatus").textContent="Pete is cast. Start production to speak a line.";
  }finally{state.castingPete=false;setControls();}
 }
@@ -945,11 +1075,15 @@ function frame(now){
  if(state.avatarError){el.avatarStatus.textContent=state.avatarError;state.avatarError="";}
  try{
   updatePeteMouth();
+  if(!state.influenceBusy)Influence.advance(state,dt);
+  influencePanel?.tick(now);
   state.actorFrameStamp=now;
   Render.renderCamera(pr,pkg,effectiveShot(state.programId),state,world,dt);
   const previewState=Object.assign({},state,{blackout:false,lowerThird:false,reuseActorFrame:true});
   webcam.renderStatus();
-  const pooledPreview=!webcam.actor()&&!state.voxelProp&&!framingOverrides.has(state.previewId)&&window.PubCastCameraPool?.previewFor?.("p25d_"+pkg.id+"_"+state.previewId);
+  const poolIssue=poolSceneIssue();
+  if(poolIssue)window.PubCastCameraPool?.renderLocally?.(poolIssue);
+  const pooledPreview=!poolIssue&&window.PubCastCameraPool?.previewFor?.("p25d_"+pkg.id+"_"+state.previewId);
   if(pooledPreview)pv.drawImage(pooledPreview,0,0,Core.W,Core.H);
   else Render.renderCamera(pv,pkg,effectiveShot(state.previewId),previewState,world,0);
   if(state.previewBars)drawPreviewBars(pv);
@@ -977,10 +1111,11 @@ function frame(now){
    // Program is always source-local, including while an old preview assignment
    // is still present in a delayed pool-state response after a CUT.
    if(!state.remoteProgram)state.mediaPublisher.publish(state.programId,el.program).catch(e=>log("PROGRAM PUBLISH ERROR "+e.message));
-   if(!state.remotePreview&&state.previewId!==state.programId&&!assigned.includes("p25d_"+pkg.id+"_"+state.previewId))
+   if(!state.remotePreview&&state.previewId!==state.programId&&window.PubCastCameraPool?.localPublishingReady?.()!==false&&!assigned.includes("p25d_"+pkg.id+"_"+state.previewId))
      state.mediaPublisher.publish(state.previewId,el.preview).catch(e=>log("PREVIEW PUBLISH ERROR "+e.message));
   }
  }catch(e){state.avatarError=e.message;log("RENDER ERROR "+e.message);}
+ if(state.session||state.sceneDataRequested)void stageClient.publish(now).catch(()=>{});
  if(state.session){
   const elapsed=Math.max(0,Date.now()-Date.parse(state.session.startedAt));
   el.timecode.textContent=Core.stageTimecode(elapsed);
@@ -1108,29 +1243,22 @@ function initializeControls(){
 }
 async function init(){
  initializeControls();
+ influencePanel=window.PubCastInfluencePanel.mount({stage:()=>state,client:stageClient,currentActor:()=>el.performer.value,cue,reconnect:reconnectPerformance});
  window.addEventListener("pubcast:slate-change",event=>showStageSlate(event.detail));
  window.PubCastSlate?.read().then(data=>{if(data)showStageSlate(data.slate);}).catch(()=>{});
  window.PubcastProgramAudio?.onInput((type,input)=>{emit('audio.input.'+type,{id:input.id,label:input.label,
    volume:input.volume,muted:input.muted,solo:input.solo,eq:input.eq,connectedAt:input.connectedAt});setControls();});
  try{const db=await Store.open();db.close();state.storageReady=true;}catch(e){error("Persistent recording storage unavailable: "+e.message);}
  loadGenre(Core.PACKAGES[state.slate?.packageId]?state.slate.packageId:"news");setControls();await refreshSessions();
+ void stageClient.connect(false).catch(()=>{});
  window.requestAnimationFrame(frame);
  const cuePoll=setInterval(()=>syncServerVideoCues().catch(e=>log("CUE ERROR "+e.message)),500);
  const recoveryPoll=setInterval(()=>refreshCaptureRecovery().catch(()=>{}),3000);
- window.addEventListener("pagehide",()=>{clearInterval(cuePoll);clearInterval(recoveryPoll);state.clacker?.close();});
+ window.addEventListener("pagehide",()=>{clearInterval(cuePoll);clearInterval(recoveryPoll);state.clacker?.close();stageClient.close();});
  window.PubCast25DStudio={state:()=>({package:state.pkg?.id,program:state.programId,preview:state.previewId,recording:!!state.recorder,recordingStarting:!!state.recordingStarting,journal:state.captureWriter?.status()||null,session:state.session?.id||null,storage:state.storageReady}),
  loadGenre,choosePreview,cut,startProduction,stopProduction,startRecording,stopRecording,recoverCapture,
- poolSnapshot:()=>{
-  if(framingOverrides.size)throw Error("Reset adjusted camera presets before creating a distributed camera pool");
-  if(state.voxelProp||Object.values(state.assets).some(Boolean))throw Error("Pooled camera jobs require the bundled set assets. This set is rendered locally.");
-  for(const p of state.performers){
-   const expected=new URL("./world/test_avatars/"+(p.avatar==="female"?"WalkingGirl":"MakeHuman_Male")+".glb",location.href).href;
-   if(state.avatarBridge?.info?.(p.id)?.sourceUrl!==expected)throw Error("Shared camera previews currently require the bundled performers to finish loading");
-  }
-  return {package:state.pkg.id,performers:state.performers.map(p=>({id:p.id,slot:p.slot,avatar:p.avatar,
-   position:p.position.slice(),vx:p.vx||0,vy:p.vy||0,moving:!!p.moving})),lowerThird:state.lowerThird,
-   lowerText:state.lowerText,scores:state.scores.slice(),blackout:state.blackout};
- }};
+ performanceSnapshot,performanceState:()=>stageClient.state(),
+ poolSnapshot};
  document.documentElement.dataset.production25d="ready";
  window.dispatchEvent(new Event("production25d-ready"));
 }

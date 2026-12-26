@@ -4,10 +4,11 @@ from dataclasses import asdict, dataclass, field
 from itertools import product
 from heapq import heappop, heappush
 from math import isfinite
+from numbers import Real
 from typing import Dict, Iterable, List, Optional, Set, Tuple
 
 from .core import (
-    AABB, Bubble, BubbleConfig, BubbleStack, BubbleState, OccupancyRecord,
+    AABB, Bubble, BubbleAddress, BubbleConfig, BubbleStack, BubbleState, OccupancyRecord,
     OrderEvent, OrderEventType, SpatialObject, SurfaceContact, Vec3,
 )
 from .performance import PerformanceConsequence, build_performance_consequence
@@ -131,11 +132,16 @@ class BubbleStackEngine:
     def connect_objects(self, a: str, b: str, weight: float = 1.0, bidirectional: bool = True) -> None:
         self.semantic_graph.connect(a, b, weight, bidirectional)
 
-    def step(self, frame_objects: Iterable[FrameObject], dt: Optional[float] = None) -> StepResult:
-        dt = self.config.target_frame_seconds if dt is None else dt
-        if not isfinite(dt) or dt <= 0:
+    def validate_frame(self, frame_objects: Iterable[FrameObject], dt: float) -> Dict[str, FrameObject]:
+        """Preflight a complete frame without changing observations or time.
+
+        The room adapter uses this before applying any of a multi-actor frame to
+        its legacy occupancy view. step() repeats it at its own mutation boundary.
+        """
+        if isinstance(dt, bool) or not isinstance(dt, Real) or not isfinite(dt) or dt <= 0:
             raise ValueError("frame dt must be positive and finite")
-        dt = max(1e-9, dt)
+        if not isfinite(self.time_seconds + dt):
+            raise ValueError("scene time exceeds finite numeric range")
         incoming = {}
         roots = set()
         for fo in frame_objects:
@@ -146,7 +152,25 @@ class BubbleStackEngine:
             roots.update(self.stack.root_indices_for_bounds(fo.bounds))
             if len(roots) > self.config.max_active_bubbles:
                 raise RuntimeError("frame occupancy exceeds active bubble budget")
+            if not all(isfinite(v) for v in (*fo.bounds.center.as_tuple(), fo.bounds.volume)):
+                raise ValueError("frame object geometry exceeds finite numeric range")
+            previous = self.objects.get(fo.object_id)
+            if previous is not None:
+                displacement = fo.bounds.center - previous.center
+                velocity = displacement / dt
+                if not all(isfinite(v) for v in (
+                    *velocity.as_tuple(), displacement.length(), velocity.length(),
+                    (velocity - previous.velocity).length(),
+                    displacement.length() / self.config.root_bubble_size,
+                    (velocity - previous.velocity).length() * dt / self.config.root_bubble_size,
+                )):
+                    raise ValueError("frame motion exceeds finite numeric range")
             incoming[fo.object_id] = fo
+        return incoming
+
+    def step(self, frame_objects: Iterable[FrameObject], dt: Optional[float] = None) -> StepResult:
+        dt = self.config.target_frame_seconds if dt is None else dt
+        incoming = self.validate_frame(frame_objects, dt)
         # Validate the whole frame before changing clock, occupancy or history.
         self.time_seconds += dt
         events: List[OrderEvent] = []
@@ -243,7 +267,7 @@ class BubbleStackEngine:
         return self._external_event_result(event)
 
     def _external_event_result(self, event: OrderEvent) -> StepResult:
-        self.time_seconds += self.config.target_frame_seconds
+        # Attention is instantaneous at the current scene time. Only step() advances time.
         transfers: List[TransferPulse] = []
         deepest, applied_joules = self._apply_event(event, transfers)
         self._refresh_all_active_occupancy()
@@ -253,16 +277,34 @@ class BubbleStackEngine:
         self.last_transfers = transfers
         trace = FrameTrace(0, 0, 0, 0, 1, len(transfers), 1 if deepest.address.depth > 1 else 0, len(collapsed), self.stack.active_count() > self.config.max_active_bubbles)
         consequences = self._performance_consequences([event], {id(event): applied_joules})
-        return StepResult(self.time_seconds, self.config.target_frame_seconds, [event], transfers, [str(deepest.address)] if deepest.address.depth > 1 else [], collapsed, {}, self.stack.active_count(), consequences, trace)
+        return StepResult(self.time_seconds, 0.0, [event], transfers, [str(deepest.address)] if deepest.address.depth > 1 else [], collapsed, {}, self.stack.active_count(), consequences, trace)
 
     def query_point(self, point: Vec3) -> Dict[str, object]:
-        root = self.stack.get_or_create_root_for(point)
+        """Inspect an address without allocating observed simulation state."""
+        if not all(isfinite(value) for value in point.as_tuple()):
+            raise ValueError('query point must be finite')
+        try:
+            index = self.stack.root_index_for(point)
+            root = self.stack.roots.get(index)
+            if root is None:
+                bounds = self.stack.root_bounds_for_index(index)
+                # An empty region still has an address. Its temporary cell is
+                # only a view: it does not enter roots, budgets or history.
+                root = Bubble(BubbleAddress((index,)), bounds.min, self.config.root_bubble_size)
+        except (OverflowError, ZeroDivisionError) as exc:
+            raise ValueError('root spacing is not representable at query point') from exc
+        bounds = root.bounds
+        if any(not isfinite(lo) or not isfinite(hi) or lo >= hi
+               for lo, hi in zip(bounds.min.as_tuple(), bounds.max.as_tuple())):
+            raise ValueError('root spacing is not representable at query point')
         path = [root]
         cur = root
         while cur.children:
             child = cur.children.get(cur.child_index_for(point, self.config.subdivision_factor))
             if child is None: break
             path.append(child); cur = child
+        if cur.size / 2 == 0:
+            raise ValueError('bubble scale is not representable at query point')
         local = cur.local_position(point)
         return {
             'coarse_address': str(root.address), 'deepest_address': str(cur.address), 'depth': cur.address.depth,

@@ -13,6 +13,8 @@ import { applyAlphaEnergyLook, createRearRingDriver, createLivingEnergyDriver } 
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
 import { bindLivePose } from "./studio_live_pose.js";
+import "./performance_influence.js";
+import "./glb_bind_pose_repair.js";
 
 const PITCH_DEG = 8;                 // the pictures look slightly down on the floor
 const PITCH = PITCH_DEG * Math.PI / 180;
@@ -201,9 +203,13 @@ function frameOf(inst) {
     const half = inst.activeGesture?.overlay ? 1.05 : 0.66;
     return { half, aspect: 1, feet: half - 0.5 * Math.cos(PITCH) };
   }
-  const half = Math.max(HALF, inst.poseHalf || 0);
+  // Reserve one fixed envelope for a responsive actor. Resizing the WebGL
+  // canvas with each hair offset resamples the unchanged face/body as well.
+  const supportsResponse = inst.influence?.capabilities.hair || inst.influence?.capabilities.face;
+  const responseReach = supportsResponse ? window.PubCastInfluence.maxDeformationM / window.PubCastInfluence.physicalHeightM : 0;
+  const half = Math.max(HALF, inst.poseHalf || 0) + responseReach * Math.sin(PITCH);
   // 1.3: clips reach past the standing body (a dog eating puts its head well forward of its paws)
-  return { half, aspect: Math.max(ASPECT, (inst.reach * 1.3) / half), feet: half - 0.5 * Math.cos(PITCH) };
+  return { half, aspect: Math.max(ASPECT, (inst.reach * 1.3 + responseReach) / half), feet: half - 0.5 * Math.cos(PITCH) };
 }
 
 async function load(character, url, label, options = {}) {
@@ -222,6 +228,7 @@ async function load(character, url, label, options = {}) {
   }
   catch (e) { if(e?.name==="AbortError")throw e;throw new Error("that is not a GLB/glTF avatar I can read (" + String((e && e.message) || e).slice(0, 90) + ")"); }
   const root = cloneSkinned(gltf.scene);
+  const bindPoseRepair = window.PubCastGlbBindPoseRepair.repair(root, gltf.parser.json);
   let meshCount = 0, skinned = 0;
   root.traverse(o => { if (o.isMesh) { meshCount++; if (o.isSkinnedMesh) skinned++; o.frustumCulled = false; } });
   if (!meshCount) throw new Error("that file has no mesh in it");
@@ -265,7 +272,8 @@ async function load(character, url, label, options = {}) {
                  actorPhysical:{brightness:1,tremble:0,bracing:0,orienting:0}, mouth, jaw: null, livePose: null, liveFrame: null, liveApplied: null, character, sourceUrl: new URL(url, location.href).href, label: label || character, group: norm.wrap, mixer, actions, gait, yaw: 0, wWalk: 0, phase: 0,
                  reach: norm.reach, root, wRun: 0, act: null, actOut: null, actW: 0, posing: null, poseW: 0, poseHalf: 0,
                  clipAssets: gltf.animations, activeGesture: null, clips: gltf.animations.map(a => a.name), nativeHeight: norm.nativeHeight, meshCount, skinned, normalMaterials, holo,
-                 tris, bones: boneSet.size };
+                 tris, bones: boneSet.size, bindPoseRepair };
+  inst.influence = window.PubCastInfluence.bind(root);
   if(options.signal?.aborted){dispose(inst);throw new DOMException("Avatar load cancelled","AbortError");}
   if (options.requireJaw && !mouth.length) {
     dispose(inst);
@@ -273,10 +281,11 @@ async function load(character, url, label, options = {}) {
   }
   const old = avatars.get(character); if (old) dispose(old);
   avatars.set(character, inst);
-  return { clips: inst.clips, nativeHeight: inst.nativeHeight, meshes: meshCount, skinned, hasWalk: !!walk, hasIdle: !!idle, tris, bones: inst.bones };
+  return { clips: inst.clips, nativeHeight: inst.nativeHeight, meshes: meshCount, skinned, hasWalk: !!walk, hasIdle: !!idle, tris, bones: inst.bones, bindPoseRepair };
 }
 
 function dispose(inst) {
+  inst.influence?.dispose();
   if (inst.frameCopy) { inst.frameCopy.width = 0; inst.frameCopy.height = 0; inst.frameCopy = null; }
   const geometries = new Set(), materials = new Set(), textures = new Set();
   inst.group.traverse(o => {
@@ -307,12 +316,13 @@ function draw(ctx, character, cx, fy, H, motion) {
   // one bad number (NaN from a zero-length step, say) must never reach the turn or the animation, or the avatar is lost for good
   const m = { vx: fin(raw.vx, 0), vy: fin(raw.vy, 0), moving: !!raw.moving, run: !!raw.run, pxScale: fin(raw.pxScale, 1) };
   const dt = Math.min(0.1, Math.max(0, fin(raw.dt, 0)));
+  const response = raw.response == null ? null : window.PubCastInfluence.response(raw.response);
   const fr = frameOf(inst);
   const hr = Math.max(48, Math.min(MAX_PX, Math.round(H * (m.pxScale || 1) * (window.devicePixelRatio || 1))));
   const wr = Math.round(hr * 2 * fr.half * fr.aspect);
   const fh = H * 2 * fr.half, fw = fh * fr.aspect;
   if (inst.alpha) fy -= H * (inst.alpha.hover / inst.alpha.diameter - .5);   // an Alpha floats at its hover height
-  const frameKey = `${raw.frameStamp}:${wr}:${hr}:${state.hologram}`;
+  const frameKey = `${raw.frameStamp}:${wr}:${hr}:${state.hologram}:${response ? JSON.stringify([response.hair_offset_m, response.face_offset_m]) : ""}`;
   // Program and Preview crop the same actor pose in one animation frame. Reuse
   // those exact rendered pixels only on an explicit, matching zero-delta draw.
   // The frame stamp prevents stale poses surviving a failed or missing render.
@@ -436,8 +446,10 @@ function draw(ctx, character, cx, fy, H, motion) {
       inst.liveApplied = inst.livePose.apply(inst.liveFrame);
     }
     inst.ringDriver?.orient(camera);
+    inst.influence.apply(response);
     renderer.render(scene, camera);
   } finally {
+    inst.influence.restore();
     inst.livePose?.restore();
     scene.remove(inst.group);
   }
@@ -469,6 +481,20 @@ function playClip(character, pattern) {
   action.reset(); action.setLoop(THREE.LoopOnce, 1); action.clampWhenFinished = true;
   action.setEffectiveWeight(1); action.play();
   inst.activeGesture = {action, elapsed: 0, duration: Math.max(.05, clip.duration), overlay: !!inst.alpha && /^(Wave|Point|Clap|HandshakeOffer)$/.test(clip.name)};
+  inst.frameKey = null;
+  return true;
+}
+/* A selective scene reset stops this actor's transient cue. It does not stop
+   another actor, replace speech, or claim to rewind an unsaved animation phase. */
+function stopClip(character) {
+  const inst = avatars.get(character);
+  if (!inst) return false;
+  if (inst.activeGesture) {
+    inst.activeGesture.action.stop();
+    inst.activeGesture = null;
+    inst.mixer?.update(0);
+  }
+  inst.frameKey = null;
   return true;
 }
 /* Hold an act until it is cleared: {clip: "Death", hold: true} plays once and keeps its last frame; {clip: "Eating",
@@ -585,10 +611,13 @@ function clearActorPerformance(character) {
 function setHologram(on) { state.hologram = !!on; }
 function info(character) {
   const i = avatars.get(character); if (!i) return null;
-  return { alpha: i.alpha, gestureOutcome: i.gestureOutcome || "none", label: i.label, sourceUrl: i.sourceUrl, clips: i.clips, nativeHeight: i.nativeHeight, meshes: i.meshCount, skinned: i.skinned, tris: i.tris, bones: i.bones, proceduralWalk: !!i.gait, hasJaw: !!i.mouth.length, jaw: i.jaw ?? 0 };
+  return { alpha: i.alpha, gestureOutcome: i.gestureOutcome || "none", label: i.label, sourceUrl: i.sourceUrl, clips: i.clips, nativeHeight: i.nativeHeight, meshes: i.meshCount, skinned: i.skinned, tris: i.tris, bones: i.bones, proceduralWalk: !!i.gait, hasJaw: !!i.mouth.length, jaw: i.jaw ?? 0,
+    gesture: i.activeGesture ? {clip: i.activeGesture.action.getClip().name, elapsed: i.activeGesture.elapsed,
+      duration: i.activeGesture.duration} : null,
+    influence: {...i.influence.capabilities}, influenceApplied: i.influence.status(), bindPoseRepair: i.bindPoseRepair };
 }
 
 function hasPose(character, name) { const i = avatars.get(character); return !!(i && poseBones(i, String(name))); }
 
-window.PubCastGLB = { load, clear, has, draw, playClip, act, hasPose, talk, quiet, setJaw, applyActorPerformance, clearActorPerformance, setHologram, info, state, liveCapabilities, setLiveFrame, liveApplied };
+window.PubCastGLB = { load, clear, has, draw, playClip, stopClip, act, hasPose, talk, quiet, setJaw, applyActorPerformance, clearActorPerformance, setHologram, info, state, liveCapabilities, setLiveFrame, liveApplied };
 document.dispatchEvent(new Event("pubcast-glb-ready"));

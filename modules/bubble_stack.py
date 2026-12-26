@@ -271,6 +271,7 @@ class BubbleStack:
         self._pikpc_frame_objects: Dict[str, Any] = {}
         self._pikpc_last_summary: Dict[str, Any] = {}
         self._pikpc_error: Optional[str] = None
+        self._choreography_actor_ids: set[str] = set()
         if config:
             self.configure(config)
 
@@ -305,6 +306,7 @@ class BubbleStack:
         self._grid_index = {tuple(axis_index[i][b.center[i]] for i in range(3)): b for b in grid.values()}
         self._last_actor_bubbles.clear()
         self._object_bubbles.clear()
+        self._choreography_actor_ids.clear()
         self.actor_postures.clear()
         self.ai_actor_ids.clear()
         self._events.clear()
@@ -319,8 +321,6 @@ class BubbleStack:
         if self.state == BubbleStackState.UNCONFIGURED:
             return
         self.state = BubbleStackState.ACTIVE if self.ai_actor_ids else BubbleStackState.SLEEPING
-        if self.state == BubbleStackState.ACTIVE:
-            self._step_pikpc_if_active(reason="ai_presence_active")
 
     @_room_locked
     def ingest_skeleton_frame(self, actor_id: str, bones: Iterable[BonePresence], posture: Optional[str] = None) -> None:
@@ -357,7 +357,6 @@ class BubbleStack:
             })
         self._last_actor_bubbles[actor_id] = actor_bubbles
         self._update_pikpc_actor_bones(actor_id, bone_list)
-        self._step_pikpc_if_active(reason="skeleton_frame")
 
     @_room_locked
     def ingest_object(self, obj: ObjectPresence) -> None:
@@ -374,7 +373,51 @@ class BubbleStack:
                 occupied.add(bubble.bubble_id)
         self._object_bubbles[obj.object_id] = occupied
         self._update_pikpc_object(obj)
-        self._step_pikpc_if_active(reason="object_frame")
+
+    @_room_locked
+    def ingest_choreography_frame(self, avatars: List[Dict[str, Any]], dt: float) -> Any:
+        """Consume one resolved host frame and its existing timeline delta.
+
+        Choreography supplies world-space avatar roots. Its skeleton channels may
+        be local pose/rotation data, so they are not reinterpreted as world-space
+        bone coordinates. Sensor skeleton ingress remains available separately.
+        """
+        self._validate_tick_dt(dt)
+        if not isinstance(avatars, list) or len(avatars) > 256:
+            raise ValueError("choreography frame must contain at most 256 avatars")
+        bones_by_actor: Dict[str, List[BonePresence]] = {}
+        pending = dict(self._pikpc_frame_objects)
+        for avatar in avatars:
+            if not isinstance(avatar, dict):
+                raise ValueError("choreography avatar must be an object")
+            actor_id = avatar.get("id")
+            position = avatar.get("position")
+            if not isinstance(actor_id, str) or not actor_id or actor_id in bones_by_actor:
+                raise ValueError("choreography actor ids must be nonempty and unique")
+            if (not isinstance(position, (list, tuple)) or len(position) != 3
+                    or any(isinstance(v, bool) or not isinstance(v, (int, float)) or not isfinite(v)
+                           for v in position)):
+                raise ValueError("choreography root position must contain three finite numbers")
+            bones_by_actor[actor_id] = [BonePresence(actor_id, "root", tuple(position))]
+        for actor_id in self._choreography_actor_ids | bones_by_actor.keys():
+            for key in list(pending):
+                if key.startswith(f"bone:{actor_id}:"):
+                    del pending[key]
+        if self.pikpc_active:
+            for actor_id, bones in bones_by_actor.items():
+                pending[f"bone:{actor_id}:root"] = self._pikpc_frame_object(
+                    object_id=f"bone:{actor_id}:root", center=bones[0].position,
+                    size=(0.12, 0.12, 0.12), tags=("actor", "bone", actor_id, "root"),
+                )
+            # No half-applied pose, occupancy, clock or event history on a bad
+            # second actor or on a frame that exceeds the spatial budget.
+            self._pikpc_engine.validate_frame(pending.values(), dt)
+        for actor_id in self._choreography_actor_ids - bones_by_actor.keys():
+            self.ingest_skeleton_frame(actor_id, [])
+        for actor_id, bones in bones_by_actor.items():
+            self.ingest_skeleton_frame(actor_id, bones)
+        self._choreography_actor_ids = set(bones_by_actor)
+        return self.tick(dt, reason="choreography_frame")
 
     @_room_locked
     def build_stat(self) -> BubbleStat:
@@ -532,7 +575,20 @@ class BubbleStack:
             self._pikpc_engine = None
             logger.warning("Bubble Stack PIKPC v1.6 startup failed; using safe v0.1 runtime: %s", exc)
 
-    def _step_pikpc_if_active(self, reason: str) -> None:
+    @staticmethod
+    def _validate_tick_dt(dt: float) -> None:
+        if isinstance(dt, bool) or not isinstance(dt, (int, float)) or not isfinite(dt) or dt <= 0:
+            raise ValueError("scene frame dt must be positive and finite")
+
+    @_room_locked
+    def tick(self, dt: float, *, reason: str = "scene_frame") -> Any:
+        """Advance the promoted engine once, only for an explicit scene frame.
+
+        Presence, object/skeleton ingress and reads only update or inspect the
+        staged observations. The host scene owner supplies elapsed time; there is
+        no timer or wall-clock subtraction in this adapter.
+        """
+        self._validate_tick_dt(dt)
         if not self._pikpc_engine or self._pikpc_error:
             return
         # Zero/near-zero processing law: when no AI is present, the engine keeps
@@ -540,7 +596,7 @@ class BubbleStack:
         if self.state != BubbleStackState.ACTIVE or not self.ai_actor_ids:
             return
         try:
-            result = self._pikpc_engine.step(list(self._pikpc_frame_objects.values()))
+            result = self._pikpc_engine.step(list(self._pikpc_frame_objects.values()), dt=dt)
             self._pikpc_last_summary = self._pikpc_engine.jeremy_room_summary()
             self._append_event({
                 "type": "pikpc_v1_6_step",
@@ -549,6 +605,11 @@ class BubbleStack:
                 "event_count": len(getattr(result, "events", []) or []),
                 "at": time(),
             })
+            return result
+        except (ValueError, RuntimeError):
+            # Rejected input is not an engine outage. The caller can correct it
+            # and retry without losing the previous valid observations.
+            raise
         except Exception as exc:
             self._pikpc_error = str(exc)
             logger.warning("Bubble Stack PIKPC v1.6 step failed; falling back to v0.1 summaries: %s", exc)

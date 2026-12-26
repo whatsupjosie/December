@@ -38,7 +38,7 @@ function glb() {
 }
 function staticPath(value) {
   if (value == null || value === "") return null;
-  if (typeof value !== "string" || !/^\/static\/[A-Za-z0-9_\-./]+$/.test(value) || value.includes("..")) throw Error("Asset path must be inside /static/: " + value);
+  if (typeof value !== "string" || !(/^\/static\/[A-Za-z0-9_\-./]+$/.test(value) || value === "/assets/pete_avatar_pubcast_v56.glb") || value.includes("..")) throw Error("Asset path is not a supported bundled asset: " + value);
   return value;
 }
 function image(url) {
@@ -58,51 +58,80 @@ function shotOf(spec) {
 }
 
 async function prepare(spec) {
+  // No partially loaded set may be rendered or mistaken for the previous set.
+  // Publish readiness only after every required actor and image has loaded.
+  pkg = null;
   setSize(spec.width == null ? W : spec.width, spec.height == null ? H : spec.height);
   const engine = await glb();
   if (!Core.PACKAGES[spec.package]) throw Error("Unknown production package: " + spec.package);
-  pkg = Core.PACKAGES[spec.package];
-  for (const id of loaded.keys()) engine.clear(id);
-  loaded = new Map(); assets = {};
-  const report = {package: pkg.id, performers: [], assets: {}, width: out.width, height: out.height};
+  const nextPackage = Core.PACKAGES[spec.package];
+  const requested = new Map(), nextAssets = {};
   for (const p of spec.performers || []) {
     const url = p.avatar_url ? staticPath(p.avatar_url) : AVATARS[p.avatar];
     if (!url) throw Error("Performer " + p.id + " has no avatar");
-    const info = await engine.load(p.id, url, p.slot || p.id);
+    if (requested.has(p.id)) throw Error("Duplicate performer: " + p.id);
+    requested.set(p.id, url);
+  }
+  // A new cast member or set image must not restart another actor's clip.
+  // A changed avatar is replaced by load() only after its new asset succeeds.
+  for (const id of loaded.keys()) if (!requested.has(id)) { engine.clear(id); loaded.delete(id); }
+  const report = {package: nextPackage.id, performers: [], assets: {}, width: out.width, height: out.height};
+  for (const p of spec.performers || []) {
+    const url = requested.get(p.id);
+    const info = loaded.get(p.id) === url && engine.has(p.id)
+      ? engine.info(p.id) : await engine.load(p.id, url, p.slot || p.id);
     loaded.set(p.id, url);
     report.performers.push({id: p.id, url, clips: info.clips, tris: info.tris, bones: info.bones, skinned: info.skinned});
   }
   for (const layer of ["back", "mid", "front"]) {
     const url = staticPath(spec.assets && spec.assets[layer]);
-    if (url) { assets[layer] = await image(url); report.assets[layer] = url; }
+    if (url) { nextAssets[layer] = await image(url); report.assets[layer] = url; }
   }
   engine.setHologram(!!spec.hologram);
+  assets = nextAssets; pkg = nextPackage;
   return report;
 }
 
 function sceneState(scene, frame, reuse) {
   return {
-    performers: (scene.performers || []).filter(p => loaded.has(p.id)).map(p => ({
-      id: p.id, position: p.position, vx: p.vx || 0, vy: p.vy || 0, moving: !!p.moving})),
+    performers: (scene.performers || []).map(p => ({
+      id: p.id, position: p.position, vx: p.vx || 0, vy: p.vy || 0, moving: !!p.moving,
+      influence: p.influence, response: p.response})),
+    influence: scene.influence,
     lowerThird: !!scene.lowerThird, lowerText: scene.lowerText || "", scores: scene.scores || [0, 0],
-    blackout: !!scene.blackout, voxelProp: scene.voxelProp || null, assets,
+    blackout: !!scene.blackout || !!frame.black_output, voxelProp: scene.voxelProp || null, assets,
     avatarBridge: window.PubCastGLB, pixelScale: scale, renderScale: scale,
     reuseActorFrame: reuse, actorFrameStamp: frame.stamp};
 }
 
 function drawOne(ctx, frame) {
   const engine = window.PubCastGLB, scene = frame.scene || {};
-  for (const g of frame.gestures || []) {
-    if (loaded.has(g.performer) && !engine.playClip(g.performer, String(g.clip))) frame.notes.push("no clip " + g.clip + " on " + g.performer);
+  for (const p of scene.performers || []) {
+    if (!loaded.has(p.id) || !engine.has(p.id)) throw Error("Recorded performer is not loaded: " + p.id);
+  }
+  const events = frame.animation_events || (frame.gestures || []).map(data => ({kind: "gesture", data}));
+  for (const event of events) {
+    const data = event.data || {};
+    if (event.kind === "reset" && data.action === "back_to_one") {
+      const ids = data.scope === "all" ? Array.from(loaded.keys()) : data.performer_ids || [];
+      for (const id of ids) if (loaded.has(id)) engine.stopClip(id);
+    } else if (event.kind === "gesture") {
+      if (loaded.has(data.performer) && !engine.playClip(data.performer, String(data.clip)))
+        frame.notes.push("no clip " + data.clip + " on " + data.performer);
+    }
   }
   for (const p of scene.performers || []) {
     if (loaded.has(p.id) && Number.isFinite(p.jaw)) engine.setJaw(p.id, p.jaw);
   }
   const shot = shotOf(frame.shot);
-  Renderer.renderCamera(ctx, pkg, shot, sceneState(scene, frame, false), world, frame.dt);
+  const primary = sceneState(scene, frame, false);
+  Renderer.renderCamera(ctx, pkg, shot, primary, world, frame.dt);
+  if (primary.avatarError) throw Error(primary.avatarError);
   if (frame.mix_to && frame.mix > 0) {
     // A dissolve: the incoming camera sees the same actor pose (no second animation step).
-    Renderer.renderCamera(mixCtx, pkg, shotOf(frame.mix_to), sceneState(scene, frame, true), world, 0);
+    const incoming = sceneState(scene, frame, true);
+    Renderer.renderCamera(mixCtx, pkg, shotOf(frame.mix_to), incoming, world, 0);
+    if (incoming.avatarError) throw Error(incoming.avatarError);
     ctx.save(); ctx.globalAlpha = Math.min(1, frame.mix); ctx.drawImage(mixCanvas, 0, 0); ctx.restore();
   }
 }

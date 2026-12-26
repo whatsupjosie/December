@@ -926,6 +926,13 @@ class MocapPrecisionCapture:
             self._cap_thread.join(timeout=3.0)
         if self._proc_thread and self._proc_thread.ident is not None:
             self._proc_thread.join(timeout=3.0)
+        # The stop event means shutdown was requested, not that the native
+        # workers released their camera/model resources. Keep those resources
+        # owned for retry if a driver or inference call outlasts the join.
+        live_workers = [worker.name for worker in (self._cap_thread, self._proc_thread)
+                        if worker is not None and worker.is_alive()]
+        if live_workers:
+            raise RuntimeError("Webcam shutdown is still pending: " + ", ".join(live_workers))
         if self._face_task is not None:
             self._face_task.close()
             self._face_task = None

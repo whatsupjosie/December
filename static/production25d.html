@@ -27,6 +27,12 @@ canvas{touch-action:manipulation}#state{font-weight:700;color:var(--green)}#stat
 #studioRecordings button{min-height:44px;max-width:100%;white-space:normal}#archiveStatus,#archiveList{overflow-wrap:anywhere}
 aside{min-width:0}#avatarStatus,#description{overflow-wrap:anywhere}
 .field select,.field input[type=file]{max-width:100%;min-width:0;width:100%}
+#influencePanel button,#influencePanel input:not([type=checkbox]):not([type=radio]){min-height:48px;font-size:1rem;max-width:100%}
+#influencePanel .check{display:flex;align-items:center;gap:8px;min-height:48px}
+#influencePanel .check input{min-height:24px;width:24px;accent-color:var(--gold)}
+#influencePanel :focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+#influencePanel input:user-invalid{border-color:var(--red)}
+#influenceActors{display:grid;gap:2px}#influenceReadout{white-space:pre-line;font-variant-numeric:tabular-nums}
 @media(max-width:950px){main{grid-template-columns:1fr}}@media(max-width:500px){main{padding:8px;gap:8px}section{padding:9px}header{padding:9px}}
 html.drag-scroll-active,html.drag-scroll-active *{cursor:grabbing!important;user-select:none!important}
 </style></head>
@@ -108,7 +114,7 @@ html.drag-scroll-active,html.drag-scroll-active *{cursor:grabbing!important;user
   <button id="studioWebcamToggle" type="button">Drive selected performer from webcam</button>
 </div>
 <p id="studioWebcamStatus" role="status">Webcam performance is off.</p>
-<div class="row"><button id="moveLeft">← MOVE</button><button id="moveRight">MOVE →</button><button id="gesture">PLAY REAL GESTURE</button><button id="reset">RESET BLOCKING</button></div>
+<div class="row"><button id="moveLeft">← MOVE</button><button id="moveRight">MOVE →</button><button id="gesture">PLAY REAL GESTURE</button><button id="reset">BACK TO ONE — CURRENT PERFORMER</button></div>
 <div class="row"><button id="scoreLeft">SCORE +1 PLAYER 1</button><button id="scoreRight">SCORE +1 PLAYER 2</button></div>
 <label class="field">Lower-third text <input id="lowerThirdText" type="text" maxlength="240" placeholder="Name / title"></label>
 <div class="row"><button id="lower">SHOW LOWER THIRD</button><button id="black">BLACK / RETURN</button></div>
@@ -119,6 +125,56 @@ html.drag-scroll-active,html.drag-scroll-active *{cursor:grabbing!important;user
 <p id="peteStatus" role="status" aria-live="polite"></p>
 <small>Pete’s mouth follows local speech audio. Shared camera-pool previews require the default cast.</small>
 <p id="avatarStatus" class="muted">Checking avatar renderer…</p>
+</section>
+<section id="influencePanel" style="margin-top:12px" aria-labelledby="influenceHeading">
+<h2 id="influenceHeading">INFLUENCE — WIND &amp; BACK TO ONE</h2>
+<p>Keep the body’s weight while directing the hair and face separately. Save a starting state, then return selected elements or the whole scene to it.</p>
+<form id="influenceForm" aria-labelledby="influenceHeading">
+<fieldset><legend>Apply performer settings to</legend>
+<div id="influenceActors"></div>
+<div class="row"><button id="influenceSelectAll" type="button">Select all performers</button><button id="influenceSelectCurrent" type="button">Select current performer</button></div>
+<small>The fields show the first selected performer. Applying assigns those settings to every checked performer.</small>
+</fieldset>
+<fieldset><legend>Scene wind</legend>
+<label class="check"><input id="windEnabled" name="windEnabled" type="checkbox"> Enable wind</label>
+<div class="row">
+<label class="field" for="windX">Across stage (m/s)<input id="windX" name="windX" type="number" min="-60" max="60" step="0.5" value="15" required></label>
+<label class="field" for="windZ">Along floor (m/s)<input id="windZ" name="windZ" type="number" min="-60" max="60" step="0.5" value="0" required></label>
+</div><small>One wind field for the scene. Positive values blow right and toward the camera.</small>
+</fieldset>
+<fieldset><legend>Selected performers’ response</legend>
+<label class="check"><input id="influenceActorEnabled" name="actorEnabled" type="checkbox" checked> Respond to wind</label>
+<div class="row">
+<label class="field" for="hairGain">Hair response<input id="hairGain" name="hairGain" type="number" min="0" max="3" step="0.1" value="1" required aria-describedby="windLayerHelp"></label>
+<label class="field" for="faceGain">Face response<input id="faceGain" name="faceGain" type="number" min="0" max="3" step="0.1" value="0" required aria-describedby="windLayerHelp"></label>
+</div>
+<div class="row">
+<label class="field" for="hairLimit">Hair travel limit (cm)<input id="hairLimit" name="hairLimit" type="number" min="0" max="30" step="0.5" value="12" required></label>
+<label class="field" for="faceLimit">Face travel limit (mm)<input id="faceLimit" name="faceLimit" type="number" min="0" max="20" step="0.5" value="3" required></label>
+</div><small id="windLayerHelp">Zero suppresses only that wind response. Mouth and expression animation remain active. Separate hair and face surfaces must be supported by the avatar.</small>
+<details><summary>Body weight and floor contact</summary>
+<label class="check"><input id="bodyWind" name="bodyWind" type="checkbox" checked> Let wind move the body when floor friction is overcome</label>
+<div class="row">
+<label class="field" for="bodyMass">Mass (kg)<input id="bodyMass" name="bodyMass" type="number" min="1" max="500" step="1" value="70" required></label>
+<label class="field" for="bodyFriction">Floor friction<input id="bodyFriction" name="bodyFriction" type="number" min="0" max="2" step="0.05" value="0.6" required></label>
+</div>
+<small>Body motion is a supported floor slide with drag and friction. It does not solve balance, tumbling, or collisions with furniture.</small>
+</details>
+</fieldset>
+<div class="row"><button type="submit" id="applyInfluence">Apply wind and selected settings</button><button type="button" id="pauseInfluence" aria-pressed="false">Pause response</button></div>
+</form>
+<p id="influenceCapabilities" class="muted"></p>
+<output id="influenceReadout" aria-label="Current physical response"></output>
+<fieldset><legend>Saved starting state</legend>
+<p id="influenceBaseline">No starting state loaded.</p>
+<label class="check"><input id="resetWind" type="checkbox"> Include scene wind when returning selected elements</label>
+<label class="check"><input id="resetProp" type="checkbox"> Include the voxel prop when returning selected elements</label>
+<div class="row"><button type="button" id="saveInfluenceBaseline">Save starting state</button><button type="button" id="backSelected">Back to One — selected</button><button type="button" id="backAll">Back to One — everything</button></div>
+<small>Selected restores only the checked performers and optional elements. Everything restores the saved scene. The camera and take counter stay where they are.</small>
+</fieldset>
+<div class="row"><button type="button" id="refreshInfluence">Reconnect stage data</button></div>
+<p id="influenceStatus" role="status" aria-live="polite">Wind is off. Starting states are saved on this PubCast host.</p>
+<small>Program video captures the visible result. For a replayable scene master, use the existing <a href="/static/control_room.html">Control Room</a> data-only or main-camera recording mode.</small>
 </section>
 <section style="margin-top:12px"><h2>VOXEL SET PROP</h2>
 <form id="voxelPlacement">
@@ -149,6 +205,8 @@ html.drag-scroll-active,html.drag-scroll-active *{cursor:grabbing!important;user
 <script src="./reach_auth.js"></script>
 <script src="./record_permission.js"></script>
 <script src="./production25d_core.js"></script>
+<script src="./performance_influence.js"></script>
+<script src="./performance_stage_client.js"></script>
 <script src="./production25d_renderer.js"></script>
 <script src="./production25d_storage.js"></script>
 <script src="./production25d_capture.js"></script>
@@ -167,6 +225,7 @@ html.drag-scroll-active,html.drag-scroll-active *{cursor:grabbing!important;user
 <script src="/static/show_clocks.js" defer></script>
 <script src="./operator_camera_framing.js"></script>
 <script src="./production25d_webcam.js"></script>
+<script src="./production25d_influence.js"></script>
 <script src="./production25d_app.js"></script>
 <script src="./camera_pool_controller.js"></script>
 <script src="./camera_pool_panel.js" defer></script>

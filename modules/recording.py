@@ -19,7 +19,7 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime
 from enum import Enum
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional
+from typing import Any, Callable, Dict, Iterable, List, Optional
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED, ZIP_STORED
 
 from .cameras import CameraManager, CameraSource, CameraTransport
@@ -181,6 +181,9 @@ class RecordingService:
         self.recordings_dir = self.base_dir / "recordings"
         # The preflight gate every start runs (modules/studio_camera_preflight.start_gate).
         self.start_gate = True
+        # Optional live-performance admission check. All start paths call the
+        # same mode validator before reserving a take or writing its metadata.
+        self.scene_data_start_check: Optional[Callable[[], None]] = None
         self.exports_dir = self.base_dir / "exports"
         self.imports_dir = self.base_dir / "imports"
         for directory in (self.recordings_dir, self.exports_dir, self.imports_dir):

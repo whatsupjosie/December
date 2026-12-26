@@ -91,8 +91,10 @@ window.PubCastPoolPanelController={mount(section,flows){
   const target=source,ticket=sourceRequests.version,job={};sourceJob=job;
   try{
    const studio=window.PubCast25DStudio;
-   if(!studio||studio.state().session!==target.production)throw Error("Source production ended");
-   await api(sourceRequests,`/sessions/${target.id}/scene`,"PUT",studio.poolSnapshot(),ticket);
+   if(!studio||studio.state().session!==target.production){renderLocally("Source production ended.");return;}
+   let scene;
+   try{scene=studio.poolSnapshot();}catch(e){renderLocally(e.message);return;}
+   await api(sourceRequests,`/sessions/${target.id}/scene`,"PUT",scene,ticket);
    if(!sourceStateJob){
     const job=sourceRequests.request(`/api/camera-pool/sessions/${target.id}`,{},r=>r.json(),1000,ticket)
      .then(next=>{if(source===target&&sourceRequests.current(ticket)){target.liveState=next;target.stateAt=performance.now();}})
@@ -100,6 +102,16 @@ window.PubCastPoolPanelController={mount(section,flows){
    }
   }catch(e){if(sourceRequests.current(ticket)&&source===target){if(e.status===404){source=null;buttons();}message("Source scene update failed; remote jobs pause if updates stop: "+e.message);}}
   finally{if(sourceJob===job)sourceJob=null;}
+ }
+ function renderLocally(reason){
+  if(disposed||!source||source.paused)return;
+  // Closing the existing pool atomically withdraws every grant on the host.
+  // Cancelling its source/view requests also rejects late pre-change results.
+  // Do not accept a worker's old scene while unsupported local motion is live.
+  const id=source.id;
+  void close(id).then(()=>{
+   if(!disposed)message(reason+" The camera pool was closed. Create a new pool when the stage is compatible.");
+  }).catch(e=>{if(!disposed)message(reason+" "+e.message);});
  }
  async function mutate(action){if(mutating||disposed)return;mutating=true;buttons();try{await action();await refresh();}catch(e){if(!disposed)message(e.message);}finally{mutating=false;buttons();}}
  function close(id){
@@ -117,14 +129,15 @@ window.PubCastPoolPanelController={mount(section,flows){
  }
  $("poolCreate").onclick=async()=>{
   if(creating||source||disposed)return;creating=true;buttons();
-  try{const scene=PubCast25DStudio.poolSnapshot();if(!PubCast25DStudio.state().session)await PubCast25DStudio.startProduction();const production=PubCast25DStudio.state().session;const result=await api(actions,"/sessions","POST",{package:scene.package});if(disposed)return;source={id:result.id,production,paused:false};const option=document.createElement("option");option.value=result.id;option.textContent=result.id;$("poolSessions").appendChild(option);$("poolSessions").value=result.id;await pump();await open(result.id);}
+  try{const scene=PubCast25DStudio.poolSnapshot();if(!PubCast25DStudio.state().session)await PubCast25DStudio.startProduction();const production=PubCast25DStudio.state().session;const result=await api(actions,"/sessions","POST",{package:scene.package});if(disposed)return;source={id:result.id,production,paused:false};const option=document.createElement("option");option.value=result.id;option.textContent=result.id;$("poolSessions").appendChild(option);$("poolSessions").value=result.id;await pump();if(source?.id===result.id&&!source.paused)await open(result.id);}
   catch(e){if(!disposed)message(e.message);}finally{creating=false;buttons();}
  };
  $("poolOpen").onclick=()=>mutate(()=>open($("poolSessions").value));
  $("poolAssign").onclick=()=>mutate(async()=>{const id=sid;await api(actions,`/sessions/${id}/assignments`,"POST",{source_id:$("poolSource").value,participant_id:$("poolPerson").value,fps:Number($("poolFps").value),task:"camera_preview"});});
  $("poolClose").onclick=()=>mutate(()=>close(retryClose||sid));
  $("poolContribute").onclick=()=>{if(!sid)return message("Open a pool first");if($("poolLocalWorker").querySelector("iframe"))return;const frame=document.createElement("iframe");frame.src=new URL("/static/camera_pool_worker.html?pool="+sid,location.href).href;frame.title="Consent and contribution controls";frame.name="camera-pool-contribution";frame.style.cssText="width:100%;height:700px;border:1px solid #59718a";$("poolLocalWorker").appendChild(frame);};
- window.PubCastCameraPool={isActive:()=>!!(source||sid||state||creating||retryClose),assignedSources:()=>{const live=source&&!source.paused&&performance.now()-source.stateAt<4000?source.liveState:state;return live?.assignments.map(t=>t.source_id)||[];},previewFor:id=>{const task=state?.assignments.find(t=>t.source_id===id);return task&&id!==state.program?currentImage(task)?.image||null:null;},state:()=>state,endProduction:async()=>{if(source)await close(source.id);}};
+ window.PubCastCameraPool={isActive:()=>!!(source||sid||state||creating||retryClose),assignedSources:()=>{const live=source&&!source.paused&&performance.now()-source.stateAt<4000?source.liveState:state;return live?.assignments.map(t=>t.source_id)||[];},previewFor:id=>{const task=state?.assignments.find(t=>t.source_id===id);return task&&id!==state.program?currentImage(task)?.image||null:null;},
+  localPublishingReady:()=>!source?.paused,renderLocally,state:()=>state,endProduction:async()=>{if(source)await close(source.id);}};
  window.addEventListener("production25d-ready",buttons);
  const initial=actions.version;
  api(actions,"/sessions").then(async data=>{if(disposed||!actions.current(initial))return;for(const session of data.sessions){const option=document.createElement("option");option.value=session.id;option.textContent=session.package+" / "+session.id;$("poolSessions").appendChild(option);}const invited=new URLSearchParams(location.search).get("camera_pool");if(invited&&/^pool_[a-f0-9]{32}$/.test(invited)){if(!data.sessions.some(s=>s.id===invited)){const option=document.createElement("option");option.value=invited;option.textContent="Invited session";$("poolSessions").appendChild(option);}$("poolSessions").value=invited;await open(invited);}}).catch(e=>{if(!disposed&&actions.current(initial))message(e.message);});

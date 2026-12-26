@@ -9,48 +9,71 @@
   async function request(path, options) {
     const response = await fetch(endpoint + path, {cache: "no-store", ...options});
     const body = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(body.detail || "Webcam request failed (HTTP " + response.status + ")");
+    if (!response.ok) {
+      const error = new Error(body.detail || "Webcam request failed (HTTP " + response.status + ")");
+      error.status = response.status;
+      throw error;
+    }
     return body;
   }
 
-  function create({button, camera, status, selectedActor, bridge}) {
+  function create({button, camera, status, selectedActor, bridge, beforeStart}) {
     let current = null;
     let closing = false;
 
     function update(text) {
       if (status.textContent !== text) status.textContent = text;
-      button.textContent = current ? "Stop webcam performance" : "Drive selected performer from webcam";
+      button.textContent = closing ? "Stopping webcam…" : current?.stopping ? "Retry stopping webcam" :
+        current ? "Stop webcam performance" : "Drive selected performer from webcam";
       button.disabled = closing;
       camera.disabled = !!current || closing;
     }
 
     function release(run) {
       if (!run.session) return Promise.resolve();
-      return request("/" + encodeURIComponent(run.session), {method: "DELETE", keepalive: true});
+      return request("/" + encodeURIComponent(run.session), {method: "DELETE", keepalive: true, signal: timeout(10000)});
     }
 
-    async function stop(message = "Webcam performance stopped.") {
+    async function stop(message = "Webcam performance stopped. Reconnect stage data before recording a replayable scene master.") {
       if (!current) return;
       const run = current;
-      current = null;
+      if (run.stoppingTask) return run.stoppingTask;
+      run.stopping = true;
+      run.fresh = false;
       bridge()?.setLiveFrame(run.actor, null);
       closing = true;
       update("Stopping webcam…");
-      try {
-        if (run.opening && !run.session) {
-          const result = await run.opening.catch(() => null);
-          run.session = result?.session;
+      run.stoppingTask = (async () => {
+        try {
+          if (run.opening && !run.session) {
+            const result = await run.opening.catch(() => null);
+            run.session = result?.session;
+          }
+          await release(run);
+          if (current === run) current = null;
+        } catch (error) {
+          if (error.status === 404) {
+            if (current === run) current = null;
+            message = "This webcam session is no longer available. Local performance has stopped; reconnect stage data before recording a scene master.";
+          } else {
+            // Keep the session identity until its closure is confirmed. The
+            // native tracker may still own the camera, even though its local
+            // pose is cleared and the polling loop has already stopped.
+            message = "Webcam stop is unconfirmed. Retry stopping webcam. " + error.message;
+          }
+        } finally {
+          run.stoppingTask = null;
+          closing = false;
+          update(message);
         }
-        await release(run);
-      } catch (_) {
-        message += " The camera closes automatically if the connection is lost.";
-      } finally {
-        closing = false;
-        update(message);
-      }
+      })();
+      return run.stoppingTask;
     }
 
     async function start() {
+      if (current || closing) return;
+      try { beforeStart?.(); }
+      catch (error) { update(error.message); return; }
       const actor = selectedActor();
       const target = bridge()?.liveCapabilities(actor);
       if (!target?.body) {
@@ -68,12 +91,12 @@
           signal: timeout(12000),
         });
         run.session = (await run.opening).session;
-        if (current !== run) return;
-        while (current === run) {
+        if (current !== run || run.stopping) return;
+        while (current === run && !run.stopping) {
           const {frame} = await request("/" + encodeURIComponent(run.session), {
             signal: timeout(3000),
           });
-          if (current !== run) break;
+          if (current !== run || run.stopping) break;
           const tracked = frame && (Object.keys(frame.joints).length || Object.keys(frame.face).length);
           bridge()?.setLiveFrame(actor, tracked ? frame : null);
           run.fresh = !!tracked;
@@ -81,7 +104,7 @@
           await wait(45);
         }
       } catch (error) {
-        if (current === run) await stop(error.message);
+        if (current === run && !run.stopping) await stop(error.message);
       }
     }
 
@@ -93,7 +116,7 @@
       stop,
       actor: () => current?.actor ?? null,
       renderStatus() {
-        if (!current?.fresh) return;
+        if (!current?.fresh || current.stopping) return;
         const {body, face} = bridge()?.liveApplied(current.actor) || {};
         if (body || face) {
           const facial = current.target.face ? face ? "face live" : "waiting for face" : "avatar has no facial rig";

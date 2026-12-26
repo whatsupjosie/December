@@ -52,17 +52,22 @@ import logging
 import math
 import os
 import random
+import re
 import struct
 import time
 import uuid
+from copy import deepcopy
 from dataclasses import dataclass, field, asdict
 from enum import Enum
+from functools import wraps
 from pathlib import Path
+from threading import RLock
 from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 
 from .persistence import write_json
+from .physics_environment import EnvironmentConfig
 
 logger = logging.getLogger("pubcast.voxel_studio")
 
@@ -717,9 +722,11 @@ class SceneObjectInstance:
 @dataclass
 class SlateData:
     """
-    The clapperboard.  Written once, before Take 1.  Immutable after writing.
-    Contains the complete scene state — every object, position, light, camera.
-    This is the source of truth for Reset to Take 1.
+    The clapperboard data, written once before Take 1.
+    Contains the authored scene state — objects, positions, lights, cameras
+    and the versioned physical environment. It does not capture a live solver.
+    This public data-transfer object is editable. SceneSession protects a
+    serialized copy of the published record as the authority for Reset.
     """
     slate_id:     str                           = field(default_factory=lambda: str(uuid.uuid4())[:12])
     scene_id:     str                           = ""
@@ -732,6 +739,7 @@ class SlateData:
     cameras:      List[Dict[str, Any]]          = field(default_factory=list)
     lights:       List[Dict[str, Any]]          = field(default_factory=list)
     notes:        str                           = ""
+    environment:  EnvironmentConfig            = field(default_factory=EnvironmentConfig)
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -741,10 +749,11 @@ class SlateData:
             "take":       self.take,
             "director":   self.director,
             "timestamp":  self.timestamp,
-            "instances":  [i.to_dict() for i in self.instances],
-            "cameras":    self.cameras,
-            "lights":     self.lights,
+            "instances":  [deepcopy(i.to_dict()) for i in self.instances],
+            "cameras":    deepcopy(self.cameras),
+            "lights":     deepcopy(self.lights),
             "notes":      self.notes,
+            "environment": self.environment.to_dict(),
         }
 
     @classmethod
@@ -756,10 +765,15 @@ class SlateData:
             take       = d["take"],
             director   = d.get("director", ""),
             timestamp  = d["timestamp"],
-            instances  = [SceneObjectInstance.from_dict(i) for i in d.get("instances", [])],
-            cameras    = d.get("cameras", []),
-            lights     = d.get("lights", []),
+            instances  = [SceneObjectInstance.from_dict(deepcopy(i)) for i in d.get("instances", [])],
+            cameras    = deepcopy(d.get("cameras", [])),
+            lights     = deepcopy(d.get("lights", [])),
             notes      = d.get("notes", ""),
+            # Compatibility policy for old slates: apply the Earth defaults.
+            # A present but malformed snapshot must not fall back silently
+            # and alter the meaning of a saved take.
+            environment = EnvironmentConfig.from_dict(d["environment"])
+                          if "environment" in d else EnvironmentConfig(),
         )
 
 
@@ -788,11 +802,12 @@ class JourneyEvent:
 class SceneSession:
     """
     The live scene. One exists in memory at a time.
-    Contains the SLATE (immutable) + live mutable state + growing journey log.
+    Keeps a protected published Slate, an editable Slate view, live mutable
+    state and a growing journey log. Physical settings freeze at publication.
     """
     scene_id:    str                       = field(default_factory=lambda: str(uuid.uuid4()))
     scene_name:  str                       = "untitled_scene"
-    slate:       Optional[SlateData]       = None          # None until slated
+    slate:       Optional[SlateData]       = None          # Public view, not reset authority
     journey:     List[JourneyEvent]        = field(default_factory=list)
     cut_state:   Optional[Dict[str, Any]]  = None          # None until Cut is called
     action_time: Optional[float]           = None          # wall-clock time of Action
@@ -801,18 +816,66 @@ class SceneSession:
     live_instances: List[SceneObjectInstance] = field(default_factory=list)
     # Fragment state: instance_id → list of fragment dicts
     fragments:   Dict[str, List[Dict[str, Any]]] = field(default_factory=dict)
+    environment: EnvironmentConfig              = field(default_factory=EnvironmentConfig)
+    _slate_snapshot_json: Optional[str] = field(default=None, init=False, repr=False, compare=False)
+    _take_record_json: Optional[str] = field(default=None, init=False, repr=False, compare=False)
+    _take_start_json: Optional[str] = field(default=None, init=False, repr=False, compare=False)
+    _operation_lock: Any = field(default_factory=RLock, repr=False, compare=False)
+
+    def __post_init__(self) -> None:
+        if self.slate is not None:
+            self._capture_slate(self.slate)
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        if name == "environment":
+            if not isinstance(value, EnvironmentConfig):
+                raise TypeError("environment must be an EnvironmentConfig")
+            if (self.__dict__.get("_slate_snapshot_json") is not None
+                    and value != self.__dict__.get("environment")):
+                raise RuntimeError("The scene is already slated; create a fresh scene to change its environment.")
+        object.__setattr__(self, name, value)
+
+    def __delattr__(self, name: str) -> None:
+        if name == "environment":
+            raise AttributeError("A scene requires an environment; assign a validated setup before slating.")
+        object.__delattr__(self, name)
+
+    def _capture_slate(self, slate: SlateData, serialized: Optional[str] = None) -> SlateData:
+        """Seal a successfully published or loaded record, independently of its view."""
+        if self._slate_snapshot_json is not None:
+            raise RuntimeError("The scene is already slated.")
+        record = serialized if serialized is not None else json.dumps(slate.to_dict(), ensure_ascii=False, allow_nan=False)
+        published = SlateData.from_dict(json.loads(record))
+        self.environment = published.environment
+        self.slate = published
+        self._slate_snapshot_json = record
+        return published
+
+    def _published_slate(self) -> Optional[SlateData]:
+        """Return a detached view of the captured record, never its mutable authority."""
+        if self._slate_snapshot_json is None:
+            return None
+        return SlateData.from_dict(json.loads(self._slate_snapshot_json))
 
     @property
     def is_slated(self) -> bool:
-        return self.slate is not None
+        return self._slate_snapshot_json is not None or self.slate is not None
 
     @property
     def is_action(self) -> bool:
-        return self.action_time is not None and self.cut_time is None
+        return self.action_time is not None and self.cut_time is None and not self.cut_pending
 
     @property
     def is_cut(self) -> bool:
         return self.cut_time is not None
+
+    @property
+    def recording_id(self) -> Optional[str]:
+        return json.loads(self._take_record_json)["recording_id"] if self._take_record_json else None
+
+    @property
+    def cut_pending(self) -> bool:
+        return bool(self._take_record_json and json.loads(self._take_record_json)["phase"] == "finalizing")
 
     def _t(self) -> float:
         """Scene-relative time in seconds. 0.0 before Action."""
@@ -821,9 +884,14 @@ class SceneSession:
         return time.time() - self.action_time
 
     def log_event(self, event_type: str, **payload: Any) -> JourneyEvent:
-        evt = JourneyEvent(t=self._t(), event_type=event_type, payload=payload)
-        self.journey.append(evt)
-        return evt
+        with self._operation_lock:
+            if self.cut_pending:
+                raise RuntimeError("Cut is awaiting persistence; retry cut() before recording more events.")
+            if self.is_cut:
+                raise RuntimeError("Cut is complete; reset or start another Action before recording more events.")
+            evt = JourneyEvent(t=self._t(), event_type=event_type, payload=payload)
+            self.journey.append(evt)
+            return evt
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -933,6 +1001,15 @@ class DestructionEngine:
 # MAIN VOXEL STUDIO
 # ══════════════════════════════════════════════════════════════════════════════
 
+def _scene_operation(method):
+    """Serialize lifecycle calls on this existing scene owner, including retries."""
+    @wraps(method)
+    def call(self, *args, **kwargs):
+        with self._scene_lock:
+            return method(self, *args, **kwargs)
+    return call
+
+
 class VoxelStudio:
     """
     Top-level manager.  One instance per application.
@@ -946,6 +1023,9 @@ class VoxelStudio:
                 slate_<take>.json
                 journey_<take>.json
                 cut_<take>.json
+                takes/<recording_id>/record.json — authoritative attempt/finalization
+                journey_<take>_<recording_id>.json — subsequent attempts
+                cut_<take>_<recording_id>.json
         primitives/ — pre-baked primitive GLBs (generated once at startup)
     """
 
@@ -958,6 +1038,7 @@ class VoxelStudio:
         self._filler_dir = data_dir / "filler"       # Filler Cream per object (filler_cream.FillerStore)
         self._objects:   Dict[str, VoxelObject]  = {}
         self._session:   Optional[SceneSession]  = None
+        self._scene_lock = RLock()
         self._baker      = VoxelBaker()
         self._destructor = DestructionEngine()
 
@@ -1134,33 +1215,66 @@ class VoxelStudio:
 
     # ── Scene management ─────────────────────────────────────────────────────
 
+    @_scene_operation
     def create_scene(self, name: str) -> SceneSession:
         """
         Unload any existing scene and create a fresh one.
         One scene in memory at a time — this is deliberate.
         """
         if self._session is not None:
+            self._finish_current_attempt()
             logger.info("Unloading scene '%s' to load '%s'",
                         self._session.scene_name, name)
-        self._session = SceneSession(scene_name=name)
+        self._session = SceneSession(scene_name=name, _operation_lock=self._scene_lock)
         logger.info("Scene created: '%s' (%s)", name, self._session.scene_id)
         return self._session
 
-    def load_scene(self, scene_id: str, take: int = 1) -> Optional[SceneSession]:
-        """Load a previously saved scene from its SLATE file."""
-        slate_path = self._scene_dir / scene_id / f"slate_{take}.json"
+    @_scene_operation
+    def load_scene(self, scene_id: str, take: int = 1, *,
+                   recording_id: Optional[str] = None) -> Optional[SceneSession]:
+        """Load the baseline, recovering one pending Cut when present.
+
+        An explicit recording_id selects a pending or completed attempt. A
+        recording interrupted before Cut is retained as an interrupted record;
+        this method does not pretend its in-memory performance was persisted.
+        """
+        scene_dir = self._scene_path(scene_id)
+        selected = None
+        if recording_id is not None:
+            selected = self._read_take_record(scene_id, recording_id)
+            take = selected["baseline_take"]
+        self._check_baseline_take(take)
+        slate_path = scene_dir / f"slate_{take}.json"
         if not slate_path.exists():
             logger.error("No slate found: %s", slate_path)
             return None
 
-        slate = SlateData.from_dict(json.loads(slate_path.read_text()))
+        slate = SlateData.from_dict(json.loads(slate_path.read_text(encoding="utf-8")))
+        if slate.scene_id != scene_id or slate.take != take:
+            raise ValueError("Saved slate identity does not match its scene and baseline.")
+        if selected is None:
+            pending = [record for record in self._take_records(scene_id)
+                       if record["baseline_slate_id"] == slate.slate_id and record["phase"] == "finalizing"]
+            if len(pending) > 1:
+                raise RuntimeError("Several Cuts need recovery; select their recording_id explicitly.")
+            selected = pending[0] if pending else None
+        if selected is not None:
+            if selected["baseline_slate_id"] != slate.slate_id:
+                raise ValueError("Recording belongs to a different published baseline.")
+            if selected["phase"] == "recording":
+                raise RuntimeError("This recording stopped before Cut; its incomplete record is preserved.")
         session = SceneSession(
             scene_id    = scene_id,
             scene_name  = slate.scene_name,
             slate       = slate,
-            live_instances = [SceneObjectInstance.from_dict(i.to_dict())
+            live_instances = [SceneObjectInstance.from_dict(deepcopy(i.to_dict()))
                                for i in slate.instances],
+            environment = slate.environment,
+            _operation_lock = self._scene_lock,
         )
+        if selected is not None:
+            self._restore_take_view(session, selected)
+        self._finish_current_attempt()
         self._session = session
         logger.info("Loaded scene '%s' take %d", slate.scene_name, take)
         return session
@@ -1169,6 +1283,150 @@ class VoxelStudio:
     def current_scene(self) -> Optional[SceneSession]:
         return self._session
 
+    @staticmethod
+    def _check_baseline_take(take: int) -> None:
+        if type(take) is not int or take < 1:
+            raise ValueError("Baseline take must be a positive integer.")
+
+    def _scene_path(self, scene_id: str) -> Path:
+        if not isinstance(scene_id, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}", scene_id):
+            raise ValueError("Invalid scene identity.")
+        path = self._scene_dir / scene_id
+        if not path.resolve().is_relative_to(self._scene_dir.resolve()):
+            raise ValueError("Scene path leaves the configured scene directory.")
+        return path
+
+    def _take_path(self, scene_id: str, recording_id: str) -> Path:
+        if not isinstance(recording_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{8,128}", recording_id):
+            raise ValueError("A recording ID must contain 8–128 letters, digits, underscores or hyphens.")
+        path = self._scene_path(scene_id) / "takes" / recording_id / "record.json"
+        if not path.resolve().is_relative_to(self._scene_path(scene_id).resolve()):
+            raise ValueError("Recording path leaves its scene directory.")
+        return path
+
+    def _read_take_record(self, scene_id: str, recording_id: str) -> Dict[str, Any]:
+        record = json.loads(self._take_path(scene_id, recording_id).read_text(encoding="utf-8"))
+        return self._validate_take_record(record, scene_id, recording_id)
+
+    def _validate_take_record(self, record: Dict[str, Any], scene_id: str,
+                              recording_id: str) -> Dict[str, Any]:
+        """Use the same acceptance rules before publication and during recovery."""
+        if (not isinstance(record, dict) or record.get("schema") != "pubcast.voxel-take.v1"
+                or record.get("scene_id") != scene_id or record.get("recording_id") != recording_id
+                or record.get("phase") not in {"recording", "finalizing", "complete"}):
+            raise ValueError("Invalid voxel take record or identity.")
+        self._check_baseline_take(record.get("baseline_take"))
+        if not isinstance(record.get("baseline_slate_id"), str) or not record["baseline_slate_id"]:
+            raise ValueError("Recording has no published baseline identity.")
+        if (type(record.get("take")) not in (str, int) or not str(record["take"]).strip()
+                or len(str(record["take"])) > 180):
+            raise ValueError("Recording has an invalid production take label.")
+        if (type(record.get("action_time")) not in (int, float)
+                or not math.isfinite(record["action_time"])):
+            raise ValueError("Recording has an invalid start time.")
+        baseline = record["baseline_take"]
+        exports = record.get("exports")
+        if not isinstance(exports, dict) or set(exports) != {"cut", "journey"}:
+            raise ValueError("Recording has invalid export paths.")
+        for kind in ("cut", "journey"):
+            if exports[kind] not in {f"{kind}_{baseline}.json", f"{kind}_{baseline}_{recording_id}.json"}:
+                raise ValueError("Recording export path does not belong to this attempt.")
+        if not isinstance(record.get("journey"), list):
+            raise ValueError("Recording journey must be a list.")
+        for event in record["journey"]:
+            if (not isinstance(event, dict) or not isinstance(event.get("event_id"), str)
+                    or not isinstance(event.get("event_type"), str) or not isinstance(event.get("payload"), dict)
+                    or type(event.get("t")) not in (int, float) or not math.isfinite(event["t"])):
+                raise ValueError("Recording contains an invalid journey event.")
+        if record["phase"] != "recording":
+            cut = record.get("cut")
+            if (not isinstance(cut, dict) or cut.get("recording_id") != recording_id
+                    or cut.get("scene_id") != scene_id or cut.get("baseline_take") != baseline
+                    or cut.get("take") != record["take"]
+                    or cut.get("event_count") != len(record["journey"])
+                    or cut.get("action_time") != record["action_time"]):
+                raise ValueError("Cut does not match its recording.")
+            if any(type(cut.get(key)) not in (int, float) or not math.isfinite(cut[key])
+                   for key in ("cut_time", "duration_s")) or cut["duration_s"] < 0:
+                raise ValueError("Cut has invalid timing.")
+            if (not record["journey"] or record["journey"][-1]["event_type"] != "cut"
+                    or record["journey"][-1]["t"] != cut["duration_s"]):
+                raise ValueError("Cut is missing its final recorded event.")
+            EnvironmentConfig.from_dict(cut.get("environment"))
+            if not isinstance(cut.get("instances"), list) or not isinstance(cut.get("fragments"), dict):
+                raise ValueError("Cut has invalid scene state.")
+        # Reject non-finite values anywhere in the stored state, including nested
+        # geometry and event payloads, before restoring or publishing it.
+        json.dumps(record, allow_nan=False)
+        return record
+
+    def _take_records(self, scene_id: str) -> List[Dict[str, Any]]:
+        return [self._read_take_record(scene_id, path.parent.name)
+                for path in sorted((self._scene_path(scene_id) / "takes").glob("*/record.json"))]
+
+    @_scene_operation
+    def list_takes(self, scene_id: Optional[str] = None) -> List[Dict[str, Any]]:
+        """Return this scene's attempt records, without assigning production take numbers.
+
+        Legacy cut/journey files stay untouched. New records carry their export
+        filenames and any production recording identity supplied to action().
+        """
+        if scene_id is None:
+            slate = self._session._published_slate() if self._session else None
+            if slate is None:
+                return []
+            scene_id = slate.scene_id
+        return self._take_records(scene_id)
+
+    @_scene_operation
+    def get_take(self, recording_id: str, scene_id: Optional[str] = None) -> Dict[str, Any]:
+        """Read a detached recording, including its frozen journey and final state."""
+        if scene_id is None:
+            slate = self._session._published_slate() if self._session else None
+            if slate is None:
+                raise RuntimeError("No published scene; supply scene_id.")
+            scene_id = slate.scene_id
+        return self._read_take_record(scene_id, recording_id)
+
+    @staticmethod
+    def _restore_take_view(session: SceneSession, record: Dict[str, Any], *, restore_live: bool = True) -> None:
+        serialized = json.dumps(record, ensure_ascii=False, allow_nan=False)
+        detached = json.loads(serialized)
+        cut = detached["cut"]
+        if EnvironmentConfig.from_dict(cut["environment"]) != session.environment:
+            raise ValueError("Cut environment does not match its published baseline.")
+        if restore_live:
+            instances = [SceneObjectInstance.from_dict(instance) for instance in cut["instances"]]
+            session.live_instances = instances
+            session.fragments = deepcopy(cut["fragments"])
+        session.action_time = record["action_time"]
+        session.cut_time = cut["cut_time"] if record["phase"] == "complete" else None
+        session.cut_state = deepcopy(cut) if record["phase"] == "complete" else None
+        session.journey = [JourneyEvent.from_dict(event) for event in detached["journey"]]
+        session._take_record_json = serialized
+        session._take_start_json = None
+
+    def _finish_current_attempt(self) -> None:
+        if self._session is not None and (self._session.is_action or self._session.cut_pending):
+            self.cut()
+
+    @_scene_operation
+    def set_environment(self, environment: EnvironmentConfig) -> None:
+        """Set physical assumptions before slating the current scene.
+
+        These settings are saved for reset and reload. This scene manager does
+        not run a physics solver or change the renderer. A slated take keeps
+        its environment; create a fresh scene to choose a different setup.
+        """
+        if self._session is None:
+            raise RuntimeError("No active scene — call create_scene() first.")
+        if self._session.is_slated:
+            raise RuntimeError("The scene is already slated; create a fresh scene to change its environment.")
+        if not isinstance(environment, EnvironmentConfig):
+            raise TypeError("environment must be an EnvironmentConfig")
+        self._session.environment = environment
+
+    @_scene_operation
     def place_object(
         self,
         object_id:      str,
@@ -1202,6 +1460,7 @@ class VoxelStudio:
 
     # ── Slate / Action / Cut ─────────────────────────────────────────────────
 
+    @_scene_operation
     def slate(
         self,
         director: str,
@@ -1216,6 +1475,7 @@ class VoxelStudio:
         """
         if self._session is None:
             raise RuntimeError("No active scene — call create_scene() first.")
+        self._check_baseline_take(take)
         if self._session.is_slated:
             raise RuntimeError(
                 f"Scene '{self._session.scene_name}' is already slated for take {take}. "
@@ -1227,106 +1487,212 @@ class VoxelStudio:
             scene_name = self._session.scene_name,
             take       = take,
             director   = director,
-            instances  = [SceneObjectInstance.from_dict(i.to_dict())
+            instances  = [SceneObjectInstance.from_dict(deepcopy(i.to_dict()))
                           for i in self._session.live_instances],
-            cameras    = cameras or [],
-            lights     = lights  or [],
+            cameras    = deepcopy(cameras) if cameras is not None else [],
+            lights     = deepcopy(lights) if lights is not None else [],
             notes      = notes,
+            environment = self._session.environment,
         )
-        self._session.slate = slate
 
-        # Persist slate immediately — it is immutable from this point
-        sd = self._scene_dir / self._session.scene_id
-        sd.mkdir(parents=True, exist_ok=True)
-        (sd / f"slate_{take}.json").write_text(
-            json.dumps(slate.to_dict(), indent=2)
-        )
+        # Publish before freezing the session. An interrupted write must leave
+        # the scene editable rather than claim that an unsaved slate exists.
+        sd = self._scene_path(self._session.scene_id)
+        payload = slate.to_dict()
+        serialized = json.dumps(payload, ensure_ascii=False, allow_nan=False)
+        write_json(sd / f"slate_{take}.json", payload)
+        published_slate = self._session._capture_slate(slate, serialized)
         logger.info("🎬 SLATE — '%s' Take %d  Director: %s  (%d objects)",
                     self._session.scene_name, take, director,
                     len(self._session.live_instances))
-        return slate
+        return published_slate
 
-    def action(self) -> float:
-        """Start the take. Returns scene start wall-clock time."""
+    @_scene_operation
+    def action(self, *, recording_id: Optional[str] = None,
+               take: Optional[Any] = None) -> float:
+        """Start a distinct attempt; return its wall-clock start time.
+
+        The production recorder/slate may supply its recording_id and take
+        label. Otherwise a unique local recording ID is used; the published
+        baseline's take label is retained, not incremented by a rival counter.
+        """
         if self._session is None:
             raise RuntimeError("No active scene.")
-        if not self._session.is_slated:
+        slate = self._session._published_slate()
+        if slate is None:
             raise RuntimeError("Slate before calling action().")
+        if self._session.cut_pending:
+            raise RuntimeError("Cut is awaiting persistence; retry cut() before another Action.")
         if self._session.is_action:
             raise RuntimeError("Already rolling.")
-
-        self._session.action_time = time.time()
-        self._session.log_event("action")
+        if take is None:
+            take = slate.take
+        if type(take) not in (str, int) or not str(take).strip() or len(str(take)) > 180:
+            raise ValueError("Production take must be an integer or a nonempty label up to 180 characters.")
+        rid = uuid.uuid4().hex if recording_id is None else recording_id
+        record_path = self._take_path(slate.scene_id, rid)
+        # Exclusive directory creation prevents ID reuse, even across processes.
+        record_path.parent.mkdir(parents=True, exist_ok=False)
+        try:
+            scene_dir = self._scene_path(slate.scene_id)
+            suffix = f"_{rid}"
+            try:
+                # Reserve the old filenames once. A crash during reservation may
+                # leave an unused marker; it can never make another writer clobber
+                # existing history. Later attempts use their unique identity.
+                (scene_dir / f".legacy_take_{slate.take}").mkdir()
+            except FileExistsError:
+                pass
+            else:
+                if not any((scene_dir / f"{kind}_{slate.take}.json").exists() for kind in ("cut", "journey")):
+                    suffix = ""
+            started = time.time()
+            record = {
+                "schema": "pubcast.voxel-take.v1", "recording_id": rid,
+                "scene_id": slate.scene_id, "baseline_slate_id": slate.slate_id,
+                "baseline_take": slate.take, "take": take, "phase": "recording",
+                "action_time": started,
+                "exports": {kind: f"{kind}_{slate.take}{suffix}.json" for kind in ("cut", "journey")},
+                "journey": [JourneyEvent(t=0.0, event_type="action").to_dict()], "cut": None,
+            }
+            serialized = json.dumps(record, ensure_ascii=False, allow_nan=False)
+            write_json(record_path, json.loads(serialized))
+        except Exception:
+            # This directory was created exclusively by this attempt. Remove
+            # only that empty reservation if publication never reached disk,
+            # allowing an upstream recorder to retry the same ID. An existing
+            # record (including an uncertain successful write) is preserved.
+            try:
+                record_path.parent.rmdir()
+            except OSError:
+                pass
+            raise
+        self._session.action_time = started
+        self._session.cut_time = None
+        self._session.cut_state = None
+        self._session.journey = [JourneyEvent.from_dict(event) for event in json.loads(serialized)["journey"]]
+        self._session._take_record_json = serialized
+        self._session._take_start_json = serialized
         logger.info("▶  ACTION — '%s'", self._session.scene_name)
         return self._session.action_time
 
+    @_scene_operation
     def cut(self) -> Dict[str, Any]:
         """
-        Call Cut. Snapshot the live state, write journey + cut files.
-        Returns a summary dict.
+        Freeze once, durably publish the attempt, and return a detached summary.
+
+        record.json owns the complete frozen payload and finalization phase.
+        The separate journey/cut files are compatibility exports. Any failed
+        write remains retryable from the same payload, including after restart
+        once the finalizing record has reached disk. Repeated successful Cut
+        returns the same result without adding events or extending duration.
         """
         if self._session is None:
             raise RuntimeError("No active scene.")
-        if not self._session.is_action:
+        if self._session._take_record_json is None:
             raise RuntimeError("Cannot cut before action().")
+        published_slate = self._session._published_slate()
+        if published_slate is None:
+            raise RuntimeError("No published slate for this scene.")
+        record = json.loads(self._session._take_record_json)
+        if record["phase"] == "complete":
+            return deepcopy(record["cut"])
+        if record["phase"] == "recording":
+            stopped = time.time()
+            duration = max(0.0, stopped - record["action_time"])
+            journey = [event.to_dict() for event in self._session.journey]
+            journey.append(JourneyEvent(t=duration, event_type="cut").to_dict())
+            record.update(phase="finalizing", journey=journey, cut={
+                "recording_id": record["recording_id"],
+                "scene_id": published_slate.scene_id,
+                "scene_name": published_slate.scene_name,
+                "baseline_take": published_slate.take, "take": record["take"],
+                "action_time": record["action_time"], "cut_time": stopped,
+                "duration_s": duration,
+                "instances": [instance.to_dict() for instance in self._session.live_instances],
+                "fragments": self._session.fragments,
+                "event_count": len(journey),
+                "environment": published_slate.environment.to_dict(),
+            })
+            # Serialization succeeds before any lifecycle state changes. The
+            # immutable string, not the mutable public scene, owns every retry.
+            serialized = json.dumps(record, ensure_ascii=False, allow_nan=False)
+            record = self._validate_take_record(json.loads(serialized), record["scene_id"], record["recording_id"])
+            self._session._take_record_json = serialized
+            self._session.journey = [JourneyEvent.from_dict(event) for event in record["journey"]]
 
-        self._session.cut_time = time.time()
-        self._session.log_event("cut")
+        path = self._take_path(record["scene_id"], record["recording_id"])
+        stored = self._read_take_record(record["scene_id"], record["recording_id"])
+        if stored["phase"] in {"finalizing", "complete"}:
+            expected = {**record, "phase": stored["phase"]}
+            if stored != expected:
+                raise RuntimeError("The saved recording changed; its existing contents were preserved.")
+            if stored["phase"] == "complete":
+                self._restore_take_view(self._session, stored, restore_live=False)
+                return deepcopy(stored["cut"])
+        else:
+            if self._session._take_start_json is None or stored != json.loads(self._session._take_start_json):
+                raise RuntimeError("The saved recording changed; its existing contents were preserved.")
+            write_json(path, record)
+        scene_dir = self._scene_path(record["scene_id"])
+        for kind in ("journey", "cut"):
+            destination = scene_dir / record["exports"][kind]
+            if not destination.resolve().is_relative_to(scene_dir.resolve()):
+                raise ValueError("Recording export leaves its scene directory.")
+            payload = record[kind]
+            if destination.exists():
+                if json.loads(destination.read_text(encoding="utf-8")) != payload:
+                    raise RuntimeError(f"Existing {kind} export differs; history was preserved.")
+            else:
+                write_json(destination, payload)
+        completed = {**record, "phase": "complete"}
+        write_json(path, completed)
+        self._restore_take_view(self._session, completed, restore_live=False)
+        logger.info("✂  CUT — '%s' Take %s  (%.1fs)",
+                    published_slate.scene_name, record["take"], record["cut"]["duration_s"])
+        return deepcopy(record["cut"])
 
-        cut_state = {
-            "scene_id":    self._session.scene_id,
-            "scene_name":  self._session.scene_name,
-            "take":        self._session.slate.take if self._session.slate else 0,
-            "action_time": self._session.action_time,
-            "cut_time":    self._session.cut_time,
-            "duration_s":  self._session.cut_time - (self._session.action_time or 0),
-            "instances":   [i.to_dict() for i in self._session.live_instances],
-            "fragments":   {k: v for k, v in self._session.fragments.items()},
-            "event_count": len(self._session.journey),
-        }
-        self._session.cut_state = cut_state
-
-        # Persist journey + cut
-        take = self._session.slate.take if self._session.slate else 0
-        sd   = self._scene_dir / self._session.scene_id
-        sd.mkdir(parents=True, exist_ok=True)
-        (sd / f"journey_{take}.json").write_text(
-            json.dumps([e.to_dict() for e in self._session.journey], indent=2)
-        )
-        (sd / f"cut_{take}.json").write_text(
-            json.dumps(cut_state, indent=2)
-        )
-        logger.info("✂  CUT — '%s' Take %d  (%.1fs)",
-                    self._session.scene_name, take,
-                    cut_state["duration_s"])
-        return cut_state
-
+    @_scene_operation
     def reset_to_take_1(self) -> None:
         """
-        Despawn all fragments, restore every instance to SLATE positions.
+        Despawn all fragments, restore instances and environment from SLATE.
         This is Reset to Take 1.  Does NOT re-write the SLATE.
         """
-        if self._session is None or self._session.slate is None:
+        if self._session is None:
             raise RuntimeError("No slated scene to reset.")
+        slate = self._session._published_slate()
+        if slate is None:
+            raise RuntimeError("No slated scene to reset.")
+        self._finish_current_attempt()
+
+        # Prepare the restore before changing live state. Public SlateData
+        # fields may have been edited or the public view rebound by a reader.
+        restored_instances = [
+            SceneObjectInstance.from_dict(deepcopy(i.to_dict()))
+            for i in slate.instances
+        ]
 
         # Clear fragments
         self._session.fragments.clear()
 
-        # Restore live instances from SLATE (deep copy)
-        self._session.live_instances = [
-            SceneObjectInstance.from_dict(i.to_dict())
-            for i in self._session.slate.instances
-        ]
+        # Restore the published record and a fresh public view of it.
+        self._session.live_instances = restored_instances
+        self._session.environment = slate.environment
+        self._session.slate = slate
 
         # Reset action/cut clock so a new take can begin
         self._session.action_time = None
         self._session.cut_time    = None
+        self._session.cut_state   = None
         self._session.journey.clear()
+        self._session._take_record_json = None
+        self._session._take_start_json = None
 
         logger.info("⏮  Reset to Take 1 — '%s'", self._session.scene_name)
 
     # ── Destruction ──────────────────────────────────────────────────────────
 
+    @_scene_operation
     def detonate(
         self,
         instance_id:  str,
@@ -1357,8 +1723,8 @@ class VoxelStudio:
 
         fragments = self._destructor.detonate(inst, obj, origin, profile)
 
-        # Store fragments and log to journey
-        self._session.fragments[instance_id] = fragments
+        # Validate and append the fact before changing live fragments. Both use
+        # the same owner lock as Cut, including direct SceneSession.log_event().
         self._session.log_event(
             "detonation",
             instance_id   = instance_id,
@@ -1370,6 +1736,7 @@ class VoxelStudio:
             seed          = fragments[0]["seed"] if fragments else None,
             fragment_count= len(fragments),
         )
+        self._session.fragments[instance_id] = fragments
         return fragments
 
     # ── Status & catalogue ───────────────────────────────────────────────────
@@ -1386,8 +1753,11 @@ class VoxelStudio:
                 "is_slated":  sess.is_slated  if sess else False,
                 "is_action":  sess.is_action  if sess else False,
                 "is_cut":     sess.is_cut     if sess else False,
+                "recording_id": sess.recording_id,
+                "cut_pending": sess.cut_pending,
                 "instances":  len(sess.live_instances) if sess else 0,
                 "fragments":  sum(len(v) for v in sess.fragments.values()) if sess else 0,
                 "events":     len(sess.journey) if sess else 0,
+                "environment": sess.environment.to_dict(),
             } if sess else None,
         }

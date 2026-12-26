@@ -180,6 +180,10 @@ def validate_mode_request(recording, mode: Any, sources: List[str], profile_id: 
         raise ModeRequestError("record_data must be true or false")
     if name == "data_only" and not record_data:
         raise ModeRequestError("Data only records the show data; it cannot run with record_data false")
+    if record_data:
+        check = getattr(recording, "scene_data_start_check", None)
+        if check is not None:
+            check()
     cameras = recording.cameras
     if name == "main_camera":
         program = cameras.get_program_source()
@@ -1523,6 +1527,18 @@ class RecordingModeController:
             logger.exception("BlackBox could not witness recording mode %s", event)
 
     # -- what routes call ----------------------------------------------------------------------------------
+    def scene_data_active(self) -> bool:
+        """Whether an admitted or still-finalizing take needs replayable scene data.
+
+        The recording service owns countdowns and session state. This controller
+        additionally retains a capture until its stop has actually finished.
+        No separate recording flag or production take counter is introduced.
+        """
+        pending_states = {"requested", "countdown", "active", "paused"}
+        return any(session.record_data and session.state in pending_states
+                   for session in self.recording.list_sessions()) or any(
+            take.session.record_data and take.state != "stopped" for take in self._takes.values())
+
     def record_event(self, kind: str, data: Any, *, at: Optional[float] = None) -> int:
         """Keep a production event (performer data, say) in every take that is recording now.
 

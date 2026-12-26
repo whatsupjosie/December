@@ -50,17 +50,51 @@ class WebcamRequest(BaseModel):
 
 
 class StudioWebcam:
-    def __init__(self, create_capture=open_capture):
+    def __init__(self, create_capture=open_capture, *, scene_data_active=None):
         self._create_capture = create_capture
+        self._scene_data_active = scene_data_active
         self._lock = asyncio.Lock()
         self._capture = None
         self._owner = None
         self._session = None
         self._watchdog = None
+        self._native_task = None
         self._last_poll = 0.0
         self._frame_lock = threading.Lock()
         self._received = 0.0
         self._frame = None
+
+    def assert_scene_data_available(self):
+        # Startup holds the lifecycle lock before its first await, so a take
+        # cannot begin while native capture is opening but not assigned yet.
+        if self._capture is not None or self._lock.locked():
+            raise HTTPException(409, "Live Studio webcam body and face motion is not stored in replayable scene data. "
+                                     "Stop the webcam performance before starting a scene-data take, or record local Program video.")
+
+    async def _run_native(self, function, *args, cancelled):
+        """Drain owned native work even when its HTTP request is cancelled.
+
+        Cancelling an asyncio waiter cannot stop a worker thread. The caller
+        retains the lifecycle lock, then honors cancellation after cleanup.
+        """
+        task = asyncio.create_task(asyncio.to_thread(function, *args))
+        self._native_task = task
+        try:
+            while True:
+                try:
+                    return await asyncio.shield(task)
+                except asyncio.CancelledError:
+                    cancelled[0] = True
+                    if task.done():
+                        return task.result()
+        finally:
+            self._native_task = None
+
+    def _ensure_watchdog(self, *, retry=False):
+        if retry:
+            self._last_poll = time.monotonic() - LEASE_SECONDS
+        if self._watchdog is None or self._watchdog.done():
+            self._watchdog = asyncio.create_task(self._expire(), name="studio-webcam-lease")
 
     def _receive(self, frame):
         # Each joint is [x, y, z, confidence, in_image]. in_image is 1 only when the
@@ -84,24 +118,38 @@ class StudioWebcam:
         async with self._lock:
             if self._capture is not None:
                 raise HTTPException(409, "Stop the active Studio webcam session first.")
+            if self._scene_data_active is not None and self._scene_data_active():
+                raise HTTPException(409, "Stop the active scene-data take before starting Studio webcam performance. "
+                                         "Webcam body and face motion can be captured by local Program video, but is not yet replayable scene data.")
             self._frame = None
-            capture = None
+            cancelled = [False]
+            failure = None
             try:
-                capture = await asyncio.to_thread(self._create_capture, camera_index)
-                capture.add_frame_callback(self._receive)
-                await asyncio.to_thread(capture.start)
-            except (ImportError, AttributeError):
-                raise HTTPException(503, "Install the Studio webcam tracking dependencies on the PubCast computer.")
-            except Exception:
-                if capture is not None:
-                    await asyncio.to_thread(capture.stop)
-                logger.exception("Studio webcam initialization failed")
-                raise HTTPException(503, "The webcam tracker could not initialize.")
-            self._capture = capture
+                self._capture = await self._run_native(self._create_capture, camera_index, cancelled=cancelled)
+                if not cancelled[0]:
+                    self._capture.add_frame_callback(self._receive)
+                    await self._run_native(self._capture.start, cancelled=cancelled)
+            except (Exception, asyncio.CancelledError) as exc:
+                failure = exc
+            if failure is not None or cancelled[0]:
+                try:
+                    await self._close(cancelled=cancelled)
+                except HTTPException as exc:
+                    if cancelled[0]:
+                        raise asyncio.CancelledError() from exc
+                    raise HTTPException(503, "Webcam initialization failed and its native cleanup is still pending. "
+                                             "The host will retry stopping it; scene-data recording remains unavailable.") from exc
+                if cancelled[0]:
+                    raise asyncio.CancelledError()
+                if isinstance(failure, (ImportError, AttributeError)):
+                    raise HTTPException(503, "Install the Studio webcam tracking dependencies on the PubCast computer.") from failure
+                logger.error("Studio webcam initialization failed",
+                             exc_info=(type(failure), failure, failure.__traceback__))
+                raise HTTPException(503, "The webcam tracker could not initialize.") from failure
             self._owner = owner
             self._session = secrets.token_urlsafe(24)
             self._last_poll = time.monotonic()
-            self._watchdog = asyncio.create_task(self._expire())
+            self._ensure_watchdog()
             return {"session": self._session}
 
     def _authorize(self, owner, session):
@@ -128,24 +176,43 @@ class StudioWebcam:
         async with self._lock:
             await self._close()
 
-    async def _close(self):
+    async def _close(self, *, cancelled=None):
+        owns_cancellation = cancelled is None
+        cancelled = [False] if cancelled is None else cancelled
+        try:
+            if self._capture is not None:
+                await self._run_native(self._capture.stop, cancelled=cancelled)
+                if self._capture.is_running:
+                    raise RuntimeError("Native webcam capture is still running after stop")
+        except (Exception, asyncio.CancelledError) as exc:
+            # An unconfirmed stop must keep both its capture handle and the
+            # scene-data exclusion. A start failure may have no received session
+            # token, so the existing lease owner also retries cleanup itself.
+            self._ensure_watchdog(retry=True)
+            logger.error("Studio webcam stop is unconfirmed; capture retained for retry",
+                         exc_info=(type(exc), exc, exc.__traceback__))
+            if owns_cancellation and cancelled[0]:
+                raise asyncio.CancelledError() from exc
+            raise HTTPException(503, "The webcam could not be confirmed stopped. Retry stopping it; "
+                                     "the host also retries automatically and keeps scene-data recording blocked.") from exc
         if self._watchdog is not None and self._watchdog is not asyncio.current_task():
             self._watchdog.cancel()
         self._watchdog = None
-        try:
-            if self._capture is not None:
-                await asyncio.to_thread(self._capture.stop)
-        finally:
-            self._capture = self._owner = self._session = None
-            with self._frame_lock:
-                self._frame = None
+        self._capture = self._owner = self._session = None
+        with self._frame_lock:
+            self._frame = None
+        if owns_cancellation and cancelled[0]:
+            raise asyncio.CancelledError()
 
     async def _expire(self):
         while True:
             await asyncio.sleep(1)
             async with self._lock:
                 if time.monotonic() - self._last_poll >= LEASE_SECONDS:
-                    await self._close()
+                    try:
+                        await self._close()
+                    except HTTPException:
+                        continue
                     return
 
 

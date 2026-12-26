@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import Enum
-from math import floor, sqrt, isfinite
+from math import ceil, floor, sqrt, isfinite
 from typing import Dict, Iterable, List, Optional, Tuple
 
 
@@ -276,20 +276,67 @@ class BubbleStack:
         return self.get_or_create_root(self.root_index_for(p))
 
     def root_indices_for_bounds(self, bounds: AABB) -> List[Tuple[int, int, int]]:
-        eps = 1e-12
-        mn = self.root_index_for(bounds.min)
-        mx = self.root_index_for(Vec3(bounds.max.x - eps, bounds.max.y - eps, bounds.max.z - eps))
+        """Return cells with positive-volume overlap with these half-open bounds.
+
+        A zero extent is empty; use ``root_index_for`` for a point. A fixed
+        endpoint epsilon can erase thin surfaces or round away at large world
+        coordinates. Candidate indices are checked against the same rounded
+        cell intervals as ``root_bounds_for_index``. This also keeps sizes such as 0.1
+        consistent with the cells the engine actually stores.
+        """
+        lower, upper = bounds.min.as_tuple(), bounds.max.as_tuple()
+        if not all(isfinite(v) for v in (*lower, *upper)):
+            raise ValueError('bounds must be finite')
+        if any(lo == hi for lo, hi in zip(lower, upper)):
+            return []
+
+        size = self.config.root_bubble_size
+        limit = self.config.occupancy_scan_limit
+        axes: List[List[int]] = []
+        for lo, hi in zip(lower, upper):
+            lo_scaled, hi_scaled = lo / size, hi / size
+            if isfinite(lo_scaled) and isfinite(hi_scaled):
+                first, stop = floor(lo_scaled), ceil(hi_scaled)
+            else:
+                # Preserve the preallocation budget check even when a finite
+                # coordinate divided by a very small cell size overflows.
+                size_num, size_den = size.as_integer_ratio()
+                lo_num, lo_den = lo.as_integer_ratio()
+                hi_num, hi_den = hi.as_integer_ratio()
+                first = (lo_num * size_den) // (lo_den * size_num)
+                stop = -((-hi_num * size_den) // (hi_den * size_num))
+            # Reject huge scans before allocating even a one-dimensional list.
+            # Rounding can affect the two edge cells, not the interior span.
+            if stop - first - 2 > limit:
+                raise RuntimeError('occupancy spans too many roots')
+            if lo + size == lo or hi - size == hi:
+                raise ValueError('root spacing is not representable at bounds')
+
+            # One neighboring cell on each side covers rounded root endpoints.
+            # Check the enclosure as well, so unsupported coordinate precision
+            # fails explicitly instead of silently losing an occupied root.
+            if ((first - 2) * size + size > lo or
+                    (stop + 1) * size < hi):
+                raise ValueError('root spacing is not representable at bounds')
+            indices = []
+            for index in range(first - 1, stop + 1):
+                origin = index * size
+                end = origin + size
+                if max(lo, origin) < min(hi, end):
+                    if not isfinite(origin) or not isfinite(end):
+                        raise ValueError('root bounds must be finite')
+                    indices.append(index)
+            axes.append(indices)
+
         count = 1
-        for lo, hi in zip(mn, mx):
-            count *= max(0, hi - lo + 1)
-        if count > self.config.occupancy_scan_limit:
+        for indices in axes:
+            count *= len(indices)
+        if count > limit:
             raise RuntimeError('occupancy spans too many roots')
         out: List[Tuple[int, int, int]] = []
-        for x in range(mn[0], mx[0] + 1):
-            for y in range(mn[1], mx[1] + 1):
-                for z in range(mn[2], mx[2] + 1): out.append((x, y, z))
-        if len(out) > self.config.occupancy_scan_limit:
-            raise RuntimeError('occupancy spans too many roots')
+        for x in axes[0]:
+            for y in axes[1]:
+                for z in axes[2]: out.append((x, y, z))
         return out
 
     def all_bubbles(self) -> Iterable[Bubble]:

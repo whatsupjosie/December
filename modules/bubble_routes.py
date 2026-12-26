@@ -166,6 +166,28 @@ def get_stack(room_id: str) -> BubbleStack | None:
     return _stacks.get(room_id)
 
 
+def consume_choreography_frame(room_id: str, payload: Dict[str, Any], dt: float) -> Dict[str, Any] | None:
+    """Internal sink for the existing, authorized choreography scene owner.
+
+    No independent clock or public per-object tick endpoint is introduced. A
+    room with no configured Bubble Stack continues its existing human-only path.
+    """
+    stack = get_stack(room_id)
+    if stack is None:
+        return None
+    if payload.get("room") != room_id:
+        raise ValueError("choreography frame room does not match its owner")
+    with stack._lock:
+        result = stack.ingest_choreography_frame(payload.get("avatars"), dt)
+        return {
+            "state": stack.state.value,
+            "engine": stack.engine_version,
+            "advanced": result is not None,
+            "time_seconds": stack._pikpc_engine.time_seconds if stack.pikpc_active else None,
+            "pose_source": "choreography_world_roots",
+        }
+
+
 def list_stacks() -> Dict[str, str]:
     """Return room_id → state for lightweight diagnostics."""
     return {room_id: stack.state.value for room_id, stack in _stacks.items()}
