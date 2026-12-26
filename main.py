@@ -927,6 +927,7 @@ async def lifespan(application: FastAPI):
     global alex_core_instance, alex_bridge, pub_manager_authority, program_audio_state, universal_memory_system, memory_ingestor, bubble_jeremy_adapter
     global irm_controller, performer_manager, cred_store
     global stt_engine, tts_engine
+    global cadet_corps, cadet_awareness
 
     # This app singleton's lifespan can be entered more than once within a
     # single process: every `with TestClient(app) as c:` against the same
@@ -1031,6 +1032,10 @@ async def lifespan(application: FastAPI):
                 rearmed_cadet.start()
             except Exception:
                 logger.exception("Camera Cadet re-entry unavailable")
+        if cadet_awareness is not None:
+            cadet_awareness.start()
+        if cadet_corps is not None:
+            cadet_corps.start()
         from modules.performance.studio_webcam import StudioWebcam
         studio_webcam = StudioWebcam()
         application.state.studio_webcam = studio_webcam
@@ -1039,6 +1044,10 @@ async def lifespan(application: FastAPI):
             yield
         finally:
             application.state._pubcast_lifespan_users = 0
+            if cadet_corps is not None:
+                await cadet_corps.stop_all()
+            if cadet_awareness is not None:
+                await cadet_awareness.stop()
             # Re-entry holds the data folder again for as long as it runs (the first boot let it go at shutdown).
             rearmed_folder_lock.release()
             if timeline_player is not None:
@@ -1588,6 +1597,7 @@ async def lifespan(application: FastAPI):
         bring_back=lambda identity, target: _bring_back(host_router.host, identity, target),
         talks=lambda identity: _talks_for(host_router.host, identity),
         appoint_talk=_appoint_talk,
+        close_crickets=_close_session_crickets,
         decide_talk=lambda identity, target, outcome: _decide_talk(host_router.host, identity, target, outcome))))
     application.state.slate_router.store.may_open = lambda user: (not _cricket_barred(user)
                                                                  and positions.can(user, None, "open_production"))
@@ -1632,6 +1642,17 @@ async def lifespan(application: FastAPI):
     from modules.jeremy_cases import JeremyCases
     global jeremy_cases
     jeremy_cases = JeremyCases(DATA_DIR / "system" / "system_memory.db")
+    for queued_item in jeremy_intake.waiting():
+        _remember_jeremy_intake_case(queued_item)
+    # Also recover a close interrupted between the positions commit and the housekeeping receipt.
+    try:
+        pending_cleanup = set(jeremy_cases.open_refs("cricket_cleanup"))
+        issued_sessions = {row["session_id"] for row in cricket_roster.issued()}
+        pending_cleanup.update(sid for sid in issued_sessions if positions.is_closed(sid))
+        for session_id in sorted(pending_cleanup):
+            _close_session_crickets(session_id)
+    except Exception:
+        logger.exception("Could not recover pending Cricket housekeeping")
     # The starting library (modules/case_library.py, blueprint 9.3, 2026-12-15): the user manual's procedures, Jeremy's
     # protocols and the test kit's development cases, seeded at every start (nothing already there is added twice). It
     # is a first guess only, kept apart from results seen. Never fatal: a start without it still has every case seen.
@@ -1678,7 +1699,6 @@ async def lifespan(application: FastAPI):
     # same studio actions the console uses, lets go when someone switches by hand, and reports to Jeremy Cricket.
     from modules.cricket_cadets import CadetCorps, create_cadet_router
     from modules.studio_console_actions import execute_studio_action
-    global cadet_corps, cadet_awareness
     _rehearsal = getattr(application.state, "camera_cadet", None)
     # Who is where and who is talking or moving, for the Cadets (the plan, 2026-12-13, steps 2 and 4): the walkers in
     # the pub world, the actors on the loaded stage, an AI whose turn it is, each guest microphone's loudness (never
@@ -5457,6 +5477,26 @@ jeremy_cases = None            # modules/jeremy_cases.JeremyCases: Jeremy's case
 person_cases = None            # modules/person_cases.PersonCases: each person's case record, in Jeremy's vessel
 
 
+def _close_session_crickets(session_id: str) -> bool:
+    """Record the closed-session request, give it to Jeeves, and verify the roster before closing the case."""
+    try:
+        if not positions.is_closed(session_id):
+            raise ValueError("Session closure is not confirmed")
+        case = jeremy_cases.open_case("cricket_cleanup", session_id, "Retire Crickets from a closed session")
+        if case["status"] == "open":
+            from modules.jeeves import retire_crickets
+
+            retire_crickets(case, positions, cricket_roster)
+        if cricket_roster.issued(session_id):
+            raise RuntimeError("Closed session still has issued Crickets")
+        if case["status"] == "open":
+            jeremy_cases.close(case["id"], "Jeeves processed the closed session. The roster confirms no issued bindings remain.")
+        return True
+    except Exception:
+        logger.exception("Cricket housekeeping pending for session %s", session_id)
+        return False
+
+
 def _system_check_line() -> str:
     """Jeremy's first look at a failing system: which of the studio's parts are running (the Pub Manager's status)."""
     try:
@@ -5476,7 +5516,7 @@ def _what_led_to(item: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     the last day whose manual answer did not get them there (they tried the manual, it failed, then this came to
     Jeremy). Only the case's id is kept, never anyone's words. None when nothing led to it."""
     rid = item.get("report_id") or ""
-    if jeremy_cases is None or not rid:
+    if jeremy_cases is None or not item.get("subject", "").startswith("request ") or not rid:
         return None
     case = jeremy_cases.find("cricket", rid)
     if case is not None or cricket_line is None:
@@ -5512,25 +5552,45 @@ async def _jeremy_rule_for(item: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         return None
 
 
+def _remember_jeremy_intake_case(item: Dict[str, Any]) -> None:
+    """Update the case from its durable intake source. A case failure cannot stop a critical alert."""
+    if jeremy_cases is None:
+        return
+    try:
+        from modules.jeremy_cases import detail_for_intake, situation_for_intake
+
+        came_from = _what_led_to(item)
+        jeremy_cases.open_case("intake", item["id"], situation_for_intake(item), led_from=came_from["id"] if came_from else "",
+                               detail=detail_for_intake(item))
+    except Exception:
+        logger.exception("Jeremy could not save case for intake %s", item.get("id"))
+
+
 async def _jeremy_first_look(item: Dict[str, Any]) -> None:
-    """Something went into Jeremy's intake. For a failing system Jeremy runs the system check and keeps it with the
-    item; either way he says on the host line that it is there (never anyone's words), for the owner to open."""
-    note = _system_check_line() if item.get("urgency") == "critical" else ""
+    """Keep the case current and call the host's attention to new or more urgent reports."""
+    _remember_jeremy_intake_case(item)
+    alert = item.get("new") or item.get("urgency_raised")
+    critical = item.get("urgency") == "critical"
+    needs_check = critical and not str(item.get("check") or "").startswith("System check:")
+    if not alert and not needs_check:
+        return
+    note = _system_check_line() if critical else ""
     rule = await _jeremy_rule_for(item)
     kept = note
     if rule is not None:                              # the rule he holds that applies, kept whole with the item
         kept = (note + " " if note else "") + f"The rule I hold on this ({rule['topic']}): {rule['content']}"
         note = (note + " " if note else "") + f"The rule I hold on it is {rule['topic'].replace('_', ' ')}."
     if kept and jeremy_intake is not None:
-        jeremy_intake.attach_check(item["id"], kept)
-    if jeremy_cases is not None:                      # a case for it from the start, so every try is kept
-        from modules.jeremy_cases import detail_for_intake, situation_for_intake
-        came_from = _what_led_to(item)               # a trail of association (blueprint 9.3)
-        jeremy_cases.open_case("intake", item["id"], situation_for_intake(item), led_from=came_from["id"] if came_from else "",
-                               detail=detail_for_intake(item))
-    await _jeremy(f"{item['from']} put something in front of me ({item['urgency']}): {item['subject']}."
-                  + (f" {note}" if note else "") + " The owner can open it under Cases in Jeremy.",
-                  ref=item["id"])
+        try:
+            current = jeremy_intake.get(item["id"])
+            if current and (critical or current["urgency"] != "critical"):
+                jeremy_intake.attach_check(item["id"], kept)
+        except Exception:
+            logger.exception("Jeremy could not save the system check for intake %s", item["id"])
+    if alert:
+        await _jeremy(f"{item['from']} put something in front of me ({item['urgency']}): {item['subject']}."
+                      + (f" {note}" if note else "") + " The owner can open it under Cases in Jeremy.",
+                      ref=item["id"])
 
 
 async def _jeremy_case(line: str, item: Dict[str, Any]) -> Optional[str]:
@@ -5780,8 +5840,7 @@ async def _cadet_to_jeremy(order_id: str, subject: str, words: str) -> None:
     if jeremy_intake is None:
         return
     item = jeremy_intake.raise_item("jeremy_cricket", subject, "important", words, report_id=order_id)
-    if item.get("new"):
-        await _jeremy_first_look(item)
+    await _jeremy_first_look(item)
 
 
 async def _e_pete_to_jeremy(subject: str, urgency: str, summary: str) -> None:
@@ -5789,8 +5848,7 @@ async def _e_pete_to_jeremy(subject: str, urgency: str, summary: str) -> None:
     if jeremy_intake is None:
         return
     item = jeremy_intake.raise_item("e_pete", subject, urgency, summary)
-    if item.get("new"):
-        await _jeremy_first_look(item)
+    await _jeremy_first_look(item)
 positions: Optional[Positions] = None
 _host_control: Any = None                      # who is in the waiting room right now (modules/host_control.py)
 presence: Optional[Presence] = None

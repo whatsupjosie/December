@@ -46,8 +46,6 @@ from typing import Any, Awaitable, Callable, Dict, List, Optional, Tuple
 
 from pydantic import BaseModel, ConfigDict
 
-from .cameras import CameraSwitchEvent
-
 logger = logging.getLogger(__name__)
 
 EQUIPMENT = {"switcher": "The switcher"}
@@ -533,20 +531,20 @@ class CadetCorps:
     # —— watching for someone switching by hand ——
     def start(self) -> None:
         if self._listener is None and self.cameras is not None:
-            self._listener = self.cameras.subscribe(self._camera_changed)
+            self._listener = self.cameras.subscribe_switch_intent(self._switch_commanded)
 
     async def stop_all(self) -> None:
         if self._listener is not None:
-            self.cameras.unsubscribe(self._listener)
+            self.cameras.unsubscribe_switch_intent(self._listener)
             self._listener = None
         tasks = list(self._tasks.values())
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
 
-    def _camera_changed(self, event: Any) -> None:
-        """Program or preview moved. If the Cadet didn't move it, someone is working the switcher by hand."""
-        if self._acting or not isinstance(event, CameraSwitchEvent):
+    def _switch_commanded(self) -> None:
+        """A valid switch command, even if it did not change Program or Preview, revokes automation."""
+        if self._acting:
             return
         marks = ",".join("?" * len(ACTIVE))
         with self._db() as db:

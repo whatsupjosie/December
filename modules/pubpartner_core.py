@@ -2062,6 +2062,36 @@ class PubPartnerSpine:
                     rows.append({"error": "invalid turn log row"})
         return {"ok": True, "turns": rows[-wanted:]}
 
+    def find_archived_turns(self, *, user_id: str, session_id: str,
+                            refs: set[tuple[str, str]]) -> list[dict[str, Any]]:
+        """Restore exact (turn id, source id) pairs beyond the recent-turn window."""
+        remaining = set(refs)
+        matches = []
+        if not remaining:
+            return matches
+        try:
+            with self._turns_path(user_id, session_id).open(encoding="utf-8") as log:
+                for line in log:
+                    try:
+                        row = json.loads(line)
+                    except ValueError:
+                        continue
+                    if not isinstance(row, dict) or not (row.get("provider_result") or {}).get("ok"):
+                        continue
+                    turn_id = row.get("turn_id") or (row.get("receipt") or {}).get("receipt_id")
+                    source_id = (row.get("source") or {}).get("id")
+                    if not isinstance(turn_id, str) or not isinstance(source_id, str):
+                        continue
+                    ref = (turn_id, source_id)
+                    if ref in remaining:
+                        matches.append(row)
+                        remaining.remove(ref)
+                        if not remaining:
+                            break
+        except FileNotFoundError:
+            return []
+        return matches
+
     def list_profiles(self, kind: str) -> Dict[str, Any]:
         return self.profiles.list_profiles(kind)
 

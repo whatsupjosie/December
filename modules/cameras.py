@@ -120,6 +120,7 @@ class CameraManager:
         self._preview_source: Optional[str] = None
         self._listeners: Dict[int, Callable[[CameraEvent], None]] = {}
         self._next_listener_id = 1
+        self._switch_intent_listeners: Dict[int, Callable[[], None]] = {}
         self._pose_intent_listeners: Dict[int, Callable[[str, Any], None]] = {}
         self._pose_command_revision: Dict[str, int] = {}
 
@@ -180,6 +181,23 @@ class CameraManager:
                 # Camera state is authoritative; diagnostics may not roll it back.
                 pass
 
+    def subscribe_switch_intent(self, callback: Callable[[], None]) -> int:
+        """Observe every accepted switch command, including an idempotent command."""
+        token = self._next_listener_id
+        self._next_listener_id += 1
+        self._switch_intent_listeners[token] = callback
+        return token
+
+    def unsubscribe_switch_intent(self, token: int) -> None:
+        self._switch_intent_listeners.pop(token, None)
+
+    def _notify_switch_intent(self) -> None:
+        for callback in tuple(self._switch_intent_listeners.values()):
+            try:
+                callback()
+            except Exception:
+                logging.getLogger(__name__).exception("Camera switch intent observer failed")
+
     def set_program_source(self, source_id: str, *, transition: Optional[Dict[str, Any]] = None) -> bool:
         """Set Program. Invalid/idempotent changes do not emit an event.
 
@@ -190,10 +208,10 @@ class CameraManager:
         if source_id not in self._sources:
             return False
         previous = self._program_source
-        if previous == source_id:
-            return True
-        self._program_source = source_id
-        self._emit(CameraSwitchEvent("program", source_id, previous, transition=how))
+        if previous != source_id:
+            self._program_source = source_id
+            self._emit(CameraSwitchEvent("program", source_id, previous, transition=how))
+        self._notify_switch_intent()
         return True
 
     def set_preview_source(self, source_id: str) -> bool:
@@ -201,10 +219,10 @@ class CameraManager:
         if source_id not in self._sources:
             return False
         previous = self._preview_source
-        if previous == source_id:
-            return True
-        self._preview_source = source_id
-        self._emit(CameraSwitchEvent("preview", source_id, previous))
+        if previous != source_id:
+            self._preview_source = source_id
+            self._emit(CameraSwitchEvent("preview", source_id, previous))
+        self._notify_switch_intent()
         return True
 
     def subscribe_pose_intent(self, callback: Callable[[str, Any], None]) -> int:
@@ -273,12 +291,12 @@ class CameraManager:
         if not self._program_source or not self._preview_source:
             return False
         old_program, old_preview = self._program_source, self._preview_source
-        if old_program == old_preview:
-            return True
-        self._program_source, self._preview_source = old_preview, old_program
-        now = time.time()
-        self._emit(CameraSwitchEvent("program", self._program_source, old_program, now, transition=how))
-        self._emit(CameraSwitchEvent("preview", self._preview_source, old_preview, now))
+        if old_program != old_preview:
+            self._program_source, self._preview_source = old_preview, old_program
+            now = time.time()
+            self._emit(CameraSwitchEvent("program", old_preview, old_program, now, transition=how))
+            self._emit(CameraSwitchEvent("preview", old_program, old_preview, now))
+        self._notify_switch_intent()
         return True
 
     def get_program_source(self) -> Optional[CameraSource]:

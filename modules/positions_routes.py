@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass
-from typing import Any, Awaitable, Callable, Dict, List
+from typing import Any, Awaitable, Callable, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
@@ -56,6 +56,7 @@ class PositionsHost:
     chat_banned: Callable[[str], bool] = lambda _user: False  # out of text chat until lifted
     chat_bans: Callable[[], List[Dict[str, Any]]] = lambda: []   # everyone out of chat now: [{"user", "by", "reason"}]
     muted_by: Callable[[str], Any] = lambda _user: None      # who muted them, while it stands
+    close_crickets: Optional[Callable[[str], bool]] = None
 
 
 def create_positions_router(positions: Positions, presence: Presence, host: PositionsHost) -> APIRouter:
@@ -182,8 +183,11 @@ def create_positions_router(positions: Positions, presence: Presence, host: Posi
             positions.close_session(session_id, identity["user_id"])
         except PositionError as exc:
             raise refused(exc) from None
+        result = {"ok": True}
+        if host.close_crickets is not None:
+            result["cricket_cleanup"] = "complete" if host.close_crickets(session_id) else "pending"
         await host.changed()
-        return {"ok": True}
+        return result
 
     @router.post("/sessions/{session_id}/grants", status_code=201)
     async def grant(session_id: str, request: Request, identity: Dict[str, Any] = Depends(owner)):

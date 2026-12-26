@@ -4,7 +4,14 @@
   const $ = id => document.getElementById(id);
   const gate = $('calibrationGate');
   if (!gate) return;
-  const state = { doc: null, asked: 0, moment: null, moments: [], currentId: null, followup: false, saved: false, audioRef: '', recorder: null, recordingTimer: null, audioUrl: null, audioUploading: false, discardRecording: false };
+  const emptyState = () => ({
+    doc: null, asked: 0, moment: null, moments: [], linkedMoments: [], currentId: null,
+    followup: false, saved: false, audioRef: '', recorder: null, stream: null,
+    recognition: null, recordingTimer: null, audioUrl: null, audioUploading: false, discardRecording: false
+  });
+  let state = emptyState();
+  let credentialRequests = new AbortController();
+  const defaultPartners = [...$('calibrationPartner').options].map(option => option.cloneNode(true));
   // Ask for the person's own account before revealing or testing an EQ hypothesis.
   const userQuestions = [
     "Can you explain what you were feeling at this time, and what made you feel that way?",
@@ -24,18 +31,36 @@
   function say(message) { $('calibrationMessage').textContent = message; }
   function user() {
     const auth = window.ReachAuth?.getUser?.() || {};
-    return auth.user_id || auth.username || $('userId')?.value || 'anon';
+    return auth.username || auth.user_id || $('userId')?.value || 'anon';
   }
   function token() { return window.ReachAuth?.getToken?.() || ''; }
+  async function fetchCalibration(path, read, init = {}) {
+    const requests = credentialRequests;
+    const bearer = token();
+    const caller = user();
+    const headers = new Headers(init.headers);
+    if (bearer) headers.set('Authorization', 'Bearer ' + bearer);
+    headers.set('X-Client-Id', caller);
+    const fetcher = window.ReachAuth?.nativeFetch || window.fetch;
+    try {
+      const res = await fetcher('/api/pubpartner/' + path.replace(/^\/+/, ''),
+        {...init, headers, signal: requests.signal});
+      const body = await res[read]();
+      if (requests.signal.aborted || bearer !== token() || caller !== user())
+        throw new DOMException('Credentials changed', 'AbortError');
+      return {res, body};
+    } catch (e) {
+      if (requests.signal.aborted || bearer !== token() || caller !== user())
+        throw new DOMException('Credentials changed', 'AbortError');
+      throw e;
+    }
+  }
   async function call(path, method='GET', payload) {
     const headers = {};
     if (payload !== undefined) headers['Content-Type'] = 'application/json';
-    if (token()) headers.Authorization = 'Bearer ' + token();
-    headers['X-Client-Id'] = user();
-    const res = await fetch('/api/pubpartner/' + String(path).replace(/^\/+/, ''), {
+    const {res, body: raw} = await fetchCalibration(path, 'text', {
       method, headers, body: payload === undefined ? undefined : JSON.stringify(payload)
     });
-    const raw = await res.text();
     let data;
     try { data = JSON.parse(raw); } catch { data = { detail: raw }; }
     if (!res.ok) throw new Error(typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail || data));
@@ -57,9 +82,22 @@
         selector.add(new Option('Moment ' + (index+1) + ' · ' + (moment.session_id || '') + ': ' + (moment.user_excerpt || '').slice(0,60), String(index)));
       });
     } catch (e) {
+      if (e.name === 'AbortError') throw e;
       say('Archive review unavailable: ' + errText(e) + '. You can still calibrate from your own account.');
     }
     selectMoment();
+  }
+  async function loadLinkedMoments() {
+    state.linkedMoments = [];
+    renderRetrospective();
+    if (state.doc.mode !== 'user') return;
+    try {
+      const result = await call('/calibration/moments?interview_id=' + encodeURIComponent(state.doc.id));
+      state.linkedMoments = result.moments || [];
+    } catch (e) {
+      if (e.name === 'AbortError') throw e;
+      return 'The saved archived exchange could not be loaded. Reopen the interview to retry.';
+    }
   }
   function selectMoment() {
     const v = $('calibrationMoment').value;
@@ -127,13 +165,9 @@
   }
   async function playExistingAudio(audioRef) {
     if (!audioRef || !state.doc) return;
-    const headers = {};
-    if (token()) headers.Authorization = 'Bearer ' + token();
-    headers['X-Client-Id'] = user();
-    const url = '/api/pubpartner/calibration/interviews/' + state.doc.id + '/audio/' + encodeURIComponent(audioRef);
-    const response = await fetch(url, {headers});
-    if (!response.ok) throw new Error('Could not load saved voice sample');
-    const blob = await response.blob();
+    const {res, body: blob} = await fetchCalibration('/calibration/interviews/' + state.doc.id +
+      '/audio/' + encodeURIComponent(audioRef), 'blob');
+    if (!res.ok) throw new Error('Could not load saved voice sample');
     clearAudioPreview();
     state.audioUrl = URL.createObjectURL(blob);
     const player = $('calibrationAudioPreview');
@@ -157,8 +191,9 @@
     $('calibrationPartner').value = state.doc.partner_id;
     $('calibrationMode').value = state.doc.mode;
     show('calibrationSetup', false);
-    await loadMoments();
+    let message = 'Calibration resumed from saved interview.';
     if (state.doc.state === 'formal') {
+      await loadMoments();
       show('calibrationInterview', true);
       show('calibrationContinuation', false);
       const previous = state.doc.questions?.[state.doc.questions.length - 1];
@@ -185,9 +220,10 @@
     } else {
       show('calibrationInterview', false);
       show('calibrationContinuation', true);
+      message = (await loadLinkedMoments()) || message;
       renderEvidence();
     }
-    say('Calibration resumed from saved interview.');
+    say(message);
   }
   async function start() {
     const mode = $('calibrationMode').value;
@@ -267,9 +303,10 @@
     state.doc = await call('/calibration/interviews/' + state.doc.id + '/finish', 'POST', {});
     show('calibrationInterview', false);
     show('calibrationContinuation', true);
-      renderEvidence();
+    const archiveError = await loadLinkedMoments();
+    renderEvidence();
     $('calibrationStatus').textContent = 'The formal interview is complete. You can keep talking.';
-    say('Anything else you want your partner to understand can still be saved.');
+    say(archiveError || 'Anything else you want your partner to understand can still be saved.');
   }
   async function saveExtra() {
     const text = $('calibrationExtra').value.trim();
@@ -281,6 +318,7 @@
   }
   function renderEvidence() {
     const selector = $('calibrationEvidence');
+    const prior = selector.selectedOptions[0];
     selector.replaceChildren();
     for (const question of state.doc.questions || []) {
       if (!question.answer) continue;
@@ -291,6 +329,52 @@
     (state.doc.continuation || []).forEach((row, index) => {
       if (row.kind === 'continuation') selector.add(new Option(row.text.slice(0, 100), String(index)));
     });
+    if (prior) {
+      const previousChoice = [...selector.options].find(option => prior.dataset.question
+        ? prior.dataset.question === option.dataset.question
+        : !option.dataset.question && prior.value === option.value);
+      if (previousChoice) previousChoice.selected = true;
+    }
+    renderRetrospective();
+  }
+  function retrospective() {
+    if (state.doc?.mode !== 'user') return null;
+    const questionId = $('calibrationEvidence').selectedOptions[0]?.dataset.question;
+    const question = state.doc.questions.find(row => row.id === questionId);
+    const evidence = question?.answer?.evidence;
+    const moment = evidence && state.linkedMoments.find(row => row.turn_id === evidence.turn_id
+      && row.session_id === evidence.session_id && row.source_id === evidence.source_id);
+    return moment ? { question, moment } : null;
+  }
+  function renderRetrospective() {
+    const review = retrospective();
+    show('calibrationRetrospective', Boolean(review));
+    $('calibrationRetrospectiveSummary').value = '';
+    $('calibrationApproveRetrospective').disabled = true;
+    if (!review) return;
+    $('calibrationRetrospectiveExchange').textContent =
+      'You: ' + review.moment.user_excerpt + '\nPartner: ' + review.moment.partner_excerpt;
+    show('calibrationRetrospectiveTruncated', review.moment.truncated);
+    $('calibrationRetrospectiveAnswer').textContent = review.question.answer.text;
+    const scoreable = Boolean(review.moment.observation);
+    const approved = review.moment.observation?.answered;
+    $('calibrationRetrospectiveStatus').textContent = approved
+      ? 'An approved summary is already recorded for this moment.'
+      : scoreable ? 'Your approved summary helps score the private observation of this exchange.'
+        : 'There is no retained observation available to score for this exchange.';
+    show('calibrationRetrospectiveReview', scoreable && !approved);
+  }
+  async function approveRetrospective() {
+    const review = retrospective();
+    const summary = $('calibrationRetrospectiveSummary').value;
+    if (!review?.moment.observation || review.moment.observation.answered || !summary) return;
+    await call('/eq-observation/verdicts', 'POST', {
+      turn_id: review.moment.turn_id, interview_id: state.doc.id, question_id: review.question.id,
+      answer: summary, approved: true
+    });
+    review.moment.observation.answered = true;
+    renderRetrospective();
+    say('Your approved summary was recorded for this moment.');
   }
   async function approveLesson() {
     const text = $('calibrationLesson').value.trim();
@@ -323,6 +407,32 @@
     player.removeAttribute('src');
     player.load();
   }
+  function resetCredentials() {
+    credentialRequests.abort();
+    credentialRequests = new AbortController();
+    clearTimeout(state.recordingTimer);
+    state.recognition?.abort();
+    state.stream?.getTracks().forEach(track => track.stop());
+    abortRecording();
+    clearAudioPreview();
+    state = emptyState();
+    gate.hidden = true;
+    show('calibrationSetup', true);
+    for (const id of ['calibrationInterview', 'calibrationContinuation', 'calibrationRetrospective',
+      'calibrationRetrospectiveTruncated', 'calibrationFollowupBlock', 'calibrationStopAudio']) show(id, false);
+    for (const id of ['calibrationProgress', 'calibrationExcerpt', 'calibrationQuestion', 'calibrationFollowupQuestion',
+      'calibrationClarificationText', 'calibrationMessage', 'calibrationRetrospectiveExchange',
+      'calibrationRetrospectiveAnswer', 'calibrationRetrospectiveStatus']) $(id).textContent = '';
+    $('calibrationStatus').textContent = 'Help your partner understand you, or refine how they present themselves.';
+    for (const id of ['calibrationAnswer', 'calibrationFollowup', 'calibrationExtra', 'calibrationLesson',
+      'calibrationRetrospectiveSummary']) $(id).value = '';
+    $('calibrationApproveRetrospective').disabled = true;
+    $('calibrationMoment').replaceChildren(new Option('No archived moment selected', ''));
+    $('calibrationResumeList').replaceChildren(new Option('Choose previous session', ''));
+    $('calibrationEvidence').replaceChildren();
+    $('calibrationPartner').replaceChildren(...defaultPartners.map(option => option.cloneNode(true)));
+    $('calibrationMode').value = 'user';
+  }
   async function recordAudio() {
     if (!state.doc || state.doc.state !== 'formal') { say('Start an interview first.'); return; }
     if (state.recorder) { say('A recording is already in progress.'); return; }
@@ -330,7 +440,12 @@
       say('Voice recording is unavailable in this browser. You can type instead.');
       return;
     }
+    const requests = credentialRequests;
     const stream = await navigator.mediaDevices.getUserMedia({audio: true});
+    if (requests.signal.aborted) {
+      stream.getTracks().forEach(t => t.stop());
+      return;
+    }
     try {
       const candidates = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/mp4'];
       const mime = candidates.find(m => MediaRecorder.isTypeSupported(m));
@@ -338,12 +453,16 @@
       const recorder = new MediaRecorder(stream, {mimeType: mime, audioBitsPerSecond: 24000});
       const chunks = [];
       recorder.ondataavailable = e => { if (e.data?.size) chunks.push(e.data); };
-      recorder.onerror = e => say('Recording failed: ' + (e.error?.message || 'unknown error'));
+      recorder.onerror = e => {
+        if (!requests.signal.aborted) say('Recording failed: ' + (e.error?.message || 'unknown error'));
+      };
       recorder.onstop = async () => {
+        stream.getTracks().forEach(t => t.stop());
+        if (requests.signal.aborted) return;
         clearTimeout(state.recordingTimer);
         state.recordingTimer = null;
         state.recorder = null;
-        stream.getTracks().forEach(t => t.stop());
+        state.stream = null;
         show('calibrationStopAudio', false);
         if (state.discardRecording) { state.discardRecording = false; say('Recording discarded.'); return; }
         const blob = new Blob(chunks, {type:mime});
@@ -351,14 +470,11 @@
         if (blob.size > 4 * 1024 * 1024) { say('Recording exceeds the 4 MB storage limit.'); return; }
         state.audioUploading = true;
         try {
-          const headers = {'Content-Type':mime};
-          if (token()) headers.Authorization = 'Bearer ' + token();
-          headers['X-Client-Id'] = user();
-          const reply = await fetch('/api/pubpartner/calibration/interviews/' + state.doc.id + '/audio', {
-            method:'POST', headers, body:blob
+          const {res, body} = await fetchCalibration('/calibration/interviews/' + state.doc.id + '/audio', 'text', {
+            method:'POST', headers: {'Content-Type': mime}, body:blob
           });
-          if (!reply.ok) throw new Error('Audio upload failed: ' + reply.status);
-          const stored = await reply.json();
+          if (!res.ok) throw new Error('Audio upload failed: ' + res.status);
+          const stored = JSON.parse(body);
           state.audioRef = stored.audio_ref;
           clearAudioPreview();
           state.audioUrl = URL.createObjectURL(blob);
@@ -366,10 +482,12 @@
           player.src = state.audioUrl;
           player.hidden = false;
           say('Voice sample saved. You can play it back, add text, and save your answer.');
-        } catch(e) { say('Audio was not saved: ' + errText(e)); }
-        finally { state.audioUploading = false; }
+        } catch(e) {
+          if (!requests.signal.aborted && e.name !== 'AbortError') say('Audio was not saved: ' + errText(e));
+        } finally { if (!requests.signal.aborted) state.audioUploading = false; }
       };
       state.recorder = recorder;
+      state.stream = stream;
       state.discardRecording = false;
       state.audioRef = '';
       clearAudioPreview();
@@ -398,41 +516,57 @@
       return;
     }
     const recognition = new Recognition();
+    const requests = credentialRequests;
+    state.recognition = recognition;
     recognition.lang = navigator.language || 'en-US';
     recognition.continuous = false;
     recognition.interimResults = false;
     recognition.onresult = e => {
+      if (requests.signal.aborted) return;
       const words = Array.from(e.results).map(r => r[0]?.transcript || '').join(' ');
       $('calibrationAnswer').value += ($('calibrationAnswer').value ? ' ' : '') + words;
       say('Dictation inserted. Please review the transcription before saving.');
     };
-    recognition.onerror = e => say('Microphone dictation: ' + e.error + '. You can type instead.');
+    recognition.onerror = e => {
+      if (!requests.signal.aborted) say('Microphone dictation: ' + e.error + '. You can type instead.');
+    };
+    recognition.onend = () => {
+      if (state.recognition === recognition) state.recognition = null;
+    };
     recognition.start();
   }
   function wrap(fn) {
-    let pending = false;
+    let pending;
     return async () => {
-      if (pending) return;
-      pending = true;
-      try { await fn(); } catch (e) { say('Calibration error: ' + errText(e)); }
-      finally { pending = false; }
+      const requests = credentialRequests;
+      if (pending === requests) return;
+      pending = requests;
+      try { await fn(); }
+      catch (e) {
+        if (!requests.signal.aborted && e.name !== 'AbortError') say('Calibration error: ' + errText(e));
+      } finally { if (pending === requests) pending = null; }
     };
   }
-  $('openCalibrationMenu')?.addEventListener('click', () => {
+  window.addEventListener('pubpartner-credentials-changed', resetCredentials);
+  $('openCalibrationMenu')?.addEventListener('click', wrap(async () => {
     gate.hidden = false;
-    // The existing cartridge studio adds friends to the normal friend selector.
-    // Reuse those options instead of limiting calibration to the three defaults.
-    const friendSelector = $('friendId');
+    const requests = credentialRequests;
+    const current = $('friendId')?.value;
     const partnerSelector = $('calibrationPartner');
-    for (const friend of friendSelector?.options || []) {
-      if (![...partnerSelector.options].some(option => option.value === friend.value)) {
-        partnerSelector.add(new Option(friend.textContent || friend.value, friend.value));
+    try {
+      const {cartridges} = await call('/cartridges');
+      for (const friend of cartridges || []) {
+        if (![...partnerSelector.options].some(option => option.value === friend.id)) {
+          partnerSelector.add(new Option(friend.name || friend.id, friend.id));
+        }
       }
+    } catch (e) {
+      if (e.name === 'AbortError' || requests.signal.aborted) return;
+      say('Cartridge list unavailable: ' + errText(e));
     }
-    const current = friendSelector?.value;
     if (current && [...$('calibrationPartner').options].some(o=>o.value===current)) $('calibrationPartner').value = current;
-    listPrevious().catch(e => say('Could not load previous calibrations: ' + errText(e)));
-  });
+    await listPrevious();
+  }));
   $('calibrationDismiss').addEventListener('click', () => { abortRecording(); gate.hidden = true; });
   $('calibrationStart').addEventListener('click', wrap(start));
   $('calibrationResume').addEventListener('click', wrap(resume));
@@ -454,6 +588,11 @@
     say('You can answer in additional feedback, or simply continue talking.');
   }));
   $('calibrationApplyLesson').addEventListener('click', wrap(approveLesson));
+  $('calibrationEvidence').addEventListener('change', renderRetrospective);
+  $('calibrationRetrospectiveSummary').addEventListener('change', event => {
+    $('calibrationApproveRetrospective').disabled = !event.target.value;
+  });
+  $('calibrationApproveRetrospective').addEventListener('click', wrap(approveRetrospective));
   $('calibrationCloseSession').addEventListener('click', wrap(closeSession));
   $('calibrationDictate').addEventListener('click', dictate);
   $('calibrationRecordAudio').addEventListener('click', wrap(recordAudio));

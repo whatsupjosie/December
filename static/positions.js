@@ -17,7 +17,12 @@
     return out;
   }
   async function act(method, path, body, done) {
-    try { await call(method, path, body); await load(); say(done); return true; }
+    try {
+      const out = await call(method, path, body);
+      await load();
+      say(out?.cricket_cleanup === 'pending' ? `${done} Cricket housekeeping will retry when PubCast restarts.` : done);
+      return true;
+    }
     catch (error) { say(`Not done: ${error.message}`); return false; }
   }
   const nameOf = user => ((data.people || []).find(p => p.user.toLowerCase() === String(user).toLowerCase()) || {}).name || user;

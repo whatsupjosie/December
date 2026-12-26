@@ -227,6 +227,12 @@ class Positions:
             raise PositionError(404, "There is no open session with that number.")
         self.audit("SESSION_CLOSE", by, None, f"session={session_id}")
 
+    def is_closed(self, session_id: str) -> bool:
+        """Confirm a recorded close. An unknown session is never a closed session."""
+        with self._db() as db:
+            return db.execute("SELECT 1 FROM sessions WHERE id = ? AND closed IS NOT NULL",
+                              (session_id,)).fetchone() is not None
+
     # ---- giving and taking back -------------------------------------------------------------------------------
     @staticmethod
     def _position_for(position: Any, kind: Optional[str] = None) -> str:

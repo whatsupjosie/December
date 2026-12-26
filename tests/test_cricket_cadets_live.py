@@ -143,6 +143,23 @@ def test_the_director_puts_a_cadet_on_the_switcher_and_it_follows_orders(tmp_pat
         time.sleep(0.5)
         assert program(base) == "cam_c"
 
+        # Accepted manual commands also take over when both switcher buses already show the same camera.
+        r = api(base, "POST", "/api/switcher/preview/cam_c", "dee", "mod")
+        assert r.status_code == 200 and r.json()["program"] == r.json()["preview"] == "cam_c", r.text
+        for path in ("/api/switcher/cut/cam_c", "/api/switcher/preview/cam_c", "/api/switcher/cut"):
+            r = api(base, "POST", "/api/cricket/cadets/Pip/orders", "dee", "guest",
+                    json={"text": "cue\ntake cam_a"})
+            assert r.status_code == 200, r.text
+            order_id = r.json()["id"]
+            assert wait_for(base, "dee", "guest", "Pip", {"waiting_for_cue"})["id"] == order_id
+            assert api(base, "POST", path, "ana", "guest").status_code == 403
+            assert api(base, "POST", "/api/switcher/preview/nope", "dee", "mod").status_code == 404
+            assert wait_for(base, "dee", "guest", "Pip", {"waiting_for_cue"})["id"] == order_id
+            r = api(base, "POST", path, "dee", "mod")
+            assert r.status_code == 200 and r.json()["program"] == r.json()["preview"] == "cam_c", r.text
+            released = wait_for(base, "dee", "guest", "Pip", {"let_go"}, seconds=2)
+            assert released["id"] == order_id and "switched by hand" in released["note"]
+
         # the security log: the Cadet as the one who switched, and who gave the order
         log = api(base, "GET", "/api/positions/log?limit=300", "josie", "owner").json()["entries"]
         switches = [e for e in log if e["action"] == "CADET_SWITCH"]
@@ -171,6 +188,46 @@ def test_the_director_puts_a_cadet_on_the_switcher_and_it_follows_orders(tmp_pat
         assert api(base, "GET", "/api/cricket/cadets", "dee", "guest").json()["cadets"] == []
     finally:
         stop(proc)
+
+
+def test_manual_takeover_still_reaches_the_switcher_cadet_after_lifespan_reentry(tmp_path):
+    from tests.host_lifespan_helpers import run_isolated_host
+
+    run_isolated_host(r'''
+import os
+import time
+
+from fastapi.testclient import TestClient
+
+os.environ["PUBCAST_ENFORCE_AUTH"] = "1"
+import main
+
+with TestClient(main.app) as first:
+    setup = first.post("/api/auth/setup", json={"username": "cadet-owner", "password": "Cadet-fixture-pass!29",
+                                               "confirm_password": "Cadet-fixture-pass!29"})
+    assert setup.status_code == 201, setup.text
+    headers = {"Authorization": "Bearer " + setup.json()["access_token"]}
+    assert first.post("/api/cricket/cadets", headers=headers, json={"name": "Pip", "equipment": "switcher"}).is_success
+
+with TestClient(main.app) as second:
+    base = "/api/cricket/cadets"
+    program = second.get("/api/switcher/state", headers=headers).json()["program"]
+    started = second.post(f"{base}/Pip/orders", headers=headers, json={"text": "cue"})
+    assert started.is_success, started.text
+    order_id = started.json()["id"]
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        cadet = second.get(base, headers=headers).json()["cadets"][0]
+        if (cadet["current"] or {}).get("state") == "waiting_for_cue":
+            break
+        time.sleep(0.05)
+    else:
+        raise AssertionError("The re-entered host did not run the Cadet order")
+    assert second.post(f"/api/switcher/cut/{program}", headers=headers).is_success
+    cadet = second.get(base, headers=headers).json()["cadets"][0]
+    assert cadet["current"] is None and cadet["recent"][0]["id"] == order_id, cadet
+    assert cadet["recent"][0]["state"] == "let_go", cadet
+''', tmp_path / "data")
 
 
 def test_the_cricket_panel_has_the_cadets_section():

@@ -79,8 +79,14 @@ def test_each_person_gets_their_own_cricket_for_the_session_they_are_in(host):
                     api(base, "GET", "/api/cricket/issued", "josie", "owner").json()["crickets"]}
         assert ("sam", "Shoot A") in sessions and ("sam", "Everyday") not in sessions
 
-        # the session closes: back to the everyday one
+        # The close itself retires the bindings, before any participant opens their Cricket again.
+        assert api(base, "POST", f"/api/positions/sessions/{sid}/close", "sam", "guest").status_code == 403
         assert api(base, "POST", f"/api/positions/sessions/{sid}/close", "josie", "owner").status_code == 200
+        r = api(base, "GET", "/api/cricket/issued", "josie", "owner")
+        assert all(c["session_id"] != sid for c in r.json()["crickets"])
+        r = api(base, "GET", "/api/cricket/jeremy/library", "josie", "owner")
+        cases = [c for c in r.json()["recent"] if c["source"] == "cricket_cleanup" and c["ref"] == sid]
+        assert len(cases) == 1 and cases[0]["status"] == "closed"
         assert mine(base, "sam", "guest")["issued"]["session"] == "Everyday"
 
         # the walking page and every other page carry Show me
@@ -152,3 +158,28 @@ def test_a_cricket_survives_a_restart(tmp_path):
     finally:
         stop(proc)
     assert (data / "crickets" / "roster.db").exists()
+
+    # Finish an interrupted close with data written by the same stores the host uses.
+    from modules.cricket_roster import CricketRoster
+    from modules.jeremy_cases import JeremyCases
+    from modules.positions import Positions
+
+    positions = Positions(data / "positions.db", audit=lambda *_args: None)
+    roster = CricketRoster(data / "crickets")
+    cases = JeremyCases(data / "system" / "system_memory.db")
+    closed = positions.open_session("Interrupted close", "shoot", [], "josie")["id"]
+    active = positions.open_session("Open session", "event", [], "josie")["id"]
+    roster.issue("sam", "Sam's Cricket", closed, "Interrupted close")
+    roster.issue("vic", "Vic's Cricket", active, "Open session")
+    positions.close_session(closed, "josie")
+    pending = cases.open_case("cricket_cleanup", closed, "Retire Crickets from a closed session")
+
+    proc, base = start()
+    try:
+        issued = api(base, "GET", "/api/cricket/issued", "josie", "owner").json()["crickets"]
+        assert {c["person"]: c["session_id"] for c in issued} == {"josie": "everyday", "vic": active}
+        recent = api(base, "GET", "/api/cricket/jeremy/library", "josie", "owner").json()["recent"]
+        found = [c for c in recent if c["id"] == pending["id"]]
+        assert len(found) == 1 and found[0]["status"] == "closed"
+    finally:
+        stop(proc)

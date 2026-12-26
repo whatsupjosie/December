@@ -146,30 +146,37 @@ class JeremyIntake:
                 "done_by": row["done_by"], "outcome": row["outcome"]}
 
     def raise_item(self, sender: str, subject: str, urgency: str, summary: str, report_id: str = "") -> Dict[str, Any]:
-        """Put something in front of Jeremy. Only the senders in DIRECT may. The same open subject from the same sender
-        is counted again rather than added twice, so a part that keeps failing cannot fill the inbox."""
+        """Put something in front of Jeremy. Only the senders in DIRECT may. An open item from the same sender with
+        the same subject and source reference is counted again. Distinct reports retain their own evidence.
+
+        For a repeat, ``summary_changed`` and ``urgency_raised`` tell the host what needs another look."""
         if sender not in DIRECT:
             raise PermissionError("Only Jeremy Cricket, Alex, the Pub Manager and E-Pete talk to Jeremy directly.")
         urgency = urgency if urgency in URGENCIES else SMALL
         subject, summary = str(subject)[:120], " ".join(str(summary).split())[:400]
+        report_id = str(report_id or "")[:40]
         now = self.clock()
+        summary_changed = urgency_raised = False
         with self._db() as db:
-            old = db.execute("SELECT * FROM intake WHERE status = 'waiting' AND sender = ? AND subject = ?",
-                             (sender, subject)).fetchone()
+            db.execute("BEGIN IMMEDIATE")
+            old = db.execute("SELECT * FROM intake WHERE status = 'waiting' AND sender = ? AND subject = ? AND report_id = ?",
+                             (sender, subject, report_id)).fetchone()
             if old is not None:
-                worse = urgency if URGENCIES.index(urgency) < URGENCIES.index(old["urgency"]) else old["urgency"]
+                summary_changed = summary != old["summary"]
+                urgency_raised = URGENCIES.index(urgency) < URGENCIES.index(old["urgency"])
+                worse = urgency if urgency_raised else old["urgency"]
                 db.execute("UPDATE intake SET times = times + 1, urgency = ?, summary = ? WHERE id = ?",
                            (worse, summary, old["id"]))
                 made, new = self._out(db.execute("SELECT * FROM intake WHERE id = ?", (old["id"],)).fetchone()), False
             else:
                 item_id = "J-" + secrets.token_hex(5)
                 db.execute("INSERT INTO intake (id, sender, subject, summary, urgency, report_id, created, waiting_since)"
-                           " VALUES (?,?,?,?,?,?,?,?)", (item_id, sender, subject, summary, urgency, report_id[:40], now, now))
+                           " VALUES (?,?,?,?,?,?,?,?)", (item_id, sender, subject, summary, urgency, report_id, now, now))
                 made, new = self._out(db.execute("SELECT * FROM intake WHERE id = ?", (item_id,)).fetchone()), True
         if new:
             self._note("JEREMY_INTAKE", sender, f"item={made['id']} urgency={made['urgency']}"
                        + (f" request={report_id}" if report_id else "") + f" subject={subject[:80]}")
-        return dict(made, new=new)
+        return dict(made, new=new, summary_changed=summary_changed, urgency_raised=urgency_raised)
 
     def attach_check(self, item_id: str, note: str) -> None:
         """Jeremy's own first look (for a failing system, which parts are running), kept with the item."""
@@ -202,6 +209,7 @@ class JeremyIntake:
             raise ValueError("Say what was done.")
         now = self.clock()
         with self._db() as db:
+            db.execute("BEGIN IMMEDIATE")
             row = db.execute("SELECT * FROM intake WHERE id = ?", (str(item_id),)).fetchone()
             if row is None:
                 raise KeyError(item_id)

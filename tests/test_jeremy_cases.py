@@ -45,6 +45,18 @@ def test_green_closes_red_keeps_it_open_and_nothing_is_lost(cases):
         cases.record_try(case["id"], "x", "maybe")
 
 
+def test_open_refs_reconciles_only_open_cases_for_the_source(cases):
+    cases.open_case("jeeves", "job-open", "Cleanup needs a decision")
+    stopped = cases.open_case("jeeves", "job-closed", "Cleanup was resolved")
+    cases.close(stopped["id"])
+    cases.open_case("intake", "J-open", situation_for_intake(CRASH))
+
+    reopened = JeremyCases(cases.path)
+    assert reopened.open_refs("jeeves") == ["job-open"]
+    assert reopened.open_refs("intake") == ["J-open"]
+    assert reopened.open_refs("missing") == []
+
+
 def test_a_failed_course_is_not_offered_first_again(cases):
     situation = situation_for_intake(CRASH)
     for i in range(3):

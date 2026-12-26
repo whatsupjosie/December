@@ -747,9 +747,10 @@ def create_cricket_router(line: CricketLine, host: LineHost, manual: Optional[Cr
     async def issue(user: str, room: str) -> Optional[Dict[str, Any]]:
         if roster is None:
             return None
-        sid, sname = session_of(room)
         try:
-            return roster.issue(user, cricket_name(await host.name_of(user)), sid, sname)
+            name = cricket_name(await host.name_of(user))
+            sid, sname = session_of(room)
+            return roster.issue(user, name, sid, sname)
         except Exception:                                   # a broken cartridge must not take the private line down
             logger.exception("Could not issue a Cricket")
             return None

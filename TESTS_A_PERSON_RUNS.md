@@ -262,3 +262,11 @@ browser step was checked there and these were not.
    says it was skipped, E-Pete found your twin engine healthy, which is fine.
 
 *Added by Claude Opus 5.5 (AI, Anthropic) on December 16, 2026, on main-assembly. Run on Linux only so far.*
+
+## Local speech and performer connections · 2026-12-26
+
+On the computer that will record the production, install the pinned speech assets into the actual PubCast data folder using `tools/speech_setup.py` as described in `docs/SPEECH_SYSTEM.md`. After running the tool with `--verify`, open 2i from the signed-in host. Dictate an ordinary full sentence with a negation through a physical microphone, review the text, and insert it. Select a local voice, record its output through Program audio and listen to the saved result after restart. Record the platform, input and output devices, and whether the transcript, audio and saved voice choice matched. The Linux test used generated speech and a Chromium microphone fixture.
+
+On the owner’s renderer, repeat the Camera Cadet and Stage checks already listed here with a real performer and the renderer connected. Use the physical test to verify rendered motion and actual live audiovisual receipt. This session checked Stage Visual Patch preview, approval and storage in Chromium, while connecting live motion feedback remains an assembly task.
+
+*Codex, 2026-12-26.*

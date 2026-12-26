@@ -27,6 +27,7 @@ import argparse
 import json
 import os
 import sqlite3
+import stat
 import sys
 import time
 from pathlib import Path
@@ -441,9 +442,104 @@ def _jeremy_cases(data_dir: Path, ctx: Dict[str, Any]) -> Dict[str, Any]:
     return e
 
 
+def _private_json_counts(path: Path, *, stream: bool) -> Tuple[int, int]:
+    """Number of readable and damaged records. Never use values or parse errors in the report."""
+    with path.open("rb") as handle:
+        if not stream:
+            try:
+                valid = isinstance(json.load(handle), dict)
+            except (ValueError, RecursionError):
+                valid = False
+            return int(valid), int(not valid)
+        readable = damaged = 0
+        for line in handle:
+            if not line.strip():
+                continue
+            try:
+                valid = isinstance(json.loads(line), dict)
+            except (ValueError, RecursionError):
+                valid = False
+            readable += int(valid)
+            damaged += int(not valid)
+        return readable, damaged
+
+
+def _count_private_store(entry: Dict[str, Any], root: Path, streams: Iterable[str]) -> Dict[str, Any]:
+    """Scan only the files the writer owns, without putting names or raw errors in the catalog."""
+    if not entry["exists"]:
+        entry["ok"] = None
+        return entry
+
+    files = size = 0
+    newest = 0.0
+    artifacts = {"saved_states": "state.json", **{name: f"{name}.jsonl" for name in streams}}
+    counts = dict.fromkeys(artifacts, 0)
+    damaged = dict.fromkeys(artifacts, 0)
+    unreadable = dict.fromkeys(artifacts, 0)
+    try:
+        if root.is_symlink():
+            entry["problems"].append("store folder is a symbolic link")
+            return entry
+        for folder in root.iterdir():
+            if folder.is_symlink() or not folder.is_dir():
+                continue
+            for key, name in artifacts.items():
+                path = folder / name
+                try:
+                    info = path.lstat()
+                    if not stat.S_ISREG(info.st_mode):
+                        unreadable[key] += 1
+                        continue
+                    files += 1
+                    size += info.st_size
+                    newest = max(newest, info.st_mtime)
+                    good, bad = _private_json_counts(path, stream=key != "saved_states")
+                    counts[key] += good
+                    damaged[key] += bad
+                except FileNotFoundError:
+                    continue  # Optional file, or the person was forgotten during the scan.
+                except OSError:
+                    unreadable[key] += 1
+    except OSError:
+        entry["problems"].append("store folder could not be read")
+
+    _fill_scan(entry, files, size, newest)
+    entry["counts"] = counts
+    for key in artifacts:
+        if unreadable[key]:
+            entry["problems"].append(f"{key}: {unreadable[key]} file(s) could not be read")
+        if damaged[key]:
+            entry["problems"].append(f"{key}: {damaged[key]} damaged record(s) skipped")
+    return entry
+
+
+def _eq_observation(data_dir: Path, ctx: Dict[str, Any]) -> Dict[str, Any]:
+    from .eq_observation.store import STREAMS, PersonStore
+
+    root = PersonStore(data_dir).root
+    entry = _entry("eq_observation", "EQ observations",
+                   "PubPartner's observation layer saves private-turn readings, baselines, trust and scorecards, "
+                   "plus reply perception predictions and feedback.",
+                   "The observation layer reloads each person's state and uses saved readings during calibration. "
+                   "The reader runs in shadow. Streams keep their newest records, and forgetting removes the person's files.",
+                   root, data_dir)
+    return _count_private_store(entry, root, STREAMS)
+
+
+def _peq(data_dir: Path, ctx: Dict[str, Any]) -> Dict[str, Any]:
+    from .peq_observer import NOTES_ROOT
+
+    root = data_dir.joinpath(*NOTES_ROOT)
+    entry = _entry("peq", "PEQ watcher notes",
+                   "The PEQ watcher saves each person's usual, pending follow-ups, and notes on assessed lines.",
+                   "The watcher reloads the usual and pending follow-ups after restart and trims its notes to recent records. "
+                   "The catalog counts the watcher files. It does not read the PEQ broker's live state.", root, data_dir)
+    return _count_private_store(entry, root, ("notes",))
+
+
 COLLECTORS: Tuple[Callable[[Path, Dict[str, Any]], Dict[str, Any]], ...] = (
     _exact_words, _turn_log, _receipts, _relationship, _vessel, _jeremy, _stones, _alex_core, _archive, _work_notes, _cartridges, _backups,
-    _file_names, _jeremy_cases,
+    _file_names, _jeremy_cases, _eq_observation, _peq,
 )
 
 NOTES = (

@@ -202,6 +202,25 @@ def test_an_approved_account_moves_trust_once_and_measures_its_own_delay(tmp_pat
     assert layer.calibration_moments(user_id="person-a") == []  # answered moments are not offered again
 
 
+def test_older_verdict_stays_deduplicated_while_its_reading_is_retained(tmp_path):
+    layer = ObservationLayer(tmp_path, dials=replace(DEFAULT_DIALS, readings_kept=3, verdicts_kept=8))
+    verdict = {"answer": "nothing_was_going_on", "approved": True}
+
+    def observe(n):
+        layer.observe_turn(user_id="person-a", session_id="s", turn_id=str(n), source_id=f"src-{n}",
+                           text=ORDINARY[0])
+
+    for n in range(1, 7):
+        observe(n)
+    layer.apply_calibration_verdict(user_id="person-a", turn_id="5", verdict=verdict)
+    for n in (1, 2, 3, 4, 6, 7, 8, 9):
+        if n >= 7:
+            observe(n)
+        layer.apply_calibration_verdict(user_id="person-a", turn_id=str(n), verdict=verdict)
+    with pytest.raises(ObservationError, match="already has"):
+        layer.apply_calibration_verdict(user_id="person-a", turn_id="5", verdict=verdict)
+
+
 @pytest.mark.parametrize("verdict,error", [
     ({"answer": "something_was_going_on"}, ObservationError),
     ({"answer": "they were sad", "approved": True}, ObservationError),
@@ -401,8 +420,38 @@ def test_routes_close_the_calibration_loop_and_stay_owner_scoped(tmp_path, monke
         assert client.post("/api/pubpartner/eq-observation/verdicts", headers=b, json=body).status_code == 404
         assert client.post("/api/pubpartner/eq-observation/verdicts", headers=a,
                            json={**body, "approved": False}).status_code == 400
-        ok = client.post("/api/pubpartner/eq-observation/verdicts", headers=a, json=body)
+        assert client.post("/api/pubpartner/eq-observation/verdicts", headers=a,
+                           json={**body, "interview_id": "unverified"}).status_code == 400
+
+        def interview_for(headers, source_id):
+            document = client.post("/api/pubpartner/calibration/interviews", headers=headers,
+                                   json={"mode": "user", "partner_id": "alex"}).json()
+            url = f"/api/pubpartner/calibration/interviews/{document['id']}"
+            question = client.post(url + "/events", headers=headers, json={
+                "action": "main_question", "text": "What was happening then?",
+            }).json()["questions"][0]
+            assert client.post(url + "/events", headers=headers, json={
+                "action": "answer", "text": "I was very tired.",
+                "question_id": question["id"],
+                "evidence": {"session_id": "s1", "source_id": source_id, "turn_id": "ta"},
+            }).status_code == 200
+            assert client.post(url + "/finish", headers=headers).status_code == 200
+            return {**body, "interview_id": document["id"], "question_id": question["id"]}
+
+        wrong_source = interview_for(a, "wrong-source")
+        assert client.post("/api/pubpartner/eq-observation/verdicts", headers=a, json=wrong_source).status_code == 404
+        linked = interview_for(a, "src-ta")
+        assert client.post("/api/pubpartner/eq-observation/verdicts", headers=b, json=linked).status_code == 404
+        assert client.post("/api/pubpartner/eq-observation/verdicts", headers=a,
+                           json={**linked, "turn_id": "different-turn"}).status_code == 400
+        ok = client.post("/api/pubpartner/eq-observation/verdicts", headers=a, json=linked)
         assert ok.status_code == 200 and ok.json()["trust"]["motor"] > DEFAULT_DIALS.neutral_reliability
+        reloaded = ObservationLayer(tmp_path)
+        assert reloaded.summary(user_id="owner-a")["trust_evidence"]["motor"] == 1
+        verdicts = reloaded.store.load_state("owner-a")["verdicts"]
+        assert verdicts[-1]["interview_id"] == linked["interview_id"]
+        assert verdicts[-1]["question_id"] == linked["question_id"]
+        assert "I was very tired." not in json.dumps(verdicts)
         assert client.post("/api/pubpartner/eq-observation/verdicts", headers=a, json=body).status_code == 409
 
         p = layer.perceive_reply(user_id="owner-a", turn_id="ta", reply="I hear you.")

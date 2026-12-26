@@ -106,7 +106,8 @@
 
 
   function setAuthToken(result) {
-    if (authState.token !== (result.access_token || "")) {
+    if (authState.token !== (result.access_token || "") || authState.user !== (result.username || "")) {
+      window.dispatchEvent(new Event('pubpartner-credentials-changed'));
       resetChat();
       sessionOpened = false;
       ++lookupNumber;
@@ -133,8 +134,8 @@
   function syncSharedIdentity() {
     if (!window.ReachAuth) return;
     const token = window.ReachAuth.getToken() || '';
-    if (token !== authState.token) {
-      const user = window.ReachAuth.getUser() || {};
+    const user = window.ReachAuth.getUser() || {};
+    if (token !== authState.token || (token && (user.username || user.user_id || '') !== authState.user)) {
       setAuthToken({ access_token: token, username: user.username || user.user_id || '', role: user.role || '' });
       if (!token && authState.enforced) showAuthGate('login');
     }

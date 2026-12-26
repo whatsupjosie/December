@@ -43,9 +43,30 @@ def test_only_alex_the_pub_manager_e_pete_and_jeremy_cricket_talk_to_jeremy(tmp_
 def test_a_part_that_keeps_failing_is_counted_not_repeated(tmp_path):
     intake = JeremyIntake(tmp_path / "q.db")
     first = intake.raise_item("e_pete", "twin engine", IMPORTANT, "degraded")
-    again = intake.raise_item("e_pete", "twin engine", CRITICAL, "emergency")
-    assert again["id"] == first["id"] and not again["new"] and again["times"] == 2 and again["urgency"] == CRITICAL
+    changed = intake.raise_item("e_pete", "twin engine", IMPORTANT, "another symptom")
+    raised = intake.raise_item("e_pete", "twin engine", CRITICAL, "another symptom")
+    again = intake.raise_item("e_pete", "twin engine", IMPORTANT, "another  symptom")
+    assert first["new"] and not first["summary_changed"] and not first["urgency_raised"]
+    assert changed["summary_changed"] and not changed["urgency_raised"]
+    assert not raised["summary_changed"] and raised["urgency_raised"]
+    assert not again["summary_changed"] and not again["urgency_raised"]
+    assert again["id"] == first["id"] and not again["new"] and again["times"] == 4 and again["urgency"] == CRITICAL
     assert len(intake.waiting()) == 1
+    kept = JeremyIntake(intake.path).get(first["id"])
+    assert kept["summary"] == "another symptom" and kept["urgency"] == CRITICAL
+
+
+def test_separate_cadet_orders_keep_separate_symptoms(tmp_path):
+    intake = JeremyIntake(tmp_path / "q.db")
+    subject = "Cadet Kip could not finish an order"
+    first = intake.raise_item("jeremy_cricket", subject, IMPORTANT, "Step 1 (preview): camera absent", "O-one")
+    second = intake.raise_item("jeremy_cricket", subject, IMPORTANT, "Step 2 (frame): renderer absent", "O-two")
+    repeated = intake.raise_item("jeremy_cricket", subject, IMPORTANT, "Step 2 (frame): bridge closed", "O-two")
+    assert first["id"] != second["id"] == repeated["id"]
+    assert {item["report_id"]: item["summary"] for item in intake.waiting()} == {
+        "O-one": "Step 1 (preview): camera absent",
+        "O-two": "Step 2 (frame): bridge closed",
+    }
 
 
 def test_a_crash_first_and_no_small_item_is_buried(tmp_path):
@@ -113,3 +134,78 @@ def test_e_pete_tells_jeremy_when_the_engine_is_critical(tmp_path):
     pete.to_jeremy = None                                     # with nobody to tell, the engine carries on as before
     asyncio.run(pete._handle_twin_engine_health_change(TwinEngineHealth.GOOD, TwinEngineHealth.EMERGENCY))
     assert len(said) == 3
+
+
+def test_e_petes_repeat_updates_the_saved_case_and_checks_new_critical_items(tmp_path, monkeypatch):
+    import asyncio
+    import sqlite3
+
+    import main
+    from modules.jeremy_cases import JeremyCases
+    from modules.pete_enhanced import PeteEnhanced
+
+    intake = JeremyIntake(tmp_path / "intake.db")
+    cases = JeremyCases(tmp_path / "cases.db")
+    monkeypatch.setattr(main, "jeremy_intake", intake)
+    monkeypatch.setattr(main, "jeremy_cases", cases)
+    monkeypatch.setattr(main, "system_memory", None)
+    monkeypatch.setattr(main, "hub", None)
+    monkeypatch.setattr(main, "_pub_manager_raw_status", lambda: {"renderer": {"severity": "error"}})
+    pete = PeteEnhanced.__new__(PeteEnhanced)
+    pete._rust_engine_restart_count = 0
+    pete.to_jeremy = main._e_pete_to_jeremy
+
+    async def report_changes():
+        await pete._tell_jeremy(IMPORTANT, "Primary runtime incomplete.")
+        await pete._tell_jeremy(CRITICAL, "Runtime now in emergency.")
+        await pete._tell_jeremy(CRITICAL, "Runtime fell back to software rendering.")
+
+    asyncio.run(report_changes())
+    (pending,) = intake.waiting()
+    assert pending["times"] == 3 and pending["urgency"] == CRITICAL
+    assert "renderer" in pending["check"]
+    case = cases.find("intake", pending["id"])
+    db = sqlite3.connect(cases.path)
+    try:
+        (detail,) = db.execute("SELECT detail FROM case_shapes WHERE case_id = ?", (case["id"],)).fetchone()
+    finally:
+        db.close()
+    assert detail == pending["summary"]
+
+
+def test_case_write_failure_does_not_suppress_critical_report_and_repeat_recovers(tmp_path, monkeypatch):
+    import asyncio
+    import sqlite3
+
+    import main
+    from modules.jeremy_cases import JeremyCases
+
+    intake = JeremyIntake(tmp_path / "intake.db")
+    cases = JeremyCases(tmp_path / "cases.db")
+    notices = []
+    open_case = cases.open_case
+
+    def fail_once(*args, **kwargs):
+        monkeypatch.setattr(cases, "open_case", open_case)
+        raise sqlite3.OperationalError("temporary case-store failure")
+
+    async def notify(_message, *, ref):
+        notices.append(ref)
+
+    monkeypatch.setattr(main, "jeremy_intake", intake)
+    monkeypatch.setattr(main, "jeremy_cases", cases)
+    monkeypatch.setattr(main, "system_memory", None)
+    monkeypatch.setattr(main, "_pub_manager_raw_status", lambda: {"renderer": {"severity": "error"}})
+    monkeypatch.setattr(main, "_jeremy", notify)
+    monkeypatch.setattr(cases, "open_case", fail_once)
+
+    async def report_and_retry():
+        await main._e_pete_to_jeremy("twin engine health", CRITICAL, "The renderer stopped.")
+        first, = intake.waiting()
+        assert "renderer" in first["check"] and notices == [first["id"]]
+        assert cases.find("intake", first["id"]) is None
+        await main._e_pete_to_jeremy("twin engine health", CRITICAL, "The renderer stopped.")
+        assert notices == [first["id"]]
+        assert cases.find("intake", first["id"]) is not None
+
+    asyncio.run(report_and_retry())

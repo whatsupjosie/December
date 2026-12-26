@@ -211,42 +211,58 @@ class ObservationLayer:
         return out
 
     def apply_calibration_verdict(self, *, user_id: str, turn_id: str, verdict: Mapping[str, Any],
+                                  evidence: Optional[Mapping[str, Any]] = None,
                                   now: Optional[float] = None) -> Dict[str, Any]:
         """The person's approved account of one moment, from the calibration interview.
 
         verdict: {"answer": "something_was_going_on" | "nothing_was_going_on" | "partly",
                   "approved": True, "calm": True | False | None, "interview_id": optional}
         The delay is measured here, from when the moment was read, not taken from the caller.
-        One verdict per moment: a second one is refused, so trust cannot be moved twice."""
+        One verdict per moment. An identical retry of a saved interview answer does not move trust again."""
         answer = verdict.get("answer")
         if answer not in VERDICTS:
             raise ObservationError("answer must be one of " + ", ".join(VERDICTS))
         if verdict.get("approved") is not True:
             raise ObservationError("only an account the person approved can be recorded")
         calm = verdict.get("calm")
-        if calm not in (True, False, None):
+        if calm is not None and type(calm) is not bool:
             raise ObservationError("calm must be true, false or null")
+        interview_id = str(verdict.get("interview_id") or "")[:64]
+        question_id = verdict.get("question_id") if evidence is not None else None
         now = time.time() if now is None else float(now)
         with self.store.lock(user_id):
             state = self.store.load_state(user_id)
             asked = list(state.get("asked") or [])
-            if str(turn_id) in asked:
-                raise ObservationError("this moment already has an approved account")
-            row = next((r for r in reversed(self._reading_rows(user_id)) if r["turn_id"] == str(turn_id)), None)
-            if row is None:
-                raise LookupError("no recorded reading for that turn")
+            history = list(state.get("verdicts") or [])
             reliability = Reliability.from_dict(state.get("reliability"))
+            if str(turn_id) in asked:
+                if question_id and any(
+                    prior.get("turn_id") == str(turn_id) and prior.get("interview_id") == interview_id
+                    and prior.get("question_id") == question_id and prior.get("answer") == answer
+                    and prior.get("calm") is calm for prior in history
+                ):
+                    return {"notes": [], "trust": reliability.to_dict()["weights"], "already_recorded": True}
+                raise ObservationError("this moment already has an approved account")
+            readings = self._reading_rows(user_id)
+            row = next((r for r in reversed(readings) if r["turn_id"] == str(turn_id)), None)
+            if row is None or (evidence is not None and any(
+                evidence.get(key) != row.get(key) for key in ("session_id", "source_id")
+            )):
+                raise LookupError("no recorded reading for that turn")
             notes = apply_verdict(reliability, row["reading"], {"answer": answer, "approved": True}, self.dials)
             inner_card = Scorecard(state.get("inner_scorecard"))
             score_inner(inner_card, row["reading"], answer)
-            asked.append(str(turn_id))
-            history = list(state.get("verdicts") or [])
             history.append({"turn_id": str(turn_id), "answer": answer,
                             "delay_s": round(max(0.0, now - float(row.get("at") or now)), 1),
-                            "calm": calm, "interview_id": str(verdict.get("interview_id") or "")[:64], "at": now})
+                            "calm": calm, "interview_id": interview_id, "question_id": question_id, "at": now})
+            # Verdict order can differ from reading order. Keep older verdicts while
+            # their readings can still be scored, even outside the recent verdict window.
+            retained_ids = {reading["turn_id"] for reading in readings}
+            recent_start = max(0, len(history) - self.dials.verdicts_kept)
+            history = [entry for index, entry in enumerate(history)
+                       if index >= recent_start or entry["turn_id"] in retained_ids]
             state.update({"reliability": reliability.to_dict(), "inner_scorecard": inner_card.to_dict(),
-                          "verdicts": history[-self.dials.verdicts_kept:],
-                          "asked": asked[-self.dials.verdicts_kept:]})
+                          "verdicts": history, "asked": [entry["turn_id"] for entry in history]})
             self.store.save_state(user_id, state)
         return {"notes": notes, "trust": reliability.to_dict()["weights"]}
 

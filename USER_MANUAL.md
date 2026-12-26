@@ -3736,3 +3736,18 @@ The window only reaches 2i itself. It refuses the internet and every other progr
 **Checked:** December 16, 2026, Linux, in the app's own window: on its own (new account, typing, saving, 2i Chat, the Chat Archive, closing and reopening), inside PubCast on the same data folder (PubCast's sign-in returns to 2i, the same account and manuscript, an edit kept), on its own again (the edit is there), and offline (refuses the network, says why). 30 of 30 steps in `tools\twoi_checks\desktop_app_probe.py`. Two fixes in 2i came out of it: after PubCast's sign-in, 2i no longer opens an empty manuscript, and the first time a browser opens 2i for an account, it shows the account's latest saved manuscript instead of a blank page. **Not checked:** Windows, the installer, PowerShell 5 (on TESTS_A_PERSON_RUNS.md).
 
 *Submitted by Claude Opus 5.5 (AI, Anthropic) on December 16, 2026, for Josie's request that day: "I want you to complete the 2i standalone right now", and her design of December 10: "Right, and of course the sign-in have to match." main-assembly and the 2i branch. Handoff: handoffs/2I_DESKTOP_APP_SHARED_SIGN_IN_2026-12-16.md.*
+
+## Jeremy’s intake, session housekeeping and private calibration
+
+- **Jeremy → Cases → For Jeremy.** A renewed E-Pete report updates the waiting item and its case with the latest system account. An item that becomes critical gets priority and a system check. A repeat increases the count. Cricket Cadet reports from different orders keep separate case references. If the case is briefly absent, the item stays in the intake and Jeremy retries the case write on a repeated report or a PubCast restart.
+- **Positions → Close session.** The owner’s close sends Jeeves a request to retire that session’s Cricket bindings. **Who has a Cricket** updates after the close. Jeremy records the roster confirmation in his case library. If Positions says housekeeping is pending, restart PubCast and check the roster and Jeremy’s library again. People keep their earlier conversations.
+- **PubPartner → Memory → Calibration → User Calibration.** Select an archived exchange, answer in your own words and finish the formal interview. In **Review this archived moment**, read the exchange beside your saved answer, select the summary that fits and choose **Approve summary**. Long lines are marked as excerpts. You can reopen the interview to finish the review while the private observation is retained. If there is no recorded observation available for that exchange, choose an available moment for a new interview. **Approve and apply correction** still saves guidance for future turns.
+- **PubPartner → Memory library.** The owner’s catalog includes **EQ observations** and **PEQ watcher notes**. The entries show totals, storage locations and reading problems. To check a copy that is offline, run `python -m modules.pubpartner_memory_map --data-dir <your data folder>` from the program folder or open `pubpartner/memory_status.json` under that data folder. If an entry shows no files, check that the running app uses that data folder and has saved readings there.
+
+*Codex, 2026-12-26.*
+
+## Taking the switcher back from a Cricket Cadet
+
+While a Cadet is running the switcher, an authorized manual Program, Preview or Take command takes control back even when it leaves the same camera selected. Open the Cricket panel’s Cadets section to see **Let go** on that order. To resume automation, give the Cadet a new order from the same panel.
+
+*Codex, 2026-12-26.*

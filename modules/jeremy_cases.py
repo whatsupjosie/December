@@ -334,6 +334,13 @@ class JeremyCases:
             row = db.execute("SELECT * FROM cases WHERE source = ? AND ref = ?", (str(source)[:40], str(ref)[:80])).fetchone()
             return None if row is None else self._case(db, row)
 
+    def open_refs(self, source: str) -> List[str]:
+        """Return the references their source still needs to reconcile."""
+        with self._db() as db:
+            return [row["ref"] for row in db.execute(
+                "SELECT ref FROM cases WHERE source = ? AND status = 'open' ORDER BY ref", (str(source)[:40],)
+            )]
+
     def record_try(self, case_id: str, course: str, result: str, confirmed: str = "", by: str = "", *,
                    action: str = "", undo: Optional[str] = None, actor: str = "",
                    decision: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
