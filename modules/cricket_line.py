@@ -840,7 +840,7 @@ def create_cricket_router(line: CricketLine, host: LineHost, manual: Optional[Cr
         from .jeremy_queue import CRICKET_REQUEST_SOURCE
         item = intake.raise_item("jeremy_cricket", f"request {rid}", line.urgency_of(rid),
                                  intake_summary(kind, why), rid, report_source=CRICKET_REQUEST_SOURCE)
-        if (item.get("new") or item.get("urgency_raised") or item.get("summary_changed")) and host.on_jeremy is not None:
+        if (item.get("new") or item.get("urgency_raised") or item.get("summary_changed") or item.get("report_added")) and host.on_jeremy is not None:
             try:
                 await host.on_jeremy({**item, "private_dialogue": True} if private_dialogue else item)
             except Exception:

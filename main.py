@@ -5855,7 +5855,7 @@ async def _auto_security_tells(finding: Dict[str, Any], words: str) -> None:
     if not on_duty and jeremy_intake is not None:
         item = jeremy_intake.raise_item("jeremy_cricket", f"automatic security: {finding['rule']} {finding['key']}"[:120],
                                         "important", words)
-        if item.get("new"):
+        if item.get("new") or item.get("urgency_raised") or item.get("summary_changed"):
             await _jeremy_first_look(item)
 
 
@@ -5912,7 +5912,7 @@ async def _auto_security_considers(found: Dict[str, Any]) -> None:
     if not _security_on_duty() and jeremy_intake is not None:
         item = jeremy_intake.raise_item("jeremy_cricket", f"automatic security: draft {drafted['id']}", "important",
                                         "Automatic security drafted a next step for the host. " + why)
-        if item.get("new"):
+        if item.get("new") or item.get("urgency_raised") or item.get("summary_changed"):
             await _jeremy_first_look(item)
 
 
@@ -6064,7 +6064,7 @@ async def _cadet_to_jeremy(order_id: str, subject: str, words: str) -> None:
     from modules.jeremy_queue import CADET_ORDER_SOURCE
     item = jeremy_intake.raise_item("jeremy_cricket", subject, "important", words, report_id=order_id,
                                     report_source=CADET_ORDER_SOURCE)
-    if item.get("new") or item.get("urgency_raised") or item.get("summary_changed"):
+    if item.get("new") or item.get("urgency_raised") or item.get("summary_changed") or item.get("report_added"):
         await _jeremy_first_look(item)
 
 
@@ -6083,7 +6083,7 @@ async def _e_pete_to_jeremy(
         "e_pete", subject, urgency, summary, report_id=report_id,
         incident_source=incident_source, incident_ref=incident_ref,
     )
-    if item.get("new") or item.get("urgency_raised") or item.get("summary_changed"):
+    if item.get("new") or item.get("urgency_raised") or item.get("summary_changed") or item.get("report_added"):
         await _jeremy_first_look(item)
     return True
 

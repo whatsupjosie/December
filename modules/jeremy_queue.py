@@ -264,13 +264,17 @@ class JeremyIntake:
                            (item_id, sender, subject, summary, urgency, report_id, report_id, now, now,
                             incident_source, incident_ref, report_source))
                 made, new = self._out(db.execute("SELECT * FROM intake WHERE id = ?", (item_id,)).fetchone()), True
+            report_added = False
             if report_id:
-                db.execute("INSERT OR IGNORE INTO intake_reports VALUES(?,?,?,?)", (made["id"], made["report_source"] or sender, report_id, now))
+                report_added = db.execute(
+                    "INSERT OR IGNORE INTO intake_reports VALUES(?,?,?,?)",
+                    (made["id"], made["report_source"] or sender, report_id, now)
+                ).rowcount == 1
             made = self._out(db.execute("SELECT * FROM intake WHERE id=?", (made["id"],)).fetchone(), db)
         if new:
             self._note("JEREMY_INTAKE", sender, f"item={made['id']} urgency={made['urgency']}"
                        + (f" request={report_id}" if report_id else "") + f" subject={subject[:80]}")
-        return dict(made, new=new,
+        return dict(made, new=new, report_added=report_added,
                     summary_changed=not new and summary != old["summary"],
                     urgency_raised=not new and worse != old["urgency"])
 
