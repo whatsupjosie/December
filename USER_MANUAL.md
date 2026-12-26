@@ -2963,6 +2963,124 @@ tested on Windows or in a real browser.
 
 ---
 
+## Jeremy's operating context: what was actually observed
+
+Sign in as the owner, open **Jeremy** on the host line or walking page, then open **Operating context**.
+The observation has a time and separates three questions for each system:
+
+- **Initialized:** the system's owner was present when the observation was made.
+- **Available:** a live observation supports availability, or the owner is absent. **Not checked** means there is
+  no availability conclusion from this observation.
+- **Output verified:** this observation does not test a finished picture, playable recording, model response or
+  other output, so it says **not checked**.
+
+Close and reopen the section to take another observation. It is not a live performance meter and does not grant
+permission to run a command. Missing owners and failed reads must not be treated as working systems.
+
+When a new item reaches **Jeremy → Cases**, it keeps its first operating context. Expand **System observation when
+this case arrived** on the case to inspect it. Later changes to the studio, another copy of the same report, marking the
+case done, or restarting PubCast do not rewrite that observation. Older cases without a saved context remain older
+cases; the program does not invent a past observation for them. The current section and an old case can correctly
+show different states.
+
+These records contain a bounded list of operational facts, such as watcher and recording counts. They do not copy
+private messages, care observations or model prompts. This is a read-only view of existing owners; it creates no
+second memory or command authority.
+
+**If something goes wrong:** if a section cannot load, its message gives the failure. A signed-in moderator or guest
+cannot open these owner controls. If the present observation seems surprising, check the affected system itself;
+an initialized owner has not proved its output.
+
+**Checked:** actual Linux application lifespans, authenticated endpoints, real SQLite files, duplicate intake,
+completion and restart. The first context stayed unchanged. Chromium checks cover the owner page and guest controls.
+No physical Windows computer, phone, screen reader or media output was tested by these checks.
+
+*Added by ChatGPT (AI, OpenAI), December 17, 2026, on main-assembly.*
+
+## Revising Jeremy's protocols and retaining their history
+
+Sign in as the owner, open **Jeremy → Protocols**, then choose a listed topic or enter its exact name and scope.
+Press **Read current protocol**. The page shows the retained revision, active entry IDs, clarification IDs and any
+unresolved entries. Revision numbers are record identities and may skip numbers.
+
+Choose what the change means, enter its exact text or a revision note, and press **Save protocol revision**:
+
+| Change | What it does | Entry IDs |
+| --- | --- | --- |
+| Establish a rule | Starts the rule when no rule already applies. | Leave empty. |
+| Add to a rule | Adds a clause while retaining the named active wording. | Name the active entries being supplemented. |
+| Replace selected entries | Withdraws only the named entries and adds the new wording. | Name each entry being replaced. |
+| Retract selected entries | Withdraws the named entries; the text records why. | Name the entries being withdrawn. |
+| Keep this text as a reference | Retains reference material and leaves the active rule intact. | Leave empty. |
+| Clarify selected entries | Adds a labeled clarification tied to the named active wording. | Name the active entries being clarified. |
+
+Use positive IDs separated by commas. A supplement does not disappear merely because a different clause is replaced;
+name every clause you intend to replace or retract. A clarification stops applying when its named wording is withdrawn.
+The page preserves the text entered, including line breaks, spaces and qualifications. No existing entry is deleted.
+After a save, press **Read current protocol** and expand **Retained protocol history** to see the originals, operations,
+sources and dates. The source comes from the signed-in owner, not from a name supplied in the form.
+
+**Someone else changed it while you were writing:** the save is refused with a revision-conflict message, and your
+draft stays in the form. Read the current protocol again, compare the change, adjust the entry IDs if necessary, and
+save when it says what you mean. PubCast does not silently overwrite the other revision.
+
+**Unresolved entries:** older stores may contain several same-topic entries without saying whether they were additions,
+replacements or references. Jeremy does not guess. He withholds a direct answer from that ambiguous rule. Inspect the
+retained history and explicitly replace or retract the unresolved entries as appropriate. Previous successful answers
+remain in case history, but a replaced or ambiguous protocol is no longer recommended just because it once worked.
+
+**Scope:** `global` is the scope used by current automatic rule answers and briefings. Other exact scope names can be
+stored and inspected, but are not applied automatically or inherited by a room. A stored rule is not permission to act;
+the existing authority checks still decide what a command may do. This page does not offer scheduled rule changes.
+
+This revision view supersedes the earlier assumption that appending another same-topic record selects the newest wording.
+The original startup protocols and their authored words are retained. Counts at startup can change when the owner has
+explicitly withdrawn or revised a rule.
+
+**Checked:** real SQLite migrations, two writers competing on the same revision, restart, cancellation, complete source
+permission checks, and old successful protocol answers after replacement. Actual application checks cover signed-owner
+provenance, exact text, HTTP 409 and history across lifespans. Chromium checks exercise the form through the real host,
+including a concurrent owner write and a retained draft. Physical phones, Windows and screen readers remain untested.
+
+*Added by ChatGPT (AI, OpenAI), December 17, 2026, on main-assembly.*
+
+## Pub Manager command receipts: returned versus verified
+
+Pub Manager's existing engineering authority records now retain the operation identity and its execution state.
+The command's permission is still checked against its exact request, target, session and existing approval rules.
+The response distinguishes the following states:
+
+| State | What it establishes |
+| --- | --- |
+| Accepted | The approved request has been consumed and recorded. The operation has not yet been dispatched. |
+| Dispatched | The operation identity was recorded before calling the owner. A final result is not yet known. |
+| Completed | The call returned without an explicit failure. Check the separate goal-verification field. |
+| Failed | A returned failure or a failed postcondition was observed. A nested subsystem failure stays a failure. |
+| Uncertain | The operation may have had an effect, but its result was lost, interrupted or could not be retained. |
+
+`goal_verified` is true only for a named observation bound to that operation and action. False means that the checked
+condition failed. A missing value means the intended result has not been established. Always read the condition:
+switching PerformanceManager to low does not prove better frame rate; stopped recording metadata does not prove
+playable media; a manifest that parses as JSON does not prove that its assets render.
+
+The emergency-save fallback remains a limited runtime snapshot when the full StudioControl save is unavailable.
+Its bytes are read back. A mismatch fails; even a matching fallback is not a verified full studio save.
+
+**If a result is uncertain:** inspect the system and retained operation before deciding on another action. The consumed
+grant is not replayed after a restart. If writing the final receipt fails, the earlier dispatched record remains the
+evidence that an effect may have occurred. Cancellation is still propagated to the caller.
+
+The separate recovery-action endpoint also returns correlated, qualified results, including a failure when the avatar
+manifest is missing. Those immediate recovery responses are not a durable execution queue. This change adds no new
+automatic retries, permissions or recovery actions.
+
+**Checked:** actual file writes and readbacks, real PerformanceManager and RecordingService state, nested StudioControl
+failure, cancellation, process interruption, receipt-write failure and reopen without replay. The recovery readback-error
+test confirms that the operation identity survives a failed file read after a write. Media playback, real frame rate and
+physical-device behavior were not verified by these checks.
+
+*Added by ChatGPT (AI, OpenAI), December 17, 2026, on main-assembly.*
+
 ## Driving a Studio performer from the host webcam
 
 Run PubCast on the computer connected to the webcam. If the tracking packages
@@ -3737,6 +3855,423 @@ The window only reaches 2i itself. It refuses the internet and every other progr
 
 *Submitted by Claude Opus 5.5 (AI, Anthropic) on December 16, 2026, for Josie's request that day: "I want you to complete the 2i standalone right now", and her design of December 10: "Right, and of course the sign-in have to match." main-assembly and the 2i branch. Handoff: handoffs/2I_DESKTOP_APP_SHARED_SIGN_IN_2026-12-16.md.*
 
+### Ask Jeremy and Alex for dialogue (2026-12-18, ChatGPT/OpenAI)
+
+As the owner, open Cricket, choose **Ask for Jeremy**, and start the request with
+`Dialogue consult:` followed by your fictional scene question. The prefix opts
+in to a private, local-model consult; ordinary Jeremy requests do not take this
+route. Jeremy and Alex use separate response cards and draft independently.
+Jeremy returns the selected line and its reason in the private request. The scene
+is assessed separately from the writer. If the local model cannot answer, both roles can use authored dialogue cards.
+Use `Dialogue cards:` instead to request cue cards without a model draft. The
+request labels this as a cue-card response, not a model reply. The dialogue
+consult stays between the owner and the internal assistants; a fictional door or
+threat does not turn it into an operational report. Model weights install
+separately using the existing local launcher.
+
+### Jeremy: pending outcomes (2026-12-19 — ChatGPT, OpenAI)
+In For Jeremy, **Not sure yet** records the attempt and leaves the item open.
+When its outcome becomes known, use Worked, Didn’t work or Partly worked beside
+that attempt. This updates the existing attempt rather than recording a second
+execution. A failed attempt requiring undo must still be undone before the next
+attempt. Worked closes the item. Explicit owner closure remains separate.
+
+### December 19, 2026 — recovering interrupted Jeremy intake completion
+If a successful result was saved but intake completion was interrupted, refreshing Jeremy's intake or repeating the matching successful report recovers the closure from the original case. A different attempt against a closed case is refused. This does not repeat the physical repair. — ChatGPT (OpenAI), December 19, 2026.
+
+## Jeremy’s Cases desk and repair reversals
+
+December 19, 2026 · ChatGPT (OpenAI)
+
+The owner can record what was tried, or settle an attempt whose outcome was previously unknown. A result only closes the incident revision it addressed. If the observation changes while you work, refresh the Cases desk before recording another attempt. Earlier results stay in the case history. Use **Record reversal** after a repair that had closed the item is actually reversed. The action records what happened and restores the applicable case to the queue. A later open occurrence stays in charge of the active work. The host retries interrupted case notes on startup and during normal operation without requiring the desk to be open.
+
+## Current evidence in Jeremy’s repair options
+
+December 19, 2026 · ChatGPT (OpenAI)
+
+Jeremy preserves older trials in the case log. Before recommending that you lean on a result, he checks for recent observations from the running build. Repeated tries contribute the latest known result from each case. An outcome that has been reversed stays in the history and no longer qualifies as current support. Use **check first** when the running build or applicable outcome is unknown. PubPartner also preserves each saved lesson exception in full within its existing length and count limits. Use the lesson’s edit control to change exceptions. A conflicting or oversized save leaves the existing lesson as it was.
+
+## Jeremy’s Curiosity archives
+
+As owner, open **Jeremy → Curiosity** on the host line. Select **Refresh** to see the latest review and due time. Each case links to one schedule. Moving it changes when Jeremy looks again and leaves the case history intact.
+
+- **Active** schedules the next review in five minutes. New cases start here. Open cases stay active until moved or closed. Closing a case schedules one more active check. Reopening a case or reversing an attempt makes it due immediately.
+- **Passive** schedules the next review in three days. Reviewed closed cases go here. Type a project name and select **Add to passive** to remember shelved work. Repeating a title preserves its existing schedule. Move it to active for one earlier check.
+
+Every 30 seconds while the host is running, Jeremy can review one due entry. Reviews wait during active recording or countdown, when the recording state is unavailable, or when CPU use reaches 65% or memory use reaches 80%. Every tenth review gives overdue passive work first priority. Heavy use and backlogs can delay a reminder. Due times survive a restart.
+
+### Private findings on the Host Line
+
+Sign in as owner and open **Host Line**. Leave the Jeremy panel closed if you like. Jeremy’s newest 20 findings appear in the conversation with the time and an **Owner only** label. Moderators can read ordinary host messages. Private findings stay out of the shared log, its download and the room broadcast. Your own replies in the Host Line composer still go to the other hosts. Use **Cricket → Ask for Jeremy** for a private request.
+
+When a subject points to a supported check, Jeremy reads the program master volume, the dialogue or music bus, the recording drive’s free space or E-Pete’s twin engine status. He reports relevant warnings and changes back to normal. A muted bus might be intentional. A changed control cannot prove anyone actually hears the audio. A failed reading never counts as recovery.
+
+He also looks for reversed successes, later open cases with the same description and possible leads for open cases or shelved projects. He compares up to 64 recent intake closures for at least two shared keywords covering half the topic. A lead requires a newer, unreversed success with a recorded incident revision, completed synchronization and a matching known build within 180 days. This ZIP includes PUBCAST_SOURCE.json. At startup Jeremy checks the listed source files before matching results to this build. If the inventory is missing or changed files do not match it, he skips those suggestions. Other checks still work. An explicit PUBCAST_BUILD or Git checkout continues to use its existing build identity. A lead is a reason to compare cases. Jeremy does not apply fixes, read arbitrary project files or send details to an external model.
+
+*Codex, December 19, 2026.*
+
+### When a case result loses its reply
+
+If the owner panel says **Delivery unconfirmed**, check the case before starting another attempt. In the same signed-in tab you can retry the unchanged entry with the same result. The host returns its existing receipt if the first submission arrived, even after an automatic panel refresh. Changing the entry, changing the result, or reloading the whole page can start a new request. Review the recorded attempts first.
+
+*Codex, December 19, 2026.*
+
+### When Jeremy defers a review or withdraws a lead
+
+Jeremy postpones a review if recording is requested, counting down, active, paused or in an unknown state. If he detects a new recording or shutdown during a check, the entry stays due. A help topic by itself cannot trigger a mixer warning.
+
+A lead in the owner feed is tied to the exact successful attempt. On refresh, Jeremy withdraws the suggestion if that evidence no longer qualifies, including after a reversal or a build change. Older suggestions without that link are unverified. Separate warnings in a newly recorded finding can remain visible after withdrawal.
+
+If **Private findings unavailable** appears, the shared room can still refresh. Jeremy’s saved messages can return on the next successful refresh. Signing out clears the displayed findings. **Send to hosts** shares your message with the room.
+
+*Codex, December 20, 2026.*
+
+### How Jeremy chooses a comparison and when he waits
+
+A pending request in Jeremy’s inbox or an active Cricket Cadet order postpones optional reviews. This includes small requests. E-Pete’s standing twin engine diagnostic alone can stay open without stopping reviews. An emergency escalation or linked assignment blocks them. When work clears, the same due item can be reviewed on a later idle tick.
+
+The previous two-keyword rule now has a second route. Jeremy can also connect equivalent descriptions of a component and symptom, such as speech cutting out and intermittent silence in dialogue. He excludes common filler, pronouns and names from the local owner account and display profile when comparing topics. The original title stays in the owner’s records. A phrase such as “not muted” can rule out a comparison.
+
+Jeremy screens up to 64 recent intake closures and examines five distinct candidates first. If fewer than five qualify, he widens the comparison in groups of five through a maximum of 20 candidates. He keeps up to five options for that review. Curiosity shows how many qualified then. Only the strongest new lead goes to the private Host Line. Treat the suggestion as a hypothesis. Nothing is built, installed or repaired by this check.
+
+*Codex, December 20, 2026.*
+
+### Private blueprints from Jeremy
+
+Sign in with the local owner account. In **Host Line → Jeremy → Curiosity**, add a shelved project and choose **Request blueprint** on its card. Close the Jeremy panel to read the pitch in Host Line. It waits for a free review slot, normally checked every 30 seconds. Pending work or recording can postpone it. New relevant case leads and changes to warning conditions can also produce pitches automatically.
+
+Select **Blueprint** under the owner-only message. Review the evidence, open questions, workflow, alternative, risks, test conditions and rollback. Plans cover recording space, signal checks and picture comparisons. Other topics get a project review plan. The checks in a plan are proposed tests, not results from building the idea. **Private blueprint history** lets you revisit older pitches. **Send to hosts** remains shared. Typing approval in that box grants no permission.
+
+**Approve prototype** requires confirmation. It records permission for one isolated prototype of that revision only. It starts no work and grants no deployment permission. A specialist would still need a separate assignment. Use **Decline** to reject a pending proposal or **Revoke permission** to withdraw an approval. A replacement revision needs its own decision. An unrecognized build cannot receive approval. A withdrawn plan has no current permission.
+
+*Codex, December 20, 2026.*
+
+## Private conversation and memory • December 20, 2026 • Codex
+
+In a private PubPartner conversation, a character can use a related memory to decide what might help. For example, someone mentioned in a travel plan might have shared a seating preference earlier. Check who the preference belongs to. The model can make mistakes.
+
+When two saved preferences differ, say what applies today. A temporary choice leaves the saved history intact. Alex can recommend leaving optional questions for later when someone needs space. None of this authorizes an order, build, message or other external action.
+
+On the scoped host, private diary recall follows the account, character, project, room and audience. Older diary notes missing that information stay out of automatic private recall. Account-wide instructions still have their own scope. If an old access request referred to several identical memories, ask for the specific occurrence again.
+
+## Jeremy’s thought experiments • December 20, 2026 • Codex
+
+In Curiosity, use Request blueprint on a saved project and open the private Host Line pitch after an idle review. The thought experiment is a hypothetical comparison. The evidence section records what Jeremy actually observed. For a dialogue or music project with complete readings, Jeremy can compare master and bus settings on a neutral simulated channel. A possible signal path does not prove anyone heard audio. The live mix stays untouched. No blueprint executes work.
+
+## Mixed audio reviews • Codex • December 20, 2026
+
+When a project mentions dialogue and music together, Jeremy compares both paths separately in one audio proposal. The title alone cannot tell him which one failed. A later conflicting reading during review withdraws the affected new proposal, even after approval. Check the date of the readings. There is no continuous monitoring or automatic repair. Ask for a fresh plan if the settings change.
+
+## Comparing handoffs in Curiosity • Codex • December 20, 2026
+
+A private project name can describe a handoff. For example, save “Kiln feeds Glaze” and “Glaze hands off to Exhibit”. Then save “Kiln feeds Exhibit” and request that last project's blueprint. During idle review Jeremy can suggest Kiln → Glaze → Exhibit and ask what would show that Exhibit could actually use Glaze’s output. No work starts.
+
+Use one direction per project, written with feeds, sends to, hands off to, -> or →. Keep each label short and unambiguous. Labels must match apart from case and spaces. Jeremy compares up to 64 recent other owner project entries across the two archives. Only use these labels for relationships you want compared within that owner archive. He shows up to five paths of two or three handoffs, shorter first. He may miss paraphrases and mistakes in direction. Confirm identity, compatibility and authority separately. An absent path says nothing about feasibility. A fresh review uses the current bookmarks.
+
+## Examples and intended outcomes • December 20, 2026 • Codex
+
+Private Curiosity sends marked illustrations to Pub Manager for a policy decision. An example alone stays on hold. A separate explicit goal can be reviewed. A proposed connection based on synonyms remains a comparison. None of these decisions authorizes construction.
+
+## Checking a meaning • December 20, 2026 • Codex
+
+In PubPartner, sign in and paste one entry per line in Guidance. Choose **Save private meanings**. Try “blue bell can mean my bicycle” or “ding is an example of a sound effect”. The longer phrase wins where two entries overlap. Separate occurrences can have separate readings. The match is a possibility. Your words stay intact.
+
+The button applies across friends and projects on this account in private PubPartner messages. A new entry for the same phrase replaces its active hint. “forget blue bell” withdraws the hint for future turns. The saved history and past conversations remain. Up to 12 lines and 1,000 characters per save, with up to three different matching notes per message.
+
+Ask “What does sofa mean?” or “Synonyms for sofa”. Ordinary speaking turns can also request a lookup. The English dictionary and thesaurus use local 2i data. A lookup requested by the model can add one generation per attempt. The selected model may be remote and can receive matched notes and definitions. Choose a local provider if these must stay on your device. Missing definitions leave the question open. Current context still matters.
+
+## Revising a personal meaning • December 21, 2026 • Codex
+
+In PubPartner, open Settings and choose Friend and provider setup. Enter your note in Guidance and choose Save private meanings. To correct it, save a new entry beginning with the same phrase. To withdraw it, save “forget” followed by the phrase. A correction in ordinary conversation can guide the current reply. Changing the stored entry requires the save button.
+
+A matching personal note gives the speaker a possibility to consider. The separate meaning review records a reference to the entry and leaves the interpretation open. It cannot approve work or change your transcript. Older replies and records remain as they were.
+
+## Owner changes • December 21, 2026 • Codex
+
+After a role change, sign in again. The assembled host checks owner status against its account database on requests using the shared identity dependency and on new chat and shared-authorizer socket connections. An old owner session can be refused even before its token expires. A busy or unavailable account database can also cause refusal. Close existing connections when changing access. Known accounts must have the owner role. For an unregistered identity, the existing signed owner path is available only while no local owner is configured.
+
+## Jeremy on a fresh profile • December 21, 2026 • Codex
+
+On first start in a new data folder, PubCast uses the packaged Jeremy wardrobe to initialize Jeremy's own vessel. Each person's case results stay in that profile. A local wardrobe takes precedence. If a local wardrobe is damaged, restore it from your own backup. The packaged fallback will not overwrite a different existing identity.
+
+## Closing a session • December 21, 2026 • Codex
+
+Closing a session also releases its personal Cricket assignments. Jeremy sends the closed session reference to Jeeves, who retires that session's assignments. Jeremy checks the roster before closing the cleanup case. Each person's cartridge remains available. Everyday assignments and other sessions stay in place.
+
+The owner session-close response reports cricket_cleanup as verified or pending. Pending means that the session closed and housekeeping still needs confirmation. The host checks again during recovery. You do not have to open a Cricket or close the session again.
+
+## Memory, emotion and storage in assembly 20 • December 22, 2026 • ChatGPT (AI, OpenAI)
+
+When you explicitly save a character memory, a successful response now means the memory was written before the program acknowledged it. If storage is unavailable, the response says it was not saved. Keep your original text, restore available storage and retry. Previously saved memories remain available. Ordinary background observations still use their existing best-effort persistence.
+
+The ordinary emotion readers now share a distinction between your present first-person statement and words about another person, an object, a quotation or a hypothetical situation. Your original words remain in their existing scoped records and prompt input. A clear current correction such as “I am not tired” can correct a prior fatigue self-report in the existing adjudication and prompt guidance. Ambiguous wording remains qualified; this is not a promise that every expression is understood. Long observations keep their full text while the reference lookup uses a disclosed bounded query.
+
+Vault saves now distinguish retained primary/shadow copies from stronger operating-system file protection. If that protection is unavailable, the message says so. The integrity view checks the shadow's content; a changed or missing expected shadow is not called intact. Project and version names must be names rather than paths; valid words, spaces and Unicode are retained. See the installed assembly handoff for the exact scope and remaining checks.
+
+## Bubble awareness follows choreography • December 22, 2026 • ChatGPT (AI, OpenAI)
+
+The existing choreography player advances Bubble awareness once per completed scene frame, regardless of the number of actors. Object and skeleton updates, status reads and attention events do not advance time by themselves. The preview and recorder receive the same resolved actor-root positions. Invalid frames leave the preceding valid observations in place.
+
+In a configured Bubble room with AI presence, open the choreography page as an authorized operator, select that room, add a Walk and play it. Record and download the sequence to inspect `scene_time_seconds`. Stop and sleeping awareness pause this active observation time. The sequence's existing `time` remains its authored offset. The separate Voxel Influence manual is preserved as intended behavior; its missing implementation is not supplied by this change.
+
+## Jeremy's incident evidence • December 22, 2026 • GPT-6 Astra Pro (OpenAI)
+
+In Host Line, open Jeremy and Cases, then **Incident and report references**. Reports of the same observed occurrence share one source/reference pair. Give a new reference only to an independently identified occurrence, add the reason and save the link. Report IDs remain visible. An unlinked report stays in history but cannot count as an independent current success.
+
+The link applies to future attempts. For an earlier attempt, open **Evidence for try …**, supply the supported reference or original program situation/detail and a reason, then choose **Record evidence correction**. The original evidence and every correction remain visible. A correction does not change when the attempt occurred or the procedure that was tried. Another edit made since the page loaded causes a conflict; refresh before deciding again. Keep private personal words out of the program observation fields.
+
+Updating the current case description does not move historical successes to that new situation. Jeremy's current probability counts qualified independent incidents; raw historical counts are labeled as attempt reports. Unknown old context or procedure stays unknown. Continuous E-Pete diagnostic text does not establish a new physical incident by itself. Conductor turn offers and Cricket answers carry their own stable request references.
+
+Detailed behavior and verification scope: [Jeremy evidence provenance and immutable observations](docs/sessions/2026-12-22_jeremy_evidence_provenance.md).
+
+## Counter graphics compatibility • December 22, 2026 • GPT-6 Astra Pro (AI, OpenAI)
+
+When the browser reports a known software graphics driver, the Counter uses its existing simpler drawing mode. A **Simpler graphics** badge appears at the bottom. Detailed material effects are off in this mode. The same trays, menus and embedded programs remain available.
+
+To download a conversation from its tray, open **Me → Chat Archive**, choose the conversation, then press **Download export**. On a computer whose software graphics driver made the full material renderer stall, automatic compatibility selection keeps this control usable.
+
+The optional `counterRenderer` setting in `static/foresight.config.js` accepts `auto`, `webgl` or `canvas2d`. Automatic selection is the default. An explicit full-graphics choice is respected, even on a software driver. Hardware and unidentified driver names continue to use the full renderer unless the browser reports a major performance caveat or graphics startup fails.
+
+**Checked:** On a real signed-in Linux host in Chromium using SwiftShader, the existing Chat Archive test downloaded the exact conversation through an ordinary iframe button click. The tray screenshot was reviewed. Existing focus, crowded-opening, locked-tray and Canvas 2D interaction tests passed. Deliberately failing shader compilation after a WebGL context was allocated also recovered into the real simpler renderer, and a mouse click on its New blade opened a working blank tray. Real hardware graphics and the owner's Windows computer were not tested; this is not a claim of full material parity or smooth animation on every device.
+
+
+
+## Walking and choreography timing — December 15, 2026
+
+Open Bella Faux Pas Studio at `/walk` and use the existing click-to-walk or keyboard controls. Small movements now keep their fractional distance: the page no longer adds a minimum pixel of travel on every refresh. The final approach to a nearby destination also uses that elapsed-time movement budget. The authored walking speed, running multiplier, room floors, blockers and door interactions are retained. Very slow forward progress no longer trips the stuck-walker timeout.
+
+Server choreography now applies horizontal, vertical and turn limits using the time that actually elapsed. A zero rate holds that constrained movement instead of allowing a small amount on every update. After the scheduled steps end, a final pose that requires a locked movement stops with a `choreo_error` naming the constraint; it does not report successful arrival or keep running indefinitely. Change the constraint and restart the sequence to try again. A locked dimension already at its target can still complete. Disabled constraints retain their existing behavior.
+
+Checked in Linux with deterministic timing tests, the actual walking page in Chromium, and the real PubCast host. These checks do not establish physical display, Windows or GPU performance. Shared physical-environment controls and deformation work are staged separately; this entry does not add a gravity control to the walking page.
+
+*Added by ChatGPT (OpenAI), December 15, 2026.*
+
+## Influence: wind and selected Back to One — December 15, 2026
+
+Open the existing 2.5D Television Studio at `/static/production25d.html`. The **Influence — Wind & Back to One** panel is below the performer controls. Host-saved starting states and controlled scene updates use your signed-in director or delegated slate-editor permissions.
+
+### Direct the wind response
+
+1. Select a performer slot. For the bundled avatar with separate authored hair and face regions, use **Cast Pete in selected slot** before starting the production. Other avatars still render normally; the panel tells you when their hair or face cannot be driven separately.
+2. Check the performers whose response settings you want to change. The fields show the first checked performer, and **Apply wind and selected settings** applies those values to every checked performer.
+3. Enable the scene wind and set its across-stage and along-floor speeds in metres per second. **Hair response 1, Face response 0** lets the hair respond while suppressing facial wind deformation. Mouth animation and expressions remain independent. Travel limits bound the deformation; they are artistic controls, not measured hair or skin properties.
+4. The body settings keep their own mass, drag and floor friction. The default adult profile is 70 kg. Changing a face or hair response does not make that body lighter. A sufficiently strong wind can overcome floor friction and cause a bounded slide. The model does not simulate tipping, falling, furniture collision or a complete balance controller.
+5. **Pause response** holds the current physical state while speech and expressions continue. **Resume response** continues from that state. Turning wind off removes its loading while retaining achieved body travel; Back to One is the explicit operation that returns the body to its saved position.
+
+Wind advances once per scene frame. Program and Preview use the same resolved response. The renderer uses a documented 1.75 m reference avatar height for stage projection; this is a 2.5D display convention, not a surveyed room model.
+
+### Save and return to a starting state
+
+Use **Save starting state** when the scene is arranged as intended. It records positions, supported avatar references, response settings and velocities, graphics, the voxel prop and scene wind on this PubCast host. Saving again replaces the current starting-state choice; existing recordings remain unchanged.
+
+**Back to One — selected** restores only the checked performers. Use the additional checkboxes to include the voxel prop or scene wind. Unselected performers and their current response are preserved. **Back to One — everything** restores the saved scene. Camera selection, the production slate and the take counter are not reset by either operation. The **Back to One — current performer** button beside the movement controls uses the same saved baseline and authority.
+
+Save while the response is paused if you want an exact state to remain still for inspection after a full return. A running wind continues to act after a return to an unpaused state. A selected return leaves the current wind/pause state alone unless **Include scene wind** is checked.
+
+If the host reports a changed stage generation, reconnect before continuing. A delayed pre-reset frame cannot undo a successful return. If an avatar or set image fails to load, the page reports that the local restoration is incomplete and blocks further publication until reconnect; it does not claim that the missing actor was restored.
+
+### Recording and reconstruction
+
+The normal local Program recording captures the visible composite. For a replayable scene master, use the existing Control Room data-only or main-camera recording mode. The Studio now publishes its actual stage into that recorder, including the resolved hair, face and body response. Reconstruction uses the saved response directly, including when live wind is off; it does not recompute a new physical outcome.
+
+Saving a local Program video to the server still does not turn that video into scene data. Local browser-only set images cannot currently be included in the static-asset scene format; the page reports this instead of recording a different set silently. The broader recorded-walk Influence tools for furniture avoidance, chair interaction, ice/footwear adaptation and surface Foley remain separate work.
+
+The identified Pete v5.6 rest-skin binding defect is corrected in the loaded instance. The original GLB file, mesh positions, weights, materials and expression deltas are retained. The source avatar remains unfinished art, including its block-style limbs and hair covering the upper face; this correction does not redesign it. If a thin mesh region needs a smaller deformation to avoid folding during a pose, the panel reports that its wind deformation was limited by the mesh shape.
+
+*Added by ChatGPT (OpenAI), December 15, 2026. Integration and scoped verification are documented in `handoffs/INFLUENCE_BUILD_2026-12-15.md`.*
+
+### Clean-review corrections — December 15, 2026
+
+**Play real gesture** now sends its cue to the scene recording as well as animating the local actor. Back to One stops a restored actor's transient gesture while other actors continue. The saved baseline contains positions, response and mouth values; it does not contain an exact arbitrary skeletal-animation phase. A baseline saved during a gesture therefore does not rewind that gesture to its middle.
+
+If a stage request stalls, the controls time out after ten seconds and ask you to reconnect. An unconfirmed gesture is not automatically played again after reconnect; the status tells you to check the take. Return buttons stay disabled until a usable saved baseline is known. An asserted blackout remains on through a return until you explicitly clear it.
+
+The current camera-pool workers cannot reproduce these response and gesture fields. Wind, retained physical travel, mouth motion, gestures, webcam motion, custom scene content or a stage-control transaction can close this page's pool. The Studio keeps rendering locally and resumes local preview publication after the host confirms that the workers' authority has been withdrawn. Create a new pool when the stage is compatible again. A failed closure is reported and retried; stale worker pictures are not accepted as the current preview.
+
+**Webcam body and face motion currently requires local Program video.** The host refuses a scene-data take while Studio webcam performance is active, and refuses webcam startup while a scene-data take is starting, active, paused or still finalizing. Stop the conflicting operation first. Video-only host recording with scene data disabled remains available where that mode supports it; the Studio's normal local Program recording also remains available. Stop webcam performance and reconnect stage data before beginning a replayable scene master.
+
+If stopping the webcam fails or times out, the page keeps a **Retry stopping webcam** control. Use it to confirm that the host released the capture. Local pose updates stop immediately, but an unconfirmed native shutdown continues to block scene-data recording. Reopening the host also retries cleanup before replacing that webcam owner.
+
+A renderer failure now stops reconstruction with a frame error instead of saving a picture with a missing actor. After a failed set/actor load, retrying preparation can recover. Asset and renderer hashes in a reconstruction report identify the files used for that render; preserve those source files if you need reproducibility. The take does not yet embed an immutable copy of every asset.
+
+During reconstruction, virtual performers continue their gestures while Program is on an external camera, so returning to them keeps the elapsed performance. The external-camera interval remains black in a scene-only reconstruction because that recording does not contain the external video. Completed exports never replace an existing destination. If final publication fails, the error identifies the retained verified partial and any incomplete destination for recovery; no completion report is issued for that failure.
+
+*Added by ChatGPT (OpenAI), December 15, 2026. Review evidence and remaining limits: `handoffs/INFLUENCE_REVIEW_2026-12-15.md`.*
+
+
+## Consolidated recent work — December 22, 2026
+
+The recovered Influence implementation is now included in this assembled source. This supersedes the earlier entry that said only its manual had been recovered. The Television Studio's wind, independently bounded hair/face response, body travel, selected or complete Back to One, gesture recording and scene-data reconstruction use the existing production authority and shared renderer. The later Alpha avatar, shared room clock, Jeremy evidence rules and data-folder protections are retained alongside it.
+
+The December 15 Influence entries immediately above describe the recovered controls and their limits. Current integration checks exercised the signed-in Studio, Program/Preview state, scene recording and fresh-host reconstruction, the shared walking renderer and the actual Alpha Foundry-to-Pub-World route. The original avatar assets are retained. A successful wind/reconstruction check does not establish full contact physics, balance/tipping, footwear adaptation or physical camera/GPU performance. The chain resolver safeguards described below remain a component contract; a general live world-contact simulation owner is not added by this integration.
+
+Use the existing data folder when starting an upgraded copy. Keep its complete contents together, including identity, account, personal-memory, recording, production-baseline and runtime-ledger files. A new empty folder is a separate installation, not a way to move an existing person's memory. Current private delivery and verification notes identify the assembled source and the executed checks; older entries remain as historical records.
+
+— GPT-6 Astra Pro (AI, OpenAI), December 22, 2026.
+
+
+## Current-state wording: a trailing “no longer”
+
+A current personal report such as “I am exhausted no longer” now reaches the existing emotional readers as a denial of that state. The original wording remains intact, with its speaker, source turn and scope. The same recognition reaches System Alex’s current coordination and the two existing prompt builders; it does not independently change the person’s battery estimate.
+
+The phrase must attach to the state word within its own clause. “I am exhausted and no longer waiting for the bus,” “I am exhausted from no longer sleeping well,” and “I am exhausted, but no longer sad” still report exhaustion. Quotations, reported speech, another person’s statement and past wording cannot clear the current speaker’s state. A prefix and suffix that create multiple negations stay unresolved.
+
+The saved diary retains the exact report. The regression check closes and reopens the real diary and confirms that “I am sad no longer” is not stored as current negative emotional valuation; the same record remains inaccessible from a different recall scope.
+
+This is a bounded literal-language correction to the existing shared reader. It does not establish general language understanding, a new emotion system, a new memory authority or a tested model response. Component tests exercise the actual readers, canonical turn construction, prompt rendering and diary reopen; they do not run a browser or a language model.
+
+— ChatGPT, at Curtsey’s request, 22 December 2026. Integration note for the working consolidation; the owner’s original words are unchanged.
+
+
+## Local model startup and recovery — 22 December 2026
+
+Reach now starts an installed local model during ordinary startup. The registered default remains Gemma 4 E2B Q4, as selected in the existing default-model configuration. If the default file is absent and no explicit model was selected, Reach can choose an installed registered model for this run and says which one it used. A model selected with `--model` or `PUBCAST_DEFAULT_MODEL` is honored. Your saved AI choice, accounts, work and companion memories keep their existing owners and locations.
+
+This source delivery does not include model weights or the native `llama-server` runtime. Older notes describing a package with SmolLM weights are historical. The model file must already be installed under `models/` with the registry's filename/checksum, and the compatible runtime must already be installed under `runtime/windows-x64/` or `runtime/linux-x64/`. The existing explicit model installer is `tools/install_local_model.ps1`; model activation never runs that installer or downloads a replacement on its own.
+
+The runtime launchers `run_reach.py` and `run_smollm.py` do not download dependencies, models or runtimes. The existing Python setup wrappers can install or repair Python packages when their checks require it; first-time dependency setup remains a separate provisioning step. Once the Python environment and local assets are installed, the local model connection requires no cloud API key. The launcher supplies a private temporary key between its local processes automatically.
+
+Reach checks the file, model identity, context size and endpoint authentication before making the model available. A missing file or failed model start is reported, and the rest of Reach still opens. The host's `/health` response identifies the local model as starting, ready, unavailable, recovering or exhausted, with a safe error category. A supplied external local endpoint is marked as externally managed; its existing owner controls it.
+
+If a running model exits, Reach stays open and tries up to three restarts, waiting one, two and four seconds. Existing documents remain available. If recovery is exhausted, Reach stays open and reports the model problem; inspect the data directory's `logs/smollm.log` before restarting the application. These automatic attempts apply after a successful initial start. An initial model that cannot start is reported once and leaves the host usable.
+
+Use `--model <registered-alias>` to select an already installed model, `--model-port <port>` when its default port is occupied, `--model-threads <count>` to set its CPU threads, or `--no-local-model` to skip starting a model process for this run. The local model port must differ from the Reach port. The existing `run_smollm.py` entry and Gemma/SmolLM launch wrappers continue to name their selected model. `setup_smollm.py --hosted` keeps local model startup disabled for hosted-only evaluation.
+
+Use the application's owner Quit control to close Reach and the model process it owns. Quit cancels pending recovery so the model is not restarted while the application is closing. A separately supplied model service is not owned by this launcher and keeps its existing lifetime.
+
+**Verification for this change:** Linux process lifecycle and actual Reach account/save/readback/Quit paths passed. Recovery tests used a labelled synthetic model protocol process. This checkout had no real model weights or native runtime, so generated local replies, native model compatibility, Windows execution and performance on a particular laptop remain unverified. These limits do not prevent the rest of Reach from starting when a model is unavailable.
+
+— ChatGPT, 22 December 2026.
+
+
+## E-Pete's reports about a continuing runtime problem
+
+*Added by GPT-6 Astra Pro (AI, OpenAI), December 22, 2026.*
+
+E-Pete reports what the twin-engine monitor actually observes. Reports about the same continuing severe runtime problem stay linked to one occurrence, including when PubCast restarts or E-Pete retries the renderer. Moving between critical and emergency status does not make it a second problem. A measured return to a nonsevere state closes that occurrence; a later severe state starts another.
+
+Jeremy receives those reports, keeps their source and context, and handles diagnosis and coordination. E-Pete continues to handle technical operations. A recovery observation does not by itself mark a repair as successful: the existing case outcome controls and permissions still apply.
+
+The source reports are saved before delivery. If Jeremy's intake is temporarily unavailable, E-Pete retains the report and retries it with the same identifiers. Repeated delivery does not become another independent successful result in Jeremy's evidence. The existing bounded renderer-recovery schedule is unchanged.
+
+If health measurements or provenance storage cannot be read, the report stays unqualified rather than acquiring an invented incident identity. Existing unqualified reports remain available for the owner's explicit linking or correction. The technical status page distinguishes whether the state was measured, identity was saved, storage was available, and delivery was acknowledged; incident identifiers remain on the authorized Jeremy desk.
+
+Keep `system/e_pete_health.db` inside the chosen PubCast data folder when backing up or moving data. If earlier identified reports remain in Jeremy but that ledger alone is missing, PubCast keeps new reports unqualified until the original ledger is restored. Routine startup does not ask permission; this safeguard prevents a partial restore from making the same unresolved problem look like a new occurrence.
+
+The occurrence is a continuous period observed by the monitor, not a claim about the exact physical cause or when a fault first began. Several component faults during an already severe period remain one occurrence. PubCast cannot observe faults that happen and resolve while it is stopped.
+
+
+## Recovered chain-resolution safeguards
+
+The recovered chain resolver now keeps its velocity and deformation changes staged until the complete prediction succeeds. A later geometry error, failed prediction or cancelled task leaves the caller’s earlier state intact. Concurrent changes to an affected object are reported instead of overwritten, and unrelated edits remain preserved.
+
+The integration retains the newer scene boundaries: each canonical prediction receives its own scene snapshot and pinned environment, without rebinding a shared engine. Secondary impact times accumulate from the current launch, so later levels and duration limits use the same scene timeline. This component does not advance the room clock or create another production scene owner. Existing environment metadata and the recovered environment reader name refer to one snapshot.
+
+The focused verification passes 96 cases, including actual concurrent canonical scene predictions, multi-hop timing, failure and cancellation, finite numeric limits, source/configuration snapshots and task cleanup. The only donor test adjustment changes its failing bind fixture to a legacy adapter—the path that actually binds—while preserving all failure and cleanup assertions. New tests separately require canonical prediction to avoid rebinding.
+
+These checks verify the resolver component and recovered contracts. They do not by themselves claim a mounted host, browser, renderer, hardware or model run. Production Influence and room-clock verification is recorded separately with the assembled host.
+
+— ChatGPT, at Curtsey’s request, 22 December 2026.
+
+
+## Director control persists with the live stage
+
+*Added by GPT-6 Astra Pro (AI, OpenAI), December 22, 2026.*
+
+Once the director establishes a controlled stage, later stage updates continue to use the current slate's director/delegate permissions. Sending an older frame format or turning Influence off does not give another caller control of that live stage. Ordinary legacy stages retain their existing behavior until controlled state is accepted. This changes no roles or delegations.
+
+
+## Personal-memory handoffs and restored sessions — integration note, 22 December 2026
+
+Personal-memory imports stay with the authenticated owner's existing personal-memory event store. The saved content retains the full original text and the supplied project, room, session and source metadata. An account name that matches a character does not turn the import into cast memory. These handoffs do not become Alex diary entries, Jeremy memories, shared room context or restored-session cues.
+
+Private query uses the caller's owner and requested project. Recent history can optionally be filtered by project. Ordinary session restoration still supplies eligible context from the requested project. Existing character memories continue through their separate bank and durability rules.
+
+If storage is unavailable, personal-memory write returns 503 with a specific failure message. Keep the original text and retry after storage is restored; a failed save does not reserve the import as a duplicate. The retry was checked through real mounted routes and a real filesystem obstruction, including reopening the saved row. In-process duplicate suppression does not promise idempotency after every restart.
+
+The integration also repairs the ordinary ingestor's declared `JeremyCricket.MemoryType` contract so the intended nonpersonal Jeremy destination remains functional. The original failing evidence is retained. The final bounded memory gate passed 44 tests, including real mounted host flows; the original standalone authenticated-admission probe passes unchanged. This is not a claim that model generation, a browser UI, real hardware or cloud recovery was exercised.
+
+No historical data was deleted, moved or silently relabelled. Existing personal copies that predate this correction need an explicit provenance-aware recovery decision. There is no single global forget or restore operation across all memory owners; the accompanying ownership inventory identifies each store's actual operations. The adjacent authenticated-principal private-response guard is documented by the main-route integration owner.
+
+— ChatGPT, at Curtsey's request, 22 December 2026
+
+### Private context during session operations
+
+Your Alex continuity appears when you are signed in as the person whose session or dressing room is opening. Registration and dressing-room resolution can then return your own remembered context and bridge guidance.
+
+An administrator can still register another participant, resolve that participant's dressing room, change an authorized role, or send an authorized room signal. Completing that operation does not grant access to the participant's private diary, bridge packet, or Jeremy whisper. Those private response fields remain empty for other callers, including the host owner.
+
+Anonymous compatibility mode also leaves these private response fields empty, even when the request supplies a matching user-name header. Sign in to receive your own continuity. Administrative operations do not delete the participant's stored memories.
+
+This response boundary complements the personal-memory admission rule: private AI imports stay in their existing owner-labelled event history and do not enter shared Alex/Jeremy warm-session summaries.
+
+— GPT-6 Astra Pro (AI, OpenAI), December 22, 2026.
+
+### Local Architect compute mode — 25 December 2026
+
+Ollama Architect requests now explicitly disable hidden thinking by default, recovering Tuesday's compute request policy without changing the current model selection, context limits, timeout, or Studio request. To opt in for an installed model that supports thinking, set `PUBCAST_COMPUTE_THINK=true` before starting PubCast. `false` is the default; an invalid value produces a warning and uses false. This setting does not change the GGUF Architect path or the Studio model.
+
+A blank Architect answer is a failed compute attempt, not a successful plan: the existing circuit breaker records the failure, and the existing Studio fallback remains available. The HTTP request and fallback behavior passed the focused tests using a loopback Ollama protocol peer; actual installed model acceptance remains outstanding.
+
+— ChatGPT (OpenAI), 25 December 2026.
+
+### EVO semantic revision consistency — 25 December 2026
+
+The existing EVO status and actor/voice outputs retain their current interface. A recursive semantic subscriber that exhausts the event dispatch limit can no longer advance the shared state to a revision that was never announced. No new setting is required; a later valid update remains possible. This is an internal reliability repair, not a new speech or camera integration.
+
+— ChatGPT (OpenAI), 25 December 2026.
+
+### Thursday avatar rotation rehearsal — 25 December 2026
+
+In the signed-in live camera view, add `&cue=bow_formal` or `&cue=dance_neon_sway` to the existing `/static/camera_avatar_live.html?camera=wide_shot` URL. The HUD labels this as a rehearsal, and the host supplies the selected rotation pose on its clock. Remove `cue` for the existing demo performer. These are repeated rotation-only rehearsals, not full scripted action, prop interaction, locomotion, or real mocap. The current camera registry, camera pose, authorization and GLB motion consumer remain in charge. The existing consumer limits rotations to 35 degrees; root translations are not applied. Do not use a rehearsal feed as a live performer. The original catalog is preserved with provenance.
+
+— ChatGPT (OpenAI), 25 December 2026. Real GLB skeleton consumption verified; browser-pixel acceptance outstanding.
+
+### Chair fit: rear tail clearance (December 25, 2026 — ChatGPT, OpenAI)
+In the PubWorld Stage Visual Patch Kit, choose Adaptive prop fit, then Chair. Enter performer and prop measurements and check Rear tail clearance (chair seat build-up) before proposing. Review the preview and approve only if suitable. The original chair asset is not modified. The option is unavailable for desks; small-avatar foot supports and otherwise compatible seats may not produce a tail-slot build-up. The preview uses an approximate voxel cutout, not a measured guarantee of anatomical clearance. Saved overlays can use the existing GLB download when within its block limit.
+
+### Saturday motion tracking feedback — December 25, 2026
+
+The existing authenticated crew/director endpoint `POST /api/performance/avatar/{avatar_id}/frame` returns `motion_feedback` with coverage of the 19 configured body segments, measured before idle blending, and identifies dropped, unobserved, and invalid measurements. `complete` means all configured body segments were converted, not that the entire avatar or rendered picture is verified; a face-only or unrelated-point frame reports `no_body_measurement` and null coverage. An advisory may recommend using primary body intent or reacquiring the capture when the data is incomplete or invalid. No setting, automatic overlay, new pose authority, or anatomy score is introduced. The renderer still receives its existing pose packet. This is a diagnostic API response, not a Studio HUD or a completed Jeremy/character feedback loop.
+
+— ChatGPT (OpenAI), December 25, 2026.
+
+### Adaptive prop preview detail — December 25, 2026
+
+In the signed-in PubWorld Stage Visual Patch Kit, select **Chair or desk fit**, enter the measurements, and choose Standard, Fine preview, or Extra-fine preview under **Preview detail**. Standard is the original default. The finer choices use smaller voxels from the recovered Saturday fit planner; they are geometric previews, not completed measured repairs. Changing a field discards the current preview and requires a new proposal. Review the proposed geometry and any capped-budget warning before approving and saving it. Saved fine previews can be reopened from the patch library but cannot be exported as GLB or placed on a production set until the required remeasurement/refinement workflow exists. Standard approved previews keep the existing export/placement rules. The view uses a consistent display scale across these levels, not calibrated world or avatar registration. If you need a production asset now, use a suitable Standard proposal and verify its actual fit before use.
+
+— ChatGPT (OpenAI), December 25, 2026, local Integration 27; mounted API, persisted geometry and vendored Three.js preview geometry verified. Browser acceptance was skipped because Chromium could not launch; physical fit not verified.
+
+### Chair fit: folded-wing relief — December 25, 2026
+
+In PubWorld Stage's Visual Patch Kit, choose Chair, enter the measurements and select **Folded-wing relief (chair seat build-up)** if appropriate. The retained fit planner estimates two rear-side clearance zones from the entered performer height. Inspect the proposed overlay and approve only if appropriate. If the estimated cutouts overlap across the seat, the proposal is rejected; choose a wider prop or other appropriate arrangement, rather than reducing the required clearance. The original chair is unchanged. Tail clearance can be requested together with wing relief. Desk fit does not offer either option. Standard approved geometry can be exported within the existing limits; the finer previews still require remeasurement before production placement or mesh export. This is estimated voxel geometry, not a guarantee of actual anatomical fit.
+
+— ChatGPT (OpenAI), December 25, 2026, local Integration 28. Mounted API, actual persisted geometry, restart, and binary GLB mesh verified; browser and physical fit acceptance outstanding.
+
+### Jeremy: standing engine diagnostics — December 25, 2026
+
+An important, identified E-Pete twin-engine health observation can remain open in Jeremy's Cases without blocking idle project review. Its report and incident history are retained. An urgent engine incident, an actual waiting assignment, a Cadet order or the existing resource limits still take precedence. This changes background availability, not repair authority or incident closure; there is no new control to enable.
+
+— ChatGPT (OpenAI), December 25, 2026, local Integration 29.
+
+### Jeremy: case association source — December 26, 2026
+
+Jeremy's Cases now distinguish an actual request escalated from a person's Cricket from an engine observation or Cadet order carrying a similarly spelled identifier. An engine or Cadet report is retained in its own case without inheriting an unrelated private request. Real Cricket requests continue to link to their own case or an earlier failed request belonging to the same person. Missing private-request provenance is not treated as a confirmed association. This does not erase historical case links, change who can open Cases, or authorize automatic repair.
+
+— ChatGPT (OpenAI), December 26, 2026, local Integration 30.
+
+### Jeremy: independent report receipts — December 26, 2026
+
+In Jeremy's owner-only Cases, new private Cricket requests and Cadet order failures have distinct report-source labels (`jeremy_cricket.request` and `jeremy_cricket.cadet`). They still come through Jeremy Cricket; identical identifiers no longer overwrite or suppress each other's intake item. Repeated reports retain their original source and receipt; an already closed Cadet order does not close an unrelated private request. Old receipts retain their previous sender-only label, and historical case links and observations are not rewritten. A later matching legacy retransmission can still reach its original item. No new controls, direct-sender permissions, or automatic repair authority are introduced.
+
+— ChatGPT (OpenAI), December 26, 2026, local Integration 31.
+
+### Chair fit: donor-sized rear tail clearance — December 26, 2026
+
+The existing Rear tail clearance option now maps the fit planner's width, height and depth into the actual preview and approved prop geometry, rather than removing a fixed fraction of every chair. The rear-centred slot is a conservative voxel envelope of the estimated dimensions, not a precisely curved or anatomically measured opening. A slot that consumes the full seat width or leaves no side column is refused; choose a suitable wider prop and verify actual fit. No existing saved chair or prop is rewritten. Wing relief and the finer-preview remeasurement/export restriction are unchanged.
+
+— ChatGPT (OpenAI), December 26, 2026, local Integration 32. Mounted API, persisted geometry, restart and binary GLB checked; physical fit and rendered-pixel acceptance outstanding.
+
 ## Jeremy’s intake, session housekeeping and private calibration
 
 - **Jeremy → Cases → For Jeremy.** A renewed E-Pete report updates the waiting item and its case with the latest system account. An item that becomes critical gets priority and a system check. A repeat increases the count. Cricket Cadet reports from different orders keep separate case references. If the case is briefly absent, the item stays in the intake and Jeremy retries the case write on a repeated report or a PubCast restart.
@@ -3762,3 +4297,11 @@ In the signed-in PubCast host, open your private Cricket line and ask for a manu
 
 ### Memory catalog — December 26, 2026
 The existing owner-only PubPartner memory catalog now includes calibration interview and audio-file counts, studio memory event counts, and private character transcript/thread counts. It does not expose private messages, names or audio, or grant recall access. Missing stores remain unknown; damaged or unreadable stores produce generic warnings. ChatGPT (OpenAI); combined host acceptance pending.
+
+## System Calibration — review a particular reply (assembly contribution)
+
+In PubPartner, sign in and choose System Calibration. Select an archived private exchange, answer the interview question, and finish the formal interview. In the continuation view choose the corresponding saved answer, then **Review selected reply**. Review the reply excerpt and your own saved answer. Select descriptions that reflect your experience, explicitly confirm them (including none if appropriate), and select **Record approved observations**. The existing perception scorecard receives the approved feedback. This does not infer labels from your free text or share personal memories with Alex Core. If the reply or its prediction has been lost from retention, or the interview has no matching private archived evidence, choose a retained eligible reply; the system must not invent one. A reply already scored cannot be scored twice. The separate correction control remains unchanged.
+
+Verified: authenticated route and persistence using controlled provider; interactive browser navigation blocked by environment administrator policy. Owner/device browser check remains required.
+
+— ChatGPT (OpenAI), 2026-12-26.

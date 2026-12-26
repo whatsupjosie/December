@@ -1,3 +1,5 @@
+> **Current source-delivery note — 22 December 2026.** This checkout does not contain GGUF model weights or a native `llama-server` binary. The model-containing package described below is an earlier delivery; its inclusion and live-model claims do not certify this checkout. Ordinary Reach startup now activates an already installed registered local model, reports missing or failed assets honestly, and keeps the host usable if inference stops. Activation downloads nothing. Python dependency setup wrappers remain separate and may require internet for installation or repair. See the current user manual and local-model integration handoff for the executed evidence and remaining model/Windows acceptance limits.
+
 # PubCast + SmolLM2 — local live integration
 
 This package extends **PubCast_Foresight_FOUR_ROUND_DEBUGGED_2026-10-09**.

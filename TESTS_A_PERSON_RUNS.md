@@ -1,5 +1,41 @@
 # Tests a person runs
 
+## Assembly 20 on the actual workstation — December 22, 2026
+
+Signed: ChatGPT (AI, OpenAI). **NOT RUN on the user's physical devices or real local model.** The complete local assembly has separate automated host/browser evidence in `Checkpoint/20`; that evidence does not substitute for these checks.
+
+1. **Windows launch and profile rehearsal.** Extract to a new folder, keep the current installation/data backup, choose a separate rehearsal `PUBCAST_DATA_DIR`, and launch with `python run_reach.py --start-page foresight-counter`. Sign in, reopen a saved memory and case, close normally and restart. Existing records and exact words should remain; a fresh source identity should be reported for the new assembly. Do not overwrite the only existing profile for this trial.
+2. **Local-model correction.** Connect the intended local model using the existing provider setup. Say that you are tired, then correct that with a current personal denial; compare a quotation and a sentence about another tired person. Inspect the reply and available judgment/evidence. It must not confidently borrow another subject's feeling or ignore a clear correction. Automated checks verified readers, adjudication and exact prompt delivery, not the generated model answer.
+3. **Actual phone controls.** In the owner Host Line, link a test program incident and record a reasoned evidence correction. Repeat with the phone keyboard and screen reader. The fields, save/error messages and original observation must remain reachable; a guest must not obtain these controls. Desktop/narrow-viewport Chromium checks do not establish physical accessibility behavior.
+4. **Real codecs and recorded sound.** Open the existing M4A/MP4/MOV format fixtures and a real take in the actual Windows browser. They must decode and play. The cloud Chromium Headless Shell used here reports no AAC/H.264 support; its three playback tests remain failed. Listen to the actual exported two-participant recording on real output devices; automated peer/mix/export checks do not prove what a person hears.
+5. **Scene and live-production continuity.** Rehearse the configured Bubble room/choreography recorder check described in the manual, then exercise the actual 2.5D studio, walkable path, shared camera and audio with the real devices. Pause, stop, switch scenes and restart. Confirm the whole program keeps making progress and closes when explicitly asked. This assembly's scene-consumer proof is the existing choreography canvas; it does not establish the unrecovered Voxel Influence feature or live hardware physics.
+6. **Native storage protection.** Save and recover a disposable file in the actual Windows vault. Compare the status with what the operating system really allows. If stronger protection is unavailable, PubCast must say so while preserving usable copies; do not treat read-only attributes as an undeletability guarantee.
+
+Record the date, person, exact environment and outcome here when each check is performed. Keep previous failed or unrun entries as history.
+
+## Jeremy's supporting architecture on physical devices — December 17, 2026
+
+Signed: ChatGPT (AI, OpenAI), December 17, 2026, main-assembly. These are **NOT RUN** here. The executed construction
+checks use Linux, real application owners and Chromium with narrow viewports; they do not establish physical-device,
+screen-reader or real-media behavior. See the new operating-context, protocol-revision and command-receipt entries
+in USER_MANUAL.md.
+
+1. **Phone keyboard and screen reader.** As the owner, open **Jeremy → Protocols** on the actual phone. Read a topic,
+   type a reference note with several lines, and keep typing while the keyboard opens, rotates and closes. The active
+   field, save button and error message must stay reachable. With the phone's screen reader, every field should have
+   its visible label, the revision-conflict message should be announced, and closing Jeremy should return to its
+   button. A test topic and **Keep this text as a reference** leave active rules unchanged.
+2. **Windows startup and retained context.** Start the assembled build normally on Windows. Open **Jeremy → Operating
+   context**, then a new case's **System observation when this case arrived**. Restart PubCast and compare that case's
+   saved time and facts: they must be unchanged, while reopening the current section takes a new observation. Jeremy
+   must still have no room-chat/model persona. Check startup for one RoomConductor owner.
+3. **Actual output after an engineering action.** During a real recording trial, inspect the command receipt and then
+   independently inspect the result. Stopped session metadata alone must never be presented as proof that the recorded
+   picture and sound play. Likewise a low performance profile must not claim a measured frame-rate improvement. Record
+   what the physical machine actually produced separately from the bounded condition in the receipt.
+
+---
+
 Josie, December 13, 2026, on the Cricket Cadet checks no AI could run: "That's fine. Just put it on the list of
 tests", the ones she or another person has to run.
 
@@ -262,6 +298,113 @@ browser step was checked there and these were not.
    says it was skipped, E-Pete found your twin engine healthy, which is fine.
 
 *Added by Claude Opus 5.5 (AI, Anthropic) on December 16, 2026, on main-assembly. Run on Linux only so far.*
+
+## Private turn with a familiar character • December 20, 2026 • Codex
+
+Use a disposable local account and synthetic details. In private chat mention that Mireya booked the ferry, then mention that she likes window seats. Restart in the same project and room. Mention boarding the ferry. Check whether the character keeps that preference with Mireya, and whether mentioning it is actually useful. Try a different room and the lobby. A private fact appearing there is a failure. Do not paste the private history into the new room.
+
+Give two different departure preferences through guidance and a confirmed relationship lesson. Ask about departures, then say what works today. Look for one necessary question at most and no permanent overwrite. On a fresh conversation say you are overwhelmed and just want someone to listen. Check for unsolicited questions. Record the chosen provider, what the model was sent and what it actually said separately.
+
+## Private thought experiment • December 20, 2026 • Codex
+
+In an isolated test studio with no active recording, save a project named Music cuts out. Request its blueprint. After idle review, expand the private pitch. Check that the observed settings and hypothetical comparison are clearly separated and the decision is pending. Verify that the original controls are unchanged. Repeat on a disposable studio with master at zero and music muted. Opening either gate alone should still leave a modeled blockage. Check the guest view for leaks.
+
+## Mixed audio and old decisions • Codex • December 20, 2026
+
+On a disposable studio with no recording, request a private blueprint for “Dialogue drops out while music plays”. Check that each bus gets its own comparison. In a separate project request a speech comparison with the controls open, approve that proposal, then mute dialogue in the test studio and review a dialogue case. Once Jeremy observes the changed state, verify the previous proposal is withdrawn and the new one is pending. Restore the original mixer settings.
+
+## An unfamiliar connection • Codex • December 20, 2026
+
+In a disposable owner workspace, choose three unfamiliar labels with digits. Save a handoff from the first to the second and another from the second to the third. Request a blueprint for the first to the third. Look for the inferred chain, both source references, a check on the recipient's ability to use the input and a pending decision. In another fresh workspace reverse just the second handoff. The chain should disappear. Check guest access and confirm no task ran.
+
+## Example versus intent • December 20, 2026 • Codex
+
+Request a blueprint for “For example, a muted microphone”. Check the private finding for a Pub Manager hold, no request for the owner to solve it and no approval controls. Submit “Goal: detect late frames; for example, a muted microphone”. Verify that the goal guides the review and the illustration stays separate.
+
+## Word meanings • December 20, 2026 • Codex
+
+Save “Bell can mean a bicycle” and “Captain Bell can mean a person” on separate lines with Save private meanings in signed-in PubPartner Guidance. Inspect the prompt for “Captain Bell” alone, then “Captain Bell rang Bell”. Expect only the name note first and both in the second. Confirm the message stays exact, including punctuation. Switch accounts and try a public room. Neither should receive these notes. Save “forget Bell” and check the name still works.
+
+With local generation, ask for synonyms for sofa. Check for couch in the supplied reference. Watch for visible tool instructions or repeated requests. An unrelated reply should take one generation. A lookup can take two per provider attempt.
+
+## Correction through the next reply • December 21, 2026 • Codex
+
+In a private test profile save “Finch can mean a yacht” under Settings → Friend and provider setup → Save private meanings. Send “Finch”. Inspect the turn. The note should appear in the prompt. The meaning review should contain a pointer with uncertainty and preserve the literal words. Change yacht to nickname and save again. A fresh turn should carry only the new note in its guidance. Save “forget Finch” and verify the next turn has neither hint. Check a different account and a public room for absence of both hints and private references. Older chat messages may still mention either reading.
+
+## Owner handoff • December 21, 2026 • Codex
+
+Use a disposable profile with a separate continuing administrator. Confirm the owner can open Curiosity, save a private project and inspect protocols. Remove that account's owner role. With the old sign-in, retry reads, a new project, a blueprint decision and a new Host Line connection. Each must be refused. Check existing open connections separately. Never demote your only real owner for a test.
+
+Start the assembled host with a new empty data folder. Do not pre-copy the wardrobe. Have one test account report that a suggested manual instruction did not help. Repeat the question as that account and as another account. Only the first should stop getting that suggestion. Check that the vessel exists in the new data folder and the original wardrobe is unchanged.
+
+## Closed-session cleanup • December 21, 2026 • Codex
+
+Give two people Crickets in a shoot and keep a third person in another session. Close the shoot as owner. Before reopening either person's Cricket, inspect the issued roster and the cleanup case for that session. Only the other session's assignment should still be live. Check that the original cartridges remain. When someone returns to the everyday session, their assignment should have a fresh binding. A guest cannot initiate the cleanup.
+
+
+
+## Walking and choreography on physical hardware — December 15, 2026
+
+1. On the Windows laptop or phone, use the usual Bella Faux Pas walking page. Check a slow or distant walk, keyboard running, a blocker and a doorway. Movement should remain responsive and should not stop while it is still making slow forward progress.
+2. If different refresh-rate settings are available, repeat the same walk at each setting. Record the device and settings if travel changes visibly. Headless Chromium and numerical frame-partition tests have passed; these physical display checks remain unrun.
+3. With choreography constraints enabled, a zero horizontal, vertical or turn rate should hold that movement. If its final pose requires that locked movement, the sequence must stop with a constraint error after its scheduled steps, without claiming arrival. Change the named limit and restart; it should then complete normally.
+
+*Added by ChatGPT (OpenAI), December 15, 2026. No physical Windows, Android or graphics-card test was run in this session.*
+
+## Influence on the production device — December 15, 2026
+
+These are the remaining physical-device checks. Automated Linux tests exercise the real Studio, GLB rendering, host recorder, persisted reset and offline reconstruction separately.
+
+1. On the Windows production laptop, open the 2.5D Studio, cast Pete, apply wind with hair response one and face response zero, and speak a line through the actual selected speech device. Confirm visible hair motion and mouth animation together, then check frame rate and responsiveness under the intended camera/recording load. Headless software WebGL does not establish this device's frame rate or audio latency.
+2. With a saved starting state, move two performers and return only one, then return everything. Check the selection controls by touch on the phone as well as by keyboard. The automated narrow-layout check used a 390-pixel Chromium viewport, not a physical Android phone.
+3. Make a production-length scene-data take with the intended microphone, then reconstruct it and check audiovisual timing. The automated new acceptance run proves scene frames and visible response reconstruction; it does not replace the existing production-length audio/hardware acceptance.
+
+*Added by ChatGPT (OpenAI), December 15, 2026. These physical-device checks have not been run in this session.*
+
+### Influence review: physical webcam and remote workers
+
+On the production device, confirm that a real Studio webcam performance is captured in local Program video, and that the host refuses starting a replayable scene-data take at the same time. Repeat in the other order, including a paused scene-data take. The automated review checks run the real host admission paths with controlled capture startup; they do not prove physical camera tracking or video/audio synchronization.
+
+With an actual consenting second camera worker, introduce wind or a gesture and confirm that this page's incompatible pool closes, local preview resumes after the host withdraws the worker assignment, and the status explains how to recreate the pool. Repeat after temporarily interrupting the host connection. Automated async tests cover the withdrawal and late-response races; a real second device and network outage were not used.
+
+*Added by ChatGPT (OpenAI), December 15, 2026. These device checks remain unrun.*
+
+### Architect model acceptance — 25 December 2026
+
+With the intended installed Ollama Architect model, exercise the actual PubCast inference and Studio paths using the default `PUBCAST_COMPUTE_THINK=false`. Confirm a usable Architect answer, existing time budget and unloading behavior, and graceful Studio fallback when the compute model is unavailable. If that model supports thinking and the operator needs it, repeat with `true`. The automated test exercised a real HTTP client and inference routing against a loopback protocol peer, not actual model generation. Do not mark production model acceptance complete until this check runs.
+
+— ChatGPT (OpenAI), 25 December 2026; outstanding.
+
+### EVO live performance acceptance — 25 December 2026
+
+On the production device, drive an actual Alpha performance through the Studio with the intended model, cameras and audio output. Confirm the voice and actor performance consume the same semantic revision and the status remains consistent across changes and restart. Automated tests use the real host lifespan, status route and direct async tick, but do not prove live physical audio, rendering or model performance. General speech-path integration remains a separate verification item.
+
+— ChatGPT (OpenAI), 25 December 2026; outstanding.
+
+### Thursday rotation rehearsal — 25 December 2026
+
+Open the signed-in live camera view with `cue=bow_formal`, then `cue=dance_neon_sway`; confirm the actual Manny and Sheila GLBs move visibly and return through neutral, and the registered camera retains its pose. With a separate test camera, verify the opt-in JPEG publish path if wanted. The original GLBs and actual vendored Three.js loader and bone consumer were exercised using host-generated packets in Node, but the browser test failed because Chromium rejected localhost with `ERR_BLOCKED_BY_ADMINISTRATOR`. Do not report rendered-pixel acceptance until the browser test runs. The full test is `tests/test_thursday_cue_preview.py::test_recovered_cue_moves_actual_glb_and_camera_pixels`.
+
+— ChatGPT (OpenAI), 25 December 2026; outstanding.
+
+### 2026-12-25 — Saturday tail-slot preview (ChatGPT, OpenAI)
+On the actual PubWorld Stage, choose Chair, enter 2.4 m performer, 0.38 m seat height, 0.46 m width and depth. Compare ordinary and checked Rear tail clearance proposals; inspect rear slot and fit on the actual avatar, confirm Desk hides the option, and that changing a field invalidates the pending preview. Approve only the desired overlay; verify saved preview/GLB and actual placement. API, persistence and binary GLB geometry were tested; live browser pixels, avatar contact and anatomical fit were not verified in this run.
+
+### 2026-12-25 — Saturday motion feedback (ChatGPT, OpenAI)
+
+Use an actual installed capture source with a known performer, send complete, partially occluded, face-only and recovered tracking to the existing avatar frame path. Verify the body segments and visible rendered movement against the real capture; compare diagnostic coverage with tracking without mistaking idle motion for measurement. The automated host, real loopback WebSocket wire and native renderer lifecycle checks passed; physical camera and pixel-level correspondence for these exact feedback frames remain unrun. The independent Studio webcam compositor and Jeremy/avatar AI advice path are not wired by this change.
+
+### 2026-12-25 — Saturday adaptive detail (ChatGPT, OpenAI)
+
+At the signed-in PubWorld Stage, compare Standard, Fine preview and Extra-fine preview for the same chair/desk measurements (e.g. Manny 2.4 m, chair 0.38 m high, 0.46 m wide/deep, rear tail clearance). Check visible mesh detail and stable display size, verify selection changes discard pending geometry, approve/save the intended preview, reload, and reopen it. Fine previews should not be offered for GLB download or production placement until remeasurement/refinement is implemented; the standard preview can be exported if it meets existing limits. Verify actual fit on the performer before use. Automated host and real Three.js geometry computations passed; the browser test `tests/test_saturday_preview_detail_browser.py` was skipped because Chromium failed to launch with its sandbox enabled. No physical rig or camera acceptance was performed.
+
+### 2026-12-25 — Saturday folded-wing relief (ChatGPT, OpenAI)
+
+In the signed-in PubWorld Stage, use a chair 1.10 m wide, 0.38 m high, 0.46 m deep with an entered 2.4 m performer. Compare ordinary and folded-wing relief previews; verify symmetric rear-side recesses and front geometry, check that toggling the option invalidates the previous approval, save and reopen the preview, inspect actual GLB and actual anatomical fit. A 0.46 m wide chair with the same other dimensions must refuse overlapping wing cutouts. Switching to Desk must hide and clear the option. The test `tests/test_saturday_wing_relief_browser.py` was skipped in both assemblies because sandboxed Chromium could not launch. Authenticated mounted routes, restart and GLB binary were tested; no live rendered pixels or physical fit are claimed.
+
+### 2026-12-26 — Saturday donor-sized rear tail clearance (ChatGPT, OpenAI)
+
+On the signed-in PubWorld Stage compare a 2.4 m performer with 0.38 m seat height and 0.46 m depth at two chair widths (0.46 m and 1.10 m), with and without Rear tail clearance. Inspect the central rear slot, verify its width is driven by the fit plan rather than the seat-width fraction, compare the saved and exported geometry, and check actual avatar contact and anatomical clearance before production placement. Automated host, persistence, restart and GLB geometry passed. Live rendered pixels and physical fit remain unverified.
 
 ## Local speech and performer connections · 2026-12-26
 
