@@ -464,7 +464,7 @@ def _private_json_counts(path: Path, *, stream: bool) -> Tuple[int, int]:
         return readable, damaged
 
 
-def _count_private_store(entry: Dict[str, Any], root: Path, streams: Iterable[str]) -> Dict[str, Any]:
+def _count_private_store(entry: Dict[str, Any], root: Path, streams: Iterable[str], *, posteriors: bool = False) -> Dict[str, Any]:
     """Scan only the files the writer owns, without putting names or raw errors in the catalog."""
     if not entry["exists"]:
         entry["ok"] = None
@@ -473,6 +473,8 @@ def _count_private_store(entry: Dict[str, Any], root: Path, streams: Iterable[st
     files = size = 0
     newest = 0.0
     artifacts = {"saved_states": "state.json", **{name: f"{name}.jsonl" for name in streams}}
+    if posteriors:
+        artifacts.update(posterior_private="posterior-private.json", posterior_room="posterior-room.json")
     counts = dict.fromkeys(artifacts, 0)
     damaged = dict.fromkeys(artifacts, 0)
     unreadable = dict.fromkeys(artifacts, 0)
@@ -493,7 +495,16 @@ def _count_private_store(entry: Dict[str, Any], root: Path, streams: Iterable[st
                     files += 1
                     size += info.st_size
                     newest = max(newest, info.st_mtime)
-                    good, bad = _private_json_counts(path, stream=key != "saved_states")
+                    if key in ("posterior_private", "posterior_room"):
+                        from .peq.posterior_store import PosteriorStore
+                        from .peq.state import PEQStateEngine
+                        try:
+                            valid = PosteriorStore.inspect_record(path, key.removeprefix("posterior_"), PEQStateEngine.STATES)
+                            good, bad = int(valid is not None), 0
+                        except (ValueError, TypeError, OverflowError, RecursionError):
+                            good, bad = 0, 1
+                    else:
+                        good, bad = _private_json_counts(path, stream=key != "saved_states")
                     counts[key] += good
                     damaged[key] += bad
                 except FileNotFoundError:
@@ -533,8 +544,10 @@ def _peq(data_dir: Path, ctx: Dict[str, Any]) -> Dict[str, Any]:
     entry = _entry("peq", "PEQ watcher notes",
                    "The PEQ watcher saves each person's usual, pending follow-ups, and notes on assessed lines.",
                    "The watcher reloads the usual and pending follow-ups after restart and trims its notes to recent records. "
-                   "The catalog counts the watcher files. It does not read the PEQ broker's live state.", root, data_dir)
-    return _count_private_store(entry, root, ("notes",))
+                   "The catalog counts watcher files and retained source-tagged posterior snapshots, not their values or the broker's live state.", root, data_dir)
+    if _catalog_path(entry, data_dir, root, directory=True) is None:
+        return entry
+    return _count_private_store(entry, root, ("notes",), posteriors=True)
 
 
 def _catalog_path(entry: Dict[str, Any], data_dir: Path, path: Path, *, directory: bool = False):

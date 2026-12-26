@@ -213,6 +213,7 @@ class PEQBroker:
         self._subscribers: List[_Subscriber] = []
         self._cache: Dict[str, PEQSignal] = {}   # subject_id → latest signal
         self._lock = asyncio.Lock()
+        self._posterior_store = None
 
         logger.info("PEQBroker initialized — PEQ is isolated, broker is the wall")
 
@@ -234,6 +235,11 @@ class PEQBroker:
         except Exception as exc:
             logger.warning("PEQ unavailable (%s) — broker will return degraded signals", exc)
             return None
+
+    def configure_posterior_storage(self, data_dir: Path) -> None:
+        """Attach the existing watcher's per-person storage; no new outward reader."""
+        from modules.peq.posterior_store import PosteriorStore
+        self._posterior_store = PosteriorStore(data_dir)
 
     # ── Submission (one-way in) ────────────────────────────────────────────────
 
@@ -266,6 +272,20 @@ class PEQBroker:
         signal = self._to_signal(observation.subject_id, result)
 
         async with self._lock:
+            if self._posterior_store is not None:
+                try:
+                    await asyncio.to_thread(
+                        self._posterior_store.retain,
+                        subject_id=observation.subject_id, source=observation.source,
+                        observed_at=observation.context.get("observed_at"),
+                        assessed_at=signal.assessed_at,
+                        distribution=result.state.posterior_distribution,
+                        states=self._peq.state_engine.STATES,
+                    )
+                except (OSError, ValueError, TypeError, OverflowError, AttributeError, RecursionError):
+                    # Preserve the actual live reading, but report a storage failure.
+                    # Do not put account IDs, private paths, or record contents in logs.
+                    logger.warning("PEQ could not retain its posterior; existing record preserved")
             self._cache[observation.subject_id] = signal
 
         await self._notify_subscribers(observation.subject_id, signal)

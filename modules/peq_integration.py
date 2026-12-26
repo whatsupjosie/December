@@ -133,6 +133,9 @@ def start_observer(data_dir: Any, skip_user: Optional[Callable[[str], bool]] = N
         logger.warning("PEQ observer not started: the PEQ broker is not initialised")
         return None
     from modules.peq_observer import PEQObserver
+    # Attach the internal posterior writer to the same data-folder lifecycle as the watcher.
+    # No probability or historical care signal is published on startup.
+    broker.configure_posterior_storage(Path(data_dir))
     observer = PEQObserver(Path(data_dir), broker, skip_user=skip_user)
     observer.start()
     logger.info("PEQ observer watching the saved room chat and PubPartner chat")

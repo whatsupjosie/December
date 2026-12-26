@@ -167,7 +167,7 @@ def test_memory_map_counts_private_observation_stores_without_copying_private_da
     assert eq["path"] == "pubpartner/eq_observation" and eq["files"] == 5
     assert eq["counts"] == {"saved_states": 2, "readings": 2, "perception": 1}
     assert peq["path"] == "peq/people" and peq["files"] == 4
-    assert peq["counts"] == {"saved_states": 2, "notes": 2}
+    assert peq["counts"] == {"saved_states": 2, "notes": 2, "posterior_private": 0, "posterior_room": 0}
     assert eq["ok"] and peq["ok"] and report["ok"]
     for private_value in (*people, "privatevocabulary", "private-room-label", "private-turn-0", "private-source"):
         assert private_value not in json.dumps(report)
