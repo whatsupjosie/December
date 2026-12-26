@@ -3,9 +3,9 @@ from dataclasses import replace
 from types import SimpleNamespace
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StringConstraints, model_validator
 
-from modules.visual_patch_voxel_adapter import adaptive_extension_to_pubworld_prop, visual_patch_to_pubworld_prop
+from modules.visual_patch_voxel_adapter import (AdaptiveClearanceError, adaptive_extension_to_pubworld_prop, visual_patch_to_pubworld_prop)
 from runtime.spine.event_bus import EventBus
 from runtime.spine.performers.contact import ContactObject
 from runtime.spine.performers.interaction_fit import InteractionFitCoordinator
@@ -52,6 +52,15 @@ class PropFitRequest(BaseModel):
     prop_height: Measurement
     prop_width: Measurement
     prop_depth: Measurement
+    tail_clearance: StrictBool = False
+    wing_clearance: StrictBool = False
+    repair_effort: Literal["live", "balanced", "meticulous"] = "live"
+
+    @model_validator(mode="after")
+    def seat_clearance_only(self):
+        if (self.tail_clearance or self.wing_clearance) and self.object_type != "chair":
+            raise ValueError("Tail and wing clearance are only supported for chair seat extensions")
+        return self
 
 
 VisualProposalRequest = Annotated[CostumePatchRequest | PropFitRequest, Field(discriminator="patch_kind")]
@@ -88,17 +97,40 @@ def propose_visual_patch(request: CostumePatchRequest | PropFitRequest, actor: s
     performer = SimpleNamespace(performer_id=request.performer_id, avatar_skeleton=skeleton)
     if request.object_type == "chair":
         measurements = {"seat_height": request.prop_height, "seat_width": request.prop_width,
-                        "seat_depth": request.prop_depth}
+                        "seat_depth": request.prop_depth, "tail_clearance": request.tail_clearance}
+        if request.wing_clearance:
+            # The retained donor reads seated traits and derives folded-wing relief dimensions.
+            measurements["avatar_profile"] = {"pose_profiles": {"seated": {"traits": ["wing"]}}}
     else:
         measurements = {"desk_height": request.prop_height, "surface_width": request.prop_width,
                         "surface_depth": request.prop_depth}
+    # Reuse the donor’s actual resolution policy, not a separate preview solver.
+    measurements["adaptive_prop_effort"] = request.repair_effort
     prop = ContactObject(request.object_id, request.object_type, [0, 0, 0], metadata=measurements)
     fit = InteractionFitCoordinator().evaluate(performer, prop, emit=False)
     proposal = next(iter(fit.adaptive_extensions), None)
     message = "The entered measurements did not yield an extension."
     if proposal:
+        proposal = {**proposal, "approval": {"state": "pending", "requires_user_ok": True}}
         message = f"Suggested {proposal['kind'].replace('_', ' ')} based on the entered measurements."
-    return _receipt(request, proposal, message, fit.to_dict())
+        if proposal["quality_assurance"]["requires_remeasure_before_bake"]:
+            message += " Finer preview only; remeasurement is required before mesh export or production placement."
+        if proposal["voxel_budget"]["dimensions_capped"]:
+            message += " Voxel budget capped the geometry; do not treat this as an exact fit."
+    if request.tail_clearance:
+        if proposal and any(zone.get("kind") == "tail_clearance" for zone in proposal.get("clearance_zones", [])):
+            message += " Includes a rear tail-slot preview; verify fit before approval."
+        else:
+            message += " No tail-slot seat build-up was proposed for these measurements."
+    if request.wing_clearance:
+        if proposal and any(zone.get("kind") == "wing_clearance_l" for zone in proposal.get("clearance_zones", [])):
+            message += " Includes estimated rear wing relief; verify fit before approval."
+        else:
+            message += " No wing-relief seat build-up was proposed for these measurements."
+    try:
+        return _receipt(request, proposal, message, fit.to_dict())
+    except AdaptiveClearanceError as exc:
+        return _receipt(request, None, str(exc), fit.to_dict())
 
 
 def _receipt(request: CostumePatchRequest | PropFitRequest, proposal: dict | None, message: str, report: dict) -> dict:

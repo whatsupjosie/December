@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, Mapping, Optional
 
 from .visual_patch_voxel_adapter import (
+    AdaptiveClearanceError,
     adaptive_extension_to_pubworld_prop,
     pubworld_prop_to_voxel_set,
     visual_patch_to_pubworld_prop,
@@ -52,7 +53,18 @@ def submit_approved_visual_patch(
     label = _optional_text(body.get("label") or body.get("name"))
     proposal = _proposal_payload(body)
     if patch_kind == "adaptive_extension":
-        prop_payload = adaptive_extension_to_pubworld_prop(proposal, scene_id=scene_id, label=label, max_blocks=max_blocks)
+        # An explicit approval is the authoritative save transition, not the
+        # pending status carried inside the preview payload. Do not mutate it.
+        proposal_approval = proposal.get("approval")
+        proposal["approval"] = {
+            **(dict(proposal_approval) if isinstance(proposal_approval, Mapping) else {}),
+            "state": _approval_state(approval, body),
+            "approved_at": time.time(),
+        }
+        try:
+            prop_payload = adaptive_extension_to_pubworld_prop(proposal, scene_id=scene_id, label=label, max_blocks=max_blocks)
+        except AdaptiveClearanceError as exc:
+            raise VisualPatchApprovalError(str(exc)) from exc
         stable_id = _text(proposal.get("extension_id"), f"adaptive_ext_{int(time.time() * 1000)}")
     else:
         prop_payload = visual_patch_to_pubworld_prop(proposal, scene_id=scene_id, label=label, max_blocks=max_blocks)

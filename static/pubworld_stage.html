@@ -70,6 +70,7 @@ canvas#c{position:fixed;inset:0;display:block}
 .ps-title::before{content:'';width:3px;height:3px;border-radius:50%;background:var(--accent)}
 
 /* ── CONTROLS ── */
+#patch-tail-option[hidden]{display:none;}
 label.ctrl{display:flex;flex-direction:column;gap:3px;margin-bottom:8px;
   font-size:.68rem;color:var(--text);font-weight:600;letter-spacing:.04em}
 input[type=range]{width:100%;accent-color:var(--accent);height:3px;cursor:pointer}
@@ -273,6 +274,19 @@ select:focus{outline:none;border-color:var(--accent)}
           <label class="ctrl">Prop ID <input class="prompt-input" name="object_id" required maxlength="80"></label>
           <label class="ctrl">Prop type
             <select name="object_type"><option value="chair">Chair</option><option value="desk">Desk</option></select>
+          </label>
+          <label class="ctrl">Preview detail
+            <select name="repair_effort">
+              <option value="live">Standard</option>
+              <option value="balanced">Fine preview</option>
+              <option value="meticulous">Extra-fine preview</option>
+            </select>
+          </label>
+          <label class="ctrl" id="patch-tail-option">
+            <input name="tail_clearance" type="checkbox"> Rear tail clearance (chair seat build-up)
+          </label>
+          <label class="ctrl" id="patch-wing-option">
+            <input name="wing_clearance" type="checkbox"> Folded-wing relief (chair seat build-up)
           </label>
           <label class="ctrl">Performer height (m)
             <input class="prompt-input" name="performer_height" type="number" required min=".01" max="8" step=".01">
@@ -972,7 +986,15 @@ function showVisualPatchPreview(prop) {
   const blocks = prop.blocks;
   if (!blocks.length) throw new Error('This proposal has no preview blocks.');
 
-  const geometry = new THREE.BoxGeometry(VOX_SIZE, VOX_SIZE, VOX_SIZE);
+  // Maintain the same stage scale for adaptive preview detail levels. This
+  // is a display scale, not a calibrated performer/world registration.
+  const adaptive = (prop.variants || []).find(v => v.variant_id === "adaptive_overlay");
+  const unit = adaptive?.voxel_size;
+  const ratio = typeof unit === "number" && Number.isFinite(unit) && unit > 0
+    ? unit / 0.035 : 1;
+  const size = VOX_SIZE * ratio;
+  const gap = VOX_GAP * ratio;
+  const geometry = new THREE.BoxGeometry(size, size, size);
   const material = new THREE.MeshBasicMaterial({transparent: true, opacity: 0.75});
   const mesh = new THREE.InstancedMesh(geometry, material, blocks.length);
   mesh.name = 'Visual Patch Preview';
@@ -980,7 +1002,7 @@ function showVisualPatchPreview(prop) {
   const transform = new THREE.Matrix4();
   const color = new THREE.Color();
   blocks.forEach(({x, y, z, color: hex}, index) => {
-    mesh.setMatrixAt(index, transform.makeTranslation(x * VOX_GAP, y * VOX_GAP + VOX_SIZE / 2, z * VOX_GAP));
+    mesh.setMatrixAt(index, transform.makeTranslation(x * gap, y * gap + size / 2, z * gap));
     mesh.setColorAt(index, color.set(hex || '#00e5cc'));
   });
   scene.add(mesh);

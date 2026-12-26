@@ -106,7 +106,16 @@
       }
     });
     library.append(button);
-    if (prop.visual_patch_approved && prop.blocks.length > 0 && prop.blocks.length <= 2048) {
+    const requiresRemeasure = prop.variants.some(variant =>
+      variant.variant_id === "adaptive_overlay" &&
+      (variant.quality_assurance?.requires_remeasure_before_bake === true ||
+       variant.repair_effort?.requires_remeasure_before_bake === true));
+    if (requiresRemeasure) {
+      const note = document.createElement("p");
+      note.textContent = "Finer preview saved; remeasurement required before mesh export or production placement.";
+      library.append(note);
+    }
+    if (prop.visual_patch_approved && !requiresRemeasure && prop.blocks.length > 0 && prop.blocks.length <= 2048) {
       const download = document.createElement('button');
       download.type = 'button';
       download.className = 'mini-btn';
@@ -160,6 +169,19 @@
     panel.open = true;
     panel.scrollIntoView({block: 'nearest'});
   }
+  const tailOption = document.getElementById('patch-tail-option');
+  const wingOption = document.getElementById('patch-wing-option');
+  const propType = form.elements.object_type;
+  const tailClearance = form.elements.tail_clearance;
+  const wingClearance = form.elements.wing_clearance;
+  function updateTailOption() {
+    const chair = propType.value === 'chair';
+    tailOption.hidden = tailClearance.disabled = !chair;
+    wingOption.hidden = wingClearance.disabled = !chair;
+    if (!chair) tailClearance.checked = wingClearance.checked = false;
+  }
+  propType.addEventListener('change', updateTailOption);
+  updateTailOption();
   form.addEventListener('input', () => {
     forgetProposal('Ready for a new proposal.');
   });
@@ -198,6 +220,9 @@
         return;
       }
       body.region = selectedRegion;
+    } else {
+      body.tail_clearance = body.object_type === 'chair' && tailClearance.checked;
+      body.wing_clearance = body.object_type === 'chair' && wingClearance.checked;
     }
     const generation = requestGeneration;
     inputs.disabled = true;
