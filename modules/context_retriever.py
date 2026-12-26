@@ -52,9 +52,10 @@ def _recency_score(ts: float) -> float:
 class ContextRetriever:
     """Retrieve ranked memories without requiring external vector services."""
 
-    def __init__(self, data_dir: Path, memory_system: Any = None) -> None:
+    def __init__(self, data_dir: Path, memory_system: Any = None, *, private_user_only: bool = False) -> None:
         self.data_dir = Path(data_dir)
         self.memory_system = memory_system
+        self.private_user_only = private_user_only
 
     def retrieve(
         self,
@@ -68,8 +69,11 @@ class ContextRetriever:
         candidates: List[Dict[str, Any]] = []
 
         if user_id:
-            candidates.extend(memory_engine.recent_for_user(self.data_dir, user_id=user_id, limit=max(50, limit * 5)))
-        if project_id:
+            candidates.extend(memory_engine.recent_for_user(
+                self.data_dir, user_id=user_id, limit=max(50, limit * 5),
+                project_id=project_id if self.private_user_only else None,
+                include_personal=self.private_user_only))
+        if project_id and not self.private_user_only:
             candidates.extend(
                 memory_engine.recent_for_room(
                     self.data_dir,
@@ -79,8 +83,10 @@ class ContextRetriever:
                 )
             )
 
-        if self.memory_system is not None and character_id:
+        if self.memory_system is not None and character_id and not self.private_user_only:
             for item in self.memory_system.search(character_id, query, max(25, limit * 3)):
+                if item.get("source") == memory_engine.PERSONAL_AI_FEATURE_ID:
+                    continue
                 candidates.append(
                     {
                         "summary": item.get("content", ""),
@@ -94,10 +100,15 @@ class ContextRetriever:
         seen: set[str] = set()
         ranked: List[RetrievedMemory] = []
         for candidate in candidates:
-            content = str(candidate.get("summary") or "").strip()
-            if not content:
+            content = str(candidate.get("summary") or "")
+            if not content.strip():
                 continue
-            fingerprint = hashlib.sha1(content[:80].lower().encode("utf-8")).hexdigest()
+            if not self.private_user_only:
+                content = content.strip()
+            # Distinct private observations must not disappear merely because
+            # their first 80 characters (or normalized wording) match.
+            fingerprint = (str(candidate["event_id"]) if self.private_user_only else
+                           hashlib.sha1(content[:80].lower().encode("utf-8")).hexdigest())
             if fingerprint in seen:
                 continue
             seen.add(fingerprint)

@@ -5,8 +5,14 @@ import re
 from collections import defaultdict
 from typing import Any, Dict, Iterable, List, Mapping, Sequence
 
-from cre_eq.engine import CriticalReasoningEngine, ObservationExtractor
-from cre_eq.models import ObservationPacket
+if __package__ == "modules.peq":
+    from ..cre_eq.engine import CriticalReasoningEngine, ObservationExtractor
+    from ..cre_eq.models import ObservationPacket
+    from ..cre_eq.text_evidence import attribute_text, packet_text_evidence
+else:  # standalone PEQ distribution
+    from cre_eq.engine import CriticalReasoningEngine, ObservationExtractor
+    from cre_eq.models import ObservationPacket
+    from cre_eq.text_evidence import attribute_text, packet_text_evidence
 
 try:  # the peekaboo principle; the repository root holds companion_support
     from companion_support.play_frame import PLAY_THRESHOLD, FearPlayTracker
@@ -86,14 +92,14 @@ class PEQStateEngine:
         if normalized in cls.STATES:
             return normalized
         candidates = []
+        evidence = attribute_text(value)
         for state, terms in cls.KEYWORDS.items():
             for term in terms:
-                if cls._contains_term(value, term):
+                if evidence.affirmed((term,)):
                     candidates.append((len(term), state, term))
         candidates.sort(reverse=True)
         for _, state, term in candidates:
-            if not re.search(rf"\b(?:not|no|never)\s+(?:\w+\s+){{0,2}}{re.escape(term)}\b", value):
-                return state
+            return state
         return ""
     def assess(
         self,
@@ -355,7 +361,8 @@ class PEQStateEngine:
             contributions.extend(self._measurement_contributions(item.evidence_id, item.label, float(item.value)))
 
         play = self._play_read(packet)
-        contributions.extend(self._lexical_contributions(packet.text, packet.explicit_report, play=play))
+        contributions.extend(self._lexical_contributions(packet.text, packet.explicit_report, play=play,
+                                                         text_evidence=packet_text_evidence(packet)))
         contributions.extend(self._general_knowledge_contributions())
         contributions.extend(self._population_baseline_contributions(packet))
         contributions.extend(self._context_contributions(packet))
@@ -416,7 +423,8 @@ class PEQStateEngine:
             ))
         # Observable signs in the whole line, weighed against this person's own usual when one is known.
         contributions.extend(self._play_adjusted_signs(sign_contributions(
-            detect_signs(packet.text, packet.recent_text, packet.baseline, packet.context),
+            detect_signs(packet.text, packet.recent_text, packet.baseline,
+                         {**packet.context, "subject_id": packet.subject_id}),
             EvidenceContribution, EvidenceDomain.CURRENT, EvidenceDomain.INDIVIDUAL_BASELINE,
         ), play))
         contributions.extend(self._play_contributions(play))
@@ -532,16 +540,22 @@ class PEQStateEngine:
         return []
 
     def _lexical_contributions(self, text: str, explicit_report: str | None, *,
-                               play: Any = None) -> List[EvidenceContribution]:
-        text = (text or "").casefold()
+                               play: Any = None, text_evidence=None) -> List[EvidenceContribution]:
+        attributed = text_evidence or attribute_text(text or "")
         explicit = (explicit_report or "").casefold()
-        explicit_state = self.ALIASES.get(explicit, explicit) if explicit else ""
+        explicit_evidence = attribute_text(explicit)
+        explicit_state = self._recognized_explicit_state(explicit)
         out: List[EvidenceContribution] = []
+        excluded = set()
         for state, terms in self.KEYWORDS.items():
             hits = []
+            denied = set()
             for term in terms:
-                text_hit = self._contains_term_unnegated(text, term)
-                explicit_hit = self._contains_term(explicit, term)
+                mentions = attributed.mentions((term,))
+                text_hit = any(m.eligible for m in mentions)
+                denied.update(m.term for m in mentions if m.denied)
+                explicit_hit = bool(explicit_evidence.affirmed((term,)))
+                excluded.update(reason for m in mentions if not m.eligible for reason in m.reasons)
                 # A structured explicit_report is already represented by its own
                 # high-quality evidence contribution. Do not count current-text
                 # lexical cues for that same reported state a second time.
@@ -551,6 +565,14 @@ class PEQStateEngine:
                     hits.append(term)
                 elif text_hit and explicit_hit:
                     continue
+            if denied:
+                out.append(EvidenceContribution(
+                    source_id=f"lexical_denial:{state}", domain=EvidenceDomain.CURRENT,
+                    statement=f"Current attributed self-report denies {state}: " + ", ".join(sorted(denied)),
+                    direction=0.0, strength=0.65, reliability=0.88,
+                    provenance="source-bound text attribution", state_directions={state: -1.0},
+                    correlation_group=f"lexical:{state}",
+                ))
             if not hits:
                 continue
             strength = min(0.95, 0.55 + 0.12 * len(hits))
@@ -574,6 +596,13 @@ class PEQStateEngine:
                 correlation_group=f"lexical:{state}",
             ))
         # Explicitly preserve the absence of a recognized emotional lexeme as evidence of uncertainty, not neutrality.
+        if excluded:
+            out.append(EvidenceContribution(
+                source_id="text:attribution", domain=EvidenceDomain.CURRENT,
+                statement="Excluded from current self-state evidence: " + "; ".join(sorted(excluded)),
+                direction=0.0, strength=0.0, reliability=0.0,
+                provenance="source-bound text attribution", correlation_group="text:attribution",
+            ))
         return out
 
     def _general_knowledge_contributions(self) -> List[EvidenceContribution]:
@@ -667,7 +696,7 @@ class PEQStateEngine:
         return out
 
     def _history_contributions(self, recent_text: Sequence[str]) -> List[EvidenceContribution]:
-        joined = " ".join(recent_text).casefold()
+        joined = " ".join(attribute_text(t).personal_text() for t in recent_text).casefold()
         out: List[EvidenceContribution] = []
         if "i'm fine" in joined or "im fine" in joined:
             out.append(EvidenceContribution(
@@ -732,14 +761,14 @@ class PEQStateEngine:
 
     def _explicit_report_conflict(self, packet: ObservationPacket) -> str:
         report = str(packet.explicit_report or "").casefold().strip()
-        text = str(packet.text or "").casefold()
-        if not report or not text:
+        if not report or not packet.text:
             return ""
         state = self.ALIASES.get(report, report)
         if state not in self.STATES:
             return ""
+        attributed = packet_text_evidence(packet)
         for term in self.KEYWORDS.get(state, ()):
-            if self._contains_term(text, term) and not self._contains_term_unnegated(text, term):
+            if any(m.denied for m in attributed.mentions((term,))):
                 return f"Structured explicit report '{report}' conflicts with negated current text around '{term}'."
         return ""
 

@@ -60,6 +60,7 @@ def record_event(
     speaking_style: str = '',
     mood_trace: str = '',
     payload: Optional[Dict[str, Any]] = None,
+    character_entry: bool = False,
 ) -> Dict[str, Any]:
     init_db(data_dir)
     event = {
@@ -85,10 +86,45 @@ def record_event(
                 event['event_type'], event['speaking_style'], event['mood_trace'], event['summary'], json.dumps(event['payload'], ensure_ascii=False),
             )
         )
+        if character_entry:
+            # Inside the insert transaction: only a first occurrence can inherit
+            # the old text address. Repetitions get distinct stable addresses.
+            from .memory_access import memory_id
+            previous = conn.execute(
+                "SELECT 1 FROM memory_events WHERE user_id=? AND project_id=? AND session_id=? "
+                "AND room_id=? AND summary=? AND event_id<>? LIMIT 1",
+                (user_id, project_id, session_id, room_id, summary, event['event_id']),
+            ).fetchone()
+            address = event['event_id'] if previous else memory_id(summary)
+            event['payload'] = dict(event['payload'], bank_address=address)
+            conn.execute("UPDATE memory_events SET payload_json=? WHERE event_id=?",
+                         (json.dumps(event['payload'], ensure_ascii=False), event['event_id']))
         conn.commit()
     finally:
         conn.close()
     return event
+
+
+# Private handoffs have historically used either marker. Shared room/prompt
+# readers must recognize both without rewriting old rows. COALESCE retains
+# ordinary rows whose optional fields or valid JSON source are absent.
+_PRIVATE_EVENT_SQL = ("COALESCE((feature_id=? OR CASE WHEN json_valid(payload_json) "
+                      "THEN json_extract(payload_json, '$.source') END = ?), 0)")
+
+
+def is_personal_event(event: Dict[str, Any]) -> bool:
+    """Recognize both private-handoff markers in canonical or legacy rows."""
+    if event.get('feature_id') == PERSONAL_AI_FEATURE_ID:
+        return True
+    for payload in (event.get('payload'), event.get('payload_json')):
+        if isinstance(payload, str):
+            try:
+                payload = json.loads(payload)
+            except (TypeError, ValueError):
+                continue
+        if isinstance(payload, dict) and payload.get('source') == PERSONAL_AI_FEATURE_ID:
+            return True
+    return False
 
 
 def recent_for_room(data_dir: Path, *, project_id: str, room_id: str, limit: int = 12) -> List[Dict[str, Any]]:
@@ -96,19 +132,29 @@ def recent_for_room(data_dir: Path, *, project_id: str, room_id: str, limit: int
     conn = _conn(data_dir)
     try:
         rows = conn.execute(
-            'SELECT * FROM memory_events WHERE project_id=? AND room_id=? ORDER BY ts DESC LIMIT ?',
-            (project_id, room_id, limit),
+            'SELECT * FROM memory_events WHERE project_id=? AND room_id=? AND NOT '
+            + _PRIVATE_EVENT_SQL + ' ORDER BY ts DESC LIMIT ?',
+            (project_id, room_id, PERSONAL_AI_FEATURE_ID, PERSONAL_AI_FEATURE_ID, limit),
         ).fetchall()
         return [_row(r) for r in rows]
     finally:
         conn.close()
 
 
-def recent_for_user(data_dir: Path, *, user_id: str, limit: int = 20) -> List[Dict[str, Any]]:
+def recent_for_user(data_dir: Path, *, user_id: str, limit: int = 20,
+                    project_id: Optional[str] = None, include_personal: bool = True) -> List[Dict[str, Any]]:
     init_db(data_dir)
     conn = _conn(data_dir)
     try:
-        rows = conn.execute('SELECT * FROM memory_events WHERE user_id=? ORDER BY ts DESC LIMIT ?', (user_id, limit)).fetchall()
+        where, values = 'user_id=?', [user_id]
+        if project_id is not None:
+            where += ' AND project_id=?'
+            values.append(project_id)
+        if not include_personal:
+            where += ' AND NOT ' + _PRIVATE_EVENT_SQL
+            values.extend((PERSONAL_AI_FEATURE_ID, PERSONAL_AI_FEATURE_ID))
+        rows = conn.execute('SELECT * FROM memory_events WHERE ' + where + ' ORDER BY ts DESC LIMIT ?',
+                            (*values, limit)).fetchall()
         return [_row(r) for r in rows]
     finally:
         conn.close()
@@ -149,17 +195,25 @@ def character_memory_ids(data_dir: Path, *, project_id: str = 'pubcast') -> List
         conn.close()
 
 
-def recent_character_memories(data_dir: Path, *, character_id: str, project_id: str = 'pubcast', limit: int = 500) -> List[Dict[str, Any]]:
+def recent_character_memories(data_dir: Path, *, character_id: str, project_id: str = 'pubcast', limit: int = 500, working_set: bool = False) -> List[Dict[str, Any]]:
     """Return the newest rows a character's own memory bank saved; exclude identities with personal-AI evidence anywhere in the log."""
     init_db(data_dir)
     conn = _conn(data_dir)
     try:
+        order = "bank.ts DESC"
+        columns = "bank.*"
+        if working_set:
+            # Within the authorized bank only. Never map an ambiguous pre-upgrade
+            # content grant onto an arbitrary one of several older observations.
+            columns += ", count(*) OVER (PARTITION BY bank.summary) AS occurrences"
+            order = ("CAST(COALESCE(json_extract(bank.payload_json,'$.importance'),0.5) AS REAL) DESC, "
+                     "bank.ts DESC, bank.rowid DESC")
         rows = conn.execute(
-            "SELECT bank.* FROM memory_events AS bank "
+            "SELECT " + columns + " FROM memory_events AS bank "
             "WHERE bank.user_id=? AND bank.session_id=? AND bank.project_id=? AND bank.room_id=? "
             "AND NOT EXISTS (SELECT 1 FROM memory_events AS person "
             "WHERE person.user_id=bank.user_id AND " + _PERSON_ROW + ") "
-            "ORDER BY bank.ts DESC LIMIT ?",
+            "ORDER BY " + order + " LIMIT ?",
             (character_id, CHARACTER_MEMORY_SESSION_ID, project_id, f'character_{character_id}',
              PERSONAL_AI_FEATURE_ID, PERSONAL_AI_FEATURE_ID, limit),
         ).fetchall()
@@ -170,7 +224,7 @@ def recent_character_memories(data_dir: Path, *, character_id: str, project_id: 
 
 def context_summary(data_dir: Path, *, session_id: str, project_id: str, user_id: str, room_id: str) -> Dict[str, Any]:
     room_events = recent_for_room(data_dir, project_id=project_id, room_id=room_id, limit=8)
-    user_events = recent_for_user(data_dir, user_id=user_id, limit=8)
+    user_events = recent_for_user(data_dir, user_id=user_id, limit=8, include_personal=False)
     motifs = []
     seen = set()
     for ev in room_events + user_events:

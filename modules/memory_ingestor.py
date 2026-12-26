@@ -60,6 +60,8 @@ Integration
 from __future__ import annotations
 
 import logging
+import hashlib
+import json
 import re
 import time
 from collections import deque
@@ -68,6 +70,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Set
 
 from .context_block import ContextBlock, ContextKind, ContextSource
+from .universal_memory_system import MemoryPersistenceError
 
 logger = logging.getLogger("pubcast.memory_ingestor")
 
@@ -342,6 +345,10 @@ class MemoryIngestor:
           6. Noise filter
           7. Route to systems
         """
+        personal = block.source == ContextSource.PERSONAL_AI
+        if personal and not str(block.author_id or "").strip():
+            self._stats["rejected"] += 1
+            return self._reject(block, "personal memory requires an owner", 0.0, block.kind.value)
         if block.is_empty():
             return self._reject(block, "empty content", 0.0, block.kind.value, "expired" if False else "noise")
 
@@ -353,8 +360,15 @@ class MemoryIngestor:
             return self._reject(block, "expired", 0.0, block.kind.value, "expired")
 
         # 3. Dedup gate — NEW (corrections always bypass)
+        # Private handoffs are exact observations within an owner/scope, not
+        # normalized guesses about semantic equivalence across projects.
+        fp = (hashlib.sha256(json.dumps([
+            block.author_id, block.project_id or self._project_id,
+            block.room_id or "unknown", block.session_id or "unknown",
+            block.kind.value, block.content,
+        ], ensure_ascii=False).encode("utf-8")).hexdigest()
+              if personal else block.fingerprint())
         if not block.is_correction:
-            fp = block.fingerprint()
             if fp in self._seen_fingerprints:
                 self._stats["deduplicated"] += 1
                 self._stats["rejected"] += 1
@@ -374,8 +388,21 @@ class MemoryIngestor:
             logger.debug("Ingestor: rejected block %s — %s", block.block_id[:8], reason)
             return self._reject(block, reason, importance, kind.value, "noise")
 
-        # Register fingerprint AFTER passing all gates
-        fp = block.fingerprint()
+        # Personal imports belong only in the existing owner-labelled event
+        # store. Never send them to a shared Alex, Cricket or character bank,
+        # even when an authenticated account has the same name as a character.
+        # Commit before acknowledging or caching a fingerprint so storage
+        # failures remain retryable and cannot publish a partial private copy.
+        if personal:
+            try:
+                self._write_to_engine(block, kind, importance)
+            except Exception as exc:
+                logger.exception("Ingestor: private memory was not saved for block %s", block.block_id[:8])
+                raise MemoryPersistenceError(
+                    "Personal memory was not saved: storage is unavailable. Keep the original text and retry when storage is restored."
+                ) from exc
+
+        # Register fingerprint AFTER passing all gates (and private durability).
         if fp not in self._seen_fingerprints:
             if len(self._fingerprint_order) == self._fingerprint_order.maxlen:
                 # Evict oldest
@@ -385,10 +412,10 @@ class MemoryIngestor:
             self._fingerprint_order.append(fp)
 
         # 7. Route to systems
-        destinations: List[str] = []
+        destinations: List[str] = ["memory_engine"] if personal else []
 
         # A. Alex — receives EMOTIONAL and SYSTEM_STATE blocks (NEW)
-        if self._alex is not None and kind in (ContextKind.EMOTIONAL, ContextKind.SYSTEM_STATE):
+        if not personal and self._alex is not None and kind in (ContextKind.EMOTIONAL, ContextKind.SYSTEM_STATE):
             try:
                 await self._write_to_alex(block, kind, importance)
                 destinations.append("alex")
@@ -396,7 +423,7 @@ class MemoryIngestor:
                 logger.exception("Ingestor: Alex write failed for block %s", block.block_id[:8])
 
         # B. JeremyCricket
-        cricket = self._resolve_cricket(block)
+        cricket = self._resolve_cricket(block) if not personal else None
         if cricket is not None:
             try:
                 await self._write_to_cricket(cricket, block, kind, importance)
@@ -408,7 +435,7 @@ class MemoryIngestor:
         # bank as a character, so a block goes into a bank only when its author already
         # has one. A person's own memories (for example from the personal AI memory
         # route) stay in the event log under their own id (D), never in a character bank.
-        if self._memory_system is not None and block.author_id and self._author_has_bank(block.author_id):
+        if not personal and self._memory_system is not None and block.author_id and self._author_has_bank(block.author_id):
             try:
                 self._write_to_universal(block, kind, importance)
                 destinations.append("universal_memory")
@@ -417,7 +444,7 @@ class MemoryIngestor:
 
         # D. memory_engine — room/session event log. Code blocks normally skip it, but a
         # code block that no character bank took is kept here so it isn't lost.
-        if block.session_id and (kind != ContextKind.CODE or "universal_memory" not in destinations):
+        if not personal and block.session_id and (kind != ContextKind.CODE or "universal_memory" not in destinations):
             try:
                 self._write_to_engine(block, kind, importance)
                 destinations.append("memory_engine")
@@ -561,10 +588,14 @@ class MemoryIngestor:
             ContextKind.SYSTEM_STATE: "fact",
         }
         memory_type_str = _KIND_TO_CRICKET.get(kind, "fact")
+        # The actual keeper consumes its declared enum. Older external adapters
+        # supported the string argument and retain that compatibility contract.
+        from .jeremy_cricket import JeremyCricket, MemoryType as CricketMemoryType
+        memory_type = CricketMemoryType(memory_type_str) if isinstance(cricket, JeremyCricket) else memory_type_str
 
         await cricket.remember(
             block.truncated(800),
-            memory_type = memory_type_str,
+            memory_type = memory_type,
             importance  = cricket_importance,
             tags        = block.tags,
             source      = block.source.value,
@@ -626,7 +657,7 @@ class MemoryIngestor:
             user_id     = block.author_id or "system",
             room_id     = block.room_id or "unknown",
             event_type  = f"context.{kind.value}",
-            summary     = block.truncated(300),
+            summary     = block.content if block.source == ContextSource.PERSONAL_AI else block.truncated(300),
             mood_trace  = "",
             payload     = {
                 "block_id":        block.block_id,
@@ -637,6 +668,7 @@ class MemoryIngestor:
                 "tags":            block.tags,
                 "is_correction":   block.is_correction,
                 "parent_block_id": block.parent_block_id,
+                **({"source_metadata": block.raw_payload} if block.source == ContextSource.PERSONAL_AI else {}),
             },
         )
 

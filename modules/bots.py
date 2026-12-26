@@ -40,6 +40,7 @@ NOT_CHAT_BOTS = {"jeremy": "Jeremy is the system's orchestrator, not a chat bot;
 # True when the most recent offline-capable reply in this task came from canned offline dialogue, not a model.
 REPLY_WAS_OFFLINE: contextvars.ContextVar[bool] = contextvars.ContextVar('REPLY_WAS_OFFLINE', default=False)
 # Show-mode parameters for the reply being generated in this task (modules/mode_resolver.py).
+SPEAKING_WORD_SOURCE = contextvars.ContextVar('SPEAKING_WORD_SOURCE', default='')
 SHOW_PARAMS: contextvars.ContextVar = contextvars.ContextVar('SHOW_PARAMS', default=None)
 
 
@@ -600,7 +601,13 @@ class BotManager:
                 audit('skipped', reason='No prompt')
                 return
             REPLY_WAS_OFFLINE.set(False)
-            reply = await self._call_provider(cfg, prompt)
+            latest = next((row.get("text", "") for row in reversed(history)
+                           if row.get("role") != "system"), "")
+            token = SPEAKING_WORD_SOURCE.set(latest)
+            try:
+                reply = await self._call_provider(cfg, prompt)
+            finally:
+                SPEAKING_WORD_SOURCE.reset(token)
             if show is not None and reply:
                 wait = show.bot_reply_delay - (time.time() - started_at)
                 if wait > 0:
@@ -687,9 +694,17 @@ class BotManager:
             raise RuntimeError(f"'{config.bot_id}' is not a chat bot and gets no model reply")
         # Compose for this call only. Authored profiles and the conversation
         # parsed by offline responders remain exactly as supplied.
-        config = config.model_copy(update={
-            "system_prompt": with_eq_foundation(config.system_prompt),
-        })
+        from .twoi_wordnet import speaking_context, consult
+        current = SPEAKING_WORD_SOURCE.get()
+        system = await speaking_context(with_eq_foundation(config.system_prompt), current)
+
+        async def send(extra):
+            call = config.model_copy(update={"system_prompt": system + ("\n" + extra if extra else "")})
+            return await self._speak_once(call, prompt)
+
+        return await consult(current, send, lambda r: r)
+
+    async def _speak_once(self, config: BotConfig, prompt: str) -> str:
         # The speaking model is primary. The local canonical responder is an
         # explicitly limited contingency if credentials or provider are unavailable.
         if config.bot_id in OFFLINE_RESPONDERS:

@@ -48,6 +48,22 @@ def _header_role(request: Request) -> str:
     return raw if raw in VALID_ROLES else "guest"
 
 
+async def owner_session_valid(connection, user_id: str, role: str) -> bool:
+    """A signed role can outlive its grant. Recheck on hosts with an account store."""
+    if role != "owner":
+        return True
+    state = getattr(connection.scope.get("app"), "state", None)
+    check = getattr(state, "check_owner_session", None)
+    if check is None:
+        return True
+    import asyncio
+    import sqlite3
+    try:
+        return await asyncio.to_thread(check, user_id)
+    except (OSError, sqlite3.Error):
+        return False
+
+
 async def current_identity(
     request: Request,
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(security),
@@ -70,6 +86,9 @@ async def current_identity(
 
     user_id = str(payload.get("sub") or header_user or "anon").strip() or "anon"
     role = str(payload.get("role") or "guest").strip() or "guest"
+    if role == "owner" and (not str(payload.get("sub") or "").strip()
+                            or not await owner_session_valid(request, user_id, role)):
+        raise HTTPException(403, "Current owner account required.")
     return {
         "user_id": user_id,
         "role": role,
@@ -113,6 +132,8 @@ async def authorize_websocket(websocket: WebSocket, min_role: str = "guest") -> 
 
     try:
         identity = _websocket_identity(websocket)
+        if not await owner_session_valid(websocket, identity["user_id"], identity["role"]):
+            raise ValueError("Current owner account required.")
     except ValueError:
         await websocket.close(code=1008, reason="Authentication required")
         return None

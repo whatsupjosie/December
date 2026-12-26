@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 
 from .auth import role_gte
 from .route_security import auth_enforced, current_identity, require_role
+from .universal_memory_system import MemoryPersistenceError
 
 # A character's memories hold lines from every room it has been in, so only the owner
 # and staff (roles mod, admin and owner) may read or add to them. A signed-in caller may
@@ -70,10 +71,13 @@ async def store_memory(
             request.character_id,
             request.content,
             memory_type=request.memory_type,
-            importance=request.importance
+            importance=request.importance,
+            require_persistence=True,
         )
         entry_id = await stored if inspect.isawaitable(stored) else stored
         return {"entry_id": entry_id, "status": "stored"}
+    except MemoryPersistenceError as exc:
+        raise HTTPException(503, str(exc)) from None
     except Exception as e:
         raise HTTPException(500, f"Memory storage error: {e}")
 

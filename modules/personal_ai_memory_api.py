@@ -17,6 +17,7 @@ from .context_block import ContextBlock, ContextKind, ContextSource
 from .context_retriever import ContextRetriever
 from .prompt_context_builder import PromptContextBuilder
 from .memory_ingestor import MemoryIngestor
+from .universal_memory_system import MemoryPersistenceError
 from .route_security import current_identity
 
 
@@ -50,7 +51,7 @@ def configure_personal_memory_api(
     _data_dir = Path(data_dir)
     _memory_system = memory_system
     _ingestor = ingestor or MemoryIngestor(_data_dir, memory_system=memory_system, project_id="pubcast")
-    _retriever = ContextRetriever(_data_dir, memory_system=memory_system)
+    _retriever = ContextRetriever(_data_dir, memory_system=memory_system, private_user_only=True)
 
 
 def _scoped_user(identity: Dict[str, Any]) -> str:
@@ -91,7 +92,10 @@ async def write_memory(
             "scoped_user_id": scoped_user,
         },
     )
-    result = await _ingestor.ingest(block)
+    try:
+        result = await _ingestor.ingest(block)
+    except MemoryPersistenceError as exc:
+        raise HTTPException(503, str(exc)) from None
     return {
         "accepted": result.accepted,
         "entry_id": result.block_id,
@@ -167,12 +171,14 @@ async def memory_context(
 @router.get("/recent")
 async def recent_memory(
     limit: int = Query(10, ge=1, le=100),
+    project_id: Optional[str] = Query(None, max_length=128),
     identity: Dict[str, Any] = Depends(current_identity),
 ):
     if _data_dir is None:
         raise HTTPException(503, "Personal memory API not initialized")
     scoped_user = _scoped_user(identity)
-    memories = memory_engine.recent_for_user(_data_dir, user_id=scoped_user, limit=limit)
+    memories = memory_engine.recent_for_user(_data_dir, user_id=scoped_user, limit=limit,
+                                             project_id=project_id, include_personal=True)
     return {"scoped_user_id": scoped_user, "memories": memories, "count": len(memories)}
 
 

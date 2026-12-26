@@ -40,3 +40,6 @@
 .twoi-chat-page [data-dictation-review] button + button { margin-left:5px; }
 .twoi-chat-page [data-world-mic].listening { border-color:#e8a07d; }
 .twoi-chat-page #pubcast-slate-open { position:static; align-self:flex-end; }
+.world-entry[data-jeremy-private] p{margin:6px 0}
+.world-entry[data-jeremy-private] summary{cursor:pointer;color:#ecc784;font-weight:600;padding:5px 0}
+.world-entry[data-jeremy-private] details>div{margin-top:8px}

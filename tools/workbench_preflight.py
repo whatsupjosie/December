@@ -31,8 +31,11 @@ def main() -> int:
                      'static/foresight_shapes.js', 'static/foresight_chain.js',
                      'static/foresight_gl.js', 'static/reach_auth.js'):
         check('Packaged ' + relative, (ROOT / relative).is_file())
-    for name in ('pete', 'jeremy', 'repeat', 'sir_purfluous'):
-        check('First-run bot config ' + name, (ROOT / 'data' / 'bots' / (name + '.json')).is_file())
+    from run_reach import _BUILTIN_BOT_CONFIGS
+    for filename in _BUILTIN_BOT_CONFIGS:
+        check('First-run bot config ' + Path(filename).stem, (ROOT / 'data' / 'bots' / filename).is_file())
+    check('Jeremy excluded from room bots', 'jeremy.json' not in _BUILTIN_BOT_CONFIGS
+          and not (ROOT / 'data' / 'bots' / 'jeremy.json').exists())
     if problems:
         print('\nPRE-FLIGHT FAILED: missing packaged files; no server was started.')
         return 1
@@ -51,6 +54,10 @@ def main() -> int:
     from main import app
     try:
         with TestClient(app, raise_server_exceptions=False) as client:
+            import main as runtime
+            check('Jeremy case and intake services', runtime.jeremy_cases is not None and runtime.jeremy_intake is not None)
+            check('Jeremy findings reject unsigned access',
+                  client.get('/api/cricket/jeremy/findings').status_code in (401, 403))
             for route, marker in (('/foresight-counter', 'foresight_counter.js'),
                                   ('/writers-room', 'reach_auth.js'),
                                   ('/pubpartner', 'reach_auth.js'),

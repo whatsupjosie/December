@@ -1,7 +1,9 @@
-"""Install/check all declared runtime requirements, then launch SmolLM.
+"""Explicit Python dependency setup, then launch the selected app/model.
 
 The requirements digest avoids unnecessary online checks after installation.
 A missing/broken dependency or changed requirements always forces repair.
+This setup command can use the network for Python packages; run_reach.py and
+run_smollm.py never install dependencies, model weights or native runtimes.
 """
 import hashlib
 import os
@@ -41,7 +43,9 @@ def main():
     if "--hosted" in args:
         args.remove("--hosted")
         target = "run_reach.py"
-        args = ["--no-legacy-2i", *args]
+        # Hosted-only evaluation must not acquire a newly auto-started local
+        # model just because the ordinary Reach launcher now supports one.
+        args = ["--no-legacy-2i", "--no-local-model", *args]
     os.execv(str(python), [str(python), str(ROOT / target), *args])
 
 

@@ -14,6 +14,11 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Mapping, Optional, Sequence
 
+if __package__ == "modules.peq":
+    from ..cre_eq.text_evidence import attribute_text
+else:
+    from cre_eq.text_evidence import attribute_text
+
 STATES = ("excitement", "frustration", "anger", "anxiety", "sadness", "grief", "fatigue", "neutral")
 
 _NEGATORS = re.compile(r"(?:\bnot\b|n't\b|\bnever\b|\bno\b|\bnothing\b)\s*(?:\w+\s+){0,1}$")
@@ -116,6 +121,33 @@ def count_unnegated(pattern: re.Pattern, text: str) -> int:
     return n
 
 
+def _personal_cues(pattern: re.Pattern, evidence) -> int:
+    """Apply the shared attribution contract to this reader's own cue vocabulary."""
+    return len(evidence.affirmed(m.group() for m in pattern.finditer(evidence.literal)))
+
+
+# Events and self-state assertions are different witnesses. Keep event signs
+# (a task worked/failed) while requiring attribution for feelings inside them.
+_PERSONAL_SIGN = _rx(r"\b(?:happy|excited|thrilled|proud|grinning|grining|smiling|laughing|giggling|"
+                     r"frustrat\w*|pissed|hate|sick of|fed up)\b")
+
+
+def _event_and_personal_cues(pattern: re.Pattern, evidence) -> int:
+    text = evidence.unquoted_text()
+    matches = list(pattern.finditer(text))
+    attributed = {(m.start, m.end): m for m in evidence.mentions(m.group() for m in matches)}
+    count = 0
+    for match in matches:
+        if _NEGATORS.search(text[max(0, match.start() - 24):match.start()].casefold()):
+            continue
+        if _PERSONAL_SIGN.search(match.group()):
+            if attributed[(match.start(), match.end())].eligible:
+                count += 1
+        else:
+            count += 1
+    return count
+
+
 def _letters(text: str) -> List[str]:
     return [c for c in text if c.isalpha()]
 
@@ -159,7 +191,12 @@ POPULATION_LEAN = 0.35
 
 def detect_signs(text: str, recent_text: Sequence[str] = (), baseline: Any = None,
                  context: Optional[Mapping[str, Any]] = None) -> List[Sign]:
-    raw = (text or "").strip()
+    metadata = context or {}
+    evidence = attribute_text(text or "", subject_id=str(metadata.get("subject_id") or ""),
+                               source_id=str(metadata.get("source_id") or ""),
+                               scope_id=str(metadata.get("scope_id") or metadata.get("recall_scope") or ""),
+                               speaker_id=metadata.get("speaker_id"))
+    raw = evidence.unquoted_text().strip()
     if not raw:
         return []
     folded = raw.casefold()
@@ -172,8 +209,8 @@ def detect_signs(text: str, recent_text: Sequence[str] = (), baseline: Any = Non
     usual_words = _usual(baseline, "avg_message_words")
 
     signs: List[Sign] = []
-    pos = count_unnegated(POSITIVE_OUTCOME, folded)
-    neg = count_unnegated(BLOCKED_NEGATIVE, folded)
+    pos = _event_and_personal_cues(POSITIVE_OUTCOME, evidence)
+    neg = _event_and_personal_cues(BLOCKED_NEGATIVE, evidence)
     laugh = bool(LAUGHTER.search(raw))
 
     # --- activation: loud or burst-punctuated, with no direction of its own
@@ -258,13 +295,15 @@ def detect_signs(text: str, recent_text: Sequence[str] = (), baseline: Any = Non
     if hedges >= 2 or (n_words and hedges / n_words >= 0.15):
         signs.append(Sign("hedging", "a lot of qualifying: not committing to what was said", f"{hedges} hedge(s)",
                           0.35, _dir(anxiety=0.6, sadness=0.2, neutral=-0.2)))
-    if count_unnegated(ANXIOUS, folded):
-        signs.append(Sign("worry_language", "wording about worry or fear", "worry cue(s)", 0.55,
+    worry_question = bool(re.match(r"^\s*what\s+if\b", evidence.unquoted_text(), re.I))
+    if _personal_cues(ANXIOUS, evidence) or worry_question:
+        signs.append(Sign("worry_language", "wording about worry or fear",
+                          "question about an uncertain outcome" if worry_question else "worry cue(s)", 0.55,
                           _dir(anxiety=1.0, neutral=-0.4, excitement=-0.2)))
-    if count_unnegated(TIRED, folded):
+    if _personal_cues(TIRED, evidence):
         signs.append(Sign("tiredness_language", "wording about being worn out", "tiredness cue(s)", 0.60,
                           _dir(fatigue=1.0, sadness=0.2, neutral=-0.4, excitement=-0.5)))
-    if count_unnegated(HOPELESS, folded):
+    if _personal_cues(HOPELESS, evidence):
         signs.append(Sign("low_hope_language", "wording about nothing helping or giving up", "low-hope cue(s)", 0.50,
                           _dir(sadness=1.0, anxiety=0.4, fatigue=0.3, neutral=-0.5, excitement=-0.7)))
     if raw.count("?") >= 3:

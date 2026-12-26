@@ -18,6 +18,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from .memory_engine import is_personal_event
+
 logger = logging.getLogger("pubcast.session_resurrector")
 
 
@@ -72,7 +74,7 @@ class SessionResurrector:
 
         episodic_summary = ""
         if include_episodic:
-            episodic_summary = await self._load_recent_episodic(user_id)
+            episodic_summary = await self._load_recent_episodic(user_id, project_id=project_id)
 
         packet = await self._prime_bridge(
             user_id=user_id,
@@ -205,24 +207,40 @@ class SessionResurrector:
 
         return []
 
-    async def _load_recent_episodic(self, user_id: str) -> str:
+    async def _load_recent_episodic(self, user_id: str, *, project_id: str) -> str:
         if not self.memory_engine:
             return ""
 
         try:
             if hasattr(self.memory_engine, "recent_for_user"):
+                reader = self.memory_engine.recent_for_user
+                # The canonical reader filters before its SQL limit. Older
+                # adapters may lack these keywords; retain their call shapes
+                # and enforce the same admission boundary on returned rows.
+                filters = {}
+                try:
+                    parameters = inspect.signature(reader).parameters
+                except (TypeError, ValueError):
+                    parameters = {}
+                accepts_keywords = any(p.kind == inspect.Parameter.VAR_KEYWORD
+                                       for p in parameters.values())
+                for name, value in (("project_id", project_id), ("include_personal", False)):
+                    if name in parameters or accepts_keywords:
+                        filters[name] = value
                 try:
                     events = await asyncio.to_thread(
-                        self.memory_engine.recent_for_user,
+                        reader,
                         self.data_dir,
                         user_id=user_id,
                         limit=5,
+                        **filters,
                     )
                 except TypeError:
                     events = await asyncio.to_thread(
-                        self.memory_engine.recent_for_user,
+                        reader,
                         user_id,
                         limit=5,
+                        **filters,
                     )
             else:
                 return ""
@@ -230,10 +248,11 @@ class SessionResurrector:
             logger.warning("Could not load episodic memory: %s", exc)
             return ""
 
+        eligible = [event for event in events or []
+                    if isinstance(event, dict) and not is_personal_event(event)
+                    and event.get("project_id") in (None, project_id)]
         lines = []
-        for event in list(events or [])[-3:]:
-            if not isinstance(event, dict):
-                continue
+        for event in eligible[-3:]:
             summary = event.get("summary") or event.get("text") or event.get("kind") or event.get("event_type")
             if summary:
                 lines.append(f"- {str(summary)[:140]}")

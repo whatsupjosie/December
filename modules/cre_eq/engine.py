@@ -25,6 +25,7 @@ from .models import (
     TestResult,
     TestSpec,
 )
+from .text_evidence import attribute_text, packet_text_evidence
 
 
 class ObservationExtractor:
@@ -35,7 +36,7 @@ class ObservationExtractor:
 
     def extract(self, packet: ObservationPacket) -> List[Evidence]:
         evidence: List[Evidence] = []
-        text = packet.text or ""
+        text = packet_text_evidence(packet).unquoted_text()
 
         if packet.explicit_report:
             evidence.append(Evidence(
@@ -171,6 +172,9 @@ class AffectiveHypothesisEngine:
 
         text = packet.text.lower()
         direct = packet.explicit_report.lower() if packet.explicit_report else ""
+        attributed = packet_text_evidence(packet)
+        direct_evidence = attribute_text(packet.explicit_report or "", subject_id=packet.subject_id,
+                                         source_id=attributed.source_id, scope_id=attributed.scope_id)
 
         keyword_sets = {
             "excitement": {"excited", "thrilled", "amazing", "fantastic", "great", "love", "yes", "did it", "holy shit", "elated", "ecstatic", "happy", "joy"},
@@ -182,10 +186,19 @@ class AffectiveHypothesisEngine:
             "fatigue": {"tired", "exhausted", "sleepy", "can't think", "done", "worn out"},
         }
         for state, terms in keyword_sets.items():
-            hits = [term for term in terms if self._contains_term(text, term) or self._contains_term(direct, term)]
+            mentions = (*attributed.mentions(terms), *direct_evidence.mentions(terms))
+            hits = sorted({m.term for m in mentions if m.eligible})
             if hits:
                 scores[state] += min(0.35, 0.12 * len(hits))
                 support[state].append(f"lexical signal(s): {', '.join(hits)}")
+            denied = sorted({m.term for m in mentions if m.denied})
+            if denied:
+                scores[state] -= min(0.12, 0.04 * len(denied))
+                contradict[state].append("denied current self-report: " + ", ".join(denied))
+            if any(not m.eligible and not m.denied for m in mentions):
+                note = "Quoted, reported, other-subject, noncurrent or unresolved wording is not current self-state evidence."
+                if note not in assumptions:
+                    assumptions.append(note)
 
         feature = {e.label: e.value for e in evidence}
         if float(feature.get("typing_wpm", 0.0) or 0.0) > 70:
@@ -212,7 +225,7 @@ class AffectiveHypothesisEngine:
             assumptions.append("capitalization deviation is treated as an arousal/expressivity signal, not a direct emotion marker")
 
         if packet.recent_text:
-            recent = " ".join(packet.recent_text).lower()
+            recent = " ".join(attribute_text(t).personal_text() for t in packet.recent_text).lower()
             if "i'm fine" in recent or "im fine" in recent:
                 scores["frustration"] += 0.06
                 scores["sadness"] += 0.04
@@ -225,9 +238,9 @@ class AffectiveHypothesisEngine:
                 "anxious": "anxiety", "fear": "anxiety",
                 "sad": "sadness", "grief": "grief", "mourning": "grief",
             }
-            mentioned = [state for state in self.STATES if self._contains_term(direct, state)]
+            mentioned = [state for state in self.STATES if direct_evidence.affirmed((state,))]
             for alias, state in aliases.items():
-                if self._contains_term(direct, alias):
+                if direct_evidence.affirmed((alias,)):
                     mentioned.append(state)
             mentioned = list(dict.fromkeys(mentioned))
             if mentioned:

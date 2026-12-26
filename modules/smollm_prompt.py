@@ -123,6 +123,8 @@ def render_chat(turn: dict, profile: str = "full") -> tuple[str, str, list[dict]
     if compact and len(history) > COMPACT_MAX_HISTORY:
         history = history[-COMPACT_MAX_HISTORY:]
     system.append("The latest user request and its requested output format take priority over general conversational style. Do not repeat the request or the background. For manuscript work, return only the requested new prose.")
+    if turn.get("_word_reference"):
+        system.append(turn["_word_reference"])
     system_text = with_eq_foundation("\n".join(system))
     messages = [{"role": "system", "content": system_text}, *history, {"role": "user", "content": source}]
     wire = json.dumps(messages, ensure_ascii=False, separators=(",", ":"))

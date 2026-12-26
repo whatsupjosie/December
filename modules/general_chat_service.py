@@ -96,13 +96,14 @@ async def run_general_chat_turn(
     )
 
     try:
-        result = await generate_with_profile(
-            config,
-            profile,
-            exact_user_text,
-            system=GENERAL_CHAT_SYSTEM,
-            overrides=dict(options or {}),
-        )
+        from .twoi_wordnet import speaking_context, consult
+        system = await speaking_context(GENERAL_CHAT_SYSTEM, exact_user_text)
+
+        async def send(extra):
+            return await generate_with_profile(config, profile, exact_user_text,
+                system=system + "\n" + extra, overrides=dict(options or {}))
+
+        result = await consult(exact_user_text, send, lambda r: r.text)
     except Exception as exc:
         raise GeneralChatProviderError(
             f"{type(exc).__name__}: {exc or 'provider failed without detail'}",

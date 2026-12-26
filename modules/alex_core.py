@@ -96,6 +96,7 @@ class MemoryNode:
     keywords: List[str]
     last_accessed: datetime = field(default_factory=datetime.now)
     access_count: int = 0
+    recall_scope: str = ""
 
 
 @dataclass
@@ -185,7 +186,8 @@ class MemoryCore:
             emotional_valence=emotional_state.get('valence', 0.0),
             emotional_intensity=emotional_state.get('intensity', 0.0),
             emotional_tags=self._extract_emotion_tags(emotional_state),
-            keywords=keywords
+            keywords=keywords,
+            recall_scope=str((context or {}).get("recall_scope") or ""),
         )
         
         # Store in diary
@@ -210,7 +212,7 @@ class MemoryCore:
         return memory
     
     def recall(self, query: str = None, emotion: str = None, 
-               days_back: int = 7, limit: int = 10) -> List[MemoryNode]:
+               days_back: int = 7, limit: int = 10, *, recall_scope: str = "") -> List[MemoryNode]:
         """Retrieve relevant memories"""
         candidates: Set[str] = set()
         
@@ -228,13 +230,13 @@ class MemoryCore:
         
         # If no search criteria, use recent memories
         if not candidates:
-            return list(self._recent_memories)[-limit:]
+            return [m for m in self._recent_memories if m.recall_scope == recall_scope][-limit:]
         
         # Load and score candidates
         memories = []
         for memory_id in candidates:
             memory = self._load_memory(memory_id)
-            if memory and (datetime.now() - memory.timestamp).days <= days_back:
+            if memory and memory.recall_scope == recall_scope and (datetime.now() - memory.timestamp).days <= days_back:
                 memories.append(memory)
         
         # Sort by relevance (recency + access count)
@@ -459,6 +461,7 @@ class MemoryCore:
             'emotional_tags': memory.emotional_tags,
             'keywords': memory.keywords,
             'last_accessed': memory.last_accessed.isoformat(),
+            'recall_scope': memory.recall_scope,
             'access_count': memory.access_count
         }
     
@@ -474,6 +477,7 @@ class MemoryCore:
             emotional_tags=data['emotional_tags'],
             keywords=data['keywords'],
             last_accessed=datetime.fromisoformat(data['last_accessed']),
+            recall_scope=str(data.get('recall_scope') or ''),
             access_count=data['access_count']
         )
 
@@ -830,7 +834,14 @@ class AlexCore:
         # Analyze user state from input — the existing keyword/threshold pass.
         # This is the safety-critical path (stress_words -> ANCHOR, grounding
         # anchors) and runs completely unmodified, first, unconditionally.
-        self._analyze_input(text, typing_speed)
+        from .cre_eq.text_evidence import attribute_text
+        state_evidence = attribute_text(
+            text, subject_id=self.user_id, source_id=str((metadata or {}).get("source_id") or ""),
+            scope_id=str((metadata or {}).get("recall_scope") or ""),
+            speaker_id=(metadata or {}).get("speaker_id"),
+        )
+        self._last_text_state_evidence = state_evidence
+        self._analyze_input(text, typing_speed, state_evidence=state_evidence)
         
         # Determine appropriate AI state
         self._update_ai_state()
@@ -878,17 +889,18 @@ class AlexCore:
         anchor_message = self._check_grounding()
         
         # Recall relevant memories
-        relevant_memories = self.memory.recall(query=text, limit=5)
+        scope = str((metadata or {}).get("recall_scope") or "")
+        relevant_memories = self.memory.recall(query=text, limit=5, recall_scope=scope)
         
         # Store this interaction
         emotional_state = {
-            'valence': self._estimate_valence(text),
+            'valence': self._estimate_valence(text, state_evidence=state_evidence),
             'intensity': self._user_state.stress_level
         }
         # Recalled memory now reaches Alex's private prompt, so LIMITED turns are only
         # stored when their own policy allows persistent memory (invalid labels fail closed).
         if self._may_persist_text(metadata):
-            self.memory.store(text, emotional_state)
+            self.memory.store(text, emotional_state, context={"recall_scope": scope})
         self.save_state_snapshot()
         hook = self.after_turn_hook
         if hook is not None:
@@ -987,7 +999,7 @@ class AlexCore:
         self._last_play_frame = verdict.to_dict()
         return verdict
 
-    def _analyze_input(self, text: str, typing_speed: float):
+    def _analyze_input(self, text: str, typing_speed: float, *, state_evidence=None):
         """Analyze user state from input characteristics"""
         distress = False
         # Typing speed analysis
@@ -1015,8 +1027,11 @@ class AlexCore:
             if not joking:
                 distress = True
 
-        # Confusion indicators
-        if self._keyword_hit(text_lower, ('confused', 'dont understand', "don't understand", 'lost', 'unclear')):
+        # Share source/subject/polarity evidence with PEQ, CRE and the diary.
+        # Independent event, safety and play checks keep the original turn.
+        from .cre_eq.text_evidence import attribute_text
+        personal = state_evidence or attribute_text(text, subject_id=self.user_id)
+        if personal.affirmed(('confused', 'dont understand', "don't understand", 'lost', 'unclear')):
             self._user_state.clarity_score = max(0.0, self._user_state.clarity_score - 0.3)
             distress = True
 
@@ -1024,11 +1039,12 @@ class AlexCore:
         # frustration with the thing, not depleted energy: it raises stress a
         # little and never drains the battery. "not tired", "retired" are not
         # fatigue at all.
-        fatigue_probe = self._TIRED_OF.sub(" ", text_lower)
-        if fatigue_probe != text_lower:
+        tired_of = personal.affirmed(('tired of',))
+        if tired_of:
             self._user_state.stress_level = min(1.0, self._user_state.stress_level + 0.15)
             distress = True
-        if self._keyword_hit(fatigue_probe, ('tired', 'exhausted', 'cant think', "can't think", 'drained', 'overwhelmed')):
+        fatigue = personal.affirmed(('tired', 'exhausted', 'cant think', "can't think", 'drained', 'overwhelmed'))
+        if any(not any(m.start <= cue.start < m.end for m in tired_of) for cue in fatigue):
             self._user_state.energy_level = max(0.0, self._user_state.energy_level - 0.3)
             distress = True
         # Hostile/profane turns are not evidence of calm. They do not change
@@ -1180,18 +1196,19 @@ class AlexCore:
                 return anchor.deploy(self._user_state)
         return None
     
-    def _estimate_valence(self, text: str) -> float:
+    def _estimate_valence(self, text: str, *, state_evidence=None) -> float:
         """Estimate emotional valence from text"""
-        text_lower = text.lower()
+        from .cre_eq.text_evidence import attribute_text
+        evidence = state_evidence or attribute_text(text, subject_id=self.user_id)
         
         positive_words = ['happy', 'joy', 'love', 'great', 'wonderful', 'amazing', 'excited']
         negative_words = ['sad', 'angry', 'hate', 'terrible', 'awful', 'frustrated', 'upset']
         
-        # Whole-word and negation-aware, through the same _keyword_hit that
-        # _analyze_input uses. A raw substring count stored "I'm not upset"
-        # (a correction) as a negative memory, the opposite of what was said.
-        pos_count = sum(1 for word in positive_words if self._keyword_hit(text_lower, (word,)))
-        neg_count = sum(1 for word in negative_words if self._keyword_hit(text_lower, (word,)))
+        # Count predicates attributable to the speaker, not descriptions of
+        # other people/objects. Denial and quotation retain their own evidence
+        # and cannot become a negative diary tag after reopening.
+        pos_count = len({m.term for m in evidence.affirmed(positive_words)})
+        neg_count = len({m.term for m in evidence.affirmed(negative_words)})
         
         if pos_count + neg_count == 0:
             return 0.0

@@ -47,7 +47,7 @@ from .pubpartner_provider import PubPartnerProviderDispatcher
 from .pubpartner_voice import AlexPersonalizationEngine
 from .pubpartner_rephrase import AlexRephrasingEngine, local_model_generator
 from .pubpartner_profiles import PubPartnerProfileStore
-from .pubpartner_guidance import PubPartnerGuidanceStore
+from .pubpartner_guidance import PubPartnerGuidanceStore, resolve_for_turn, response_choice
 from .pubpartner_blackbox_light import PubPartnerBlackboxLight
 from .pubpartner_tokens import PubPartnerTokenCounter
 from .pubpartner_durable import (append_row, chain_rows, last_chain_hash, tail_lines, torn_warning,
@@ -141,14 +141,16 @@ def _clip(text: str, limit: int) -> str:
     return text[: max(0, limit - 1)] + "…"
 
 
+PRIVATE_ROOMS = frozenset({"pubpartner", "phone", "private", "dressing_room"})
+
+
 def _turn_audience(task: Optional[Dict[str, Any]], room_id: str) -> str:
     requested = str(
         (task or {}).get("audience") or (task or {}).get("visibility") or ""
     ).casefold()
     # A client cannot turn a shared physical room into a private channel just
     # by setting task.audience="private". That would expose personal memories.
-    private_rooms = {"pubpartner", "phone", "private", "dressing_room"}
-    if room_id not in private_rooms:
+    if room_id not in PRIVATE_ROOMS:
         return requested if requested in {"shared", "public"} else "shared"
     if requested in {"shared", "public"}:
         return requested
@@ -561,6 +563,7 @@ class MemoryRef:
     # Why this memory came back, in plain words. Emitted only when present, so packets that carry no
     # explanation (everything before stepping stones) are byte-for-byte what they were.
     why: str = ""
+    indirect: bool = False
 
     def compact(self) -> Dict[str, Any]:
         packed = {
@@ -1042,9 +1045,17 @@ class PubPartnerSpine:
         primer = UserPrimer.from_payload(user_id, user_primer)
         provider_profile = ProviderProfile.from_payload(provider)
         turn_audience = _turn_audience(task, room_id)
+        # Scope is derived by the host. Old diary entries without provenance stay
+        # readable by their owner but cannot be assigned to a friend by guessing.
+        scope = self.memory_scope(user_id, profile.friend_id, project_id, room_id)
+        if turn_audience != "private" and room_id in PRIVATE_ROOMS:
+            scope = "aud_" + _sha256_text(json.dumps([scope, turn_audience]))[:48]
+        diary_scope = _sha256_text(json.dumps(
+            [user_id, profile.friend_id, project_id, room_id, turn_audience], ensure_ascii=False))
         if history is None and turn_audience == "private":
             history = self._saved_private_history(
                 user_id=user_id, session_id=session_id, friend_id=profile.friend_id,
+                project_id=project_id, room_id=room_id,
             )
         source = self.vault.store(
             user_id=user_id,
@@ -1086,7 +1097,7 @@ class PubPartnerSpine:
         # Jeremy receives a memory pointer, not a lossy rewrite of the user text.
         jeremy_problems: List[str] = []
         await self._jeremy_remember(
-            self.memory_scope(user_id, profile.friend_id, project_id, room_id),
+            scope,
             f"Exact user turn preserved as {source.source_id} sha256={source.sha256} kind={source.kind}: {_clip(message, 500)}",
             memory_type="event" if source.kind == "message" else "instruction",
             importance=7 if source.kind in _EXACT_TEXT_KINDS else 5,
@@ -1096,7 +1107,7 @@ class PubPartnerSpine:
         )
 
         memories = await self._jeremy_memories(
-            self.memory_scope(user_id, profile.friend_id, project_id, room_id),
+            scope,
             message, history or [], max_memories=max_memories, problems=jeremy_problems,
             exclude_source_ids=(source.source_id,),
         )
@@ -1115,7 +1126,8 @@ class PubPartnerSpine:
                     text=message,
                     project_id=project_id,
                     room_id=room_id,
-                    metadata={"source_id": source.source_id, "content_kind": source.kind},
+                    metadata={"source_id": source.source_id, "content_kind": source.kind,
+                              "recall_scope": diary_scope},
                 )
             except Exception as exc:
                 # A failed Alex analysis must not destroy the user's turn. Fall back
@@ -1128,13 +1140,14 @@ class PubPartnerSpine:
 
             # Alex's own remembered content reaches the model only on the user's private
             # audience (same rule as guidance below), selected by relevance to this message.
-            if turn_audience == "private" and hasattr(self.alex_bridge, "recalled_for_speaker"):
+            if turn_audience == "private" and max_memories > 0 and hasattr(self.alex_bridge, "recalled_for_speaker"):
                 try:
                     have = {m.text for m in memories}
                     for row in self.alex_bridge.recalled_for_speaker(
-                            user_id=user_id, query=message, limit=min(3, max_memories)):
+                            user_id=user_id, query=message, limit=min(3, max_memories), recall_scope=diary_scope):
                         if row["text"] in have:
                             continue
+                        have.add(row["text"])
                         memories.append(MemoryRef(
                             id=f"alex:{row['id']}", kind=row["kind"], text=row["text"],
                             importance=6, source="alex_memory"))
@@ -1180,17 +1193,10 @@ class PubPartnerSpine:
             if turn_audience == "private"
             else []
         )
-        # Contextual Meaning Resolver (2026-12-14): a turn-level reading of what the
-        # message means, kept beside the exact words and never replacing them.
-        # Shadow only: recorded on the turn and in the turn log, not given to the
-        # model. Nothing feeds it witnesses yet, and a reader earns a place in the
-        # prompt by its record (heart-and-mind blueprint, law 11).
-        meaning_block = self._resolve_meaning(message=message, source=source, history=history,
-                                              relationship_guidance=relationship_guidance, task=task)
         # Relationship lessons are user-owned guidance derived from explicit
         # encounters. Keep their provenance visible in FCP1 rather than silently
         # blending them into generic profile text.
-        guidance = [*relationship_guidance, *guidance][:16]
+        guidance = resolve_for_turn(relationship_guidance, guidance, message=message)[:16]
         if companion:
             guidance = [*guidance, *companion["guidance"][:6]]
         docked_recall = None
@@ -1235,6 +1241,28 @@ class PubPartnerSpine:
         )
         if cartridge_memories:
             memories = [*cartridge_memories, *memories][:max_memories]
+        # Only consider evidence still present after all private selection and budgets.
+        if turn_audience == "private":
+            choice = response_choice(guidance, memories, alex_packet)
+            if choice:
+                guidance.append(choice)
+        prompt_policy = self.prompt_policy(source, prompt_mode=prompt_mode)
+        personal_notes = []
+        if source.kind == "message" and prompt_policy["include_source_text"]:
+            from .twoi_wordnet import conversation_reference
+            import asyncio as _lookup_tasks
+            reference = await _lookup_tasks.to_thread(conversation_reference, message)
+            if reference:
+                guidance.append({"source": "twoi_wordnet", "kind": "reference", "text": reference})
+            if turn_audience == "private":
+                personal_notes = self.guidance_store.meanings(
+                    user_id, profile.friend_id, project_id or "default", message)
+                guidance.extend(personal_notes)
+        # Reuse the authorized snapshot. Only pointers go to the shadow reader
+        # and its log. A saved possibility cannot outrank the literal reading.
+        meaning_block = self._resolve_meaning(
+            message=message, source=source, history=history, task=task,
+            relationship_guidance=relationship_guidance, personal_notes=personal_notes)
         packet = FCP1Packet(
             language=language or primer.language,
             user=primer,
@@ -1254,7 +1282,6 @@ class PubPartnerSpine:
             work_notes=work_notes_block,
             cartridge=cartridge_context,
         )
-        prompt_policy = self.prompt_policy(source, prompt_mode=prompt_mode)
         llm_prompt_text = packet.as_compact_text(include_source_text=prompt_policy["include_source_text"])
         llm_prompt_json = packet.as_json(include_source_text=prompt_policy["include_source_text"])
         turn_id = f"turn_{int(_now() * 1000)}_{uuid.uuid4().hex[:8]}"
@@ -1336,6 +1363,7 @@ class PubPartnerSpine:
         allow_fallback: bool = True,
         knowledge: Optional[Dict[str, Any]] = None,
         behaviour: Optional[Dict[str, Any]] = None,
+        pin_provider: bool = False,
     ) -> Dict[str, Any]:
         """Build an FCP1 turn, dispatch it to a provider, then restore friend voice.
 
@@ -1407,7 +1435,7 @@ class PubPartnerSpine:
             failure_stage = 'provider_dispatch'
             provider_switch: Optional[Dict[str, Any]] = None
             # A provider diagnostic tests exactly the AI asked for, so it never switches.
-            if self.ai_choice is not None and (task or {}).get("mode") != "provider_diagnostic":
+            if self.ai_choice is not None and not pin_provider and (task or {}).get("mode") != "provider_diagnostic":
                 provider_result, provider_switch = await self.ai_choice.dispatch(
                     user_id or "anon", turn, dispatch_config, self.provider_dispatcher)
             else:
@@ -1968,7 +1996,7 @@ class PubPartnerSpine:
         }
 
     def _saved_private_history(self, *, user_id: str, session_id: str,
-                               friend_id: str, exchanges: int = 4) -> List[Dict[str, str]]:
+                               friend_id: str, project_id: str, room_id: str, exchanges: int = 4) -> List[Dict[str, str]]:
         """Resume an authenticated friend's completed private dialogue from disk.
 
         Only completed real-provider replies are conversation history. Exact user
@@ -1988,6 +2016,8 @@ class PubPartnerSpine:
                 continue
             saved_friend = (fcp1.get("f") or {}).get("id")
             saved_project = fcp1.get("proj") or {}
+            if saved_project.get("id") != project_id or saved_project.get("room") != room_id:
+                continue
             if saved_friend != friend_id or _turn_audience(fcp1.get("task"), str(saved_project.get("room") or "")) != "private":
                 continue
             provider = row.get("provider_result") or {}
@@ -2210,7 +2240,7 @@ class PubPartnerSpine:
                 stone_items = [
                     FusionItem(key=item.excerpt, source_id=item.source_id, payload=MemoryRef(
                         id=f"stone:{item.stone_id}", kind="said", text=item.excerpt, importance=item.importance,
-                        source="pubpartner_stones", why=explain_stone(item)))
+                        source="pubpartner_stones", why=explain_stone(item), indirect=item.ring == 2))
                     for item in recalled
                 ]
                 jeremy_items = [FusionItem(key=ref.text, source_id="", payload=ref) for ref in jeremy_refs]
@@ -2398,6 +2428,7 @@ class PubPartnerSpine:
         tmp.replace(path)
 
     def _resolve_meaning(self, *, message: str, source: SourceRecord,
+                         personal_notes: Sequence[Dict[str, Any]],
                          history: Optional[Sequence[Dict[str, Any]]],
                          relationship_guidance: Sequence[Dict[str, Any]],
                          task: Optional[Dict[str, Any]]) -> Dict[str, Any]:
@@ -2411,7 +2442,9 @@ class PubPartnerSpine:
         task = task if isinstance(task, dict) else {}
         attention = task.get("attention")
         try:
+            refs = [f"personal_meaning:{note['id']}:{note['entry']}" for note in personal_notes]
             state = self.meaning_resolver.resolve(
+                witnesses=[{"ref": ref, "meaning": ref} for ref in refs],
                 utterance=message, source_ref=source.source_id, history=list(history or []),
                 relationship_guidance=relationship_guidance,
                 active_frame=str(task.get("active_frame") or ""),

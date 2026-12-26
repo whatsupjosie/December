@@ -37,6 +37,26 @@ class ActorRole(Enum):
     UNCLEAR = "unclear"  # Can't determine
 
 
+_QUOTED_SPAN = re.compile(r'"[^"\n]*"|“[^”\n]*”|(?<!\w)\'[^\n]*?\'(?!\w)|`[^`\n]*`')
+_OTHER_SUBJECT = re.compile(
+    r"\b(?:is|are|was|were|looks?|seems?|feels?|became|has been|have been|[a-z]+'s|they're)\s+"
+    r"(?:(?:very|quite|really|totally|so|already|utterly|still|too|just|a bit|completely)\s+)*"
+    r"(?:tired\b|drained\b|exhausted\b|overwhelmed\b|lost\b|confused\b|unclear\b|burned out\b)"
+)
+
+
+def personal_state_evidence(message: str) -> str:
+    """Compatibility view of attributed text; the literal source stays intact.
+
+    State readers use ``attribute_text(...).mentions(...)`` so denied and
+    unresolved predicates remain distinguishable. Event/crisis/request readers
+    continue to receive the original complete message.
+    """
+    from modules.cre_eq.text_evidence import attribute_text
+    return attribute_text(message).personal_text()
+
+
+
 class SubjectRole(Enum):
     """What/who is the target or subject?"""
     SELF = "self"  # The action/emotion is about them
@@ -469,10 +489,10 @@ class ContextDisambiguator:
             contexts.append(EmotionContext.AUTONOMY)
         
         # Check fatigue/burnout contexts
-        if re.search(
-            r'\b(tired|exhausted|burned out|drained|overwhelmed|running on empty|no energy)\b',
-            msg_lower
-        ):
+        from modules.cre_eq.text_evidence import attribute_text
+        if attribute_text(message).affirmed((
+            "tired", "exhausted", "burned out", "drained", "overwhelmed", "running on empty", "no energy"
+        )):
             contexts.append(EmotionContext.FATIGUE)
         
         # Default if nothing matched
@@ -497,6 +517,8 @@ class ContextDisambiguator:
         "I give up trying to park", "let's end it here", "dying of laughter").
         """
         msg_lower = message.lower()
+        from modules.cre_eq.text_evidence import attribute_text
+        personal = attribute_text(message)
         
         # Crisis markers (0.9-1.0)
         if re.search(
@@ -506,10 +528,7 @@ class ContextDisambiguator:
             return 1.0
         
         # High intensity (0.7-0.9)
-        if re.search(
-            r'\b(devastated|horrified|terrified|rage|can\'t breathe|hopeless|worthless)\b',
-            msg_lower
-        ):
+        if personal.affirmed(("devastated", "horrified", "terrified", "rage", "can't breathe", "hopeless", "worthless")):
             return 0.85
         
         # Grief, harm and betrayal (0.8): below crisis, above everyday upset.
@@ -520,24 +539,16 @@ class ContextDisambiguator:
             return 0.8
 
         # Burnout, being stuck, guilt (0.65)
-        if re.search(
-            r"\b(burned out|burnt out|exhausted|drained|running on empty|trapped|stuck|no choice|guilty|my fault|ashamed)\b",
-            msg_lower
-        ):
+        if personal.affirmed(("burned out", "burnt out", "exhausted", "drained", "running on empty", "trapped", "stuck",
+                              "no choice", "guilty", "my fault", "ashamed")):
             return 0.65
 
         # Moderate-high (0.5-0.7)
-        if re.search(
-            r'\b(upset|angry|sad|scared|anxious|hurting)\b',
-            msg_lower
-        ):
+        if personal.affirmed(("upset", "angry", "sad", "scared", "anxious", "hurting")):
             return 0.65
         
         # Moderate (0.3-0.5)
-        if re.search(
-            r'\b(frustrated|concerned|worried|bothered|bothers me)\b',
-            msg_lower
-        ):
+        if personal.affirmed(("frustrated", "concerned", "worried", "bothered", "bothers me")):
             return 0.45
         
         # Everyday wins (0.4): a plain win ("I got the part!", "we nailed it", "I hit the target") is felt, not

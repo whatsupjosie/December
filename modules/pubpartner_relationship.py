@@ -31,6 +31,8 @@ from .pubpartner_names import id_stem
 
 SCHEMA_VERSION = "PubPartnerRelationship.v1"
 MAX_LESSON_TEXT = 600
+MAX_EXCEPTION_TEXT = 240
+MAX_EXCEPTIONS = 20
 MAX_EXCERPT = 700
 VALID_STATUS = {"provisional", "confirmed", "rejected", "superseded"}
 VALID_SCOPE = {"global", "project", "session", "creative", "technical", "emotional", "temporary"}
@@ -52,6 +54,28 @@ def _hash_payload(payload: Dict[str, Any]) -> str:
 def _clip(text: Any, limit: int = MAX_EXCERPT) -> str:
     value = str(text or "")
     return value if len(value) <= limit else value[: max(0, limit - 1)] + "…"
+
+
+def _validated_exceptions(exceptions: Optional[Iterable[str]]) -> List[str]:
+    """Preserve each qualification whole, or reject before touching the store.
+
+    These are the existing storage limits. Silently clipping an exception can
+    remove the condition that makes a lesson appropriate, so overflow is an
+    input error just as it is for the lesson's main text.
+    """
+    if isinstance(exceptions, (str, bytes)):
+        raise ValueError("lesson exceptions must be an iterable of strings")
+    kept: List[str] = []
+    for value in exceptions if exceptions is not None else ():
+        text = str(value)
+        if not text.strip():
+            continue
+        if len(text) > MAX_EXCEPTION_TEXT:
+            raise ValueError(f"each lesson exception must be <= {MAX_EXCEPTION_TEXT} characters")
+        if len(kept) >= MAX_EXCEPTIONS:
+            raise ValueError(f"a lesson must have <= {MAX_EXCEPTIONS} nonempty exceptions")
+        kept.append(text)
+    return kept
 
 
 def _tokens(value: Any) -> set[str]:
@@ -171,6 +195,7 @@ class RelationshipEngine:
             raise ValueError("lesson text is required")
         if len(text) > MAX_LESSON_TEXT:
             raise ValueError(f"lesson text must be <= {MAX_LESSON_TEXT} characters")
+        exceptions = _validated_exceptions(exceptions)
         kind = kind if kind in VALID_KIND else "preference"
         scope = scope if scope in VALID_SCOPE else "global"
         status = status if status in VALID_STATUS else "provisional"
@@ -188,6 +213,11 @@ class RelationshipEngine:
                     str(row.get("project_id", "*")), str(row.get("session_id", "*")),
                 )
                 if existing == key and row.get("status") != "rejected":
+                    if exceptions and exceptions != (row.get("exceptions") or []):
+                        raise ValueError(
+                            "lesson already exists with different exceptions; "
+                            "update the existing lesson instead"
+                        )
                     evidence = list(dict.fromkeys([*(row.get("evidence_ids") or []), *(evidence_ids or [])]))[-50:]
                     row["evidence_ids"] = evidence
                     row["confidence"] = max(float(row.get("confidence", 0.0)), confidence)
@@ -211,7 +241,7 @@ class RelationshipEngine:
                 confidence=confidence,
                 source=str(source or "manual")[:80],
                 evidence_ids=list(dict.fromkeys(str(v)[:160] for v in (evidence_ids or []) if str(v).strip()))[-50:],
-                exceptions=[str(v)[:240] for v in (exceptions or []) if str(v).strip()][:20],
+                exceptions=exceptions,
                 metadata=dict(metadata or {}),
             ).to_dict()
             rows.append(lesson)
@@ -252,6 +282,9 @@ class RelationshipEngine:
         patch: Dict[str, Any],
     ) -> Dict[str, Any]:
         allowed = {"text", "kind", "scope", "project_id", "session_id", "status", "confidence", "exceptions", "metadata"}
+        # Validate even before reading: the read helper may create a pair's
+        # directory. A rejected correction must leave its previous state intact.
+        exceptions = _validated_exceptions(patch["exceptions"]) if "exceptions" in patch else None
         with self._lock:
             rows = self._read_lessons(user_id, friend_id)
             for row in rows:
@@ -273,7 +306,7 @@ class RelationshipEngine:
                     elif key == "confidence":
                         value = max(0.0, min(1.0, float(value)))
                     elif key == "exceptions":
-                        value = [str(v)[:240] for v in (value or []) if str(v).strip()][:20]
+                        value = exceptions
                     elif key == "metadata":
                         value = dict(value or {}) if isinstance(value, dict) else row.get("metadata", {})
                     else:

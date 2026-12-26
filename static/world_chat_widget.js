@@ -7,7 +7,7 @@
   const clientName = () => identity().username || identity().user_id || localStorage.getItem('pubcast.clientId') || 'anon';
   const requestTimeoutMs = 12000;
   const fetchRoom = async (url, options = {}) => {
-    const response = await fetch(url, { ...options, cache: 'no-store', signal: AbortSignal.timeout(requestTimeoutMs), headers: {'Accept':'application/json', ...(options.headers || {})} });
+    const response = await fetch(url, { ...options, cache: 'no-store', signal: options.signal || AbortSignal.timeout(requestTimeoutMs), headers: {'Accept':'application/json', ...(options.headers || {})} });
     if (!response.ok) {
       let detail;
       try { detail = (await response.json()).detail; } catch (_) {}
@@ -81,13 +81,150 @@
       });
       return button;
     }
+    // The shared room, its websocket and its export never receive private findings.
+    const ownerToken = () => ROOM === 'hostline' && identity().role === 'owner'
+      ? window.ReachAuth?.getToken?.() || '' : '';
+    let privateSession = '';
+    let before = '', openRevision = '';
+    const history = document.createElement('button');
+    history.type = 'button';
+    history.hidden = true;
+    if (ROOM === 'hostline') root.insertBefore(history, log);
+    function pageOfPlans(cursor) {
+      before = cursor;
+      openRevision = '';
+      previous = '';
+      log.querySelectorAll('[data-jeremy-private]').forEach(node => node.remove());
+      void refresh();
+    }
+    function renderPlan(entry, message, token) {
+      const reading = message.interpretation;
+      if (reading?.recipient === 'pub_manager') {
+        const detail = document.createElement('details');
+        const heading = document.createElement('summary');
+        heading.textContent = 'Pub Manager review · 2i dictionary and thesaurus';
+        detail.append(heading);
+        const note = text => {
+          const line = document.createElement('p');
+          line.textContent = text;
+          detail.append(line);
+        };
+        if (reading.goal) note('Stated outcome — ' + reading.goal);
+        for (const sense of reading.dictionary || []) {
+          const definitions = sense.sample_definitions || [sense.shared_definition];
+          note(sense.word + ' — ' + definitions.join(' / '));
+        }
+        if (reading.lookup_incomplete) note('Part of the offline lookup was unavailable.');
+        note('WordNet 3.1 · Princeton University. Possible meanings only. No work authorized.');
+        entry.append(detail);
+      }
+      const plan = message.blueprint;
+      if (!plan) return;
+      const line = document.createElement('p');
+      entry.append(line);
+      if (plan.state === 'withdrawn') {
+        line.textContent = 'Blueprint withdrawn. No current permission.';
+        return;
+      }
+      line.textContent = plan.pitch;
+      const detail = document.createElement('details');
+      const summary = document.createElement('summary');
+      const labels = {pending: 'Awaiting your decision', approved: 'Prototype approved',
+        revoked: 'Permission revoked', declined: 'Declined'};
+      summary.textContent = 'Blueprint · ' + labels[plan.state] + ' · No work started';
+      const body = document.createElement('div');
+      body.textContent = plan.plan;
+      const controls = document.createElement('div');
+      controls.className = 'world-actions';
+      const outcome = document.createElement('div');
+      outcome.setAttribute('role', 'status');
+      detail.append(summary, body, controls, outcome);
+      detail.open = openRevision === plan.revision;
+      detail.ontoggle = () => {
+        if (!detail.isConnected) return;
+        if (detail.open) openRevision = plan.revision;
+        else if (openRevision === plan.revision) openRevision = '';
+      };
+      entry.append(detail);
+      function action(label, decision) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = label;
+        btn.onclick = async () => {
+          if (token !== ownerToken() || !detail.isConnected) return;
+          if (decision === 'approve-prototype' && !window.confirm(
+            'Allow an isolated prototype of this exact blueprint? No work will start. Production changes are excluded.')) return;
+          if (token !== ownerToken()) return;
+          for (const child of controls.children) child.disabled = true;
+          try {
+            await fetchRoom('/api/cricket/jeremy/blueprints', {
+              method: 'POST', headers: {'Content-Type': 'application/json'},
+              body: JSON.stringify({id: message.privateFinding, revision: plan.revision, decision}),
+            });
+            if (token !== ownerToken()) return;
+            outcome.textContent = 'Decision recorded. No job started.';
+            void refresh();
+          } catch (error) {
+            outcome.textContent = 'Decision unconfirmed. Check the recorded state before retrying. ' + error.message;
+            for (const child of controls.children) child.disabled = false;
+          }
+        };
+        controls.append(btn);
+      }
+      if (plan.can_approve) action('Approve prototype', 'approve-prototype');
+      if (plan.state === 'pending') {
+        action('Decline', 'decline');
+        if (!plan.can_approve) outcome.textContent = 'Unknown build. Approval unavailable.';
+      }
+      if (plan.state === 'approved') action('Revoke permission', 'revoke');
+    }
+    function forgetFindings() {
+      history.hidden = true;
+      history.onclick = null;
+      before = openRevision = '';
+      if (!privateSession) return;
+      log.querySelectorAll('[data-jeremy-private]').forEach(node => node.remove());
+      privateSession = previous = '';
+    }
+    if (ROOM === 'hostline') {
+      window.addEventListener('pubcast:session-changed', forgetFindings);
+      window.addEventListener('storage', () => {
+        if (privateSession !== ownerToken()) forgetFindings();
+      });
+    }
     async function refresh() {
+      if (privateSession !== ownerToken()) forgetFindings();
       if (inflight || !visible() || document.hidden) return;
       inflight = true;
       try {
-        const room = await fetchRoom(`/api/chat/rooms/${ROOM}?limit=100`);
+        const token = ownerToken();
+        const cursor = before;
+        const feedPath = '/api/cricket/jeremy/findings' + (cursor ? '?before=' + cursor : '');
+        const [room, findings] = await Promise.all([
+          fetchRoom(`/api/chat/rooms/${ROOM}?limit=100`),
+          token ? fetchRoom(feedPath, {signal: AbortSignal.timeout(1200)}).catch(() => null) : null,
+        ]);
+        if (token !== ownerToken() || document.hidden) { forgetFindings(); return; }
+        if (cursor !== before) return;
+        privateSession = token;
+        history.hidden = !token;
+        history.textContent = cursor ? 'Back to latest findings' : 'Private blueprint history';
+        history.onclick = () => pageOfPlans(cursor ? '' : '9223372036854775807');
+        const trusted = new Set();
         const entries = Array.isArray(room.recent_messages) ? room.recent_messages : [];
-        const snapshot = JSON.stringify(entries);
+        if (findings?.messages?.length) {
+          for (const message of findings.messages) {
+            const privateLine = {
+            user: 'Jeremy · Owner only', user_id: 'jeremy', system: true,
+            t: message.t, text: message.text, privateFinding: message.id,
+            blueprint: message.blueprint, interpretation: message.interpretation,
+            };
+            trusted.add(privateLine);
+            entries.push(privateLine);
+          }
+          entries.sort((a, b) => a.t - b.t);
+        }
+        const snapshot = JSON.stringify([cursor, entries]);
         if (snapshot !== previous) {
           const pinned = log.scrollHeight - log.scrollTop - log.clientHeight < 56;
           const items = document.createDocumentFragment();
@@ -98,15 +235,29 @@
             entry.dataset.self = String(message.user_id === clientName());
             const who = document.createElement('strong');
             who.textContent = String(message.user || message.user_id || 'Participant');
+            if (trusted.has(message)) {
+              entry.dataset.jeremyPrivate = String(message.privateFinding);
+              who.textContent += ' · ' + new Date(message.t * 1000).toLocaleString();
+            }
             const text = document.createElement('span');
             text.textContent = String(message.text ?? '');
             entry.append(who, text);
+            if (trusted.has(message)) renderPlan(entry, message, token);
             if (message.system !== true && message.user_id && message.user_id !== clientName()) entry.append(muteLink(message));
             if (message.system === true) {
               entry.dataset.system = 'true';
               if (Array.isArray(message.actions)) entry.append(actionsFor(message, settled.has(message.ref)));
             }
             items.append(entry);
+          }
+          if (cursor && findings) {
+            const page = document.createElement('button');
+            page.type = 'button';
+            page.dataset.jeremyPrivate = 'history';
+            const older = findings.messages.length === 20;
+            page.textContent = older ? 'Older blueprints' : 'End of blueprints · Return to latest';
+            page.onclick = () => pageOfPlans(older ? String(findings.messages[0].id) : '');
+            items.append(page);
           }
           log.replaceChildren(items);
           previous = snapshot;
@@ -115,8 +266,10 @@
         const connected = socket && socket.readyState === WebSocket.OPEN;
         if (sending || deliveryNotice) return;
         status.textContent = notice && Date.now() < noticeUntil ? notice
-          : `${LABEL} · ${entries.length} recent messages · ${connected ? 'live' : 'reconnecting / refresh'}`;
+          : `${LABEL} · ${entries.length} recent messages · ${connected ? 'live' : 'reconnecting / refresh'}`
+            + (token && !findings ? ' · Private findings unavailable' : '');
       } catch (error) {
+        forgetFindings();
         if (!sending && !deliveryNotice) status.textContent = `${LABEL} unavailable: ${error.message}`;
       }
       finally { inflight = false; }
@@ -271,6 +424,7 @@
     let timer = setInterval(connect, 2000);
     connect();
     window.addEventListener('pagehide', () => {
+      forgetFindings();
       clearInterval(timer);
       const closing = socket;
       socket = null;

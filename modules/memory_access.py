@@ -35,8 +35,7 @@ Log = Callable[[str, str, Optional[str], str], None]
 
 
 def memory_id(content: str) -> str:
-    """A memory's own id: stable across restarts, because a character's bank holds each line once and reloads it
-    from the same words (modules/universal_memory_system.py load_from_db)."""
+    """Legacy address for a unique line. Banks assign separate addresses to repeated events."""
     return hashlib.sha256(str(content).encode("utf-8")).hexdigest()[:16]
 
 

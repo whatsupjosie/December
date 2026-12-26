@@ -3,8 +3,12 @@ from __future__ import annotations
 import uuid
 from typing import Any, Dict, Mapping, Sequence
 
-from cre_eq.engine import CriticalReasoningEngine
-from cre_eq.models import ObservationPacket, TestResult, TestSpec
+if __package__ == "modules.peq":
+    from ..cre_eq.engine import CriticalReasoningEngine
+    from ..cre_eq.models import ObservationPacket, TestResult, TestSpec
+else:  # standalone PEQ distribution
+    from cre_eq.engine import CriticalReasoningEngine
+    from cre_eq.models import ObservationPacket, TestResult, TestSpec
 
 from .evaluation import CalibrationCase, CalibrationReport, evaluate_calibration
 from .clinical_evidence import (

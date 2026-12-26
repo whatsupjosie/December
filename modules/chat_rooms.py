@@ -686,7 +686,10 @@ def install_chat_websocket(app: Any, hub: Any, get_identity_fn: Any) -> None:
     @app.websocket("/ws/chat/{room_id}")
     async def chat_ws(ws: WebSocket, room_id: str):
         try:
+            from modules.route_security import owner_session_valid
             identity = _websocket_identity(ws)
+            if not await owner_session_valid(ws, identity["user_id"], identity["role"]):
+                raise ValueError("Current owner account required.")
         except ValueError as exc:
             await ws.close(code=1008, reason=str(exc))
             return

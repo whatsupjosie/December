@@ -43,18 +43,23 @@
 
   function saveSession(data) {
     if (!data || !data.access_token) return;
+    const priorToken = getToken();
     sessionStorage.setItem(TOKEN_KEY, data.access_token);
     const username = String(data.username || data.user_id || '').trim();
     const role = String(data.role || 'guest').trim() || 'guest';
     if (username) {
       sessionStorage.setItem(USER_KEY, JSON.stringify({username, user_id: String(data.user_id || username), role}));
       localStorage.setItem(CLIENT_KEY, username);
+    } else {
+      sessionStorage.removeItem(USER_KEY);
     }
+    if (priorToken !== getToken()) window.dispatchEvent(new Event('pubcast:session-changed'));
   }
 
   function clearSession() {
     sessionStorage.removeItem(TOKEN_KEY);
     sessionStorage.removeItem(USER_KEY);
+    window.dispatchEvent(new Event('pubcast:session-changed'));
   }
 
   function redirectToLogin(next) {

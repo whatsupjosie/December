@@ -232,6 +232,36 @@ class FormFiller:
         logger.info("affect form filler loaded %s", spec.alias)
         return True
 
+    def _launcher_url(self) -> str:
+        if self._explicit_path is not None:
+            return ""
+        from .local_model_config import configured_url
+        from .model_registry import launcher_model
+        try:
+            return configured_url() if launcher_model().alias == self.alias else ""
+        except (ValueError, ModelRegistryError):
+            return ""
+
+    def _fill_on_launcher(self, url: str, prompt: str) -> Optional[Dict[str, Any]]:
+        """Share the verified loopback model rather than loading another 2.8 GB copy."""
+        import httpx
+        from .local_model_config import local_api_key
+        try:
+            with httpx.Client(timeout=35, trust_env=False, follow_redirects=False) as client:
+                response = client.post(f"{url}/chat/completions",
+                    headers={"Authorization": "Bearer " + local_api_key(url)},
+                    json={"model": self.alias, "messages": [{"role": "user", "content": prompt}],
+                          "temperature": 0, "max_tokens": FORM_MAX_TOKENS, "grammar": COMPACT_GRAMMAR})
+                response.raise_for_status()
+                answer = response.json()["choices"][0]["message"]["content"]
+            form = parse_compact(answer) if isinstance(answer, str) else None
+            self.unavailable_reason = None if form is not None else "local launcher returned no valid reading form"
+            self.last_raw = answer
+            return form
+        except (httpx.HTTPError, ValueError, IndexError, TypeError, KeyError):
+            self.unavailable_reason = "local launcher did not answer the reading form"
+            return None
+
     @property
     def available(self) -> bool:
         with self._lock:
@@ -246,6 +276,17 @@ class FormFiller:
         with self._lock:
             if prompt in self._cache:
                 return self._cache[prompt]
+            launcher = self._launcher_url()
+            if launcher:
+                t0 = time.time()
+                form = self._fill_on_launcher(launcher, prompt)
+                self.last_seconds = round(time.time() - t0, 2)
+                self.calls += 1
+                if form is not None:
+                    if len(self._cache) >= _CACHE_LIMIT:
+                        self._cache.pop(next(iter(self._cache)))
+                    self._cache[prompt] = form
+                return form
             if not self._load():
                 return None
             t0 = time.time()

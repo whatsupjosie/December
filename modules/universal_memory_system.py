@@ -33,6 +33,10 @@ from typing import Any, Dict, List, Optional
 logger = logging.getLogger("pubcast.universal_memory")
 
 
+class MemoryPersistenceError(RuntimeError):
+    """A requested durable memory could not be committed to its existing store."""
+
+
 # ────────────────────────────────────────────────────────────────────────────
 # MemoryType — superset of values used across room_conductor & jeremy_cricket
 # ────────────────────────────────────────────────────────────────────────────
@@ -62,6 +66,8 @@ class MemoryEntry:
     created_at: float = field(default_factory=time.time)
     accessed_at: float = field(default_factory=time.time)
     access_count: int = 0
+    event_id: str = ''
+    address: str = ''
 
     def touch(self) -> None:
         """Mark this memory as recently accessed."""
@@ -111,10 +117,14 @@ class CharacterMemoryBank:
 
     # ── write ──────────────────────────────────────────────────────────────
 
-    def add(self, entry: MemoryEntry) -> None:
-        """Store a memory entry, evicting the least-important if at capacity."""
+    def add(self, entry: MemoryEntry, *, require_persistence: bool = False) -> None:
+        """Store an entry; a required disk commit precedes visibility or eviction.
+
+        Background observations retain their existing best-effort contract. An
+        explicit save request must not receive a memory ID for an unsaved entry.
+        """
+        self._persist_entry(entry, required=require_persistence)
         self._entries.append(entry)
-        self._persist_entry(entry)
         if len(self._entries) > self._max_entries:
             # Evict lowest importance, oldest first
             self._entries.sort(
@@ -131,15 +141,19 @@ class CharacterMemoryBank:
         finally:
             self._persist = was_persisting
 
-    def _persist_entry(self, entry: MemoryEntry) -> None:
-        """Best-effort write-through to the shared SQLite memory log."""
+    def _persist_entry(self, entry: MemoryEntry, *, required: bool = False) -> None:
+        """Write through to the existing SQLite log, or report a required failure."""
         if not self._persist or self._data_dir is None:
+            if required:
+                raise MemoryPersistenceError(
+                    "Memory was not saved: durable storage is not configured."
+                )
             return
         try:
             from . import memory_engine
 
-            memory_engine.record_event(
-                self._data_dir,
+            event = memory_engine.record_event(
+                self._data_dir, character_entry=True,
                 session_id="persistent",
                 project_id="pubcast",
                 user_id=self.character_id,
@@ -154,8 +168,16 @@ class CharacterMemoryBank:
                     "created_at": entry.created_at,
                 },
             )
-        except Exception:
+            entry.event_id = event["event_id"]
+            entry.address = event["payload"]["bank_address"]
+        except Exception as exc:
+            # A failed write must never borrow a previous occurrence's grant.
+            entry.address = uuid.uuid4().hex[:16]
             logger.exception("Could not persist memory for %s", self.character_id)
+            if required:
+                raise MemoryPersistenceError(
+                    "Memory was not saved: storage is unavailable. Keep the original text and retry when storage is restored."
+                ) from exc
 
     # ── read ───────────────────────────────────────────────────────────────
 
@@ -275,8 +297,10 @@ class UniversalMemorySystem:
         content: str,
         memory_type: str = "fact",
         importance: float = 0.5,
+        *,
+        require_persistence: bool = False,
     ) -> str:
-        """Create and store a MemoryEntry, returning a generated entry ID."""
+        """Return an entry ID; explicit API saves require a durable commit."""
         mem_type = MemoryType(memory_type) if memory_type in MemoryType._value2member_map_ else MemoryType.FACT
         entry = MemoryEntry(
             content=content,
@@ -284,8 +308,9 @@ class UniversalMemorySystem:
             importance=max(0.0, min(1.0, float(importance))),
             source="api",
         )
-        self.get_or_create_bank(character_id).add(entry)
-        return uuid.uuid4().hex[:16]
+        self.get_or_create_bank(character_id).add(entry, require_persistence=require_persistence)
+        from .memory_access import memory_id
+        return entry.address or memory_id(entry.content)
 
     def get_recent(self, character_id: str, limit: int = 20) -> List[Dict[str, Any]]:
         """Return recent memories for a character as serializable dictionaries.
@@ -303,7 +328,7 @@ class UniversalMemorySystem:
             return None
         from .memory_access import memory_id
         wanted = str(wanted_id)
-        found = next((e for e in bank.all() if memory_id(e.content) == wanted), None)
+        found = next((e for e in bank.all() if (e.address or memory_id(e.content)) == wanted), None)
         return None if found is None else self._entry_to_dict(found)
 
     def search(self, character_id: str, query: str, limit: int = 10) -> List[Dict[str, Any]]:
@@ -339,22 +364,30 @@ class UniversalMemorySystem:
 
         for character_id in sorted(character_ids):
             try:
-                rows = memory_engine.recent_character_memories(db_dir, character_id=character_id, limit=limit)
+                rows = memory_engine.recent_character_memories(
+                    db_dir, character_id=character_id, limit=min(limit, self._max_entries), working_set=True)
             except Exception:
                 logger.exception("Could not load persisted memories for %s", character_id)
                 continue
 
             bank = self.get_or_create_bank(character_id)
-            existing = {entry.content for entry in bank.all()}
-            for row in reversed(rows):
-                content = str(row.get("summary") or "").strip()
-                if not content or content in existing:
+            from .memory_access import memory_id
+            existing = {entry.event_id for entry in bank.all()}
+            for row in sorted(rows, key=lambda item: item["ts"]):
+                content = str(row.get("summary") or "")
+                if not content.strip() or row["event_id"] in existing:
                     continue
                 payload = row.get("payload") or {}
+                # A record can only name its own event or its own original text.
+                address = payload.get("bank_address")
+                if address not in (row["event_id"], memory_id(content)):
+                    address = row["event_id"] if row["occurrences"] > 1 else ""
                 raw_type = str(row.get("event_type") or "fact")
                 mem_type = MemoryType(raw_type) if raw_type in MemoryType._value2member_map_ else MemoryType.FACT
                 entry = MemoryEntry(
                     content=content,
+                    event_id=row["event_id"],
+                    address=address,
                     memory_type=mem_type,
                     importance=float(payload.get("importance", 0.5)),
                     tags=list(payload.get("tags") or []),
@@ -362,7 +395,7 @@ class UniversalMemorySystem:
                     created_at=float(payload.get("created_at") or row.get("ts") or time.time()),
                 )
                 bank.add_loaded(entry)
-                existing.add(content)
+                existing.add(entry.event_id)
                 loaded += 1
 
         logger.info("Loaded %d persisted character memories", loaded)
@@ -372,7 +405,7 @@ class UniversalMemorySystem:
     def _entry_to_dict(entry: MemoryEntry) -> Dict[str, Any]:
         from .memory_access import memory_id
         return {
-            "memory_id": memory_id(entry.content),       # a memory's own id, for asking to see that one memory
+            "memory_id": entry.address or memory_id(entry.content),       # a memory's own id, for asking to see that one memory
             "content": entry.content,
             "memory_type": entry.memory_type.value,
             "importance": entry.importance,

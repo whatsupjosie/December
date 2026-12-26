@@ -1359,6 +1359,18 @@
     ['provider','modelName','providerHost','providerCredential'].forEach(id => { const el = $(id); if (el) el.addEventListener('change', async () => { sessionOpened = false; if (id === 'provider') await refreshProviderCredentials(false); refreshStatus(); if (aiChoice && !applyingAIChoice) aiChoice.saveUserChoice(providerConfig()); }); });
   $('saveProviderKey').addEventListener('click', saveProviderKey);
   $('saveGuidance').addEventListener('click', saveGuidance);
+  $('savePersonalMeanings').addEventListener('click', async () => {
+    const text = $('guidance').value;
+    if (!text.trim()) return toast('Enter a personal meaning first.');
+    const x = ids();
+    try {
+      await api('/api/pubpartner/guidance', {method: 'POST', body: JSON.stringify({
+        user_id: x.user_id, friend_id: '*', project_id: '*', kind: 'personal_meaning', text
+      })});
+      if ($('guidance').value === text) $('guidance').value = '';
+      toast('Saved for matching private conversations.');
+    } catch (e) { toast('Personal meaning not confirmed. ' + e.message); }
+  });
   const refreshRelationshipBtn = $('refreshRelationship'); if (refreshRelationshipBtn) refreshRelationshipBtn.addEventListener('click', () => refreshRelationship(true));
   const showEncountersBtn = $('showEncounters'); if (showEncountersBtn) showEncountersBtn.addEventListener('click', () => refreshRelationship(true));
   const lessonList = $('lessonList');

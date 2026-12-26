@@ -465,3 +465,7 @@ html[data-motion="reduced"] *,html[data-motion="reduced"] *::before,html[data-mo
 
 /* Keep the composer and its send control steady while the user is typing. */
 .conversation:focus-within { animation-play-state: paused; }
+
+/* Hold the setup controls steady during pointer and keyboard interaction. */
+.panel.setup-dock:hover,
+.panel.setup-dock:focus-within { animation-play-state: paused; }

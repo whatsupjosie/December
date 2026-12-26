@@ -285,7 +285,9 @@
           <p class="wide">Open Connections to link a ChatGPT account or find an existing provider credential.</p>
           <textarea id="guidance" placeholder="Add guidance: when I’m stressed, keep it short; for lyrics, never alter exact text."></textarea>
           <label class="wide checkline"><input id="allowFallback" type="checkbox" /> Allow offline diagnostic fallback (not a real AI reply)</label>
-          <button id="saveGuidance">Save Guidance</button><button id="scanModels" type="button">Scan Models</button><button id="runPreflight" type="button">Preflight</button>
+          <button id="saveGuidance">Save Guidance</button>
+          <button type="button" id="savePersonalMeanings">Save private meanings</button>
+          <small>Private chats on this profile. One per line in Guidance above. Use “phrase can mean meaning”, “phrase is an example of category” or “forget phrase”. Longer matches take priority. The chosen chat provider can see matching notes.</small><button id="scanModels" type="button">Scan Models</button><button id="runPreflight" type="button">Preflight</button>
         </div>
         <span class="resize-handle" aria-hidden="true"></span>
       </section>

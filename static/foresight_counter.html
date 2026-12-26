@@ -108,17 +108,45 @@
    service lights, the look of the counter and the keys. */
 const M = ForesightGL.MAT, params = new URLSearchParams(location.search);
 const canvas = document.getElementById('gl'), hintEl = document.getElementById('hint');
-function createRenderer(canvas,notice){
-  try{return new ForesightGL(canvas);}
+function createRenderer(canvas,notice,preference='auto'){
+  let attemptedGL=false;
+  try{
+    if(preference==='canvas2d')throw new Error('Simpler graphics was selected in the local Foresight configuration.');
+    if(preference!=='webgl'){
+      // Ask on a disposable canvas: acquiring WebGL on the visible canvas
+      // would prevent its existing Canvas 2D compatibility renderer from using it.
+      // A CPU WebGL driver can accept the performance flag while still making
+      // full material passes stall the page, so check its reported driver too.
+      const probe=document.createElement('canvas');
+      const gl=probe.getContext('webgl2',{antialias:false,alpha:false,depth:false,stencil:false,
+        premultipliedAlpha:true,failIfMajorPerformanceCaveat:true,powerPreference:'high-performance'});
+      if(!gl)throw new Error('WebGL2 without a major performance caveat is unavailable.');
+      try{
+        const info=gl.getExtension('WEBGL_debug_renderer_info');
+        const driver=String(info?gl.getParameter(info.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER));
+        if(/SwiftShader|llvmpipe|softpipe|Software Rasterizer|Basic Render Driver/i.test(driver))
+          throw new Error('The full material renderer would use a CPU graphics driver: '+driver);
+      }finally{
+        const release=gl.getExtension('WEBGL_lose_context');
+        if(release)release.loseContext();
+      }
+    }
+    attemptedGL=true;
+    return new ForesightGL(canvas);
+  }
   catch(glError){
-    // No WebGL2 (old graphics, a locked-down machine): the same Counter on the simpler Canvas 2D renderer.
+    // The same Counter, geometry and content on the existing simpler renderer.
     try{
-      const fallback=new ForesightCanvas2D(canvas);
+      // A GL constructor can fail after acquiring its context. Canvas context
+      // families cannot be changed, so use a fresh element before binding input.
+      const target=attemptedGL&&typeof canvas.cloneNode==='function'?canvas.cloneNode(false):canvas;
+      const fallback=new ForesightCanvas2D(target);
+      if(target!==canvas)canvas.replaceWith(target);
       // a standing badge (not the hint, which the Counter rewrites every second) saying which mode this is and why
       const badge=document.createElement('div');
       badge.setAttribute('role','status');badge.setAttribute('aria-label','Graphics compatibility mode');
       badge.className='compat-badge';
-      badge.textContent='Simpler graphics: this computer could not start the full renderer. Everything works; it only looks plainer.';
+      badge.textContent='Simpler graphics: the counter is using its compatibility renderer. Detailed material effects are off.';
       badge.title=String(glError&&glError.message||glError);
       document.body.appendChild(badge);
       return fallback;
@@ -130,7 +158,7 @@ function createRenderer(canvas,notice){
     throw error;
   }
 }
-const G = createRenderer(canvas,hintEl);
+const G = createRenderer(canvas,hintEl,(window.FORESIGHT_CONFIG || {}).counterRenderer);
 G.loadStone('/static/foresight_stone_tigereye.jpg');
 
 // ---------------------------------------------------------------- the look of the counter (View > Counter)
@@ -235,7 +263,7 @@ window.__hostLayout = hostLayout;
 
 // ---------------------------------------------------------------- the counter and its programs
 const programs = ForesightPrograms.create({toast: t => counter && counter.toast(t), ask});
-counter = ForesightCounter.create({canvas, gl: G, provider: programs.provider, theme: look.theme, top: 70,
+counter = ForesightCounter.create({canvas: G.canvas || canvas, gl: G, provider: programs.provider, theme: look.theme, top: 70,
   // Bella Faux Pas, the game section of PubCast, has its own blade on the fan (Josie, 2026-10-27)
   blades: [{label: 'Bella Faux Pas', run: () => programs.open('bella_faux_pas')}],
   storageKey: null, looks: frameLook,

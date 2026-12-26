@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from dataclasses import dataclass, field, asdict
+from dataclasses import dataclass, field, asdict, replace
 import re
 from typing import Any, Dict, Iterable, List, Mapping, Sequence, Tuple
 
@@ -419,8 +419,32 @@ class PEQEvidenceRetriever:
         profile = getattr(packet, "profile_facts", {}) or {}
         for key, value in list(profile.items())[:12]:
             context_bits.append(f"{key} {value}")
-        request = RetrievalRequest(query=" ".join(context_bits), top_k=top_k, alternatives_k=alternatives_k)
-        return self.retrieve(request)
+        complete = " ".join(context_bits)
+        if len(complete) <= 4096:
+            return self.retrieve(RetrievalRequest(query=complete, top_k=top_k, alternatives_k=alternatives_k))
+
+        # A literature query has a different budget from an observed turn. Read
+        # the entire source to select useful indexed terms, including at its end;
+        # never truncate the observation supplied to the state/meaning readers.
+        # Distinctive registry terms outrank common ones and repetition gets no
+        # extra vote. This is reference navigation, never an emotional verdict.
+        known = {t for t in _tokenize(complete) if t in self._token_index}
+        ordered = sorted(known, key=lambda t: (len(self._token_index[t]), t))
+        selected = []
+        size = 0
+        for term in ordered:
+            if len(selected) == 64:
+                break
+            needed = len(term) + bool(selected)
+            if size + needed > 4096:
+                continue
+            selected.append(term)
+            size += needed
+        result = self.retrieve(RetrievalRequest(query=" ".join(selected), top_k=top_k, alternatives_k=alternatives_k))
+        notice = (f"Reference query projected from the complete {len(complete)}-character observation/context: "
+                  f"{len(selected)} of {len(known)} distinct indexed terms selected. "
+                  "The original observation was not clipped; this lookup is reference-only.")
+        return replace(result, warnings=(notice, *result.warnings))
 
 
     def rank_working_patterns(self, observed_signs: Sequence[str], *, top_k: int = 5) -> List[Dict[str, Any]]:

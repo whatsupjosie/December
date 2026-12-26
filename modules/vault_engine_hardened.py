@@ -76,9 +76,33 @@ class FileStatus(Enum):
 
 class OSProtection:
     """
-    Real OS-level file protection. Not chmod. Not Python permissions.
-    Actual kernel-enforced immutability that requires elevation to clear.
+    Attempt platform file protection and report whether that operation worked.
+    A read-only fallback is useful but is not OS immutability.
     """
+
+    @staticmethod
+    def _directory_immutable(path: Path, *, locked: bool) -> bool:
+        """Attempt the platform flag without abandoning the remaining repairs.
+
+        A missing tool, unsupported filesystem or denied flag is a failed
+        protection operation. It must neither look successful nor stop the
+        existing file/shadow recovery path from attempting its own work.
+        """
+        if SYSTEM == "Darwin":
+            command = ["chflags", "uchg" if locked else "nouchg", str(path)]
+        elif SYSTEM == "Linux":
+            command = ["chattr", "+i" if locked else "-i", str(path)]
+        else:
+            return True  # Existing protection on these systems is per file.
+        try:
+            result = subprocess.run(command, capture_output=True, timeout=5)
+        except (OSError, subprocess.SubprocessError) as exc:
+            logger.warning("Directory immutability operation unavailable for %s: %s", path, exc)
+            return False
+        if result.returncode != 0:
+            logger.warning("Directory immutability operation failed for %s (exit %s)", path, result.returncode)
+            return False
+        return True
 
     @staticmethod
     def lock_file(path: Path) -> bool:
@@ -105,26 +129,29 @@ class OSProtection:
                 if result.returncode != 0:
                     # Fallback: if not root, use chmod as best effort
                     path.chmod(stat.S_IREAD | stat.S_IRGRP | stat.S_IROTH)
+                    return False
                 return True
 
             elif SYSTEM == "Windows":
                 # Windows: icacls deny delete + attrib read-only/system/hidden
                 user = os.environ.get("USERNAME", "")
+                acl_ok = False
                 if user:
-                    subprocess.run(
+                    acl = subprocess.run(
                         ["icacls", str(path), "/deny",
                          f"{user}:(D,DC)"],
                         capture_output=True, timeout=5,
                     )
-                subprocess.run(
+                    acl_ok = acl.returncode == 0
+                attributes = subprocess.run(
                     ["attrib", "+R", "+S", "+H", str(path)],
                     capture_output=True, timeout=5,
                 )
-                return True
+                return acl_ok and attributes.returncode == 0
 
             # Fallback for unknown OS
             path.chmod(stat.S_IREAD | stat.S_IRGRP | stat.S_IROTH)
-            return True
+            return False
 
         except Exception:
             # Last resort: chmod
@@ -185,31 +212,24 @@ class OSProtection:
             if child.is_file():
                 if not OSProtection.lock_file(child):
                     success = False
-        # Also protect the directory itself on macOS/Linux
-        if SYSTEM == "Darwin":
-            subprocess.run(["chflags", "uchg", str(path)],
-                          capture_output=True, timeout=5)
-        elif SYSTEM == "Linux":
-            subprocess.run(["chattr", "+i", str(path)],
-                          capture_output=True, timeout=5)
-        return success
+        # Also protect the directory itself on macOS/Linux. Optional tooling
+        # failure is reported as false, not an unhandled watcher exception.
+        directory_protected = OSProtection._directory_immutable(path, locked=True)
+        return success and directory_protected
 
     @staticmethod
     def unlock_directory(path: Path) -> bool:
         """Unlock an entire directory tree."""
         if not path.exists():
             return False
-        # Unlock directory first so we can traverse
-        if SYSTEM == "Darwin":
-            subprocess.run(["chflags", "nouchg", str(path)],
-                          capture_output=True, timeout=5)
-        elif SYSTEM == "Linux":
-            subprocess.run(["chattr", "-i", str(path)],
-                          capture_output=True, timeout=5)
+        # Unlock directory first, then attempt every child even if the platform
+        # tool is unavailable. Never report complete success after such failure.
+        success = OSProtection._directory_immutable(path, locked=False)
         for child in path.rglob("*"):
             if child.is_file():
-                OSProtection.unlock_file(child)
-        return True
+                if not OSProtection.unlock_file(child):
+                    success = False
+        return success
 
 
 # ─── Server-Side Command Enforcer ─────────────────────────────────────────────
@@ -370,6 +390,28 @@ class VaultEngine:
 
     # ─── File Operations ───────────────────────────────────────────────────────
 
+    def _storage_path(self, base: Path, *labels: str) -> Path:
+        """Preserve human names, but require each to be one portable component.
+
+        Reject an unsafe label instead of silently normalizing two different
+        project names into one. Resolve existing symlinks before any copy or
+        directory/database write. This is not protection against an administrator
+        changing filesystem links concurrently with a save.
+        """
+        for label in labels:
+            if (not isinstance(label, str) or not label.strip() or label in {".", ".."}
+                    or label.endswith((".", " "))
+                    or any(char in label for char in '/\\:<>"|?*')
+                    or any(ord(char) < 32 for char in label)):
+                raise ValueError("Project and version names must be names, not paths.")
+        root = self.vault_root.resolve()
+        resolved_base = base.resolve()
+        path = base.joinpath(*labels)
+        if (not resolved_base.is_relative_to(root)
+                or not path.resolve().is_relative_to(resolved_base)):
+            raise ValueError("The storage destination must remain inside its vault folder.")
+        return path
+
     def add_file_to_vault(self, source_path: str, project_name: str,
                           version: str = "V1") -> Tuple[bool, str]:
         """Add a file. Creates OS-protected copy + shadow backup."""
@@ -379,31 +421,37 @@ class VaultEngine:
         if not source.is_file():
             return False, f"Not a file: {source_path}"
 
-        # Path traversal protection
-        safe_project = "".join(
-            c if c.isalnum() or c in "-_." else "_" for c in project_name
-        )[:64]
-        if ".." in str(source) or ".." in project_name:
-            return False, "Path traversal detected — operation denied."
+        try:
+            primary_dir = self._storage_path(self.container_path, project_name)
+            shadow_dir = self._storage_path(self.shadow_path, project_name)
+            self._storage_path(self.archive_path, project_name, version)
+        except (ValueError, OSError, RuntimeError) as exc:
+            return False, f"File not saved: {exc}"
 
         file_id = self._generate_id(source_path)
         checksum = self._checksum(source)
 
         # Primary copy in vault container
         vault_filename = f"{file_id}_{source.name}"
-        vault_path = self.container_path / project_name / vault_filename
+        try:
+            vault_path = self._storage_path(self.container_path, project_name, vault_filename)
+            shadow_file = self._storage_path(self.shadow_path, project_name, vault_filename)
+        except (ValueError, OSError, RuntimeError) as exc:
+            return False, f"File not saved: {exc}"
         vault_path.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(source, vault_path)
 
         # Shadow backup copy (redundant protection)
-        shadow_dir = self.shadow_path / project_name
         shadow_dir.mkdir(parents=True, exist_ok=True)
-        shadow_file = shadow_dir / vault_filename
         shutil.copy2(source, shadow_file)
 
         # Apply OS-level immutability to BOTH copies
-        OSProtection.lock_file(vault_path)
-        OSProtection.lock_file(shadow_file)
+        primary_protected = OSProtection.lock_file(vault_path)
+        shadow_protected = OSProtection.lock_file(shadow_file)
+        protection = ("OS file protection applied to both copies."
+                      if primary_protected and shadow_protected else
+                      "Stronger OS file protection unavailable for one or both copies; "
+                      "read-only protection is best effort.")
 
         now = datetime.now().isoformat()
         self._db_execute(
@@ -415,8 +463,8 @@ class VaultEngine:
         )
         self._log_event("FILE_ADDED", file_id,
                         f"Added {source.name} to vault project '{project_name}' "
-                        f"with OS protection + shadow backup.")
-        return True, f"✓ {source.name} protected in Vault with OS immutability."
+                        f"with a primary copy and shadow backup. {protection}")
+        return True, f"✓ {source.name} saved in Vault with a shadow backup. {protection}"
 
     def remove_file_from_vault(self, file_id: str,
                                 session_id: str) -> Tuple[bool, str]:
@@ -481,14 +529,19 @@ class VaultEngine:
 
     def create_cradle(self, project_name: str,
                       root_folder: str) -> Tuple[bool, str]:
+        try:
+            primary_dir = self._storage_path(self.container_path, project_name)
+            shadow_dir = self._storage_path(self.shadow_path, project_name)
+        except (ValueError, OSError, RuntimeError) as exc:
+            return False, f"Project not created: {exc}"
+        primary_dir.mkdir(exist_ok=True)
+        shadow_dir.mkdir(exist_ok=True)
         project_id = self._generate_id(project_name + root_folder)
         now = datetime.now().isoformat()
         self._db_execute(
             "INSERT OR REPLACE INTO cradle_projects VALUES (?,?,?,?,?)",
             (project_id, project_name, root_folder, now, 0),
         )
-        (self.container_path / project_name).mkdir(exist_ok=True)
-        (self.shadow_path / project_name).mkdir(exist_ok=True)
         self._log_event("CRADLE_CREATED", None,
                         f"Cradle created for '{project_name}'")
         return True, f"✓ Cradle created for '{project_name}'"
@@ -528,12 +581,23 @@ class VaultEngine:
 
     def promote_version(self, project_name: str,
                         new_version: str) -> Tuple[bool, str]:
+        try:
+            self._storage_path(self.archive_path, project_name, new_version)
+        except (ValueError, OSError, RuntimeError) as exc:
+            return False, f"Version not promoted: {exc}"
         current_files = self._get_project_files(project_name)
         if not current_files:
             return False, f"No files for '{project_name}'"
 
         current_version = current_files[0]["version"]
-        archive_dir = self.archive_path / project_name / current_version
+        try:
+            archive_dir = self._storage_path(self.archive_path, project_name, current_version)
+            primary_dir = self._storage_path(self.container_path, project_name)
+            if any(not Path(f["vault_path"]).resolve().is_relative_to(primary_dir.resolve())
+                   for f in current_files):
+                raise ValueError("An existing file record points outside its project folder.")
+        except (ValueError, OSError, RuntimeError) as exc:
+            return False, f"Version not promoted: {exc}"
         archive_dir.mkdir(parents=True, exist_ok=True)
 
         for f in current_files:
@@ -715,6 +779,7 @@ class VaultEngine:
         modified = 0
         shadow_ok = 0
         shadow_missing = 0
+        shadow_modified = 0
 
         for f in files:
             vp = Path(f["vault_path"])
@@ -728,7 +793,10 @@ class VaultEngine:
                 ok += 1
 
             if sp and sp.exists():
-                shadow_ok += 1
+                if self._checksum(sp) == f["checksum"]:
+                    shadow_ok += 1
+                else:
+                    shadow_modified += 1
             elif sp:
                 shadow_missing += 1
 
@@ -739,7 +807,8 @@ class VaultEngine:
             "modified": modified,
             "shadow_intact": shadow_ok,
             "shadow_missing": shadow_missing,
-            "healthy": missing == 0 and modified == 0,
+            "shadow_modified": shadow_modified,
+            "healthy": missing == 0 and modified == 0 and shadow_missing == 0 and shadow_modified == 0,
         }
 
     # ─── Helpers ───────────────────────────────────────────────────────────────

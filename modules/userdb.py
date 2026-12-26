@@ -48,6 +48,19 @@ def _get_connection() -> sqlite3.Connection:
     return conn
 
 
+def owner_search_names() -> tuple[str, ...]:
+    """Ephemeral exclusions for the private owner desk. Do not read identity details or guests."""
+    db = sqlite3.connect(_DB_PATH.resolve().as_uri() + "?mode=ro", uri=True, timeout=0)
+    try:
+        names = [os.getenv("PUBCAST_OWNER_USERNAME", "owner")]
+        for username, display in db.execute("""SELECT u.username,p.display_name FROM users u
+                LEFT JOIN profiles p ON p.username=u.username WHERE u.role='owner'"""):
+            names.extend((username, display or ""))
+        return tuple(names)
+    finally:
+        db.close()
+
+
 def _sync_init_db() -> None:
     """Create tables if they don't exist. Runs synchronously."""
     _DB_PATH.parent.mkdir(parents=True, exist_ok=True)
@@ -511,6 +524,18 @@ async def create_member(username: str, password: str, role: str, display_name: s
 
 async def update_password_hash(username: str, hashed_password: str) -> bool:
     return await _in_thread(_sync_update_password_hash, username, hashed_password)
+
+
+def check_owner_session(username: str) -> bool:
+    """Guest arrivals do not configure an owner. A known account always needs its own grant."""
+    conn = sqlite3.connect(_DB_PATH.resolve().as_uri() + "?mode=ro", uri=True, timeout=0.25)
+    try:
+        return bool(conn.execute("""SELECT COALESCE(
+            (SELECT role='owner' FROM users WHERE username=?),
+            NOT EXISTS(SELECT 1 FROM users WHERE role='owner'))""",
+            (username,)).fetchone()[0])
+    finally:
+        conn.close()
 
 
 def is_owner(username: str) -> bool:
