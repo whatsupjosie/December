@@ -25,12 +25,22 @@ GENRES = ("news", "late_night", "debate", "political_discussion", "audience", "g
 
 
 @pytest.fixture(scope="module")
-def production_server(tmp_path_factory):
-    root = tmp_path_factory.mktemp("studio25d-server")
+def production_data(tmp_path_factory):
+    return tmp_path_factory.mktemp("studio25d-server") / "data"
+
+
+@pytest.fixture(scope="module")
+def production_password():
+    return secrets.token_urlsafe(24) + "A9!"
+
+
+@pytest.fixture(scope="module")
+def production_server(production_data, production_password):
+    root = production_data.parent
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
-    env = {**os.environ, "PUBCAST_DATA_DIR": str(root / "data"),
+    env = {**os.environ, "PUBCAST_DATA_DIR": str(production_data),
            "PUBCAST_ENFORCE_AUTH": "1", "PUBCAST_JWT_SECRET": secrets.token_urlsafe(48)}
     base = f"http://127.0.0.1:{port}"
     with (root / "server.log").open("w") as log:
@@ -48,9 +58,9 @@ def production_server(tmp_path_factory):
                     if process.poll() is not None or time.monotonic() > deadline:
                         pytest.fail("Backend did not start: " + (root / "server.log").read_text()[-6000:])
                     time.sleep(.1)
-                password = secrets.token_urlsafe(24) + "A9!"
-                result = api.post("/api/auth/setup", json={"username": "engineer", "password": password,
-                                                          "confirm_password": password})
+                result = api.post("/api/auth/setup", json={"username": "engineer",
+                                                          "password": production_password,
+                                                          "confirm_password": production_password})
                 assert result.status_code == 201, result.text
                 yield base, result.json(), api
         finally:
@@ -601,3 +611,118 @@ def test_slate_names_downloaded_voice_and_sync_tracks(studio, production_server)
     finally:
         current = api.get(path, headers=headers).json()["slate"]
         api.post(path, headers=headers, json={"action": "end", "revision": current["revision"]}).raise_for_status()
+
+
+def test_build_mp4_in_signed_in_browser(
+    production_server, production_browser, production_data, production_password, tmp_path
+):
+    """Use the real viewer, rendering worker and authenticated MP4 download."""
+    import json
+    from urllib.parse import quote
+
+    from modules.recording_modes import MODE_RECORD_FILE
+
+    base, auth, api = production_server
+    headers = {"Authorization": "Bearer " + auth["access_token"]}
+    take = "studio_browser_master"
+    route = f"/api/recording/{take}"
+
+    def send(method, path, body=None):
+        response = api.request(method, path, json=body, headers=headers)
+        assert response.is_success, (path, response.status_code, response.text)
+        return response.json()
+
+    def frame(x):
+        send("PUT", "/api/performance/frame", {
+            "package": "late_night",
+            "performers": [{"id": "p25d-late_night-performer-1", "avatar": "female", "position": [x, .8]}],
+        })
+
+    frame(.25)
+    send("POST", "/api/recording/start", {
+        "session_id": take, "mode": "data_only", "sources": [],
+        "profile_id": "web_stream", "countdown_seconds": 0,
+    })
+    time.sleep(.25)
+    frame(.75)
+    time.sleep(.45)
+    send("POST", route + "/stop")
+
+    viewer = "/static/studio_scene_viewer.html#" + take
+    context = production_browser.new_context(accept_downloads=True)
+    try:
+        page = context.new_page()
+        problems = []
+        page.on("pageerror", lambda error: problems.append(str(error)))
+        page.goto(base + "/login?next=" + quote(viewer, safe=""))
+        page.locator("#loginUser").fill("engineer")
+        page.locator("#loginPass").fill(production_password)
+        page.locator("#loginBtn").click()
+        page.wait_for_url(base + viewer)
+        build = page.get_by_role("button", name="Build MP4")
+        sound = page.get_by_label("Take sound")
+        download = page.get_by_text("Download MP4", exact=True)
+        status = page.locator("#status")
+
+        def build_master():
+            with page.expect_response(lambda res: res.url == base + route + "/reconstruct") as submitted:
+                build.click()
+            job = submitted.value.json()
+            assert submitted.value.ok and job["request"]["fps"] == 30, job
+            return job["job_id"]
+
+        def download_master(name):
+            with page.expect_download(timeout=15000) as saved:
+                download.click()
+            path = tmp_path / name
+            saved.value.save_as(path)
+            return path
+
+        def probe(path):
+            return json.loads(subprocess.check_output([
+                "ffprobe", "-v", "error", "-show_streams", "-of", "json", str(path),
+            ]))["streams"]
+
+        silent_job = build_master()
+        pw.expect(status).to_have_text("Verified MP4 saved with the take.", timeout=90000)
+        original = download_master("silent.mp4")
+        video, = probe(original)
+        assert (video["codec_name"], video["width"], video["height"], video["avg_frame_rate"]) == (
+            "h264", 1280, 720, "30/1",
+        )
+
+        sound.check()
+        failed_job = build_master()
+        pw.expect(download).to_be_visible()
+        pw.expect(status).to_have_text(
+            "No usable take sound was recorded. Turn off Take sound to build a silent MP4.", timeout=15000,
+        )
+        assert send("GET", f"/api/reconstruction/jobs/{failed_job}")["state"] == "failed"
+        result = send("GET", f"/api/reconstruction/jobs/{silent_job}")["result"]
+        take_dir = production_data / "recordings" / take
+        assert original.read_bytes() == (take_dir / result["file"]).read_bytes()
+        assert download_master("previous.mp4").read_bytes() == original.read_bytes()
+
+        # Recorded audio fixture for a positive encode. Actual hardware is outside this test.
+        audio = take_dir / "fixture.wav"
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i",
+                        "sine=frequency=440:duration=1", str(audio)], check=True)
+        mode_path = take_dir / MODE_RECORD_FILE
+        mode = json.loads(mode_path.read_text())
+        mode["sound"] = [{"file": audio.name, "source_id": "fixture"}]
+        mode_path.write_text(json.dumps(mode))
+        audible_job = build_master()
+        pw.expect(status).to_have_text("Verified MP4 saved with the take.", timeout=90000)
+        audible = download_master("with-sound.mp4")
+        streams = probe(audible)
+        assert {stream["codec_name"] for stream in streams} == {"h264", "aac"}
+        assert next(stream for stream in streams if stream["codec_type"] == "video")["avg_frame_rate"] == "30/1"
+        decoded = subprocess.check_output([
+            "ffmpeg", "-v", "error", "-i", str(audible), "-map", "0:a:0", "-f", "s16le", "pipe:1",
+        ])
+        assert any(decoded)
+        result = send("GET", f"/api/reconstruction/jobs/{audible_job}")["result"]
+        assert audible.read_bytes() == (take_dir / result["file"]).read_bytes()
+        assert problems == []
+    finally:
+        context.close()

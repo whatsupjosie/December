@@ -10,7 +10,8 @@ const renderer = window.PubCastReconstruct;
 const packages = renderer.packages();
 const play = document.getElementById("play");
 const sound = document.getElementById("sound");
-const master=document.getElementById("master");
+const master = document.getElementById("master");
+const masterDownload = document.getElementById("master-download");
 const save = document.getElementById("export");
 const download = document.getElementById("download");
 const canvas = document.getElementById("out");
@@ -274,7 +275,6 @@ window.addEventListener("pagehide",()=>playback?.abort());
 // Use the stopped take and the host's verified fixed-frame renderer for masters.
 master.onclick=async()=>{
   play.disabled=save.disabled=master.disabled=index.disabled=angle.disabled=follow.disabled=sound.disabled=true;
-  download.hidden=true;
   const request=async(url,opts)=>{
     const res=await fetch(url,{cache:"no-store",...opts});
     const body=await res.json();
@@ -285,7 +285,7 @@ master.onclick=async()=>{
     status.textContent="Queueing full-quality MP4…";
     const camera=follow.checked?"program":"p25d_"+current.scene.package+"_"+angle.value;
     let job=await request(base+"/reconstruct",{method:"POST",headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({camera,audio:sound.checked?"take":"none",size:"720p",fps:30,quality:"standard"})});
+      body:JSON.stringify({camera,audio:sound.checked?"require_take":"none",size:"720p",fps:30,quality:"standard"})});
     const url="/api/reconstruction/jobs/"+encodeURIComponent(job.job_id);
     while(["queued","rendering","cancelling"].includes(job.state)){
       status.textContent=job.progress?"Rendering "+job.progress.frames_done+" / "+job.progress.frames_total:job.state;
@@ -294,10 +294,25 @@ master.onclick=async()=>{
     }
     if(job.state!=="complete")throw Error(job.error||job.state);
     status.textContent="Verified MP4 saved with the take.";
-    if(download.href?.startsWith("blob:"))URL.revokeObjectURL(download.href);
-    download.href=url+"/video";
-    download.download=job.result.file;
-    download.hidden=false;
+    masterDownload.onclick = async () => {
+      masterDownload.disabled = true;
+      try {
+        // Reach adds the bearer token to fetch, and a native link would omit it.
+        const response = await fetch(url + "/video", {cache: "no-store"});
+        if (!response.ok) throw Error("Could not download the saved MP4.");
+        const href = URL.createObjectURL(await response.blob());
+        const link = document.createElement("a");
+        link.href = href;
+        link.download = job.result.file;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(href), 60000);
+      } catch (error) {
+        status.textContent = error.message;
+      } finally {
+        masterDownload.disabled = false;
+      }
+    };
+    masterDownload.hidden = false;
   }catch(error){status.textContent=error.message;}
   finally{
     play.disabled=master.disabled=index.disabled=angle.disabled=follow.disabled=sound.disabled=false;

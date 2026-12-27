@@ -10,7 +10,7 @@ label,output{display:block;margin:6px}input{width:95%}select{max-width:65%}
 </style>
 <canvas id="out" width="1280" height="720" aria-label="Recorded stage"></canvas>
 <label>Scene update <input type="range" min="1" max="1" value="1" id="index" disabled></label>
-<button id="play" disabled>Play from start</button> <button id="master" disabled>Build MP4</button> <button id="export" disabled>Real-time preview MP4</button> <label style="display:inline"><input id="sound" type="checkbox" style="width:auto"> Take sound</label> <a id="download" hidden style="color:#9edfff">Download MP4</a>
+<button id="play" disabled>Play from start</button> <button id="master" disabled>Build MP4</button> <button id="export" disabled>Real-time preview MP4</button> <label style="display:inline"><input id="sound" type="checkbox" style="width:auto"> Take sound</label> <button id="master-download" type="button" hidden>Download MP4</button> <a id="download" hidden style="color:#9edfff">Download preview MP4</a>
 <label style="display:inline"><input id="program" type="checkbox" style="width:auto"> Follow Program</label>
 <label>Camera <select id="angle"></select></label>
 <output id="marker" aria-live="polite"></output>

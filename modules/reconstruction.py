@@ -739,7 +739,7 @@ class Request:
     camera: CameraSpec = "program"
     fps: int = 30
     quality: str = "standard"
-    audio: str = "take"                 # "take" (its microphone and camera sound, mixed) or "none"
+    audio: str = "take"                 # "take", "require_take", or "none"
     label: str = ""
     size: str = DEFAULT_SIZE            # one of SIZES
 
@@ -749,8 +749,8 @@ class Request:
             raise ReconstructionError(f"fps must be one of {FPS_CHOICES}")
         if self.quality not in QUALITY:
             raise ReconstructionError(f"quality must be one of {tuple(QUALITY)}")
-        if self.audio not in ("take", "none"):
-            raise ReconstructionError("audio must be \"take\" or \"none\"")
+        if self.audio not in ("take", "require_take", "none"):
+            raise ReconstructionError('audio must be "take", "require_take", or "none"')
         if self.size not in SIZES:
             raise ReconstructionError(f"size must be one of {tuple(SIZES)}")
         label = "".join(ch if ch.isalnum() or ch in "-_" else "-" for ch in str(self.label or ""))[:40]
@@ -854,7 +854,7 @@ async def reconstruct(take_dir: Path, request: Request, *, progress: Optional[Ca
     settings = QUALITY[request.quality]
     width, height = SIZES[request.size]
     batch_frames = max(1, BATCH * SIZES[DEFAULT_SIZE][0] * SIZES[DEFAULT_SIZE][1] // (width * height))
-    sound = take_sound(take_dir) if request.audio == "take" else []
+    sound = [] if request.audio == "none" else take_sound(take_dir)
 
     stem = f"reconstruct_{request.slug()}"
     final = _unique(take_dir, stem, ".mp4")
@@ -863,6 +863,10 @@ async def reconstruct(take_dir: Path, request: Request, *, progress: Optional[Ca
            "-f", "image2pipe", "-framerate", str(fps), "-c:v", "mjpeg" if settings["format"] == "jpeg" else "png",
            "-i", "pipe:0"]
     placements, sound_notes, _ = _mix_command(cmd, sound, timeline, duration, first_input=1)
+    if request.audio == "require_take" and not any(
+        piece["at"] < total / fps for track in placements for piece in track["pieces"]
+    ):
+        raise ReconstructionError("No usable take sound was recorded. Turn off Take sound to build a silent MP4.")
     # Colors: the frames are converted with the HD (BT.709) matrix and the file says so. Left to FFmpeg's default, the
     # older SD matrix is used and nothing is written down, players read it as HD, and greens and reds come out wrong
     # (a green of 30,140,60 played back as 19,123,56; measured 2026-12-06). The frames themselves are labelled too
