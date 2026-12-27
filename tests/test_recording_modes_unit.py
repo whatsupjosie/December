@@ -503,3 +503,33 @@ def test_sound_sources_and_microphone_are_stopped_together_not_one_after_another
     assert len(starts) == 3, engine.stop_began
     assert starts[-1] - starts[0] < 0.15, f"stops began {starts[-1] - starts[0]:.2f} s apart (one after another)"
     assert took < 1.0, f"three 0.4 s stops took {took:.2f} s in all"
+
+
+def test_restart_recovers_verified_render_and_closed_export(tmp_path, monkeypatch):
+    import hashlib
+    from modules.reconstruction_routes import ReconstructionService
+    from modules.persistence import write_json
+
+    service, session, folder = _data_take(tmp_path)
+    monkeypatch.setattr(service, "_find_ffmpeg", lambda: None)
+    archive = service.export_session("take_d", container=ContainerFormat.MP4)
+    staging = service.exports_dir / "recording-export-interrupted"
+    staging.mkdir()
+    archive.rename(staging / "bundle.zip")
+    video = folder / "reconstruct_wide.mp4"
+    video.write_bytes(b"recovery fixture")
+    receipt = {"file": video.name, "sha256": hashlib.sha256(video.read_bytes()).hexdigest(),
+               "take": {"session_id": "take_d"}, "frames": 30, "stretches": [], "render_seconds": 1,
+               "verification": {"ffprobe": {"ok": True}, "decode": {"ok": True}}}
+    write_json(video.with_suffix(".json"), receipt)
+    job = {"job_id": "recovery", "session_id": "take_d", "state": "rendering", "queued_utc": 1,
+           "request": {}, "progress": {"phase": "publishing", "file": video.name}}
+    write_json(service.base_dir / "reconstruction_jobs.json", {"jobs": [job]})
+    reopened = _service(tmp_path / "a")
+    assert len(list(reopened.exports_dir.glob("*.zip"))) == 1
+    restored = ReconstructionService(reopened)
+    assert restored.jobs["recovery"]["state"] == "complete"
+    assert len(reopened.get_session("take_d").artifacts) == 1
+    video.write_bytes(b"altered")
+    write_json(service.base_dir / "reconstruction_jobs.json", {"jobs": [job]})
+    assert ReconstructionService(reopened).jobs["recovery"]["state"] == "interrupted"

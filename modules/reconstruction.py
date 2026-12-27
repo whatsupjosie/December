@@ -1003,7 +1003,7 @@ async def reconstruct(take_dir: Path, request: Request, *, progress: Optional[Ca
     # fallback can take time for a large take; keep it off the server loop.
     # No await between the last cancellation check and committing to publication.
     if progress:
-        progress({"phase": "publishing", "frames_done": total, "frames_total": total,
+        progress({"phase": "publishing", "file": final.name, "frames_done": total, "frames_total": total,
                   "seconds": round(time.monotonic() - started, 1)})
     publication_notes = await asyncio.to_thread(_publish_verified_video, partial, final)
 

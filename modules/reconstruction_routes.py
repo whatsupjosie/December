@@ -11,6 +11,8 @@ A failure is kept on the job with its reason; nothing half-made is ever added to
 from __future__ import annotations
 
 import asyncio
+import hashlib
+from pathlib import Path
 import json
 import logging
 import math
@@ -51,6 +53,43 @@ class ReconstructionService:
         if self.history is not None:
             self._restore_jobs()
 
+    def _finish(self, job, manifest):
+        take_dir = self.recording._session_dir(job["session_id"])
+        video = take_dir / manifest["file"]
+        artifact = self.recording.register_artifact(job["session_id"], video)
+        self.recording.attach_data_file(job["session_id"], take_dir / f"{video.stem}.json")
+        job.update(state="complete", finished_utc=time.time(),
+                   result={"file": manifest["file"], "artifact": artifact.name, "bytes": video.stat().st_size,
+                           "manifest": f"{video.stem}.json", "frames": manifest["frames"],
+                           "duration": manifest["verification"]["ffprobe"].get("duration"),
+                           "stretches": manifest["stretches"], "render_seconds": manifest["render_seconds"]})
+
+    def _recover_render(self, job):
+        progress = job.get("progress") or {}
+        if progress.get("phase") != "publishing":
+            return
+        try:
+            directory = self._scene_path(job["session_id"]).parent
+            name = progress["file"]
+            if Path(name).name != name or not name.startswith("reconstruct_") or not name.endswith(".mp4"):
+                return
+            video = directory / name
+            receipt = video.with_suffix(".json")
+            if video.is_symlink() or receipt.is_symlink():
+                return
+            manifest = read_json(receipt)
+            if (manifest["file"] != name or manifest["take"]["session_id"] != job["session_id"]
+                    or not manifest["verification"]["decode"]["ok"]
+                    or not manifest["verification"]["ffprobe"]["ok"]):
+                return
+            with video.open("rb") as stream:
+                if hashlib.file_digest(stream, "sha256").hexdigest() != manifest["sha256"]:
+                    return
+            self._finish(job, manifest)
+            job["error"] = None
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, ReconstructionError):
+            logger.warning("Incomplete render retained for retry: %s", job["job_id"])
+
     def _restore_jobs(self):
         try:
             rows = read_json(self.history)["jobs"] if self.history.exists() else []
@@ -63,6 +102,7 @@ class ReconstructionService:
             self.history = None
             return
 
+        recovered = False
         damaged = rows is None
         for row in rows or ():
             try:
@@ -85,11 +125,15 @@ class ReconstructionService:
                 if row["state"] in ("queued", "rendering", "cancelling"):
                     row.update(state="interrupted", finished_utc=time.time(),
                                error="Host restarted before rebuild completion. Check take files before retrying.")
+                    self._recover_render(row)
+                    recovered = True
                 row["request"] = vars(req)
                 self.jobs[row["job_id"]] = row
             except (OSError, ValueError, TypeError, KeyError, AttributeError, OverflowError, ReconstructionError):
                 damaged = True
         self._trim()
+        if recovered and not damaged:
+            self._save_jobs()
         if damaged:
             # Never replace an unreadable journal until a byte-for-byte copy exists.
             backup = self.history.with_name(f"reconstruction_jobs.{uuid.uuid4().hex}.damaged")
@@ -275,18 +319,13 @@ class ReconstructionService:
 
             def progress(p: Dict[str, Any]) -> None:
                 job["progress"] = p
+                if p.get("phase") == "publishing":
+                    self._save_jobs()
 
             try:
                 manifest = await reconstruct(take_dir, request, progress=progress,
                                              cancelled=lambda: job["state"] == "cancelling", browser=self.browser)
-                video = take_dir / manifest["file"]
-                artifact = self.recording.register_artifact(job["session_id"], video)
-                self.recording.attach_data_file(job["session_id"], take_dir / f"{video.stem}.json")
-                job.update(state="complete", finished_utc=time.time(),
-                           result={"file": manifest["file"], "artifact": artifact.name, "bytes": video.stat().st_size,
-                                   "manifest": f"{video.stem}.json", "frames": manifest["frames"],
-                                   "duration": manifest["verification"]["ffprobe"].get("duration"),
-                                   "stretches": manifest["stretches"], "render_seconds": manifest["render_seconds"]})
+                self._finish(job, manifest)
             except ReconstructionError as exc:
                 state = "cancelled" if str(exc) == "Cancelled" else "failed"
                 job.update(state=state, finished_utc=time.time(), error=str(exc))

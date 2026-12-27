@@ -20,7 +20,7 @@ from datetime import datetime
 from enum import Enum
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Optional
-from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED, ZIP_STORED
+from zipfile import BadZipFile, ZipFile, ZipInfo, ZIP_DEFLATED, ZIP_STORED
 
 from .cameras import CameraManager, CameraSource, CameraTransport
 from .persistence import write_json
@@ -194,6 +194,38 @@ class RecordingService:
             "backup_status": "not configured",
         }
         self._restore_sessions()
+        self._recover_exports()
+
+    def _recover_exports(self):
+        # Only finished, closed archives can be promoted after a process crash.
+        for pending in self.exports_dir.glob("recording-export-*/bundle.zip"):
+            if pending.is_symlink() or pending.parent.is_symlink():
+                continue
+            try:
+                with ZipFile(pending) as bundle:
+                    manifest = json.loads(bundle.read("EXPORT_MANIFEST.json"))
+                    sid = self._validated_session_id(manifest["session_id"])
+                    kind = ContainerFormat(manifest["requested_container"])
+                    if sid not in self._sessions or manifest["schema"] != "pubcast-recording-export/1":
+                        continue
+                    self._verify_bundle(bundle, manifest)
+                target = self.exports_dir / f"{sid}.{kind.value}.{uuid.uuid4().hex[:12]}.zip"
+                os.replace(pending, target)
+            except (OSError, ValueError, KeyError, TypeError, AttributeError, BadZipFile, RuntimeError):
+                logger.warning("Incomplete export retained at %s. Re-export from the take.", pending)
+
+    @staticmethod
+    def _verify_bundle(bundle, manifest):
+        files = manifest["files"]
+        names = bundle.namelist()
+        if (len(set(names)) != len(names) or set(names) != set(files) | {"EXPORT_MANIFEST.json"}
+                or manifest["session_id"] + ".json" not in files):
+            raise ValueError("Incomplete recording bundle")
+        for name, spec in files.items():
+            with bundle.open(name) as stream:
+                digest = hashlib.file_digest(stream, "sha256").hexdigest()
+            if bundle.getinfo(name).file_size != spec["bytes"] or digest != spec["sha256"]:
+                raise ValueError("Recording bundle integrity failure")
 
     def _restore_sessions(self) -> None:
         """Restore real persisted takes; never resume an interrupted capture by label."""
@@ -1008,6 +1040,8 @@ class RecordingService:
                 manifest["files"][metadata_name] = {"sha256": hashlib.sha256(metadata_bytes).hexdigest(),
                                                     "bytes": len(metadata_bytes)}
                 bundle.writestr("EXPORT_MANIFEST.json", json.dumps(manifest, indent=2))
+            with ZipFile(pending) as closed:
+                self._verify_bundle(closed, manifest)
             os.replace(pending, archive_path)
         logger.info("Exported original media and portable metadata: %s", archive_path)
         return archive_path
