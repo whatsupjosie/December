@@ -7,6 +7,10 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Tuple
 from math import isfinite
+from hashlib import sha256
+from threading import RLock
+import logging
+from .persistence import write_json
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
@@ -18,6 +22,7 @@ from .route_security import require_role
 router = APIRouter(prefix="/api/bubble-stack", tags=["bubble-stack"])
 _stacks: Dict[str, BubbleStack] = {}
 _tracker = SkeletonTracker()
+_grid_lock = RLock()
 
 
 class ConfigureRoomPayload(BaseModel):
@@ -26,6 +31,31 @@ class ConfigureRoomPayload(BaseModel):
     dimensions: Tuple[float, float, float] = (10.0, 3.0, 10.0)
     radius: float = Field(default=1.0, gt=0)
     spacing: float = Field(default=1.0, gt=0)
+
+
+def _grid_name(room):
+    return sha256(room.encode("utf-8")).hexdigest() + ".json"
+
+
+def restore_grids(directory):
+    """Recover geometry only. Actor presence and observed skeletons require live input."""
+    restored = {}
+    failed = 0
+    for path in directory.glob("*.json"):
+        try:
+            payload = ConfigureRoomPayload.model_validate_json(path.read_bytes())
+            if path.name != _grid_name(payload.room_id):
+                raise ValueError("Room file name mismatch")
+            stack = BubbleStack(BubbleGridConfig(**payload.model_dump()))
+            stack.set_ai_presence([])
+            restored[payload.room_id] = stack
+        except (OSError, ValueError, OverflowError):
+            logging.getLogger(__name__).warning("Retained unreadable Bubble grid %s", path.name)
+            failed += 1
+    with _grid_lock:
+        _stacks.clear()
+        _stacks.update(restored)
+    return {"restored": len(restored), "failed": failed}
 
 
 class AIPresencePayload(BaseModel):
@@ -56,6 +86,7 @@ def get_bubble_stat_schema():
 def configure_room(
     room_id: str,
     payload: ConfigureRoomPayload,
+    request: Request,
     identity: Dict[str, Any] = Depends(require_role("mod")),
 ):
     if payload.room_id != room_id:
@@ -71,7 +102,14 @@ def configure_room(
         stack = BubbleStack(config)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    _stacks[room_id] = stack
+    directory = getattr(request.app.state, "bubble_grid_dir", None)
+    with _grid_lock:
+        if directory is not None:
+            try:
+                write_json(directory / _grid_name(room_id), payload.model_dump())
+            except OSError as exc:
+                raise HTTPException(503, "Grid could not be saved. Previous room retained.") from exc
+        _stacks[room_id] = stack
     return {"ok": True, "room_id": room_id, "state": stack.state.value, "bubble_count": len(stack.bubbles)}
 
 
@@ -156,6 +194,8 @@ async def production_view(room_id: str, request: Request, response: Response,
     fresh = bool(meters.get("measured") and not meters.get("stale"))
     response.headers["Cache-Control"] = "no-store"
     return {
+        "jeremy": host.bubble_jeremy_adapter.shoulder_prompt(room_id)
+                  if getattr(host, "bubble_jeremy_adapter", None) else None,
         "room": {"id": room_id, "state": room["state"], "actors": room["actors_seen"]},
         "studio": {"package": stage.get("package"), "sequence": frame["sequence"],
                    "age_seconds": frame["age_seconds"],
@@ -166,6 +206,17 @@ async def production_view(room_id: str, request: Request, response: Response,
                   "rms_dbfs": {key: level.get("rms_dbfs") for key, level in meters["levels"].items()}
                   if fresh else {}},
     }
+
+
+@router.post("/{room_id}/production-marker")
+async def production_marker(room_id: str, request: Request, response: Response,
+                            identity: Dict[str, Any] = Depends(require_role("mod"))):
+    view = await production_view(room_id, request, response, identity)
+    modes = request.app.state.production_router.recording_modes
+    count = modes.record_event("bubble.production", view)
+    if not count:
+        raise HTTPException(409, "No active unpaused show-data take accepted the marker.")
+    return {"takes": count, "snapshot": view}
 
 
 @router.get("/{room_id}/ai-context")

@@ -43,7 +43,15 @@ with TestClient(main.app) as c:
     frame(0.1)
     room='/api/bubble-stack/studio_scene_fit'
     req('POST',room+'/configure',dict(room_id='studio_scene_fit',dimensions=[2,2,2]))
+    from modules import bubble_routes
+    directory=main.app.state.bubble_grid_dir
+    req('POST',room+'/ai-presence',dict(actor_ids=['observer']))
+    (directory/'bad.json').write_text('{')
+    assert bubble_routes.restore_grids(directory)=={'restored':1,'failed':1}
+    assert bubble_routes.get_stack('studio_scene_fit').state.name=='SLEEPING'
+    assert c.post(room+'/production-marker').status_code==409
     live=req('GET',room+'/production')
+    assert live['jeremy']==main.app.state.bubble_jeremy_adapter.shoulder_prompt('studio_scene_fit')
     assert live['studio']['performers']==[actor] and live['studio']['package']=='late_night'
     assert live['room']['id']=='studio_scene_fit' and not live['audio']['fresh'] and live['audio']['rms_dbfs']=={}
     assert live['audio']['mix_sequence']==main.program_audio_state.status()['mix_sequence']
@@ -52,6 +60,9 @@ with TestClient(main.app) as c:
     sid = 'studio_scene_fit'
     req('POST', '/api/recording/start', dict(mode='data_only', sources=[], profile_id='web_stream', countdown_seconds=0, session_id=sid))
     assert frame(0.5)['takes_recording'] == 1
+    main.program_audio_state.take_meters({'program':{'rms_dbfs':-18,'peak_dbfs':-6}},measured_by='studio')
+    marker=req('POST',room+'/production-marker')
+    assert marker['takes']==1 and marker['snapshot']['audio']['rms_dbfs']=={'program':-18}
     assert frame(0.9)['takes_recording'] == 1
     req('POST', '/api/recording/' + sid + '/stop')
     data = next(Path(os.environ['PUBCAST_DATA_DIR']).rglob('show_data.jsonl.gz'))
@@ -64,6 +75,8 @@ with TestClient(main.app) as c:
     response=c.get(playback)
     assert response.status_code==200 and response.headers['cache-control']=='no-store'
     rows=[json.loads(line) for line in response.iter_lines()]
+    assert summary['production_markers']==1 and rows[2]['marker']==marker['snapshot']
+    rows=[row for row in rows if 'marker' not in row]
     assert [row['scene'] for row in rows[:-1]]==timeline.stages
     assert [row['seconds'] for row in rows[:-1]]==timeline.stage_t
     assert abs(rows[-1]['end']-timeline.duration)<.001
@@ -74,6 +87,7 @@ with TestClient(main.app) as c:
     assert c.get('/api/recording/' + sid + '/scene-update?index=3').status_code == 404
     c.headers['Authorization'] = 'Bearer ' + create_access_token({'sub': 'guest', 'role': 'viewer'})
     assert c.get(room+'/production').status_code==403
+    assert c.post(room+'/production-marker').status_code==403
     assert c.get(playback).status_code==403
     assert c.get('/api/recording/' + sid + '/scene-update?index=0').status_code == 403
 ''', tmp_path, timeout=90)

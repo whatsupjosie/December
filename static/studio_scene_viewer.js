@@ -1,3 +1,4 @@
+const marker = document.getElementById("marker");
 const take = decodeURIComponent(location.hash.slice(1));
 const base = "/api/recording/" + encodeURIComponent(take);
 const index = document.getElementById("index");
@@ -76,6 +77,7 @@ function draw(dt = 0, events = []) {
 }
 
 async function load() {
+  marker.textContent="";
   save.disabled = play.disabled = index.disabled = angle.disabled = true;
   status.textContent = "Loading stage…";
   try {
@@ -138,6 +140,7 @@ async function run(exportVideo) {
   let finish, completed=false;
   play.textContent = "Stop";
   status.textContent = "Opening recording…";
+  marker.textContent="";
   let count=0, clock=0, start;
   try {
     // Clear any retained gesture and seat weights when restarting a take.
@@ -157,6 +160,13 @@ async function run(exportVideo) {
         }
       }
       if (item.end != null) break;
+      if(item.marker){
+        const {room,program,preview,audio,jeremy}=item.marker;
+        const levels=Object.entries(audio.rms_dbfs).map(([k,v])=>k+" "+v+" dBFS").join(", ");
+        marker.textContent=[target.toFixed(2)+" s · "+room.id, "Program "+(program||"unset"),
+          "Preview "+(preview||"unset"),"Mix "+audio.mix_sequence,levels||"no fresh levels",jeremy].join(" · ");
+        continue;
+      }
       await prepare(item.scene);
       signal.throwIfAborted();
       current = item;

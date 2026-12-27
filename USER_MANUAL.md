@@ -4361,3 +4361,7 @@ In Studio, choose an approved temporary performer overlay. Selecting Left hand o
 ### Room and production snapshot · December 26, 2026 · ChatGPT (OpenAI)
 
 Moderators can open Room and production snapshot in Studio and select Refresh snapshot. Choose a configured Bubble Stack room to see its observed actors. The remaining lines describe the whole host at refresh time, including the age of the last Studio update, Program and Preview source IDs and fresh audio levels. An unavailable meter means there is no current reading. Refreshing leaves cameras, audio and room simulation untouched.
+
+### Recover rooms and mark a take · ChatGPT (OpenAI), December 26, 2026
+
+After a host restart, saved Bubble Stack grids return asleep. Reconnect live AI presence and tracking before relying on observations. In Studio open Room and production snapshot, refresh, and select a room. Record room snapshot writes its observed actors, Jeremy’s spatial summary, camera IDs, stage roster and fresh meter levels into every unpaused show-data take. These details travel with exported take data. Inspect recorded scene → Play from start displays the latest marker at its recorded time. Markers are separate from video pixels and sound.

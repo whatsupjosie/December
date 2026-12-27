@@ -1224,10 +1224,12 @@ function frame(now){
   el.micMeter.value=Math.min(1,rms*4);
  }
 }
-async function inspectProduction(){
+async function inspectProduction(record=false){
  const rooms=$("productionRoom"),button=$("inspectProduction"),out=$("productionSnapshot");
- const read=async path=>{
-   const response=await fetch("/api/bubble-stack"+path,{cache:"no-store",signal:AbortSignal.timeout(6000)});
+ const marker=$("markProduction");
+ marker.disabled=true;
+ const read=async (path,method="GET")=>{
+   const response=await fetch("/api/bubble-stack"+path,{method,cache:"no-store",signal:AbortSignal.timeout(6000)});
    const data=await response.json();
    if(!response.ok)throw Error(data.detail||"Production snapshot unavailable");
    return data;
@@ -1239,23 +1241,29 @@ async function inspectProduction(){
    rooms.replaceChildren(...ids.map(id=>new Option(id,id)));
    if(!ids.length){out.textContent="No Bubble Stack rooms configured.";return;}
    if(ids.includes(selected))rooms.value=selected;
-   const {room,studio,program,preview,audio}=await read("/"+encodeURIComponent(rooms.value)+"/production");
+   if(record&&selected!==rooms.value)throw Error("Selected room changed. Review before recording.");
+   const path="/"+encodeURIComponent(rooms.value)+"/production";
+   const result=record?await read(path+"-marker","POST"):await read(path);
+   const {room,studio,program,preview,audio,jeremy}=record?result.snapshot:result;
    const levels=Object.entries(audio.rms_dbfs).filter(([,v])=>Number.isFinite(v))
       .map(([key,v])=>key+" "+v.toFixed(1)+" dBFS").join(", ");
    out.textContent=[
+     ...(record?["Recorded in "+result.takes+" take(s)."]:[]),
      "Room "+room.id+" · "+room.state+" · "+(room.actors.join(", ")||"no actors observed"),
      "Host stage "+(studio.package||"unavailable")+" · "+(studio.performers.join(", ")||"no performers"),
      "Update "+studio.sequence+" · "+(studio.age_seconds==null?"no frame":studio.age_seconds+" s old at refresh"),
      "Program "+(program||"unset")+" · Preview "+(preview||"unset"),
+     jeremy||"Jeremy context unavailable",
      "Mix "+audio.mix_sequence+" · "+(levels||"no fresh measured levels")
    ].join("\n");
  }catch(error){out.textContent=error.message;}
- finally{button.disabled=rooms.disabled=false;}
+ finally{button.disabled=rooms.disabled=false;marker.disabled=!rooms.value;}
 }
 
 function initializeControls(){
- $("inspectProduction").onclick=inspectProduction;
- $("productionRoom").onchange=inspectProduction;
+ $("inspectProduction").onclick=()=>inspectProduction();
+ $("productionRoom").onchange=()=>inspectProduction();
+ $("markProduction").onclick=()=>inspectProduction(true);
  const selectedCamera=role=>role==="program"?state.programId:state.previewId;
  const framingReason=role=>{
    if(!state.pkg)return "Load a studio set first";

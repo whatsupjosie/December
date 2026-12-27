@@ -12,6 +12,7 @@ label,output{display:block;margin:6px}input{width:95%}select{max-width:65%}
 <label>Scene update <input type="range" min="1" max="1" value="1" id="index" disabled></label>
 <button id="play" disabled>Play from start</button> <button id="export" disabled>Save silent MP4</button> <a id="download" hidden style="color:#9edfff">Download MP4</a>
 <label>Camera <select id="angle"></select></label>
+<output id="marker" aria-live="polite"></output>
 <output id="status" role="status">Reading recorded scene…</output>
 <script src="/static/reach_auth.js"></script>
 <script src="/static/production25d_core.js"></script>

@@ -84,6 +84,10 @@ class ReconstructionService:
                     if paused is not None:
                         continue
                     elapsed = max(elapsed, stamp - offset)
+                    if kind == "bubble.production":
+                        yield json.dumps({"seconds": elapsed, "marker": item.get("data")},
+                                         allow_nan=False, separators=(",", ":")) + "\n"
+                        continue
                     if kind != "performance.frame":
                         continue
                     data = item.get("data") or {}
@@ -117,6 +121,7 @@ class ReconstructionService:
     def scene_summary(self, session_id: str) -> Dict[str, Any]:
         path = self._scene_path(session_id)
         cameras, packages, props = set(), set(), set()
+        markers = 0
         frames = 0
         complete = False
         for item in iter_show_data(path):
@@ -127,6 +132,8 @@ class ReconstructionService:
                         cameras.add(key)
             elif item.get("footer"):
                 complete = True
+            elif item.get("kind") == "bubble.production":
+                markers += 1
             elif item.get("kind") == "performance.frame":
                 stage = (item.get("data") or {}).get("stage")
                 if not isinstance(stage, dict) or not isinstance(stage.get("package"), str):
@@ -136,7 +143,7 @@ class ReconstructionService:
                 prop = stage.get("voxelProp")
                 if isinstance(prop, dict) and isinstance(prop.get("prop_id"), str):
                     props.add(prop["prop_id"])
-        return {"performance_frames": frames, "closed_cleanly": complete,
+        return {"production_markers": markers, "performance_frames": frames, "closed_cleanly": complete,
                 "packages": sorted(packages), "prop_count": len(props),
                 "cameras": sorted(key for key in cameras if any(
                     key.startswith(f"p25d_{package}_") for package in packages))}

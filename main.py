@@ -2014,6 +2014,9 @@ async def lifespan(application: FastAPI):
     # and expose only its summary provider to Jeremy/RoomConductor.
     if _HAS_BUBBLE_STACK and bubble_routes_module is not None:
         try:
+            application.state.bubble_grid_dir = DATA_DIR / "bubble_grids"
+            application.state.bubble_recovery = await asyncio.to_thread(
+                bubble_routes_module.restore_grids, application.state.bubble_grid_dir)
             application.include_router(bubble_routes_module.router)
             if BubbleJeremyAdapter is not None and hasattr(bubble_routes_module, "get_bubble_summary"):
                 bubble_jeremy_adapter = BubbleJeremyAdapter(bubble_routes_module.get_bubble_summary)

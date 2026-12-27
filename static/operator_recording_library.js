@@ -208,6 +208,7 @@
         else{
           review.hidden=!scene.performance_frames;
           const parts=[scene.performance_frames+" scene updates",scene.prop_count+" props",...scene.packages];
+          if(scene.production_markers)parts.push(scene.production_markers+" room markers");
           if(!scene.closed_cleanly)parts.push("Incomplete take. Replay ends at the last readable event.");
           summaryText.textContent=parts.join(" · ");
           if(!scene.performance_frames)missing.push("This take contains no Studio frames.");
