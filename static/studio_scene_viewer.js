@@ -297,7 +297,7 @@ master.onclick=async()=>{
     masterDownload.onclick = async () => {
       masterDownload.disabled = true;
       try {
-        await saveMaster(url + "/video", job.result);
+        await saveMaster(url);
       } catch (error) {
         if (error.name !== "AbortError") status.textContent = error.message;
       } finally {
@@ -312,61 +312,23 @@ master.onclick=async()=>{
   }
 };
 
-// Keep small downloads one-click. For large masters, ask for a destination
-// while the click still carries user activation, then stream with backpressure.
-async function saveMaster(url, result) {
-  const memoryLimit = 64 * 1024 * 1024;
-  let destination;
-  if (result.bytes > memoryLimit && window.showSaveFilePicker) {
-    destination = await window.showSaveFilePicker({
-      suggestedName: result.file,
-      types: [{description: "MP4 video", accept: {"video/mp4": [".mp4"]}}],
-    });
-  }
-
-  // Same-origin fetch carries Reach authentication. A plain link omits it.
-  const response = await fetch(url, {cache: "no-store"});
-  if (!response.ok || !response.body || response.headers.get("Content-Type") !== "video/mp4") {
-    await response.body?.cancel();
-    throw Error("Could not download the saved MP4.");
-  }
-  const expected = result.bytes ?? Number(response.headers.get("Content-Length"));
-  if (!Number.isSafeInteger(expected) || expected <= 0) {
-    await response.body.cancel();
-    throw Error("Could not determine the saved MP4 size.");
-  }
-  if (!destination && expected > memoryLimit) {
-    await response.body.cancel();
-    throw Error("This MP4 is saved with the take. Open it in a browser with streaming Save As to download it.");
-  }
-
-  const reader = response.body.getReader();
-  const chunks = [];
-  let writer;
-  let received = 0;
+// Hand the response directly to the browser download manager at every size.
+async function saveMaster(jobUrl) {
+  const response = await fetch(jobUrl + "/download-ticket", {method: "POST", cache: "no-store"});
+  if (!response.ok) throw Error("Could not start the MP4 download. Please retry.");
+  const {ticket} = await response.json();
+  const form = document.createElement("form");
+  form.method = "post";
+  form.action = jobUrl + "/video";
+  const input = document.createElement("input");
+  input.type = "hidden";
+  input.name = "ticket";
+  input.value = ticket;
+  form.append(input);
+  document.body.append(form);
   try {
-    if (destination) writer = await destination.createWritable();
-    while (true) {
-      const {done, value} = await reader.read();
-      if (done) break;
-      received += value.byteLength;
-      if (received > expected) throw Error("The MP4 size changed during download.");
-      if (writer) await writer.write(value);
-      else chunks.push(value);
-    }
-    if (received !== expected) throw Error("The MP4 download was incomplete. Please retry.");
-    if (writer) {
-      await writer.close();
-      return;
-    }
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(new Blob(chunks, {type: "video/mp4"}));
-    link.download = result.file;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 60000);
-  } catch (error) {
-    await reader.cancel().catch(() => {});
-    await writer?.abort().catch(() => {});
-    throw error;
+    form.submit();
+  } finally {
+    form.remove();
   }
 }

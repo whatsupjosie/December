@@ -14,12 +14,13 @@ import asyncio
 import json
 import logging
 import math
+import secrets
 import shutil
 import time
 import uuid
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request as HTTPRequest
+from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request as HTTPRequest
 from fastapi.responses import Response, FileResponse, JSONResponse, StreamingResponse
 from modules.performance_capture import PerformanceFrame
 from modules.persistence import read_json, write_json
@@ -415,8 +416,7 @@ def create_reconstruction_router(service: ReconstructionService) -> APIRouter:
             raise HTTPException(404, "Job not found")
         return service.jobs[job_id]
 
-    @router.get("/api/reconstruction/jobs/{job_id}/video")
-    async def video(job_id: str, identity: Dict[str, Any] = Depends(require_role("mod"))):
+    def video_response(job_id: str):
         job = service.jobs.get(job_id)
         if not job or job.get("state") != "complete":
             raise HTTPException(404, "No completed rebuild for this job")
@@ -432,6 +432,34 @@ def create_reconstruction_router(service: ReconstructionService) -> APIRouter:
         except (KeyError, OSError, ReconstructionError):
             raise HTTPException(404, "Rebuild artifact unavailable") from None
         return FileResponse(path, media_type="video/mp4", filename=name, headers={"Cache-Control":"no-store"})
+
+    @router.get("/api/reconstruction/jobs/{job_id}/video")
+    async def video(job_id: str, identity: Dict[str, Any] = Depends(require_role("mod"))):
+        return video_response(job_id)
+
+    # Browser navigation cannot attach Reach's Authorization header. Exchange it
+    # for one short-lived, job-specific form submission. Never put tokens in URLs.
+    grants: Dict[str, tuple[str, float]] = {}
+
+    @router.post("/api/reconstruction/jobs/{job_id}/download-ticket")
+    async def issue_ticket(job_id: str, identity: Dict[str, Any] = Depends(require_role("mod"))):
+        video_response(job_id)
+        now = time.monotonic()
+        for key, (_, deadline) in list(grants.items()):
+            if deadline <= now:
+                del grants[key]
+        if len(grants) >= 1024:
+            raise HTTPException(429, "Too many pending downloads. Retry in a minute.")
+        ticket = secrets.token_urlsafe(32)
+        grants[ticket] = (job_id, now + 60)
+        return JSONResponse({"ticket": ticket}, headers={"Cache-Control": "no-store"})
+
+    @router.post("/api/reconstruction/jobs/{job_id}/video")
+    async def browser_download(job_id: str, ticket: str = Form(...)):
+        grant = grants.pop(ticket, None)
+        if not grant or grant[0] != job_id or grant[1] <= time.monotonic():
+            raise HTTPException(403, "Download expired. Click Download MP4 again.")
+        return video_response(job_id)
 
     @router.post("/api/reconstruction/jobs/{job_id}/cancel")
     async def cancel(job_id: str, identity: Dict[str, Any] = Depends(require_role("mod"))):

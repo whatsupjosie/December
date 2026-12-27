@@ -654,6 +654,7 @@ def test_build_mp4_in_signed_in_browser(
         page = context.new_page()
         problems = []
         page.on("pageerror", lambda error: problems.append(str(error)))
+        page.add_init_script("Object.defineProperty(window, 'showSaveFilePicker', {value: undefined})")
         page.goto(base + "/login?next=" + quote(viewer, safe=""))
         page.locator("#loginUser").fill("engineer")
         page.locator("#loginPass").fill(production_password)
@@ -722,7 +723,29 @@ def test_build_mp4_in_signed_in_browser(
         ])
         assert any(decoded)
         result = send("GET", f"/api/reconstruction/jobs/{audible_job}")["result"]
-        assert audible.read_bytes() == (take_dir / result["file"]).read_bytes()
+        master = take_dir / result["file"]
+        assert audible.read_bytes() == master.read_bytes()
+
+        # Append an ISO BMFF free-space box to the rendered fixture without re-encoding.
+        import hashlib
+        box_size = 65 * 1024 * 1024
+        with master.open("ab") as output:
+            output.write(box_size.to_bytes(4, "big") + b"free")
+            output.truncate(output.tell() + box_size - 8)
+        assert page.evaluate("typeof window.showSaveFilePicker") == "undefined"
+        large = download_master("large.mp4")
+        assert large.stat().st_size == master.stat().st_size > 64 * 1024 * 1024
+        with large.open("rb") as saved, master.open("rb") as source:
+            assert hashlib.file_digest(saved, "sha256").digest() == hashlib.file_digest(source, "sha256").digest()
+        assert probe(large) == streams
+        endpoint = f"/api/reconstruction/jobs/{audible_job}"
+        assert api.post(endpoint + "/download-ticket").status_code == 401
+        ticket = send("POST", endpoint + "/download-ticket")["ticket"]
+        assert api.post(f"/api/reconstruction/jobs/{silent_job}/video", data={"ticket": ticket}).status_code == 403
+        ticket = send("POST", endpoint + "/download-ticket")["ticket"]
+        with api.stream("POST", endpoint + "/video", data={"ticket": ticket}) as transfer:
+            assert transfer.status_code == 200
+        assert api.post(endpoint + "/video", data={"ticket": ticket}).status_code == 403
         assert problems == []
     finally:
         context.close()

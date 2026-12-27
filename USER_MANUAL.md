@@ -4403,4 +4403,4 @@ Open a stopped take in the Studio scene viewer. Select Program or a camera, enab
 
 ### Studio export recovery · December 27, 2026 · Codex (OpenAI)
 
-You can cancel a rebuild through video verification. Once “Saving verified MP4…” appears, the host finishes saving the file. A failed preview retry keeps your last working preview download available. For masters over 64 MiB, use a browser that supports streaming Save As and choose a destination. If the transfer stops early, retry Download MP4. The master stays with the take.
+You can cancel a rebuild through video verification. Once “Saving verified MP4…” appears, the host finishes saving the file. A failed preview retry keeps your last working preview download available. Select Download MP4 to save a master of any size through your browser’s download manager. You can follow progress in Downloads. If the transfer stops early, retry Download MP4. The master stays with the take.
