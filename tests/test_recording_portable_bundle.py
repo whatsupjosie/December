@@ -244,3 +244,13 @@ def test_legacy_collapsed_tracks_cannot_export_the_same_bytes_twice(tmp_path):
     with pytest.raises(ValueError, match="relink original media"):
         reopened.export_session(session.session_id, container=ContainerFormat.WAV)
     assert not list(reopened.exports_dir.glob("*.zip"))
+
+
+def test_changed_source_after_restart_cannot_be_exported(tmp_path):
+    service, session, source = recording(tmp_path)
+    before = source.read_bytes()
+    source.write_bytes(before[:-1] + b"x")
+    reopened = create_recording_service(service.base_dir, create_default_cameras())
+    with pytest.raises(ValueError, match="integrity"):
+        reopened.export_session(session.session_id, container=ContainerFormat.WAV)
+    assert not list(reopened.exports_dir.glob("*.zip"))

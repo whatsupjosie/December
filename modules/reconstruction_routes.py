@@ -472,9 +472,30 @@ def create_reconstruction_router(service: ReconstructionService) -> APIRouter:
             raise HTTPException(404, "Rebuild artifact unavailable") from None
         return FileResponse(path, media_type="video/mp4", filename=name, headers={"Cache-Control":"no-store"})
 
+    async def verified_video(job_id):
+        response = video_response(job_id)
+        path = Path(response.path)
+
+        def verify():
+            receipt = path.with_suffix(".json")
+            if receipt.is_symlink():
+                return False
+            manifest = read_json(receipt)
+            return (manifest["file"] == path.name
+                    and manifest["take"]["session_id"] == service.jobs[job_id]["session_id"]
+                    and service.recording._file_digest(path) == manifest["sha256"])
+
+        try:
+            valid = await asyncio.to_thread(verify)
+        except (ValueError, KeyError, TypeError, OSError):
+            valid = False
+        if not valid:
+            raise HTTPException(409, "Saved master failed integrity verification. Rebuild the MP4.")
+        return response
+
     @router.get("/api/reconstruction/jobs/{job_id}/video")
     async def video(job_id: str, identity: Dict[str, Any] = Depends(require_role("mod"))):
-        return video_response(job_id)
+        return await verified_video(job_id)
 
     # Browser navigation cannot attach Reach's Authorization header. Exchange it
     # for one short-lived, job-specific form submission. Never put tokens in URLs.
@@ -482,7 +503,7 @@ def create_reconstruction_router(service: ReconstructionService) -> APIRouter:
 
     @router.post("/api/reconstruction/jobs/{job_id}/download-ticket")
     async def issue_ticket(job_id: str, identity: Dict[str, Any] = Depends(require_role("mod"))):
-        video_response(job_id)
+        await verified_video(job_id)
         now = time.monotonic()
         for key, (_, deadline) in list(grants.items()):
             if deadline <= now:

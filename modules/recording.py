@@ -70,6 +70,7 @@ class RecordingArtifact:
     # For media copied into the take from another location: a digest of where it came from, so the
     # same source is replaced in place and a different source with the same file name stays distinct.
     source_key: Optional[str] = None
+    sha256: Optional[str] = None
 
 
 @dataclass
@@ -143,6 +144,7 @@ class RecordingSession:
                     "format": art.format.value,
                     "file_path": art.file_path.as_posix(),
                     "size_bytes": art.size_bytes,
+                    **({"sha256": art.sha256} if art.sha256 else {}),
                     **({"synthetic": True} if art.synthetic else {}),
                     **({"source_key": art.source_key} if art.source_key else {}),
                 }
@@ -707,6 +709,7 @@ class RecordingService:
                 size_bytes=artifact_path.stat().st_size,
                 synthetic=bool(synthetic),
                 source_key=source_key,
+                sha256=self._file_digest(artifact_path),
             )
             kept = [a for a in session.artifacts
                     if a is not previous_copy and Path(a.file_path).resolve() != source]
@@ -955,11 +958,11 @@ class RecordingService:
         if len({Path(a.file_path).resolve() for a in session.artifacts}) != len(session.artifacts):
             raise ValueError("Distinct recording sources resolve to the same file; relink original media before export")
         for artifact in session.artifacts:
-            if not artifact.file_path.is_file():
+            if artifact.file_path.is_symlink() or not artifact.file_path.is_file():
                 raise ValueError(f"Missing recording artifact: {artifact.name}")
         data_paths = [self._session_dir(session_id) / name for name in session.data_files]
         for path in data_paths:
-            if not path.is_file():
+            if path.is_symlink() or not path.is_file():
                 raise ValueError(f"Missing recording data file: {path.name}")
         profile = self._profiles.get(session.profile_id)
         archive_path = self.exports_dir / f"{session_id}.{container.value}.{uuid.uuid4().hex[:12]}.zip"
@@ -987,6 +990,9 @@ class RecordingService:
                     with artifact.file_path.open("rb") as source, bundle.open(entry, "w", force_zip64=True) as target:
                         for block in iter(lambda: source.read(1 << 20), b""):
                             target.write(block); digest.update(block); size += len(block)
+                    if (not size or (artifact.size_bytes and size != artifact.size_bytes)
+                            or (artifact.sha256 and digest.hexdigest() != artifact.sha256)):
+                        raise ValueError(f"Recording source integrity failure: {artifact.name}")
                     manifest["files"][source_member] = {"sha256": digest.hexdigest(), "bytes": size}
                     if session.ingest and (digest.hexdigest() != session.ingest.get("sha256") or size != session.ingest["spec"]["bytes"]):
                         raise ValueError("Original encoded take failed its saved integrity check")
@@ -1142,6 +1148,7 @@ class RecordingService:
                         child.rename(session_dir / child.name)
                     for artifact in session.artifacts:
                         artifact.size_bytes = artifact.file_path.stat().st_size
+                        artifact.sha256 = self._file_digest(artifact.file_path)
                     self._write_metadata(session)
                 self._sessions[session_id] = session
                 return session
@@ -1246,6 +1253,7 @@ class RecordingService:
                 size_bytes=item.get("size_bytes", 0),
                 synthetic=bool(item.get("synthetic", False)),
                 source_key=item.get("source_key") or None,
+                sha256=item.get("sha256") or None,
             )
             for item in payload.get("artifacts", [])
         ]

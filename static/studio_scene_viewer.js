@@ -315,6 +315,7 @@ master.onclick=async()=>{
 // Hand the response directly to the browser download manager at every size.
 async function saveMaster(jobUrl) {
   const response = await fetch(jobUrl + "/download-ticket", {method: "POST", cache: "no-store"});
+  if (response.status === 409) throw Error("Saved master failed integrity verification. Rebuild the MP4.");
   if (!response.ok) throw Error("Could not start the MP4 download. Please retry.");
   const {ticket} = await response.json();
   const form = document.createElement("form");

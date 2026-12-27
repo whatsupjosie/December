@@ -733,12 +733,24 @@ def test_build_mp4_in_signed_in_browser(
             output.write(box_size.to_bytes(4, "big") + b"free")
             output.truncate(output.tell() + box_size - 8)
         assert page.evaluate("typeof window.showSaveFilePicker") == "undefined"
+        endpoint = f"/api/reconstruction/jobs/{audible_job}"
+        assert api.post(endpoint + "/download-ticket", headers=headers).status_code == 409
+        assert api.get(endpoint + "/video", headers=headers).status_code == 409
+        # The padded fixture has a new digest. Preserve the real render and its
+        # receipt after testing native large-file transfer.
+        receipt = master.with_suffix(".json")
+        original_receipt = receipt.read_bytes()
+        padded = json.loads(original_receipt)
+        with master.open("rb") as source:
+            padded["sha256"] = hashlib.file_digest(source, "sha256").hexdigest()
+        receipt.write_text(json.dumps(padded))
         large = download_master("large.mp4")
         assert large.stat().st_size == master.stat().st_size > 64 * 1024 * 1024
         with large.open("rb") as saved, master.open("rb") as source:
             assert hashlib.file_digest(saved, "sha256").digest() == hashlib.file_digest(source, "sha256").digest()
         assert probe(large) == streams
-        endpoint = f"/api/reconstruction/jobs/{audible_job}"
+        master.write_bytes(audible.read_bytes())
+        receipt.write_bytes(original_receipt)
         assert api.post(endpoint + "/download-ticket").status_code == 401
         ticket = send("POST", endpoint + "/download-ticket")["ticket"]
         assert api.post(f"/api/reconstruction/jobs/{silent_job}/video", data={"ticket": ticket}).status_code == 403
