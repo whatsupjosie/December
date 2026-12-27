@@ -11,6 +11,7 @@ import math
 import os
 import re
 import shutil
+import stat
 import subprocess
 import time
 import tempfile
@@ -161,6 +162,14 @@ class RecordingSession:
         }
 
 
+def delivery_version(path: Path) -> tuple[int, ...]:
+    """Bind a one-use download to the verified file without buffering the media."""
+    info = path.lstat()
+    if not stat.S_ISREG(info.st_mode):
+        raise ValueError("Expected a regular recording file")
+    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+
+
 class RecordingService:
     """
     Coordinates recording sessions and maintains metadata for import/export.
@@ -218,6 +227,8 @@ class RecordingService:
 
     @staticmethod
     def _verify_bundle(bundle, manifest):
+        if json.loads(bundle.read("EXPORT_MANIFEST.json")) != manifest:
+            raise ValueError("Saved export manifest does not match the recording index")
         files = manifest["files"]
         names = bundle.namelist()
         if (len(set(names)) != len(names) or set(names) != set(files) | {"EXPORT_MANIFEST.json"}

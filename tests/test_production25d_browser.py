@@ -728,29 +728,55 @@ def test_build_mp4_in_signed_in_browser(
 
         # Append an ISO BMFF free-space box to the rendered fixture without re-encoding.
         import hashlib
+        endpoint = f"/api/reconstruction/jobs/{audible_job}"
+        outstanding = send("POST", endpoint + "/download-ticket")["ticket"]
         box_size = 65 * 1024 * 1024
         with master.open("ab") as output:
             output.write(box_size.to_bytes(4, "big") + b"free")
             output.truncate(output.tell() + box_size - 8)
         assert page.evaluate("typeof window.showSaveFilePicker") == "undefined"
-        endpoint = f"/api/reconstruction/jobs/{audible_job}"
+        assert api.post(endpoint + "/video", data={"ticket": outstanding}).status_code == 409
+        assert api.post(endpoint + "/video", data={"ticket": outstanding}).status_code == 403
         assert api.post(endpoint + "/download-ticket", headers=headers).status_code == 409
         assert api.get(endpoint + "/video", headers=headers).status_code == 409
-        # The padded fixture has a new digest. Preserve the real render and its
-        # receipt after testing native large-file transfer.
+        # A changed receipt must not override the original registration.
         receipt = master.with_suffix(".json")
         original_receipt = receipt.read_bytes()
         padded = json.loads(original_receipt)
         with master.open("rb") as source:
             padded["sha256"] = hashlib.file_digest(source, "sha256").hexdigest()
         receipt.write_text(json.dumps(padded))
-        large = download_master("large.mp4")
-        assert large.stat().st_size == master.stat().st_size > 64 * 1024 * 1024
-        with large.open("rb") as saved, master.open("rb") as source:
-            assert hashlib.file_digest(saved, "sha256").digest() == hashlib.file_digest(source, "sha256").digest()
-        assert probe(large) == streams
+        assert api.post(endpoint + "/download-ticket", headers=headers).status_code == 409
+        assert api.get(endpoint + "/video", headers=headers).status_code == 409
+
+        # A separate host owns the large fixture, registered before startup.
+        import shutil
+        from modules.cameras import create_default_cameras
+        from modules.recording import create_recording_service
+        from tests.test_director_lifecycle import host
+
+        other = tmp_path / "large-host"
+        shutil.copytree(take_dir, other / "recordings" / take)
+        shutil.copyfile(production_data / "reconstruction_jobs.json", other / "reconstruction_jobs.json")
         master.write_bytes(audible.read_bytes())
         receipt.write_bytes(original_receipt)
+        service = create_recording_service(other, create_default_cameras())
+        fixture = other / "recordings" / take / master.name
+        service.register_artifact(take, fixture)
+        with host(other) as (other_api, url, _):
+            other_api.post("/api/auth/setup", json={"username": "engineer", "password": production_password,
+                           "confirm_password": production_password}).raise_for_status()
+            page.goto(url + "/login?next=" + quote(viewer, safe=""))
+            page.fill("#loginUser", "engineer")
+            page.fill("#loginPass", production_password)
+            page.click("#loginBtn")
+            page.wait_for_url(url + viewer)
+            pw.expect(download).to_be_visible(timeout=90000)
+            large = download_master("large.mp4")
+            assert large.stat().st_size == fixture.stat().st_size > 64 * 1024 * 1024
+            with large.open("rb") as saved, fixture.open("rb") as source:
+                assert hashlib.file_digest(saved, "sha256").digest() == hashlib.file_digest(source, "sha256").digest()
+            assert probe(large) == streams
         assert api.post(endpoint + "/download-ticket").status_code == 401
         ticket = send("POST", endpoint + "/download-ticket")["ticket"]
         assert api.post(f"/api/reconstruction/jobs/{silent_job}/video", data={"ticket": ticket}).status_code == 403

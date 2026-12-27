@@ -533,3 +533,14 @@ def test_restart_recovers_verified_render_and_closed_export(tmp_path, monkeypatc
     video.write_bytes(b"altered")
     write_json(service.base_dir / "reconstruction_jobs.json", {"jobs": [job]})
     assert ReconstructionService(reopened).jobs["recovery"]["state"] == "interrupted"
+
+    # A rewritten receipt must never replace a previously registered digest.
+    original_digest = receipt["sha256"]
+    receipt["sha256"] = hashlib.sha256(video.read_bytes()).hexdigest()
+    write_json(video.with_suffix(".json"), receipt)
+    malformed = {**job, "job_id": "malformed", "progress": ["publishing"]}
+    write_json(service.base_dir / "reconstruction_jobs.json", {"jobs": [job, malformed]})
+    restarted = _service(tmp_path / "a")
+    jobs = ReconstructionService(restarted).jobs
+    assert jobs["recovery"]["state"] == jobs["malformed"]["state"] == "interrupted"
+    assert restarted.get_session("take_d").artifacts[0].sha256 == original_digest

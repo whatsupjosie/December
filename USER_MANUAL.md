@@ -4412,3 +4412,7 @@ Choose a stopped take, select the export format, then choose Export ZIP. The hos
 ### Reopen a Director take · December 27, 2026 · Codex (OpenAI)
 
 After restarting the host, sign in again and open the Take library. Select the take and choose Inspect recorded scene. Play reviews the recording. Download MP4 retrieves the latest completed master without rebuilding it. For an editing copy, select MOV under Export format and choose Export ZIP. The ProRes copy follows the source picture size and timing. The original stays in the media folder.
+
+### Changed downloads · December 27, 2026 · Codex (OpenAI)
+
+If a saved file changes after you request a download, PubCast can refuse the transfer. Return to the take and request a fresh download. If the master fails verification, rebuild it from the original take. For a changed ZIP, choose Export ZIP again.

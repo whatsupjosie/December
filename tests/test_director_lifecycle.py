@@ -13,6 +13,8 @@ from zipfile import ZipFile
 import httpx
 from playwright.sync_api import expect
 
+from modules.cameras import create_default_cameras
+from modules.recording import create_recording_service
 from modules.recording_modes import MODE_RECORD_FILE
 from tests.test_production25d_browser import ROOT, production_browser
 
@@ -81,6 +83,20 @@ def test_director_lifecycle(tmp_path, production_browser):
         path = tmp_path / name
         event.value.save_as(path)
         return path
+
+    # Separate multitrack fixture crosses the old ZIP threshold without
+    # touching the take recorded or reopened by Director.
+    recordings = create_recording_service(tmp_path, create_default_cameras())
+    multitrack = recordings.start_session("large-audio", ["wide_shot"], profile_id="audio_only",
+                                         operator="director", countdown_seconds=0)
+    originals = {}
+    for name, frequency in (("voice.wav", 330), ("room.wav", 110)):
+        track = recordings._session_dir(multitrack.session_id) / name
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i",
+                        f"sine=frequency={frequency}:sample_rate=48000:duration=710",
+                        "-ac", "2", str(track)], check=True)
+        originals[name] = recordings.register_artifact(multitrack.session_id, track).sha256
+    recordings.stop_session(multitrack.session_id)
 
     with host(tmp_path) as (api, url, process):
         owner = api.post("/api/auth/setup", json={"username": "director", "password": password,
@@ -174,5 +190,20 @@ def test_director_lifecycle(tmp_path, production_browser):
         expect(scene.locator("#status")).to_contain_text("recorded updates played", timeout=30000)
         reopened = download(page, scene.locator("#master-download"), "reopened.mp4")
         assert master.read_bytes() == reopened.read_bytes()
+        page.get_by_label("Recording session").select_option(multitrack.session_id)
+        page.get_by_label("Export format", exact=True).select_option("wav")
+        large = download(page, page.get_by_role("button", name="EXPORT ZIP", exact=True), "tracks.zip")
+        assert large.stat().st_size > 256 * 1024 ** 2
+        with ZipFile(large) as archive:
+            index = json.loads(archive.read("EXPORT_MANIFEST.json"))
+            assert not index["warnings"]
+            tracks = {}
+            for member, spec in index["files"].items():
+                with archive.open(member) as source:
+                    digest = hashlib.file_digest(source, "sha256").hexdigest()
+                assert digest == spec["sha256"]
+                if member.startswith("media/"):
+                    tracks[member.split("_", 1)[1]] = digest
+            assert tracks == originals
         page.close()
     assert not errors

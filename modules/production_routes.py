@@ -37,6 +37,7 @@ from modules.audio_input_spec import AudioInputError, parse_audio_input
 from modules.cameras import CameraManager, CameraSource, CameraTransport, public_endpoint
 from modules.recording import (
     RecordingService,
+    delivery_version,
     RecordingState,
     ContainerFormat,
 )
@@ -1041,7 +1042,7 @@ def create_production_router(
 
     # Only the authorized export route below can allocate a download.
     # Redemption accepts no filesystem path or user-selected session.
-    pending_exports: Dict[str, tuple[float, Path]] = {}
+    pending_exports: Dict[str, tuple[float, Path, tuple[int, ...]]] = {}
 
     @router.post("/api/recording-export/download")
     async def download_export(ticket: str = Form(...)):
@@ -1049,8 +1050,11 @@ def create_production_router(
         if not grant or grant[0] <= time.monotonic():
             raise HTTPException(403, "Download expired. Export the recording again.")
         path = grant[1]
-        if path.is_symlink() or not path.is_file():
-            raise HTTPException(404, "Export unavailable")
+        try:
+            if delivery_version(path) != grant[2]:
+                raise HTTPException(409, "Export changed. Export the recording again.")
+        except (ValueError, OSError):
+            raise HTTPException(404, "Export unavailable") from None
         return FileResponse(path, media_type="application/zip", filename=path.name,
                             headers={"Cache-Control": "no-store"})
 
@@ -1079,7 +1083,7 @@ def create_production_router(
             if len(pending_exports) >= 1024:
                 raise HTTPException(429, "Too many pending downloads")
             ticket = secrets.token_urlsafe(32)
-            pending_exports[ticket] = (now + 60, export_path)
+            pending_exports[ticket] = (now + 60, export_path, delivery_version(export_path))
             return JSONResponse({"ticket": ticket, "bytes": export_path.stat().st_size},
                                 headers={"Cache-Control": "no-store"})
         return FileResponse(

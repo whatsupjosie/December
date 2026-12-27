@@ -282,3 +282,38 @@ def test_large_bundle_native_download_and_replay_denial(tmp_path):
         assert saved.status_code == 200 and len(saved.content) == grant["bytes"]
         assert hashlib.sha256(saved.content).hexdigest() == service._file_digest(next(service.exports_dir.glob("*.zip")))
         assert client.post(route, data=form).status_code == 403
+
+
+def test_saved_manifest_must_match_the_verified_index(tmp_path):
+    service, session, source = recording(tmp_path)
+    archive = service.export_session(session.session_id, container=ContainerFormat.WAV)
+    broken = tmp_path / "wrong-index.zip"
+    with ZipFile(archive) as original, ZipFile(broken, "w") as altered:
+        index = json.loads(original.read("EXPORT_MANIFEST.json"))
+        for name in original.namelist():
+            altered.writestr(name, b"{}" if name == "EXPORT_MANIFEST.json" else original.read(name))
+    with ZipFile(broken) as bundle, pytest.raises(ValueError, match="manifest"):
+        service._verify_bundle(bundle, index)
+
+
+def test_changed_export_rejected_after_ticket_issue(tmp_path):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from modules.auth import create_access_token
+    from modules.production_routes import create_production_router
+
+    service, session, source = recording(tmp_path)
+    app = FastAPI()
+    app.include_router(create_production_router(service.cameras, service, None))
+    headers = {"Authorization": "Bearer " + create_access_token({"sub": "engineer", "role": "mod"}),
+               "X-PubCast-Delivery": "attachment"}
+    with TestClient(app) as client:
+        response = client.post("/api/recording/portable-take/export", headers=headers, json={"format": "wav"})
+        assert response.status_code == 200
+        archive = next(service.exports_dir.glob("*.zip"))
+        replacement = tmp_path / "other.zip"
+        replacement.write_bytes(bytes(archive.stat().st_size))
+        replacement.replace(archive)
+        form = {"ticket": response.json()["ticket"]}
+        assert client.post("/api/recording-export/download", data=form).status_code == 409
+        assert client.post("/api/recording-export/download", data=form).status_code == 403

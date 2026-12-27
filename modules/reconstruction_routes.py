@@ -27,7 +27,7 @@ from fastapi.responses import Response, FileResponse, JSONResponse, StreamingRes
 from modules.performance_capture import PerformanceFrame
 from modules.persistence import read_json, write_json
 
-from modules.recording import RecordingState
+from modules.recording import RecordingState, delivery_version
 from modules.recording_modes import SHOW_DATA_FILE, iter_show_data
 from modules.reconstruction import (HOST_DIR, DEFAULT_SIZE, FPS_CHOICES, QUALITY, SIZES, ReconstructionError, Request,
                                     check_camera, find_browser, preview_audio, reconstruct)
@@ -66,7 +66,7 @@ class ReconstructionService:
 
     def _recover_render(self, job):
         progress = job.get("progress") or {}
-        if progress.get("phase") != "publishing":
+        if not isinstance(progress, dict) or progress.get("phase") != "publishing":
             return
         try:
             directory = self._scene_path(job["session_id"]).parent
@@ -81,6 +81,9 @@ class ReconstructionService:
             if (manifest["file"] != name or manifest["take"]["session_id"] != job["session_id"]
                     or not manifest["verification"]["decode"]["ok"]
                     or not manifest["verification"]["ffprobe"]["ok"]):
+                return
+            prior = self.recording.get_session(job["session_id"]).artifacts
+            if any(a.file_path == video and a.sha256 and a.sha256 != manifest["sha256"] for a in prior):
                 return
             with video.open("rb") as stream:
                 if hashlib.file_digest(stream, "sha256").hexdigest() != manifest["sha256"]:
@@ -478,12 +481,17 @@ def create_reconstruction_router(service: ReconstructionService) -> APIRouter:
 
         def verify():
             receipt = path.with_suffix(".json")
-            if receipt.is_symlink():
-                return False
+            version = delivery_version(path), delivery_version(receipt)
             manifest = read_json(receipt)
-            return (manifest["file"] == path.name
-                    and manifest["take"]["session_id"] == service.jobs[job_id]["session_id"]
-                    and service.recording._file_digest(path) == manifest["sha256"])
+            sid = service.jobs[job_id]["session_id"]
+            session = service.recording.get_session(sid)
+            artifact = next((a for a in session.artifacts if a.file_path.resolve() == path), None)
+            if (artifact is None or manifest["file"] != path.name or manifest["take"]["session_id"] != sid
+                    or (artifact.sha256 and artifact.sha256 != manifest["sha256"])
+                    or service.recording._file_digest(path) != manifest["sha256"]
+                    or version != (delivery_version(path), delivery_version(receipt))):
+                return None
+            return version
 
         try:
             valid = await asyncio.to_thread(verify)
@@ -491,27 +499,28 @@ def create_reconstruction_router(service: ReconstructionService) -> APIRouter:
             valid = False
         if not valid:
             raise HTTPException(409, "Saved master failed integrity verification. Rebuild the MP4.")
-        return response
+        return response, valid
 
     @router.get("/api/reconstruction/jobs/{job_id}/video")
     async def video(job_id: str, identity: Dict[str, Any] = Depends(require_role("mod"))):
-        return await verified_video(job_id)
+        response, _ = await verified_video(job_id)
+        return response
 
     # Browser navigation cannot attach Reach's Authorization header. Exchange it
     # for one short-lived, job-specific form submission. Never put tokens in URLs.
-    grants: Dict[str, tuple[str, float]] = {}
+    grants: Dict[str, tuple[str, float, tuple]] = {}
 
     @router.post("/api/reconstruction/jobs/{job_id}/download-ticket")
     async def issue_ticket(job_id: str, identity: Dict[str, Any] = Depends(require_role("mod"))):
-        await verified_video(job_id)
+        _, version = await verified_video(job_id)
         now = time.monotonic()
-        for key, (_, deadline) in list(grants.items()):
+        for key, (_, deadline, _) in list(grants.items()):
             if deadline <= now:
                 del grants[key]
         if len(grants) >= 1024:
             raise HTTPException(429, "Too many pending downloads. Retry in a minute.")
         ticket = secrets.token_urlsafe(32)
-        grants[ticket] = (job_id, now + 60)
+        grants[ticket] = (job_id, now + 60, version)
         return JSONResponse({"ticket": ticket}, headers={"Cache-Control": "no-store"})
 
     @router.post("/api/reconstruction/jobs/{job_id}/video")
@@ -519,7 +528,14 @@ def create_reconstruction_router(service: ReconstructionService) -> APIRouter:
         grant = grants.pop(ticket, None)
         if not grant or grant[0] != job_id or grant[1] <= time.monotonic():
             raise HTTPException(403, "Download expired. Click Download MP4 again.")
-        return video_response(job_id)
+        response = video_response(job_id)
+        path = Path(response.path)
+        try:
+            if grant[2] != (delivery_version(path), delivery_version(path.with_suffix(".json"))):
+                raise HTTPException(409, "Master changed. Request a new download.")
+        except (OSError, ValueError):
+            raise HTTPException(409, "Master unavailable. Rebuild the MP4.") from None
+        return response
 
     @router.post("/api/reconstruction/jobs/{job_id}/cancel")
     async def cancel(job_id: str, identity: Dict[str, Any] = Depends(require_role("mod"))):
