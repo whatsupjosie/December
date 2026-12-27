@@ -357,6 +357,8 @@ function openFitChannel(performer){
      centerVoxelZone();
      $("voxelStatus").textContent="Ready to place "+prop.label+". Check the zone and save placement.";
      channel.postMessage({selected:prop.prop_id});
+     $("voxelFitDialog").close();
+     $("voxelProp").focus();
    }catch(e){$("voxelStatus").textContent=e.message;}
  };
  return token;
@@ -1291,6 +1293,11 @@ function initializeControls(){
  $("voxelProp").addEventListener("change",updateVoxelAttachment);
  $("voxelCenter").addEventListener("click",()=>safe(centerVoxelZone));
  $("refreshVoxelProps").addEventListener("click",refreshVoxelPlacement);
+ $("voxelFitDialog").addEventListener("close",()=>{
+   fitChannel?.close();
+   fitChannel=null;
+   $("voxelFitFrame").removeAttribute("src");
+ });
  $("voxelFitLink").addEventListener("click",event=>{
    const performer=el.performer.value;
    if(!performer){
@@ -1301,7 +1308,8 @@ function initializeControls(){
    const query=new URLSearchParams({fit_performer:performer});
    const token=openFitChannel(performer);
    if(token)query.set("fit_channel",token);
-   event.currentTarget.href="/pubworld-stage?"+query.toString()+"#visual-patch";
+   $("voxelFitFrame").src="/pubworld-stage?"+query.toString()+"#visual-patch";
+   $("voxelFitDialog").showModal();
  });
  $("backFile").addEventListener("change",e=>safe(()=>chooseImage(e.target,"back")));
  $("frontFile").addEventListener("change",e=>safe(()=>chooseImage(e.target,"front")));

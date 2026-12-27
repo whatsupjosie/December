@@ -177,7 +177,11 @@ html.drag-scroll-active,html.drag-scroll-active *{cursor:grabbing!important;user
 <small>Program video captures the visible result. For a replayable scene master, use the existing <a href="/static/control_room.html">Control Room</a> data-only or main-camera recording mode.</small>
 </section>
 <section style="margin-top:12px"><h2>VOXEL SET PROP</h2>
-<a id="voxelFitLink" href="/pubworld-stage#visual-patch" target="_blank" rel="noopener">Fit a prop for the selected performer</a>
+<button id="voxelFitLink" type="button">Fit a prop for the selected performer</button>
+<dialog id="voxelFitDialog" style="width:94vw;height:90vh;padding:10px;background:#101923;color:white">
+<form method="dialog"><button>Return to Studio</button></form>
+<iframe id="voxelFitFrame" title="PubWorld fit editor" style="border:0;width:100%;height:calc(100% - 48px)"></iframe>
+</dialog>
 <form id="voxelPlacement">
 <fieldset id="voxelPlacementControls">
 <label class="field">Approved prop <select id="voxelProp"><option value="">None</option></select></label>

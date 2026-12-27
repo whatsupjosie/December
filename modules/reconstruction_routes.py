@@ -16,11 +16,13 @@ import time
 import uuid
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Request as HTTPRequest
+from fastapi import APIRouter, Depends, HTTPException, Query, Request as HTTPRequest
+from fastapi.responses import FileResponse, JSONResponse
+from modules.performance_capture import PerformanceFrame
 
 from modules.recording import RecordingState
 from modules.recording_modes import SHOW_DATA_FILE, iter_show_data
-from modules.reconstruction import (DEFAULT_SIZE, FPS_CHOICES, QUALITY, SIZES, ReconstructionError, Request,
+from modules.reconstruction import (HOST_DIR, DEFAULT_SIZE, FPS_CHOICES, QUALITY, SIZES, ReconstructionError, Request,
                                     check_camera, find_browser, reconstruct)
 from modules.route_security import require_role
 
@@ -45,13 +47,30 @@ class ReconstructionService:
                 "size": {name: {"width": w, "height": h} for name, (w, h) in SIZES.items()},
                 "cameras": ["program", "p25d_<package>_<shot>", {"center": "[x, y] 0..1", "zoom": "1..4"}]}
 
-    def scene_summary(self, session_id: str) -> Dict[str, Any]:
+    def _scene_path(self, session_id: str):
         session = self.recording.get_session(session_id)
         if session.state not in (RecordingState.STOPPED, RecordingState.ARCHIVED):
             raise ReconstructionError("Stop the take before inspecting its scene.")
         path = self.recording._session_dir(session_id) / SHOW_DATA_FILE
         if SHOW_DATA_FILE not in session.data_files or not path.is_file():
             raise ReconstructionError("This take has no recorded scene file.")
+        return path
+
+    def recorded_frame(self, session_id: str, index: int) -> Dict[str, Any]:
+        path = self._scene_path(session_id)
+        for item in iter_show_data(path):
+            if item.get("kind") != "performance.frame":
+                continue
+            stage = (item.get("data") or {}).get("stage")
+            if not isinstance(stage, dict) or not isinstance(stage.get("package"), str):
+                continue
+            if index == 0:
+                return {"seconds": float(item.get("t", 0)), "scene": PerformanceFrame.model_validate(stage).stage()}
+            index -= 1
+        raise KeyError("Scene update not found")
+
+    def scene_summary(self, session_id: str) -> Dict[str, Any]:
+        path = self._scene_path(session_id)
         cameras, packages, props = set(), set(), set()
         frames = 0
         complete = False
@@ -157,6 +176,23 @@ def create_reconstruction_router(service: ReconstructionService) -> APIRouter:
     @router.get("/api/reconstruction/capabilities")
     async def capabilities(identity: Dict[str, Any] = Depends(require_role("mod"))):
         return service.capabilities()
+
+    @router.get("/studio-replay-renderer.js", include_in_schema=False)
+    async def preview_script():
+        return FileResponse(HOST_DIR / "reconstruct.js", media_type="text/javascript")
+
+    @router.get("/api/recording/{session_id}/scene-update")
+    async def scene_update(session_id: str, index: int = Query(ge=0),
+                           identity: Dict[str, Any] = Depends(require_role("mod"))):
+        try:
+            frame = await asyncio.to_thread(service.recorded_frame, session_id, index)
+            return JSONResponse(frame, headers={"Cache-Control": "no-store"})
+        except KeyError:
+            raise HTTPException(404, "Take or update not found") from None
+        except ReconstructionError as exc:
+            raise HTTPException(409, str(exc)) from None
+        except (OSError, ValueError, TypeError, AttributeError):
+            raise HTTPException(422, "Recorded stage update is unreadable.") from None
 
     @router.get("/api/recording/{session_id}/scene-summary")
     async def scene_summary(session_id: str, identity: Dict[str, Any] = Depends(require_role("mod"))):

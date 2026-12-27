@@ -130,7 +130,19 @@
     start.textContent="Rebuild video";
     stop.textContent="Cancel rebuild";
     fields.append(start);
-    section.append(summary,summaryText,fields,stop,message);
+    const preview=document.createElement("iframe");
+    preview.title="Recorded Studio scene viewer";
+    preview.style.cssText="width:100%;height:340px;border:0";
+    const review=document.createElement("button");
+    review.type="button";
+    review.textContent="Inspect recorded scene";
+    review.onclick=()=>{
+      preview.hidden=!preview.hidden;
+      if(preview.hidden)preview.removeAttribute("src");
+      else preview.src="/static/studio_scene_viewer.html#"+encodeURIComponent(take);
+      review.textContent=preview.hidden?"Inspect recorded scene":"Close scene viewer";
+    };
+    section.append(summary,summaryText,review,preview,fields,stop,message);
     panel.append(section);
     let take=null,epoch=0,timer=null,ready=false,working=false,active=null;
     function update(){
@@ -167,6 +179,9 @@
       clearTimeout(timer);
       if(take!==session?.session_id)camera.value="program";
       take=closed(session)?session.session_id:null;
+      preview.hidden=review.hidden=true;
+      preview.removeAttribute("src");
+      review.textContent="Inspect recorded scene";
       summaryText.textContent="";
       knownCameras.replaceChildren();
       section.hidden=!take;
@@ -191,6 +206,7 @@
         if(!caps.ffprobe)missing.push("FFprobe is missing.");
         if(scene.error)missing.push(scene.error);
         else{
+          review.hidden=!scene.performance_frames;
           const parts=[scene.performance_frames+" scene updates",scene.prop_count+" props",...scene.packages];
           if(!scene.closed_cleanly)parts.push("Incomplete take. Replay ends at the last readable event.");
           summaryText.textContent=parts.join(" · ");

@@ -2,8 +2,7 @@
  *
  * Draws recorded 2.5D production frames with the live studio's own renderer, one frame per call
  * entry, on a fixed time step, so the same performance data always gives the same pictures.
- * Driven only by modules/reconstruction.py through a headless browser. No timers, no wall clock,
- * no network: every file comes from the driver, and every frame's time step is given to it.
+ * The rebuild driver supplies fixed frame steps. The recording library can also inspect one still locally.
  *
  * Copyright 2026 Rearview Foresight. Feic Mo Chroí — See My Heart.
  */
@@ -154,7 +153,12 @@ function renderFrames(frames, options) {
   return results;
 }
 
-window.PubCastReconstruct = {prepare, renderFrames, get width() { return out.width; }, get height() { return out.height; },
+function inspectFrame(frame) {
+  if (!pkg) throw Error("Load the recorded set first.");
+  drawOne(outCtx, {...frame, notes: []});
+}
+
+window.PubCastReconstruct = {prepare, renderFrames, inspectFrame, get width() { return out.width; }, get height() { return out.height; },
   sizes: () => Object.keys(SIZES),
   packages: () => Object.fromEntries(Object.entries(Core.PACKAGES).map(([id, p]) => [id,
     {cameras: p.cameras.map(c => ({id: c.id, label: c.label, center: c.center, zoom: c.zoom})),

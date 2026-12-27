@@ -4338,7 +4338,7 @@ Select the performer in Studio and open **Fit a prop for the selected performer*
 
 ### Return an approved fit to Studio · December 26, 2026 · ChatGPT (OpenAI)
 
-Open the fit from Studio and keep that tab open. In PubWorld choose **Select in Studio** on an approved, production-ready fit for the selected performer. Studio checks the asset and centers the zone on the performer. Review and save placement there before starting production. If the original tab has closed, use Refresh approved props and Center zone on fitted performer.
+Open the fit editor inside Studio. In PubWorld choose **Select in Studio** on an approved, production-ready fit for the selected performer. Studio checks the asset and centers the zone on the performer. Review and save placement there before starting production. If you close the editor before selecting the fit, use Refresh approved props and Center zone on fitted performer.
 
 ### Prop contact in production sessions · December 26, 2026 · ChatGPT (OpenAI)
 
@@ -4349,3 +4349,7 @@ The session timeline logs entry, changes in whether a seated pose is requested, 
 In the Control Room or Director Switcher recording library, select a stopped take and open **Rebuild video from recorded scene**. The panel reads the recorded stage updates, sets, props and Studio camera IDs. Choose program to follow the original cuts or select a Studio camera for a new angle. Choose a size, frame rate, quality and audio setting. **Rebuild video** queues an MP4 on the host. You can follow progress, cancel it, or reopen the take to check the job. On completion, export the take ZIP to include its video and reconstruction manifest.
 
 Rendering requires Chromium or Edge, Playwright, FFmpeg and FFprobe on the host. The panel reports missing components. A take needs recorded scene updates to be rebuilt.
+
+### Inspect a take on your device · December 26, 2026 · ChatGPT (OpenAI)
+
+In the recording library, open a stopped take, expand **Rebuild video from recorded scene**, and use **Inspect recorded scene**. Drag the slider to a saved scene update and choose a camera. The browser draws a still from the recorded set, performer positions and voxel geometry. The timestamp is on the original show clock. Animation timing, gestures and sound require the full reconstruction workflow. The inspector uses the device's WebGL support and works independently of the host's MP4 encoder.

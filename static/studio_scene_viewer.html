@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Recorded Studio scene</title>
+<style>
+body{margin:0;color:#e6eff4;background:#101923;font:14px system-ui}
+canvas{display:block;width:100%;max-height:220px;object-fit:contain;background:black}
+label,output{display:block;margin:6px}input{width:95%}select{max-width:65%}
+</style>
+<canvas id="out" width="1280" height="720" aria-label="Recorded stage"></canvas>
+<label>Scene update <input type="range" min="1" max="1" value="1" id="index" disabled></label>
+<label>Camera <select id="angle"></select></label>
+<output id="status" role="status">Reading recorded scene…</output>
+<script src="/static/reach_auth.js"></script>
+<script src="/static/production25d_core.js"></script>
+<script src="/static/performance_influence.js"></script>
+<script src="/static/production25d_renderer.js"></script>
+<script type="importmap">{"imports":{"three":"/static/vendor/three-0.160.0/build/three.module.js","three/addons/":"/static/vendor/three-0.160.0/examples/jsm/"}}</script>
+<script type="module" src="/static/world_walk_glb.js"></script>
+<script src="/studio-replay-renderer.js"></script>
+<script type="module" src="/static/studio_scene_viewer.js"></script>
+</html>

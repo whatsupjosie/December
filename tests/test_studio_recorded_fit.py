@@ -1,0 +1,54 @@
+"""Run a measured prop through the mounted take recorder and scene inspector."""
+from tests.host_lifespan_helpers import run_isolated_host
+
+
+def test_recorded_fit(tmp_path):
+    run_isolated_host(r'''
+import os
+from pathlib import Path
+from fastapi.testclient import TestClient
+from modules.auth import create_access_token
+from modules.reconstruction import ShowTimeline
+import main
+os.environ['PUBCAST_ENFORCE_AUTH'] = '1'
+with TestClient(main.app) as c:
+    c.headers['Authorization'] = 'Bearer ' + create_access_token({'sub': 'director', 'role': 'mod'})
+
+    def req(method, url, body=None):
+        res = c.request(method, url, json=body)
+        assert res.status_code == 200, (url, res.status_code, res.text[:400])
+        return res.json()
+    actor = 'p25d-late_night-performer-1'
+    source = req('POST', '/api/visual-patch/propose', dict(patch_kind='adaptive_extension', scene_id='pubworld_stage', performer_id=actor, object_id='seat', object_type='chair', prop_height=0.25, prop_width=0.5, prop_depth=0.5, performer_height=1.86, repair_effort='balanced', tail_clearance=True, surface_color='#aa4422'))
+    source = req('POST', '/api/visual-patch/approve', dict(source, approval={'state': 'approved'}))['prop']
+    api = '/api/studio25d/voxel-props/'
+    url = api + 'assets/' + source['prop_id'] + '/refit'
+    measure = dict(expected_updated_at=source['updated_at'], performer_height=1.87, prop_height=0.28, prop_width=0.51, prop_depth=0.49, resolution='source')
+    review = req('POST', url, measure)
+    prop = req('POST', url, dict(measure, approve_digest=review['digest']))['prop']
+    saved = req('PUT', api + 'late_night', {'placement': dict(prop_id=prop['prop_id'], attach_on_contact=True, x=0.5, y=0.8, size=0.15, angle=0)})['placement']
+    frame_prop = {k: v for k, v in saved.items() if k not in ('label', 'geometry_sha256', 'block_count', 'attach_on_contact')}
+
+    def frame(x):
+        return req('PUT', '/api/performance/frame', dict(package='late_night', performers=[dict(id=actor, avatar='female', position=[x, 0.8])], voxelProp=frame_prop))
+    frame(0.1)
+    sid = 'studio_scene_fit'
+    req('POST', '/api/recording/start', dict(mode='data_only', sources=[], profile_id='web_stream', countdown_seconds=0, session_id=sid))
+    assert frame(0.5)['takes_recording'] == 1
+    assert frame(0.9)['takes_recording'] == 1
+    req('POST', '/api/recording/' + sid + '/stop')
+    data = next(Path(os.environ['PUBCAST_DATA_DIR']).rglob('show_data.jsonl.gz'))
+    timeline = ShowTimeline.read(data)
+    assert [s['performers'][0]['position'][0] for s in timeline.stages] == [0.1, 0.5, 0.9]
+    assert all((s['voxelProp'] == frame_prop for s in timeline.stages))
+    print('PASS ACTUAL HOST TAKE', len(timeline.stages), len(frame_prop['blocks']), timeline.complete)
+    summary = req('GET', '/api/recording/' + sid + '/scene-summary')
+    print(summary)
+    assert req('GET', '/api/recording/' + sid + '/scene-update?index=1')['scene'] == timeline.stages[1]
+    assert c.get('/studio-replay-renderer.js').status_code == 200
+    assert c.get('/static/studio_scene_viewer.html').status_code == 200
+    assert summary['performance_frames'] == 3 and summary['prop_count'] == 1 and summary['closed_cleanly']
+    assert c.get('/api/recording/' + sid + '/scene-update?index=3').status_code == 404
+    c.headers['Authorization'] = 'Bearer ' + create_access_token({'sub': 'guest', 'role': 'viewer'})
+    assert c.get('/api/recording/' + sid + '/scene-update?index=0').status_code == 403
+''', tmp_path, timeout=90)
