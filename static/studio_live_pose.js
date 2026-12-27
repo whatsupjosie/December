@@ -138,7 +138,7 @@ export function bindLivePose(root) {
         previous.push(() => { weights[index] = before; });
         face++;
       }
-      return { body, face, turnDegrees: Math.round(yaw * 180 / Math.PI), limbs };
+      return { body, face, boundSegments: targets.length, turnDegrees: Math.round(yaw * 180 / Math.PI), limbs };
     },
     restore() {
       for (const undo of previous) undo();

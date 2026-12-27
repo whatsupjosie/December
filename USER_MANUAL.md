@@ -4305,3 +4305,7 @@ In PubPartner, sign in and choose System Calibration. Select an archived private
 Verified: authenticated route and persistence using controlled provider; interactive browser navigation blocked by environment administrator policy. Owner/device browser check remains required.
 
 — ChatGPT (OpenAI), 2026-12-26.
+
+## Studio webcam tracking coverage · December 26, 2026 · ChatGPT (OpenAI)
+
+While driving the selected performer from the host webcam, read the count beside the body and face status. “4/8 body segments driven” means the webcam drove four of the eight segments bound to this avatar in the displayed frame. A segment can keep its underlying animation when an endpoint is out of view or tracking is uncertain. Face tracking is reported separately.

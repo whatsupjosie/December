@@ -117,12 +117,15 @@
       actor: () => current?.actor ?? null,
       renderStatus() {
         if (!current?.fresh || current.stopping) return;
-        const {body, face} = bridge()?.liveApplied(current.actor) || {};
+        const {body, face, boundSegments} = bridge()?.liveApplied(current.actor) || {};
+        const coverage = Number.isInteger(boundSegments) && boundSegments > 0 && Number.isInteger(body)
+          ? " · " + body + "/" + boundSegments + " body segments driven"
+          : "";
         if (body || face) {
           const facial = current.target.face ? face ? "face live" : "waiting for face" : "avatar has no facial rig";
-          update("Webcam " + (body ? "body live" : "waiting for body") + " · " + facial + ".");
+          update("Webcam " + (body ? "body live" : "waiting for body") + " · " + facial + coverage + ".");
         } else {
-          update("Tracking received. Waiting for motion the selected rig can apply…");
+          update("Tracking received" + coverage + ". Waiting for motion the selected rig can apply…");
         }
       },
     };
