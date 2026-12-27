@@ -1,0 +1,73 @@
+from tempfile import TemporaryDirectory
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from modules.studio25d_voxel_props import create_voxel_placement_router
+from pathlib import Path
+from modules.pubworld_blocks import list_props
+from modules.visual_patch_proposals import PropFitRequest, propose_visual_patch
+from modules.visual_patch_approval_bridge import submit_approved_visual_patch, VisualPatchApprovalError
+from modules.pubworld_blocks import create_prop
+from modules.auth import create_access_token
+from unittest.mock import patch
+import os
+
+def test_saved_patch_refit_and_retirement():
+    with TemporaryDirectory() as folder, patch.dict(os.environ, {'PUBCAST_ENFORCE_AUTH': '1'}):
+        root = Path(folder)
+        app = FastAPI()
+        app.include_router(create_voxel_placement_router(root))
+        c = TestClient(app)
+        api = '/api/studio25d/voxel-props/'
+        assert c.get(api + 'assets').status_code == 401
+        c.headers['Authorization'] = 'Bearer ' + create_access_token({'sub': 'operator', 'role': 'mod'})
+
+        def proposal(mode):
+            return dict(propose_visual_patch(PropFitRequest(patch_kind='adaptive_extension', scene_id='pubworld_stage', performer_id='sample', object_id='seat', object_type='chair', prop_height=0.25, prop_width=0.5, prop_depth=0.5, performer_height=1.9, repair_effort=mode, tail_clearance=True), 'sample'), approval={'state': 'approved'})
+
+        def save(body):
+            return submit_approved_visual_patch(root, body, create_prop_func=create_prop)['prop']
+        for target in ['both', 'voxel_set']:
+            try:
+                save(dict(proposal('balanced'), target=target))
+            except VisualPatchApprovalError as e:
+                assert 'Remeasure' in str(e)
+            else:
+                raise AssertionError()
+        assert not list_props(root)
+        fine = save(proposal('balanced'))
+        p = save(proposal('live'))
+        asset = api + 'assets/' + p['prop_id']
+        change = {'retired': True, 'expected_updated_at': p['updated_at']}
+        placement = {'placement': dict(prop_id=p['prop_id'], x=0.5, y=0.5, size=0.1, angle=0)}
+
+        def check(r, status=200):
+            assert r.status_code == status, (r.status_code, r.text[:200])
+            return r.json()
+        check(c.put(api + 'studio', json=placement))
+        check(c.post(asset + '/retirement', json=change), 409)
+        check(c.put(api + 'studio', json={'placement': None}))
+        retired = check(c.post(asset + '/retirement', json=change))['prop']
+        assert not check(c.get(api + 'assets'))['props']
+        check(c.get(asset + '/glb'), 409)
+        check(c.put(api + 'studio', json=placement), 409)
+        change['retired'] = False
+        check(c.post(asset + '/retirement', json=change), 409)
+        change['expected_updated_at'] = retired['updated_at']
+        assert check(c.post(asset + '/retirement', json=change))['prop']['blocks'] == p['blocks']
+        check(c.put(api + 'studio', json=placement))
+        original = {path: path.read_bytes() for path in root.rglob('*.json') if fine['prop_id'] in path.name}
+        assert original
+        url = api + 'assets/' + fine['prop_id'] + '/refit'
+        measure = dict(expected_updated_at=fine['updated_at'], performer_height=1.86, prop_height=0.28, prop_width=0.51, prop_depth=0.49)
+        review = check(c.post(url, json=measure))
+        assert len(list_props(root)) == 2
+        measure['approve_digest'] = review['digest']
+        check(c.post(url, json=dict(measure, prop_width=0.53)), 409)
+        new = check(c.post(url, json=measure))['prop']
+        assert new['blocks'] == review['preview']['blocks']
+        assert all((path.read_bytes() == data for path, data in original.items()))
+        assert new['variants'][0]['subtractive_cutouts'][0]['kind'] == 'tail_clearance'
+        check(c.put(api + 'studio', json={'placement': dict(placement['placement'], prop_id=new['prop_id'])}))
+        assert c.get(api + 'assets/' + new['prop_id'] + '/glb').content.startswith(b'glTF')
+if __name__ == '__main__':
+    test_saved_patch_refit_and_retirement()

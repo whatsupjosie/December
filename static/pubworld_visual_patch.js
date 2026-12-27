@@ -92,6 +92,58 @@
     setRegion(region.width > 0.005 && region.height > 0.005 ? region : null);
   });
   picker.addEventListener('pointercancel', () => setRegion(null));
+  function addRefit(prop) {
+    const details = document.createElement('details');
+    const title = document.createElement('summary');
+    title.textContent = 'Remeasure for a separate live fit · ' + prop.label;
+    const editor = document.createElement('form');
+    const fields = document.createElement('fieldset');
+    const legend = document.createElement('legend');
+    const source = prop.variants.find(v => v.variant_id === 'adaptive_overlay');
+    legend.textContent = `${source.performer_id} · ${source.object_type} ${source.object_id}. Enter fresh measurements. The finer preview stays unchanged.`;
+    fields.append(legend);
+    for (const name of ['performer_height', 'prop_height', 'prop_width', 'prop_depth']) {
+      const label = form.elements[name].closest('label').cloneNode(true);
+      label.querySelector('input').value = '';
+      fields.append(label);
+    }
+    const preview = document.createElement('button');
+    preview.className = 'mini-btn';
+    preview.type = 'submit';
+    preview.textContent = 'Preview live fit';
+    const message = document.createElement('p');
+    message.setAttribute('role', 'status');
+    fields.append(preview, message);
+    editor.append(fields);
+    details.append(title, editor);
+    library.append(details);
+    editor.addEventListener('input', () => {
+      forgetProposal('Preview again after changing measurements.');
+      message.textContent = '';
+    });
+    editor.addEventListener('submit', async event => {
+      event.preventDefault();
+      if (inputs.disabled) return;
+      forgetProposal('Calculating a live fit…');
+      const generation = requestGeneration;
+      const body = {...Object.fromEntries(new FormData(editor)), expected_updated_at: prop.updated_at};
+      const url = `/api/studio25d/voxel-props/assets/${encodeURIComponent(prop.prop_id)}/refit`;
+      inputs.disabled = fields.disabled = true;
+      try {
+        const result = await sendJSON(url, body);
+        if (generation !== requestGeneration) return;
+        showVisualPatchPreview(result.preview);
+        pending = {refitURL: url, body: {...body, approve_digest: result.digest}};
+        status.textContent = message.textContent = result.message + ' Review the live fit, then use Approve and save above.';
+        save.disabled = false;
+      } catch (error) {
+        if (generation === requestGeneration) status.textContent = message.textContent = error.message;
+      } finally {
+        inputs.disabled = fields.disabled = false;
+      }
+    });
+  }
+
   function showSavedProp(prop) {
     const button = document.createElement('button');
     button.type = 'button';
@@ -143,6 +195,7 @@
       const note = document.createElement("p");
       note.textContent = "Finer preview saved; remeasurement required before mesh export or production placement.";
       library.append(note);
+      if (prop.visual_patch_approved) addRefit(prop);
     }
     if (prop.visual_patch_approved && !requiresRemeasure && prop.blocks.length > 0 && prop.blocks.length <= 2048) {
       const download = document.createElement('button');
@@ -224,8 +277,8 @@
     if (fitting) status.textContent = 'Enter the performer and prop measurements.';
   });
 
-  async function post(action, body) {
-    const response = await fetch(`/api/visual-patch/${action}`, {
+  async function sendJSON(url, body) {
+    const response = await fetch(url, {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify(body),
@@ -256,7 +309,7 @@
     const generation = requestGeneration;
     inputs.disabled = true;
     try {
-      const result = await post('propose', body);
+      const result = await sendJSON('/api/visual-patch/propose', body);
       if (requestGeneration !== generation) return;
       status.textContent = result.message;
       if (result.proposal) {
@@ -279,14 +332,17 @@
     inputs.disabled = true;
     status.textContent = 'Saving the approved patch…';
     try {
-      const result = await post('approve', {
+      const result = pending.refitURL ? await sendJSON(pending.refitURL, pending.body) : await sendJSON('/api/visual-patch/approve', {
         scene_id: pending.scene_id,
         patch_kind: pending.patch_kind,
         proposal: pending.proposal,
         label: pending.label,
         approval: {state: 'approved'},
       });
-      if (requestGeneration !== generation) return;
+      if (requestGeneration !== generation) {
+        await loadSavedPatches();
+        return;
+      }
       finishPicking();
       showRegion(null);
       selectedRegion = null;

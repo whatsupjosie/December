@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool
 from .persistence import read_json, write_json
 from .pubworld_blocks import Prop, get_prop, list_props, save_prop
 from .route_security import require_role
+from .visual_patch_refit import Refit, refit
 
 Package = Annotated[str, PathParameter(pattern=r"^[a-z][a-z0-9_]{1,39}$")]
 PROP_ID = r"^prp_[a-f0-9]{10}$"
@@ -93,6 +94,16 @@ def create_voxel_placement_router(data_dir: Path) -> APIRouter:
             for prop in list_props(data_dir)
             if prop.retired_at is None and prop.visual_patch_approved and not _requires_remeasurement(prop) and 0 < len(prop.blocks) <= MAX_BLOCKS
         ]}
+
+    @router.post("/assets/{prop_id}/refit")
+    def refit_patch(prop_id: Annotated[str, PathParameter(pattern=PROP_ID)], body: Refit,
+                    identity: dict = Depends(require_role("mod"))):
+        with placement_lock:
+            try:
+                source = get_prop(data_dir, prop_id)
+            except FileNotFoundError as exc:
+                raise HTTPException(404, "Preview not found") from exc
+            return refit(data_dir, source, body, identity["user_id"], MAX_BLOCKS)
 
     @router.post("/assets/{prop_id}/retirement")
     def retire(prop_id: Annotated[str, PathParameter(pattern=PROP_ID)], body: RetirementChange,
