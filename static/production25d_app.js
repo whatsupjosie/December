@@ -234,9 +234,9 @@ function refreshCameraUI(){
 }
 function stageVoxelProp(prop){
  if(!prop)return null;
- const {prop_id,x,y,size,angle,blocks,attachment_performer_id,attachment_height_m}=prop;
+ const {prop_id,x,y,size,angle,blocks,attachment_performer_id,attachment_height_m,attachment_pose}=prop;
  return {prop_id,x,y,size,angle,blocks,
-   ...(attachment_performer_id?{attachment_performer_id,attachment_height_m}:{})};
+   ...(attachment_performer_id?{attachment_performer_id,attachment_height_m,attachment_pose}:{})};
 }
 function voxelPlacementReceipt(placement){
  const {blocks,...receipt}=placement;

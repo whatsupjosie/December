@@ -12,6 +12,7 @@ import * as THREE from "three";
 import { applyAlphaEnergyLook, createRearRingDriver, createLivingEnergyDriver } from "./alpha_energy_materials.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
+import { advanceStudioSeat } from "./studio_seat_animation.mjs";
 import { bindLivePose } from "./studio_live_pose.js";
 import "./performance_influence.js";
 import "./glb_bind_pose_repair.js";
@@ -322,7 +323,7 @@ function draw(ctx, character, cx, fy, H, motion) {
   const wr = Math.round(hr * 2 * fr.half * fr.aspect);
   const fh = H * 2 * fr.half, fw = fh * fr.aspect;
   if (inst.alpha) fy -= H * (inst.alpha.hover / inst.alpha.diameter - .5);   // an Alpha floats at its hover height
-  const frameKey = `${raw.frameStamp}:${wr}:${hr}:${state.hologram}:${response ? JSON.stringify([response.hair_offset_m, response.face_offset_m]) : ""}`;
+  const frameKey = `${raw.frameStamp}:${wr}:${hr}:${state.hologram}:${raw.seated === true}:${response ? JSON.stringify([response.hair_offset_m, response.face_offset_m]) : ""}`;
   // Program and Preview crop the same actor pose in one animation frame. Reuse
   // those exact rendered pixels only on an explicit, matching zero-delta draw.
   // The frame stamp prevents stale poses surviving a failed or missing render.
@@ -357,7 +358,9 @@ function draw(ctx, character, cx, fy, H, motion) {
   inst.actW += ((inst.act && inst.act.action ? 1 : 0) - inst.actW) * Math.min(1, 10 * dt);   // a pose keeps idle underneath
   if (inst.actOut && !inst.act && inst.actW < 0.02) { inst.actOut.stop(); inst.actOut = null; }
   inst.wRun += ((moving && m.run && inst.actions.run ? 1 : 0) - inst.wRun) * Math.min(1, BLEND_RATE * dt);
-  const base = gesturing ? 0 : 1 - ((inst.act && inst.act.action) || inst.actOut ? inst.actW : 0);
+  const poseOwnsBody = !!(inst.activeGesture || inst.act || inst.actOut || inst.posing || inst.liveFrame);
+  const seatW = advanceStudioSeat(inst, raw.seated === true && !moving, poseOwnsBody, dt);
+  const base = gesturing ? 0 : (1 - ((inst.act && inst.act.action) || inst.actOut ? inst.actW : 0)) * (1 - seatW);
   if (inst.mixer) {
     const walkW = inst.actions.idle ? inst.wWalk : 1;
     if (inst.actions.walk) inst.actions.walk.setEffectiveWeight(base * walkW * (1 - inst.wRun));
@@ -382,7 +385,7 @@ function draw(ctx, character, cx, fy, H, motion) {
     const swing = Math.sin(inst.phase) * 0.33 * inst.wWalk;
     // Thighs swing in opposition; arms counter-swing at a smaller amplitude.
     const amounts = [swing, -swing, -swing * 0.65, swing * 0.65];
-    if (!gesturing) inst.gait.forEach((g, i) => { if (g) g.bone.rotation.x = g.x + amounts[i]; });
+    if (!gesturing && seatW === 0) inst.gait.forEach((g, i) => { if (g) g.bone.rotation.x = g.x + amounts[i]; });
     inst.group.position.y = Math.abs(Math.sin(inst.phase)) * 0.012 * inst.wWalk;
     inst.group.rotation.z = 0;
   } else if (inst.mixer && (inst.actions.walk || inst.actions.idle)) {

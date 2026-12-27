@@ -90,8 +90,9 @@ def test_saved_patch_refit_and_retirement():
             assert check(c.get(api + "studio"))["placement"] == saved
             assert saved["attachment_performer_id"] == "sample"
             assert saved["attachment_height_m"] == measure["prop_height"]
+            assert saved["attachment_pose"] == "seat"
             frame_prop = {k: saved[k] for k in ("prop_id", "x", "y", "size", "angle", "blocks",
-                                                "attachment_performer_id", "attachment_height_m")}
+                                                "attachment_performer_id", "attachment_height_m", "attachment_pose")}
             frame = PerformanceFrame(package="studio", performers=[], voxelProp=frame_prop)
             assert frame.stage()["voxelProp"] == frame_prop
 

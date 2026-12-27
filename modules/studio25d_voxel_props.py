@@ -68,7 +68,10 @@ def _attachment(prop: Prop) -> dict:
         height = refit_details.get("attachment_height_m", 0) if isinstance(refit_details, dict) else 0
         if not isinstance(height, (int, float)) or isinstance(height, bool) or not 0 <= height <= 8:
             height = 0
-        return {"attachment_performer_id": performer, "attachment_height_m": float(height)}
+        quality = overlay.get("quality_assurance")
+        seat = isinstance(quality, dict) and quality.get("kind") == "seat_build_up"
+        return {"attachment_performer_id": performer, "attachment_height_m": float(height),
+                **({"attachment_pose": "seat"} if seat else {})}
     return {}
 
 

@@ -186,17 +186,19 @@ function paintWorld(c,pkg,state,shot,dt,s,x0,y0,zoom){
     if(!glb?.has?.(p.id)) continue; // no fake sprite fallback
     // Contact is a stage blocking zone. Draw the overlay at the same projected
     // foot anchor as the assigned avatar. The original placement stays saved.
+    let seated=false;
     if(prop?.attachment_performer_id===p.id){
       const radius=prop.size*W/2;
       const dx=(pos[0]-prop.x)*W;
       const dy=(pos[1]-prop.y)*H/.35;
       if(Math.hypot(dx,dy)<=radius){
+        seated=prop.attachment_pose==="seat"&&!p.moving;
         const mountHeight=prop.attachment_height_m??0;
         drawVoxelProp(c,prop,shift,{x,y:y-mountHeight*metresToPixels});
       }
     }
     try{if(glb.draw(c,p.id,x,y,height,{vx:p.vx||0,vy:p.vy||0,moving:!!p.moving,dt:dt||0,pxScale:(state.pixelScale||1)*zoom,
-      response:p.response,cacheFrame:true,reuseFrame:state.reuseActorFrame===true,frameStamp:state.actorFrameStamp})===false)
+      response:p.response,seated,cacheFrame:true,reuseFrame:state.reuseActorFrame===true,frameStamp:state.actorFrameStamp})===false)
         throw Error("renderer declined the actor frame");}
     catch(e){if(!state.avatarError)state.avatarError="3D actor render failed ("+p.id+"): "+e.message;}
  }

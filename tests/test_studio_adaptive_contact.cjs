@@ -8,13 +8,15 @@ const context = new Proxy({
   createLinearGradient() { return {addColorStop() {}}; },
 }, {get(target, key) { return target[key] ?? (() => {}); }});
 const performer = {id: "fitted", position: [.5, .8]};
+let seated;
 const prop = {
+  attachment_pose: "seat",
   attachment_performer_id: "fitted", attachment_height_m: .3,
   x: .5, y: .8, size: .1, angle: 0, blocks: [{x: 0, y: 0, z: 0, color: "#998877"}],
 };
 const state = {performers: [performer], voxelProp: prop, avatarBridge: {
   has() { return true; },
-  draw() { return true; },
+  draw(ctx, id, x, y, height, motion) { seated = motion.seated; return true; },
 }};
 const stage = {theme: ["#112233", "#223344", "#334455"], furnishings: []};
 function drawnAt(x, y) {
@@ -27,11 +29,17 @@ function overlayDrawn() {
 }
 const y = .8 * 720 - .3 * 220 / 1.75;
 assert(drawnAt(640, y));
+assert.equal(seated, true);
+performer.moving = true;
+assert(drawnAt(640, y));
+assert.equal(seated, false);
+performer.moving = false;
 performer.position[0] = .53;
 assert(drawnAt(.53 * 1280, y));
 performer.position[0] = .7;
 assert(!drawnAt(.7 * 1280, y));
 assert(!overlayDrawn());
+assert.equal(seated, false);
 performer.position[0] = .5;
 assert(drawnAt(640, y));
 performer.id = "other";

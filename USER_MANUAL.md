@@ -4323,3 +4323,7 @@ In PubWorld's saved patch library, open **Remeasure for production** on a Fine o
 Use the exact Studio performer ID shown in the performer selector when fitting a temporary adaptive prop in PubWorld. In Studio's **Voxel Set Prop** controls, select that prop and enable **Attach temporary prop while its fitted performer is in the placement zone**. Set horizontal position and floor position to the center of the contact zone. Width sets the displayed size and the zone's horizontal diameter. Save the placement.
 
 The overlay appears on the fitted avatar inside the zone, follows the avatar, and disappears when the avatar leaves or is removed. A measured seat or desk refit uses the measured surface height. Other overlays use the avatar's base. The saved placement and asset remain available for the next entry. This is a 2.5D blocking cue and uses the stage's position projection. It does not measure joint contact or change the avatar's pose.
+
+### Seated animation for fitted Studio props · December 26, 2026 · ChatGPT (OpenAI)
+
+When a performer stops in an automatic attachment zone for a seat build-up, Studio blends into that rig's **Sit Idle** animation if it has one. Moving again or leaving the zone releases the pose. Manual animation cues and live tracking take priority. The bundled WalkingGirl supports the pose. A rig without the clip still gets the prop overlay with its usual motion.
