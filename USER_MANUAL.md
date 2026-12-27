@@ -4451,3 +4451,22 @@ Edit markers and cuts use active recording time. The show-data log retains the e
 ### Rebuilding a take after a clock adjustment · December 27, 2026 · Codex (OpenAI)
 
 New takes save the media clock reference alongside the calendar start time. Keep the show data and recording mode files with the media when moving a project. Build MP4 and program assembly use the saved reference to place microphone audio after a restart. Older takes without that reference use the original calendar timing. If the host clock changed before you recorded an older take, check the rebuilt audio against the original WAV.
+
+### Finding and recovering companion memories · December 27, 2026 · Codex (OpenAI)
+
+Sign in as the owner on an authentication-enabled PubCast or standalone PubPartner host. Open **PubPartner → Memory → Memory devices**. Choose **Enable on this installation** to save separate docking copies of future successful private companion turns. Name the installation so you can recognize it later. Renaming it preserves its ID. A replacement phone should have its own new device folder. The ID identifies an installation, so copying its entire folder also copies its identity.
+
+**Prepare Horizon.** On the trusted portable installation, use the same owner username as on the host. For example, with an existing Alex cartridge, run the following from the project directory. Replace the example paths and username with your own.
+
+```sh
+python -m pubpartner.cli device --device-dir ./travel-device --owner josie --name "Travel phone" --cartridge ./alex
+python -m pubpartner.cli chat ./alex --device-dir ./travel-device --owner josie
+```
+
+The first command enrolls that cartridge and stages its memories. Omit the cartridge option to inspect the device inventory. The chat command uses the existing configured chat provider. Its successful turns are saved as experiences and the cartridge is staged on normal exit. A memory imported from a cartridge with no prior device record can establish only its first observed device. Its original creation device remains unknown.
+
+**Check copies.** Close the portable writer. Make the trusted, writable device directory available locally to the host and set the host environment variable `PUBPARTNER_HORIZON_DIR` to its absolute directory path before launching. Use one writer at a time. Choose **Sync and check copies**. Both sides receive eligible changes, including private text. Recalled text can reach the selected AI provider. Keep the folder private. This connection requires trusted filesystem access and does not discover phones over a network.
+
+Expand a record for the origin, ID, edit history and last verified copies. A previous confirmation is historical evidence. If a local entry is missing but its inventory survives, reconnect a device with the matching revision and sync. A mismatched revision leaves recovery pending. A damaged copy requires manual review. A conflict preserves competing changes for review. Deletion wins over a concurrent edit for recall.
+
+**Delete synced record** propagates a deletion during sync. It does not erase original conversations, cartridge memory, revision history or backups. **Turn off tracking** stops host docking capture and recall and retains saved copies. Local PubCast memory events keep their own installation tags independently. No general export of character banks, Jeremy case files or unrelated private stores is enabled.

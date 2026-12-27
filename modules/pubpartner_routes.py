@@ -5,6 +5,8 @@ from pathlib import Path
 from zipfile import BadZipFile
 from yaml import YAMLError
 import asyncio
+import json
+import threading
 import os
 from contextvars import ContextVar
 from typing import Any, Dict, Optional
@@ -70,6 +72,11 @@ def configure_pubpartner_spine(
         vessel_runtime=vessel_runtime,
         scoped_memory=scoped_memory,
     )
+    folder = Path(data_dir) / "pubpartner" / "docking"
+    if auth_enforced() and (folder / "owner.json").is_file() and not (folder / "disabled").exists():
+        from pubpartner.pubpartner_federation.docking import DockingNode
+        owner = json.loads((folder / "owner.json").read_text())["owner_id"]
+        _spine.docking_node = DockingNode(folder, owner_id=owner, role="resident")
     if ai_choice:
         from .ai_choice import AIChoiceService
         _spine.ai_choice = AIChoiceService(_spine.data_dir, _spine.provider_dispatcher)
@@ -190,6 +197,76 @@ async def vessel_status() -> Dict[str, Any]:
     if vessel is None:
         raise HTTPException(status_code=503, detail="PubPartner vessel is not mounted")
     return {"ok": True, "vessel": vessel.status(), "friend": vessel.friend_profile()}
+
+
+_device_lock = threading.Lock()
+
+
+def _device_owner(request, identity):
+    if not auth_enforced() or not identity.get("authenticated") or identity.get("role") != "owner":
+        raise HTTPException(403, "Sign in as owner on a secured host to manage devices")
+    owner = _scoped_user_id(request=request, identity=identity)
+    if owner != identity.get("user_id"):
+        raise HTTPException(403, "Owner mismatch")
+    node = get_spine().docking_node
+    if node and node.owner_id != owner:
+        raise HTTPException(403, "Another owner enrolled this installation")
+    return owner
+
+
+@router.get("/memory/devices")
+def memory_devices(request: Request, identity: Dict[str, Any] = Depends(require_role("owner"))):
+    _device_owner(request, identity)
+    node = get_spine().docking_node
+    return {"enabled": bool(node), "paired": bool(os.getenv("PUBPARTNER_HORIZON_DIR")),
+            **(node.inventory() if node else {})}
+
+
+@router.post("/memory/devices")
+def change_devices(request: Request, body: dict, identity: Dict[str, Any] = Depends(require_role("owner"))):
+    from pubpartner.pubpartner_federation.docking import DockingNode
+    import sqlite3
+    with _device_lock:
+        owner = _device_owner(request, identity)
+        spine = get_spine()
+        node = spine.docking_node
+        action = body.get("action")
+        try:
+            if action == "enable" and node is None:
+                folder = spine.data_dir / "pubpartner" / "docking"
+                from .memory_engine import local_node_id
+                node = DockingNode(folder, owner_id=owner, role="resident",
+                                   node_id=local_node_id(spine.data_dir))
+                (folder / "disabled").unlink(missing_ok=True)
+                spine.docking_node = node
+            if not node:
+                raise HTTPException(409, "Enable memory tracking first")
+            if action == "enable":
+                return node.device()
+            if action == "disable":
+                (spine.data_dir / "pubpartner" / "docking" / "disabled").touch()
+                spine.docking_node = None
+                node.close()
+                return {"enabled": False}
+            if action == "rename":
+                return node.rename(body.get("label"))
+            if action == "forget":
+                node.forget(str(body.get("kind")), str(body.get("id")))
+                return {"status": "deleted"}
+            if action != "dock":
+                raise HTTPException(400, "Unknown device action")
+            # The web client cannot select a filesystem path or enroll an arbitrary peer.
+            location = os.getenv("PUBPARTNER_HORIZON_DIR")
+            if not location or not all((Path(location) / f).is_file()
+                                       for f in ("identity.json", "owner.json", "sync.db")):
+                raise HTTPException(409, "Configured Horizon device is unavailable")
+            peer = DockingNode(location, owner_id=owner, role="portable")
+            try:
+                return node.dock(peer)
+            finally:
+                peer.close()
+        except (ValueError, RuntimeError, OSError, sqlite3.Error) as exc:
+            raise HTTPException(409, "Check device identity, integrity and storage before retrying") from exc
 
 
 @router.get("/memory")

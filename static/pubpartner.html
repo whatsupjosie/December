@@ -119,6 +119,7 @@
           <button role="menuitem" data-command="focus-preview">Avatar preview</button><button role="menuitem" data-command="focus-setup">Companion selection</button><button role="menuitem" data-command="cartridge-avatar">Choose avatar…</button>
         </div></div>
         <div class="menu-root"><button type="button" data-menu="memory" aria-haspopup="menu" aria-expanded="false">Memory</button><div class="menu-pop" role="menu">
+          <button role="menuitem" data-command="memory-devices">Memory devices</button>
           <button role="menuitem" data-command="focus-memory">What we’ve learned</button><button role="menuitem" data-command="focus-notes">Project notes</button><button role="menuitem" id="openCalibrationMenu">Calibrate PubPartner…</button><button role="menuitem" data-command="refresh-relationship">Refresh relationship</button><button role="menuitem" data-command="show-encounters">Evidence encounters</button><button role="menuitem" data-command="show-guidance">Guidance and corrections</button>
         </div></div>
         <div class="menu-root"><button type="button" data-menu="settings" aria-haspopup="menu" aria-expanded="false">Settings</button><div class="menu-pop menu-pop-right" role="menu">
@@ -374,6 +375,26 @@
       <button type="button" id="calibrationDismiss">Close window</button>
     </div>
   </div>
+  <dialog id="memoryDevices" aria-labelledby="deviceTitle">
+    <form method="dialog"><button style="float:right">Close</button></form>
+    <h2 id="deviceTitle">Memory devices</h2>
+    <p id="deviceStatus" role="status"></p>
+    <div id="deviceSetup" hidden>
+      <p>Save a separate local copy of future successful private companion turns for syncing.
+      Sync sends these copies to your configured Horizon device and brings its memories here.
+      Recalled text may reach your selected AI provider.</p>
+      <button id="enableDevices">Enable on this installation</button>
+    </div>
+    <div id="devicePanel" hidden>
+      <label>This device <input id="deviceLabel" maxlength="100" /></label>
+      <button id="saveDevice">Rename</button>
+      <button id="syncDevice">Sync and check copies</button>
+      <button id="disableDevices">Turn off tracking</button>
+      <p id="deviceInfo"></p>
+      <p>Remote copies reflect the last check. A disconnected device may have changed.</p>
+      <div id="deviceRecords"></div>
+    </div>
+  </dialog>
   <script src="/static/ai_choice_help.js"></script>
   <script src="/static/ai_choice_ui.js"></script>
   <script src="/static/pubpartner.js"></script>

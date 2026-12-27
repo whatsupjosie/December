@@ -163,6 +163,8 @@ async def writing_partner_engine(app: Any, data_dir: Path, *, host: str,
     finally:
         # Save the vessel's last state before anything is closed. Never raises.
         stop_memory(vessel, data_dir)
+        if getattr(spine, "docking_node", None) is not None:
+            spine.docking_node.close()
         alex_bridge.shutdown()
         if cricket is not None:
             try:

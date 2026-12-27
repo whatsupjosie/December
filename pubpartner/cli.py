@@ -11,6 +11,8 @@ Command-line interface for PubPartner.
 from __future__ import annotations
 
 import argparse
+import json
+from pathlib import Path
 import os
 import sys
 
@@ -86,6 +88,26 @@ def _cmd_prompt(args: argparse.Namespace) -> int:
     return 0
 
 
+def _portable(args):
+    from .pubpartner_federation.docking import DockingNode
+    return DockingNode(args.device_dir, owner_id=args.owner, role="portable")
+
+
+def _cmd_device(args):
+    node = _portable(args)
+    try:
+        if args.name:
+            node.rename(args.name)
+        if args.cartridge:
+            with load_cartridge(Path(args.cartridge)) as cartridge:
+                node.attach_cartridge(cartridge, cartridge.name.strip().casefold().replace(" ", "_"))
+                node.stage_cartridge()
+        print(json.dumps(node.inventory(), ensure_ascii=False, indent=2))
+    finally:
+        node.close()
+    return 0
+
+
 def _cmd_chat(args: argparse.Namespace) -> int:
     cartridge = _open(args.cartridge)
     if cartridge is None:
@@ -109,7 +131,9 @@ def _cmd_chat(args: argparse.Namespace) -> int:
         return 1
 
     client = anthropic.Anthropic(api_key=api_key)
+    node = _portable(args) if getattr(args, "device_dir", None) else None
     runtime = PortableRuntime(cartridge, llm_client=client, model=args.model,
+        docking_node=node, subject_id=node.owner_id if node else "owner",
         max_tokens=args.max_tokens, token_budget=args.budget)
     print(f"Chatting with {cartridge.name}. Ctrl-D to exit.")
 
@@ -127,7 +151,13 @@ def _cmd_chat(args: argparse.Namespace) -> int:
             result = runtime.run_turn()
             print(f"{cartridge.name}> {result.reply_text}")
     finally:
-        runtime.close()
+        try:
+            if node:
+                node.stage_cartridge()
+        finally:
+            runtime.close()
+            if node:
+                node.close()
     return 0
 
 
@@ -166,7 +196,16 @@ def build_parser() -> argparse.ArgumentParser:
     p_chat.add_argument("--budget", type=int, default=DEFAULT_TOKEN_BUDGET)
     p_chat.add_argument("--model", default="claude-sonnet-4-6")
     p_chat.add_argument("--max-tokens", type=int, default=1024)
+    p_chat.add_argument("--device-dir", help="Opt in to Horizon memory capture")
+    p_chat.add_argument("--owner")
     p_chat.set_defaults(func=_cmd_chat)
+
+    device = sub.add_parser("device", help="Name a Horizon installation, stage a cartridge or inspect copies")
+    device.add_argument("--device-dir", required=True)
+    device.add_argument("--owner", required=True)
+    device.add_argument("--name")
+    device.add_argument("--cartridge")
+    device.set_defaults(func=_cmd_device)
 
     return parser
 
@@ -174,6 +213,8 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+    if args.command == "chat" and bool(args.owner) != bool(args.device_dir):
+        parser.error("--owner and --device-dir must be used together")
     return args.func(args)
 
 

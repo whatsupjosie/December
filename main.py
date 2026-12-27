@@ -2648,6 +2648,8 @@ async def lifespan(application: FastAPI):
     await application.state.pubpartner_connector.stop()
     # Save Alex's vessel state before the rest of the host closes. Never raises.
     stop_memory(application.state.pubpartner_vessel, DATA_DIR)
+    if getattr(application.state.pubpartner_spine, "docking_node", None) is not None:
+        application.state.pubpartner_spine.docking_node.close()
     if pete_enhanced and hasattr(pete_enhanced, "shutdown_twin_engine_system"):
         try:
             await pete_enhanced.shutdown_twin_engine_system()

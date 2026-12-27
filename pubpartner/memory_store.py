@@ -16,6 +16,7 @@ offline.
 
 from __future__ import annotations
 
+from uuid import uuid4
 import json
 import math
 import sqlite3
@@ -76,6 +77,31 @@ class MemoryStore:
         self._conn.executescript(_SCHEMA)
         self._conn.commit()
 
+    def bind_device(self, owner, device, friend):
+        """Pin cartridge ownership and preserve first enrollment across device moves."""
+        with self._conn:
+            self._conn.execute("""CREATE TABLE IF NOT EXISTS enrollment(
+                slot INTEGER PRIMARY KEY, owner TEXT, friend TEXT)""")
+            self._conn.execute("""CREATE TABLE IF NOT EXISTS memory_sources(
+                local_id INTEGER PRIMARY KEY, uid TEXT UNIQUE, origin TEXT)""")
+            self._conn.execute("INSERT OR IGNORE INTO enrollment VALUES(1,?,?)", (owner, friend))
+            row = self._conn.execute("SELECT owner,friend FROM enrollment WHERE slot=1").fetchone()
+            if tuple(row) != (owner, friend):
+                raise MemoryStoreError("Cartridge enrolled to another owner or companion")
+        self._device = dict(device)
+
+    def source(self, memory, legacy_id=None):
+        with self._conn:
+            self._pin(memory.id, memory.created_at, legacy_id, imported=True)
+            row = self._conn.execute("SELECT uid,origin FROM memory_sources WHERE local_id=?",
+                                     (memory.id,)).fetchone()
+            return row["uid"], json.loads(row["origin"])
+
+    def _pin(self, local_id, created, legacy_id=None, imported=False):
+        origin = {**self._device, "created": created, "first_observed": imported}
+        self._conn.execute("INSERT OR IGNORE INTO memory_sources VALUES(?,?,?)",
+                           (local_id, legacy_id or uuid4().hex, json.dumps(origin)))
+
     def close(self) -> None:
         self._conn.close()
 
@@ -95,11 +121,13 @@ class MemoryStore:
         if not (0.0 <= importance <= 1.0):
             raise MemoryStoreError(f"importance must be between 0.0 and 1.0, got {importance}")
         created_at = created_at or datetime.now(timezone.utc).isoformat()
-        cur = self._conn.execute(
-            "INSERT INTO memories (text, memory_type, importance, created_at) VALUES (?, ?, ?, ?)",
-            (text, memory_type, importance, created_at),
-        )
-        self._conn.commit()
+        with self._conn:
+            cur = self._conn.execute(
+                "INSERT INTO memories (text, memory_type, importance, created_at) VALUES (?, ?, ?, ?)",
+                (text, memory_type, importance, created_at),
+            )
+            if hasattr(self, "_device"):
+                self._pin(cur.lastrowid, created_at)
         return int(cur.lastrowid)
 
     def seed_from_jsonl(self, path: str | Path) -> int:

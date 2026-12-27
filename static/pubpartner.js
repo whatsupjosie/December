@@ -1304,7 +1304,64 @@
 
   function setTheme(value, persist=true) { const allowed=['lantern','glass','emerald','violet']; if (!allowed.includes(value)) return; document.documentElement.dataset.theme=value; if (persist) { localStorage.setItem(themeKey,value); WorkspaceRuntime.scheduleSave(); } }
   function setMotion(value, persist=true) { document.documentElement.dataset.motion=value==='reduced'?'reduced':'full'; if (persist) { localStorage.setItem(motionKey,document.documentElement.dataset.motion); WorkspaceRuntime.scheduleSave(); } }
+  async function memoryDevices(action, values = {}) {
+    const url = '/api/pubpartner/memory/devices', box = $('memoryDevices');
+    const status = $('deviceStatus'), token = authState.token;
+    if (!box.open) box.showModal();
+    $('devicePanel').hidden = $('deviceSetup').hidden = true;
+    status.textContent = 'Checking memory records…';
+    try {
+      const result = action && await api(url, {method:'POST', body:JSON.stringify({action,...values})});
+      const data = await api(url, {cache:'no-store'});
+      if (!box.open || token !== authState.token) return;
+      $('deviceSetup').hidden = data.enabled;
+      $('devicePanel').hidden = !data.enabled;
+      status.textContent = '';
+      if (!data.enabled) {
+        $('deviceRecords').replaceChildren();
+        if(action==='disable') status.textContent='Tracking and docking recall are off. Existing copies are retained.';
+        return;
+      }
+      $('deviceLabel').value = data.device.label;
+      $('syncDevice').disabled = !data.paired;
+      $('deviceInfo').textContent = data.device.app+' · '+data.device.node+' · '+data.records.length+' records';
+      status.textContent = !data.paired ? 'No Horizon folder configured on this host.' :
+        action === 'dock' ? result.status.replaceAll('_',' ')+' · '+result.restored+' restored' :
+        action === 'rename' ? 'Name saved.' : 'Ready to check the configured Horizon folder.';
+      const names = new Map([...data.devices,data.device].map(d=>[d.node,d.label]));
+      const list = $('deviceRecords');
+      list.replaceChildren();
+      for (const row of data.records) {
+        const details = document.createElement('details'), title = document.createElement('summary');
+        const origin = row.origin;
+        title.textContent = [origin.friend,row.kind,row.id.slice(0,10),row.local,row.sync].filter(Boolean).join(' · ');
+        details.append(title);
+        const line = text => {const p=document.createElement('p'); p.textContent=text; details.append(p);};
+        if(origin.first_observed) line('First enrolled here. Original creation device unknown.');
+        line('Origin · '+(names.get(origin.node)||origin.label||origin.node||'Unknown')+' · '+(origin.app||'unknown'));
+        line('Memory ID · '+row.id);
+        if(origin.created) line('Created · '+new Date(typeof origin.created==='number'?origin.created*1000:origin.created).toLocaleString());
+        line('Source · '+(origin.source_ref||'Unknown'));
+        line('History · '+row.history.map(h=>(names.get(h.node)||h.node)+(h.deleted?' (deleted)':'')).join(' → '));
+        for(const copy of row.copies) line((names.get(copy.node)||copy.node)+' · '+(copy.same_revision?'matching revision':'different revision')+' · '+new Date(copy.last_verified*1000).toLocaleString());
+        if(row.local==='present'){
+          const forget=document.createElement('button');
+          forget.textContent='Delete synced record';
+          forget.onclick=()=>{if(confirm('Remove this record from docking recall and propagate deletion on sync? The original conversation, cartridge and revision history remain.')) memoryDevices('forget',{kind:row.kind,id:row.id});};
+          details.append(forget);
+        }
+        list.append(details);
+      }
+    } catch(error) {status.textContent=error.message;}
+  }
+
   function configureCommands() {
+    registerCommand('memory-devices',()=>memoryDevices());
+    $('enableDevices').onclick=()=>memoryDevices('enable');
+    $('disableDevices').onclick=()=>memoryDevices('disable');
+    $('saveDevice').onclick=()=>memoryDevices('rename',{label:$('deviceLabel').value});
+    $('syncDevice').onclick=()=>memoryDevices('dock');
+    $('memoryDevices').onclose=()=>{$('deviceRecords').replaceChildren();$('deviceLabel').value='';};
     const focus=(name)=>()=>{focusPanel(name);document.querySelector(`.panel[data-panel="${name}"]`)?.scrollIntoView({behavior:document.documentElement.dataset.motion==='reduced'?'auto':'smooth',block:'center',inline:'center'});};
     registerCommand('new-session',()=>$('newSession').click()); registerCommand('backup-friend',backupFriend); registerCommand('save-workspace',()=>WorkspaceRuntime.save(true)); registerCommand('import-layout',()=>$('layoutImport').click()); registerCommand('export-layout',()=>WorkspaceRuntime.exportLayout()); registerCommand('undo-layout',()=>WorkspaceRuntime.undo()); registerCommand('reset-layout',()=>WorkspaceRuntime.reset()); registerCommand('compact-layout',()=>WorkspaceRuntime.compact()); registerCommand('toggle-motion',()=>{setMotion(document.documentElement.dataset.motion==='reduced'?'full':'reduced');toast(document.documentElement.dataset.motion==='reduced'?'Reduced motion enabled.':'Full motion enabled.');}); registerCommand('toggle-customize',toggleCustomize);
     for (const name of ['conversation','preview','files','output','status','tools','knowledge','setup','notes']) registerCommand(`focus-${name}`,focus(name)); registerCommand('focus-memory',focus('wardrobe'));

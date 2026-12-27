@@ -38,11 +38,43 @@ def init_db(data_dir: Path) -> None:
             summary TEXT,
             payload_json TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS memory_installation (
+            slot INTEGER PRIMARY KEY, node TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS memory_event_origins (
+            event_id TEXT PRIMARY KEY, node TEXT NOT NULL, application TEXT NOT NULL
+        );
+        CREATE TRIGGER IF NOT EXISTS remove_memory_origin AFTER DELETE ON memory_events
+        BEGIN
+            DELETE FROM memory_event_origins WHERE event_id=OLD.event_id;
+        END;
         CREATE INDEX IF NOT EXISTS idx_memory_room ON memory_events(project_id, room_id, ts DESC);
         CREATE INDEX IF NOT EXISTS idx_memory_user ON memory_events(user_id, ts DESC);
         CREATE INDEX IF NOT EXISTS idx_memory_session ON memory_events(session_id, ts DESC);
         ''')
         conn.commit()
+    finally:
+        conn.close()
+
+
+def _local_node(conn, data_dir):
+    row = conn.execute("SELECT node FROM memory_installation WHERE slot=1").fetchone()
+    if row:
+        return row[0]
+    legacy = Path(data_dir) / "pubpartner" / "docking" / "identity.json"
+    node = (json.loads(legacy.read_text())["node_id"] if legacy.is_file()
+            else "resident-" + uuid.uuid4().hex)
+    conn.execute("INSERT OR IGNORE INTO memory_installation VALUES(1,?)", (node,))
+    return conn.execute("SELECT node FROM memory_installation WHERE slot=1").fetchone()[0]
+
+
+def local_node_id(data_dir):
+    """The same installation ID is used before and after opting into docking."""
+    init_db(data_dir)
+    conn = _conn(data_dir)
+    try:
+        with conn:
+            return _local_node(conn, data_dir)
     finally:
         conn.close()
 
@@ -86,6 +118,9 @@ def record_event(
                 event['event_type'], event['speaking_style'], event['mood_trace'], event['summary'], json.dumps(event['payload'], ensure_ascii=False),
             )
         )
+        # Store provenance atomically but outside the payload sent to model providers.
+        conn.execute("INSERT INTO memory_event_origins VALUES(?,?,?)",
+                     (event["event_id"], _local_node(conn, data_dir), "PubCast local"))
         if character_entry:
             # Inside the insert transaction: only a first occurrence can inherit
             # the old text address. Repetitions get distinct stable addresses.
