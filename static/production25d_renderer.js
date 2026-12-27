@@ -165,6 +165,16 @@ function renderWorld(c,pkg,state,shot,dt){
 }
 // The world drawn with world point (x,y) at device pixel ((x-x0)*s, (y-y0)*s); zoom is how much closer than the whole
 // picture that is, so the 3D actors are rendered at the pixels they will really cover.
+function attachmentContact(state){
+ const prop=state.voxelProp;
+ if(!prop?.attachment_performer_id)return null;
+ const actor=state.performers?.find(p=>p.id===prop.attachment_performer_id);
+ if(!actor||!state.avatarBridge?.has?.(actor.id))return null;
+ const pos=actor.position||[.5,.82];
+ const dx=(pos[0]-prop.x)*W,dy=(pos[1]-prop.y)*H/.35;
+ if(Math.hypot(dx,dy)>prop.size*W/2)return null;
+ return {prop_id:prop.prop_id,performer:actor.id,seatRequested:prop.attachment_pose==="seat"&&!actor.moving};
+}
 function paintWorld(c,pkg,state,shot,dt,s,x0,y0,zoom){
  c.setTransform(s,0,0,s,0-x0*s,0-y0*s);c.clearRect(0,0,W,H);
  const shift=(shot.center[0]-.5)*100;
@@ -173,7 +183,7 @@ function paintWorld(c,pkg,state,shot,dt,s,x0,y0,zoom){
  drawMiddle(c,pkg,assets,shift);
  const prop=state.voxelProp;
  if(!prop?.attachment_performer_id)drawVoxelProp(c,prop,shift);
- const glb=state.avatarBridge;
+ const glb=state.avatarBridge,contact=attachmentContact(state);
  for(const p of state.performers||[]){
     const pos=p.position||[.5,.82];
     const height=220+(pos[1]-.8)*115;
@@ -186,16 +196,11 @@ function paintWorld(c,pkg,state,shot,dt,s,x0,y0,zoom){
     if(!glb?.has?.(p.id)) continue; // no fake sprite fallback
     // Contact is a stage blocking zone. Draw the overlay at the same projected
     // foot anchor as the assigned avatar. The original placement stays saved.
-    let seated=false;
-    if(prop?.attachment_performer_id===p.id){
-      const radius=prop.size*W/2;
-      const dx=(pos[0]-prop.x)*W;
-      const dy=(pos[1]-prop.y)*H/.35;
-      if(Math.hypot(dx,dy)<=radius){
-        seated=prop.attachment_pose==="seat"&&!p.moving;
-        const mountHeight=prop.attachment_height_m??0;
-        drawVoxelProp(c,prop,shift,{x,y:y-mountHeight*metresToPixels});
-      }
+    const attached=contact?.performer===p.id;
+    const seated=attached&&contact.seatRequested;
+    if(attached){
+      const mountHeight=prop.attachment_height_m??0;
+      drawVoxelProp(c,prop,shift,{x,y:y-mountHeight*metresToPixels});
     }
     try{if(glb.draw(c,p.id,x,y,height,{vx:p.vx||0,vy:p.vy||0,moving:!!p.moving,dt:dt||0,pxScale:(state.pixelScale||1)*zoom,
       response:p.response,seated,cacheFrame:true,reuseFrame:state.reuseActorFrame===true,frameStamp:state.actorFrameStamp})===false)
@@ -223,5 +228,5 @@ function renderCamera(c,pkg,shot,state,world,dt){
 function PubShot(s){
  const w=W/s.zoom,h=H/s.zoom;return {x:Math.max(0,Math.min(W-w,s.center[0]*W-w/2)),y:Math.max(0,Math.min(H-h,s.center[1]*H-h/2)),w,h};
 }
-return {W,H,renderWorld,renderCamera,viewport:PubShot};
+return {W,H,renderWorld,renderCamera,attachmentContact,viewport:PubShot};
 });

@@ -10,7 +10,7 @@ const context = new Proxy({
 const performer = {id: "fitted", position: [.5, .8]};
 let seated;
 const prop = {
-  attachment_pose: "seat",
+  prop_id: "prp_0123456789", attachment_pose: "seat",
   attachment_performer_id: "fitted", attachment_height_m: .3,
   x: .5, y: .8, size: .1, angle: 0, blocks: [{x: 0, y: 0, z: 0, color: "#998877"}],
 };
@@ -30,6 +30,7 @@ function overlayDrawn() {
 const y = .8 * 720 - .3 * 220 / 1.75;
 assert(drawnAt(640, y));
 assert.equal(seated, true);
+assert.deepEqual(renderer.attachmentContact(state), {prop_id:prop.prop_id,performer:"fitted",seatRequested:true});
 performer.moving = true;
 assert(drawnAt(640, y));
 assert.equal(seated, false);
@@ -39,12 +40,15 @@ assert(drawnAt(.53 * 1280, y));
 performer.position[0] = .7;
 assert(!drawnAt(.7 * 1280, y));
 assert(!overlayDrawn());
+assert.equal(renderer.attachmentContact(state),null);
 assert.equal(seated, false);
 performer.position[0] = .5;
 assert(drawnAt(640, y));
 performer.id = "other";
 assert(!drawnAt(640, y));
 assert(!overlayDrawn());
+assert.equal(renderer.attachmentContact(state),null);
 state.performers = [];
 assert(!drawnAt(640, y));
 assert(!overlayDrawn());
+assert.equal(renderer.attachmentContact(state),null);

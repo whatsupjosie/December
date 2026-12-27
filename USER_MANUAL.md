@@ -4339,3 +4339,7 @@ Select the performer in Studio and open **Fit a prop for the selected performer*
 ### Return an approved fit to Studio · December 26, 2026 · ChatGPT (OpenAI)
 
 Open the fit from Studio and keep that tab open. In PubWorld choose **Select in Studio** on an approved, production-ready fit for the selected performer. Studio checks the asset and centers the zone on the performer. Review and save placement there before starting production. If the original tab has closed, use Refresh approved props and Center zone on fitted performer.
+
+### Prop contact in production sessions · December 26, 2026 · ChatGPT (OpenAI)
+
+The session timeline logs entry, changes in whether a seated pose is requested, and release. A pose request records the blocking cue, even when the rig has no corresponding clip. At recording start Studio compares the current stage prop, saved placement and session setup. If they differ, end production and review the placement before starting a fresh session.

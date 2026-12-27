@@ -232,10 +232,20 @@ function refreshCameraUI(){
  el.programShot.textContent="PGM: "+(state.remoteProgram||camera(state.programId)?.label||"—");
  el.previewShot.textContent="PVW: "+(state.remotePreview||camera(state.previewId)?.label||"—");
 }
+let previousContact=null;
+function trackContact(){
+ const current=Render.attachmentContact(state);
+ const changed=current?.prop_id!==previousContact?.prop_id||current?.performer!==previousContact?.performer;
+ if(changed&&previousContact)emit("prop.detached",previousContact);
+ if(changed&&current)emit("prop.attached",current);
+ if(!changed&&current&&previousContact&&current.seatRequested!==previousContact.seatRequested)
+   emit("prop.seat_request",current);
+ previousContact=current;
+}
 function stageVoxelProp(prop){
  if(!prop)return null;
  const {prop_id,x,y,size,angle,blocks,attachment_performer_id,attachment_height_m,attachment_pose}=prop;
- return {prop_id,x,y,size,angle,blocks,
+ return {prop_id,x,y,size,angle,blocks:blocks.map(({x,y,z,color})=>({x,y,z,color})),
    ...(attachment_performer_id?{attachment_performer_id,attachment_height_m,attachment_pose}:{})};
 }
 function voxelPlacementReceipt(placement){
@@ -571,6 +581,7 @@ async function startProduction(){
  try{
   await loadVoxelPlacement(state.pkg);
   const sess=Core.makeSession(state.pkg,Date.now());state.session=sess;
+  previousContact=null;
   if(state.voxelProp)sess.voxelPlacement=voxelPlacementReceipt(state.voxelProp);
   if(state.slate)sess.slate=state.slate;
   emit("production.start",{package:state.pkg.id,program:state.programId,cameraFraming:[...framingOverrides.values()].map(s=>({id:s.id,center:s.center,zoom:s.zoom}))});
@@ -621,6 +632,7 @@ async function stopProduction(){
   if(state.recovery)throw Error("Save the unsaved take before ending this production. A recovery copy can also be downloaded below.");
   const sess={...state.session,events:state.session.events.slice()};
   const endedAt=Date.now();
+  if(previousContact)Core.event(sess,"prop.detached",{...previousContact,reason:"production_end"},endedAt);
   Core.event(sess,"production.stop",{},endedAt);
   Core.finish(sess,endedAt);
   if(state.storageReady)await Store.save(sess);
@@ -694,9 +706,12 @@ async function startRecording(){
  };
  let capture=null,adopted=false,stopLease=()=>{};
  try{
+   if(!!sess.voxelPlacement!==!!state.voxelProp)
+     throw Error("Stage props changed. End production and review placement before recording.");
    if(sess.voxelPlacement){
      const {placement}=await voxelRequest(sess.packageId);check();
-     if(!placement||JSON.stringify(voxelPlacementReceipt(placement))!==JSON.stringify(sess.voxelPlacement))
+     if(!placement||JSON.stringify(voxelPlacementReceipt(placement))!==JSON.stringify(sess.voxelPlacement)||
+        JSON.stringify(stageVoxelProp(placement))!==JSON.stringify(stageVoxelProp(state.voxelProp)))
        throw Error("The saved voxel placement changed. End production and reload the set before recording.");
    }
    media.videoStream=el.program.captureStream(30);
@@ -1146,6 +1161,7 @@ function frame(now){
   influencePanel?.tick(now);
   state.actorFrameStamp=now;
   Render.renderCamera(pr,pkg,effectiveShot(state.programId),state,world,dt);
+  if(state.session&&!state.endingProduction)trackContact();
   const previewState=Object.assign({},state,{blackout:false,lowerThird:false,reuseActorFrame:true});
   webcam.renderStatus();
   const poolIssue=poolSceneIssue();
