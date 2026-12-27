@@ -164,3 +164,11 @@ def test_a_rebuild_with_no_browser_fails_at_once_with_the_reason_not_a_launch_er
     with pytest.raises(reconstruction.ReconstructionError) as caught:
         asyncio.run(reconstruction.RenderHost().__aenter__())
     assert "No browser for rendering was found" in str(caught.value)
+
+
+def test_current_playwright_cache_layouts(world):
+    root = world.cache / "ms-playwright"
+    full = _program(root / f"chromium-{REVISION}" / "chrome-linux64" / "chrome")
+    assert reconstruction.find_browser()["executable_path"] == str(full)
+    shell = _program(root / f"chromium_headless_shell-{REVISION}" / "chrome-headless-shell-linux64" / "chrome-headless-shell")
+    assert reconstruction.find_browser()["executable_path"] == str(shell)

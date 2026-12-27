@@ -56,6 +56,10 @@ HOST_DIR = Path(__file__).resolve().parent / "render_host"
 ORIGIN = "http://pubcast-render.invalid"
 RENDERER_FILES = ("static/production25d_core.js", "static/performance_influence.js",
                   "static/glb_bind_pose_repair.js", "static/production25d_renderer.js", "static/world_walk_glb.js",
+                  "static/studio_seat_animation.mjs", "static/studio_live_pose.js", "static/alpha_energy_materials.js",
+                  "static/vendor/three-0.160.0/build/three.module.js",
+                  "static/vendor/three-0.160.0/examples/jsm/loaders/GLTFLoader.js",
+                  "static/vendor/three-0.160.0/examples/jsm/utils/SkeletonUtils.js",
                   "modules/render_host/reconstruct.html", "modules/render_host/reconstruct.js")
 BUNDLED_AVATAR_URLS = {"/assets/pete_avatar_pubcast_v56.glb": "pete_avatar_pubcast_v56.glb"}
 DEFAULT_AVATAR_URLS = {"female": "/static/world/test_avatars/WalkingGirl.glb",
@@ -239,9 +243,9 @@ def find_browser() -> Dict[str, Any]:
                                               "reconstruction needs it to drive a browser"}
     explicit = os.environ.get("PUBCAST_RENDER_BROWSER")
     if explicit:
-        if Path(explicit).is_file():
+        if _usable_browser_path(Path(explicit)):
             return {"available": True, "executable_path": explicit, "source": "PUBCAST_RENDER_BROWSER"}
-        return {"available": False, "reason": f"PUBCAST_RENDER_BROWSER does not name a file: {explicit}"}
+        return {"available": False, "reason": f"PUBCAST_RENDER_BROWSER does not name a runnable browser: {explicit}"}
     found = _bundled_headless_shell()
     if found:
         return {"available": True, "executable_path": str(found), "source": "PLAYWRIGHT_BROWSERS_PATH"}
@@ -310,6 +314,20 @@ def _playwright_headless_shell(playwright_module) -> Tuple[Optional[Path], Optio
         program = directory / "chrome-linux" / "headless_shell"
     if program.is_file() and os.access(program, os.X_OK):
         return program, None
+    for candidate in sorted(directory.glob("*/chrome-headless-shell*")):
+        if candidate.name in {"chrome-headless-shell", "chrome-headless-shell.exe"} and _usable_browser_path(candidate):
+            return candidate, None
+    # Full Chromium is also capable of headless rendering.
+    registry = directory.parent
+    for entry in listing["browsers"]:
+        if entry.get("name") != "chromium" or not str(entry.get("revision", "")).isdigit():
+            continue
+        chrome = registry / f"chromium-{entry['revision']}"
+        for layout in ("chrome-linux64/chrome", "chrome-linux/chrome", "chrome-win64/chrome.exe",
+                       "chrome-win/chrome.exe", "chrome-mac*/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing"):
+            for candidate in chrome.glob(layout):
+                if _usable_browser_path(candidate):
+                    return candidate, None
     return None, str(program)
 
 
@@ -326,12 +344,28 @@ def _windows_edge() -> Optional[Path]:
     return None
 
 
+def _usable_browser_path(path: Path) -> bool:
+    if not path.is_file() or not os.access(path, os.X_OK):
+        return False
+    # Debian can leave the shell launcher installed after the payload is removed.
+    if sys.platform.startswith("linux") and path.resolve() == Path("/usr/bin/chromium"):
+        try:
+            with path.open("rb") as launcher:
+                header = launcher.read(2048)
+        except OSError:
+            return False
+        if b"LIBDIR=/usr/lib/$APPNAME" in header and b"APPNAME=chromium" in header:
+            binary = Path("/usr/lib/chromium/chromium")
+            return binary.is_file() and os.access(binary, os.X_OK)
+    return True
+
+
 def _installed_chrome() -> Optional[Path]:
     """Google Chrome, Chromium or Edge installed the ordinary way, for a computer without Playwright's own browser."""
     for name in ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "microsoft-edge",
                  "microsoft-edge-stable"):
         found = shutil.which(name)
-        if found:
+        if found and _usable_browser_path(Path(found)):
             return Path(found)
     if sys.platform == "darwin":
         for app in ("Google Chrome.app/Contents/MacOS/Google Chrome", "Chromium.app/Contents/MacOS/Chromium",
