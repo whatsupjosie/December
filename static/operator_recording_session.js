@@ -40,8 +40,11 @@
    }
    function ensureOwner(result){
      ensureIdentity();
-     // The server binds recording.operator to the authenticated user ID.
-     if(principal&&result?.operator&&String(result.operator)!==principal)throw Error("Take belongs to a different operator; no control granted.");
+     // Storage belongs to the stable profile ID. Recording routes bind the
+     // operator to the signed token subject (the login username).
+     const user = globalThis.ReachAuth?.getUser?.();
+     const subject = user?.username && String(user.user_id) === principal ? user.username : principal;
+     if(principal&&result?.operator&&String(result.operator)!==subject)throw Error("Take belongs to a different operator; no control granted.");
    }
    function save(value){
      if(value){

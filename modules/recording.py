@@ -897,6 +897,8 @@ class RecordingService:
                 cmd += ["-s", profile.resolution]
             if profile.frame_rate:
                 cmd += ["-r", profile.frame_rate]
+            if profile.container == ContainerFormat.MOV:
+                cmd += ["-fps_mode", "passthrough", "-pix_fmt", "yuv422p10le"]
             if profile.video_codec == "h264":
                 cmd += ["-pix_fmt", "yuv420p"]
 
@@ -1019,8 +1021,12 @@ class RecordingService:
                         export_profile = EncodingProfile(
                             profile_id=profile.profile_id, name=profile.name, container=container,
                             video_codec=video, audio_codec=audio, video_bitrate=profile.video_bitrate,
-                            audio_bitrate=audio_bitrate, resolution=profile.resolution,
-                            frame_rate=profile.frame_rate, description=profile.description,
+                            audio_bitrate=audio_bitrate,
+                            # Editing copies must match the source even when a take
+                            # was rebuilt at a different cadence than its profile.
+                            resolution=None if container == ContainerFormat.MOV else profile.resolution,
+                            frame_rate=None if container == ContainerFormat.MOV else profile.frame_rate,
+                            description=profile.description,
                             is_audio_only=profile.is_audio_only or container == ContainerFormat.WAV)
                         if self._transcode_artifact(artifact.file_path, out_path, export_profile) and out_path.is_file():
                             member = "renders/" + name

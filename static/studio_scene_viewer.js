@@ -114,18 +114,25 @@ async function load() {
   }
 }
 
+function offerMaster(url) {
+  masterDownload.onclick = async () => {
+    masterDownload.disabled = true;
+    try {
+      await saveMaster(url);
+    } catch (error) {
+      if (error.name !== "AbortError") status.textContent = error.message;
+    } finally {
+      masterDownload.disabled = false;
+    }
+  };
+  masterDownload.hidden = false;
+}
+
 index.onchange = load;
 angle.onchange = () => {
   try { draw(); } catch (error) { status.textContent = error.message; }
 };
-try {
-  const summary = await read("/scene-summary");
-  if (!summary.performance_frames) throw Error("No Studio updates recorded.");
-  index.max = summary.performance_frames;
-  await load();
-} catch (error) {
-  status.textContent = error.message;
-}
+
 
 async function* updates(signal) {
   const res = await fetch(base+"/scene-playback",{signal,cache:"no-store"});
@@ -294,17 +301,7 @@ master.onclick=async()=>{
     }
     if(job.state!=="complete")throw Error(job.error||job.state);
     status.textContent="Verified MP4 saved with the take.";
-    masterDownload.onclick = async () => {
-      masterDownload.disabled = true;
-      try {
-        await saveMaster(url);
-      } catch (error) {
-        if (error.name !== "AbortError") status.textContent = error.message;
-      } finally {
-        masterDownload.disabled = false;
-      }
-    };
-    masterDownload.hidden = false;
+    offerMaster(url);
   }catch(error){status.textContent=error.message;}
   finally{
     play.disabled=master.disabled=index.disabled=angle.disabled=follow.disabled=sound.disabled=false;
@@ -332,4 +329,20 @@ async function saveMaster(jobUrl) {
   } finally {
     form.remove();
   }
+}
+
+// Install playback and export handlers before load enables their buttons.
+try {
+  const summary = await read("/scene-summary");
+  if (!summary.performance_frames) throw Error("No Studio updates recorded.");
+  index.max = summary.performance_frames;
+  await load();
+  const history = await read("/reconstructions");
+  const latest = history.jobs?.filter(job => job.state === "complete")
+    .sort((a, b) => b.finished_utc - a.finished_utc)[0];
+  if (latest && !masterDownload.onclick) {
+    offerMaster("/api/reconstruction/jobs/" + encodeURIComponent(latest.job_id));
+  }
+} catch (error) {
+  status.textContent = error.message;
 }

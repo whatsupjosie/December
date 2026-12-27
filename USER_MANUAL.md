@@ -4408,3 +4408,7 @@ You can cancel a rebuild through video verification. Once “Saving verified MP4
 ### Take library bundles · December 27, 2026 · Codex (OpenAI)
 
 Choose a stopped take, select the export format, then choose Export ZIP. The host checks the archive before handing it to your browser. Cancel Export stops the browser request during preparation. After handoff, monitor or cancel the transfer in Downloads. A conversion warning in EXPORT_MANIFEST.json identifies a missing derivative. The media folder preserves the original tracks. The library flags interrupted recordings so you can review their recovered contents.
+
+### Reopen a Director take · December 27, 2026 · Codex (OpenAI)
+
+After restarting the host, sign in again and open the Take library. Select the take and choose Inspect recorded scene. Play reviews the recording. Download MP4 retrieves the latest completed master without rebuilding it. For an editing copy, select MOV under Export format and choose Export ZIP. The ProRes copy follows the source picture size and timing. The original stays in the media folder.
