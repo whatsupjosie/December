@@ -148,7 +148,7 @@
     function update(){
       fields.disabled=!ready||working||!!active;
       stop.hidden=!active;
-      stop.disabled=working||active?.state==="cancelling";
+      stop.disabled=working||active?.state==="cancelling"||active?.progress?.phase==="publishing";
     }
     function show(job,token){
       if(token!==epoch)return;
@@ -157,7 +157,7 @@
       update();
       if(active){
         const progress=job.progress;
-        message.textContent=job.state+(progress?" · "+progress.frames_done+" / "+progress.frames_total+" frames":"");
+        message.textContent=progress?.phase==="publishing"?"Saving verified MP4…":job.state+(progress?" · "+progress.frames_done+" / "+progress.frames_total+" frames":"");
         timer=setTimeout(()=>watch(job.job_id,token),1500);
       }else if(job?.state==="complete"){
         message.textContent="Saved "+job.result.file+" to this take. Export ZIP includes the video and manifest.";

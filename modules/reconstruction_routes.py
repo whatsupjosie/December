@@ -69,7 +69,7 @@ class ReconstructionService:
                     raise ValueError("Invalid reconstruction ID")
                 if row["job_id"] in self.jobs or not isinstance(row["session_id"], str):
                     raise ValueError("Duplicate job or invalid session")
-                if not math.isfinite(row["queued_utc"]):
+                if not math.isfinite(row["queued_utc"]) or not math.isfinite(row.get("finished_utc", 0)):
                     raise ValueError("Invalid queue time")
                 json.dumps(row, allow_nan=False)
                 req = Request(**row["request"]).checked()
@@ -257,7 +257,9 @@ class ReconstructionService:
 
     def _trim(self) -> None:
         finished = [j for j in self.jobs.values() if j["state"] in ("complete", "failed", "cancelled", "interrupted")]
-        for job in sorted(finished, key=lambda j: j["queued_utc"])[:max(0, len(self.jobs) - MAX_JOBS_KEPT)]:
+        # Active work never consumes the allowance for completed history.
+        finished.sort(key=lambda job: job.get("finished_utc", job["queued_utc"]))
+        for job in finished[:-MAX_JOBS_KEPT]:
             self.jobs.pop(job["job_id"], None)
 
     async def _run(self, job: Dict[str, Any], request: Request) -> None:
@@ -280,7 +282,7 @@ class ReconstructionService:
                 artifact = self.recording.register_artifact(job["session_id"], video)
                 self.recording.attach_data_file(job["session_id"], take_dir / f"{video.stem}.json")
                 job.update(state="complete", finished_utc=time.time(),
-                           result={"file": manifest["file"], "artifact": artifact.name,
+                           result={"file": manifest["file"], "artifact": artifact.name, "bytes": video.stat().st_size,
                                    "manifest": f"{video.stem}.json", "frames": manifest["frames"],
                                    "duration": manifest["verification"]["ffprobe"].get("duration"),
                                    "stretches": manifest["stretches"], "render_seconds": manifest["render_seconds"]})
@@ -298,16 +300,24 @@ class ReconstructionService:
     def cancel(self, job_id: str) -> Dict[str, Any]:
         job = self.jobs[job_id]
         if job["state"] == "queued":
-            job["state"] = "cancelled"
-        elif job["state"] == "rendering":
+            job.update(state="cancelled", finished_utc=time.time())
+            self._trim()
+        elif job["state"] == "rendering" and not self._publishing(job):
             job["state"] = "cancelling"
         self._save_jobs()
         return dict(job)
 
+    @staticmethod
+    def _publishing(job):
+        return (job.get("progress") or {}).get("phase") == "publishing"
+
     async def shutdown(self) -> None:
         for job in self.jobs.values():
-            if job["state"] in ("queued", "rendering"):
-                job["state"] = "cancelling" if job["state"] == "rendering" else "cancelled"
+            if job["state"] == "queued":
+                job.update(state="cancelled", finished_utc=time.time())
+            elif job["state"] == "rendering" and not self._publishing(job):
+                job["state"] = "cancelling"
+        self._trim()
         self._save_jobs()
         tasks = list(self._tasks.values())
         if tasks:

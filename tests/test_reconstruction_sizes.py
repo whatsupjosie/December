@@ -323,3 +323,36 @@ def test_failed_fallback_copy_keeps_the_verified_video_and_never_writes_a_succes
     assert len(kept) == 1 and rc.probe(kept[0])["ok"]
     partial_copy = list(take.glob("reconstruct_*.mp4"))
     assert len(partial_copy) == 1 and partial_copy[0].stat().st_size == 100
+
+
+def test_cancel_during_decode_discards_unpublished_master(tmp_path, stand_in, monkeypatch):
+    take = _take(tmp_path / "take")
+    cancelled = False
+    decode = rc.decode_check
+
+    def cancel_during_check(path, expected):
+        nonlocal cancelled
+        result = decode(path, expected)
+        cancelled = True
+        return result
+
+    monkeypatch.setattr(rc, "decode_check", cancel_during_check)
+    with pytest.raises(rc.ReconstructionError, match="Cancelled"):
+        asyncio.run(rc.reconstruct(take, rc.Request(audio="none"), cancelled=lambda: cancelled))
+    assert not list(take.glob("*.mp4"))
+    assert not list(take.glob("reconstruct_*.json"))
+
+
+def test_history_limit_counts_only_terminal_jobs_and_orders_by_finish():
+    from modules.reconstruction_routes import MAX_JOBS_KEPT, ReconstructionService
+
+    service = ReconstructionService(object())
+    for i in range(MAX_JOBS_KEPT):
+        service.jobs[str(i)] = dict(job_id=str(i), state="complete", queued_utc=i, finished_utc=i+1)
+    service.jobs["new"] = dict(job_id="new", state="complete", queued_utc=-1, finished_utc=1000)
+    service.jobs["active"] = dict(job_id="active", state="rendering", queued_utc=0,
+                                  progress={"phase": "publishing"})
+    service._trim()
+    assert "new" in service.jobs and "0" not in service.jobs and "1" in service.jobs
+    assert service.cancel("active")["state"] == "rendering"
+    assert len(service.jobs) == MAX_JOBS_KEPT + 1

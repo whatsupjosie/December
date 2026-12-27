@@ -46,8 +46,9 @@ function beginExport(controller,audioTrack) {
         if(failure)throw failure;
         if(!keep||controller.signal.aborted)return;
         if(!chunks.length)throw Error("The browser produced no MP4 frames.");
-        if(download.href)URL.revokeObjectURL(download.href);
-        download.href=URL.createObjectURL(new Blob(chunks,{type:"video/mp4"}));
+        const previous = download.href;
+        download.href = URL.createObjectURL(new Blob(chunks, {type: "video/mp4"}));
+        if (previous) URL.revokeObjectURL(previous);
         download.download=take.replace(/[^a-z0-9_-]/gi,"_")+(audioTrack?"-preview.mp4":"-silent-preview.mp4");
         download.hidden=false;
       } finally {release();}
@@ -162,7 +163,6 @@ async function run(exportVideo) {
   const controller = playback = new AbortController();
   const signal = controller.signal;
   master.disabled = save.disabled = index.disabled = angle.disabled = true;
-  if(exportVideo)download.hidden=true;
   cut=null;
   follow.disabled=sound.disabled=true;
   let finish, completed=false, context, player, track, url;
@@ -288,7 +288,7 @@ master.onclick=async()=>{
       body:JSON.stringify({camera,audio:sound.checked?"require_take":"none",size:"720p",fps:30,quality:"standard"})});
     const url="/api/reconstruction/jobs/"+encodeURIComponent(job.job_id);
     while(["queued","rendering","cancelling"].includes(job.state)){
-      status.textContent=job.progress?"Rendering "+job.progress.frames_done+" / "+job.progress.frames_total:job.state;
+      status.textContent=job.progress?.phase==="publishing"?"Saving verified MP4…":job.progress?"Rendering "+job.progress.frames_done+" / "+job.progress.frames_total:job.state;
       await new Promise(resolve=>setTimeout(resolve,1000));
       job=await request(url);
     }
@@ -297,17 +297,9 @@ master.onclick=async()=>{
     masterDownload.onclick = async () => {
       masterDownload.disabled = true;
       try {
-        // Reach adds the bearer token to fetch, and a native link would omit it.
-        const response = await fetch(url + "/video", {cache: "no-store"});
-        if (!response.ok) throw Error("Could not download the saved MP4.");
-        const href = URL.createObjectURL(await response.blob());
-        const link = document.createElement("a");
-        link.href = href;
-        link.download = job.result.file;
-        link.click();
-        setTimeout(() => URL.revokeObjectURL(href), 60000);
+        await saveMaster(url + "/video", job.result);
       } catch (error) {
-        status.textContent = error.message;
+        if (error.name !== "AbortError") status.textContent = error.message;
       } finally {
         masterDownload.disabled = false;
       }
@@ -319,3 +311,62 @@ master.onclick=async()=>{
     save.disabled=!mime;
   }
 };
+
+// Keep small downloads one-click. For large masters, ask for a destination
+// while the click still carries user activation, then stream with backpressure.
+async function saveMaster(url, result) {
+  const memoryLimit = 64 * 1024 * 1024;
+  let destination;
+  if (result.bytes > memoryLimit && window.showSaveFilePicker) {
+    destination = await window.showSaveFilePicker({
+      suggestedName: result.file,
+      types: [{description: "MP4 video", accept: {"video/mp4": [".mp4"]}}],
+    });
+  }
+
+  // Same-origin fetch carries Reach authentication. A plain link omits it.
+  const response = await fetch(url, {cache: "no-store"});
+  if (!response.ok || !response.body || response.headers.get("Content-Type") !== "video/mp4") {
+    await response.body?.cancel();
+    throw Error("Could not download the saved MP4.");
+  }
+  const expected = result.bytes ?? Number(response.headers.get("Content-Length"));
+  if (!Number.isSafeInteger(expected) || expected <= 0) {
+    await response.body.cancel();
+    throw Error("Could not determine the saved MP4 size.");
+  }
+  if (!destination && expected > memoryLimit) {
+    await response.body.cancel();
+    throw Error("This MP4 is saved with the take. Open it in a browser with streaming Save As to download it.");
+  }
+
+  const reader = response.body.getReader();
+  const chunks = [];
+  let writer;
+  let received = 0;
+  try {
+    if (destination) writer = await destination.createWritable();
+    while (true) {
+      const {done, value} = await reader.read();
+      if (done) break;
+      received += value.byteLength;
+      if (received > expected) throw Error("The MP4 size changed during download.");
+      if (writer) await writer.write(value);
+      else chunks.push(value);
+    }
+    if (received !== expected) throw Error("The MP4 download was incomplete. Please retry.");
+    if (writer) {
+      await writer.close();
+      return;
+    }
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob(chunks, {type: "video/mp4"}));
+    link.download = result.file;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+  } catch (error) {
+    await reader.cancel().catch(() => {});
+    await writer?.abort().catch(() => {});
+    throw error;
+  }
+}

@@ -970,9 +970,17 @@ async def reconstruct(take_dir: Path, request: Request, *, progress: Optional[Ca
 
     # These read the whole file, which takes minutes for a long 4K take: they run beside the server, not on it, so
     # the studio stays answering while they do.
+    def check_cancelled():
+        if cancelled and cancelled():
+            partial.unlink(missing_ok=True)
+            raise ReconstructionError("Cancelled")
+
     expected = total / fps
+    check_cancelled()
     info = await asyncio.to_thread(probe, partial)
+    check_cancelled()
     decoded = await asyncio.to_thread(decode_check, partial, expected)
+    check_cancelled()
     problems = []
     if not info.get("ok"):
         problems.append(f"ffprobe could not read the file: {info.get('error')}")
@@ -993,6 +1001,10 @@ async def reconstruct(take_dir: Path, request: Request, *, progress: Optional[Ca
         raise ReconstructionError("The reconstruction failed its checks and was not added to the take: " + "; ".join(problems))
     # Removable filesystems may not support hard links. Their exclusive-copy
     # fallback can take time for a large take; keep it off the server loop.
+    # No await between the last cancellation check and committing to publication.
+    if progress:
+        progress({"phase": "publishing", "frames_done": total, "frames_total": total,
+                  "seconds": round(time.monotonic() - started, 1)})
     publication_notes = await asyncio.to_thread(_publish_verified_video, partial, final)
 
     for s in stretches:

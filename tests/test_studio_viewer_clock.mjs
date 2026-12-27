@@ -42,3 +42,53 @@ await controls.play.onclick();
 assert.equal(blackAt,0);
 assert(pictureAt>=500&&pictureAt<540);
 assert(time>=1000&&time<=1040);
+
+// A failed sound-enabled retry must leave the last preview downloadable.
+controls.download.href = "blob:previous-preview";
+controls.download.hidden = false;
+controls.sound.checked = true;
+globalThis.AudioContext = class {
+  async resume() {}
+  async close() {}
+};
+globalThis.fetch = async () => new Response(null, {status: 204});
+await controls.export.onclick();
+assert.match(controls.status.textContent, /No recorded sound/);
+assert.equal(controls.download.href, "blob:previous-preview");
+assert.equal(controls.download.hidden, false);
+
+// Exercise the real download handler with a bounded stream and an observed sink.
+const chunk = new Uint8Array(1024 * 1024);
+const bytes = 65 * chunk.length;
+let writes = 0, closed = false, aborted = false, available = 65;
+window.showSaveFilePicker = async () => ({
+  async createWritable() {
+    return {
+      async write(data) { assert.equal(data.byteLength, chunk.length); writes++; },
+      async close() { closed = true; },
+      async abort() { aborted = true; }
+    };
+  }
+});
+globalThis.fetch = async path => {
+  if (path.endsWith("/reconstruct")) {
+    return Response.json({state: "complete", job_id: "large", result: {bytes, file: "large.mp4"}});
+  }
+  assert.equal(path, "/api/reconstruction/jobs/large/video");
+  return new Response(new ReadableStream({
+    pull(controller) {
+      if (available-- > 0) controller.enqueue(chunk);
+      else controller.close();
+    }
+  }), {headers: {"Content-Type": "video/mp4"}});
+};
+await controls.master.onclick();
+await controls["master-download"].onclick();
+assert.equal(writes, 65);
+assert(closed && !aborted);
+available = 3;
+closed = false;
+await controls["master-download"].onclick();
+assert(aborted && !closed);
+assert.match(controls.status.textContent, /incomplete/);
+assert.equal(controls["master-download"].disabled, false);

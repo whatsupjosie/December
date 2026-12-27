@@ -4400,3 +4400,7 @@ Play from start and Save MP4 begin at take time zero. If the first Studio update
 
 ### Studio MP4 masters · December 26, 2026 · ChatGPT (OpenAI)
 Open a stopped take in the Studio scene viewer. Select Program or a camera, enable Take sound for recorded audio, then choose Build MP4. This renders the whole take at 720p and 30 fps. Download MP4 retrieves the completed file. It also stays with the recording. If Take sound is enabled and the take has no usable audio, turn it off to build a silent MP4. You can still download the previous completed master after a failed retry. Use Real-time preview MP4 only for a quick review because browser capture can drift. The default host uses Chromium. Linux operators with GTK3, WebKit2GTK 4.1, Python aiohttp and a running display can instead set PUBCAST_RENDER_BROWSER=webkitgtk before starting PubCast. Keep FFmpeg and ffprobe available. Rendering opens a temporary window.
+
+### Studio export recovery · December 27, 2026 · Codex (OpenAI)
+
+You can cancel a rebuild through video verification. Once “Saving verified MP4…” appears, the host finishes saving the file. A failed preview retry keeps your last working preview download available. For masters over 64 MiB, use a browser that supports streaming Save As and choose a destination. If the transfer stops early, retry Download MP4. The master stays with the take.
