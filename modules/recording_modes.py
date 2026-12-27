@@ -721,7 +721,7 @@ class ModeTake:
                          "position": list(c.position), "rotation": list(c.rotation), "fov": c.fov,
                          "focus": getattr(c, "focus", None), "tags": list(c.tags)} for c in cameras.list_sources()],
             "privacy": self.controller.recording.privacy_matrix(),
-            "utc_origin": self.utc_origin,
+            "utc_origin": self.utc_origin, "media_origin": self.t0,
             "clock": "t is monotonic seconds from take start including pauses, utc is wall time",
         }
         recorder = ShowDataRecorder(self.dir / SHOW_DATA_FILE, header)
@@ -1486,8 +1486,9 @@ class ModeTake:
     async def from_record(cls, controller: "RecordingModeController", session, record: Dict[str, Any]) -> "ModeTake":
         """Rebuild a stopped take from its mode record, so its program can be joined after a restart."""
         take = cls(controller, session)
-        take.t0 = float(record.get("take_started_utc") or session.started_at)
-        take.utc_origin = take.t0
+        take.utc_origin = float(record.get("take_started_utc") or session.started_at)
+        # Piece stamps remain in the original capture process clock after restart.
+        take.t0 = float(record.get("media_origin") or take.utc_origin)
         absolute = lambda value: None if value is None else take.t0 + float(value)
         take.pauses = [[absolute(p.get("paused_at")), absolute(p.get("resumed_at"))] for p in record.get("pauses") or []
                        if p.get("paused_at") is not None]
@@ -1553,7 +1554,7 @@ class ModeTake:
             "schema": MODE_RECORD_SCHEMA, "session_id": self.session_id, "mode": self.mode,
             "description": MODES[self.mode], "record_data": bool(self.session.record_data),
             "arm_preview": self.arm_preview, "state": self.state, "take_started_utc": self.utc_origin,
-            "stopped_at": rel(self.stopped_at),
+            "media_origin": self.t0, "stopped_at": rel(self.stopped_at),
             "times": "monotonic seconds from take_started_utc; a segment's media_offset and first_frame_at, and a "
                      "started cut's effective_at, are take time: wall time with the pauses before them taken out",
             "pauses": [{"paused_at": rel(start), "resumed_at": rel(end)} for start, end in self.pauses],

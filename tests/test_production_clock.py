@@ -77,3 +77,33 @@ async def test_late_ticks_keep_phase_and_seek_cancels_stale_cues(monkeypatch):
         assert player.elapsed == pytest.approx(.125)
     finally:
         await player.stop()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("correction", [-3600, 3600])
+async def test_saved_audio_keeps_its_origin_after_clock_change_before_record(tmp_path, monkeypatch, correction):
+    from modules.reconstruction import ShowTimeline, SoundTrack, sound_placement
+
+    cameras = SimpleNamespace(get_program_source=lambda: None, get_preview_source=lambda: None,
+                              list_sources=lambda: [])
+    service = SimpleNamespace(_session_dir=lambda sid: tmp_path, privacy_matrix=lambda: {},
+                              attach_data_file=lambda sid, path: None)
+    controller = SimpleNamespace(recording=service, cameras=cameras, snapshot_providers=[])
+    session = SimpleNamespace(session_id="saved", mode="main_camera", record_data=True,
+                              profile_id="test", sources=[])
+    wall = time.time() + correction
+    monkeypatch.setattr(time, "time", lambda: wall)
+    take = ModeTake(controller, session)
+    take._open_data()
+    take.data.close()
+    take.stopped_at = take.t0 + 2
+    take.state = "stopped"
+    timeline = ShowTimeline.read(take.data.path)
+    assert timeline.header["utc_origin"] == wall
+    track = SoundTrack(tmp_path / "mic.wav", [{"start": take.t0 + .25, "media_seconds": 1}], "mic")
+    spans, note = sound_placement(track, timeline)
+    assert note is None and spans[0]["at"] == pytest.approx(.25)
+    restored = await ModeTake.from_record(controller, session, json.loads(json.dumps(take.record())))
+    assert restored.t0 == take.t0
+    assert restored.utc_origin == wall
+    assert restored.active_seconds() == pytest.approx(2)

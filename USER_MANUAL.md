@@ -4447,3 +4447,7 @@ Control Room shows **Active** and **Take age** in the recorder. Active counts re
 The show clocks follow timeline playback. Pausing a recording leaves the show running. Seeking the timeline moves the show clocks and leaves the recording position alone. A looping show keeps its original timing after a delayed update. If the host misses entire cycles it skips those repetitions so old cues do not fire in a burst.
 
 Edit markers and cuts use active recording time. The show-data log retains the elapsed time including pauses so you can locate each pause and resume. Calendar timestamps are for identifying when events happened. Use the saved active duration for editing.
+
+### Rebuilding a take after a clock adjustment · December 27, 2026 · Codex (OpenAI)
+
+New takes save the media clock reference alongside the calendar start time. Keep the show data and recording mode files with the media when moving a project. Build MP4 and program assembly use the saved reference to place microphone audio after a restart. Older takes without that reference use the original calendar timing. If the host clock changed before you recorded an older take, check the rebuilt audio against the original WAV.

@@ -725,7 +725,8 @@ def sound_placement(track: SoundTrack, timeline: ShowTimeline) -> Tuple[List[Dic
     stays on the moment it was recorded. Moving the whole piece later instead put the sound after a pause 0.14 to
     0.19 s out of step with the picture (FFmpeg 8.1, measured 2026-12-07).
     """
-    origin = float(timeline.header.get("utc_origin") or 0.0)
+    # Older takes used Unix time for both the capture stamps and the show origin.
+    origin = float(timeline.header.get("media_origin") or timeline.header.get("utc_origin") or 0.0)
     pieces = [t for t in track.timing if t.get("media_seconds")]
     if not origin or not pieces or len(pieces) != len(track.timing):
         return [{"from": 0.0, "length": None, "at": 0.0}], \
