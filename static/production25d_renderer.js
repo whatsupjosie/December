@@ -111,7 +111,7 @@ function projectVoxelProp(prop) {
  const rotate=(x,z)=>[x*cos-z*sin,x*sin+z*cos];
  const minY=Math.min(...prop.blocks.map(block=>block.y));
  const occupied=new Set(prop.blocks.map(({x,y,z})=>[x,y,z].join(",")));
- const faces=[];
+ const faces=[],surfaces=new Map();
  let minX=Infinity,maxX=-Infinity,minScreenY=Infinity,maxY=-Infinity;
  for(const block of prop.blocks){
   for(const face of voxelFaces){
@@ -126,13 +126,21 @@ function projectVoxelProp(prop) {
     distance+=x+z+(block.y+dy)*.9;
     return [px,py];
    });
+   if(ny===1){
+     const plane=surfaces.get(block.y)||{count:0,x:0,y:0};
+     for(const [x,y] of points){plane.x+=x;plane.y+=y;plane.count++;}
+     surfaces.set(block.y,plane);
+   }
    const source=/^#[0-9a-f]{6}$/i.test(block.color)?block.color:"#8a7f72";
    const rgb=[1,3,5].map(i=>Math.round(parseInt(source.slice(i,i+2),16)*face.shade));
    faces.push({points,distance,color:`rgb(${rgb.join(",")})`});
   }
  }
  faces.sort((a,b)=>a.distance-b.distance);
- return {faces,center:(minX+maxX)/2,bottom:maxY,top:minScreenY,width:maxX-minX};
+ // The broadest exposed horizontal layer supports the pelvis. Narrow
+ // raised trim and the back of a chair should not lift the sitter.
+ const [[,plane]]=[...surfaces].sort(([a,u],[b,v])=>v.count-u.count||b-a);
+ return {faces,seatX:plane.x/plane.count,seatY:plane.y/plane.count,center:(minX+maxX)/2,bottom:maxY,top:minScreenY,width:maxX-minX};
 }
 
 function drawVoxelProp(ctx,prop,shift,attachment){
@@ -143,7 +151,10 @@ function drawVoxelProp(ctx,prop,shift,attachment){
  ctx.save();
  ctx.translate(attachment?.x??(prop.x*W-shift*.65),attachment?.y??(prop.y*H));
  const scale=prop.size*W/model.width;
- ctx.scale(scale,scale);ctx.translate(-model.center,-(attachment?.center?(model.top+model.bottom)/2:model.bottom));
+ const w=attachment?.seatWeight||0;
+ const pivotX=model.center+(model.seatX-model.center)*w;
+ const pivotY=attachment?.center?(model.top+model.bottom)/2:model.bottom+(model.seatY-model.bottom)*w;
+ ctx.scale(scale,scale);ctx.translate(-pivotX,-pivotY);
  for(const face of model.faces){
   ctx.beginPath();
   ctx.moveTo(...face.points[0]);
@@ -208,12 +219,12 @@ function paintWorld(c,pkg,state,shot,dt,s,x0,y0,zoom){
       // Keep the measured height as the starting surface. Blend toward the
       // pelvis as Sit_Idle takes over, allowing for soft tissue below the joint.
       const w=point?.weight||0;
-      drawVoxelProp(c,prop,shift,{x:w?x+(point.x-x)*w:x,
+      drawVoxelProp(c,prop,shift,{seatWeight:w,x:w?x+(point.x-x)*w:x,
         y:w?surface+(point.y+.09*metresToPixels-surface)*w:surface});
     };
     if(attached&&!contactJoint)drawContact(null);
     try{if(glb.draw(c,p.id,x,y,height,{vx:p.vx||0,vy:p.vy||0,moving:!!p.moving,dt:dt||0,pxScale:(state.pixelScale||1)*zoom,
-      response:p.response,seated,contactJoint,drawContact,cacheFrame:true,reuseFrame:state.reuseActorFrame===true,frameStamp:state.actorFrameStamp})===false)
+      response:p.response,seated,contactJoint,drawContact,gripWidth:hand?prop.size*W:0,cacheFrame:true,reuseFrame:state.reuseActorFrame===true,frameStamp:state.actorFrameStamp})===false)
         throw Error("renderer declined the actor frame");}
     catch(e){if(!state.avatarError)state.avatarError="3D actor render failed ("+p.id+"): "+e.message;}
  }

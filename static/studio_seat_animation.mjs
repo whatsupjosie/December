@@ -54,3 +54,54 @@ export function projectStudioJoint(group, joint, camera) {
   return [point.x,point.y,point.z].every(n=>Number.isFinite(n)&&Math.abs(n)<=1)
     ? {x:point.x,y:point.y} : null;
 }
+
+// Mixamo fingers share a palm plane, but the rigs use different local axes.
+// Derive flexion from the current pose and undo it before the next mixer step.
+const fingerMaps = new WeakMap();
+function fingers(hand) {
+  if (!fingerMaps.has(hand)) {
+    const bones = new Map();
+    hand.traverse(node=>{
+      const match=node.isBone&&node.name.toLowerCase().match(/hand(index|middle|ring|pinky)([123])$/);
+      if(match)bones.set(match[1]+match[2],node);
+    });
+    fingerMaps.set(hand,bones);
+  }
+  return fingerMaps.get(hand);
+}
+
+export function applyStudioGrip(group,joint,widthRatio) {
+  if(!["left_hand","right_hand"].includes(joint))return null;
+  const hand=studioJoint(group,joint);
+  if(!hand)return null;
+  const bones=fingers(hand);
+  if(!bones.has("index1")||!bones.has("pinky1"))return null;
+  const pos=node=>node.getWorldPosition(node.position.clone());
+  const wrist=pos(hand);
+  const index=pos(bones.get("index1")).sub(wrist);
+  const pinky=pos(bones.get("pinky1")).sub(wrist);
+  const normal=index.clone().cross(pinky);
+  if(normal.lengthSq()<1e-16)return null;
+  normal.normalize().multiplyScalar(joint==="left_hand"?-1:1);
+  const reach=index.clone().add(pinky).multiplyScalar(.5);
+  const center=wrist.addScaledVector(reach,.85).addScaledVector(normal,reach.length()*.28);
+  const axis=reach.clone().cross(normal).normalize();
+  const amount=Math.max(0,Math.min(1,(.95-widthRatio)/.7));
+  const saved=[];
+  const restore=()=>{for(const [bone,q] of saved)bone.quaternion.copy(q);hand.updateMatrixWorld(true);};
+  try{
+    if(amount>0)for(const name of ["index","middle","ring","pinky"]){
+      for(let i=1;i<=3;i++){
+        const bone=bones.get(name+i);
+        if(!bone)break;
+        const q=bone.quaternion.clone();
+        saved.push([bone,q]);
+        const parent=bone.parent.getWorldQuaternion(q.clone());
+        const local=axis.clone().applyQuaternion(parent.invert());
+        bone.quaternion.premultiply(q.clone().setFromAxisAngle(local,amount*[0,.42,.68,.35][i]));
+        bone.updateMatrixWorld(true);
+      }
+    }
+    return {center,restore};
+  }catch(error){restore();throw error;}
+}

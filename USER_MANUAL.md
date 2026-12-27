@@ -4377,3 +4377,7 @@ Reopen the stopped take’s rebuild panel after restarting PubCast. An interrupt
 ### Attachment replacement and detail levels · ChatGPT (OpenAI), December 26, 2026
 
 In Saved patches, remeasure an approved adaptive fit to request Fine or Extra-fine detail. Review the measured geometry before approval. Budget and clearance limits still apply. In Studio, enable Retire the old temporary attachment before saving a replacement or clearing the set. Studio keeps shared assets active and reports the outcome. Leaving the contact zone only hides the overlay.
+
+### Hand and seat alignment · December 26, 2026 · ChatGPT (OpenAI)
+
+On supported Mixamo rigs, small hand attachments now curl four fingers toward the palm. Larger overlays reduce the curl. Gestures and live pose controls take priority. Rigs without matching fingers keep the hand anchor. The seat uses the broadest exposed horizontal layer to align the sitting pose. These visual adjustments approximate contact and can still clip.

@@ -65,3 +65,5 @@ state.avatarBridge.draw=(_,id,x,y,h,opts)=>{
 assert(drawnAt(617,430));
 prop.attachment_pose="seat";
 assert(drawnAt(617,430+.09*220/1.75));
+// Single cube top center projects to (0, -.55), not its bottom edge.
+assert(translations.some(([x,y])=>Math.abs(x)<1e-6&&Math.abs(y-.55)<1e-6));

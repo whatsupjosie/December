@@ -12,7 +12,7 @@ import * as THREE from "three";
 import { applyAlphaEnergyLook, createRearRingDriver, createLivingEnergyDriver } from "./alpha_energy_materials.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
-import { advanceStudioSeat, studioJoint, projectStudioJoint } from "./studio_seat_animation.mjs";
+import { applyStudioGrip, advanceStudioSeat, studioJoint, projectStudioJoint } from "./studio_seat_animation.mjs";
 import { bindLivePose } from "./studio_live_pose.js";
 import "./performance_influence.js";
 import "./glb_bind_pose_repair.js";
@@ -333,7 +333,7 @@ function draw(ctx, character, cx, fy, H, motion) {
     ctx.drawImage(image, cx - fw / 2, fy + fr.feet * H - fh, fw, fh);
     if (!seat && anchor) drawProp();
   };
-  const frameKey = `${raw.contactJoint || ""}:${raw.frameStamp}:${wr}:${hr}:${state.hologram}:${raw.seated === true}:${response ? JSON.stringify([response.hair_offset_m, response.face_offset_m]) : ""}`;
+  const frameKey = `${raw.gripWidth||0}:${raw.contactJoint || ""}:${raw.frameStamp}:${wr}:${hr}:${state.hologram}:${raw.seated === true}:${response ? JSON.stringify([response.hair_offset_m, response.face_offset_m]) : ""}`;
   // Program and Preview crop the same actor pose in one animation frame. Reuse
   // those exact rendered pixels only on an explicit, matching zero-delta draw.
   // The frame stamp prevents stale poses surviving a failed or missing render.
@@ -452,7 +452,7 @@ function draw(ctx, character, cx, fy, H, motion) {
     camera.updateProjectionMatrix();
   }
   renderer.setPixelRatio(1); renderer.setSize(wr, Math.round(hr * 2 * fr.half), false);
-  let anchor = null;
+  let anchor = null, grip = null;
   scene.add(inst.group);
   try {
     if (inst.liveFrame) {
@@ -461,12 +461,18 @@ function draw(ctx, character, cx, fy, H, motion) {
     }
     inst.ringDriver?.orient(camera);
     inst.influence.apply(response);
+    if(!poseOwnsBody && raw.gripWidth>0)
+      grip=applyStudioGrip(inst.group,raw.contactJoint,raw.gripWidth/H);
     renderer.render(scene, camera);
     if (raw.contactJoint) {
-      anchor = projectStudioJoint(inst.group,raw.contactJoint,camera);
+      if(grip){
+        const point=grip.center.project(camera);
+        if([point.x,point.y,point.z].every(n=>Number.isFinite(n)&&Math.abs(n)<=1))anchor={x:point.x,y:point.y};
+      }else anchor = projectStudioJoint(inst.group,raw.contactJoint,camera);
       if (anchor) anchor.weight = raw.contactJoint === "seat" ? seatW : 1;
     }
   } finally {
+    grip?.restore();
     inst.influence.restore();
     inst.livePose?.restore();
     scene.remove(inst.group);

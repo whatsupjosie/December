@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {registerHooks} from "node:module";
-import {advanceStudioSeat,projectStudioJoint,studioJoint} from "../static/studio_seat_animation.mjs";
+import {applyStudioGrip,advanceStudioSeat,projectStudioJoint,studioJoint} from "../static/studio_seat_animation.mjs";
 
 const threeURL = new URL("../static/vendor/three-0.160.0/build/three.module.js", import.meta.url);
 registerHooks({resolve(name, context, next) {
@@ -44,3 +44,17 @@ assert.equal(advanceStudioSeat({mixer, clipAssets: []}, true, false, .1), 0);
 advanceStudioSeat(instance, true, false, .1);
 assert.equal(advanceStudioSeat(instance, false, false, .1), 0);
 assert.equal(instance.studioSeat.action.isRunning(), false);
+assert.equal(applyStudioGrip(scene,"left_hand",.2),null);
+for(const name of ["MakeHuman_Male","MakeHuman_Female","Xbot"]){
+  const bytes=readFileSync(new URL("../static/world/test_avatars/"+name+".glb",import.meta.url));
+  const rig=(await new GLTFLoader().parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),"")).scene;
+  for(const side of ["left_hand","right_hand"]){
+    const before=new Map();
+    studioJoint(rig,side).traverse(b=>{if(b.isBone)before.set(b,b.quaternion.clone());});
+    const grip=applyStudioGrip(rig,side,.2);
+    assert(grip&&grip.center.toArray().every(Number.isFinite));
+    assert([...before].filter(([b,q])=>b.quaternion.angleTo(q)>.1).length>=8);
+    grip.restore();
+    assert([...before].every(([b,q])=>b.quaternion.equals(q)));
+  }
+}
