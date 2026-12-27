@@ -1068,7 +1068,25 @@ class ModeTake:
             # Show data uses the same instants, so picture, sound and performer data all agree on it.
             mono_at = time.monotonic() - (time.time() - at)
             if not paused and self.data is not None:
-                self.data.paused = False          # frames sent while the encoders restart are take time
+                # Write resume and its baseline before any await. Frames arriving
+                # while encoders restart must follow that baseline on disk.
+                self.data.paused = False
+                preview = cameras.get_preview_source()
+                # Camera moves while paused were not kept, so the record says where every camera stands now.
+                self.data.record("take.resumed", at=mono_at, data={
+                    "paused_seconds": round(self.paused_seconds(), 3),
+                    "program": program.source_id if program else None,
+                    "preview": preview.source_id if preview else None,
+                    "cameras": [{"source_id": c.source_id, "position": list(c.position), "rotation": list(c.rotation),
+                                 "fov": c.fov, "focus": getattr(c, "focus", None)} for c in cameras.list_sources()]})
+                # What changed on stage while paused was not kept: the take resumes on the stage as it is.
+                for provider in list(self.controller.snapshot_providers):
+                    try:
+                        snapshot = provider()
+                        if snapshot is not None:
+                            self.data.record(snapshot[0], snapshot[1], at=mono_at)
+                    except Exception:
+                        logger.exception("A resume snapshot could not be recorded for %s", self.session_id)
             if engine is not None and keys:
                 if paused:
                     results = await asyncio.gather(*(engine.set_paused(key, True) for key in keys), return_exceptions=True)
@@ -1097,22 +1115,6 @@ class ModeTake:
                 self.pauses[-1][1] = at
                 self.state = "recording"
                 preview = cameras.get_preview_source()
-                if self.data is not None:
-                    # Camera moves while paused were not kept, so the record says where every camera stands now.
-                    self.data.record("take.resumed", at=mono_at, data={
-                        "paused_seconds": round(self.paused_seconds(), 3),
-                        "program": program.source_id if program else None,
-                        "preview": preview.source_id if preview else None,
-                        "cameras": [{"source_id": c.source_id, "position": list(c.position), "rotation": list(c.rotation),
-                                     "fov": c.fov, "focus": getattr(c, "focus", None)} for c in cameras.list_sources()]})
-                    # What changed on stage while paused was not kept: the take resumes on the stage as it is.
-                    for provider in list(self.controller.snapshot_providers):
-                        try:
-                            snapshot = provider()
-                            if snapshot is not None:
-                                self.data.record(snapshot[0], snapshot[1], at=mono_at)
-                        except Exception:
-                            logger.exception("A resume snapshot could not be recorded for %s", self.session_id)
                 if self.mode == "main_camera":
                     current = self.intervals[-1].source_id if self.intervals else None
                     if program is not None and program.source_id != current:

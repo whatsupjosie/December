@@ -215,7 +215,10 @@ def recording_preflight(
             continue
         report = camera_visibility_report(camera, statuses.get(source_id))
         camera_reports.append(report)
-        if not report["recordable"]:
+        if (mode_name == "data_only" and "studio25d" in camera.tags
+                and camera.transport.value == "virtual" and str(camera.endpoint).startswith("virtual://")):
+            warnings.append(_issue("scene_only", f"{source_id} contributes scene data only. No camera video or audio.", "warning"))
+        elif not report["recordable"]:
             issues.append(_issue("source_not_recordable", f"Camera source '{source_id}' is not currently recordable."))
         if native_video.is_native(camera.transport, camera.endpoint):
             # Native cameras draw the room on air, which can differ from their

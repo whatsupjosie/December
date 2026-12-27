@@ -980,7 +980,7 @@ def create_production_router(
             if live and not paused:
                 # Validate before reopening media, not only when committing the
                 # resumed state. A paused native feed may have lost room certainty.
-                recording._validate_sources(session.sources, host_override=session.host_override)
+                recording._validate_sources(session.sources, host_override=session.host_override, mode=session.mode)
             # The camcorder path's cameras (every chosen camera, for the whole take) ...
             if live and capture_engine is not None and capture_engine.is_capturing(session_id):
                 problems += await engine_pause(paused)

@@ -252,14 +252,17 @@ class RecordingService:
     def privacy_matrix(self) -> Dict[str, Dict[str, str]]:
         return self._room_privacy
 
-    def _validate_sources(self, sources: Iterable[str], *, host_override: bool) -> None:
+    def _validate_sources(self, sources: Iterable[str], *, host_override: bool, mode: str = "camcorder") -> None:
         for source_id in sources:
             camera = self.cameras.get(source_id)
             if not camera:
                 raise ValueError(f"Unknown source '{source_id}'")
             # A JPEG confidence frame endpoint is not a recordable video transport.
             # Guard the domain boundary across all recording entry points.
-            if "studio25d" in camera.tags and str(camera.endpoint).startswith("virtual://"):
+            # A data-only take stores stage events. Virtual cameras supply no
+            # media in that mode, but still require the room policy check below.
+            if ("studio25d" in camera.tags and str(camera.endpoint).startswith("virtual://")
+                    and not (mode == "data_only" and camera.transport == CameraTransport.VIRTUAL)):
                 raise ValueError(
                     f"2.5D source '{source_id}' provides confidence images only; "
                     "use the local full-resolution recorder until media ingest is connected"
@@ -344,7 +347,7 @@ class RecordingService:
         )
         if session_id in self._sessions or self._session_dir(session_id).exists():
             raise ValueError(f"Session '{session_id}' already active")
-        self._validate_sources(sources, host_override=host_override)
+        self._validate_sources(sources, host_override=host_override, mode=mode)
         profile = self.get_profile(profile_id)
         if profile.profile_id == "browser_original":
             raise ValueError("Original browser takes use the encoded upload path, not camera capture")
@@ -448,7 +451,7 @@ class RecordingService:
             raise ValueError(f"Cannot activate session in state {session.state}")
         # A countdown can outlive a renderer reconnect or a room change. The
         # permission checked when the take was requested is not current proof.
-        self._validate_sources(session.sources, host_override=session.host_override)
+        self._validate_sources(session.sources, host_override=session.host_override, mode=session.mode)
         self._commit_metadata(session, state=RecordingState.ACTIVE, updated_at=time.time())
         self._blackbox_event("recording.state", actor=session.operator, data={"session_id": session.session_id, "state": "active"})
         logger.info("Recording session %s is now active", session_id)
@@ -594,7 +597,7 @@ class RecordingService:
         if session.state not in {RecordingState.ACTIVE, RecordingState.PAUSED}:
             raise ValueError("Cannot pause a session that is not active")
         if not paused:
-            self._validate_sources(session.sources, host_override=session.host_override)
+            self._validate_sources(session.sources, host_override=session.host_override, mode=session.mode)
         self._commit_metadata(session, state=RecordingState.PAUSED if paused else RecordingState.ACTIVE, updated_at=time.time())
         self._blackbox_event("recording.state", actor=session.operator, data={"session_id": session.session_id, "state": session.state.value, "paused": paused})
         logger.info("Recording session %s %s", session_id, "paused" if paused else "resumed")

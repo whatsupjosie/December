@@ -119,10 +119,15 @@ class ReconstructionService:
                     stamp = float(item.get("t", 0))
                     kind = item.get("kind")
                     if kind == "take.paused" and paused is None:
+                        elapsed = max(elapsed, stamp - offset)
                         paused = stamp
                     elif kind == "take.resumed" and paused is not None:
                         offset += max(0, stamp - paused)
                         paused = None
+                        resumed = item.get("data") or {}
+                        if "program" in resumed:
+                            yield json.dumps({"seconds": max(elapsed, stamp-offset),
+                                              "switch": {"source": resumed["program"]}}) + "\n"
                     if paused is not None:
                         continue
                     elapsed = max(elapsed, stamp - offset)

@@ -131,6 +131,40 @@ with TestClient(main.app) as c:
     assert c.get('/static/studio_scene_viewer.html').status_code == 200
     assert summary['performance_frames'] == 3 and summary['prop_count'] == 1 and summary['closed_cleanly']
     assert c.get('/api/recording/' + sid + '/scene-update?index=3').status_code == 404
+    # Use the mounted switcher. A change while paused is only present in the resume baseline.
+    for cam in ('host','guest'):
+        key='p25d_late_night_'+cam
+        req('POST','/api/cameras/register',dict(source_id=key,name=cam,location='studio25d',
+            transport='virtual',endpoint='virtual://'+key,tags=['virtual','studio25d','late_night']))
+    req('POST','/api/switcher/select',dict(program='p25d_late_night_host',preview='p25d_late_night_guest'))
+    selected=dict(sources=['p25d_late_night_host'],profile_id='web_stream',countdown_seconds=0)
+    assert c.post('/api/recording/start',json=dict(selected,mode='camcorder')).status_code==400
+    report=req('POST','/api/recording/preflight',dict(selected,mode='data_only'))
+    assert any(w['code']=='scene_only' for w in report['warnings'])
+    sid2='studio_resume_camera'
+    path='/api/recording/'+sid2
+    req('POST','/api/recording/start',dict(mode='data_only',sources=[],profile_id='web_stream',countdown_seconds=0,session_id=sid2))
+    req('POST',path+'/pause',dict(paused=True))
+    req('POST','/api/switcher/cut/p25d_late_night_guest')
+    assert frame(.35)['takes_recording']==0
+    privacy=service.recording.privacy_matrix()
+    service.recording.configure_room_privacy({**privacy,'studio25d':{'recording':'never'}})
+    try:
+        denied=c.post(path+'/pause',json={'paused':False})
+        assert denied.status_code==409 and 'forbidden' in denied.text
+        assert c.post(room+'/production-marker').status_code==409
+    finally:
+        service.recording.configure_room_privacy(privacy)
+    req('POST',path+'/pause',dict(paused=False))
+    req('POST',path+'/stop')
+    timeline2=ShowTimeline.read(service._scene_path(sid2))
+    assert timeline2.program_at(timeline2.pauses[0][1])[0]=='p25d_late_night_guest'
+    assert timeline2.stages[-1]['performers'][0]['position'][0]==.35
+    events=[json.loads(x) for x in c.get(path+'/scene-playback').iter_lines()]
+    switches=[x for x in events if 'switch' in x]
+    assert switches[0]['switch']['source']=='p25d_late_night_host'
+    assert switches[-1]['switch']=={'source':'p25d_late_night_guest'}
+    assert abs(switches[-1]['seconds']-timeline2.pauses[0][0])<.00001
     c.headers['Authorization'] = 'Bearer ' + create_access_token({'sub': 'guest', 'role': 'viewer'})
     assert c.get(room+'/production').status_code==403
     assert c.post(room+'/production-marker').status_code==403

@@ -154,6 +154,9 @@ class ShowTimeline:
                 pauses.append((t, None))
             elif kind == "take.resumed" and pauses and pauses[-1][1] is None:
                 pauses[-1] = (pauses[-1][0], t)
+                # Older recordings omit this key. Explicit null means no Program.
+                if "program" in data:
+                    cuts.append(Cut(t, data["program"]))
         if header is None:
             raise ReconstructionError("The show data has no header; it is not a PubCast take")
         notes: List[str] = []

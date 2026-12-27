@@ -4385,3 +4385,7 @@ On supported Mixamo rigs, small hand attachments now curl four fingers toward th
 ### Playback timing and restarts · ChatGPT (OpenAI), December 26, 2026
 
 The viewer processes multiple recorded events per screen refresh. If the sound clock stops advancing for ten seconds, the viewer reports the stall. Retry with Take sound unchecked to inspect the picture. Restarting a host session restores saved Bubble Stack rooms asleep even when the same application process is reused.
+
+### Switching during a pause · December 26, 2026 · ChatGPT (OpenAI)
+
+With a virtual 2.5D camera on Program, Data only saves the scene and switcher events. Select a separate audio source if needed. Virtual confidence pictures carry no recorded video or sound. When you change Program during a pause, Follow Program and Rebuild video use the camera on air when you resume. The paused interval stays out of playback.
