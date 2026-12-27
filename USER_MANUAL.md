@@ -4373,3 +4373,7 @@ If a waiting request reached Jeremy’s inbox but its case could not be created,
 ### Interrupted video rebuilds · December 26, 2026 · ChatGPT (OpenAI)
 
 Reopen the stopped take’s rebuild panel after restarting PubCast. An interrupted rebuild restores its camera, size, frame rate, quality and sound options. Check existing files before selecting Rebuild video. Rendering restarts from the beginning. PubCast never treats an incomplete render as a finished video.
+
+### Attachment replacement and detail levels · ChatGPT (OpenAI), December 26, 2026
+
+In Saved patches, remeasure an approved adaptive fit to request Fine or Extra-fine detail. Review the measured geometry before approval. Budget and clearance limits still apply. In Studio, enable Retire the old temporary attachment before saving a replacement or clearing the set. Studio keeps shared assets active and reports the outcome. Leaving the contact zone only hides the overlay.

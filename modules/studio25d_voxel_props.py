@@ -36,6 +36,7 @@ class Placement(BaseModel):
 class PlacementChange(BaseModel):
     model_config = ConfigDict(extra="forbid")
     placement: Placement | None
+    retire_previous: str | None = Field(default=None, pattern=PROP_ID)
 
 
 class RetirementChange(BaseModel):
@@ -193,7 +194,35 @@ def create_voxel_placement_router(data_dir: Path) -> APIRouter:
     def save_placement(package: Package, body: PlacementChange, identity: dict = Depends(require_role("mod"))):
         with placement_lock:
             geometry = resolve(body.placement) if body.placement else None
-            write_json(placement_path(package), body.model_dump())
-        return {"placement": geometry}
+            previous = None
+            if body.retire_previous:
+                old = read_json(placement_path(package)).get("placement") or {}
+                if old.get("prop_id") != body.retire_previous or not old.get("attach_on_contact"):
+                    raise HTTPException(409, "Attachment changed. Refresh this set first.")
+                if body.placement and body.placement.prop_id == body.retire_previous:
+                    raise HTTPException(422, "Replace or clear this attachment before retiring it.")
+                try:
+                    previous = get_prop(data_dir, body.retire_previous)
+                except FileNotFoundError as exc:
+                    raise HTTPException(409, "The previous asset was removed. Refresh this set.") from exc
+                if not previous.visual_patch_approved or not (_attachment(previous) or _grip_target(previous)):
+                    raise HTTPException(422, "Only temporary performer attachments can retire on replacement.")
+                for path in placement_path(package).parent.glob("*.json"):
+                    if path != placement_path(package) and (read_json(path).get("placement") or {}).get("prop_id") == previous.prop_id:
+                        previous = None
+                        break
+            write_json(placement_path(package), body.model_dump(exclude={"retire_previous"}))
+            result = {"placement": geometry}
+            if body.retire_previous:
+                result["retirement"] = "Kept the attachment because another set uses it."
+            if previous:
+                previous.retired_at = previous.updated_at = time.time()
+                try:
+                    save_prop(data_dir, previous)
+                    result["retired"] = True
+                    result["retirement"] = "Retired the previous attachment. Restore it in Saved patches."
+                except OSError:
+                    result["retirement"] = "Placement saved. Retirement failed. Retry in Saved patches."
+            return result
 
     return router

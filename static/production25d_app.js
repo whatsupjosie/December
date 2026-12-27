@@ -265,6 +265,8 @@ async function voxelRequest(endpoint,options){
 }
 function showVoxelPlacement(placement){
  state.voxelProp=placement;
+ $("retirePrevious").disabled=!placement?.attachment_performer_id;
+ $("retirePrevious").checked=false;
  const select=$("voxelProp");
  if(placement?.prop_id&&![...select.options].some(option=>option.value===placement.prop_id))
    select.add(new Option(placement.label||placement.prop_id,placement.prop_id));
@@ -332,8 +334,16 @@ async function saveVoxelPlacement(){
  state.voxelSaving=true;setControls();
  try{
    const saved=await voxelRequest(pkg.id,{method:"PUT",headers:{"Content-Type":"application/json"},
-     body:JSON.stringify({placement})});
-   if(pkg===state.pkg)showVoxelPlacement(saved.placement);
+     body:JSON.stringify({placement,...($("retirePrevious").checked&&state.voxelProp&&state.voxelProp.prop_id!==prop_id?
+       {retire_previous:state.voxelProp.prop_id}:{})})});
+   if(pkg===state.pkg){
+     const old=state.voxelProp?.prop_id;
+     showVoxelPlacement(saved.placement);
+     if(saved.retirement){
+       $("voxelStatus").textContent+=" "+saved.retirement;
+       if(saved.retired)Array.from($("voxelProp").options).find(o=>o.value===old)?.remove();
+     }
+   }
  }finally{state.voxelSaving=false;setControls();}
 }
 let fitChannel;

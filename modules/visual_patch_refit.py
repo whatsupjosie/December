@@ -20,7 +20,7 @@ class Refit(BaseModel):
     prop_width: Measurement
     prop_depth: Measurement
     surface_color: SurfaceColor | None = None
-    resolution: Literal["live", "source"] = "live"
+    resolution: Literal["live", "source", "balanced", "meticulous"] = "live"
     approve_digest: str | None = Field(default=None, pattern="^[0-9a-f]{64}$")
 
 
@@ -30,14 +30,14 @@ def refit(data_dir, source, body, actor, max_blocks):
     if source.updated_at != body.expected_updated_at:
         raise HTTPException(409, "Reload the changed source before measuring again")
     overlays = [v for v in source.variants if v.get("variant_id") == "adaptive_overlay"]
-    if len(overlays) != 1 or not needs_remeasurement(overlays):
-        raise HTTPException(422, "Select one finer adaptive preview")
+    if len(overlays) != 1 or (not needs_remeasurement(overlays) and body.resolution not in ("balanced", "meticulous")):
+        raise HTTPException(422, "Select a single adaptive fit and a finer detail level")
     overlay = overlays[0]
     required = {str(zone.get("kind")) for key in ("clearance_zones", "subtractive_cutouts")
                 for zone in (overlay.get(key) or []) if isinstance(zone, dict)}
     dimensions = body.model_dump(exclude={"expected_updated_at", "approve_digest", "resolution", "surface_color"})
     policy = overlay.get("repair_effort") or {}
-    effort = policy.get("effort") if body.resolution == "source" and isinstance(policy, dict) else "live"
+    effort = policy.get("effort") if body.resolution == "source" and isinstance(policy, dict) else body.resolution
     if body.resolution == "source" and effort not in ("balanced", "meticulous"):
         raise HTTPException(422, "This preview has no reusable finer-resolution policy.")
     try:

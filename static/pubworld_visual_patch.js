@@ -100,7 +100,7 @@
     const fields = document.createElement('fieldset');
     const legend = document.createElement('legend');
     const source = prop.variants.find(v => v.variant_id === 'adaptive_overlay');
-    legend.textContent = `${source.performer_id} · ${source.object_type} ${source.object_id}. Enter fresh measurements. The finer preview stays unchanged.`;
+    legend.textContent = `${source.performer_id} · ${source.object_type} ${source.object_id}. Enter fresh measurements. The original asset stays unchanged.`;
     fields.append(legend);
     for (const name of ['performer_height', 'prop_height', 'prop_width', 'prop_depth']) {
       const label = form.elements[name].closest('label').cloneNode(true);
@@ -111,8 +111,11 @@
     resolution.textContent = 'Resolution ';
     const mode = document.createElement('select');
     mode.name = 'resolution';
-    mode.add(new Option('Keep original fine detail', 'source'));
-    mode.add(new Option('Standard detail', 'live'));
+    const fine=['balanced','meticulous'].includes(source.repair_effort?.effort);
+    if(fine)mode.add(new Option('Keep original fine detail', 'source'));
+    mode.add(new Option('Fine', 'balanced'));
+    mode.add(new Option('Extra-fine', 'meticulous'));
+    if(fine)mode.add(new Option('Standard detail', 'live'));
     resolution.append(mode);
     fields.append(resolution);
     const color = form.elements.surface_color.closest('label').cloneNode(true);
@@ -213,8 +216,8 @@
       const note = document.createElement("p");
       note.textContent = "Finer preview saved; remeasurement required before mesh export or production placement.";
       library.append(note);
-      if (prop.visual_patch_approved) addRefit(prop);
     }
+    if (prop.visual_patch_approved && prop.variants.some(v=>v.variant_id==='adaptive_overlay')) addRefit(prop);
     if (prop.visual_patch_approved && !requiresRemeasure && prop.blocks.length > 0 && prop.blocks.length <= 2048) {
       if (fitChannel && prop.variants.some(v => v.variant_id === 'adaptive_overlay' &&
           v.temporary && v.performer_id === studioPerformer)) {

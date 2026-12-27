@@ -33,9 +33,17 @@ with TestClient(main.app) as c:
     req('PUT','/api/performance/frame',dict(package='late_night',performers=[dict(id=actor,avatar='female',position=[.5,.8])],voxelProp={k:v for k,v in placed.items() if k not in ('grip','label','geometry_sha256','block_count','attach_on_contact')}))
     url = api + 'assets/' + source['prop_id'] + '/refit'
     measure = dict(expected_updated_at=source['updated_at'], performer_height=1.87, prop_height=0.28, prop_width=0.51, prop_depth=0.49, resolution='source')
+    explicit=req('POST',url,dict(measure,resolution='balanced'))
     review = req('POST', url, measure)
+    assert explicit['digest']==review['digest']
     prop = req('POST', url, dict(measure, approve_digest=review['digest']))['prop']
     saved = req('PUT', api + 'late_night', {'placement': dict(prop_id=prop['prop_id'], attach_on_contact=True, x=0.5, y=0.8, size=0.15, angle=0)})['placement']
+    req('PUT',api+'news',{'placement':grip})
+    req('PUT',api+'debate',{'placement':grip})
+    shared=req('PUT',api+'news',{'placement':None,'retire_previous':overlay['prop_id']})
+    assert not shared.get('retired') and req('GET',api+'debate')['placement']['prop_id']==overlay['prop_id']
+    retired=req('PUT',api+'debate',{'placement':None,'retire_previous':overlay['prop_id']})
+    assert retired['retired'] and c.put(api+'news',json={'placement':grip}).status_code==409
     frame_prop = {k: v for k, v in saved.items() if k not in ('label', 'geometry_sha256', 'block_count', 'attach_on_contact')}
 
     def frame(x):
