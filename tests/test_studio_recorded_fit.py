@@ -4,6 +4,7 @@ from tests.host_lifespan_helpers import run_isolated_host
 
 def test_recorded_fit(tmp_path):
     run_isolated_host(r'''
+import json
 import os
 from pathlib import Path
 from fastapi.testclient import TestClient
@@ -51,12 +52,19 @@ with TestClient(main.app) as c:
     assert all((s['voxelProp'] == frame_prop for s in timeline.stages))
     print('PASS ACTUAL HOST TAKE', len(timeline.stages), len(frame_prop['blocks']), timeline.complete)
     summary = req('GET', '/api/recording/' + sid + '/scene-summary')
-    print(summary)
+    playback='/api/recording/'+sid+'/scene-playback'
+    response=c.get(playback)
+    assert response.status_code==200 and response.headers['cache-control']=='no-store'
+    rows=[json.loads(line) for line in response.iter_lines()]
+    assert [row['scene'] for row in rows[:-1]]==timeline.stages
+    assert [row['seconds'] for row in rows[:-1]]==timeline.stage_t
+    assert abs(rows[-1]['end']-timeline.duration)<.001
     assert req('GET', '/api/recording/' + sid + '/scene-update?index=1')['scene'] == timeline.stages[1]
     assert c.get('/studio-replay-renderer.js').status_code == 200
     assert c.get('/static/studio_scene_viewer.html').status_code == 200
     assert summary['performance_frames'] == 3 and summary['prop_count'] == 1 and summary['closed_cleanly']
     assert c.get('/api/recording/' + sid + '/scene-update?index=3').status_code == 404
     c.headers['Authorization'] = 'Bearer ' + create_access_token({'sub': 'guest', 'role': 'viewer'})
+    assert c.get(playback).status_code==403
     assert c.get('/api/recording/' + sid + '/scene-update?index=0').status_code == 403
 ''', tmp_path, timeout=90)

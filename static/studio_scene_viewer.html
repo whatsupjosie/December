@@ -5,11 +5,12 @@
 <title>Recorded Studio scene</title>
 <style>
 body{margin:0;color:#e6eff4;background:#101923;font:14px system-ui}
-canvas{display:block;width:100%;max-height:220px;object-fit:contain;background:black}
+canvas{display:block;width:100%;max-height:190px;object-fit:contain;background:black}
 label,output{display:block;margin:6px}input{width:95%}select{max-width:65%}
 </style>
 <canvas id="out" width="1280" height="720" aria-label="Recorded stage"></canvas>
 <label>Scene update <input type="range" min="1" max="1" value="1" id="index" disabled></label>
+<button id="play" disabled>Play from start</button> <button id="export" disabled>Save silent MP4</button> <a id="download" hidden style="color:#9edfff">Download MP4</a>
 <label>Camera <select id="angle"></select></label>
 <output id="status" role="status">Reading recorded scene…</output>
 <script src="/static/reach_auth.js"></script>

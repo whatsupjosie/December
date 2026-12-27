@@ -4352,7 +4352,7 @@ Rendering requires Chromium or Edge, Playwright, FFmpeg and FFprobe on the host.
 
 ### Inspect a take on your device · December 26, 2026 · ChatGPT (OpenAI)
 
-In the recording library, open a stopped take, expand **Rebuild video from recorded scene**, and use **Inspect recorded scene**. Drag the slider to a saved scene update and choose a camera. The browser draws a still from the recorded set, performer positions and voxel geometry. The timestamp is on the original show clock. Animation timing, gestures and sound require the full reconstruction workflow. The inspector uses the device's WebGL support and works independently of the host's MP4 encoder.
+In the recording library, open a stopped take, expand **Rebuild video from recorded scene**, and use **Inspect recorded scene**. Drag the slider to a saved scene update and choose a camera. The browser draws a still from the recorded set, performer positions and voxel geometry. The timestamp is on the original show clock. Choose Play from start for a silent preview with gestures and the recording pauses removed. Choose Save silent MP4 in supported browsers to capture the selected camera in real time. Keep the viewer visible until Download MP4 appears. This preview is limited to 128 MiB. Use Rebuild video for sound, Program cuts, precise frame timing and longer takes. The inspector uses the device's WebGL support and works independently of the host's MP4 encoder.
 
 ### Stage attachments · December 26, 2026 · ChatGPT (OpenAI)
 

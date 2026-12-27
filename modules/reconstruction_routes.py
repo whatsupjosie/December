@@ -11,13 +11,14 @@ A failure is kept on the job with its reason; nothing half-made is ever added to
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import time
 import uuid
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request as HTTPRequest
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from modules.performance_capture import PerformanceFrame
 
 from modules.recording import RecordingState
@@ -55,6 +56,50 @@ class ReconstructionService:
         if SHOW_DATA_FILE not in session.data_files or not path.is_file():
             raise ReconstructionError("This take has no recorded scene file.")
         return path
+
+    def playback(self, session_id: str):
+        path = self._scene_path(session_id)
+
+        def updates():
+            # Keep only the current stage in memory, even for multi-hour takes.
+            elapsed = offset = 0.0
+            paused = origin = None
+            try:
+                for item in iter_show_data(path):
+                    if item.get("header"):
+                        origin = item.get("utc_origin")
+                        continue
+                    if item.get("footer"):
+                        if origin is not None and item.get("closed_utc") is not None:
+                            end = float(item["closed_utc"]) - float(origin)
+                            elapsed = max(elapsed, (paused if paused is not None else end) - offset)
+                        break
+                    stamp = float(item.get("t", 0))
+                    kind = item.get("kind")
+                    if kind == "take.paused" and paused is None:
+                        paused = stamp
+                    elif kind == "take.resumed" and paused is not None:
+                        offset += max(0, stamp - paused)
+                        paused = None
+                    if paused is not None:
+                        continue
+                    elapsed = max(elapsed, stamp - offset)
+                    if kind != "performance.frame":
+                        continue
+                    data = item.get("data") or {}
+                    stage = data.get("stage")
+                    if not isinstance(stage, dict) or not isinstance(stage.get("package"), str):
+                        continue
+                    events = [{"kind": "gesture", "data": g} for g in data.get("gestures") or []]
+                    control = data.get("control")
+                    if isinstance(control, dict) and control.get("action") == "back_to_one":
+                        events.append({"kind": "reset", "data": control})
+                    yield json.dumps({"seconds": elapsed, "scene": PerformanceFrame.model_validate(stage).stage(),
+                                      "events": events}, allow_nan=False, separators=(",", ":")) + "\n"
+                yield json.dumps({"end": elapsed}, allow_nan=False) + "\n"
+            except (OSError, ValueError, TypeError, AttributeError, EOFError, ReconstructionError):
+                yield '{"error":"Unreadable recording data."}\n'
+        return updates()
 
     def recorded_frame(self, session_id: str, index: int) -> Dict[str, Any]:
         path = self._scene_path(session_id)
@@ -180,6 +225,16 @@ def create_reconstruction_router(service: ReconstructionService) -> APIRouter:
     @router.get("/studio-replay-renderer.js", include_in_schema=False)
     async def preview_script():
         return FileResponse(HOST_DIR / "reconstruct.js", media_type="text/javascript")
+
+    @router.get("/api/recording/{session_id}/scene-playback")
+    async def scene_playback(session_id: str, identity: Dict[str, Any] = Depends(require_role("mod"))):
+        try:
+            stream = await asyncio.to_thread(service.playback, session_id)
+        except KeyError:
+            raise HTTPException(404, "Take not found") from None
+        except ReconstructionError as exc:
+            raise HTTPException(409, str(exc)) from None
+        return StreamingResponse(stream, media_type="application/x-ndjson", headers={"Cache-Control": "no-store"})
 
     @router.get("/api/recording/{session_id}/scene-update")
     async def scene_update(session_id: str, index: int = Query(ge=0),
