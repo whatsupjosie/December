@@ -4335,3 +4335,7 @@ Choose **Overlay color** when fitting a prop or remeasuring a finer preview. Ins
 ### Start a fit from Studio · December 26, 2026 · ChatGPT (OpenAI)
 
 Select the performer in Studio and open **Fit a prop for the selected performer**. PubWorld opens the adaptive fit form with that performer's exact ID filled in. Enter the furniture and performer measurements, preview and save. Back in Studio, refresh the approved props and select the new asset. Newly fitted standard seat and desk overlays use the measured surface height when attached.
+
+### Return an approved fit to Studio · December 26, 2026 · ChatGPT (OpenAI)
+
+Open the fit from Studio and keep that tab open. In PubWorld choose **Select in Studio** on an approved, production-ready fit for the selected performer. Studio checks the asset and centers the zone on the performer. Review and save placement there before starting production. If the original tab has closed, use Refresh approved props and Center zone on fitted performer.

@@ -272,6 +272,7 @@ function showVoxelPlacement(placement){
 function updateVoxelAttachment(){
  const performer=$("voxelProp").selectedOptions[0]?.dataset.performer;
  $("voxelAttach").disabled=!performer;
+ $("voxelCenter").disabled=!performer;
  if(!performer)$("voxelAttach").checked=false;
  $("voxelAttachHelp").textContent=performer?
    `Fitted performer: ${performer}. Set the zone center and width. The prop hides when the performer leaves.`:
@@ -315,6 +316,47 @@ async function saveVoxelPlacement(){
      body:JSON.stringify({placement})});
    if(pkg===state.pkg)showVoxelPlacement(saved.placement);
  }finally{state.voxelSaving=false;setControls();}
+}
+let fitChannel;
+function openFitChannel(performer){
+ fitChannel?.close();
+ if(!window.BroadcastChannel||!crypto.randomUUID)return null;
+ const token=crypto.randomUUID();
+ const pkg=state.pkg;
+ const channel=new BroadcastChannel("pubcast-fit-"+token);
+ fitChannel=channel;
+ channel.onmessage=async({data})=>{
+   if(!/^prp_[0-9a-f]{10}$/.test(data?.prop_id))return;
+   const ready=()=>channel===fitChannel&&pkg===state.pkg&&el.performer.value===performer&&
+     !state.session&&!state.startingProduction&&!state.voxelSaving&&!state.influenceBusy;
+   if(!ready())return;
+   const generation=voxelRequestGeneration;
+   try{
+     const {props}=await voxelRequest("assets");
+     if(!ready()||generation!==voxelRequestGeneration)return;
+     const prop=props.find(row=>row.prop_id===data.prop_id&&row.attachment_performer_id===performer);
+     const actor=state.performers.find(row=>row.id===performer);
+     if(!prop||!actor)return;
+     const select=$("voxelProp");
+     let option=[...select.options].find(item=>item.value===prop.prop_id);
+     if(!option){option=new Option(prop.label,prop.prop_id);select.add(option);}
+     option.dataset.performer=performer;
+     select.value=prop.prop_id;
+     $("voxelAttach").checked=true;
+     updateVoxelAttachment();
+     centerVoxelZone();
+     $("voxelStatus").textContent="Ready to place "+prop.label+". Check the zone and save placement.";
+     channel.postMessage({selected:prop.prop_id});
+   }catch(e){$("voxelStatus").textContent=e.message;}
+ };
+ return token;
+}
+function centerVoxelZone(){
+ const performer=$("voxelProp").selectedOptions[0]?.dataset.performer;
+ const actor=state.performers.find(row=>row.id===performer);
+ if(!actor)throw Error("The fitted performer is absent from this set.");
+ $("voxelX").value=Math.round(actor.position[0]*100);
+ $("voxelY").value=Math.round(actor.position[1]*100);
 }
 function refreshVoxelPlacement(){
  loadVoxelPlacement(state.pkg).catch(error=>log("VOXEL PREFLIGHT: "+error.message));
@@ -1231,6 +1273,7 @@ function initializeControls(){
  $("scoreRight").addEventListener("click",()=>safe(()=>{state.scores[1]++;cue("score",{contestant:1,value:state.scores[1]})}));
  $("voxelPlacement").addEventListener("submit",event=>{event.preventDefault();safe(saveVoxelPlacement);});
  $("voxelProp").addEventListener("change",updateVoxelAttachment);
+ $("voxelCenter").addEventListener("click",()=>safe(centerVoxelZone));
  $("refreshVoxelProps").addEventListener("click",refreshVoxelPlacement);
  $("voxelFitLink").addEventListener("click",event=>{
    const performer=el.performer.value;
@@ -1240,6 +1283,8 @@ function initializeControls(){
      return;
    }
    const query=new URLSearchParams({fit_performer:performer});
+   const token=openFitChannel(performer);
+   if(token)query.set("fit_channel",token);
    event.currentTarget.href="/pubworld-stage?"+query.toString()+"#visual-patch";
  });
  $("backFile").addEventListener("change",e=>safe(()=>chooseImage(e.target,"back")));

@@ -155,6 +155,13 @@
     });
   }
 
+  const channelId = new URLSearchParams(location.search).get('fit_channel');
+  const fitChannel = window.BroadcastChannel && /^[a-f0-9-]{36}$/.test(channelId)
+    ? new BroadcastChannel('pubcast-fit-' + channelId) : null;
+  if (fitChannel) fitChannel.onmessage = ({data}) => {
+    if (data?.selected === selectedFit) status.textContent = 'Selected in Studio. Return there to review and save placement.';
+  };
+  let selectedFit = null;
   function showSavedProp(prop) {
     const button = document.createElement('button');
     button.type = 'button';
@@ -209,6 +216,19 @@
       if (prop.visual_patch_approved) addRefit(prop);
     }
     if (prop.visual_patch_approved && !requiresRemeasure && prop.blocks.length > 0 && prop.blocks.length <= 2048) {
+      if (fitChannel && prop.variants.some(v => v.variant_id === 'adaptive_overlay' &&
+          v.temporary && v.performer_id === studioPerformer)) {
+        const send = document.createElement('button');
+        send.type = 'button';
+        send.className = 'mini-btn';
+        send.textContent = 'Select in Studio · ' + prop.label;
+        send.addEventListener('click', () => {
+          selectedFit = prop.prop_id;
+          status.textContent = 'Waiting for the original Studio set. You can also refresh approved props there.';
+          fitChannel.postMessage({prop_id: selectedFit});
+        });
+        library.append(send);
+      }
       const download = document.createElement('button');
       download.type = 'button';
       download.className = 'mini-btn';
