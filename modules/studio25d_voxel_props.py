@@ -44,7 +44,7 @@ class RetirementChange(BaseModel):
 
 def _requires_remeasurement(prop: Prop) -> bool:
     from .visual_patch_voxel_adapter import needs_remeasurement
-    return needs_remeasurement(prop.variants)
+    return not prop.measured_mesh_approved and needs_remeasurement(prop.variants)
 
 
 def _validate_production_prop(prop: Prop) -> None:

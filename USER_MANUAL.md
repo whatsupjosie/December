@@ -4313,3 +4313,7 @@ While driving the selected performer from the host webcam, read the count beside
 ## Jeremy’s avatar tracking observations · December 26, 2026 · ChatGPT (OpenAI)
 
 Open Jeremy’s operating context as owner. The motion row totals each avatar’s latest precision frame from the preceding second. Applied segments received a pose. Dropped segments had incomplete or unusable measurements. Other segments may have been outside the capture. Saved intake observations describe the time of the report. The Studio webcam shows its own selected rig count separately.
+
+### Measured fine prop export · December 26, 2026 · ChatGPT (OpenAI)
+
+In PubWorld's saved patch library, open **Remeasure for production** on a Fine or Extra-fine preview. Enter fresh performer and furniture dimensions, keep the original fine detail, then preview and approve. The result is a separate Studio prop with **Download GLB**. The original preview stays available. If the requested detail exceeds the placement budget, standard detail is still available in the same form. Clearance is estimated from the measurements and should be inspected in the preview.

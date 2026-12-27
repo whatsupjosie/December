@@ -69,5 +69,21 @@ def test_saved_patch_refit_and_retirement():
         assert new['variants'][0]['subtractive_cutouts'][0]['kind'] == 'tail_clearance'
         check(c.put(api + 'studio', json={'placement': dict(placement['placement'], prop_id=new['prop_id'])}))
         assert c.get(api + 'assets/' + new['prop_id'] + '/glb').content.startswith(b'glTF')
+        for mode in ("balanced", "meticulous"):
+            source = save(proposal(mode))
+            url = api + "assets/" + source["prop_id"] + "/refit"
+            fine_measure = dict(measure, expected_updated_at=source["updated_at"], resolution="source")
+            fine_measure.pop("approve_digest")
+            review = check(c.post(url, json=fine_measure))
+            check(c.post(url, json=dict(fine_measure, resolution="live", approve_digest=review["digest"])), 409)
+            refined = check(c.post(url, json=dict(fine_measure, approve_digest=review["digest"])))["prop"]
+            assert refined["measured_mesh_approved"]
+            assert refined["blocks"] == review["preview"]["blocks"]
+            assert refined["variants"][0]["voxel_size"] < new["variants"][0]["voxel_size"]
+            assert refined["variants"][0]["subtractive_cutouts"][0]["kind"] == "tail_clearance"
+            check(c.get(api + "assets/" + source["prop_id"] + "/glb"), 422)
+            check(c.put(api + "studio", json={"placement": dict(placement["placement"], prop_id=refined["prop_id"])}))
+            assert c.get(api + "assets/" + refined["prop_id"] + "/glb").content.startswith(b"glTF")
+
 if __name__ == '__main__':
     test_saved_patch_refit_and_retirement()

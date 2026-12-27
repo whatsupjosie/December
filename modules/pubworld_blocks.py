@@ -46,6 +46,7 @@ class Prop(BaseModel):
     variants: List[Dict[str, Any]] = Field(default_factory=list)
     active_variant: Optional[str] = None
     visual_patch_approved: bool = False
+    measured_mesh_approved: bool = False
     retired_at: Optional[float] = None
     tracker_ids: List[str] = Field(default_factory=list)
     signature: Dict[str, Any] = Field(default_factory=dict)
@@ -365,6 +366,7 @@ def create_prop(
     variants: Optional[List[Dict[str, Any]]] = None,
     *,
     visual_patch_approved: bool = False,
+    measured_mesh_approved: bool = False,
 ) -> Prop:
     prop_id = f"prp_{uuid.uuid4().hex[:10]}"
     ts = time.time()
@@ -377,6 +379,7 @@ def create_prop(
         blocks=blks,
         variants=variants or [],
         visual_patch_approved=visual_patch_approved,
+        measured_mesh_approved=measured_mesh_approved,
         signature=compute_signature(blks),
         created_at=ts,
         updated_at=ts,

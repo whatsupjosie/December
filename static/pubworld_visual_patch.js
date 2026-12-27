@@ -95,7 +95,7 @@
   function addRefit(prop) {
     const details = document.createElement('details');
     const title = document.createElement('summary');
-    title.textContent = 'Remeasure for a separate live fit · ' + prop.label;
+    title.textContent = 'Remeasure for production · ' + prop.label;
     const editor = document.createElement('form');
     const fields = document.createElement('fieldset');
     const legend = document.createElement('legend');
@@ -107,10 +107,18 @@
       label.querySelector('input').value = '';
       fields.append(label);
     }
+    const resolution = document.createElement('label');
+    resolution.textContent = 'Resolution ';
+    const mode = document.createElement('select');
+    mode.name = 'resolution';
+    mode.add(new Option('Keep original fine detail', 'source'));
+    mode.add(new Option('Standard detail', 'live'));
+    resolution.append(mode);
+    fields.append(resolution);
     const preview = document.createElement('button');
     preview.className = 'mini-btn';
     preview.type = 'submit';
-    preview.textContent = 'Preview live fit';
+    preview.textContent = 'Preview measured fit';
     const message = document.createElement('p');
     message.setAttribute('role', 'status');
     fields.append(preview, message);
@@ -124,7 +132,7 @@
     editor.addEventListener('submit', async event => {
       event.preventDefault();
       if (inputs.disabled) return;
-      forgetProposal('Calculating a live fit…');
+      forgetProposal('Calculating the measured fit…');
       const generation = requestGeneration;
       const body = {...Object.fromEntries(new FormData(editor)), expected_updated_at: prop.updated_at};
       const url = `/api/studio25d/voxel-props/assets/${encodeURIComponent(prop.prop_id)}/refit`;
@@ -134,7 +142,7 @@
         if (generation !== requestGeneration) return;
         showVisualPatchPreview(result.preview);
         pending = {refitURL: url, body: {...body, approve_digest: result.digest}};
-        status.textContent = message.textContent = result.message + ' Review the live fit, then use Approve and save above.';
+        status.textContent = message.textContent = result.message + ' Review the measured fit, then use Approve and save above.';
         save.disabled = false;
       } catch (error) {
         if (generation === requestGeneration) status.textContent = message.textContent = error.message;
@@ -186,7 +194,7 @@
       library.append(toggle);
       if (retired) return;
     }
-    const requiresRemeasure = prop.variants.some(variant =>
+    const requiresRemeasure = !prop.measured_mesh_approved && prop.variants.some(variant =>
       variant.variant_id === "adaptive_overlay" &&
       (variant.quality_assurance?.requires_remeasure_before_bake === true ||
        variant.repair_effort?.requires_remeasure_before_bake === true ||
