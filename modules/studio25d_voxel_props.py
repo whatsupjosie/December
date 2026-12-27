@@ -161,7 +161,7 @@ def create_voxel_placement_router(data_dir: Path) -> APIRouter:
         value = overlay.get("voxel_size", 0.035)
         if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or not 0 < value <= 8:
             raise HTTPException(422, "The approved voxel prop has an invalid block size")
-        blob = bake_colored_blocks(prop.blocks, prop.label, value)
+        blob = bake_colored_blocks(prop.blocks, prop.label, value, exposed_only=prop.measured_mesh_approved)
         return Response(blob, media_type="model/gltf-binary",
                         headers={"Content-Disposition": f'attachment; filename="{prop_id}.glb"'})
 

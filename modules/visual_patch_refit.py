@@ -8,7 +8,7 @@ from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from .pubworld_blocks import Block, create_prop
-from .visual_patch_proposals import Measurement, PropFitRequest, propose_visual_patch
+from .visual_patch_proposals import Measurement, PropFitRequest, SurfaceColor, propose_visual_patch
 from .visual_patch_voxel_adapter import needs_remeasurement
 
 
@@ -19,6 +19,7 @@ class Refit(BaseModel):
     prop_height: Measurement
     prop_width: Measurement
     prop_depth: Measurement
+    surface_color: SurfaceColor | None = None
     resolution: Literal["live", "source"] = "live"
     approve_digest: str | None = Field(default=None, pattern="^[0-9a-f]{64}$")
 
@@ -34,7 +35,7 @@ def refit(data_dir, source, body, actor, max_blocks):
     overlay = overlays[0]
     required = {str(zone.get("kind")) for key in ("clearance_zones", "subtractive_cutouts")
                 for zone in (overlay.get(key) or []) if isinstance(zone, dict)}
-    dimensions = body.model_dump(exclude={"expected_updated_at", "approve_digest", "resolution"})
+    dimensions = body.model_dump(exclude={"expected_updated_at", "approve_digest", "resolution", "surface_color"})
     policy = overlay.get("repair_effort") or {}
     effort = policy.get("effort") if body.resolution == "source" and isinstance(policy, dict) else "live"
     if body.resolution == "source" and effort not in ("balanced", "meticulous"):
@@ -44,6 +45,7 @@ def refit(data_dir, source, body, actor, max_blocks):
             patch_kind="adaptive_extension", scene_id=source.scene_id,
             performer_id=overlay.get("performer_id"), object_id=overlay.get("object_id"),
             object_type=overlay.get("object_type"), repair_effort=effort,
+            surface_color=body.surface_color or overlay.get("surface_color"),
             tail_clearance="tail_clearance" in required,
             wing_clearance=bool(required & {"wing_clearance_l", "wing_clearance_r"}),
             **dimensions,
@@ -80,6 +82,6 @@ def refit(data_dir, source, body, actor, max_blocks):
 
         # Build the actual export geometry before making this version eligible for placement.
         bake_colored_blocks([Block(**block) for block in preview["blocks"]],
-                            preview["label"], variant["voxel_size"])
+                            preview["label"], variant["voxel_size"], exposed_only=True)
     return {"prop": create_prop(data_dir, **preview, visual_patch_approved=True,
                                 measured_mesh_approved=(effort != "live"))}

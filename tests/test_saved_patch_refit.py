@@ -11,6 +11,8 @@ from modules.auth import create_access_token
 from modules.performance_capture import PerformanceFrame
 from unittest.mock import patch
 import os
+import json
+import struct
 
 def test_saved_patch_refit_and_retirement():
     with TemporaryDirectory() as folder, patch.dict(os.environ, {'PUBCAST_ENFORCE_AUTH': '1'}):
@@ -23,7 +25,7 @@ def test_saved_patch_refit_and_retirement():
         c.headers['Authorization'] = 'Bearer ' + create_access_token({'sub': 'operator', 'role': 'mod'})
 
         def proposal(mode):
-            return dict(propose_visual_patch(PropFitRequest(patch_kind='adaptive_extension', scene_id='pubworld_stage', performer_id='sample', object_id='seat', object_type='chair', prop_height=0.25, prop_width=0.5, prop_depth=0.5, performer_height=1.9, repair_effort=mode, tail_clearance=True), 'sample'), approval={'state': 'approved'})
+            return dict(propose_visual_patch(PropFitRequest(patch_kind='adaptive_extension', scene_id='pubworld_stage', performer_id='sample', object_id='seat', object_type='chair', prop_height=0.25, prop_width=0.5, prop_depth=0.5, performer_height=1.9, repair_effort=mode, tail_clearance=True, surface_color='#18a4CD'), 'sample'), approval={'state': 'approved'})
 
         def save(body):
             return submit_approved_visual_patch(root, body, create_prop_func=create_prop)['prop']
@@ -37,6 +39,8 @@ def test_saved_patch_refit_and_retirement():
         assert not list_props(root)
         fine = save(proposal('balanced'))
         p = save(proposal('live'))
+        assert {block["color"] for block in fine["blocks"]} == {"#18a4cd"}
+        assert {block["color"] for block in p["blocks"]} == {"#18a4cd"}
         asset = api + 'assets/' + p['prop_id']
         change = {'retired': True, 'expected_updated_at': p['updated_at']}
         placement = {'placement': dict(prop_id=p['prop_id'], x=0.5, y=0.5, size=0.1, angle=0)}
@@ -66,6 +70,7 @@ def test_saved_patch_refit_and_retirement():
         check(c.post(url, json=dict(measure, prop_width=0.53)), 409)
         new = check(c.post(url, json=measure))['prop']
         assert new['blocks'] == review['preview']['blocks']
+        assert {block['color'] for block in new['blocks']} == {'#18a4cd'}
         assert all((path.read_bytes() == data for path, data in original.items()))
         assert new['variants'][0]['subtractive_cutouts'][0]['kind'] == 'tail_clearance'
         check(c.put(api + 'studio', json={'placement': dict(placement['placement'], prop_id=new['prop_id'])}))
@@ -73,18 +78,34 @@ def test_saved_patch_refit_and_retirement():
         for mode in ("balanced", "meticulous"):
             source = save(proposal(mode))
             url = api + "assets/" + source["prop_id"] + "/refit"
-            fine_measure = dict(measure, expected_updated_at=source["updated_at"], resolution="source")
+            fine_measure = dict(measure, expected_updated_at=source["updated_at"], resolution="source", surface_color="#4080ff")
             fine_measure.pop("approve_digest")
             review = check(c.post(url, json=fine_measure))
             check(c.post(url, json=dict(fine_measure, resolution="live", approve_digest=review["digest"])), 409)
+            check(c.post(url, json=dict(fine_measure, surface_color="#ff0040", approve_digest=review["digest"])), 409)
             refined = check(c.post(url, json=dict(fine_measure, approve_digest=review["digest"])))["prop"]
+            assert {block["color"] for block in refined["blocks"]} == {"#4080ff"}
             assert refined["measured_mesh_approved"]
             assert refined["blocks"] == review["preview"]["blocks"]
             assert refined["variants"][0]["voxel_size"] < new["variants"][0]["voxel_size"]
             assert refined["variants"][0]["subtractive_cutouts"][0]["kind"] == "tail_clearance"
             check(c.get(api + "assets/" + source["prop_id"] + "/glb"), 422)
             check(c.put(api + "studio", json={"placement": dict(placement["placement"], prop_id=refined["prop_id"])}))
-            assert c.get(api + "assets/" + refined["prop_id"] + "/glb").content.startswith(b"glTF")
+            blob = c.get(api + "assets/" + refined["prop_id"] + "/glb").content
+            assert blob.startswith(b"glTF")
+            json_size = struct.unpack_from("<I", blob, 12)[0]
+            gltf = json.loads(blob[20:20 + json_size])
+            occupied = {(b["x"], b["y"], b["z"]) for b in refined["blocks"]}
+            exposed = sum(
+                (x + dx, y + dy, z + dz) not in occupied
+                for x, y, z in occupied
+                for dx, dy, dz in [(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)]
+            )
+            assert gltf["accessors"][0]["count"] == exposed * 6 < len(occupied) * 36
+            color_view = gltf["bufferViews"][3]
+            rgba_offset = 20 + json_size + 8 + color_view["byteOffset"]
+            color = struct.unpack_from("<fff", blob, rgba_offset)
+            assert 0 < color[0] < color[1] < color[2] == 1.0
             attached = dict(placement["placement"], prop_id=refined["prop_id"], attach_on_contact=True)
             saved = check(c.put(api + "studio", json={"placement": attached}))["placement"]
             assert check(c.get(api + "studio"))["placement"] == saved

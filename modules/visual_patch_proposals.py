@@ -15,6 +15,7 @@ from runtime.spine.visual.styling_aide import STYLE_DOMAIN_REPAIR
 Identifier = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
 SceneID = Annotated[str, StringConstraints(strip_whitespace=True, min_length=6, max_length=48)]
 Measurement = Annotated[float, Field(gt=0, le=8)]
+SurfaceColor = Annotated[str, StringConstraints(pattern=r"^#[0-9A-Fa-f]{6}$")]
 
 
 class ScreenRegion(BaseModel):
@@ -54,6 +55,7 @@ class PropFitRequest(BaseModel):
     prop_depth: Measurement
     tail_clearance: StrictBool = False
     wing_clearance: StrictBool = False
+    surface_color: SurfaceColor | None = None
     repair_effort: Literal["live", "balanced", "meticulous"] = "live"
 
     @model_validator(mode="after")
@@ -112,6 +114,8 @@ def propose_visual_patch(request: CostumePatchRequest | PropFitRequest, actor: s
     message = "The entered measurements did not yield an extension."
     if proposal:
         proposal = {**proposal, "approval": {"state": "pending", "requires_user_ok": True}}
+        if request.surface_color is not None:
+            proposal["voxel_patch"] = {**proposal["voxel_patch"], "surface_color": request.surface_color.lower()}
         message = f"Suggested {proposal['kind'].replace('_', ' ')} based on the entered measurements."
         if proposal["quality_assurance"]["requires_remeasure_before_bake"]:
             message += " Finer preview only; remeasurement is required before mesh export or production placement."

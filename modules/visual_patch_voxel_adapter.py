@@ -8,6 +8,7 @@ voxel-set code can store or render.
 from __future__ import annotations
 
 import math
+import re
 import time
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple
 
@@ -150,6 +151,11 @@ def adaptive_extension_to_pubworld_prop(
         if tail_zones != tail_cutouts:
             raise AdaptiveClearanceError("Tail clearance measurements disagree with voxel cutouts")
     color = _color_for_hint(_text(voxel_patch.get("color_hint"), "match_prop_material"))
+    surface_color = voxel_patch.get("surface_color")
+    if surface_color is not None:
+        if not isinstance(surface_color, str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", surface_color):
+            raise AdaptiveClearanceError("Surface color must be a six-digit hex color.")
+        color = surface_color.lower()
     voxel_size = _finite_float(voxel_patch.get("voxel_size"), 0.035)
     wing_relief = _wing_relief_cells(subtractive_cutouts, dimensions, voxel_size)
     tail_relief = _tail_relief_cells(subtractive_cutouts, dimensions,
@@ -173,6 +179,7 @@ def adaptive_extension_to_pubworld_prop(
             {
                 "variant_id": "adaptive_overlay",
                 "extension_id": extension_id,
+                "surface_color": color,
                 "performer_id": extension.get("performer_id"),
                 "object_id": extension.get("object_id"),
                 "object_type": extension.get("object_type"),

@@ -115,6 +115,9 @@
     mode.add(new Option('Standard detail', 'live'));
     resolution.append(mode);
     fields.append(resolution);
+    const color = form.elements.surface_color.closest('label').cloneNode(true);
+    color.querySelector('input').value = source.surface_color || prop.blocks[0]?.color || '#8a7f72';
+    fields.append(color);
     const preview = document.createElement('button');
     preview.className = 'mini-btn';
     preview.type = 'submit';

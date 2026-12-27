@@ -4327,3 +4327,7 @@ The overlay appears on the fitted avatar inside the zone, follows the avatar, an
 ### Seated animation for fitted Studio props · December 26, 2026 · ChatGPT (OpenAI)
 
 When a performer stops in an automatic attachment zone for a seat build-up, Studio blends into that rig's **Sit Idle** animation if it has one. Moving again or leaving the zone releases the pose. Manual animation cues and live tracking take priority. The bundled WalkingGirl supports the pose. A rig without the clip still gets the prop overlay with its usual motion.
+
+### Adaptive overlay color · December 26, 2026 · ChatGPT (OpenAI)
+
+Choose **Overlay color** when fitting a prop or remeasuring a finer preview. Inspect the color in the preview before approving. The new overlay keeps that color in Studio and GLB. This control changes the overlay's surface color only. Finer GLB exports omit hidden faces between adjacent cells and retain exposed clearance surfaces.

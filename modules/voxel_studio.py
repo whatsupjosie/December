@@ -363,10 +363,15 @@ def pack_glb(verts: np.ndarray, normals: np.ndarray,
     return struct.pack("<III", 0x46546C67, 2, total) + j_chunk + bin_chunk
 
 
-def bake_colored_blocks(blocks, name: str, unit_meters: float) -> bytes:
+def bake_colored_blocks(blocks, name: str, unit_meters: float, *, exposed_only: bool = False) -> bytes:
     """Turn a PubWorld block grid into a colored mesh using the native cube geometry."""
     cube, normals, faces = build_primitive_geometry(VoxelShape.CUBE, unit_meters)
     positions, colors = [], []
+    if exposed_only:
+        occupied = {(block.x, block.y, block.z) for block in blocks}
+        if len(occupied) != len(blocks):
+            raise ValueError("Cannot bake a voxel grid with duplicate cells")
+        directions = np.rint(normals).astype(int)
     for block in blocks:
         positions.append(cube + np.array([block.x, block.y, block.z], dtype=np.float32) * unit_meters)
         hex_color = (block.color or "").removeprefix("#")
@@ -379,6 +384,19 @@ def bake_colored_blocks(blocks, name: str, unit_meters: float) -> bytes:
         srgb = np.array(list(color) if len(color) == 3 else [136, 136, 136], dtype=np.float32) / 255
         colors.append(np.where(srgb <= 0.04045, srgb / 12.92, ((srgb + 0.055) / 1.055) ** 2.4))
     count = len(positions)
+    if exposed_only:
+        vertices, surface_normals, surface_colors = [], [], []
+        for block, block_vertices, color in zip(blocks, positions, colors):
+            # Each native face is two triangles with flat normals and its own vertices.
+            mask = [((block.x + dx, block.y + dy, block.z + dz) not in occupied)
+                    for dx, dy, dz in directions]
+            vertices.append(block_vertices[mask])
+            surface_normals.append(normals[mask])
+            surface_colors.append(np.tile(color, (sum(mask), 1)))
+        vertices = np.concatenate(vertices)
+        triangles = np.arange(len(vertices), dtype=np.uint32).reshape(-1, 3)
+        return pack_glb(vertices, np.concatenate(surface_normals), triangles, name,
+                        colors=np.concatenate(surface_colors))
     return pack_glb(
         np.concatenate(positions), np.tile(normals, (count, 1)),
         (faces[None, :, :] + (np.arange(count, dtype=np.uint32) * len(cube))[:, None, None]).reshape(-1, 3),
