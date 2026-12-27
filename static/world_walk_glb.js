@@ -342,6 +342,62 @@ function draw(ctx, character, cx, fy, H, motion) {
     composite(inst.frameCopy,inst.cachedJoint);
     return true;
   }
+  // Interactive motion still clamps bad or very late deltas. Recorded
+  // playback has a measured clock. Simulate its missed steps before the
+  // one GPU draw that can actually reach the display.
+  const elapsed = raw.recordedPlayback ? Math.min(1, Math.max(0, fin(raw.dt, 0))) : dt;
+  const steps = Math.max(1, Math.ceil(elapsed / 0.1));
+  for (let i = 1; i < steps; i++) advanceActorStep(inst, m, raw, elapsed / steps);
+  const { poseOwnsBody, seatW } = advanceActorStep(inst, m, raw, elapsed / steps);
+  // look
+  inst.group.traverse(o => { if (o.isMesh) o.material = state.hologram ? inst.holo : (inst.normalMaterials.get(o) || o.material); });
+
+  if (camera.top !== fr.half || camera.right !== fr.half * fr.aspect) {
+    camera.left = -fr.half * fr.aspect; camera.right = fr.half * fr.aspect; camera.top = fr.half; camera.bottom = -fr.half;
+    camera.updateProjectionMatrix();
+  }
+  renderer.setPixelRatio(1); renderer.setSize(wr, Math.round(hr * 2 * fr.half), false);
+  let anchor = null, grip = null;
+  scene.add(inst.group);
+  try {
+    if (inst.liveFrame) {
+      inst.group.updateWorldMatrix(true, true);
+      inst.liveApplied = inst.livePose.apply(inst.liveFrame);
+    }
+    inst.ringDriver?.orient(camera);
+    inst.influence.apply(response);
+    if(!poseOwnsBody && raw.gripWidth>0)
+      grip=applyStudioGrip(inst.group,raw.contactJoint,raw.gripWidth/H);
+    renderer.render(scene, camera);
+    if (raw.contactJoint) {
+      if(grip){
+        const point=grip.center.project(camera);
+        if([point.x,point.y,point.z].every(n=>Number.isFinite(n)&&Math.abs(n)<=1))anchor={x:point.x,y:point.y};
+      }else anchor = projectStudioJoint(inst.group,raw.contactJoint,camera);
+      if (anchor) anchor.weight = raw.contactJoint === "seat" ? seatW : 1;
+    }
+  } finally {
+    grip?.restore();
+    inst.influence.restore();
+    inst.livePose?.restore();
+    scene.remove(inst.group);
+  }
+  // place the frame so the feet land exactly on (cx, fy)
+  if (raw.cacheFrame === true && Number.isFinite(raw.frameStamp)) {
+    const copy = inst.frameCopy || (inst.frameCopy = document.createElement('canvas'));
+    if (copy.width !== renderer.domElement.width) copy.width = renderer.domElement.width;
+    if (copy.height !== renderer.domElement.height) copy.height = renderer.domElement.height;
+    const copyContext = copy.getContext('2d');
+    copyContext.clearRect(0,0,copy.width,copy.height);
+    copyContext.drawImage(renderer.domElement,0,0);
+    inst.frameKey = frameKey;
+    inst.cachedJoint = anchor;
+    composite(copy,anchor);
+  } else composite(renderer.domElement,anchor);
+  return true;
+}
+
+function advanceActorStep(inst, m, raw, dt) {
   // turn to face where it walks: toward the viewer is +z (yaw 0), right is yaw +90 degrees, away is 180
   const moving = !!m.moving && Math.hypot(m.vx || 0, m.vy || 0) > 1e-3;
   // standing still faces the viewer, unless the caller says which way to look (motion.face = [x, y] in the picture)
@@ -444,52 +500,7 @@ function draw(ctx, character, cx, fy, H, motion) {
       weights[index]=jaw;
     }
   }
-  // look
-  inst.group.traverse(o => { if (o.isMesh) o.material = state.hologram ? inst.holo : (inst.normalMaterials.get(o) || o.material); });
-
-  if (camera.top !== fr.half || camera.right !== fr.half * fr.aspect) {
-    camera.left = -fr.half * fr.aspect; camera.right = fr.half * fr.aspect; camera.top = fr.half; camera.bottom = -fr.half;
-    camera.updateProjectionMatrix();
-  }
-  renderer.setPixelRatio(1); renderer.setSize(wr, Math.round(hr * 2 * fr.half), false);
-  let anchor = null, grip = null;
-  scene.add(inst.group);
-  try {
-    if (inst.liveFrame) {
-      inst.group.updateWorldMatrix(true, true);
-      inst.liveApplied = inst.livePose.apply(inst.liveFrame);
-    }
-    inst.ringDriver?.orient(camera);
-    inst.influence.apply(response);
-    if(!poseOwnsBody && raw.gripWidth>0)
-      grip=applyStudioGrip(inst.group,raw.contactJoint,raw.gripWidth/H);
-    renderer.render(scene, camera);
-    if (raw.contactJoint) {
-      if(grip){
-        const point=grip.center.project(camera);
-        if([point.x,point.y,point.z].every(n=>Number.isFinite(n)&&Math.abs(n)<=1))anchor={x:point.x,y:point.y};
-      }else anchor = projectStudioJoint(inst.group,raw.contactJoint,camera);
-      if (anchor) anchor.weight = raw.contactJoint === "seat" ? seatW : 1;
-    }
-  } finally {
-    grip?.restore();
-    inst.influence.restore();
-    inst.livePose?.restore();
-    scene.remove(inst.group);
-  }
-  // place the frame so the feet land exactly on (cx, fy)
-  if (raw.cacheFrame === true && Number.isFinite(raw.frameStamp)) {
-    const copy = inst.frameCopy || (inst.frameCopy = document.createElement('canvas'));
-    if (copy.width !== renderer.domElement.width) copy.width = renderer.domElement.width;
-    if (copy.height !== renderer.domElement.height) copy.height = renderer.domElement.height;
-    const copyContext = copy.getContext('2d');
-    copyContext.clearRect(0,0,copy.width,copy.height);
-    copyContext.drawImage(renderer.domElement,0,0);
-    inst.frameKey = frameKey;
-    inst.cachedJoint = anchor;
-    composite(copy,anchor);
-  } else composite(renderer.domElement,anchor);
-  return true;
+  return { poseOwnsBody, seatW };
 }
 
 /* Optional exact rig clip, used by studio cues. No invented gesture: report false if absent.

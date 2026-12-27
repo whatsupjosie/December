@@ -19,6 +19,7 @@ import uuid
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from enum import Enum
+from fractions import Fraction
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Optional
 from zipfile import BadZipFile, ZipFile, ZipInfo, ZIP_DEFLATED, ZIP_STORED
@@ -541,7 +542,7 @@ class RecordingService:
         """Publish artifact and validated receipt in one durable metadata write."""
         if not session.ingest or path.parent != self._session_dir(session.session_id):
             raise ValueError("Encoded take does not belong to this recording")
-        session.artifacts = [RecordingArtifact(path.name, ContainerFormat(path.suffix[1:]), path, path.stat().st_size)]
+        session.artifacts = [RecordingArtifact(path.name, ContainerFormat(path.suffix[1:]), path, path.stat().st_size, sha256=digest)]
         self._encoded_capture_timing(session)
         session.ingest.update(state="complete", sha256=digest, media=media)
         session.updated_at = time.time()
@@ -865,6 +866,43 @@ class RecordingService:
         return str(maximum), (f"Opus bitrate limited from {normalized} to {maximum} bps for {channels} "
                               "source channel(s); original media bytes preserved")
 
+    @staticmethod
+    def _pcm_sample_limit(src: Path) -> Optional[int]:
+        """An AAC decoder can return a whole last packet, including padding.
+
+        Use the track's declared sample count for PCM edits. When the two
+        zero-based tracks end together to MP4 millisecond precision, the
+        video time base preserves the exact frame boundary. A deliberately
+        longer soundtrack retains its own end.
+        """
+        if src.suffix.lower() not in (".mp4", ".m4a", ".mov"):
+            return None
+        probe = shutil.which(os.environ.get("PUBCAST_FFPROBE") or "ffprobe")
+        if not probe:
+            return None
+        try:
+            result = subprocess.run([probe, "-v", "error", "-show_entries",
+                                     "stream=codec_type,codec_name,sample_rate,start_pts,duration_ts,time_base",
+                                     "-of", "json", str(src)], capture_output=True, timeout=30, check=True)
+            streams = json.loads(result.stdout)["streams"]
+            tracks = [s for s in streams if s.get("codec_type") == "audio"]
+            if len(tracks) != 1 or tracks[0].get("codec_name") != "aac":
+                return None
+            track = tracks[0]
+            seconds = int(track["duration_ts"]) * Fraction(track["time_base"])
+            pictures = [s for s in streams if s.get("codec_type") == "video"]
+            if len(pictures) == 1 and track.get("start_pts") == pictures[0].get("start_pts") == 0:
+                video = pictures[0]
+                if video.get("duration_ts") is not None:
+                    end = int(video["duration_ts"]) * Fraction(video["time_base"])
+                    if abs(end - seconds) < Fraction(1, 1000):
+                        seconds = end
+            samples = round(seconds * int(track["sample_rate"]))
+            return samples if samples > 0 else None
+        except (OSError, subprocess.SubprocessError, ValueError, TypeError, KeyError, ZeroDivisionError):
+            logger.warning("Could not measure AAC padding for %s. Retaining the decoded audio.", src.name)
+            return None
+
     def _transcode_artifact(
         self,
         src: Path,
@@ -913,6 +951,12 @@ class RecordingService:
             if profile.video_codec == "h264":
                 cmd += ["-pix_fmt", "yuv420p"]
 
+        if profile.audio_codec and profile.audio_codec.startswith("pcm_"):
+            limit = self._pcm_sample_limit(src)
+            if limit:
+                cmd += ["-af", f"atrim=end_sample={limit}"]
+        if dst.suffix.lower() == ".wav":
+            cmd += ["-rf64", "auto"]
         cmd.append(str(dst))
 
         logger.info("FFmpeg transcode: %s → %s", src.name, dst.name)
@@ -954,6 +998,22 @@ class RecordingService:
                 digest.update(block)
         return digest.hexdigest()
 
+    @staticmethod
+    def _expected_digest(session: RecordingSession, artifact: RecordingArtifact) -> Optional[str]:
+        # Earlier browser takes only stored a checksum on their ingest receipt.
+        if not artifact.sha256 and session.profile_id == "browser_original" and len(session.artifacts) == 1:
+            return (session.ingest or {}).get("sha256")
+        return artifact.sha256
+
+    def verify_artifact(self, session: RecordingSession, artifact: RecordingArtifact) -> None:
+        path = artifact.file_path
+        before = delivery_version(path)
+        expected = self._expected_digest(session, artifact)
+        if (not before[2] or (artifact.size_bytes and before[2] != artifact.size_bytes)
+                or (expected and self._file_digest(path) != expected)
+                or delivery_version(path) != before):
+            raise ValueError(f"Recording source integrity failure: {artifact.name}")
+
     def export_session(self, session_id: str, *, container: ContainerFormat) -> Path:
         """Export immutable source bytes, portable metadata and optional derivatives.
 
@@ -977,6 +1037,10 @@ class RecordingService:
         for path in data_paths:
             if path.is_symlink() or not path.is_file():
                 raise ValueError(f"Missing recording data file: {path.name}")
+        from .recording_modes import SHOW_DATA_FILE, checked_show_data
+        if SHOW_DATA_FILE in session.data_files:
+            for _ in checked_show_data(self._session_dir(session_id) / SHOW_DATA_FILE):
+                pass
         profile = self._profiles.get(session.profile_id)
         archive_path = self.exports_dir / f"{session_id}.{container.value}.{uuid.uuid4().hex[:12]}.zip"
         metadata_name = f"{session_id}.json"
@@ -1003,8 +1067,9 @@ class RecordingService:
                     with artifact.file_path.open("rb") as source, bundle.open(entry, "w", force_zip64=True) as target:
                         for block in iter(lambda: source.read(1 << 20), b""):
                             target.write(block); digest.update(block); size += len(block)
+                    expected = self._expected_digest(session, artifact)
                     if (not size or (artifact.size_bytes and size != artifact.size_bytes)
-                            or (artifact.sha256 and digest.hexdigest() != artifact.sha256)):
+                            or (expected and digest.hexdigest() != expected)):
                         raise ValueError(f"Recording source integrity failure: {artifact.name}")
                     manifest["files"][source_member] = {"sha256": digest.hexdigest(), "bytes": size}
                     if session.ingest and (digest.hexdigest() != session.ingest.get("sha256") or size != session.ingest["spec"]["bytes"]):

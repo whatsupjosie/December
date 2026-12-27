@@ -125,6 +125,18 @@ def test_meters_say_who_measured_them_and_when_and_refuse_impossible_levels():
 
 
 @pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg not available")
+@pytest.mark.parametrize("bits", [16, 24, 32])
+def test_rf64_levels_signed_pcm_and_clipping(tmp_path, bits):
+    path = tmp_path / "long.wav"
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "aevalsrc=-1:s=48000:d=0.1",
+                    "-c:a", f"pcm_s{bits}le", "-rf64", "always", str(path)], check=True, timeout=20)
+    assert path.read_bytes()[:4] == b"RF64"
+    levels = wav_tail_levels(path)
+    assert levels["clipped"] and levels["peak_dbfs"] == levels["rms_dbfs"] == 0
+    assert levels["frames"] == 4800
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg not available")
 def test_levels_are_read_from_a_wav_while_it_is_still_being_written(tmp_path):
     wav = tmp_path / "sound.wav"
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=1000:sample_rate=48000:duration=1",

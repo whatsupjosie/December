@@ -7,4 +7,6 @@ assert.equal(api.buildPayload(snap,"data_only",["b"]).record_data,true);
 assert.deepEqual(api.buildPayload(snap,"main_camera",["a","a","b"]).sources,["a","b"]);
 for(const [mode,sources] of [["main_camera",["b"]],["camcorder",["unknown"]],["camcorder",[]],["bogus",["a"]]])assert.throws(()=>api.buildPayload(snap,mode,sources));
 assert.equal(api.errorText({detail:"camera offline"},409),"camera offline");
-console.log("Operator recording options: 8 assertions passed");
+assert.equal(api.buildPayload(snap,"data_only",["a"],"  alsa:pubcast ").audio_input,"alsa:pubcast");
+assert.equal("audio_input" in api.buildPayload(snap,"camcorder",["a"],"  "),false);
+console.log("Operator recording options: 10 assertions passed");

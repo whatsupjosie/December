@@ -62,3 +62,22 @@ def test_ffmpeg_accepts_the_progress_arguments_and_reports_often():
     reports = [line for line in run.stdout.splitlines() if line.startswith("out_time_us=")]
     # 2 s of real-time input at one report every 50 ms is about 40; the old half-second default gave 4 or 5.
     assert len(reports) >= 0.6 * took / capture._PROGRESS_PERIOD, (len(reports), took)
+
+
+def test_report_distinguishes_drain_time_from_lost_media(tmp_path):
+    from types import SimpleNamespace
+    from modules.capture import FFmpegCaptureEngine, _CaptureProcess
+
+    out = tmp_path / "sound.wav"
+    out.write_bytes(b"timing fixture")
+    log = tmp_path / "capture.log"
+    engine = FFmpegCaptureEngine.__new__(FFmpegCaptureEngine)
+    source = _CaptureProcess(source_id="sound", output_path=out, proc=SimpleNamespace(returncode=0),
+                             started_at=100, stopped_at=110, log_path=log)
+    log.write_text("Input #0\ntime=00:00:10.00 speed=0.80x\n")
+    source.piece_seconds[out.name] = 10
+    assert not engine._report_for(source)["warnings"]
+    log.write_text("Input #0\ntime=00:00:04.00 speed=1.01x\n")
+    source.piece_seconds[out.name] = 4
+    report = engine._report_for(source)
+    assert report["warnings"] and "shorter" in report["warnings"][0]

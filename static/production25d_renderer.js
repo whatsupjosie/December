@@ -224,7 +224,7 @@ function paintWorld(c,pkg,state,shot,dt,s,x0,y0,zoom){
     };
     if(attached&&!contactJoint)drawContact(null);
     try{if(glb.draw(c,p.id,x,y,height,{vx:p.vx||0,vy:p.vy||0,moving:!!p.moving,dt:dt||0,pxScale:(state.pixelScale||1)*zoom,
-      response:p.response,seated,contactJoint,drawContact,gripWidth:hand?prop.size*W:0,cacheFrame:true,reuseFrame:state.reuseActorFrame===true,frameStamp:state.actorFrameStamp})===false)
+      response:p.response,recordedPlayback:state.recordedPlayback===true,seated,contactJoint,drawContact,gripWidth:hand?prop.size*W:0,cacheFrame:true,reuseFrame:state.reuseActorFrame===true,frameStamp:state.actorFrameStamp})===false)
         throw Error("renderer declined the actor frame");}
     catch(e){if(!state.avatarError)state.avatarError="3D actor render failed ("+p.id+"): "+e.message;}
  }

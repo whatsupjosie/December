@@ -42,10 +42,13 @@ import sys
 import time
 import uuid
 from dataclasses import dataclass, field
+from fractions import Fraction
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, Union
 
-from modules.recording_modes import MODE_RECORD_FILE, SHOW_DATA_FILE, iter_show_data
+from modules.recording import RecordingArtifact, delivery_version
+from modules.recording_modes import (SHOW_DATA_FILE, checked_show_data,
+                                     place_audio_pieces, read_mode_record)
 from . import child_lifetime
 
 logger = logging.getLogger("pubcast.reconstruction")
@@ -124,7 +127,7 @@ class ShowTimeline:
         animation_events: List[Tuple[float, Dict[str, Any]]] = []
         mixes: List[Tuple[float, Dict[str, Any]]] = []
         last_t = 0.0
-        for entry in iter_show_data(path):
+        for entry in checked_show_data(path):
             if entry.get("header"):
                 header = entry
                 continue
@@ -161,7 +164,9 @@ class ShowTimeline:
         if header is None:
             raise ReconstructionError("The show data has no header; it is not a PubCast take")
         notes: List[str] = []
-        if footer and isinstance(footer.get("closed_utc"), (int, float)):
+        if footer and isinstance(footer.get("elapsed_seconds"), (int, float)):
+            end_t = max(last_t, footer["elapsed_seconds"])
+        elif footer and isinstance(footer.get("closed_utc"), (int, float)):
             end_t = max(last_t, float(footer["closed_utc"]) - float(header.get("utc_origin", 0.0)))
         else:
             end_t = last_t
@@ -667,26 +672,43 @@ class SoundTrack:
     path: Path
     timing: List[Dict[str, Any]]          # the capture engine's pieces, wall clock; empty for older takes
     source_id: Optional[str] = None       # the camera or input it came from ("microphone" for the take's mic)
+    sha256: Optional[str] = None
 
 
-def take_sound(take_dir: Path) -> List[SoundTrack]:
+def take_sound(take_dir: Path, artifacts: Sequence[RecordingArtifact] = ()) -> List[SoundTrack]:
     """The take's own sound files, as its mode record lists them (microphone first), with each one's timing."""
-    record_path = take_dir / MODE_RECORD_FILE
-    if not record_path.is_file():
-        return []
     try:
-        record = json.loads(record_path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return []
+        record = read_mode_record(take_dir)
+    except (OSError, ValueError) as exc:
+        raise ReconstructionError("Cannot read the recorded sound list.") from exc
+    known = {a.file_path.name: a for a in artifacts}
     entries = [{**(record.get("microphone") or {}), "source_id": "microphone"}] + list(record.get("sound") or [])
     out: List[SoundTrack] = []
     for entry in entries:
         name = entry.get("file")
-        if not name:
+        if entry.get("state") in ("none", "skipped", "unavailable"):
             continue
-        path = take_dir / Path(name).name
-        if path.is_file() and path.stat().st_size > 44 and all(t.path != path for t in out):
-            out.append(SoundTrack(path, list((entry.get("report") or {}).get("timing") or []), entry.get("source_id")))
+        if not name and entry.get("state") != "recorded":
+            continue
+        if not isinstance(name, str) or Path(name).name != name or "\\" in name:
+            raise ReconstructionError("Invalid recorded audio filename.")
+        path = take_dir / name
+        report = entry.get("report") or {}
+        if (report.get("join") or {}).get("state") in ("failed", "empty", "running"):
+            raise ReconstructionError(f"{name} could not be joined. Recover its original pieces before mixing.")
+        if any(t.path == path for t in out):
+            continue
+        registered = known.get(name)
+        try:
+            before = delivery_version(path)
+            if before[2] <= 44 or (registered and registered.size_bytes and before[2] != registered.size_bytes):
+                raise ValueError("Invalid length")
+            digest = _sha256(path)
+            if (registered and registered.sha256 and registered.sha256 != digest) or delivery_version(path) != before:
+                raise ValueError("Recorded bytes changed")
+        except (ValueError, OSError) as exc:
+            raise ReconstructionError(f"Recorded audio {name} is missing or damaged. Restore it before mixing.") from exc
+        out.append(SoundTrack(path, list(report.get("timing") or []), entry.get("source_id"), digest))
     return out
 
 
@@ -708,33 +730,7 @@ def sound_placement(track: SoundTrack, timeline: ShowTimeline) -> Tuple[List[Dic
     if not origin or not pieces or len(pieces) != len(track.timing):
         return [{"from": 0.0, "length": None, "at": 0.0}], \
             f"{track.path.name}: no piece timing in the take record (an older take), so it is placed at the take start"
-    placed, offset, dropped = [], 0.0, []
-    for n, piece in enumerate(pieces, 1):
-        length = float(piece["media_seconds"])
-        show_t = float(piece["start"]) - origin
-        # Capture can straddle either edge of a pause. Slice on the wall
-        # clock before collapsing pauses, preserving offsets into the joined file.
-        cursor = max(0.0, show_t)
-        end = show_t + length
-        count = len(placed)
-        for pause_start, pause_end in [*timeline.pauses, (end, end)]:
-            if cursor >= end:
-                break
-            if pause_end <= cursor:
-                continue
-            stop = min(end, pause_start)
-            if stop > cursor:
-                head = cursor - show_t
-                span = {"from": round(offset + head, 6), "length": round(stop - cursor, 6),
-                        "at": round(timeline.take_time(cursor), 6),
-                        "ended_early": bool(piece.get("ended_early"))}
-                if head:
-                    span["head_cut"] = round(head, 6)
-                placed.append(span)
-            cursor = max(cursor, pause_end)
-        if len(placed) == count:
-            dropped.append(n)
-        offset += length
+    placed, dropped = place_audio_pieces(pieces, origin, timeline.pauses)
     if not placed:
         return [], f"{track.path.name}: every piece held only sound from before the take or during a pause, so none is used"
     note = (f"{track.path.name}: piece {', '.join(map(str, dropped))} held only sound from before the take or during a "
@@ -817,8 +813,8 @@ def _mix_command(cmd, sound, timeline, duration, *, first_input):
     return placements, sound_notes, bool(labels)
 
 
-def preview_audio(take_dir: Path) -> bytes:
-    sound = take_sound(take_dir)
+def preview_audio(take_dir: Path, artifacts: Sequence[RecordingArtifact] = ()) -> bytes:
+    sound = take_sound(take_dir, artifacts)
     if not sound:
         return b""
     ffmpeg = _ffmpeg()
@@ -842,6 +838,7 @@ def preview_audio(take_dir: Path) -> bytes:
 
 
 async def reconstruct(take_dir: Path, request: Request, *, progress: Optional[Callable[[Dict[str, Any]], None]] = None,
+                      artifacts: Sequence[RecordingArtifact] = (),
                       cancelled: Optional[Callable[[], bool]] = None, browser: Optional[Dict[str, Any]] = None
                       ) -> Dict[str, Any]:
     """Render one take from its show data. Returns the manifest (also written beside the video)."""
@@ -853,7 +850,10 @@ async def reconstruct(take_dir: Path, request: Request, *, progress: Optional[Ca
     ffmpeg = _ffmpeg()
     if not ffmpeg:
         raise ReconstructionError("FFmpeg is not installed, so nothing can be encoded")
-    timeline = ShowTimeline.read(show)
+    try:
+        timeline = await asyncio.to_thread(ShowTimeline.read, show)
+    except (ValueError, OSError) as exc:
+        raise ReconstructionError(f"Cannot rebuild this scene. {exc}") from exc
     if not timeline.stages:
         raise ReconstructionError("This take has no performer data (no performance frames were sent while it "
                                   "recorded), so there is nothing to draw")
@@ -865,7 +865,7 @@ async def reconstruct(take_dir: Path, request: Request, *, progress: Optional[Ca
     settings = QUALITY[request.quality]
     width, height = SIZES[request.size]
     batch_frames = max(1, BATCH * SIZES[DEFAULT_SIZE][0] * SIZES[DEFAULT_SIZE][1] // (width * height))
-    sound = [] if request.audio == "none" else take_sound(take_dir)
+    sound = [] if request.audio == "none" else await asyncio.to_thread(take_sound, take_dir, artifacts)
 
     stem = f"reconstruct_{request.slug()}"
     final = _unique(take_dir, stem, ".mp4")
@@ -873,7 +873,9 @@ async def reconstruct(take_dir: Path, request: Request, *, progress: Optional[Ca
     cmd = [ffmpeg, "-hide_banner", "-loglevel", "error", "-n",
            "-f", "image2pipe", "-framerate", str(fps), "-c:v", "mjpeg" if settings["format"] == "jpeg" else "png",
            "-i", "pipe:0"]
-    placements, sound_notes, _ = _mix_command(cmd, sound, timeline, duration, first_input=1)
+    # The finite frame pipe and the audio bed end at the same frame boundary.
+    # A video frame limit can stop FFmpeg before it flushes the final AAC packets.
+    placements, sound_notes, _ = _mix_command(cmd, sound, timeline, total / fps, first_input=1)
     if request.audio == "require_take" and not any(
         piece["at"] < total / fps for track in placements for piece in track["pieces"]
     ):
@@ -887,7 +889,7 @@ async def reconstruct(take_dir: Path, request: Request, *, progress: Optional[Ca
                    "setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv",
             "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv"]
     cmd += ["-c:v", "libx264", "-preset", settings["preset"], "-crf", str(settings["crf"]), "-pix_fmt", "yuv420p",
-            "-r", str(fps), "-frames:v", str(total), "-movflags", "+faststart", str(partial)]
+            "-r", str(fps), "-movflags", "+faststart", str(partial)]
 
     stretches: List[Dict[str, Any]] = []
     frame_notes: Dict[str, int] = {}
@@ -1000,10 +1002,22 @@ async def reconstruct(take_dir: Path, request: Request, *, progress: Optional[Ca
             problems.append("no H.264 picture in the file")
         elif (info["video"]["width"], info["video"]["height"]) != (width, height):
             problems.append(f"picture is {info['video']['width']}x{info['video']['height']}, expected {width}x{height}")
+        else:
+            video = info["video"]
+            try:
+                rate = Fraction(video.get("frame_rate") or "0")
+            except (ValueError, ZeroDivisionError):
+                rate = None
+            if video.get("frames") != total or rate != fps:
+                problems.append(f"expected {total} frames at {fps} fps, got {video.get('frames')} at {video.get('frame_rate')}")
         if abs(info["duration"] - expected) > max(2.0 / fps, 0.1):
             problems.append(f"length {info['duration']:.3f}s, expected {expected:.3f}s")
-        if sound and not info.get("audio"):
-            problems.append("the take's sound is missing from the file")
+        if sound:
+            audio = info.get("audio") or {}
+            if audio.get("codec") != "aac":
+                problems.append("the take's AAC sound is missing from the file")
+            elif abs(audio.get("duration", 0) - expected) > 0.05:
+                problems.append(f"sound length {audio.get('duration')}s, expected {expected:.3f}s")
     if not decoded["ok"]:
         problems.append(f"the file does not decode cleanly: {(decoded.get('errors') or decoded.get('error') or '')[:300]}")
     if problems:
@@ -1027,19 +1041,19 @@ async def reconstruct(take_dir: Path, request: Request, *, progress: Optional[Ca
         "request": {"camera": request.camera, "fps": fps, "quality": request.quality, "audio": request.audio,
                     "size": request.size, "width": width, "height": height},
         "take": {"session_id": timeline.header.get("session_id"), "mode": timeline.header.get("mode"),
-                 "show_data": show.name, "show_data_sha256": _sha256(show), "show_data_complete": timeline.complete,
+                 "show_data": show.name, "show_data_sha256": await asyncio.to_thread(_sha256, show), "show_data_complete": timeline.complete,
                  "duration": round(duration, 4), "paused_seconds": round(timeline.paused_seconds, 4),
                  "performance_frames": len(timeline.stages), "cuts": len(timeline.cuts) - 1,
                  "gestures": len(timeline.gestures)},
         "frames": total, "expected_seconds": round(expected, 4),
         "stretches": stretches, "frame_notes": frame_notes, "notes": [*timeline.notes, *publication_notes],
-        "sound": [{"file": t.path.name, "sha256": _sha256(t.path),
+        "sound": [{"file": t.path.name, "sha256": t.sha256,
                    "source_id": t.source_id,
                    "placement": next((p["pieces"] for p in placements if p["file"] == t.path.name), []),
                    "mix": next((p.get("mix") for p in placements if p["file"] == t.path.name), None)} for t in sound],
         "sound_notes": sound_notes,
         "renderer": {**host_report, "files": {name: _sha256(REPO / name) for name in RENDERER_FILES},
-                     "assets": _source_asset_manifest(timeline.stages)},
+                     "assets": await asyncio.to_thread(_source_asset_manifest, timeline.stages)},
         "verification": {"ffprobe": info, "decode": decoded},
         "render_seconds": round(time.monotonic() - started, 2),
     }

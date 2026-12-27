@@ -289,6 +289,18 @@ def test_download_serves_the_exact_recorded_bytes(host_a, recorded):
     assert got.status_code == 200
     assert sha256(got.content) == sha256(rec.path)
     assert host_a.client.get(f"/api/vod/{rec.session_id}/no_such_file.mp4").status_code == 404
+    # Equal-length damage must be caught even when the file still exists.
+    with rec.path.open("r+b") as stream:
+        original = stream.read(1)
+        try:
+            stream.seek(0)
+            stream.write(bytes([original[0] ^ 1]))
+            stream.flush()
+            assert host_a.client.get(entry["url"]).status_code == 409
+        finally:
+            stream.seek(0)
+            stream.write(original)
+    assert host_a.client.get(entry["url"]).content == got.content
 
 
 # --- change file type (export) ----------------------------------------------------------------------------------

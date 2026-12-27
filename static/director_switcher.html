@@ -1058,6 +1058,7 @@ const sessionTracker=window.PubCastRecordingSession.create({key:"director_consol
   activeRecordingSessionId=s.id||s.last;recording=s.live;paused=s.state==="paused";
   failedRecordingSources=[...new Set([...startFailures(s.record),...stopFailures(s.record)])];
   recordingOptions.setLocked(s.locked);
+  recordingOptions.observe(s);
   $("recordBtn").disabled=s.identityBlocked||s.busy||s.panicPending||!!s.id&&!s.canStop;
   $("recordBtn").classList.toggle("live",s.live&&s.verified);
   $("pauseBtn").disabled=!s.canPause;

@@ -393,3 +393,31 @@ def test_cancelled_multisource_start_finishes_real_encoder_and_retains_decodable
     decoded = subprocess.run([FFMPEG, "-v", "error", "-nostdin", "-i", str(path), "-f", "null", "-"],
                              capture_output=True, text=True, timeout=30)
     assert decoded.returncode == 0 and not decoded.stderr.strip(), decoded.stderr
+
+
+def test_cleanup_failure_cannot_hide_a_verified_join(tmp_path, monkeypatch):
+    take = tmp_path / "take"
+    take.mkdir()
+    tone = _tone(tmp_path / "tone.wav", 15)
+    unlink = Path.unlink
+
+    def locked(self, *args, **kwargs):
+        if self.parent == take and self.name == "mic.part002.wav":
+            raise PermissionError("second piece is open")
+        return unlink(self, *args, **kwargs)
+
+    async def run():
+        engine = _engine()
+        [path] = await engine.start("take", [_file_source("mic", tone)], _audio_profile(tmp_path), take)
+        await asyncio.sleep(1)
+        await engine.pause("take")
+        await engine.resume("take")
+        await asyncio.sleep(1)
+        monkeypatch.setattr(Path, "unlink", locked)
+        outputs = await engine.stop("take")
+        assert outputs == [path]
+        [report] = engine.report("take")
+        assert report["join"]["cleanup_pending"] == ["mic.part002.wav"]
+        assert report["join"]["state"] == "joined"
+        assert _probe(path)["duration"] == pytest.approx(report["media_seconds"], abs=0.1)
+    asyncio.run(run())

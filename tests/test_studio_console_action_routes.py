@@ -75,3 +75,14 @@ def test_studio_action_route_rejects_unconfirmed_recording_start(tmp_path: Path)
 
     assert response.status_code == 400
     assert "confirm" in response.json()["detail"]
+
+
+def test_confirmed_start_checks_host_microphone_before_opening_take(tmp_path):
+    client, _, _, _ = make_client(tmp_path)
+    for action in ("recording.preflight", "recording.start"):
+        result = client.post("/api/studio/actions/" + action,
+                             json={"confirm": True, "mode": "data_only", "sources": ["wide_shot"],
+                                   "audio_input": "file:invalid", "session_id": "invalid_mic"},
+                             headers={"X-Client-Id": "director"})
+        assert result.status_code == 400 and "audio input" in result.json()["detail"]
+    assert not list(tmp_path.rglob("invalid_mic.json"))

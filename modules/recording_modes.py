@@ -57,6 +57,8 @@ from types import SimpleNamespace
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 
+import numpy as np
+
 from .persistence import write_json
 from . import child_lifetime
 
@@ -102,7 +104,7 @@ def wav_tail_levels(path: Path, seconds: float = 0.2, *, since_frame: Optional[i
                 # FFmpeg has not written the file's header yet (a network source spends its first seconds
                 # working out the stream): nothing to measure, which is not the same as a broken file.
                 return {"peak_dbfs": None, "rms_dbfs": None, "seconds_recorded": 0.0}
-            if head[:4] != b"RIFF" or head[8:12] != b"WAVE":
+            if head[:4] not in (b"RIFF", b"RF64") or head[8:12] != b"WAVE":
                 return None
             pos, fmt, data_at = 12, None, None
             while pos + 8 <= len(head):
@@ -138,19 +140,21 @@ def wav_tail_levels(path: Path, seconds: float = 0.2, *, since_frame: Optional[i
         return None
     width = bits // 8
     full = float(1 << (bits - 1))
-    total, peak, count = 0.0, 0, 0
-    for i in range(0, len(raw) - width + 1, width):
-        value = int.from_bytes(raw[i:i + width], "little", signed=True)
-        magnitude = abs(value)
-        peak = max(peak, magnitude)
-        total += value * value
-        count += 1
-    if not count:
+    # Keep meter polling bounded even with several stereo inputs. Promote
+    # before squaring or taking the absolute value of the most negative sample.
+    if not raw or len(raw) % width:
         return None
-    rms = math.sqrt(total / count)
+    if width == 3:
+        octets = np.frombuffer(raw, dtype=np.uint8).reshape(-1, 3).astype(np.int32)
+        pcm = octets[:, 0] | (octets[:, 1] << 8) | (octets[:, 2] << 16)
+        samples = ((pcm ^ 0x800000) - 0x800000).astype(np.float64)
+    else:
+        samples = np.frombuffer(raw, dtype=f"<i{width}").astype(np.float64)
+    peak = float(np.abs(samples).max())
+    rms = math.sqrt(float(np.mean(samples * samples)))
     to_db = lambda v: -120.0 if v <= 0 else max(-120.0, round(20 * math.log10(v / full), 2))
     return {"peak_dbfs": to_db(peak), "rms_dbfs": to_db(rms), "seconds_recorded": round(available / rate, 3),
-            "clipped": peak >= full - 1, "frames": available, "window_seconds": round(count / channels / rate, 3)}
+            "clipped": peak >= full - 1, "frames": available, "window_seconds": round(samples.size / channels / rate, 3)}
 
 
 class ModeRequestError(ValueError):
@@ -325,7 +329,8 @@ class ShowDataRecorder:
             self.closed = True
             sha = self._digest.hexdigest()
             if self._gz is not None and not self.error:
-                footer = {"footer": True, "events": self.events, "sha256": sha, "closed_utc": time.time()}
+                footer = {"footer": True, "events": self.events, "sha256": sha, "closed_utc": time.time(),
+                          "elapsed_seconds": round(time.monotonic() - self._t0, 6)}
                 try:
                     self._gz.write(_line(footer))
                 except (OSError, ValueError) as exc:
@@ -339,19 +344,19 @@ class ShowDataRecorder:
             if self._raw is not None:
                 try:
                     os.fsync(self._raw.fileno())
-                except (OSError, ValueError):
-                    pass
+                except (OSError, ValueError) as exc:
+                    self.error = self.error or f"show data could not be synced: {exc}"
                 try:
                     self._raw.close()
-                except OSError:
-                    pass
+                except OSError as exc:
+                    self.error = self.error or f"show data could not be closed: {exc}"
             size = self.path.stat().st_size if self.path.exists() else 0
             self.summary = {"file": self.path.name, "events": self.events, "uncompressed_bytes": self.raw_bytes,
                             "bytes": size, "sha256": sha, "complete": not self.error, "error": self.error}
             return self.summary
 
 
-def iter_show_data(path: Path) -> Iterator[Dict[str, Any]]:
+def iter_show_data(path: Path, *, require_closed: bool = False) -> Iterator[Dict[str, Any]]:
     """Every whole line of a show-data file, header first, footer last if the take closed it.
 
     A file cut short by a crash yields every line up to the last one it holds in full; it never raises for a
@@ -363,13 +368,66 @@ def iter_show_data(path: Path) -> Iterator[Dict[str, Any]]:
         for block in iter(lambda: source.read(1 << 20), b""):
             try:
                 pending += decoder.decompress(block)
-            except zlib.error:
+            except zlib.error as exc:
+                if require_closed:
+                    raise ValueError("Damaged compressed show data") from exc
                 break
             *lines, pending = pending.split(b"\n")
             for raw in lines:
                 if raw:
                     yield json.loads(raw)
+    if require_closed and (not decoder.eof or decoder.unused_data or pending):
+        raise ValueError("Truncated or trailing show data")
     # A trailing partial line (no newline) is the unfinished write a crash cut off: it is not a record.
+
+
+def read_mode_record(folder: Path) -> Dict[str, Any]:
+    path = folder / MODE_RECORD_FILE
+    if path.is_symlink():
+        raise ValueError("Invalid recording mode file")
+    if not path.exists():
+        return {}
+    record = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(record, dict):
+        raise ValueError("Unreadable recording mode file")
+    return record
+
+
+def checked_show_data(path: Path) -> Iterator[Dict[str, Any]]:
+    """Validate the recorded events in one pass, withholding the footer until verified.
+
+    A crashed take may still have a usable prefix. A take marked complete must
+    match its capture receipt, even if someone removed the footer entirely.
+    """
+    if path.is_symlink():
+        raise ValueError("Invalid show data file")
+    receipt = read_mode_record(path.parent).get("show_data") or {}
+    closed = bool(receipt.get("complete"))
+    if closed and receipt.get("bytes") and path.stat().st_size != receipt["bytes"]:
+        raise ValueError("Recorded show data size changed")
+    digest = hashlib.sha256()
+    footer = None
+    events = 0
+    for obj in iter_show_data(path, require_closed=closed):
+        if footer is not None:
+            raise ValueError("Unexpected events after show data footer")
+        if obj.get("footer"):
+            footer = obj
+            continue
+        digest.update(_line(obj))
+        if not obj.get("header"):
+            events += 1
+        yield obj
+    if footer is None:
+        if closed:
+            raise ValueError("Recorded show data footer missing")
+        return
+    if ("sha256" in footer or receipt.get("sha256")) and (
+            footer.get("sha256") != digest.hexdigest() or footer.get("events") != events
+            or (closed and (receipt.get("sha256", digest.hexdigest()) != digest.hexdigest()
+                            or receipt.get("events", events) != events))):
+        raise ValueError("Recorded show data failed its integrity check")
+    yield footer
 
 
 def verify_show_data(path: Path) -> Dict[str, Any]:
@@ -511,6 +569,42 @@ def plan_program(intervals: List[Interval], segments: Dict[int, Segment], *, fra
             black(tail)
         cursor = end
     return origin, pieces
+
+
+def place_audio_pieces(pieces, origin, pauses):
+    """Map joined audio offsets to the running take clock, including device downtime.
+
+    Input starts are absolute, pause boundaries relative to the take origin.
+    Both Main Camera and scene reconstruction use this timing.
+    """
+    placed, offset, dropped = [], 0.0, []
+    for n, piece in enumerate(pieces, 1):
+        length = float(piece["media_seconds"])
+        show_t = float(piece["start"]) - origin
+        # Capture can straddle either edge of a pause. Slice on the wall
+        # clock before collapsing pauses, preserving offsets into the joined file.
+        cursor = max(0.0, show_t)
+        end = show_t + length
+        count = len(placed)
+        for pause_start, pause_end in [*pauses, (end, end)]:
+            if cursor >= end:
+                break
+            if pause_end <= cursor:
+                continue
+            stop = min(end, pause_start)
+            if stop > cursor:
+                head = cursor - show_t
+                span = {"from": round(offset + head, 6), "length": round(stop - cursor, 6),
+                        "at": round(cursor - sum(min(b, cursor) - a for a, b in pauses if a < cursor), 6),
+                        "ended_early": bool(piece.get("ended_early"))}
+                if head:
+                    span["head_cut"] = round(head, 6)
+                placed.append(span)
+            cursor = max(cursor, pause_end)
+        if len(placed) == count:
+            dropped.append(n)
+        offset += length
+    return placed, dropped
 
 
 def _piece_duration(piece: Dict[str, Any]) -> float:
@@ -824,8 +918,8 @@ class ModeTake:
         if seg.duration and seg.duration - wall > 0.75:
             seg.error = (f"the file holds {seg.duration:.2f} s for {wall:.2f} s of take: the source was not paced to "
                          "the clock (a test pattern does this), so this piece's timing is not the take's")
-        elif speed is not None and speed < 0.97 and wall >= 3.0:
-            seg.error = f"the encoder fell behind real time ({speed:.2f}x), so this piece is shorter than its stretch"
+        elif speed is not None and speed < 0.97 and wall >= 3.0 and (not seg.duration or seg.duration < wall * 0.97):
+            seg.error = f"this piece is shorter than its stretch (encoder speed {speed:.2f}x)"
         # An encoder that died before it was told to stop (a crash, or killed) ended its file when it died, not at
         # the stop request. Its last piece's timing says so (ended_early, with the moment it ended). Anchoring that
         # file at the stop request put its picture seconds late and cut the program short (found by
@@ -1174,6 +1268,10 @@ class ModeTake:
             return list(self._pending_media.values())
         self.state = "stopping"
         self.stopped_at = self.stopped_at or time.time()
+        # Stop the show clock at the operator's request. Waiting for encoder
+        # shutdown, probing and joins would append a frozen tail to the take.
+        if self.data is not None:
+            self.data.close()
         if self.pauses and self.pauses[-1][1] is None:
             self.pauses[-1][1] = self.stopped_at      # stopped while paused: the pause lasts to the stop
         if self._worker is not None and not self._worker.done():
@@ -1193,8 +1291,6 @@ class ModeTake:
         if self.microphone:
             jobs.append(self._stop_sound(self.microphone, microphone=True))
         results = await asyncio.gather(*jobs, return_exceptions=True)
-        if self.data is not None:
-            self.data.close()
         errors = [str(result) or type(result).__name__ for result in results if isinstance(result, BaseException)]
         if errors:
             self._write_record()
@@ -1202,7 +1298,12 @@ class ModeTake:
         self.state = "stopped"
         if self.mode == "main_camera":
             self.assembly = {"state": "pending"}
-        self._write_record()
+        try:
+            write_json(self.dir / MODE_RECORD_FILE, self.record())
+        except Exception:
+            # Keep the stopped media and its timing in memory for Stop retry.
+            self.state = "stopping"
+            raise
         return list(self._pending_media.values())
 
     # -- the program file ----------------------------------------------------------------------------------
@@ -1300,11 +1401,30 @@ class ModeTake:
         if mic_path is not None:
             chains.append("".join(labels) + f"concat=n={len(labels)}:v=1:a=0[vout]")
             m = input_of(mic_path)
-            mic_first = self._clock(mic["_stop_at"]) - mic["duration"]
-            offset = origin - mic_first
-            lead = f"atrim=start={offset:.6f}," if offset > 0 else ""
-            delay = f"adelay={int(round(-offset * 1000))}:all=1," if offset < 0 else ""
-            chains.append(f"[{m}:a:0]{lead}asetpts=PTS-STARTPTS,{delay}{fmt},apad,atrim=duration={total:.6f}[aout]")
+            timing = (mic.get("report") or {}).get("timing") or []
+            if timing and all(piece.get("media_seconds") and piece.get("start") is not None for piece in timing):
+                pauses = [(a - self.t0, b - self.t0) for a, b in self.pauses if b is not None]
+                spans, _ = place_audio_pieces(timing, self.t0, pauses)
+            else:
+                # Older captures have a duration but no individual piece clocks.
+                spans = [{"from": 0., "length": mic["duration"],
+                          "at": self._clock(mic["_stop_at"]) - mic["duration"] - self.t0}]
+            tracks = []
+            for k, span in enumerate(spans):
+                at = span["at"] - (origin - self.t0)
+                skip = max(0., -at)
+                length = min(span["length"] - skip, total - max(0., at))
+                if length <= 0:
+                    continue
+                delay = round(max(0., at) * 48000)
+                chains.append(f"[{m}:a:0]atrim=start={span['from'] + skip:.6f}:duration={length:.6f},"
+                              f"asetpts=PTS-STARTPTS,{fmt},adelay={delay}S:all=1[mic{k}]")
+                tracks.append(f"[mic{k}]")
+            if not tracks:
+                return {"state": "failed", "error": "No microphone samples overlap the Program picture."}
+            chains.append(f"anullsrc=r=48000:cl=stereo:duration={total:.6f}[bed]")
+            chains.append("[bed]" + "".join(tracks) +
+                          f"amix=inputs={len(tracks)+1}:normalize=0:duration=first:dropout_transition=0[aout]")
             audio_note = "the microphone, for the whole program"
         else:
             chains.append("".join(labels) + f"concat=n={len(labels)}:v=1:a=1[vout][aout]")
@@ -1660,6 +1780,28 @@ class RecordingModeController:
         if not_saved:
             raise ModeFinalizationError(
                 "Recorded media is kept but not yet registered: " + "; ".join(not_saved) + ". Stop again to retry.")
+        problems = []
+        if take.data and take.data.error:
+            problems.append({"source_id": "show_data", "phase": "stop", "error": take.data.error})
+        for entry in [*take.sound, *([take.microphone] if take.microphone else [])]:
+            if entry.get("state") in ("skipped", "none", "unavailable"):
+                continue
+            report = entry.get("report") or {}
+            reason = report.get("error") or "; ".join(report.get("warnings") or [])
+            if not reason and entry.get("state") in ("empty", "failed", "starting"):
+                reason = entry.get("note") or "No usable sound was saved"
+            if reason:
+                problems.append({"source_id": entry.get("source_id") or "microphone",
+                                 "phase": "stop", "error": reason})
+        for seg in take.segments.values():
+            reason = seg.error or seg.report.get("error") or "; ".join(seg.report.get("warnings") or [])
+            if reason:
+                problems.append({"source_id": seg.source_id, "phase": "stop", "error": reason})
+        if problems:
+            try:
+                self.recording.note_capture_errors(session_id, problems)
+            except (OSError, ValueError) as exc:
+                raise ModeFinalizationError(f"Could not save capture errors: {exc}. Stop again to retry.") from exc
         self._takes.pop(session_id, None)
         self._unsubscribe_if_idle()
         self._finished[session_id] = take
@@ -1699,7 +1841,7 @@ class RecordingModeController:
         if take.microphone and take.microphone.get("state") == "failed":
             problems.append({"source_id": "microphone", "error": take.microphone.get("note") or "could not be opened"})
         for note in take.notes:
-            if note.startswith("FFmpeg is not available") or note.startswith("Show data could not"):
+            if note.startswith(("FFmpeg is not available", "Show data could not", "The recording mode could not")):
                 problems.append({"source_id": None, "error": note})
         return problems
 

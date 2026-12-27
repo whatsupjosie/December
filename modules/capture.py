@@ -354,6 +354,9 @@ def _build_ffmpeg_output(profile, output_path: Path, *, live: bool = True) -> Li
         # Write each sound packet as it is made. Without this FFmpeg writes a WAV in 256 KB blocks (2.7 s of 48 kHz
         # mono): live meters cannot read finer than that, and a crash loses whatever is still in the block.
         args += ["-flush_packets", "1"]
+        if Path(output_path).suffix.lower() == ".wav":
+            # Reserve room for a 64-bit data length on long recordings.
+            args += ["-rf64", "auto"]
     elif live:
         muxing = _CRASH_SAFE_MUXING.get(Path(output_path).suffix.lower())
         if muxing:
@@ -888,9 +891,15 @@ class FFmpegCaptureEngine:
             warnings.append("FFmpeg never opened the input: nothing connected to this listener, or the device or address could not be opened")
         if size == 0:
             warnings.append("No media was written for this source")
-        if speed is not None and speed < _LAG_SPEED and recorded >= 3.0:
-            if len(pieces) > 1:
-                warnings.append(f"Capture covered {speed:.0%} of its active window: this recording is shorter "
+        # FFmpeg's final speed includes encoder drain and muxing after Stop.
+        # Use the measured media clock when possible, even if a short source
+        # exited cleanly at 1x. Retain the speed estimate for unprobed media.
+        durations = [duration for duration in measured_durations if duration is not None]
+        measured = sum(durations) if durations and len(durations) == len(measured_durations) else None
+        coverage = measured / recorded if measured is not None and recorded > 0 else speed
+        if coverage is not None and coverage < _LAG_SPEED and recorded >= 3.0:
+            if len(pieces) > 1 or measured is not None:
+                warnings.append(f"Capture covered {coverage:.0%} of its active window: this recording is shorter "
                                 "than the take. Check camera startup or reconnect delays and encoder load.")
             else:
                 warnings.append(f"Encoder ran at {speed:.2f}x real time: this recording is shorter than the take "
@@ -907,12 +916,7 @@ class FFmpegCaptureEngine:
                   "warnings": warnings, "log": cp.log_path.as_posix() if cp.log_path else None}
         # Measured file time is independent of the legacy active-window total,
         # which also includes time spent waiting for the encoder or source.
-        durations = [duration for duration in measured_durations if duration is not None]
-        report["media_seconds"] = (
-            round(sum(durations), 4)
-            if durations and len(durations) == len(measured_durations) and cp.proc.returncode is not None
-            else None
-        )
+        report["media_seconds"] = round(measured, 4) if measured is not None and cp.proc.returncode is not None else None
         suspended = cp.suspended_seconds(end)
         if suspended > 0 or len(pieces) > 1:
             report["paused_seconds"] = round(suspended, 2)
@@ -1045,15 +1049,15 @@ class FFmpegCaptureEngine:
                 if moved.exists():
                     raise FileExistsError(moved.name)
                 os.rename(first.path, moved)
+                if first.path.name in cp.piece_seconds:          # its measured length follows it
+                    cp.piece_seconds[moved.name] = cp.piece_seconds.pop(first.path.name)
+                first.path = moved
+                cp.join["pieces"][0] = moved.name
                 if first.log_path and first.log_path.exists():
                     log_moved = moved.with_name(moved.name + _LOG_SUFFIX)
                     if not log_moved.exists():
                         os.rename(first.log_path, log_moved)
                         first.log_path = log_moved
-                if first.path.name in cp.piece_seconds:          # its measured length follows it
-                    cp.piece_seconds[moved.name] = cp.piece_seconds.pop(first.path.name)
-                first.path = moved
-                cp.join["pieces"][0] = moved.name
             usable = [p for p in pieces if p.path.is_file() and p.path.stat().st_size > 0]
             listing = folder / f".{cp.output_path.name}.pieces.txt"
             listing.write_text("ffconcat version 1.0\n" + "".join(
@@ -1063,7 +1067,10 @@ class FFmpegCaptureEngine:
                 raise FileExistsError(joining.name if joining.exists() else cp.output_path.name)
             log_path = cp.output_path.with_name(cp.output_path.name + _LOG_SUFFIX)
             cmd = [self._bin, "-n", "-hide_banner", "-nostdin", "-f", "concat", "-safe", "0", "-i", listing.name,
-                   "-map", "0", "-c", "copy", joining.name]
+                   "-map", "0", "-c", "copy"]
+            if joining.suffix.lower() == ".wav":
+                cmd += ["-rf64", "auto"]
+            cmd.append(joining.name)
             with open(log_path, "ab") as log:
                 proc = await asyncio.create_subprocess_exec(*cmd, cwd=str(folder), stdin=asyncio.subprocess.DEVNULL,
                                                             stdout=asyncio.subprocess.DEVNULL, stderr=log,
@@ -1073,20 +1080,24 @@ class FFmpegCaptureEngine:
             if proc.returncode != 0 or not joining.is_file():
                 raise RuntimeError(f"FFmpeg exited with status {proc.returncode}: {self._log_tail(log_path, 2)}")
             problem = await asyncio.to_thread(_joined_problem, joining, [p.path for p in usable])
-            if problem == _JOIN_UNCHECKED:
-                # The joined file takes the take's name, but nothing proves it whole, so every piece stays beside it.
-                os.rename(joining, cp.output_path)
-                listing.unlink()
-                cp.join = {"state": "unchecked", "pieces": cp.join["pieces"], "file": cp.output_path.name,
-                           "kept": [str(p.path) for p in usable], "error": problem}
-                return
-            if problem:
+            if problem and problem != _JOIN_UNCHECKED:
                 raise RuntimeError(problem)
             os.rename(joining, cp.output_path)
-            for piece in usable:
-                piece.path.unlink()
-            listing.unlink()
-            cp.join = {"state": "joined", "pieces": cp.join["pieces"], "file": cp.output_path.name}
+            # Publication succeeds before cleanup. A locked piece or listing
+            # cannot demote the completed recording or erase it from handoff.
+            if problem == _JOIN_UNCHECKED:
+                cp.join = {"state": "unchecked", "pieces": cp.join["pieces"], "file": cp.output_path.name,
+                           "kept": [str(p.path) for p in usable], "error": problem}
+                cleanup = [listing]
+            else:
+                cp.join = {"state": "joined", "pieces": cp.join["pieces"], "file": cp.output_path.name}
+                cleanup = [p.path for p in usable] + [listing]
+            for path in cleanup:
+                try:
+                    path.unlink()
+                except OSError as exc:
+                    cp.join.setdefault("cleanup_pending", []).append(path.name)
+                    logger.warning("Joined recording retained. Could not remove %s: %s", path, exc)
         except Exception as exc:
             logger.error("Pieces of %s could not be joined: %s", cp.output_path, exc)
             kept = [str(p.path) for p in pieces if p.path.is_file() and p.path.stat().st_size > 0]

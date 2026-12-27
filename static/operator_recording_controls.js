@@ -2,7 +2,7 @@
 (function(root){const api=(function factory(){
   "use strict";
   const labels={camcorder:"Normal camcorder",data_only:"Data only",main_camera:"Main camera only"};
-  function buildPayload(snapshot,mode,selected){
+  function buildPayload(snapshot,mode,selected,microphone=""){
     if(!snapshot || !Array.isArray(snapshot.sources)) throw Error("Camera registry unavailable");
     if(!Object.prototype.hasOwnProperty.call(labels,mode)) throw Error("Unknown recording mode");
     const known=new Set(snapshot.sources.map(s=>String(s.id)));
@@ -10,7 +10,8 @@
     if(!sources.length) throw Error("Select at least one source");
     if(sources.some(id=>!known.has(id))) throw Error("A selected camera is no longer registered");
     if(mode==="main_camera"&&(!snapshot.program||!sources.includes(String(snapshot.program)))) throw Error("Select the current Program camera for main-camera recording");
-    return {mode,sources,profile_id:"broadcast_mp4",record_data:true,countdown_seconds:0};
+    const input=microphone.trim();
+    return {mode,sources,...(input?{audio_input:input}:{}),profile_id:"broadcast_mp4",record_data:true,countdown_seconds:0};
   }
   function errorText(body,status){
     const detail=body?.detail;
@@ -37,7 +38,81 @@
     legend.textContent="Recording sources (select all required angles and audio sources)";
     const status=document.createElement("output");status.setAttribute("role","status");status.style.display="block";
     const check=document.createElement("button");check.type="button";check.textContent="CHECK READINESS";
-    panel.append(modeLabel,legend,sourceList,check,status);
+    const mic=document.createElement("input"),micLabel=document.createElement("label");
+    const devices=document.createElement("datalist"),discover=document.createElement("button");
+    const help=document.createElement("div"),micStatus=document.createElement("output");
+    devices.id=id+"MicInputs";mic.setAttribute("list",devices.id);
+    mic.setAttribute("aria-label","Host microphone");mic.autocomplete="off";
+    mic.placeholder="Optional device on recording host";mic.maxLength=300;
+    mic.style.cssText="display:block;box-sizing:border-box;width:100%";
+    micLabel.textContent="Host microphone";micLabel.append(mic);
+    discover.type="button";discover.textContent="FIND MICROPHONES";
+    micStatus.setAttribute("role","status");
+    function explainMic(){
+      help.textContent=!mic.value.trim()?"No extra microphone selected. Only available source audio will be recorded.":
+        mode.value==="camcorder"?"Microphone replaces the first selected source’s audio.":
+        "The microphone records to a separate WAV alongside available source audio.";
+    }
+    let scanning=false;
+    discover.onclick=async()=>{
+      scanning=true;setLocked(locked);micStatus.textContent=" Looking for inputs…";
+      try{
+        const {inputs}=await request("/api/live-sources/audio-inputs");
+        devices.replaceChildren();
+        for(const item of inputs){
+          const option=document.createElement("option");option.value=item.input;option.label=item.label;devices.append(option);
+        }
+        micStatus.textContent=inputs.length?" Choose a device in the microphone field.":" No devices listed. Enter a host device name manually.";
+      }catch(error){micStatus.textContent=" "+error.message;}
+      finally{scanning=false;setLocked(locked);}
+    };
+    mic.oninput=()=>{revision++;explainMic();status.textContent="Microphone changed. Check readiness again.";};
+    explainMic();
+    const monitor=document.createElement("div");
+    monitor.setAttribute("aria-label","Recorded input levels");
+    monitor.setAttribute("role","group");
+    monitor.style.cssText="white-space:pre-line;font-variant-numeric:tabular-nums";
+    panel.append(modeLabel,legend,sourceList,micLabel,devices,discover,micStatus,help,monitor,check,status);
+    // Only the files currently being written can confirm incoming samples.
+    // A late poll from before Pause or another take cannot update the display.
+    let watching="",generation=0,timer;
+    function renderLevels(message,warning=false){
+      monitor.textContent=message;monitor.style.color=warning?"#ffba80":"";
+    }
+    function observe(take){
+      const active=take.live&&take.verified&&take.id;
+      const key=active?[take.id,take.state,take.record?.mode].join("/"):"";
+      if(key===watching)return;
+      watching=key;clearTimeout(timer);
+      const current=++generation;
+      if(!active)return renderLevels("");
+      if(take.state==="paused")return renderLevels("Audio paused");
+      if(take.state!=="active")return renderLevels("Waiting for recording to start");
+      if(take.record?.mode==="camcorder")return renderLevels("Embedded audio · no separate WAV meter");
+      const started=Date.now();
+      renderLevels("Waiting for recorded audio…");
+      async function poll(){
+        try{
+          const data=await request("/api/program-audio/meters");
+          if(current!==generation)return;
+          const inputs=data.recording_inputs.filter(row=>row.session_id===take.id);
+          const lines=inputs.map(row=>{
+            const level=row.levels;
+            if(row.state!=="live")return row.source_id+" · "+row.state;
+            const peak=level?.peak_dbfs;
+            const signal=level?.clipped?"CLIPPING":peak==null?"waiting for samples":
+              peak<=-100?"silence":peak.toFixed(1)+" dBFS";
+            return row.source_id+" · "+signal+" · "+level.seconds_recorded.toFixed(1)+" s recorded";
+          });
+          if(!lines.length)lines.push(Date.now()-started<5000?"Waiting for recorded audio…":"No separate audio input detected");
+          renderLevels(lines.join("\n"),!inputs.length||inputs.some(row=>row.stale||row.levels?.clipped||row.levels?.peak_dbfs<=-100));
+        }catch(error){
+          if(current===generation)renderLevels("Audio not confirmed · "+error.message,true);
+        }
+        if(current===generation)timer=setTimeout(poll,750);
+      }
+      poll();
+    }
     let snapshot=null,selection=new Set(),explicit=false,signature="",locked=false,checking=false,revision=0;
     function setSnapshot(next){
       if(!next||!Array.isArray(next.sources))return;
@@ -64,16 +139,16 @@
       }
       setLocked(locked);
     }
-    function setLocked(value){locked=!!value;const disabled=locked||checking;mode.disabled=disabled;check.disabled=disabled;sourceList.querySelectorAll("input").forEach(x=>x.disabled=disabled);}
+    function setLocked(value){locked=!!value;const disabled=locked||checking;mode.disabled=disabled;mic.disabled=disabled;discover.disabled=disabled||scanning;check.disabled=disabled;sourceList.querySelectorAll("input").forEach(x=>x.disabled=disabled);}
     async function prepare(){
       if(checking)throw Error("Readiness check already in progress");checking=true;setLocked(locked);
       try{
       setSnapshot(await request("/api/switcher/state"));
-      const payload=buildPayload(snapshot,mode.value,[...selection]);const checkedRevision=revision;
+      const payload=buildPayload(snapshot,mode.value,[...selection],mic.value);const checkedRevision=revision;
       status.textContent="Checking selected sources and recording profile...";
       const report=await request("/api/recording/preflight",{
         sources:payload.sources,profile_id:payload.profile_id,mode:payload.mode,
-        record_data:payload.record_data,host_override:false
+        record_data:payload.record_data,host_override:false,audio_input:payload.audio_input
       });
       if(checkedRevision!==revision)throw Error("Camera registry or selection changed during readiness check");
       if(typeof report.ready!=="boolean"||!Array.isArray(report.issues))throw Error("Invalid readiness report");
@@ -85,10 +160,10 @@
       return payload;
       }finally{checking=false;setLocked(locked);}
     }
-    mode.addEventListener("change",()=>{revision++;status.textContent="Mode changed; check readiness again.";});
+    mode.addEventListener("change",()=>{explainMic();revision++;status.textContent="Mode changed; check readiness again.";});
     check.addEventListener("click",async()=>{check.disabled=true;try{await prepare();}catch(e){status.textContent="Not ready: "+e.message;}finally{setLocked(locked);}});
     status.textContent="Waiting for verified camera registry.";
-    return {setSnapshot,setLocked,prepare};
+    return {setSnapshot,setLocked,prepare,observe};
   }
   return {labels,buildPayload,errorText,mount};
 })();if(typeof module==="object"&&module.exports)module.exports=api;else root.PubCastRecordingControls=api;})(typeof globalThis!=="undefined"?globalThis:this);

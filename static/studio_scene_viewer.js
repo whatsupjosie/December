@@ -230,7 +230,9 @@ async function run(exportVideo) {
           }
           lastAdvance=now;
         }
-        const next=Math.min(target,clock+.1,sampled);
+        // Advance to the observed clock in a single paint. The rig substeps
+        // its animation internally without rendering missed display refreshes.
+        const next=Math.min(target,clock+1,sampled);
         if(count)draw(next-clock,[],next);
         clock = next;
       }

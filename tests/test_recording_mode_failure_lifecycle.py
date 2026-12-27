@@ -319,3 +319,51 @@ def test_failed_program_start_uses_reserved_output_without_touching_an_existing_
         assert saved["program"]["segments"][0]["file"] == actual.name
 
     asyncio.run(scenario())
+
+
+def test_stop_closes_scene_before_encoder_drain_and_retries_failed_metadata(tmp_path, monkeypatch):
+    from modules import recording_modes as modes
+
+    async def scenario():
+        recording, session, engine, controller, mic, _ = setup_mode(tmp_path, monkeypatch, kind="microphone")
+        await controller.begin(session, audio_input=mic)
+        take = controller._takes[session.session_id]
+        stop = engine.stop
+
+        async def drain(key):
+            assert take.data.closed
+            assert not take.data.record("after.stop", {})
+            return await stop(key)
+
+        monkeypatch.setattr(engine, "stop", drain)
+        write = modes.write_json
+
+        def full_disk(path, value):
+            if path.name == modes.MODE_RECORD_FILE:
+                raise OSError("disk full")
+            return write(path, value)
+
+        monkeypatch.setattr(modes, "write_json", full_disk)
+        with pytest.raises(ModeFinalizationError, match="disk full"):
+            await controller.end(session.session_id)
+        assert not engine.live
+        monkeypatch.setattr(modes, "write_json", write)
+        await controller.end(session.session_id)
+        assert len(engine.stop_calls) == len(session.artifacts) == 1
+        saved = json.loads((take.dir / modes.MODE_RECORD_FILE).read_text())
+        assert saved["state"] == "stopped" and saved["microphone"]["file"] == "microphone.wav"
+    asyncio.run(scenario())
+
+
+def test_failed_microphone_is_named_on_the_session_after_restart(tmp_path, monkeypatch):
+    async def scenario():
+        recording, session, engine, controller, mic, _ = setup_mode(tmp_path, monkeypatch, kind="microphone")
+        await controller.begin(session, audio_input=mic)
+        monkeypatch.setattr(engine, "report", lambda key: [{"failed": True, "error": "input disconnected"}])
+        await controller.end(session.session_id)
+        recording.stop_session(session.session_id)
+        reopened = create_recording_service(tmp_path, recording.cameras)
+        errors = reopened.get_session(session.session_id).capture_errors
+        assert errors == [{"source_id": "microphone", "phase": "stop", "error": "input disconnected"}]
+        assert session.artifacts[0].file_path.exists()
+    asyncio.run(scenario())

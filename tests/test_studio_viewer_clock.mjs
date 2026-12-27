@@ -70,3 +70,16 @@ await controls["master-download"].onclick();
 assert.match(controls.status.textContent, /Please retry/);
 assert.equal(controls["master-download"].disabled, false);
 assert.equal(controls["master-download"].hidden, false);
+
+// A slow display must advance the animation without painting a backlog of
+// invisible intermediate pictures on each refresh.
+controls.sound.checked = false;
+let paints = 0, advanced = 0;
+time = 0;
+globalThis.requestAnimationFrame = callback => callback(time += 500);
+window.PubCastReconstruct.inspectFrame = frame => { paints++; advanced += frame.dt; };
+globalThis.fetch = async () => new Response([rows[0], {end:2}].map(r=>JSON.stringify(r)+"\n").join(""));
+await controls.play.onclick();
+assert.equal(controls.status.textContent, "1 recorded updates played.");
+assert.equal(advanced, 2);
+assert.equal(paints, 5); // opening picture and four refreshes

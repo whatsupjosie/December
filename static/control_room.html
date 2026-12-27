@@ -167,6 +167,7 @@ const sessionTracker=window.PubCastRecordingSession.create({key:"image_console_t
   activeRecordingSessionId=s.id;isRec=s.live;recordingPaused=s.state==="paused";recStart=Number(s.record?.started_at)*1000||Date.now();
   failedRecordingSources=[...new Set([...captureFailures(s.record?.capture_errors),...captureFailures((s.record?.capture_report||[]).filter(r=>r?.warnings?.length))])];
   recordingOptions.setLocked(s.locked);
+  recordingOptions.observe(s);
   document.getElementById("rec-active-id").textContent=s.id||s.last;
   document.getElementById("rec-status-badge").textContent=s.identityBlocked?"OPERATOR CHANGED":s.busy?"WORKING":s.state.toUpperCase();
   document.getElementById("rec-status-badge").style.background=s.identityBlocked||!s.verified&&s.id||failedRecordingSources.length?"#9d302f":s.state==="active"?"#c22":s.state==="paused"?"#a80":"#555";

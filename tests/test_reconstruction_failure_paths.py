@@ -255,3 +255,25 @@ def test_external_program_cuts_keep_animation_resets_and_cast_changes_through_a_
     assert len(raw) == 10 * pixels
     for index in [0, 1, 3, 4, 5, 6]:
         assert max(raw[index * pixels:(index + 1) * pixels]) <= 2
+
+
+def test_playback_catches_up_the_rig_without_changing_live_camera_timing():
+    async def check():
+        stage = {"package": "news", "performers": [
+            {"id": "replay", "avatar": "male", "position": [0.35, 0.82]},
+            {"id": "live", "avatar": "male", "position": [0.65, 0.82]},
+        ]}
+        async with RenderHost(browser_info()) as host:
+            await host.prepare(stage)
+            values = await host.page.evaluate("""scene => {
+                for (const actor of scene.performers)
+                    if (!PubCastGLB.playClip(actor.id, 'Wave')) throw Error("Wave unavailable");
+                PubCastReconstruct.inspectFrame({scene:{...scene,performers:[scene.performers[0]]},
+                    shot:{center:[.5,.5],zoom:1},stamp:1,dt:.45});
+                const ctx = document.createElement("canvas").getContext("2d");
+                if (!PubCastGLB.draw(ctx, 'live', 150, 145, 120, {dt:.45}))
+                    throw Error("Live actor unavailable");
+                return scene.performers.map(actor => PubCastGLB.info(actor.id).gesture.elapsed);
+            }""", stage)
+            assert values == pytest.approx([.45, .1])
+    asyncio.run(check())

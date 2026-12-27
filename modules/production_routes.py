@@ -295,7 +295,9 @@ def create_production_router(
             capture_start_tasks[session_id] = task
             task.add_done_callback(lambda _: capture_start_tasks.pop(session_id, None))
         paths = await asyncio.shield(task)
-        _note_capture_errors(session_id, _engine_failures(session_id, "start"))
+        problems = [{"source_id": item.get("source_id") or "recording", "phase": "start",
+                     "error": item["error"]} for item in recording_modes.start_problems(session_id)]
+        _note_capture_errors(session_id, _engine_failures(session_id, "start") + problems)
         if session_id in capture_stop_tasks or session.state != RecordingState.ACTIVE:
             raise HTTPException(409, "Recording was stopped while its cameras were starting")
         return [str(path) for path in paths]
@@ -306,10 +308,15 @@ def create_production_router(
             await asyncio.shield(starting)
         session_audio_inputs.pop(session_id, None)
         session_mode_options.pop(session_id, None)
+        mode_error = None
         try:
             mode_artifacts = await recording_modes.end(session_id)
         except ModeFinalizationError as exc:
-            raise CaptureNotFinished(str(exc)) from exc
+            if recording_modes.owns_capture(session_id) or not capture_engine or not capture_engine.is_capturing(session_id):
+                raise CaptureNotFinished(str(exc)) from exc
+            # In camcorder mode the encoder runs independently of the scene
+            # journal. A failed journal write must never leave it recording.
+            mode_error, mode_artifacts = exc, None
         if mode_artifacts is not None:      # data only / main camera: the mode recorded and registered its own media
             return mode_artifacts
         if capture_engine is None or not getattr(capture_engine, "available", False):
@@ -323,6 +330,8 @@ def create_production_router(
             queued = {item["path"].as_posix() for item in pending}
             pending.extend({"path": Path(path), "synthetic": Path(path).as_posix() in synthetic}
                            for path in paths if Path(path).as_posix() not in queued)
+        if mode_error is not None:
+            raise CaptureNotFinished(str(mode_error)) from mode_error
         reports = getattr(capture_engine, "report", lambda _session_id: [])(session_id) or []
         persist_report = getattr(recording, "write_capture_report", None)
         if reports and callable(persist_report):
@@ -744,6 +753,7 @@ def create_production_router(
         """Execute a stable studio action by ID for console art or hotspot overlays."""
         body = await _json_dict(request)
         actor = str(identity.get("user_id") or "director")
+        microphone = _microphone_input(body) if action_id in ("recording.preflight", "recording.start") else None
         stop_artifacts: Optional[List[Dict[str, Any]]] = None
         if action_id == "recording.stop":
             # The media is finished before the take is closed, the same order as the stop route; closing
@@ -763,7 +773,7 @@ def create_production_router(
                 cameras=cameras,
                 recording=recording,
                 audio_state=program_audio_state,
-                actor=actor,
+                actor=actor, audio_input=microphone,
             )
         except ValueError as exc:
             raise HTTPException(400, str(exc))
@@ -775,7 +785,7 @@ def create_production_router(
             session_id = session_data.get("session_id")
             if session_id:
                 session = recording.get_session(session_id)
-                capture_paths = await _start_capture_for_session(session)
+                capture_paths = await _start_with_options(session, microphone, sources_named=bool(body.get("sources")))
                 if capture_paths:
                     session_data["capture_paths"] = capture_paths
                 start_errors = _start_errors(session)
@@ -814,6 +824,19 @@ def create_production_router(
                 },
             })
         return response
+
+    async def _start_with_options(session, microphone, *, sources_named: bool, arm_preview: bool = False):
+        # A countdown keeps these options until activation. Immediate starts
+        # hand ownership to the shielded capture task before the first await.
+        if microphone is not None:
+            session_audio_inputs[session.session_id] = microphone
+        session_mode_options[session.session_id] = {"arm_preview": arm_preview, "sources_named": sources_named}
+        try:
+            return await _start_capture_for_session(session)
+        finally:
+            if session.state == RecordingState.ACTIVE:
+                session_audio_inputs.pop(session.session_id, None)
+
     @router.post("/api/recording/start")
     async def start_recording(request: Request, identity: Dict[str, Any] = Depends(require_role("mod"))):
         """Start a new recording session."""
@@ -856,14 +879,8 @@ def create_production_router(
         except (ValueError, PermissionError, KeyError) as exc:
             raise HTTPException(400, str(exc))
 
-        if microphone is not None:
-            session_audio_inputs[session.session_id] = microphone
-        session_mode_options[session.session_id] = {"arm_preview": arm_preview, "sources_named": sources_named}
-        try:
-            capture_paths = await _start_capture_for_session(session)
-        finally:
-            if session.state == RecordingState.ACTIVE:
-                session_audio_inputs.pop(session.session_id, None)
+        capture_paths = await _start_with_options(session, microphone, sources_named=sources_named,
+                                                  arm_preview=arm_preview)
 
         if hub:
             await hub.broadcast_system_event({

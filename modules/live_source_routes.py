@@ -10,6 +10,7 @@ stream key in the address is the secret that stops anyone else pushing into it.
 """
 from __future__ import annotations
 
+import asyncio
 import re
 import secrets
 import socket
@@ -62,8 +63,8 @@ def create_live_source_router(cameras: Any) -> APIRouter:
 
     @router.get("/audio-inputs")
     async def audio_inputs(identity: Dict[str, Any] = Depends(require_role("crew"))):
-        return {"inputs": list_audio_inputs(),
-                "use": "send one as audio_input in POST /api/recording/start; it is recorded with the first source"}
+        return {"inputs": await asyncio.to_thread(list_audio_inputs),
+                "use": "Send audio_input at start. Camcorder replaces the first source audio. Other modes save a microphone WAV."}
 
     @router.post("/listener")
     async def register_listener(body: Dict[str, Any], identity: Dict[str, Any] = Depends(require_role("mod"))):

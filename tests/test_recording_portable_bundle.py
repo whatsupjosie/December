@@ -317,3 +317,30 @@ def test_changed_export_rejected_after_ticket_issue(tmp_path):
         form = {"ticket": response.json()["ticket"]}
         assert client.post("/api/recording-export/download", data=form).status_code == 409
         assert client.post("/api/recording-export/download", data=form).status_code == 403
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg") or not shutil.which("ffprobe"), reason="FFmpeg tools required")
+@pytest.mark.parametrize("sound_seconds,expected_samples", [("0.566667", 27200), ("0.750000", 36000)])
+def test_edit_exports_remove_aac_packet_padding_without_cutting_a_longer_track(tmp_path, sound_seconds, expected_samples):
+    import subprocess
+
+    service = create_recording_service(tmp_path / "host", create_default_cameras())
+    session = service.start_session("pcm-edit", ["wide_shot"], profile_id="broadcast_mp4",
+                                    operator="director", countdown_seconds=0)
+    source = tmp_path / "source.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=s=128x72:r=30:d=0.56",
+                    "-f", "lavfi", "-i", f"sine=440:sample_rate=48000:duration={sound_seconds}",
+                    "-c:v", "libx264", "-c:a", "aac", str(source)], check=True)
+    service.register_artifact(session.session_id, source)
+    service.stop_session(session.session_id)
+    for container in (ContainerFormat.MOV, ContainerFormat.WAV):
+        with ZipFile(service.export_session(session.session_id, container=container)) as bundle:
+            receipt = json.loads(bundle.read("EXPORT_MANIFEST.json"))
+            assert not receipt["warnings"]
+            item, = receipt["derived"]
+            assert bundle.read(item["source_member"]) == source.read_bytes()
+            rendered = tmp_path / f"edit.{container.value}"
+            rendered.write_bytes(bundle.read(item["path"]))
+        samples = subprocess.check_output(["ffmpeg", "-v", "error", "-i", str(rendered),
+                                           "-vn", "-ac", "1", "-f", "s16le", "-"])
+        assert len(samples) // 2 == expected_samples

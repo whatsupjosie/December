@@ -5306,8 +5306,12 @@ async def vod_download(session_id: str, artifact_name: str):
         raise HTTPException(404, "Recording session not found")
     for art in getattr(session, "artifacts", []):
         if art.name == artifact_name:
-            if not art.file_path.is_file():
-                raise HTTPException(404, "Artifact file missing on disk")
+            try:
+                await asyncio.to_thread(recording.verify_artifact, session, art)
+            except OSError as exc:
+                raise HTTPException(404, "Artifact file unavailable on disk") from exc
+            except ValueError as exc:
+                raise HTTPException(409, "Recording failed its integrity check") from exc
             return FileResponse(art.file_path, filename=art.file_path.name)
     raise HTTPException(404, "Artifact not found")
 

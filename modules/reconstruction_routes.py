@@ -28,7 +28,7 @@ from modules.performance_capture import PerformanceFrame
 from modules.persistence import read_json, write_json
 
 from modules.recording import RecordingState, delivery_version
-from modules.recording_modes import SHOW_DATA_FILE, iter_show_data
+from modules.recording_modes import SHOW_DATA_FILE, checked_show_data, iter_show_data
 from modules.reconstruction import (HOST_DIR, DEFAULT_SIZE, FPS_CHOICES, QUALITY, SIZES, ReconstructionError, Request,
                                     check_camera, find_browser, preview_audio, reconstruct)
 from modules.route_security import require_role
@@ -183,14 +183,16 @@ class ReconstructionService:
             elapsed = offset = 0.0
             paused = origin = None
             try:
-                for item in iter_show_data(path):
+                for item in checked_show_data(path):
                     if item.get("header"):
                         origin = item.get("utc_origin")
                         yield json.dumps({"seconds": 0, "switch": {"source": item.get("program")}}) + "\n"
                         continue
                     if item.get("footer"):
-                        if origin is not None and item.get("closed_utc") is not None:
+                        end = item.get("elapsed_seconds")
+                        if end is None and origin is not None and item.get("closed_utc") is not None:
                             end = float(item["closed_utc"]) - float(origin)
+                        if end is not None:
                             elapsed = max(elapsed, (paused if paused is not None else end) - offset)
                         break
                     stamp = float(item.get("t", 0))
@@ -256,7 +258,7 @@ class ReconstructionService:
         markers = 0
         frames = 0
         complete = False
-        for item in iter_show_data(path):
+        for item in checked_show_data(path):
             if item.get("header"):
                 for camera in item.get("cameras", []):
                     key = camera.get("source_id")
@@ -327,6 +329,7 @@ class ReconstructionService:
 
             try:
                 manifest = await reconstruct(take_dir, request, progress=progress,
+                                             artifacts=self.recording.get_session(job["session_id"]).artifacts,
                                              cancelled=lambda: job["state"] == "cancelling", browser=self.browser)
                 self._finish(job, manifest)
             except ReconstructionError as exc:
@@ -387,7 +390,7 @@ def create_reconstruction_router(service: ReconstructionService) -> APIRouter:
             if audio_lock.locked():
                 raise HTTPException(409, "Another preview mix is in progress.")
             async with audio_lock:
-                data = await asyncio.to_thread(preview_audio, path.parent)
+                data = await asyncio.to_thread(preview_audio, path.parent, service.recording.get_session(session_id).artifacts)
             return Response(data, status_code=200 if data else 204, media_type="audio/mp4",
                             headers={"Cache-Control":"no-store"})
         except KeyError:

@@ -9,6 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Dict, List, Mapping, Optional
 
+from .audio_input_spec import AudioInput, parse_audio_input
 from .cameras import CameraManager
 from .program_audio import ProgramAudioState, apply_audio_event
 from .recording import RecordingService
@@ -81,6 +82,7 @@ def execute_studio_action(
     recording: RecordingService,
     audio_state: ProgramAudioState,
     actor: str = "director",
+    audio_input: Optional[AudioInput] = None,
 ) -> Dict[str, Any]:
     body = dict(payload or {})
     action_id = str(action_id or "").strip()
@@ -88,6 +90,9 @@ def execute_studio_action(
     # "false" as text is truthy in Python and would grant the override; only a real boolean is taken.
     if action_id in {"recording.start", "recording.preflight"} and not isinstance(body.get("host_override", False), bool):
         raise ValueError("host_override must be a boolean")
+
+    if action_id in {"recording.preflight", "recording.start"} and audio_input is None and body.get("audio_input"):
+        audio_input = parse_audio_input(body["audio_input"])
 
     if action_id == "studio.readiness":
         result = studio_readiness(cameras, recording, audio_status=audio_state.status())
@@ -123,6 +128,7 @@ def execute_studio_action(
             sources=sources,
             profile_id=str(body.get("profile_id") or "broadcast_mp4"),
             host_override=bool(body.get("host_override")),
+            mode=body.get("mode"), record_data=body.get("record_data", True), audio_input=audio_input,
         )
     elif action_id == "recording.start":
         if not _confirmed(body):
@@ -139,7 +145,7 @@ def execute_studio_action(
             operator=actor,
             countdown_seconds=int(body.get("countdown_seconds", 0) or 0),
             host_override=bool(body.get("host_override")),
-            mode=mode,
+            mode=mode, audio_input=audio_input,
             record_data=body.get("record_data", True),
         )
         result = session.to_dict()

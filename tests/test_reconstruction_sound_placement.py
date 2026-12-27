@@ -112,3 +112,72 @@ def test_mixed_audio_excludes_paused_samples_and_keeps_gap(tmp_path):
     assert samples[::2] == samples[1::2]
     samples = samples[::2]
     assert [samples[i] for i in (12000, 60000, 84000, 108000)] == [2000, 4000, 0, 6000]
+
+
+def test_main_camera_microphone_keeps_reconnect_gap_and_trims_before_picture(tmp_path):
+    """Measure the encoded Program, including the silent hole after a pause."""
+    import dataclasses
+    import subprocess
+    import wave
+    from types import SimpleNamespace
+    import numpy as np
+    from modules.cameras import create_default_cameras
+    from modules.recording import create_recording_service
+    from modules.recording_modes import ModeTake, Interval
+
+    svc = create_recording_service(tmp_path, create_default_cameras())
+    profile = dataclasses.replace(svc.get_profile("broadcast_mp4"), frame_rate="30", resolution="160x90")
+    # Wall clock starts at 100. First picture at 100.25. Pause 101 to 102.
+    # One second of tone, then the reopened mic starts at 102.5.
+    mic = tmp_path / "mic.wav"
+    with wave.open(str(mic), "wb") as f:
+        f.setparams((1, 2, 48000, 0, "NONE", "uncompressed"))
+        f.writeframes((12000 * np.sin(np.arange(96000) * 440 * 2 * np.pi / 48000)).astype("<i2").tobytes())
+    take = SimpleNamespace(dir=tmp_path, t0=100., stopped_at=103.5, segments={}, cuts=[],
+                           intervals=[Interval(None, None, "no_capture_engine", start=100.25, end=103.5)],
+                           pauses=[[101., 102.]], microphone={
+                               "file": "mic.wav", "duration": 2., "state": "recorded", "_stop_at": 103.5,
+                               "report": {"timing": [{"start": 100., "media_seconds": 1.},
+                                                     {"start": 102.5, "media_seconds": 1.}]}})
+    take._clock = lambda t: ModeTake._clock(take, t)
+    result = ModeTake._render_program(take, profile)
+    assert result["state"] == "complete", result
+    pcm = subprocess.check_output(["ffmpeg", "-v", "error", "-i", str(tmp_path / result["file"]),
+                                   "-vn", "-ac", "1", "-ar", "48000", "-f", "s16le", "-"])
+    audio = np.frombuffer(pcm, dtype="<i2")
+    def peak(a, b):
+        return np.max(np.abs(audio[round(a*48000):round(b*48000)]))
+    assert peak(.04, .18) > 1000
+    assert peak(.84, 1.16) < 30
+    assert peak(1.32, 2.13) > 1000
+
+
+def test_mixing_cannot_silently_drop_or_replace_a_recorded_track(tmp_path):
+    import hashlib
+    import json
+    import wave
+    from modules.recording import ContainerFormat, RecordingArtifact
+    from modules.recording_modes import MODE_RECORD_FILE
+    from modules.reconstruction import ReconstructionError, take_sound
+
+    record = tmp_path / MODE_RECORD_FILE
+    record.write_text(json.dumps({"microphone": {"file": "mic.wav"}, "sound": [{"file": "guest.wav"}]}))
+    files = []
+    for name in ("mic.wav", "guest.wav"):
+        path = tmp_path / name
+        with wave.open(str(path), "wb") as wav:
+            wav.setparams((1, 2, 48000, 0, "NONE", "NONE"))
+            wav.writeframes(b"\x01\x00" * 480)
+        files.append(RecordingArtifact(name, ContainerFormat.WAV, path, path.stat().st_size,
+                                       sha256=hashlib.sha256(path.read_bytes()).hexdigest()))
+    assert [track.path for track in take_sound(tmp_path, files)] == [art.file_path for art in files]
+    guest = files[1].file_path
+    guest.write_bytes(guest.read_bytes()[:-1] + b"\x02")
+    with pytest.raises(ReconstructionError, match="guest.wav"):
+        take_sound(tmp_path, files)
+    guest.unlink()
+    with pytest.raises(ReconstructionError, match="guest.wav"):
+        take_sound(tmp_path, files)
+    record.write_text("{")
+    with pytest.raises(ReconstructionError, match="sound list"):
+        take_sound(tmp_path, files)

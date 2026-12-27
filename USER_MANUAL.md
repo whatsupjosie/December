@@ -4416,3 +4416,20 @@ After restarting the host, sign in again and open the Take library. Select the t
 ### Changed downloads · December 27, 2026 · Codex (OpenAI)
 
 If a saved file changes after you request a download, PubCast can refuse the transfer. Return to the take and request a fresh download. If the master fails verification, rebuild it from the original take. For a changed ZIP, choose Export ZIP again.
+
+### Check the microphone you are recording · December 27, 2026 · Codex (OpenAI)
+
+In Director or Control Room, choose the cameras and recording mode. **Find microphones** lists inputs on the computer running PubCast. Choose one in **Host microphone**, or enter the host’s FFmpeg input name. Leave it blank to use only the sound available from the selected sources. A virtual camera can have no sound of its own.
+
+- **Normal camcorder** embeds the microphone in place of the first selected source’s own audio. Check that source before starting. This mode has no separate WAV meter.
+- **Data only** and **Main camera only** record the microphone to its own WAV. The recorded input levels come from the files being written on the host. Main Camera uses the microphone for the assembled program when available.
+
+Choose **Check readiness**, then start and confirm. For separate tracks, make a short sound and look for the right source name, a moving dBFS reading and increasing recorded time. Wait for that confirmation again after Resume before starting the next line. A device can take time to connect. Silence means samples arrived at a very low level. A stalled meter means the file stopped growing. Lower the input gain if you see clipping. An intentional pause shows **Audio paused**.
+
+If Stop reports a save failure and asks you to retry, keep the host open, restore disk space or access and press Stop again. If a take is marked incomplete, check the named input and play back the affected moments. Missing samples cannot be restored by rebuilding. PubCast keeps the timing of the sound that arrived and leaves gaps in place.
+
+For long WAV recordings, use an editor that supports RF64. If playback, Build MP4 or export reports a failed integrity check, keep the take folder intact and restore the damaged file from a known good copy. For a picture-only rebuild, turn off **Take sound**.
+
+### Editing copies and playback · December 27, 2026 · Codex (OpenAI)
+
+Play from start follows the recording clock even when the display misses a refresh. Use **Build MP4** for a file containing every rendered frame. For editing, choose **MOV** to keep the master’s picture rate with 24-bit PCM sound. When FFprobe can read the AAC track timing, MOV and WAV conversion remove the padding at the end of its last packet. A soundtrack that continues beyond the picture keeps its own duration.

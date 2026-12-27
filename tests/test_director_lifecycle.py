@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 import secrets
+import shutil
 import socket
 import subprocess
 import sys
@@ -11,6 +12,7 @@ from contextlib import contextmanager
 from zipfile import ZipFile
 
 import httpx
+import pytest
 from playwright.sync_api import expect
 
 from modules.cameras import create_default_cameras
@@ -52,7 +54,52 @@ def host(root):
                     process.wait()
 
 
-def test_director_lifecycle(tmp_path, production_browser):
+@pytest.fixture
+def live_microphone(tmp_path, monkeypatch):
+    """An isolated host sound device with no access to a user's audio server."""
+    if not (shutil.which("pulseaudio") and shutil.which("pactl") and
+            "pulse" in subprocess.check_output(["ffmpeg", "-hide_banner", "-devices"], text=True)):
+        yield None  # Use an FFmpeg file input on hosts without PulseAudio.
+        return
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    root = tmp_path / "pulse"
+    root.mkdir(mode=0o700)
+    monkeypatch.setenv("PULSE_RUNTIME_PATH", str(root))
+    monkeypatch.setenv("PULSE_STATE_PATH", str(root))
+    monkeypatch.setenv("PULSE_SERVER", f"tcp:127.0.0.1:{port}")
+    monkeypatch.setenv("PULSE_COOKIE", str(root / "cookie"))
+    with (root / "pulse.log").open("w") as log:
+        process = subprocess.Popen([
+            "pulseaudio", "-n", "--use-pid-file=no", "--exit-idle-time=-1", "--disable-shm",
+            "--daemonize=no", "--log-target=stderr",
+            "-L", "module-null-sink sink_name=studio rate=48000 channels=2",
+            "-L", "module-sine frequency=440 sink=studio",
+            "-L", "module-remap-source master=studio.monitor source_name=pubcast",
+            "-L", f"module-native-protocol-tcp listen=127.0.0.1 port={port} auth-cookie={root}/cookie",
+        ], stderr=log)
+        try:
+            deadline = time.monotonic() + 12
+            while process.poll() is None and time.monotonic() < deadline:
+                sources = subprocess.run(["pactl", "list", "short", "sources"], capture_output=True, timeout=4)
+                if b"\tpubcast\t" in sources.stdout:
+                    break
+                time.sleep(.2)
+            else:
+                pytest.fail("The isolated PulseAudio test device did not start")
+            yield "pulse:pubcast"
+        finally:
+            if process.poll() is None:
+                process.terminate()
+            try:
+                process.wait(5)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+
+
+def test_director_lifecycle(tmp_path, production_browser, live_microphone):
     password = secrets.token_urlsafe(24)
     errors = []
 
@@ -115,43 +162,77 @@ def test_director_lifecycle(tmp_path, production_browser):
                 {"id": "p25d-late_night-performer-1", "avatar": "female", "position": [x, .8]}]})
             return response.raise_for_status().json()["takes_recording"]
 
+        if not live_microphone:
+            sample = tmp_path / "live.wav"
+            subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i",
+                            "sine=frequency=440:duration=120", str(sample)], check=True)
+            api.post("/api/cameras/register", json=dict(source_id="line", name="Line input",
+                     location="studio25d", transport="file", endpoint=str(sample))).raise_for_status()
         frame(.2)
         page = login(url)
         page.get_by_label("Recording mode").select_option("data_only")
         page.get_by_title("guest preview", exact=True).wait_for()
-        page.click("#recordBtn")
+        if live_microphone:
+            page.get_by_role("button", name="FIND MICROPHONES").click()
+            expect(page.locator('datalist option[value="pulse:pubcast"]')).to_have_count(1, timeout=12000)
+            page.get_by_label("Host microphone").fill(live_microphone)
+        else:
+            page.get_by_label("Line input", exact=True).check()
+        with page.expect_response("**/api/recording/preflight") as check:
+            page.click("#recordBtn")
+        if live_microphone:
+            assert check.value.request.post_data_json["audio_input"] == live_microphone
+            assert any("microphone" in item["output"] for item in check.value.json()["machine"]["outputs"])
         with page.expect_response("**/api/studio/actions/recording.start") as start:
             page.click("[data-confirm-ok]")
         assert start.value.ok, start.value.text()
         sid = start.value.request.post_data_json["session_id"]
-        expect(page.locator("#pauseBtn")).to_be_enabled()
+        assert not start.value.json()["result"].get("capture_errors"), start.value.json()
+        stem = "microphone" if live_microphone else "sound_line"
+        folder = tmp_path / "recordings" / sid
+
+        def wait_for_audio(name):
+            path = folder / name
+            deadline = time.monotonic() + 20
+            while time.monotonic() < deadline:
+                if path.exists() and path.stat().st_size > 48000:
+                    return
+                time.sleep(.1)
+            raise AssertionError(f"No live audio arrived in {name}")
+
+        expect(page.locator("#pauseBtn")).to_be_enabled(timeout=15000)
+        wait_for_audio(stem + ".wav")
+        meter = page.get_by_role("group", name="Recorded input levels")
+        expect(meter).to_contain_text("dBFS", timeout=20000)
         assert frame(.4) == 1
         page.click("#pauseBtn")
-        expect(page.locator("#pauseBtn")).to_have_text("RESUME")
+        expect(page.locator("#pauseBtn")).to_have_text("RESUME", timeout=20000)
+        expect(meter).to_have_text("Audio paused", timeout=5000)
         assert frame(.6) == 0
         with page.expect_response("**/api/switcher/cut") as cut:
             page.click("#cutBtn")
         assert cut.value.ok
         page.click("#pauseBtn")
-        expect(page.locator("#pauseBtn")).to_have_text("PAUSE")
+        expect(page.locator("#pauseBtn")).to_have_text("PAUSE", timeout=20000)
+        wait_for_audio(stem + ".part002.wav")
+        expect(meter).to_contain_text("dBFS", timeout=20000)
         assert frame(.8) == 1
         page.click("#recordBtn")
         with page.expect_response("**/api/studio/actions/recording.stop") as stop:
             page.click("[data-confirm-ok]")
         assert stop.value.ok, stop.value.text()
-        folder = tmp_path / "recordings" / sid
-        mode = folder / MODE_RECORD_FILE
-        record = json.loads(mode.read_text())
-        sample = folder / "fixture.wav"
-        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i",
-                        "sine=frequency=440:duration=2", str(sample)], check=True)
-        record["sound"] = [{"file": sample.name, "source_id": "test"}]
-        mode.write_text(json.dumps(record))
+        record = json.loads((folder / MODE_RECORD_FILE).read_text())
+        channel = record["microphone"] if live_microphone else next(
+            entry for entry in record["sound"] if entry["source_id"] == "line")
+        assert channel["state"] == "recorded" and channel["file"] == stem + ".wav"
+        assert channel["report"]["join"]["state"] == "joined", channel
+        assert len(channel["report"]["timing"]) == 2
+        assert any(a["name"] == channel["file"] for a in stop.value.json()["result"]["artifacts"])
         scene = viewer(page, sid)
         scene.locator("#program").check()
         scene.locator("#sound").check()
         scene.locator("#master").click()
-        expect(scene.locator("#status")).to_have_text("Verified MP4 saved with the take.", timeout=180000)
+        expect(scene.locator("#status")).to_have_text("Verified MP4 saved with the take.", timeout=420000)
         master = download(page, scene.locator("#master-download"), "program.mp4")
         page.get_by_label("Export format", exact=True).select_option("mov")
         bundle = download(page, page.get_by_role("button", name="EXPORT ZIP", exact=True), "take.zip")
@@ -162,7 +243,10 @@ def test_director_lifecycle(tmp_path, production_browser):
             assert any(archive.read(n) == master.read_bytes() for n in archive.namelist() if n.startswith("media/"))
             assert not manifest["warnings"]
             mov = tmp_path / "edit.mov"
-            mov.write_bytes(archive.read(next(n for n in archive.namelist() if n.endswith(".mov"))))
+            program = next(item for item in manifest["derived"] if item["source_member"].endswith(".mp4"))
+            mov.write_bytes(archive.read(program["path"]))
+            original = next(n for n in archive.namelist() if n.startswith("media/") and n.endswith(".wav"))
+            assert archive.read(original) == (folder / channel["file"]).read_bytes()
 
         def streams(path):
             info = json.loads(subprocess.check_output([
@@ -171,13 +255,27 @@ def test_director_lifecycle(tmp_path, production_browser):
 
         source, edit = streams(master), streams(mov)
         assert source["video"]["avg_frame_rate"] == "30/1"
+        assert abs(float(source["audio"]["duration"]) - int(source["video"]["nb_frames"]) / 30) < 0.025
         for key in ("width", "height", "nb_frames", "avg_frame_rate"):
             assert edit["video"][key] == source["video"][key]
         assert edit["video"]["codec_name"] == "prores"
         assert edit["video"]["pix_fmt"] == "yuv422p10le"
         assert edit["audio"]["codec_name"] == "pcm_s24le"
+        assert int(edit["audio"]["nb_frames"]) == int(edit["video"]["nb_frames"]) * 1600
         receipt = json.loads(next(folder.glob("reconstruct_*.json")).read_text())
         assert receipt["verification"]["ffprobe"]["audio"]["codec"] == "aac"
+        import numpy as np
+        mix = subprocess.check_output(["ffmpeg", "-v", "error", "-i", str(master),
+                                       "-vn", "-ac", "1", "-ar", "48000", "-f", "s16le", "-"])
+        samples = np.frombuffer(mix, dtype="<i2").astype(float)
+        track = next(t for t in receipt["sound"] if t["file"] == channel["file"])
+        assert len(track["placement"]) == 2, track
+        for piece in track["placement"]:
+            start_sample = round(piece["at"] * 48000)
+            part = samples[start_sample:start_sample + round(piece["length"] * 48000)]
+            assert len(part) > 12000
+            peak = np.argmax(abs(np.fft.rfft(part * np.hanning(len(part))))) * 48000 / len(part)
+            assert abs(peak - 440) < 6 and np.max(abs(part)) > 500, (piece, peak)
         shots = [s["shows"] for s in receipt["stretches"]]
         assert "camera p25d_late_night_host" in shots and "camera p25d_late_night_guest" in shots, shots
         page.close()
@@ -186,6 +284,7 @@ def test_director_lifecycle(tmp_path, production_browser):
     with host(tmp_path) as (_, url, _):
         page = login(url)
         scene = viewer(page, sid)
+        scene.locator("#sound").check()
         scene.locator("#play").click()
         expect(scene.locator("#status")).to_contain_text("recorded updates played", timeout=30000)
         reopened = download(page, scene.locator("#master-download"), "reopened.mp4")
@@ -207,3 +306,64 @@ def test_director_lifecycle(tmp_path, production_browser):
             assert tracks == originals
         page.close()
     assert not errors
+
+
+def test_control_room_recorded_audio_after_reload(tmp_path, production_browser, live_microphone):
+    """The second operator console must recover a running take and its real file levels."""
+    password = secrets.token_urlsafe(24)
+    with host(tmp_path) as (api, url, _):
+        account = api.post("/api/auth/setup", json={"username": "director", "password": password,
+                                                     "confirm_password": password}).raise_for_status().json()
+        api.headers["Authorization"] = "Bearer " + account["access_token"]
+        source = "p25d_late_night_host"
+        if live_microphone:
+            camera = dict(transport="virtual", endpoint="virtual://" + source, tags=["virtual", "studio25d", "late_night"])
+        else:
+            source = "line"
+            sample = tmp_path / "line.wav"
+            subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i",
+                            "sine=frequency=440:duration=120", str(sample)], check=True)
+            camera = dict(transport="file", endpoint=str(sample))
+        api.post("/api/cameras/register", json=dict(source_id=source, name="Host", location="studio25d",
+                                                   **camera)).raise_for_status()
+        preview = "p25d_late_night_guest"
+        api.post("/api/cameras/register", json=dict(source_id=preview, name="Guest", location="studio25d",
+                                                   transport="virtual", endpoint="virtual://" + preview,
+                                                   tags=["virtual", "studio25d", "late_night"])).raise_for_status()
+        api.post("/api/switcher/select", json={"program": source, "preview": preview}).raise_for_status()
+        page = production_browser.new_page(viewport={"width": 1440, "height": 1000})
+        page.set_default_timeout(45000)
+        errors = []
+        page.on("pageerror", lambda exc: errors.append(str(exc)))
+        page.goto(url + "/login?next=/static/control_room.html")
+        page.fill("#loginUser", "director")
+        page.fill("#loginPass", password)
+        page.click("#loginBtn")
+        page.wait_for_url(url + "/static/control_room.html")
+        recorder = page.locator('[data-station="recorder"]')
+        recorder.click()
+        page.get_by_label("Recording mode").select_option("data_only")
+        if live_microphone:
+            page.get_by_label("Host microphone").fill(live_microphone)
+        page.locator("#tRec").click()
+        with page.expect_response("**/api/studio/actions/recording.start") as start:
+            page.locator("[data-confirm-ok]").click()
+        assert start.value.ok, start.value.text()
+        sid = start.value.request.post_data_json["session_id"]
+        meter = page.get_by_role("group", name="Recorded input levels")
+        expect(meter).to_contain_text("dBFS", timeout=25000)
+        page.reload()
+        recorder.click()
+        expect(page.locator("#rec-active-id")).to_have_text(sid, timeout=15000)
+        expect(meter).to_contain_text("dBFS", timeout=25000)
+        expect(page.get_by_label("Host microphone")).to_be_disabled()
+        page.locator("#rec-active-panel").get_by_text("STOP", exact=True).click()
+        with page.expect_response("**/api/studio/actions/recording.stop") as stop:
+            page.locator("[data-confirm-ok]").click()
+        assert stop.value.ok, stop.value.text()
+        result = stop.value.json()["result"]
+        assert result["session_id"] == sid and result["state"] == "stopped"
+        assert any(a["name"].endswith(".wav") and a["size_bytes"] > 48000 for a in result["artifacts"])
+        expect(meter).to_have_text("")
+        assert not errors
+        page.close()

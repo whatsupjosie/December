@@ -84,6 +84,23 @@ def test_an_altered_line_is_caught(tmp_path):
     path.write_bytes(gzip.compress(text.encode()))
     check = verify_show_data(path)
     assert check["closed"] and not check["verified"]
+    from modules.reconstruction import ShowTimeline
+    with pytest.raises(ValueError, match="integrity"):
+        ShowTimeline.read(path)
+
+
+def test_missing_footer_of_a_completed_take_is_not_a_crash_recovery(tmp_path):
+    from modules.reconstruction import ShowTimeline
+    path = tmp_path / SHOW_DATA_FILE
+    recorder = ShowDataRecorder(path, {"session_id": "t4"})
+    recorder.open()
+    recorder.record("camera.switch", {"destination": "program", "source_id": "cam_b"})
+    receipt = recorder.close()
+    (tmp_path / MODE_RECORD_FILE).write_text(json.dumps({"show_data": receipt}))
+    assert ShowTimeline.read(path).complete
+    path.write_bytes(path.read_bytes()[:-8])
+    with pytest.raises(ValueError, match="size changed"):
+        ShowTimeline.read(path)
 
 
 def test_a_take_never_overwrites_another_takes_data(tmp_path):

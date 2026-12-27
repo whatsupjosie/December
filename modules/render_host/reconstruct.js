@@ -99,7 +99,7 @@ function sceneState(scene, frame, reuse) {
     influence: scene.influence,
     lowerThird: !!scene.lowerThird, lowerText: scene.lowerText || "", scores: scene.scores || [0, 0],
     blackout: !!scene.blackout || !!frame.black_output, voxelProp: scene.voxelProp || null, assets,
-    avatarBridge: window.PubCastGLB, pixelScale: scale, renderScale: scale,
+    avatarBridge: window.PubCastGLB, pixelScale: scale, renderScale: scale, recordedPlayback: true,
     reuseActorFrame: reuse, actorFrameStamp: frame.stamp};
 }
 
