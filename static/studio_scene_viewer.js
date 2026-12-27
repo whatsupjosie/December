@@ -16,7 +16,7 @@ const canvas = document.getElementById("out");
 const mime = canvas.captureStream && window.MediaRecorder && ["video/mp4;codecs=avc1.42001f","video/mp4"]
   .find(type=>MediaRecorder.isTypeSupported(type));
 if (!mime) save.title="This browser cannot record MP4. Use Rebuild video on a host with Chromium and FFmpeg.";
-let current, playback, signature;
+let current, openingScene, playback, signature;
 function beginExport(controller,audioTrack) {
   const format=audioTrack?["video/mp4;codecs=avc1.42001f,mp4a.40.2","video/mp4"].find(t=>MediaRecorder.isTypeSupported(t)):mime;
   if(!format)throw Error("MP4 with sound is unavailable in this browser.");
@@ -98,6 +98,7 @@ async function load() {
   status.textContent = "Loading stage…";
   try {
     current = await read("/scene-update?index=" + (Number(index.value) - 1));
+    if(Number(index.value)===1)openingScene=current.scene;
     await prepare(current.scene);
     play.disabled = false;
     save.disabled = !mime;
@@ -191,26 +192,38 @@ async function run(exportVideo) {
     for await (const item of updates(signal)) {
       signal.throwIfAborted();
       const target = item.end ?? item.seconds;
-      if (count) {
-        while (clock < target) {
-          // One display refresh can span multiple recorded updates. Consume
-          // all due events before waiting for another paint.
-          if(sampled<=clock){
-            await nextPaint(signal);
-            signal.throwIfAborted();
-            const now=performance.now();
-            if(player?.error)throw Error("Playback of the recorded sound failed.");
-            sampled=player&&!player.ended?player.currentTime:(now-start)/1000;
-            if(sampled<=clock){
-              if(now-lastAdvance>10000)throw Error("Sound playback stalled. Retry or disable Take sound.");
-              continue;
-            }
-            lastAdvance=now;
-          }
-          const next=Math.min(target,clock+.1,sampled);
-          draw(next-clock,[],next);
-          clock = next;
+      if(start===undefined){
+        // Load the opening cast before starting either clock, even after scrubbing.
+        await prepare(item.scene||openingScene||(await read("/scene-update?index=0")).scene);
+        signal.throwIfAborted();
+        const ctx=canvas.getContext("2d");
+        ctx.fillStyle="#000";
+        ctx.fillRect(0,0,canvas.width,canvas.height);
+        if(exportVideo)finish=beginExport(controller,track);
+        if(player){
+          signal.addEventListener("abort",()=>player.pause(),{once:true});
+          await player.play();
         }
+        start=lastAdvance=performance.now();
+      }
+      while (clock < target) {
+        // One display refresh can span multiple recorded updates. Consume
+        // all due events before waiting for another paint.
+        if(sampled<=clock){
+          await nextPaint(signal);
+          signal.throwIfAborted();
+          const now=performance.now();
+          if(player?.error)throw Error("Playback of the recorded sound failed.");
+          sampled=player&&!player.ended?player.currentTime:(now-start)/1000;
+          if(sampled<=clock){
+            if(now-lastAdvance>10000)throw Error("Sound playback stalled. Retry or disable Take sound.");
+            continue;
+          }
+          lastAdvance=now;
+        }
+        const next=Math.min(target,clock+.1,sampled);
+        if(count)draw(next-clock,[],next);
+        clock = next;
       }
       if (item.end != null) break;
       if(item.switch){
@@ -230,17 +243,6 @@ async function run(exportVideo) {
       current = item;
       index.value = ++count;
       angle.disabled = exportVideo||follow.checked;
-      if(count===1) {
-        if(player)player.currentTime=target;
-        if(exportVideo)finish=beginExport(controller,track);
-        if(player){
-          signal.addEventListener("abort",()=>player.pause(),{once:true});
-          await player.play();
-        }
-        clock = target;
-        lastAdvance=performance.now();
-        start=lastAdvance-target*1000;
-      }
       draw(0,item.events);
     }
     completed = count>0;

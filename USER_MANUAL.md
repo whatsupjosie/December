@@ -4393,3 +4393,7 @@ With a virtual 2.5D camera on Program, Data only saves the scene and switcher ev
 ### Rebuild history recovery · ChatGPT (OpenAI), December 26, 2026
 
 When a rebuild history entry is damaged, the host keeps readable entries and copies the original journal to a uniquely named .damaged file in its data directory before rewriting history. An unreadable JSON document starts an empty history after backup. The recording library reports recovery. If the backup fails, the original stays untouched and new job records remain in memory.
+
+### Delayed first picture · ChatGPT (OpenAI), December 26, 2026
+
+Play from start and Save MP4 begin at take time zero. If the first Studio update arrives later, the picture stays black until that update. Take sound starts at the beginning so opening speech can be heard.

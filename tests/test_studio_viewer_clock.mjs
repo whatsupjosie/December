@@ -5,7 +5,7 @@ import {readFileSync} from "node:fs";
 let time=0;
 const controls={}, frames=[];
 globalThis.document={getElementById(id){
-  return controls[id]??={value:"1",replaceChildren(first){this.value=first.value;}};
+  return controls[id]??={getContext:()=>({fillRect(){}}),value:"1",replaceChildren(first){this.value=first.value;}};
 }};
 globalThis.Option=class {constructor(label,value){this.value=value;}};
 globalThis.location={hash:"#clock"};
@@ -29,3 +29,16 @@ assert.equal(controls.status.textContent,"121 recorded updates played.");
 assert.equal(frames.at(-1).shot.id,"tight");
 assert(frames.some(f=>f.mix>0&&f.mix<1));
 assert(time>=1000&&time<=1040,"1 second took "+time+" ms");
+
+// A delayed first picture must not trim the beginning of the take.
+let blackAt, pictureAt;
+controls.out.getContext=()=>({fillRect(){blackAt=time;}});
+window.PubCastReconstruct.inspectFrame=()=>{pictureAt??=time;};
+const delayed=[{seconds:0,switch:{source:"p25d_news_wide"}},{...rows[0],seconds:.5},{end:1}];
+globalThis.fetch=async path=>path.endsWith("scene-playback")?
+  new Response(delayed.map(r=>JSON.stringify(r)+"\n").join("")):Response.json(delayed[1]);
+time=0;
+await controls.play.onclick();
+assert.equal(blackAt,0);
+assert(pictureAt>=500&&pictureAt<540);
+assert(time>=1000&&time<=1040);
