@@ -24,6 +24,18 @@ def jeremy(base):
     return api(base, "GET", "/api/cricket/jeremy", "josie", "owner").json()["items"]
 
 
+def bind_observed_incident(base, item, incident_ref):
+    """This scenario defines separate observed occurrences, not independent report IDs."""
+    linked = api(base, "POST", f"/api/cricket/jeremy/{item['id']}/incident", "josie", "owner",
+                 json={"incident_source": "owner_observation", "incident_ref": incident_ref,
+                       "revision": item["revision"],
+                       "reason": "The test owner observed this distinct synthetic studio occurrence."})
+    assert linked.status_code == 200, linked.text
+    item = linked.json()["item"]
+    assert (item["incident_source"], item["incident_ref"]) == ("owner_observation", incident_ref)
+    return item
+
+
 def test_jeremys_library_learns_from_results(host):  # noqa: F811
     base, port, data = host
     for guest in ("sam", "tia", "uma", "vic"):
@@ -52,6 +64,7 @@ def test_jeremys_library_learns_from_results(host):  # noqa: F811
     assert crash["routed"] == "jeremy"
     item = [i for i in jeremy(base) if i["report_id"] == crash["report"]["id"]][0]
     assert item["suggest"]["courses"] == [] and item["tried"] == []
+    item = bind_observed_incident(base, item, "studio-occurrence-one")
     path = f"/api/cricket/jeremy/{item['id']}/tried"
     assert api(base, "POST", path, "uma", "guest", json={"course": "x", "result": "green"}).status_code == 403
     assert api(base, "POST", path, "josie", "owner", json={"course": "x", "result": "maybe"}).status_code == 400
@@ -65,6 +78,7 @@ def test_jeremys_library_learns_from_results(host):  # noqa: F811
     # the next crash: what worked comes first, what failed comes after
     again = ask(base, "vic", "studio crashed again, everything froze")
     item = [i for i in jeremy(base) if i["report_id"] == again["report"]["id"]][0]
+    item = bind_observed_incident(base, item, "studio-occurrence-two")
     ranked = [c["course"] for c in item["suggest"]["courses"]]
     assert ranked == ["Restarted the host program", "Reloaded the studio page"], item["suggest"]
     path = f"/api/cricket/jeremy/{item['id']}/tried"
@@ -106,7 +120,12 @@ def test_for_jeremy_on_the_real_page(host):  # noqa: F811
                json={"door": "_place", "user_id": "wes", "invited": True}).status_code == 200
     crash = ask(base, "wes", "my whole studio crashed")
     item = [i for i in jeremy(base) if i["report_id"] == crash["report"]["id"]][0]
+    item = bind_observed_incident(base, item, "studio-occurrence-three")
     assert item["suggest"]["courses"], "the earlier test leaves cases to learn from"
+    restart = next(c for c in item["suggest"]["courses"] if c["course"] == "Restarted the host program")
+    assert (restart["worked"], restart["failed"]) == (1, 1)
+    current = restart["current_evidence"]
+    assert (current["worked"], current["failed"], current["known_incidents"]) == (1, 1, 2)
     with sync_api.sync_playwright() as p:
         try:
             browser = p.chromium.launch()
@@ -149,13 +168,17 @@ def test_for_jeremy_on_the_real_page(host):  # noqa: F811
         page.locator("#jeremyBtn").click()
         box = jeremy_panel.locator("#cricketJeremy")
         card = box.locator(f".cr-card[data-item='{item['id']}']")
-        sync_api.expect(card).to_contain_text("What worked before", timeout=20000)
-        sync_api.expect(card).to_contain_text("Restarted the host program")
+        sync_api.expect(card).to_contain_text("Repair options (the same kind of matter)", timeout=20000)
+        # Raw historical reports and qualified observations are labeled separately.
+        sync_api.expect(card.locator(".cr-before")).to_contain_text(
+            "Restarted the host program: 1 recorded successes in 2 historical attempt reports")
+        sync_api.expect(card.locator(".cr-before")).to_contain_text("Current build: 1 worked, 1 failed, 0 partly")
         from tests.test_cricket_line_live import SHOTS
         if SHOTS:
             card.screenshot(path=SHOTS + "/9_for_jeremy_what_worked_before.png")
         card.get_by_role("button", name="Use: Restarted the host program").click()
-        assert card.locator("input[type=text]").input_value() == "Restarted the host program"
+        assert card.get_by_role("textbox", name=f"What was tried about {item['subject']}", exact=True).input_value() == \
+            "Restarted the host program"
         card.get_by_role("button", name="Worked").click()
         sync_api.expect(box.locator(".cr-note")).to_contain_text("Kept in Jeremy’s case memory as worked", timeout=20000)
         sync_api.expect(box.locator(f".cr-card[data-item='{item['id']}']")).to_contain_text("Done by josie", timeout=20000)

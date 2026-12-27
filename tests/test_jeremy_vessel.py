@@ -107,3 +107,18 @@ def test_running_app_keeps_jeremys_vessel(main_module):
     assert state["ok"] and state["identity_chars"] > 100, state
     assert main_module.bot_manager.get_config("jeremy") is None          # not a chat bot (2026-12-15)
     assert not (ROOT / "data" / "bots" / "jeremy.json").exists()
+
+
+def test_package_is_initialization_only(tmp_path):
+    result = keep_jeremy_identity(tmp_path, packaged=WARDROBE)
+    assert result['ok'] and result['created']
+    assert not wardrobe_path(tmp_path).exists()
+    store = VesselStore.open(vessel_path(tmp_path))
+    store.set_identity('wardrobe.sha256', 'personal-version', authority='owner')
+    assert not keep_jeremy_identity(tmp_path, packaged=WARDROBE)['ok']
+    assert store.identity_values()['wardrobe.sha256'] == 'personal-version'
+    local = wardrobe_path(tmp_path)
+    local.parent.mkdir(exist_ok=True, parents=True)
+    local.write_bytes(b'incomplete local edit')
+    assert not keep_jeremy_identity(tmp_path, packaged=WARDROBE)['ok']
+    assert local.read_bytes() == b'incomplete local edit'

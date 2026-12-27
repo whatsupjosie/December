@@ -167,6 +167,21 @@ const deadline=setTimeout(()=>{console.error('FAIL: editor test did not finish')
 
   failProvider=false;h=harness();await h.w.reachStarted;await h.w.reachArtworkReady;
   const click=id=>h.w.document.getElementById(id).click();
+  // A new browser for the same host account resumes its saved manuscript.
+  // The preceding scenario saved locked Collab work: its editable target is
+  // the draft, and focusing it must not alter the recovered state.
+  const restored=documents.get(h.run('documentId'));
+  assert(restored);assert.equal(h.run('coWriting'),true);
+  assert.deepEqual(Array.from(h.run('[...lockedLines]')),restored.state.lockedLines);
+  assert(h.run('lockedLines.size')>0);
+  const restoredState=h.run('JSON.stringify(getDocState())');
+  click('photoManuscript');assert.equal(h.w.document.activeElement.id,'draftArea');
+  assert.equal(h.run('JSON.stringify(getDocState())'),restoredState);
+  // The independent desktop-control scenario needs a new, writable document.
+  // Establish that through the same production action used by the shelf.
+  await h.run('newDocument()');
+  assert.notEqual(h.run('documentId'),restored.id);
+  assert.equal(h.run('coWriting'),false);assert.equal(h.run('lockedLines.size'),0);
   click('photoManuscript');assert.equal(h.w.document.activeElement.id,'soloTextarea');
   click('modeBadge');assert.equal(h.run('coWriting'),true);click('modeBadge');assert.equal(h.run('coWriting'),false);
   click('menuToggle');assert(h.w.document.getElementById('hamburgerMenu').classList.contains('open'));
@@ -228,7 +243,11 @@ const deadline=setTimeout(()=>{console.error('FAIL: editor test did not finish')
   console.log('PASS: all '+hotspotMap.controls.length+' pictured controls clicked, with navigation, settings, search, archive, locks, chat, draft, save and exports checked');
   console.log('PASS: chapter destinations follow edits made before them; clickable-area display preserves coordinates');
 
-  const timing={holdNextPut:true};h=harness({},timing);await h.w.reachStarted;await h.w.reachArtworkReady;
+  const timing={};h=harness({},timing);await h.w.reachStarted;await h.w.reachArtworkReady;
+  // This save-race scenario edits a writable manuscript of its own. Arm the
+  // delayed PUT after its creation so the intended edit/save is the held one.
+  await h.run('newDocument()');assert.equal(h.run('coWriting'),false);assert.equal(h.run('lockedLines.size'),0);
+  timing.holdNextPut=true;
   h.run(`soloTextarea.value='Before edit';soloTextarea.dispatchEvent(new Event('input'));`);
   const originalId=h.run('documentId'),firstSave=h.run('saveDocument()');await pause();assert.equal(typeof timing.releasePut,'function');
   h.run(`soloTextarea.value='Latest edit made during saving';soloTextarea.dispatchEvent(new Event('input'));`);
@@ -238,18 +257,26 @@ const deadline=setTimeout(()=>{console.error('FAIL: editor test did not finish')
   console.log('PASS: switching manuscripts waits for edits made while a save was in progress');
   timing.failDocuments=true;
   h.run(`soloTextarea.value='Offline manuscript A';soloTextarea.dispatchEvent(new Event('input'));`);await h.run('saveDocument()');
-  const offlineA=h.run('documentId');await h.run('newDocument()');
+  const offlineA=h.run('documentId'),offlineATitle=h.run('documentTitle'),offlineARevision=h.run('revision');await h.run('newDocument()');
   h.run(`soloTextarea.value='Offline manuscript B';soloTextarea.dispatchEvent(new Event('input'));`);await h.run('saveDocument()');
   const offlineB=h.run('documentId');await h.run('showShelf()');
   const recovery=h.w.document.querySelector('#reachShelfList button[data-document-id="'+offlineA+'"][data-source="browser"]');assert(recovery);await recovery.onclick();
-  assert.notEqual(h.run('documentId'),offlineA);assert.notEqual(h.run('documentId'),offlineB);assert.equal(h.w.document.getElementById('soloTextarea').value,'Offline manuscript A');
+  // The owner's 2026-11-21 contract reopens the SAME manuscript and title;
+  // recovery does not silently create or rename an independent manuscript.
+  assert.equal(h.run('documentId'),offlineA);assert.notEqual(h.run('documentId'),offlineB);
+  assert.equal(h.run('documentTitle'),offlineATitle);assert.equal(h.run('revision'),offlineARevision);
+  assert.equal(h.w.document.getElementById('soloTextarea').value,'Offline manuscript A');
   assert.equal(h.run(`browserManuscripts().find(copy=>copy.id===${JSON.stringify(offlineB)}&&copy.dirty).state.committed[0]`),'Offline manuscript B');
   const recoveryStorage=h.storage();h.w.close();h=harness(recoveryStorage,timing);await h.w.reachStarted;await h.w.reachArtworkReady;
+  assert.equal(h.run('documentId'),offlineA);assert.equal(h.run('documentTitle'),offlineATitle);assert.equal(h.run('revision'),offlineARevision);
   assert.equal(h.w.document.getElementById('soloTextarea').value,'Offline manuscript A');assert.equal(h.errors.length,0,h.errors.join('\n'));h.w.close();
   console.log('PASS: offline manuscript copies remain separately recoverable through switching and reload');
 
   h=harness({}, {url:'http://reach.test/writers-room?view=phone',width:390,height:844});
   await h.w.reachStarted;await h.w.reachPhoneReady;
+  // A different viewport is still the same host account. Start the phone's
+  // independent writing scenario through the actual new-manuscript action.
+  await h.run('newDocument()');assert.equal(h.run('coWriting'),false);assert.equal(h.run('lockedLines.size'),0);
   const phone=h.w.reachPhone,phoneClick=id=>h.w.document.getElementById(id).click();
   assert.equal(phone.active,true);assert.equal(phone.panel,'write');
   assert.equal(h.w.document.getElementById('phonePanel_partner').hidden,true);

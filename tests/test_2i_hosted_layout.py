@@ -157,6 +157,11 @@ def test_phone_width_gives_the_page_the_screen_with_two_drawers(reach):
     with sync_api.sync_playwright() as p:
         browser, page, errors = _open(p, reach, 390, 844, touch=True)
         try:
+            # The module-scoped host correctly restores the laptop test's saved
+            # manuscript. Start this writing scenario through the real File menu.
+            previous_document = page.evaluate("documentId")
+            page.select_option('#twoiMenuBar select[aria-label="File"]', label="New")
+            page.wait_for_function("old => documentId !== old && soloTextarea.value === ''", arg=previous_document)
             frame, writing = page.evaluate(BOX, "notebookFrame"), page.evaluate(BOX, "soloTextarea")
             assert frame["x"] == 0 and frame["w"] == 390
             assert writing["w"] >= 300 and writing["h"] >= 400

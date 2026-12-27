@@ -33,7 +33,9 @@ def cadet(name, summary):
 
 
 @pytest.fixture
-def cases(tmp_path):
+def cases(tmp_path, monkeypatch):
+    from modules import jeremy_cases
+    monkeypatch.setattr(jeremy_cases, '_BUILD', 'analogy-fixture')
     return JeremyCases(tmp_path / "system_memory.db")
 
 
@@ -116,9 +118,13 @@ def test_cadets_alike_by_what_stopped_them_not_by_name():
 
 # ---- odds: each case counts by how alike it is ---------------------------------------------------------------------
 
-def test_a_near_matter_lends_its_course_but_is_not_leaned_on(cases):
+def test_a_near_matter_lends_its_course_but_is_not_leaned_on(cases, monkeypatch):
+    monkeypatch.setenv("PUBCAST_BUILD", "analogy-fixture")
+    from modules import jeremy_cases
+    monkeypatch.setattr(jeremy_cases, "_BUILD", "analogy-fixture")
     for n in range(3):
-        old = cases.open_case("intake", f"J-old{n}", situation_for_intake(INCOMPLETE), detail=detail_for_intake(INCOMPLETE))
+        old = cases.open_case("intake", f"J-old{n}", situation_for_intake(INCOMPLETE), detail=detail_for_intake(INCOMPLETE),
+                              incident_source="independent-test-incident", incident_ref=f"J-old{n}")
         cases.record_try(old["id"], "Restarted the twin engine", GREEN)
     now = cases.open_case("intake", "J-now", situation_for_intake(EMERGENCY), detail=detail_for_intake(EMERGENCY))
     got = cases.suggest(situation_for_intake(EMERGENCY), now["id"])
@@ -132,9 +138,11 @@ def test_a_near_matter_lends_its_course_but_is_not_leaned_on(cases):
 
 def test_the_same_matter_outweighs_a_near_one(cases):
     for n in range(2):
-        near = cases.open_case("intake", f"J-n{n}", situation_for_intake(INCOMPLETE), detail=detail_for_intake(INCOMPLETE))
+        near = cases.open_case("intake", f"J-n{n}", situation_for_intake(INCOMPLETE), detail=detail_for_intake(INCOMPLETE),
+                               incident_source="independent-test-incident", incident_ref=f"J-n{n}")
         cases.record_try(near["id"], "Cleared the renderer cache", GREEN)
-        same = cases.open_case("intake", f"J-s{n}", situation_for_intake(EMERGENCY), detail=detail_for_intake(EMERGENCY))
+        same = cases.open_case("intake", f"J-s{n}", situation_for_intake(EMERGENCY), detail=detail_for_intake(EMERGENCY),
+                               incident_source="independent-test-incident", incident_ref=f"J-s{n}")
         cases.record_try(same["id"], "Restarted the twin engine", GREEN)
     got = cases.odds(situation_for_intake(EMERGENCY), detail=detail_for_intake(EMERGENCY))
     assert got["basis"] == "the same kind of matter and 1 similar one"
@@ -143,11 +151,14 @@ def test_the_same_matter_outweighs_a_near_one(cases):
 
 def test_a_course_that_failed_here_is_not_rescued_by_a_near_success(cases):
     for n in range(2):
-        near = cases.open_case("intake", f"J-n{n}", situation_for_intake(INCOMPLETE), detail=detail_for_intake(INCOMPLETE))
+        near = cases.open_case("intake", f"J-n{n}", situation_for_intake(INCOMPLETE), detail=detail_for_intake(INCOMPLETE),
+                               incident_source="independent-test-incident", incident_ref=f"J-n{n}")
         cases.record_try(near["id"], "Restarted the twin engine", GREEN)
-        same = cases.open_case("intake", f"J-s{n}", situation_for_intake(EMERGENCY), detail=detail_for_intake(EMERGENCY))
+        same = cases.open_case("intake", f"J-s{n}", situation_for_intake(EMERGENCY), detail=detail_for_intake(EMERGENCY),
+                               incident_source="independent-test-incident", incident_ref=f"J-s{n}")
         cases.record_try(same["id"], "Restarted the twin engine", RED)
-    one = cases.open_case("intake", "J-ok", situation_for_intake(EMERGENCY), detail=detail_for_intake(EMERGENCY))
+    one = cases.open_case("intake", "J-ok", situation_for_intake(EMERGENCY), detail=detail_for_intake(EMERGENCY),
+                          incident_source="independent-test-incident", incident_ref="J-ok")
     cases.record_try(one["id"], "Switched to the fallback renderer", GREEN)
     got = cases.odds(situation_for_intake(EMERGENCY), detail=detail_for_intake(EMERGENCY))
     assert got["courses"][0]["course"] == "Switched to the fallback renderer"

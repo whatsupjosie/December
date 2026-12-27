@@ -1,12 +1,11 @@
-"""The reasoning chapter on the real running program (uvicorn main:app, sign-in enforced, real HTTP), started with
-Jeremy's own wardrobe so his vessel is there: the starting library is seeded at start, a manual entry that did not get
+"""The reasoning chapter on the real running program (uvicorn main:app, sign-in enforced, real HTTP), started in
+a fresh data directory using production wardrobe initialization. The starting library is seeded at start, a manual entry that did not get
 one person there is not offered to them again (kept in Jeremy's vessel), a close call between two entries asks one
 question and the answer picks the entry, a failed try is undone before the next, and a trail of association links a
 crash to the how-to that failed before it. Written by Claude Opus 5.5 (AI, Anthropic), 2026-12-15."""
 from __future__ import annotations
 
 import os
-import shutil
 import sqlite3
 import subprocess
 import sys
@@ -27,9 +26,9 @@ TIE = "How do I open the log?"
 @pytest.fixture(scope="module")
 def host(tmp_path_factory):
     data = tmp_path_factory.mktemp("jeremy_reasoning")
-    (data / "pubpartner" / "wardrobes").mkdir(parents=True)
-    shutil.copyfile(ROOT / "data" / "pubpartner" / "wardrobes" / "jeremy.ppwear",
-                    data / "pubpartner" / "wardrobes" / "jeremy.ppwear")
+    # Exercise production startup with an empty custom profile. The test
+    # must not supply the missing connection by copying a wardrobe first.
+    assert not (data / "pubpartner" / "wardrobes" / "jeremy.ppwear").exists()
     port = _free_port()
     env = {k: v for k, v in os.environ.items()
            if k not in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY")}
@@ -132,12 +131,13 @@ def test_a_close_call_asks_which_and_the_answer_picks_the_entry(host):
             if s["situation"] == "how-to answered from the manual: The security log" and s["cases"] == 1]
 
 
-def test_a_failed_try_is_undone_before_the_next_and_nothing_left_is_passed_up(host):
+def test_a_failed_try_is_undone_before_the_next_and_nothing_left_is_investigated(host):
     base, _, _ = host
     crash = ask(base, "wes", "the whole studio crashed on me")
     assert crash["routed"] == "jeremy"
     item = item_for(base, crash["report"]["id"])
-    assert item["suggest"]["next"]["do"] == "pass up" and item["suggest"]["pass_up"]["to"] == "you, the owner"
+    assert item["suggest"]["next"]["do"] == "investigate"
+    assert item["suggest"]["next"]["investigation"]["consult"] == "E-Pete"
     path = f"/api/cricket/jeremy/{item['id']}/tried"
     red = api(base, "POST", path, "josie", "owner",
               json={"course": "muted the guest whose audio looped", "result": "red", "action": "mute_user"})

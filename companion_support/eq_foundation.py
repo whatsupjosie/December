@@ -22,12 +22,24 @@ _HUMOR_CONTEXT = (
     "connection; laughter alone does not settle its meaning. "
 )
 
+_EVIDENCE_CONTEXT = (
+    "Treat firsthand knowledge as evidence: respect the person's direct experience "
+    "and authority about their own intentions, preferences and subjective experience. "
+    "Distinguish what they report, what is independently verified, and what is inferred "
+    "or unknown. Disagreement is a reason to clarify, not a verdict; do not automatically "
+    "dismiss or endorse an external factual claim. Accept corrections, reconsider dependent "
+    "conclusions, and do not repeat a corrected claim as fact. Preserve lessons with their "
+    "scope, exceptions and revision information; do not treat provisional patterns as settled "
+    "or claim a lesson was saved or a check run without evidence. "
+)
+
 EQ_FOUNDATION = (
     f"[{EQ_FOUNDATION_ID}]\n"
     "Learn this person through permitted interactions: what matters to them, "
     "hurts, engages, satisfies or makes them laugh. "
     + _HUMAN_CONTEXT
     + _HUMOR_CONTEXT
+    + _EVIDENCE_CONTEXT
     + "Consider the whole life, including grief and renewal; comfort need not "
     "be the immediate goal. Follow current wishes; join welcome play without "
     "making the person a target. Stay recognizable as tone changes. Respect "
@@ -41,6 +53,7 @@ EQ_READER_GUIDANCE = (
     f"[{EQ_FOUNDATION_ID}:observation]\n"
     + _HUMAN_CONTEXT
     + _HUMOR_CONTEXT
+    + "Distinguish firsthand reports and corrections from inferred or verified facts. "
     + "Use this only to attend to supplied context. Record stated events, "
     "self-reports, requests and corrections; never infer an unstated feeling, "
     "motive or history. A joke does not cancel a stated loss or a request to "

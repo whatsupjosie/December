@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import errno
 import gzip
 import json
 import shutil
@@ -246,3 +247,79 @@ def test_a_read_back_that_runs_out_of_time_refuses_the_file_cleanly(tmp_path, st
         asyncio.run(rc.reconstruct(take, rc.Request(fps=24, size="1080p", audio="none")))
     assert not list(take.glob("reconstruct_*.mp4"))                # nothing added to the take
     assert list(take.glob(".reconstruct_*.rejected.mp4"))          # the refused file is kept aside, not deleted
+
+
+def no_hardlinks(monkeypatch):
+    calls = []
+    def unavailable(source, target):
+        calls.append((source, target))
+        raise OSError(errno.EOPNOTSUPP, "Test filesystem does not support hard links")
+    monkeypatch.setattr(rc.os, "link", unavailable)
+    return calls
+
+
+def test_fallback_publication_preserves_a_file_arriving_at_the_publish_boundary(tmp_path, stand_in, monkeypatch):
+    take = _take(tmp_path / "take", seconds=1 / 24)
+    calls = no_hardlinks(monkeypatch)
+    arriving = b"an independently owned export arrived while this render was in progress"
+    arrived = []
+    original_open, original_replace = Path.open, rc.os.replace
+
+    def inject(target):
+        target = Path(target)
+        if target.suffix == ".mp4" and not target.name.startswith(".") and not arrived:
+            with original_open(target, "xb") as stream:
+                stream.write(arriving)
+            arrived.append(target)
+
+    def open_at_boundary(path, mode="r", *args, **kwargs):
+        if mode == "xb":
+            inject(path)
+        return original_open(path, mode, *args, **kwargs)
+
+    def replace_at_boundary(source, target):
+        inject(target)
+        return original_replace(source, target)
+
+    # The independent file wins immediately before whichever publication path
+    # is used. With the former exists()+replace fallback, it was overwritten.
+    monkeypatch.setattr(Path, "open", open_at_boundary)
+    monkeypatch.setattr(rc.os, "replace", replace_at_boundary)
+    failure = None
+    try:
+        asyncio.run(rc.reconstruct(take, rc.Request(fps=24, audio="none")))
+    except rc.ReconstructionError as error:
+        failure = error
+    assert calls and arrived, "The unsupported-hardlink race was not exercised"
+    assert arrived[0].read_bytes() == arriving, "Fallback publication overwrote the independently owned export"
+    assert failure is not None and "nothing was overwritten" in str(failure)
+    assert not list(take.glob("reconstruct_*.json")), "No successful manifest may be written for the collision"
+    kept = list(take.glob(".reconstruct_*.partial.mp4"))
+    assert len(kept) == 1 and rc.probe(kept[0])["ok"], "The verified video must remain recoverable"
+
+
+def test_fallback_publication_copies_without_hardlinks_and_verifies_the_file(tmp_path, stand_in, monkeypatch):
+    take = _take(tmp_path / "take", seconds=1 / 24)
+    calls = no_hardlinks(monkeypatch)
+    manifest = asyncio.run(rc.reconstruct(take, rc.Request(fps=24, audio="none")))
+    assert calls and manifest["frames"] == 1
+    output = take / manifest["file"]
+    assert rc.probe(output)["ok"]
+    assert rc._sha256(output) == manifest["sha256"]
+    assert not list(take.glob(".reconstruct_*.partial.mp4"))
+
+
+def test_failed_fallback_copy_keeps_the_verified_video_and_never_writes_a_success_manifest(tmp_path, stand_in, monkeypatch):
+    take = _take(tmp_path / "take", seconds=1 / 24)
+    no_hardlinks(monkeypatch)
+    def full_disk(source, output, length=0):
+        output.write(source.read(100))
+        raise OSError(errno.ENOSPC, "Test disk filled during publication")
+    monkeypatch.setattr(rc.shutil, "copyfileobj", full_disk)
+    with pytest.raises(rc.ReconstructionError, match="verified video.*retained"):
+        asyncio.run(rc.reconstruct(take, rc.Request(fps=24, audio="none")))
+    assert not list(take.glob("reconstruct_*.json"))
+    kept = list(take.glob(".reconstruct_*.partial.mp4"))
+    assert len(kept) == 1 and rc.probe(kept[0])["ok"]
+    partial_copy = list(take.glob("reconstruct_*.mp4"))
+    assert len(partial_copy) == 1 and partial_copy[0].stat().st_size == 100

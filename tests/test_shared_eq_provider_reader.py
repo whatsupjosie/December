@@ -121,7 +121,8 @@ async def test_starter_fallback_keeps_already_composed_contract(monkeypatch):
     del data["llm_prompt_json"]
     result = await dispatcher.dispatch(data, {"provider": "ollama", "model": "smollm2:360m-instruct-q4_K_M"})
     assert result.ok, result.error
-    assert captured.call_args.args[0] == _friend_generation_contract(data) + "\n\n" + data["llm_prompt_text"]
+    from modules.twoi_wordnet import OFFER
+    assert captured.call_args.args[0] == _friend_generation_contract(dict(data, _word_reference=OFFER)) + "\n\n" + data["llm_prompt_text"]
 
 
 @pytest.mark.asyncio

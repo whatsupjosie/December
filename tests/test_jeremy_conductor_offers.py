@@ -246,7 +246,7 @@ def test_main_wires_the_conductor_offers():
     src = (Path(__file__).resolve().parents[1] / "main.py").read_text(encoding="utf-8")
     assert "adapter_registry = FreeLocalAdapters(bot_manager)" in src
     assert "case_memory      = jeremy_cases" in src
-    assert "conductor.process_conversation_turn(" in src
+    assert "conductor.schedule_conversation_turn(" in src
     assert "not bot_manager._is_machine(_uid)" in src
 
 

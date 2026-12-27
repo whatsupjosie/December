@@ -63,10 +63,11 @@ def test_one_try_at_a_time_and_a_failed_try_is_undone_first(cases):
     assert cases.find("intake", "J-2")["status"] == "closed"
 
 
-def test_check_says_lean_ask_or_check_first(cases):
+def test_check_says_lean_ask_or_check_first(cases, monkeypatch):
+    monkeypatch.setattr(jc, "_BUILD", "test-build")
     s = "the stream stopped"
     for i, result in enumerate((GREEN, GREEN, GREEN)):
-        c = cases.open_case("intake", f"S-{i}", s)
+        c = cases.open_case("intake", f"S-{i}", s, incident_source="independent-test-incident", incident_ref=f"S-{i}")
         cases.record_try(c["id"], "restarted the encoder", result, by="josie")
     course = [c for c in cases.odds(s)["courses"]][0]
     assert cases.check(course)["do"] == "lean on it"
@@ -78,12 +79,14 @@ def test_check_says_lean_ask_or_check_first(cases):
     assert cases.check(stale)["do"] == "check first"
 
 
-def test_with_nothing_fresh_left_it_is_passed_up_with_everything_tried(cases):
+def test_with_nothing_fresh_left_investigation_preserves_everything_tried(cases):
     c = cases.open_case("intake", "P-1", "the lights went out")
     cases.record_try(c["id"], "flipped the breaker", RED, by="josie")
     out = cases.suggest("the lights went out", c["id"])
-    assert out["next"]["do"] == "pass up" and out["pass_up"]["tried"][0]["course"] == "flipped the breaker"
-    assert "Passing it up to the owner, with everything tried" in out["said"]
+    assert out["next"]["do"] == "investigate" and out["next"]["investigation"]["tried"][0]["course"] == "flipped the breaker"
+    assert out["pass_up"] is None
+    assert out["next"]["investigation"]["execution_authorized"] is False
+    assert "Continue investigation" in out["said"]
 
 
 def test_a_close_call_asks_one_question_and_a_critical_matter_is_not_held_up(cases):
@@ -208,3 +211,46 @@ def test_intake_summary_keeps_jeremys_name():
     assert intake_summary("help", "the system itself may be failing") == \
         "Asked for help; Jeremy Cricket's reading: the system itself may be failing."
 
+
+
+def test_unknown_build_requires_applicability_check(cases, monkeypatch):
+    monkeypatch.setattr(jc, "_BUILD", "unknown")
+    for i in range(3):
+        c = cases.open_case("intake", f"unknown-{i}", "encoder stopped")
+        cases.record_try(c["id"], "restart encoder", GREEN, by="josie")
+    assert cases.check(cases.odds("encoder stopped")["courses"][0])["do"] == "check first"
+
+
+@pytest.mark.parametrize("result", [RED, PARTIAL, UNKNOWN])
+def test_pending_attempt_blocks_new_course(cases, result):
+    c = cases.open_case("intake", "pending", "audio loop")
+    cases.record_try(c["id"], "muted guest", result, by="josie", action="mute_user")
+    out = cases.suggest("audio loop", c["id"])
+    assert out["next"]["do"] == "await outcome"
+    assert out["pass_up"] is None
+
+
+def test_corrected_earlier_attempt_blocks_later_attempt(cases):
+    c = cases.open_case('intake', 'corrected', 'audio loop')
+    first = cases.record_try(c['id'], 'muted guest', RED, by='josie', action='mute_user')
+    cases.undone(first['id'], 'josie')
+    cases.record_try(c['id'], 'checked cable', RED, by='josie')
+    cases.settle(first['id'], UNKNOWN, 'earlier evidence disputed')
+    assert cases.suggest('audio loop', c['id'])['next']['pending'][0]['id'] == first['id']
+    with pytest.raises(NotYet):
+        cases.record_try(c['id'], 'another course', RED, by='josie')
+
+
+@pytest.mark.parametrize('situation,urgency,expected', [
+    ('alex: language concern', 'medium', 'Alex'),
+    ('e_pete: encoder stopped', 'medium', 'E-Pete'),
+    ('pub_manager: production conflict', 'medium', 'Pub Manager'),
+    ('jeremy_cricket: request', 'medium', None),
+    ('jeremy_cricket: crash', 'critical', 'E-Pete'),
+])
+def test_investigation_routing_preserves_referral(cases, situation, urgency, expected):
+    out = cases.suggest(situation, urgency=urgency, up_to='designated authority')['next']
+    assert out['do'] == 'investigate'
+    assert out['investigation']['consult'] == expected
+    assert out['investigation']['escalation_destination'] == 'designated authority'
+    assert not out['investigation']['execution_authorized']

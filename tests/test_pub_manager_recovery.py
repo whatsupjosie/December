@@ -17,6 +17,23 @@ def test_snapshot_rolls_up_severity():
     assert systems["audio"]["severity"] == "error"
 
 
+def test_missing_snapshot_observations_are_not_healthy():
+    snap = build_snapshot({"audio": {"severity": "ok", "message": "observed idle"}, "motion": {}})
+    systems = {item["system"]: item for item in snap.to_dict()["systems"]}
+    assert snap.overall() == "warn"
+    assert systems["audio"]["severity"] == "ok"
+    assert systems["audio"]["message"] == "observed idle"
+    for system in ("runtime_spine", "background_math", "motion"):
+        assert systems[system]["severity"] == "warn"
+        assert systems[system]["data"]["observed"] is False
+        assert "not been observed" in systems[system]["message"]
+
+
+def test_unobserved_status_does_not_invent_recovery_faults():
+    suggestions = suggest_recovery(build_snapshot({}))
+    assert [row["action_id"] for row in suggestions] == ["issue.export"]
+
+
 def test_suggest_recovery_for_audio_and_motion():
     snap = build_snapshot({"audio": {"error": "loop"}, "motion": {"warning": "pose drift"}})
     ids = {item["action_id"] for item in suggest_recovery(snap)}

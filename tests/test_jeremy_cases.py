@@ -18,7 +18,9 @@ CRASH = {"sender": "jeremy_cricket", "subject": "request R-1a2b3c4d5e",
 
 
 @pytest.fixture
-def cases(tmp_path):
+def cases(tmp_path, monkeypatch):
+    from modules import jeremy_cases
+    monkeypatch.setattr(jeremy_cases, '_BUILD', 'case-memory-fixture')
     return JeremyCases(tmp_path / "system_memory.db")
 
 
@@ -60,9 +62,11 @@ def test_open_refs_reconciles_only_open_cases_for_the_source(cases):
 def test_a_failed_course_is_not_offered_first_again(cases):
     situation = situation_for_intake(CRASH)
     for i in range(3):
-        old = cases.open_case("intake", f"J-{i}", situation)
+        old = cases.open_case("intake", f"J-{i}", situation,
+                              incident_source="independent-test-incident", incident_ref=f"J-{i}")
         cases.record_try(old["id"], "Restarted the host program", GREEN)
-    cases.record_try(cases.open_case("intake", "J-9", situation)["id"], "Reloaded the page", RED)
+    cases.record_try(cases.open_case("intake", "J-9", situation,
+                                     incident_source="independent-test-incident", incident_ref="J-9")["id"], "Reloaded the page", RED)
     now = cases.open_case("intake", "J-new", situation)
     first = cases.suggest(situation, now["id"])
     assert [c["course"] for c in first["courses"]] == ["Restarted the host program", "Reloaded the page"]

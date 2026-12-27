@@ -82,6 +82,13 @@ def test_each_person_gets_their_own_cricket_for_the_session_they_are_in(host):
         # The close itself retires the bindings, before any participant opens their Cricket again.
         assert api(base, "POST", f"/api/positions/sessions/{sid}/close", "sam", "guest").status_code == 403
         assert api(base, "POST", f"/api/positions/sessions/{sid}/close", "josie", "owner").status_code == 200
+        # Read storage before another request can retire or reissue Sam's Cricket.
+        import sqlite3
+        with sqlite3.connect(data / "crickets" / "roster.db") as db:
+            assert db.execute("SELECT count(*) FROM issued WHERE session_id=? AND retired IS NULL", (sid,)).fetchone()[0] == 0
+        with sqlite3.connect(data / "system" / "system_memory.db") as db:
+            status, summary = db.execute("SELECT status,summary FROM cases WHERE source='cricket_cleanup' AND ref=?", (sid,)).fetchone()
+            assert status == "closed" and "Jeeves" in summary and "sam" not in summary
         r = api(base, "GET", "/api/cricket/issued", "josie", "owner")
         assert all(c["session_id"] != sid for c in r.json()["crickets"])
         r = api(base, "GET", "/api/cricket/jeremy/library", "josie", "owner")

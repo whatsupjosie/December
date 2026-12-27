@@ -129,3 +129,37 @@ async def test_private_lessons_reach_the_reader_on_private_turns_only(tmp_path):
     assert private_refs, private["meaning_state"]["evidence_refs"]
     assert private_refs == [f"relationship:{lesson_id}"]
     assert not any(r.startswith("relationship:") for r in shared["meaning_state"]["evidence_refs"])
+
+
+@pytest.mark.asyncio
+async def test_scoped_note_is_advisory_and_correctable(tmp_path, ollama):
+    def open_store():
+        return PubPartnerSpine(tmp_path, scoped_memory=True, companion_advisory_enabled=False)
+
+    async def say(text):
+        return await open_store().run_turn(user_id='u1', session_id='s1', message=text,
+            friend='alex', room_id='phone', provider=_provider(ollama), allow_fallback=False)
+
+    def save(note):
+        return open_store().add_guidance(user_id='u1', kind='personal_meaning', text=note)['guidance']['id']
+
+    first = save('Finch can mean a yacht\nBell can mean my cat')
+    result = await say('Finch and Bell')
+    state = result['meaning_state']
+    assert state['ambiguity_remaining'] and state['influence'] == 'none'
+    assert state['selected_meaning'] == 'Finch and Bell'
+    assert state['information_request']['need'] == 'discriminating_context'
+    assert len({ref for ref in state['evidence_refs'] if first in ref}) == 2
+    assert 'yacht' in ollama.generated[-1]['prompt']
+    assert 'yacht' not in json.dumps(state)
+    second = save('Finch can mean a nickname')
+    revised = await say('Finch')
+    sent = ollama.generated[-1]['prompt']
+    assert 'nickname' in sent and 'yacht' not in sent
+    assert second in json.dumps(revised['meaning_state'])
+    assert first not in json.dumps(revised['meaning_state'])
+    save('forget Finch')
+    withdrawn = await say('Finch')
+    assert 'nickname' not in ollama.generated[-1]['prompt']
+    assert not withdrawn['meaning_state']['ambiguity_remaining']
+    assert 'personal_meaning:' not in json.dumps(withdrawn['meaning_state'])

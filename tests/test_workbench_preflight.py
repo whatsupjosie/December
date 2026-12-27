@@ -18,3 +18,8 @@ def test_preflight_checks_real_reach_routes_and_assets():
     assert 'PREFLIGHT PASS' in result.stdout
     assert 'Reach page /writers-room' in result.stdout
     assert 'Reach page /pubpartner' in result.stdout
+    for name in ('pete', 'repeat', 'sir_purfluous'):
+        assert 'PASS  First-run bot config ' + name in result.stdout
+    assert 'PASS  Jeremy excluded from room bots' in result.stdout
+    assert 'PASS  Jeremy case and intake services' in result.stdout
+    assert 'PASS  Jeremy findings reject unsigned access' in result.stdout
