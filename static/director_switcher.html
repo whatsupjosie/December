@@ -1053,7 +1053,7 @@ async function fade(){
   finally{fadeInProgress=false;}
 }
 
-const sessionTracker=window.PubCastRecordingSession.create({key:"director_console_take_v1",adapter:studioActions,prepare:()=>recordingOptions.prepare(),onState:s=>{
+const sessionTracker=window.PubCastRecordingSession.create({key:"director_console_take_v1",adapter:studioActions,prepare:recordingOptions.prepare,releaseArm:recordingOptions.releaseArm,onState:s=>{
   if(activeRecordingSessionId!==(s.id||s.last))exportReceipt=false;
   activeRecordingSessionId=s.id||s.last;recording=s.live;paused=s.state==="paused";
   failedRecordingSources=[...new Set([...startFailures(s.record),...stopFailures(s.record)])];

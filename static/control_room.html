@@ -163,7 +163,7 @@ let recordingPaused=false;
 // The server lists each source that failed to record as {source_id, error, phase}.
 function captureFailures(list){return [...new Set((Array.isArray(list)?list:[]).map(item=>String(item?.source_id||'a source')))]}
 let pgm='',pvw='',isRec=false,recStart=0,mode='auto',ws=null,activeRecordingSessionId='';
-const sessionTracker=window.PubCastRecordingSession.create({key:"image_console_take_v1",adapter:studioActions,prepare:()=>recordingOptions.prepare(),onState:s=>{
+const sessionTracker=window.PubCastRecordingSession.create({key:"image_console_take_v1",adapter:studioActions,prepare:recordingOptions.prepare,releaseArm:recordingOptions.releaseArm,onState:s=>{
   activeRecordingSessionId=s.id;isRec=s.live;recordingPaused=s.state==="paused";recStart=Number(s.record?.started_at)*1000||Date.now();
   failedRecordingSources=[...new Set([...captureFailures(s.record?.capture_errors),...captureFailures((s.record?.capture_report||[]).filter(r=>r?.warnings?.length))])];
   recordingOptions.setLocked(s.locked);

@@ -18,7 +18,7 @@
     return typeof detail==="string"?detail:Array.isArray(detail)?detail.map(x=>x?.msg||String(x)).join("; "):`HTTP ${status}`;
   }
   async function request(path,body){
-    const options={cache:"no-store",signal:AbortSignal.timeout(8000)};
+    const options={cache:"no-store",signal:AbortSignal.timeout(path.endsWith("/arm-microphone")?13000:8000)};
     if(body!==undefined)Object.assign(options,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
     const res=await fetch(path,options);
     const data=await res.json().catch(()=>null);
@@ -53,6 +53,19 @@
         mode.value==="camcorder"?"Microphone replaces the first selected source’s audio.":
         "The microphone records to a separate WAV alongside available source audio.";
     }
+    let armed="",armedRevision,expiresAt=0,expiryTimer;
+    const notice=document.createElement("div");
+    notice.textContent="With a host microphone, Record opens the device before confirmation. Waiting and paused audio is discarded. Stop releases it.";
+    async function releaseArm(claimed=false){
+      clearTimeout(expiryTimer);
+      const release=armed;
+      armed="";
+      if(release){
+        micStatus.textContent="";
+        if(claimed!==true)await request("/api/recording/arm-microphone",{release}).catch(()=>{});
+      }
+    }
+    window.addEventListener("pagehide",releaseArm);
     let scanning=false;
     discover.onclick=async()=>{
       scanning=true;setLocked(locked);micStatus.textContent=" Looking for inputs…";
@@ -72,7 +85,7 @@
     monitor.setAttribute("aria-label","Recorded input levels");
     monitor.setAttribute("role","group");
     monitor.style.cssText="white-space:pre-line;font-variant-numeric:tabular-nums";
-    panel.append(modeLabel,legend,sourceList,micLabel,devices,discover,micStatus,help,monitor,check,status);
+    panel.append(modeLabel,legend,sourceList,micLabel,devices,discover,micStatus,help,notice,monitor,check,status);
     // Only the files currently being written can confirm incoming samples.
     // A late poll from before Pause or another take cannot update the display.
     let watching="",generation=0,timer;
@@ -140,7 +153,12 @@
       setLocked(locked);
     }
     function setLocked(value){locked=!!value;const disabled=locked||checking;mode.disabled=disabled;mic.disabled=disabled;discover.disabled=disabled||scanning;check.disabled=disabled;sourceList.querySelectorAll("input").forEach(x=>x.disabled=disabled);}
-    async function prepare(){
+    async function prepare(phase){
+      if(phase==="confirm"&&armed){
+        if(performance.now()>=expiresAt)throw Error("Microphone confirmation expired. Start again.");
+        if(armedRevision!==revision)throw Error("Setup changed. Check the microphone again.");
+        return {...buildPayload(snapshot,mode.value,[...selection],mic.value),microphone_arm:armed};
+      }
       if(checking)throw Error("Readiness check already in progress");checking=true;setLocked(locked);
       try{
       setSnapshot(await request("/api/switcher/state"));
@@ -157,13 +175,25 @@
       if(issues.length||(!report.ready&&report.issues.length===0))throw Error(issues.map(x=>x.message||x.code).join("; ")||"Recording preflight not ready");
       const warnings=(report.warnings||[]).map(x=>x.message||x.code).filter(Boolean);
       status.textContent=(report.ready?"Source/profile checks passed; actual capture must still be confirmed.":"Data-only: video readiness not confirmed; server must validate the data recording.")+(warnings.length?" Warnings: "+warnings.join("; "):"");
+      if(phase==="arm"&&payload.audio_input){
+        micStatus.textContent=" Opening microphone before confirmation…";
+        try{
+          const data=await request("/api/recording/arm-microphone",{audio_input:payload.audio_input});
+          if(!data.arm)throw Error("No live microphone confirmed");
+          armed=data.arm;armedRevision=checkedRevision;
+          expiresAt=performance.now()+60000;
+          expiryTimer=setTimeout(()=>{micStatus.textContent=" Microphone confirmation expired. Cancel and start again.";},60000);
+          payload.microphone_arm=armed;
+          micStatus.textContent=" Microphone live. Confirm within 60 seconds.";
+        }catch(error){micStatus.textContent=" "+error.message;throw error;}
+      }
       return payload;
       }finally{checking=false;setLocked(locked);}
     }
     mode.addEventListener("change",()=>{explainMic();revision++;status.textContent="Mode changed; check readiness again.";});
     check.addEventListener("click",async()=>{check.disabled=true;try{await prepare();}catch(e){status.textContent="Not ready: "+e.message;}finally{setLocked(locked);}});
     status.textContent="Waiting for verified camera registry.";
-    return {setSnapshot,setLocked,prepare,observe};
+    return {setSnapshot,setLocked,prepare,releaseArm,observe};
   }
   return {labels,buildPayload,errorText,mount};
 })();if(typeof module==="object"&&module.exports)module.exports=api;else root.PubCastRecordingControls=api;})(typeof globalThis!=="undefined"?globalThis:this);

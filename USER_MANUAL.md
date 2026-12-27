@@ -4433,3 +4433,9 @@ For long WAV recordings, use an editor that supports RF64. If playback, Build MP
 ### Editing copies and playback · December 27, 2026 · Codex (OpenAI)
 
 Play from start follows the recording clock even when the display misses a refresh. Use **Build MP4** for a file containing every rendered frame. For editing, choose **MOV** to keep the master’s picture rate with 24-bit PCM sound. When FFprobe can read the AAC track timing, MOV and WAV conversion remove the padding at the end of its last packet. A soundtrack that continues beyond the picture keeps its own duration.
+
+### Starting with an open microphone · December 27, 2026 · Codex (OpenAI)
+
+In Director or Control Room, select **Host microphone** before pressing Record. Record opens that input and waits for samples before showing the confirmation. Confirm within 60 seconds. Recording begins when the host accepts your confirmation. If the input cannot open, check the device and try again. Cancel releases the waiting microphone.
+
+**Pause keeps the selected host microphone open.** During confirmation and Pause the host discards incoming audio. Resume starts a new recording interval with the connected device. Stop or use emergency shutdown to release it. If you need the microphone physically off, use Stop. A muted or disconnected device and network delays can still cost audio. Check the input level before speaking. This workflow applies to the selected host mic in both operator consoles. Camera microphones and participant browser audio have their own connections.

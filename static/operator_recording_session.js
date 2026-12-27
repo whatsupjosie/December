@@ -24,7 +24,7 @@
    }
    return {...same,...next,capture_errors:[...errors.values()],capture_report:[...reports.values()]};
  }
- function create({key,adapter,prepare,onState,onError=()=>{},fetcher=globalThis.fetch?.bind(globalThis),storage,makeId=()=>randomId(key),timeout=ms=>globalThis.AbortSignal?.timeout?.(ms),identity=()=>{const user=globalThis.ReachAuth?.getUser?.();return String(user?.user_id||user?.username||"");},now=()=>Date.now()}){
+ function create({key,adapter,prepare,releaseArm,onState,onError=()=>{},fetcher=globalThis.fetch?.bind(globalThis),storage,makeId=()=>randomId(key),timeout=ms=>globalThis.AbortSignal?.timeout?.(ms),identity=()=>{const user=globalThis.ReachAuth?.getUser?.();return String(user?.user_id||user?.username||"");},now=()=>Date.now()}){
    let id="",last="",state="idle",record=null,busy=false,polling=false,verified=false,disposed=false,revision=0,missing=false,panicEpoch=0,panicPending=false,error="",identityBlocked=false,submittedAt=0,lastVerified=false;
    const principal=identity(),scope=key+"_owner";
    try{
@@ -111,17 +111,21 @@
      if(id)return false;
      return action(async epoch=>{
        if(!adapter)throw Error("Studio action adapter unavailable");
-       const payload=await prepare();checkPanic(epoch);
-       const expected=makeId();save(expected);record=null;state="unknown";verified=false;missing=false;publish();
-       const response=await adapter.executeConfirmed("recording.start",{...payload,session_id:expected},{spec:{safety:"confirm",label:"Start recording ("+payload.mode+")"},beforeExecute:async()=>{
-         checkPanic(epoch);const current=await prepare();checkPanic(epoch);
-         if(JSON.stringify(current)!==JSON.stringify(payload))throw Error("Recording setup changed during confirmation; review the sources again");
-         submittedAt=now();storage.setItem(key+"_submitted",String(submittedAt));
-       }});
-       if(response?.canceled||response?.notSent){if(id===expected){save("");state="idle";verified=false;lastVerified=false;}if(response?.reason)report(response.reason);publish();return false;}
-       checkPanic(epoch);
-       if(response?.ok!==true)throw Error("Start not acknowledged; check recording status before retrying");
-       accept(response.result,expected);return true;
+       let claimed=false;
+       try{
+         const payload=await prepare("arm");checkPanic(epoch);
+         const expected=makeId();save(expected);record=null;state="unknown";verified=false;missing=false;publish();
+         const response=await adapter.executeConfirmed("recording.start",{...payload,session_id:expected},{spec:{safety:"confirm",label:"Start recording ("+payload.mode+")"},beforeExecute:async()=>{
+           checkPanic(epoch);const current=await prepare("confirm");checkPanic(epoch);
+           if(JSON.stringify(current)!==JSON.stringify(payload))throw Error("Recording setup changed during confirmation; review the sources again");
+           submittedAt=now();storage.setItem(key+"_submitted",String(submittedAt));
+         }});
+         if(response?.canceled||response?.notSent){if(id===expected){save("");state="idle";verified=false;lastVerified=false;}if(response?.reason)report(response.reason);publish();return false;}
+         checkPanic(epoch);
+         if(response?.ok!==true)throw Error("Start not acknowledged; check recording status before retrying");
+         claimed=true;
+         accept(response.result,expected);return true;
+       }finally{if(releaseArm)await releaseArm(claimed);}
      });
    }
    async function stop(){

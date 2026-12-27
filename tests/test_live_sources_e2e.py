@@ -85,7 +85,8 @@ def test_device_list_parsers_on_sample_text():
 
 
 # --- the real recorder with a microphone -----------------------------------------------------------------------
-def test_microphone_replaces_the_source_sound_in_the_recording(tmp_path):
+@pytest.mark.parametrize("armed", [False, "webm", "mp4"])
+def test_microphone_replaces_the_source_sound_in_the_recording(tmp_path, armed):
     from modules.capture import FFmpegCaptureEngine
     from modules.cameras import CameraSource, CameraTransport
     from modules.recording import ContainerFormat, EncodingProfile
@@ -96,13 +97,42 @@ def test_microphone_replaces_the_source_sound_in_the_recording(tmp_path):
     mic = SimpleNamespace(ffmpeg_args=lambda: ["-re", "-f", "lavfi", "-i", "sine=frequency=880:sample_rate=48000"])
     profile = EncodingProfile(profile_id="t", name="t", container=ContainerFormat.WEBM, video_codec="vp9", audio_codec="opus",
                               video_bitrate="2Mbps", audio_bitrate="128kbps", resolution="640x360", frame_rate="30")
+    if armed == "mp4":
+        profile.container = ContainerFormat.MP4
+        profile.video_codec = "h264"
+        profile.audio_codec = "aac"
     cam = CameraSource(source_id="mic_file", name="file", location="virtual", description="", transport=CameraTransport.FILE, endpoint=str(media))
 
     async def run():
         engine = FFmpegCaptureEngine()
-        out = await engine.start("mic_test", [cam], profile, tmp_path, audio_input=mic)
-        await asyncio.sleep(6)
-        await engine.stop("mic_test")
+        source = mic
+        if armed:
+            from modules.armed_microphone import MicrophoneArms
+            arms = MicrophoneArms()
+            mic.kind = "lavfi"
+            token = await arms.arm("director", mic, "ffmpeg")
+            with pytest.raises(ValueError):
+                arms.check("other", token, mic)
+            source = arms.claim("director")
+        out = await engine.start("mic_test", [cam], profile, tmp_path, audio_input=source)
+        try:
+            if armed:
+                await asyncio.sleep(2)
+                assert not await engine.pause("mic_test")
+                assert source.fresh() and source.writer is None
+                assert not await engine.resume("mic_test")
+                await asyncio.sleep(2)
+            else:
+                await asyncio.sleep(6)
+        finally:
+            await engine.stop("mic_test")
+        if armed:
+            assert source.proc.returncode is not None
+            assert engine.report("mic_test")[0]["join"]["state"] == "joined"
+            await arms.arm("director", mic, "ffmpeg")
+            waiting = arms.arms["director"][1]
+            await arms.shutdown()
+            assert waiting.proc.returncode is not None and not arms.arms
         return out
     out = asyncio.run(run())
     info = probe(out[0])

@@ -183,6 +183,10 @@ def test_director_lifecycle(tmp_path, production_browser, live_microphone):
         if live_microphone:
             assert check.value.request.post_data_json["audio_input"] == live_microphone
             assert any("microphone" in item["output"] for item in check.value.json()["machine"]["outputs"])
+        if live_microphone:
+            expect(page.locator("[data-confirm-ok]")).to_be_visible()
+            device = pulse_connections()
+            assert len(device) == 1
         with page.expect_response("**/api/studio/actions/recording.start") as start:
             page.click("[data-confirm-ok]")
         assert start.value.ok, start.value.text()
@@ -209,6 +213,15 @@ def test_director_lifecycle(tmp_path, production_browser, live_microphone):
         expect(page.locator("#pauseBtn")).to_have_text("RESUME", timeout=20000)
         expect(meter).to_have_text("Audio paused", timeout=5000)
         assert frame(.6) == 0
+        if live_microphone:
+            assert pulse_connections() == device
+            # Deliberate second signal only during Pause. It must never
+            # enter the original WAV or reappear at the start of part two.
+            marker = subprocess.check_output(["pactl", "load-module", "module-sine",
+                                              "frequency=1000", "sink=studio"], text=True).strip()
+            time.sleep(.5)
+            subprocess.run(["pactl", "unload-module", marker], check=True)
+            time.sleep(.2)
         with page.expect_response("**/api/switcher/cut") as cut:
             page.click("#cutBtn")
         assert cut.value.ok
@@ -216,6 +229,8 @@ def test_director_lifecycle(tmp_path, production_browser, live_microphone):
         expect(page.locator("#pauseBtn")).to_have_text("PAUSE", timeout=20000)
         wait_for_audio(stem + ".part002.wav")
         expect(meter).to_contain_text("dBFS", timeout=20000)
+        if live_microphone:
+            assert pulse_connections() == device
         assert frame(.8) == 1
         page.click("#recordBtn")
         with page.expect_response("**/api/studio/actions/recording.stop") as stop:
@@ -227,6 +242,10 @@ def test_director_lifecycle(tmp_path, production_browser, live_microphone):
         assert channel["state"] == "recorded" and channel["file"] == stem + ".wav"
         assert channel["report"]["join"]["state"] == "joined", channel
         assert len(channel["report"]["timing"]) == 2
+        if live_microphone:
+            assert not pulse_connections()
+            assert start.value.request.post_data_json["microphone_arm"]
+            check_openings(folder / channel["file"], channel["report"])
         assert any(a["name"] == channel["file"] for a in stop.value.json()["result"]["artifacts"])
         scene = viewer(page, sid)
         scene.locator("#program").check()
@@ -345,6 +364,13 @@ def test_control_room_recorded_audio_after_reload(tmp_path, production_browser, 
         page.get_by_label("Recording mode").select_option("data_only")
         if live_microphone:
             page.get_by_label("Host microphone").fill(live_microphone)
+            page.locator("#tRec").click()
+            expect(page.locator("[data-confirm-cancel]")).to_be_visible()
+            assert pulse_connections()
+            with page.expect_response("**/api/recording/arm-microphone") as release:
+                page.locator("[data-confirm-cancel]").click()
+            assert release.value.ok and not pulse_connections()
+            assert not list((tmp_path / "recordings").glob("*/microphone*.wav"))
         page.locator("#tRec").click()
         with page.expect_response("**/api/studio/actions/recording.start") as start:
             page.locator("[data-confirm-ok]").click()
@@ -367,3 +393,30 @@ def test_control_room_recorded_audio_after_reload(tmp_path, production_browser, 
         expect(meter).to_have_text("")
         assert not errors
         page.close()
+
+def check_openings(path, report):
+    """Decode each opening independently of the capture clock and the meter."""
+    import numpy as np
+    pcm = subprocess.check_output(["ffmpeg", "-v", "error", "-i", str(path),
+                                   "-ac", "1", "-ar", "48000", "-f", "s16le", "-"])
+    samples = np.frombuffer(pcm, dtype="<i2").astype(float)
+    # A 100 ms window slid in 50 ms hops catches any sustained paused tone.
+    for i in range(0, len(samples) - 4800, 2400):
+        spectrum = np.abs(np.fft.rfft(samples[i:i + 4800] * np.hanning(4800)))
+        assert spectrum[100] < spectrum[44] * .05, "Paused audio leaked into the take"
+    offset = 0
+    assert report["media_seconds"] >= report["recorded_seconds"] - .15, report
+    for piece in report["timing"]:
+        assert piece["anchored"] == "measured" and piece["startup_seconds"] < .1, piece
+        opening = samples[offset:offset + 4800]
+        assert len(opening) == 4800 and np.max(np.abs(opening[:480])) > 500
+        hz = np.argmax(np.abs(np.fft.rfft(opening * np.hanning(4800)))) * 10
+        assert hz == 440
+        offset += round(piece["media_seconds"] * 48000)
+
+def pulse_connections():
+    def rows(kind):
+        return [row.split("\t") for row in subprocess.check_output(
+            ["pactl", "list", "short", kind], text=True).splitlines()]
+    source = next(row[0] for row in rows("sources") if row[1] == "pubcast")
+    return {row[0] for row in rows("source-outputs") if row[1] == source}

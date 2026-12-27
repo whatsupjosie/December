@@ -249,6 +249,14 @@ def create_production_router(
         return items
 
     async def _open_capture_for_session(session, microphone, mode_options) -> List[str]:
+        from .armed_microphone import ArmedMicrophone
+        try:
+            return await _open_sources(session, microphone, mode_options)
+        finally:
+            if isinstance(microphone, ArmedMicrophone) and microphone.writer is None:
+                await microphone.close()
+
+    async def _open_sources(session, microphone, mode_options) -> List[str]:
         # The mode starts first: the show data needs no FFmpeg, and data-only and main-camera
         # takes decide their own picture and sound.
         if session.state == RecordingState.ACTIVE:
@@ -499,8 +507,28 @@ def create_production_router(
             logger.warning("%s: capture problems %s", reason, errors)
         return {"stopped": stopped, "errors": errors}
 
+    from .armed_microphone import MicrophoneArms
+    from .capture import _ffmpeg_bin
+    mic_arms = MicrophoneArms()
+
+    @router.post("/api/recording/arm-microphone")
+    async def arm_microphone(request: Request, identity: Dict[str, Any] = Depends(require_role("mod"))):
+        body = await _json_dict(request)
+        actor = str(identity["user_id"])
+        if "release" in body:
+            await mic_arms.release(actor, _string_field(body, "release", default="", max_length=100))
+            return {"ok": True}
+        source = _microphone_input(body)
+        if not source:
+            raise HTTPException(400, "Select a microphone")
+        try:
+            return {"arm": await mic_arms.arm(actor, source, _ffmpeg_bin())}
+        except (ValueError, OSError, asyncio.TimeoutError) as exc:
+            raise HTTPException(409, "Microphone did not deliver live audio. Check the device and retry.") from exc
+
     async def shutdown_captures() -> None:
         """Server shutdown: finish the files of every take still recording (as codex/main-debug does)."""
+        await mic_arms.shutdown()
         try:
             await finish_all_captures("Shutdown")
         except Exception:
@@ -767,6 +795,11 @@ def create_production_router(
             except CaptureNotFinished as exc:
                 raise HTTPException(409, str(exc))
         try:
+            arm = body.get("microphone_arm") if action_id == "recording.start" else None
+            if arm:
+                if body.get("countdown_seconds"):
+                    raise ValueError("Armed microphone requires immediate start")
+                mic_arms.check(actor, arm, microphone)
             response = execute_studio_action(
                 action_id,
                 body,
@@ -785,6 +818,8 @@ def create_production_router(
             session_id = session_data.get("session_id")
             if session_id:
                 session = recording.get_session(session_id)
+                if arm:
+                    microphone = mic_arms.claim(actor)
                 capture_paths = await _start_with_options(session, microphone, sources_named=bool(body.get("sources")))
                 if capture_paths:
                     session_data["capture_paths"] = capture_paths
@@ -1181,6 +1216,7 @@ def create_production_router(
         that FFmpeg and other capture workers actually stopped.
         """
         now = time.time()
+        await mic_arms.shutdown()
         # Browser encoders follow these cues while server captures drain.
         apply_audio_event(program_audio_state, {"action": "stop_all"})
         program_audio_state.publish({"action": "stop_all"})

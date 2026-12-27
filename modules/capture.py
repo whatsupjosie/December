@@ -21,6 +21,7 @@ Environment:
 from __future__ import annotations
 
 import asyncio
+from .armed_microphone import ArmedMicrophone
 import logging
 import os
 import re
@@ -482,6 +483,7 @@ class _CaptureProcess:
     piece_started_at: Optional[float] = None
     join: Dict[str, Any] = field(default_factory=dict)   # what stop did with the pieces, when there was more than one
     piece_seconds: Dict[str, float] = field(default_factory=dict)  # each piece's real length, measured before any join
+    feed: Optional[ArmedMicrophone] = None
     clock: Optional[_ClockProbe] = None      # the running piece's measured place on the wall clock
 
     def __post_init__(self) -> None:
@@ -501,7 +503,7 @@ class _CaptureProcess:
         if not self.paused:
             pieces.append(_Piece(self.current_path, self.log_path, self.piece_started_at,
                                  self.stopped_at or at, self.proc.returncode,
-                                 self.clock.content_start if self.clock else None))
+                                 self.feed.first_sample if self.feed else (self.clock.content_start if self.clock else None)))
         return pieces
 
     def suspended_seconds(self, at: Optional[float] = None) -> float:
@@ -520,7 +522,9 @@ class _CaptureProcess:
         if self.proc.returncode is not None:
             return
         try:
-            if self.proc.stdin:
+            if self.feed:
+                self.feed.detach()
+            elif self.proc.stdin:
                 self.proc.stdin.write(b"q")
                 await self.proc.stdin.drain()
         except (BrokenPipeError, ConnectionResetError):
@@ -545,7 +549,7 @@ class _CaptureProcess:
         await self._finish()
         await self._clock_done()
         self.pieces.append(_Piece(self.current_path, self.log_path, self.piece_started_at, at, self.proc.returncode,
-                                  self.clock.content_start if self.clock else None))
+                                  self.feed.first_sample if self.feed else (self.clock.content_start if self.clock else None)))
         self.paused, self.paused_since = True, at
         logger.info("Capture for %s paused (piece %d ended, rc=%s)", self.source_id, len(self.pieces),
                     self.proc.returncode)
@@ -557,6 +561,8 @@ class _CaptureProcess:
         # not extend the capture window after the process finished.
         if self.stopped_at is None or self.proc.returncode is None:
             self.stopped_at = time.time()
+        if self.feed:
+            await self.feed.close()
         if self.paused:
             # Nothing is running: the last piece was finished when the take was paused.
             self.paused_seconds += self.stopped_at - (self.paused_since or self.stopped_at)
@@ -650,6 +656,17 @@ class FFmpegCaptureEngine:
                 input_args = input_args + audio_input.ffmpeg_args()
                 input_args += ["-map", "1:a:0"] if profile.is_audio_only else ["-map", "0:v:0", "-map", "1:a:0"]
             output_args = _build_ffmpeg_output(profile, out_path)
+            if isinstance(audio_input, ArmedMicrophone) and "pipe:0" in input_args and not profile.is_audio_only:
+                # stdin carries PCM, so q cannot stop the muxer. Finish on
+                # microphone EOF even when the camera runs indefinitely.
+                output_args.insert(0, "-shortest")
+                # With two paced inputs, video lookahead can block the
+                # microphone pipe before the first muxed frame is emitted.
+                codec = _encoder(profile.video_codec)
+                if codec == "libvpx-vp9":
+                    output_args[1:1] = ["-lag-in-frames", "0"]
+                elif codec == "libx264":
+                    output_args[1:1] = ["-tune", "zerolatency"]
 
             # -n: FFmpeg refuses to write over a file that is already there, so no recording is ever replaced.
             cmd = [self._bin, "-n", "-hide_banner"] + input_args + output_args
@@ -668,6 +685,8 @@ class FFmpegCaptureEngine:
                                            "error": "FFmpeg could not be started for this source; see the server log"})
                 else:
                     procs.append(cp)
+                    if isinstance(audio_input, ArmedMicrophone) and "pipe:0" in cmd:
+                        audio_input.attach(cp)
                     output_paths.append(out_path)
                     if src.transport.value.lower() == "virtual":
                         synthetic_paths.append(out_path)
@@ -715,6 +734,8 @@ class FFmpegCaptureEngine:
         cp = None
         try:
             cp = await self._spawn(cmd, safe_name, out_path)
+            if cp and isinstance(audio_input, ArmedMicrophone):
+                audio_input.attach(cp)
             failures = [] if cp is not None else [{"source_id": safe_name, "returncode": None,
                                                    "error": "FFmpeg could not be started for the microphone; see the server log"}]
             await self._register_started(session_id, [cp] if cp is not None else [], failures)
@@ -863,6 +884,8 @@ class FFmpegCaptureEngine:
         pieces = cp.all_pieces(end)
         speed, encoded, any_unopened, recorded = None, None, False, 0.0
         warnings: List[str] = []
+        if cp.feed and cp.feed.failed:
+            warnings.append("The microphone stopped delivering samples during the take")
         measured_durations: List[Optional[float]] = []
         for piece in pieces:
             piece_speed, piece_encoded, text = self._log_stats(piece.log_path)
@@ -1196,14 +1219,22 @@ class FFmpegCaptureEngine:
             # A file camera plays on while the take is paused, as a live one does: it comes back where it has got to.
             at = cmd.index("-re") + 1
             cmd[at:at] = ["-ss", f"{time.time() - cp.started_at:.3f}"]
+        if cp.feed:
+            if not cp.feed.fresh():
+                return {"source_id": cp.source_id, "phase": "resume", "error": "Microphone stopped delivering samples"}
+            cp.feed.begin()
         fresh = await self._spawn(cmd, cp.source_id, path)
         if fresh is None:
+            if cp.feed:
+                cp.feed.detach()
             return {"source_id": cp.source_id, "phase": "resume",
                     "error": "FFmpeg could not be started again after the pause; see the server log"}
         now = time.time()
         cp.proc, cp.log_path, cp.current_path, cp.piece_started_at = fresh.proc, fresh.log_path, path, fresh.started_at
         cp.clock = fresh.clock
-        cp.paused_seconds += now - (cp.paused_since or now)
+        if cp.feed:
+            cp.feed.attach(cp)
+        cp.paused_seconds += (cp.piece_started_at if cp.feed else now) - (cp.paused_since or now)
         cp.paused, cp.paused_since = False, None
         return None
 
