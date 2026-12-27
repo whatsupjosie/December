@@ -94,6 +94,17 @@ with TestClient(main.app) as c:
     restored=ReconstructionService(service.recording)
     assert restored.jobs['interrupted1']['state']=='interrupted' and not restored._tasks
     assert restored.jobs['interrupted1']['request']['camera']=='program'
+    bad={'job_id':'missing_time','session_id':sid,'state':'failed','request':{}}
+    damaged=json.dumps({'jobs':[bad,service.jobs['interrupted1'],None]}).encode()
+    service.history.write_bytes(damaged)
+    recovered=ReconstructionService(service.recording)
+    assert recovered.history_notice and list(recovered.jobs)==['interrupted1']
+    assert next(service.history.parent.glob('reconstruction_jobs.*.damaged')).read_bytes()==damaged
+    assert ReconstructionService(service.recording).jobs['interrupted1']['state']=='interrupted'
+    service.history.write_bytes(b'{"jobs":[')
+    repaired=ReconstructionService(service.recording)
+    assert repaired.history_notice and repaired.history and not repaired.jobs
+    assert json.loads(service.history.read_text())=={'jobs':[]}
     playback='/api/recording/'+sid+'/scene-playback'
     sound_url='/api/recording/'+sid+'/scene-audio'
     assert c.get(sound_url).status_code==204

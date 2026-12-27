@@ -4389,3 +4389,7 @@ The viewer processes multiple recorded events per screen refresh. If the sound c
 ### Switching during a pause · December 26, 2026 · ChatGPT (OpenAI)
 
 With a virtual 2.5D camera on Program, Data only saves the scene and switcher events. Select a separate audio source if needed. Virtual confidence pictures carry no recorded video or sound. When you change Program during a pause, Follow Program and Rebuild video use the camera on air when you resume. The paused interval stays out of playback.
+
+### Rebuild history recovery · ChatGPT (OpenAI), December 26, 2026
+
+When a rebuild history entry is damaged, the host keeps readable entries and copies the original journal to a uniquely named .damaged file in its data directory before rewriting history. An unreadable JSON document starts an empty history after backup. The recording library reports recovery. If the backup fails, the original stays untouched and new job records remain in memory.

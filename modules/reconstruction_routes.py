@@ -13,6 +13,8 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import math
+import shutil
 import time
 import uuid
 from typing import Any, Dict, List, Optional
@@ -44,32 +46,60 @@ class ReconstructionService:
         root = getattr(recording, "base_dir", None)
         self.history = root / "reconstruction_jobs.json" if root is not None else None
         self.history_error = None
+        self.history_notice = None
         if self.history is not None:
             self._restore_jobs()
 
     def _restore_jobs(self):
         try:
-            data = read_json(self.history)
-            rows = data.get("jobs", [])
+            rows = read_json(self.history)["jobs"] if self.history.exists() else []
             if not isinstance(rows, list):
                 raise ValueError("Invalid reconstruction journal")
-            for row in rows:
-                if not isinstance(row, dict) or not isinstance(row.get("job_id"), str):
-                    raise ValueError("Invalid reconstruction entry")
+        except (ValueError, TypeError, KeyError):
+            rows = None
+        except OSError:
+            self.history_error = "Could not read rebuild history. Original file retained."
+            self.history = None
+            return
+
+        damaged = rows is None
+        for row in rows or ():
+            try:
+                if not isinstance(row, dict) or not isinstance(row["job_id"], str) or not row["job_id"]:
+                    raise ValueError("Invalid reconstruction ID")
+                if row["job_id"] in self.jobs or not isinstance(row["session_id"], str):
+                    raise ValueError("Duplicate job or invalid session")
+                if not math.isfinite(row["queued_utc"]):
+                    raise ValueError("Invalid queue time")
+                json.dumps(row, allow_nan=False)
+                req = Request(**row["request"]).checked()
+                if row["state"] == "complete" and not isinstance(row["result"]["file"], str):
+                    raise ValueError("Missing artifact name")
+                if row["state"] not in {"queued","rendering","cancelling","interrupted","cancelled","failed","complete"}:
+                    raise ValueError("Invalid reconstruction state")
                 try:
                     self.recording.get_session(row["session_id"])
                 except KeyError:
-                    continue  # A removed take cannot be rebuilt.
-                Request(**row["request"]).checked()
+                    continue
                 if row["state"] in ("queued", "rendering", "cancelling"):
                     row.update(state="interrupted", finished_utc=time.time(),
                                error="Host restarted before rebuild completion. Check take files before retrying.")
+                row["request"] = vars(req)
                 self.jobs[row["job_id"]] = row
-            self._trim()
-        except (OSError, ValueError, TypeError, KeyError, AttributeError, ReconstructionError):
-            logger.exception("Retaining unreadable reconstruction history")
-            self.history_error = "Rebuild history could not be read. Original file retained."
-            self.history = None
+            except (OSError, ValueError, TypeError, KeyError, AttributeError, OverflowError, ReconstructionError):
+                damaged = True
+        self._trim()
+        if damaged:
+            # Never replace an unreadable journal until a byte-for-byte copy exists.
+            backup = self.history.with_name(f"reconstruction_jobs.{uuid.uuid4().hex}.damaged")
+            try:
+                shutil.copy2(self.history, backup)
+            except OSError:
+                self.history_error = "Rebuild history backup failed. Original file retained. New jobs are in memory only."
+                self.history = None
+                return
+            self.history_notice = f"Recovered {len(self.jobs)} rebuild records. Original saved as {backup.name}."
+            self._save_jobs()
 
     def _save_jobs(self):
         if self.history is None:
@@ -83,7 +113,6 @@ class ReconstructionService:
 
     def capabilities(self) -> Dict[str, Any]:
         browser = self.browser or find_browser()
-        import shutil
         return {"browser": browser, "ffmpeg": bool(shutil.which("ffmpeg")), "ffprobe": bool(shutil.which("ffprobe")),
                 "fps": list(FPS_CHOICES), "quality": list(QUALITY), "audio": ["take", "none"],
                 "size": {name: {"width": w, "height": h} for name, (w, h) in SIZES.items()},
@@ -384,7 +413,7 @@ def create_reconstruction_router(service: ReconstructionService) -> APIRouter:
 
     @router.get("/api/recording/{session_id}/reconstructions")
     async def for_take(session_id: str, identity: Dict[str, Any] = Depends(require_role("mod"))):
-        return {"history_error": service.history_error, "jobs": [j for j in service.jobs.values() if j["session_id"] == session_id]}
+        return {"history_error": service.history_error or service.history_notice, "jobs": [j for j in service.jobs.values() if j["session_id"] == session_id]}
 
     return router
 
