@@ -106,10 +106,39 @@
       }
     });
     library.append(button);
+    if (prop.visual_patch_approved) {
+      const toggle = document.createElement('button');
+      toggle.type = 'button';
+      toggle.className = 'mini-btn';
+      const retired = prop.retired_at != null;
+      toggle.textContent = (retired ? 'Restore ' : 'Retire ') + prop.label;
+      toggle.addEventListener('click', async () => {
+        if (inputs.disabled) return;
+        toggle.disabled = true;
+        try {
+          const response = await fetch(`/api/studio25d/voxel-props/assets/${encodeURIComponent(prop.prop_id)}/retirement`, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({retired: !retired, expected_updated_at: prop.updated_at}),
+          });
+          const result = await response.json();
+          if (!response.ok) throw new Error(result.detail || 'Patch status could not be changed.');
+          forgetProposal((retired ? 'Restored ' : 'Retired ') + prop.label + '.');
+          await loadSavedPatches();
+        } catch (error) {
+          status.textContent = error.message;
+        } finally {
+          toggle.disabled = false;
+        }
+      });
+      library.append(toggle);
+      if (retired) return;
+    }
     const requiresRemeasure = prop.variants.some(variant =>
       variant.variant_id === "adaptive_overlay" &&
       (variant.quality_assurance?.requires_remeasure_before_bake === true ||
-       variant.repair_effort?.requires_remeasure_before_bake === true));
+       variant.repair_effort?.requires_remeasure_before_bake === true ||
+       ['balanced', 'meticulous'].includes(variant.repair_effort?.effort)));
     if (requiresRemeasure) {
       const note = document.createElement("p");
       note.textContent = "Finer preview saved; remeasurement required before mesh export or production placement.";

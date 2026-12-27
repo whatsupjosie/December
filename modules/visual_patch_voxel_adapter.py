@@ -195,6 +195,18 @@ def adaptive_extension_to_pubworld_prop(
     }
 
 
+def needs_remeasurement(variants):
+    for variant in variants:
+        if variant.get("variant_id") != "adaptive_overlay":
+            continue
+        for key in ("quality_assurance", "repair_effort"):
+            policy = _mapping(variant.get(key))
+            if (policy.get("requires_remeasure_before_bake") is True or
+                    policy.get("effort") in ("balanced", "meticulous")):
+                return True
+    return False
+
+
 def pubworld_prop_to_voxel_set(
     prop_payload: Mapping[str, Any],
     asset_id: str,

@@ -46,6 +46,7 @@ class Prop(BaseModel):
     variants: List[Dict[str, Any]] = Field(default_factory=list)
     active_variant: Optional[str] = None
     visual_patch_approved: bool = False
+    retired_at: Optional[float] = None
     tracker_ids: List[str] = Field(default_factory=list)
     signature: Dict[str, Any] = Field(default_factory=dict)
     created_at: float

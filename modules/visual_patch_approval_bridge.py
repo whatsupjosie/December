@@ -14,6 +14,7 @@ from typing import Any, Callable, Dict, Mapping, Optional
 
 from .visual_patch_voxel_adapter import (
     AdaptiveClearanceError,
+    needs_remeasurement,
     adaptive_extension_to_pubworld_prop,
     pubworld_prop_to_voxel_set,
     visual_patch_to_pubworld_prop,
@@ -69,6 +70,9 @@ def submit_approved_visual_patch(
     else:
         prop_payload = visual_patch_to_pubworld_prop(proposal, scene_id=scene_id, label=label, max_blocks=max_blocks)
         stable_id = _text(proposal.get("patch_id"), f"visual_patch_{int(time.time() * 1000)}")
+
+    if target in {"voxel_set", "both"} and needs_remeasurement(prop_payload["variants"]):
+        raise VisualPatchApprovalError("Remeasure this finer preview before voxel export")
 
     prop_result = None
     if target in {"pubworld_prop", "both"}:

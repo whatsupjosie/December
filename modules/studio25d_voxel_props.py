@@ -2,16 +2,18 @@
 import hashlib
 import json
 import math
+import time
+from threading import Lock
 from pathlib import Path
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi import Path as PathParameter
 from fastapi.responses import Response
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 from .persistence import read_json, write_json
-from .pubworld_blocks import Prop, get_prop, list_props
+from .pubworld_blocks import Prop, get_prop, list_props, save_prop
 from .route_security import require_role
 
 Package = Annotated[str, PathParameter(pattern=r"^[a-z][a-z0-9_]{1,39}$")]
@@ -33,19 +35,20 @@ class PlacementChange(BaseModel):
     placement: Placement | None
 
 
+class RetirementChange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    retired: StrictBool
+    expected_updated_at: float = Field(allow_inf_nan=False)
+
+
 def _requires_remeasurement(prop: Prop) -> bool:
-    """Do not promote a planned finer repair before its donor quality gate."""
-    for variant in prop.variants:
-        if variant.get("variant_id") != "adaptive_overlay":
-            continue
-        for key in ("quality_assurance", "repair_effort"):
-            policy = variant.get(key)
-            if isinstance(policy, dict) and policy.get("requires_remeasure_before_bake") is True:
-                return True
-    return False
+    from .visual_patch_voxel_adapter import needs_remeasurement
+    return needs_remeasurement(prop.variants)
 
 
 def _validate_production_prop(prop: Prop) -> None:
+    if prop.retired_at is not None:
+        raise HTTPException(409, "Restore this patch before exporting or placing it")
     if not prop.visual_patch_approved:
         raise HTTPException(422, "Select an approved Visual Patch Kit prop")
     if _requires_remeasurement(prop):
@@ -71,6 +74,8 @@ def _geometry(prop: Prop, placement: Placement) -> dict:
 def create_voxel_placement_router(data_dir: Path) -> APIRouter:
     router = APIRouter(prefix="/api/studio25d/voxel-props", tags=["2.5D Voxel Props"])
 
+    placement_lock = Lock()
+
     def placement_path(package: str) -> Path:
         return data_dir / "studio25d" / "voxel_placements" / f"{package}.json"
 
@@ -86,8 +91,30 @@ def create_voxel_placement_router(data_dir: Path) -> APIRouter:
         return {"props": [
             {"prop_id": prop.prop_id, "label": prop.label}
             for prop in list_props(data_dir)
-            if prop.visual_patch_approved and not _requires_remeasurement(prop) and 0 < len(prop.blocks) <= MAX_BLOCKS
+            if prop.retired_at is None and prop.visual_patch_approved and not _requires_remeasurement(prop) and 0 < len(prop.blocks) <= MAX_BLOCKS
         ]}
+
+    @router.post("/assets/{prop_id}/retirement")
+    def retire(prop_id: Annotated[str, PathParameter(pattern=PROP_ID)], body: RetirementChange,
+               identity: dict = Depends(require_role("mod"))):
+        with placement_lock:
+            try:
+                prop = get_prop(data_dir, prop_id)
+            except FileNotFoundError as exc:
+                raise HTTPException(404, "Patch not found") from exc
+            if not prop.visual_patch_approved:
+                raise HTTPException(422, "Select an approved Visual Patch Kit prop")
+            if (prop.retired_at is not None) == body.retired:
+                return {"prop": prop}
+            if body.expected_updated_at != prop.updated_at:
+                raise HTTPException(409, "Patch changed. Reload saved patches before trying again.")
+            if body.retired:
+                for path in placement_path("studio").parent.glob("*.json"):
+                    if (read_json(path).get("placement") or {}).get("prop_id") == prop_id:
+                        raise HTTPException(409, f"Clear or replace this prop on {path.stem} first.")
+            prop.updated_at = time.time()
+            prop.retired_at = prop.updated_at if body.retired else None
+            return {"prop": save_prop(data_dir, prop)}
 
     @router.get("/assets/{prop_id}/glb")
     def download_prop(prop_id: Annotated[str, PathParameter(pattern=PROP_ID)], identity: dict = Depends(require_role("mod"))):
@@ -115,8 +142,9 @@ def create_voxel_placement_router(data_dir: Path) -> APIRouter:
 
     @router.put("/{package}")
     def save_placement(package: Package, body: PlacementChange, identity: dict = Depends(require_role("mod"))):
-        geometry = resolve(body.placement) if body.placement else None
-        write_json(placement_path(package), body.model_dump())
+        with placement_lock:
+            geometry = resolve(body.placement) if body.placement else None
+            write_json(placement_path(package), body.model_dump())
         return {"placement": geometry}
 
     return router
