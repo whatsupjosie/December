@@ -712,16 +712,27 @@ def sound_placement(track: SoundTrack, timeline: ShowTimeline) -> Tuple[List[Dic
     for n, piece in enumerate(pieces, 1):
         length = float(piece["media_seconds"])
         show_t = float(piece["start"]) - origin
-        # Where the take was running when this piece began: from the take's start, and not inside a pause.
-        running = max([0.0] + [b for a, b in timeline.pauses if a < show_t < b])
-        head = max(0.0, running - show_t)
-        if head < length:
-            placed.append({"from": round(offset + head, 6), "length": round(length - head, 6),
-                           "at": round(timeline.take_time(show_t + head), 6),
-                           "ended_early": bool(piece.get("ended_early"))})
-            if head:
-                placed[-1]["head_cut"] = round(head, 6)
-        else:
+        # Capture can straddle either edge of a pause. Slice on the wall
+        # clock before collapsing pauses, preserving offsets into the joined file.
+        cursor = max(0.0, show_t)
+        end = show_t + length
+        count = len(placed)
+        for pause_start, pause_end in [*timeline.pauses, (end, end)]:
+            if cursor >= end:
+                break
+            if pause_end <= cursor:
+                continue
+            stop = min(end, pause_start)
+            if stop > cursor:
+                head = cursor - show_t
+                span = {"from": round(offset + head, 6), "length": round(stop - cursor, 6),
+                        "at": round(timeline.take_time(cursor), 6),
+                        "ended_early": bool(piece.get("ended_early"))}
+                if head:
+                    span["head_cut"] = round(head, 6)
+                placed.append(span)
+            cursor = max(cursor, pause_end)
+        if len(placed) == count:
             dropped.append(n)
         offset += length
     if not placed:
@@ -790,8 +801,8 @@ def _mix_command(cmd, sound, timeline, duration, *, first_input):
         for k, piece in enumerate(placed):
             label = f"s{i}_{k}"
             trim = f"atrim=start={piece['from']:.6f}" + (f":duration={piece['length']:.6f}" if piece["length"] else "")
-            delay = int(round(piece["at"] * 1000))
-            graph.append(f"[{i + first_input}:a]{trim},asetpts=PTS-STARTPTS,aresample=48000,adelay={delay}:all=1{volume}[{label}]")
+            delay = int(round(piece["at"] * 48000))
+            graph.append(f"[{i + first_input}:a]{trim},asetpts=PTS-STARTPTS,aresample=48000,adelay={delay}S:all=1{volume}[{label}]")
             labels.append(f"[{label}]")
     if labels:
         # The placed pieces are mixed over silence exactly as long as the take, and the mix takes the silence's length:

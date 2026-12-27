@@ -77,3 +77,38 @@ def test_a_piece_holding_only_sound_from_the_pause_is_left_out_and_the_next_stil
 def test_an_older_take_without_piece_timing_starts_at_the_take_start():
     placed, note = sound_placement(SoundTrack(Path("old.wav"), [], "mic"), timeline())
     assert placed == [{"from": 0.0, "length": None, "at": 0.0}] and "older take" in note
+
+
+def test_long_take_excludes_pause_audio_and_preserves_microphone_gaps():
+    tl = timeline([(3600, 3602), (7200, 7201)])
+    tl.end_t = 7300
+    placed, _ = sound_placement(track((ORIGIN + 3599, 5), (ORIGIN + 7199, 3)), tl)
+    assert played_at(placed, 1.5) is None
+    assert played_at(placed, 3) == 3600
+    assert played_at(placed, 5) == 7197
+    assert played_at(placed, 6.5) is None
+    assert played_at(placed, 7) == 7198
+    assert [p["length"] for p in placed] == [1, 2, 1, 1]
+
+
+def test_mixed_audio_excludes_paused_samples_and_keeps_gap(tmp_path):
+    import array
+    import subprocess
+    import wave
+    from modules.reconstruction import _mix_command
+
+    tl = timeline([(1, 2)])
+    tl.end_t = 4
+    audio = track((ORIGIN, 2.5), (ORIGIN + 3, 1))
+    audio.path = tmp_path / "mic.wav"
+    with wave.open(str(audio.path), "wb") as wav:
+        wav.setparams((2, 2, 48000, 0, "NONE", "NONE"))
+        for value, count in [(2000, 48000), (28000, 48000), (4000, 24000), (6000, 48000)]:
+            wav.writeframes(array.array("h", [value, value]) * count)
+    cmd = ["ffmpeg", "-v", "error"]
+    _mix_command(cmd, [audio], tl, tl.duration, first_input=0)
+    samples = array.array("h", subprocess.check_output(cmd + ["-ac", "2", "-c:a", "pcm_s16le", "-f", "s16le", "-"]))
+    assert len(samples) == 288000
+    assert samples[::2] == samples[1::2]
+    samples = samples[::2]
+    assert [samples[i] for i in (12000, 60000, 84000, 108000)] == [2000, 4000, 0, 6000]
