@@ -17,11 +17,11 @@ from pydantic import BaseModel, Field
 
 from .bubble_stack import BUBBLE_STAT_SCHEMA, BubbleGridConfig, BubbleStack, serialize_bubble_stat
 from .skeleton_tracker import SkeletonFrame, SkeletonTracker
+from .bubble_jeremy_adapter import format_bubble_summary_for_jeremy
 from .route_security import require_role
 
 router = APIRouter(prefix="/api/bubble-stack", tags=["bubble-stack"])
 _stacks: Dict[str, BubbleStack] = {}
-_tracker = SkeletonTracker()
 _grid_lock = RLock()
 
 
@@ -41,7 +41,13 @@ def restore_grids(directory):
     """Recover geometry only. Actor presence and observed skeletons require live input."""
     restored = {}
     failed = 0
-    for path in directory.glob("*.json"):
+    try:
+        paths = list(directory.glob("*.json"))
+    except OSError:
+        logging.getLogger(__name__).exception("Cannot enumerate Bubble grids")
+        paths = []
+        failed += 1
+    for path in paths:
         try:
             payload = ConfigureRoomPayload.model_validate_json(path.read_bytes())
             if path.name != _grid_name(payload.room_id):
@@ -194,8 +200,7 @@ async def production_view(room_id: str, request: Request, response: Response,
     fresh = bool(meters.get("measured") and not meters.get("stale"))
     response.headers["Cache-Control"] = "no-store"
     return {
-        "jeremy": host.bubble_jeremy_adapter.shoulder_prompt(room_id)
-                  if getattr(host, "bubble_jeremy_adapter", None) else None,
+        "jeremy": format_bubble_summary_for_jeremy(room),
         "room": {"id": room_id, "state": room["state"], "actors": room["actors_seen"]},
         "studio": {"package": stage.get("package"), "sequence": frame["sequence"],
                    "age_seconds": frame["age_seconds"],

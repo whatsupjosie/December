@@ -1077,6 +1077,10 @@ async def lifespan(application: FastAPI):
         # Hold the folder through re-entry setup and writer teardown, just as on cold start.
         with data_folder_lock.acquire(DATA_DIR, program="PubCast (main.py)") as rearmed_folder_lock:
             application.state.data_folder_lock = rearmed_folder_lock
+            # Room geometry is durable. Presence and tracking belong to one lifespan.
+            if _HAS_BUBBLE_STACK and hasattr(application.state, "bubble_grid_dir"):
+                application.state.bubble_recovery = await asyncio.to_thread(
+                    bubble_routes_module.restore_grids, application.state.bubble_grid_dir)
             # The app-object boot guard intentionally prevents re-registering routers
             # on repeated TestClient/lifespan entries.
             # e-PETE is different: its clean shutdown terminates the owned renderer

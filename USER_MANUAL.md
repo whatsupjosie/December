@@ -4381,3 +4381,7 @@ In Saved patches, remeasure an approved adaptive fit to request Fine or Extra-fi
 ### Hand and seat alignment · December 26, 2026 · ChatGPT (OpenAI)
 
 On supported Mixamo rigs, small hand attachments now curl four fingers toward the palm. Larger overlays reduce the curl. Gestures and live pose controls take priority. Rigs without matching fingers keep the hand anchor. The seat uses the broadest exposed horizontal layer to align the sitting pose. These visual adjustments approximate contact and can still clip.
+
+### Playback timing and restarts · ChatGPT (OpenAI), December 26, 2026
+
+The viewer processes multiple recorded events per screen refresh. If the sound clock stops advancing for ten seconds, the viewer reports the stall. Retry with Take sound unchecked to inspect the picture. Restarting a host session restores saved Bubble Stack rooms asleep even when the same application process is reused.

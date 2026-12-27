@@ -1,0 +1,31 @@
+// Deterministic 30 Hz scheduling check for the production viewer module.
+// The renderer is an observation point. No WebGL or MediaRecorder claims.
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+let time=0;
+const controls={}, frames=[];
+globalThis.document={getElementById(id){
+  return controls[id]??={value:"1",replaceChildren(first){this.value=first.value;}};
+}};
+globalThis.Option=class {constructor(label,value){this.value=value;}};
+globalThis.location={hash:"#clock"};
+globalThis.window={addEventListener(){},PubCastGLB:{clear(){}},PubCastReconstruct:{
+  packages:()=>({news:{cameras:[{id:"wide"},{id:"tight"}]}}),
+  prepare:async()=>{},inspectFrame:frame=>frames.push(frame)
+}};
+globalThis.performance={now:()=>time};
+globalThis.requestAnimationFrame=callback=>callback(time+=1000/30);
+const rows=Array.from({length:121},(_,i)=>({seconds:i/120,scene:{package:"news",performers:[],sequence:i}}));
+const stream=[{seconds:0,switch:{source:"p25d_news_wide"}},...rows.slice(0,60),
+  {seconds:.5,switch:{previous:"p25d_news_wide",source:"p25d_news_tight",duration:.25}},
+  ...rows.slice(60),{end:1}].map(r=>JSON.stringify(r)+"\n").join("");
+globalThis.fetch=async path=>path.endsWith("scene-playback")?new Response(stream):
+  Response.json(path.endsWith("scene-summary")?{performance_frames:rows.length}:rows[0]);
+const source=readFileSync("static/studio_scene_viewer.js","utf8");
+await import("data:text/javascript;base64,"+Buffer.from(source).toString("base64"));
+controls.program.checked=true;
+await controls.play.onclick();
+assert.equal(controls.status.textContent,"121 recorded updates played.");
+assert.equal(frames.at(-1).shot.id,"tight");
+assert(frames.some(f=>f.mix>0&&f.mix<1));
+assert(time>=1000&&time<=1040,"1 second took "+time+" ms");

@@ -55,7 +55,11 @@ with TestClient(main.app) as c:
     directory=main.app.state.bubble_grid_dir
     req('POST',room+'/ai-presence',dict(actor_ids=['observer']))
     (directory/'bad.json').write_text('{')
-    assert bubble_routes.restore_grids(directory)=={'restored':1,'failed':1}
+    assert bubble_routes.get_stack('studio_scene_fit').state.name=='ACTIVE'
+with TestClient(main.app) as c:
+    c.headers['Authorization'] = 'Bearer ' + create_access_token({'sub': 'director', 'role': 'mod'})
+    assert main.app.state.bubble_recovery=={'restored':1,'failed':1}
+    frame(0.1)
     assert bubble_routes.get_stack('studio_scene_fit').state.name=='SLEEPING'
     assert c.post(room+'/production-marker').status_code==409
     live=req('GET',room+'/production')

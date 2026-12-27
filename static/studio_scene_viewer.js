@@ -89,7 +89,7 @@ function draw(dt = 0, events = [], seconds = current.seconds) {
   }
   renderer.inspectFrame(frame);
   status.textContent = "Update " + index.value + " of " + index.max +
-    " · " + current.seconds.toFixed(2) + " s · " + current.scene.package + (playback?" · playing":" · still preview");
+    " · " + seconds.toFixed(2) + " s · " + current.scene.package + (playback?" · playing":" · still preview");
 }
 
 async function load() {
@@ -147,6 +147,13 @@ async function* updates(signal) {
 
 play.onclick = ()=>run(false);
 save.onclick = ()=>run(true);
+function nextPaint(signal){
+  return new Promise((resolve,reject)=>{
+    const stop=()=>{cancelAnimationFrame(id);reject(signal.reason);};
+    signal.addEventListener("abort",stop,{once:true});
+    const id=requestAnimationFrame(()=>{signal.removeEventListener("abort",stop);resolve();});
+  });
+}
 async function run(exportVideo) {
   if (playback) { playback.abort(); return; }
   const controller = playback = new AbortController();
@@ -159,7 +166,7 @@ async function run(exportVideo) {
   play.textContent = "Stop";
   status.textContent = "Opening recording…";
   marker.textContent="";
-  let count=0, clock=0, start;
+  let count=0, clock=0, start, sampled=0, lastAdvance;
   try {
     if(sound.checked){
       context=new AudioContext();
@@ -186,12 +193,22 @@ async function run(exportVideo) {
       const target = item.end ?? item.seconds;
       if (count) {
         while (clock < target) {
-          const now = await new Promise(resolve=>requestAnimationFrame(resolve));
-          signal.throwIfAborted();
-          if(player?.error)throw Error("Playback of the recorded sound failed.");
-          const next = Math.min(target,player&&!player.ended?player.currentTime:(now-start)/1000);
-          if(next<=clock)continue;
-          draw(Math.min(.1,next-clock),[],next);
+          // One display refresh can span multiple recorded updates. Consume
+          // all due events before waiting for another paint.
+          if(sampled<=clock){
+            await nextPaint(signal);
+            signal.throwIfAborted();
+            const now=performance.now();
+            if(player?.error)throw Error("Playback of the recorded sound failed.");
+            sampled=player&&!player.ended?player.currentTime:(now-start)/1000;
+            if(sampled<=clock){
+              if(now-lastAdvance>10000)throw Error("Sound playback stalled. Retry or disable Take sound.");
+              continue;
+            }
+            lastAdvance=now;
+          }
+          const next=Math.min(target,clock+.1,sampled);
+          draw(next-clock,[],next);
           clock = next;
         }
       }
@@ -221,7 +238,8 @@ async function run(exportVideo) {
           await player.play();
         }
         clock = target;
-        start = performance.now()-target*1000;
+        lastAdvance=performance.now();
+        start=lastAdvance-target*1000;
       }
       draw(0,item.events);
     }
