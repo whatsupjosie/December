@@ -114,8 +114,12 @@ def propose_visual_patch(request: CostumePatchRequest | PropFitRequest, actor: s
     message = "The entered measurements did not yield an extension."
     if proposal:
         proposal = {**proposal, "approval": {"state": "pending", "requires_user_ok": True}}
+        voxel_patch = dict(proposal["voxel_patch"])
         if request.surface_color is not None:
-            proposal["voxel_patch"] = {**proposal["voxel_patch"], "surface_color": request.surface_color.lower()}
+            voxel_patch["surface_color"] = request.surface_color.lower()
+        if proposal["kind"] in ("seat_build_up", "surface_lift"):
+            voxel_patch["contact_surface_height_m"] = request.prop_height
+        proposal["voxel_patch"] = voxel_patch
         message = f"Suggested {proposal['kind'].replace('_', ' ')} based on the entered measurements."
         if proposal["quality_assurance"]["requires_remeasure_before_bake"]:
             message += " Finer preview only; remeasurement is required before mesh export or production placement."

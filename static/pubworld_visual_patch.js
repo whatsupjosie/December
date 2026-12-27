@@ -288,6 +288,13 @@
     if (fitting) status.textContent = 'Enter the performer and prop measurements.';
   });
 
+  const studioPerformer = new URLSearchParams(location.search).get('fit_performer');
+  if (location.hash === '#visual-patch' && studioPerformer?.length && studioPerformer.length <= 80) {
+    kind.value = 'adaptive_extension';
+    form.elements.performer_id.value = studioPerformer;
+    kind.dispatchEvent(new Event('change'));
+  }
+
   async function sendJSON(url, body) {
     const response = await fetch(url, {
       method: 'POST',

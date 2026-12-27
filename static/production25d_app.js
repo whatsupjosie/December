@@ -1232,6 +1232,16 @@ function initializeControls(){
  $("voxelPlacement").addEventListener("submit",event=>{event.preventDefault();safe(saveVoxelPlacement);});
  $("voxelProp").addEventListener("change",updateVoxelAttachment);
  $("refreshVoxelProps").addEventListener("click",refreshVoxelPlacement);
+ $("voxelFitLink").addEventListener("click",event=>{
+   const performer=el.performer.value;
+   if(!performer){
+     event.preventDefault();
+     error("Select a Studio performer before fitting a prop.");
+     return;
+   }
+   const query=new URLSearchParams({fit_performer:performer});
+   event.currentTarget.href="/pubworld-stage?"+query.toString()+"#visual-patch";
+ });
  $("backFile").addEventListener("change",e=>safe(()=>chooseImage(e.target,"back")));
  $("frontFile").addEventListener("change",e=>safe(()=>chooseImage(e.target,"front")));
  $("midFile").addEventListener("change",e=>safe(()=>chooseImage(e.target,"mid")));

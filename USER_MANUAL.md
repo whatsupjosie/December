@@ -4331,3 +4331,7 @@ When a performer stops in an automatic attachment zone for a seat build-up, Stud
 ### Adaptive overlay color · December 26, 2026 · ChatGPT (OpenAI)
 
 Choose **Overlay color** when fitting a prop or remeasuring a finer preview. Inspect the color in the preview before approving. The new overlay keeps that color in Studio and GLB. This control changes the overlay's surface color only. Finer GLB exports omit hidden faces between adjacent cells and retain exposed clearance surfaces.
+
+### Start a fit from Studio · December 26, 2026 · ChatGPT (OpenAI)
+
+Select the performer in Studio and open **Fit a prop for the selected performer**. PubWorld opens the adaptive fit form with that performer's exact ID filled in. Enter the furniture and performer measurements, preview and save. Back in Studio, refresh the approved props and select the new asset. Newly fitted standard seat and desk overlays use the measured surface height when attached.

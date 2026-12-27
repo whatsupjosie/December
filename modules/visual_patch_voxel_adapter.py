@@ -180,6 +180,7 @@ def adaptive_extension_to_pubworld_prop(
                 "variant_id": "adaptive_overlay",
                 "extension_id": extension_id,
                 "surface_color": color,
+                "contact_surface_height_m": _finite_float(voxel_patch.get("contact_surface_height_m"), 0),
                 "performer_id": extension.get("performer_id"),
                 "object_id": extension.get("object_id"),
                 "object_type": extension.get("object_type"),

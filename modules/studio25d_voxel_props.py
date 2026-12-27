@@ -65,7 +65,9 @@ def _attachment(prop: Prop) -> dict:
     performer = overlay.get("performer_id")
     if overlay.get("temporary") is True and isinstance(performer, str) and 1 <= len(performer) <= 80:
         refit_details = overlay.get("refit")
-        height = refit_details.get("attachment_height_m", 0) if isinstance(refit_details, dict) else 0
+        height = overlay.get("contact_surface_height_m", 0)
+        if isinstance(refit_details, dict):
+            height = refit_details.get("attachment_height_m", height)
         if not isinstance(height, (int, float)) or isinstance(height, bool) or not 0 <= height <= 8:
             height = 0
         quality = overlay.get("quality_assurance")

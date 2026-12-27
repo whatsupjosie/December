@@ -48,6 +48,10 @@ def test_saved_patch_refit_and_retirement():
         def check(r, status=200):
             assert r.status_code == status, (r.status_code, r.text[:200])
             return r.json()
+        attached_live = {"placement": dict(placement["placement"], attach_on_contact=True)}
+        live_placement = check(c.put(api + "studio", json=attached_live))["placement"]
+        assert live_placement["attachment_height_m"] == 0.25
+        assert live_placement["attachment_pose"] == "seat"
         check(c.put(api + 'studio', json=placement))
         check(c.post(asset + '/retirement', json=change), 409)
         check(c.put(api + 'studio', json={'placement': None}))
