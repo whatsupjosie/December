@@ -71,6 +71,14 @@ with TestClient(main.app) as c:
     assert all((s['voxelProp'] == frame_prop for s in timeline.stages))
     print('PASS ACTUAL HOST TAKE', len(timeline.stages), len(frame_prop['blocks']), timeline.complete)
     summary = req('GET', '/api/recording/' + sid + '/scene-summary')
+    from modules.reconstruction_routes import ReconstructionService
+    service=main.app.state.reconstruction_service
+    service.jobs['interrupted1']=dict(job_id='interrupted1',session_id=sid,state='rendering',
+        queued_utc=1,request={'camera':'program','fps':30,'audio':'take','quality':'standard','size':'720p'})
+    service._save_jobs()
+    restored=ReconstructionService(service.recording)
+    assert restored.jobs['interrupted1']['state']=='interrupted' and not restored._tasks
+    assert restored.jobs['interrupted1']['request']['camera']=='program'
     playback='/api/recording/'+sid+'/scene-playback'
     response=c.get(playback)
     assert response.status_code==200 and response.headers['cache-control']=='no-store'

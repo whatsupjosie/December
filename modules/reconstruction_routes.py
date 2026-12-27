@@ -20,6 +20,7 @@ from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Request as HTTPRequest
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from modules.performance_capture import PerformanceFrame
+from modules.persistence import read_json, write_json
 
 from modules.recording import RecordingState
 from modules.recording_modes import SHOW_DATA_FILE, iter_show_data
@@ -39,6 +40,46 @@ class ReconstructionService:
         self.jobs: Dict[str, Dict[str, Any]] = {}
         self._tasks: Dict[str, asyncio.Task] = {}
         self._lock: Optional[asyncio.Lock] = None
+
+        root = getattr(recording, "base_dir", None)
+        self.history = root / "reconstruction_jobs.json" if root is not None else None
+        self.history_error = None
+        if self.history is not None:
+            self._restore_jobs()
+
+    def _restore_jobs(self):
+        try:
+            data = read_json(self.history)
+            rows = data.get("jobs", [])
+            if not isinstance(rows, list):
+                raise ValueError("Invalid reconstruction journal")
+            for row in rows:
+                if not isinstance(row, dict) or not isinstance(row.get("job_id"), str):
+                    raise ValueError("Invalid reconstruction entry")
+                try:
+                    self.recording.get_session(row["session_id"])
+                except KeyError:
+                    continue  # A removed take cannot be rebuilt.
+                Request(**row["request"]).checked()
+                if row["state"] in ("queued", "rendering", "cancelling"):
+                    row.update(state="interrupted", finished_utc=time.time(),
+                               error="Host restarted before rebuild completion. Check take files before retrying.")
+                self.jobs[row["job_id"]] = row
+            self._trim()
+        except (OSError, ValueError, TypeError, KeyError, AttributeError, ReconstructionError):
+            logger.exception("Retaining unreadable reconstruction history")
+            self.history_error = "Rebuild history could not be read. Original file retained."
+            self.history = None
+
+    def _save_jobs(self):
+        if self.history is None:
+            return
+        try:
+            write_json(self.history, {"jobs": list(self.jobs.values())})
+            self.history_error = None
+        except (OSError, TypeError, ValueError):
+            logger.exception("Reconstruction history write failed")
+            self.history_error = "Rebuild history could not be saved."
 
     def capabilities(self) -> Dict[str, Any]:
         browser = self.browser or find_browser()
@@ -165,13 +206,14 @@ class ReconstructionService:
                "queued_utc": time.time(), "progress": None, "result": None, "error": None}
         self.jobs[job_id] = job
         self._trim()
+        self._save_jobs()
         task = asyncio.get_running_loop().create_task(self._run(job, request), name=f"reconstruct-{job_id}")
         self._tasks[job_id] = task
         task.add_done_callback(lambda _t, j=job_id: self._tasks.pop(j, None))
         return dict(job)
 
     def _trim(self) -> None:
-        finished = [j for j in self.jobs.values() if j["state"] in ("complete", "failed", "cancelled")]
+        finished = [j for j in self.jobs.values() if j["state"] in ("complete", "failed", "cancelled", "interrupted")]
         for job in sorted(finished, key=lambda j: j["queued_utc"])[:max(0, len(self.jobs) - MAX_JOBS_KEPT)]:
             self.jobs.pop(job["job_id"], None)
 
@@ -182,6 +224,7 @@ class ReconstructionService:
             if job["state"] == "cancelled":
                 return
             job.update(state="rendering", started_utc=time.time())
+            self._save_jobs()
             take_dir = self.recording._session_dir(job["session_id"])
 
             def progress(p: Dict[str, Any]) -> None:
@@ -205,18 +248,24 @@ class ReconstructionService:
                 logger.exception("Reconstruction %s failed", job["job_id"])
                 job.update(state="failed", finished_utc=time.time(), error=f"{type(exc).__name__}: {exc}")
 
+            finally:
+                self._trim()
+                self._save_jobs()
+
     def cancel(self, job_id: str) -> Dict[str, Any]:
         job = self.jobs[job_id]
         if job["state"] == "queued":
             job["state"] = "cancelled"
         elif job["state"] == "rendering":
             job["state"] = "cancelling"
+        self._save_jobs()
         return dict(job)
 
     async def shutdown(self) -> None:
         for job in self.jobs.values():
             if job["state"] in ("queued", "rendering"):
                 job["state"] = "cancelling" if job["state"] == "rendering" else "cancelled"
+        self._save_jobs()
         tasks = list(self._tasks.values())
         if tasks:
             await asyncio.wait(tasks, timeout=30)
@@ -302,7 +351,7 @@ def create_reconstruction_router(service: ReconstructionService) -> APIRouter:
 
     @router.get("/api/recording/{session_id}/reconstructions")
     async def for_take(session_id: str, identity: Dict[str, Any] = Depends(require_role("mod"))):
-        return {"jobs": [j for j in service.jobs.values() if j["session_id"] == session_id]}
+        return {"history_error": service.history_error, "jobs": [j for j in service.jobs.values() if j["session_id"] == session_id]}
 
     return router
 

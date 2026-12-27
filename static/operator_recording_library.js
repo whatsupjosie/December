@@ -218,8 +218,15 @@
         const jobs=history.jobs;
         const job=jobs.find(j=>["queued","rendering","cancelling"].includes(j.state))||jobs.at(-1);
         message.textContent="Use program for recorded cuts or enter a Studio camera ID.";
+        camera.value="program";
+        if(job?.state==="interrupted" && job.request){
+          const r=job.request;
+          camera.value=typeof r.camera==="string"?r.camera:JSON.stringify(r.camera);
+          size.value=r.size;fps.value=String(r.fps);quality.value=r.quality;audio.value=r.audio;
+        }
         show(job,token);
-        if(!active&&missing.length)message.textContent=missing.join(" ");
+        if(!active&&missing.length)message.textContent=[job?.error,...missing].filter(Boolean).join(" ");
+        if(history.history_error)message.textContent+=" "+history.history_error;
       }catch(error){if(token===epoch)message.textContent=error.message;}
     }
     async function submit(cancel){
@@ -230,7 +237,8 @@
       update();
       try{
         const url=cancel?"/api/reconstruction/jobs/"+encodeURIComponent(active.job_id)+"/cancel":route(take)+"/reconstruct";
-        const body={camera:camera.value.trim()||"program",size:size.value,fps:Number(fps.value),quality:quality.value,audio:audio.value};
+        const shot=camera.value.trim()||"program";
+        const body={camera:!cancel&&shot.startsWith("{")?JSON.parse(shot):shot,size:size.value,fps:Number(fps.value),quality:quality.value,audio:audio.value};
         const job=await json(url,{method:"POST",headers:{"Content-Type":"application/json"},body:cancel?undefined:JSON.stringify(body)});
         show(job,token);
       }catch(error){if(token===epoch)message.textContent=error.message;}

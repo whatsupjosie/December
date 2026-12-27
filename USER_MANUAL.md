@@ -4369,3 +4369,7 @@ After a host restart, saved Bubble Stack grids return asleep. Reconnect live AI 
 ### Jeremy intake recovery · December 26, 2026 · ChatGPT (OpenAI)
 
 If a waiting request reached Jeremy’s inbox but its case could not be created, the host now retries in batches while running. The request stays waiting until a real outcome is recorded. No open desk is needed.
+
+### Interrupted video rebuilds · December 26, 2026 · ChatGPT (OpenAI)
+
+Reopen the stopped take’s rebuild panel after restarting PubCast. An interrupted rebuild restores its camera, size, frame rate, quality and sound options. Check existing files before selecting Rebuild video. Rendering restarts from the beginning. PubCast never treats an incomplete render as a finished video.

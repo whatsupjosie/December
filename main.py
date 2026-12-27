@@ -1571,7 +1571,7 @@ async def lifespan(application: FastAPI):
         performance_authority, authorize_control=_authorize_performance_control))
     # Reconstruction: render a stopped take from its show data, from any camera (modules/reconstruction.py).
     from modules.reconstruction_routes import ReconstructionService, create_reconstruction_router
-    reconstruction_service = ReconstructionService(recording)
+    reconstruction_service = await asyncio.to_thread(ReconstructionService, recording)
     application.state.reconstruction_service = reconstruction_service
     application.include_router(create_reconstruction_router(reconstruction_service))
     from modules.studio25d_recording_ingest import create_studio25d_recording_router
