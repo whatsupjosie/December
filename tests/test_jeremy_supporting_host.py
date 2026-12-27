@@ -77,6 +77,7 @@ with TestClient(main.app):
     assert intake.get(item["id"])["done_try"] == original["id"]
     assert cases.find("intake", item["id"])["summary"]
     assert item["id"] not in cases.pending_intakes()
+    orphan = intake.raise_item("e_pete", "missed first look", "important", "unlinked observation")
     cases.undone(original["id"], "owner", "fixture reversal")
     await_status(item["id"], "waiting")
     revised = intake.get(item["id"])
@@ -84,6 +85,8 @@ with TestClient(main.app):
     await_status(item["id"], "done")
     assert intake.get(item["id"])["done_try"] == subsequent["id"]
     assert len(cases.find("intake", item["id"])["tries"]) == 2
+    assert cases.find("intake", orphan["id"])["tries"] == []
+    assert intake.get(orphan["id"])["status"] == "waiting"
 ''', tmp_path)
 
 

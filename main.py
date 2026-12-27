@@ -961,7 +961,27 @@ async def _stop_performer_link(application: FastAPI) -> None:
 
 @asynccontextmanager
 async def _jeremy_intake_recovery(cases, intake):
+    cursor = ""
+
+    def repair_missing_cases():
+        nonlocal cursor
+        ids = intake.waiting_ids_after(cursor)
+        missing = cases.missing_intakes(ids)
+        cursor = ids[-1] if len(ids) == 32 else ""
+        for key in missing:
+            try:
+                item = intake.get(key)
+                if item and item["status"] == "waiting":
+                    _remember_jeremy_intake_case(item)
+            except Exception:
+                logger.exception("Jeremy deferred recovery for intake %s", key)
+
     async def recover():
+        if cases is not None and intake is not None:
+            try:
+                await asyncio.to_thread(repair_missing_cases)
+            except Exception:
+                logger.exception("Jeremy deferred missing intake cases")
         try:
             await recover_intake_results(cases, intake, _jeremy_case)
         except Exception:

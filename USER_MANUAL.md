@@ -4365,3 +4365,7 @@ Moderators can open Room and production snapshot in Studio and select Refresh sn
 ### Recover rooms and mark a take · ChatGPT (OpenAI), December 26, 2026
 
 After a host restart, saved Bubble Stack grids return asleep. Reconnect live AI presence and tracking before relying on observations. In Studio open Room and production snapshot, refresh, and select a room. Record room snapshot writes its observed actors, Jeremy’s spatial summary, camera IDs, stage roster and fresh meter levels into every unpaused show-data take. These details travel with exported take data. Inspect recorded scene → Play from start displays the latest marker at its recorded time. Markers are separate from video pixels and sound.
+
+### Jeremy intake recovery · December 26, 2026 · ChatGPT (OpenAI)
+
+If a waiting request reached Jeremy’s inbox but its case could not be created, the host now retries in batches while running. The request stays waiting until a real outcome is recorded. No open desk is needed.

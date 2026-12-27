@@ -338,6 +338,12 @@ class JeremyIntake:
         except (OSError, sqlite3.Error):
             return True
 
+    def waiting_ids_after(self, cursor: str = "") -> List[str]:
+        """One recovery page. Reads no dialogue and leaves service order untouched."""
+        with self._db() as db:
+            return [row["id"] for row in db.execute(
+                "SELECT id FROM intake WHERE status='waiting' AND id>? ORDER BY id LIMIT 32", (cursor,))]
+
     def waiting(self) -> List[Dict[str, Any]]:
         """The open items, in the order to take them."""
         with self._db() as db:

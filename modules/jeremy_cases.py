@@ -477,6 +477,16 @@ class JeremyCases:
                        (int(try_id), context, source, ref, self.clock(), by[:80], reason[:600]))
             return dict(db.execute("SELECT * FROM jeremy_attempt_evidence WHERE attempt=?", (int(try_id),)).fetchone())
 
+    def missing_intakes(self, ids):
+        """Keep existing case bindings, including previously closed cases."""
+        if not ids:
+            return []
+        with self._db() as db:
+            marks = ",".join("?" for _ in ids)
+            existing = {row["ref"] for row in db.execute(
+                f"SELECT ref FROM cases WHERE source='intake' AND ref IN ({marks})", tuple(ids))}
+        return [key for key in ids if key not in existing]
+
     def find(self, source: str, ref: str) -> Optional[Dict[str, Any]]:
         with self._db() as db:
             row = db.execute("SELECT * FROM cases WHERE source = ? AND ref = ?", (str(source)[:40], str(ref)[:80])).fetchone()
