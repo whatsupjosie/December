@@ -405,6 +405,24 @@ def create_reconstruction_router(service: ReconstructionService) -> APIRouter:
             raise HTTPException(404, "Job not found")
         return service.jobs[job_id]
 
+    @router.get("/api/reconstruction/jobs/{job_id}/video")
+    async def video(job_id: str, identity: Dict[str, Any] = Depends(require_role("mod"))):
+        job = service.jobs.get(job_id)
+        if not job or job.get("state") != "complete":
+            raise HTTPException(404, "No completed rebuild for this job")
+        try:
+            session = service.recording.get_session(job["session_id"])
+            directory = service._scene_path(job["session_id"]).parent.resolve()
+            name = job["result"]["file"]
+            path = directory / name
+            if (path.name != name or path.suffix != ".mp4" or path.is_symlink()
+                    or not path.is_file() or path.resolve().parent != directory
+                    or not any(a.file_path.resolve() == path for a in session.artifacts)):
+                raise KeyError(name)
+        except (KeyError, OSError, ReconstructionError):
+            raise HTTPException(404, "Rebuild artifact unavailable") from None
+        return FileResponse(path, media_type="video/mp4", filename=name, headers={"Cache-Control":"no-store"})
+
     @router.post("/api/reconstruction/jobs/{job_id}/cancel")
     async def cancel(job_id: str, identity: Dict[str, Any] = Depends(require_role("mod"))):
         if job_id not in service.jobs:

@@ -60,7 +60,8 @@ RENDERER_FILES = ("static/production25d_core.js", "static/performance_influence.
                   "static/vendor/three-0.160.0/build/three.module.js",
                   "static/vendor/three-0.160.0/examples/jsm/loaders/GLTFLoader.js",
                   "static/vendor/three-0.160.0/examples/jsm/utils/SkeletonUtils.js",
-                  "modules/render_host/reconstruct.html", "modules/render_host/reconstruct.js")
+                  "modules/render_host/webkit_worker.js", "modules/render_host/webkit_window.py",
+                  "modules/webkit_reconstruction.py", "modules/render_host/reconstruct.html", "modules/render_host/reconstruct.js")
 BUNDLED_AVATAR_URLS = {"/assets/pete_avatar_pubcast_v56.glb": "pete_avatar_pubcast_v56.glb"}
 DEFAULT_AVATAR_URLS = {"female": "/static/world/test_avatars/WalkingGirl.glb",
                        "male": "/static/world/test_avatars/MakeHuman_Male.glb"}
@@ -239,6 +240,9 @@ def find_browser() -> Dict[str, Any]:
     Every answer that says a browser is available names one that is really on this computer: before December 15,
     2026, a computer with Playwright but no browser was told "Playwright's own Chromium" was there, so every rebuild
     was accepted and then ended "failed" when the browser would not start."""
+    if os.environ.get("PUBCAST_RENDER_BROWSER") == "webkitgtk":
+        from .webkit_reconstruction import capabilities
+        return capabilities()
     try:
         import playwright
     except ImportError:
@@ -425,6 +429,7 @@ class RenderHost:
 
     def __init__(self, browser: Optional[Dict[str, Any]] = None):
         self.browser_info = browser or find_browser()
+        self._webkit = None
         self._pw = None
         self._browser = None
         self.page = None
@@ -436,6 +441,16 @@ class RenderHost:
     async def __aenter__(self) -> "RenderHost":
         if not self.browser_info.get("available"):
             raise ReconstructionError(self.browser_info.get("reason") or "No browser for rendering")
+        if self.browser_info.get("backend") == "webkitgtk":
+            from .webkit_reconstruction import WebKitRenderer
+            self._webkit = WebKitRenderer()
+            try:
+                hello = await self._webkit.start()
+                self.packages, self.version = hello["value"], hello["version"]
+                return self
+            except BaseException:
+                await self.close()
+                raise
         from playwright.async_api import async_playwright
         self._pw = await async_playwright().start()
         try:
@@ -480,6 +495,9 @@ class RenderHost:
         await self.close()
 
     async def close(self) -> None:
+        if self._webkit:
+            await self._webkit.close()
+            self._webkit = None
         for closer in (getattr(self._browser, "close", None), getattr(self._pw, "stop", None)):
             if closer is None:
                 continue
@@ -503,11 +521,16 @@ class RenderHost:
         # A failed attempt must not leave the prior signature marked as loaded,
         # otherwise returning to that scene would skip its necessary reload.
         self._prepared = None
-        report = await self.page.evaluate("s=>PubCastReconstruct.prepare(s)", spec)
+        if self._webkit:
+            report = await self._webkit.send(op="prepare", spec=spec)
+        else:
+            report = await self.page.evaluate("s=>PubCastReconstruct.prepare(s)", spec)
         self._prepared = signature
         return report
 
     async def render(self, frames: List[Dict[str, Any]], *, fmt: str, quality: float) -> List[Dict[str, Any]]:
+        if self._webkit:
+            return await self._webkit.send(op="render", frames=frames, options={"format": fmt, "quality": quality})
         return await self.page.evaluate("([f,o])=>PubCastReconstruct.renderFrames(f,o)",
                                         [frames, {"format": fmt, "quality": quality}])
 

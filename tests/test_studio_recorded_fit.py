@@ -71,6 +71,9 @@ with TestClient(main.app) as c:
     assert live['program']==(program.source_id if program else None)
     sid = 'studio_scene_fit'
     req('POST', '/api/recording/start', dict(mode='data_only', sources=[], profile_id='web_stream', countdown_seconds=0, session_id=sid))
+    verify_video=os.environ.get('PUBCAST_RENDER_BROWSER')=='webkitgtk'
+    import time
+    if verify_video: time.sleep(.4)
     assert frame(0.5)['takes_recording'] == 1
     main.program_audio_state.take_meters({'program':{'rms_dbfs':-18,'peak_dbfs':-6}},measured_by='studio')
     assert main.app.state.production_router.recording_modes.record_event('camera.switch',dict(destination='program',
@@ -78,7 +81,9 @@ with TestClient(main.app) as c:
         transition=dict(type='dissolve',duration_ms=400)))==1
     marker=req('POST',room+'/production-marker')
     assert marker['takes']==1 and marker['snapshot']['audio']['rms_dbfs']=={'program':-18}
+    if verify_video: time.sleep(.5)
     assert frame(0.9)['takes_recording'] == 1
+    if verify_video: time.sleep(.4)
     req('POST', '/api/recording/' + sid + '/stop')
     data = next(Path(os.environ['PUBCAST_DATA_DIR']).rglob('show_data.jsonl.gz'))
     timeline = ShowTimeline.read(data)
@@ -122,6 +127,22 @@ with TestClient(main.app) as c:
             decoded=subprocess.run(['ffmpeg','-loglevel','error','-i','pipe:0','-f','s16le','pipe:1'],
                 input=mixed.content,capture_output=True,check=True)
             assert any(decoded.stdout)
+            if verify_video:
+                job=req('POST','/api/recording/'+sid+'/reconstruct',dict(camera='p25d_late_night_wide',fps=24,audio='take'))
+                url='/api/reconstruction/jobs/'+job['job_id']
+                deadline=time.monotonic()+65
+                while job['state'] in ('queued','rendering') and time.monotonic()<deadline:
+                    time.sleep(.25)
+                    job=req('GET',url)
+                assert job['state']=='complete',job
+                video=c.get(url+'/video')
+                assert video.status_code==200 and video.content==(data.parent/job['result']['file']).read_bytes()
+                streams=json.loads(subprocess.check_output(['ffprobe','-v','error','-show_streams','-of','json',str(data.parent/job['result']['file'])]))['streams']
+                assert {s['codec_name'] for s in streams}=={'h264','aac'}
+                assert all(abs(float(t['duration'])-timeline.duration)<.08 for t in streams)
+                pixels=subprocess.check_output(['ffmpeg','-loglevel','error','-i',str(data.parent/job['result']['file']),'-vf','scale=160:90','-pix_fmt','gray','-f','rawvideo','pipe:1'])
+                assert len(pixels)==160*90*job['result']['frames']
+                assert sum(abs(a-b) for a,b in zip(pixels[:14400],pixels[-14400:]))>10000
         finally:
             mode.write_bytes(original)
             sample.unlink()
@@ -177,9 +198,10 @@ with TestClient(main.app) as c:
     assert switches[-1]['switch']=={'source':'p25d_late_night_guest'}
     assert abs(switches[-1]['seconds']-timeline2.pauses[0][0])<.00001
     c.headers['Authorization'] = 'Bearer ' + create_access_token({'sub': 'guest', 'role': 'viewer'})
+    if verify_video: assert c.get(url+'/video').status_code==403
     assert c.get(room+'/production').status_code==403
     assert c.post(room+'/production-marker').status_code==403
     assert c.get(sound_url).status_code==403
     assert c.get(playback).status_code==403
     assert c.get('/api/recording/' + sid + '/scene-update?index=0').status_code == 403
-''', tmp_path, timeout=90)
+''', tmp_path, timeout=140)

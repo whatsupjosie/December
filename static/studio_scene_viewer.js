@@ -10,6 +10,7 @@ const renderer = window.PubCastReconstruct;
 const packages = renderer.packages();
 const play = document.getElementById("play");
 const sound = document.getElementById("sound");
+const master=document.getElementById("master");
 const save = document.getElementById("export");
 const download = document.getElementById("download");
 const canvas = document.getElementById("out");
@@ -94,13 +95,13 @@ function draw(dt = 0, events = [], seconds = current.seconds) {
 
 async function load() {
   marker.textContent="";
-  save.disabled = play.disabled = index.disabled = angle.disabled = true;
+  master.disabled = save.disabled = play.disabled = index.disabled = angle.disabled = true;
   status.textContent = "Loading stage…";
   try {
     current = await read("/scene-update?index=" + (Number(index.value) - 1));
     if(Number(index.value)===1)openingScene=current.scene;
     await prepare(current.scene);
-    play.disabled = false;
+    master.disabled = play.disabled = false;
     save.disabled = !mime;
     draw(0.1);
     angle.disabled = false;
@@ -159,7 +160,7 @@ async function run(exportVideo) {
   if (playback) { playback.abort(); return; }
   const controller = playback = new AbortController();
   const signal = controller.signal;
-  save.disabled = index.disabled = angle.disabled = true;
+  master.disabled = save.disabled = index.disabled = angle.disabled = true;
   if(exportVideo)download.hidden=true;
   cut=null;
   follow.disabled=sound.disabled=true;
@@ -261,6 +262,7 @@ async function run(exportVideo) {
     if(context)await context.close().catch(()=>{});
     follow.disabled=sound.disabled=false;
     playback = null;
+    master.disabled=false;
     save.disabled = !mime;
     play.textContent = "Play from start";
     index.disabled = false;
@@ -268,3 +270,37 @@ async function run(exportVideo) {
   }
 };
 window.addEventListener("pagehide",()=>playback?.abort());
+
+// Use the stopped take and the host's verified fixed-frame renderer for masters.
+master.onclick=async()=>{
+  play.disabled=save.disabled=master.disabled=index.disabled=angle.disabled=follow.disabled=sound.disabled=true;
+  download.hidden=true;
+  const request=async(url,opts)=>{
+    const res=await fetch(url,{cache:"no-store",...opts});
+    const body=await res.json();
+    if(!res.ok)throw Error(body.detail||"Could not rebuild take");
+    return body;
+  };
+  try{
+    status.textContent="Queueing full-quality MP4…";
+    const camera=follow.checked?"program":"p25d_"+current.scene.package+"_"+angle.value;
+    let job=await request(base+"/reconstruct",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({camera,audio:sound.checked?"take":"none",size:"720p",fps:30,quality:"standard"})});
+    const url="/api/reconstruction/jobs/"+encodeURIComponent(job.job_id);
+    while(["queued","rendering","cancelling"].includes(job.state)){
+      status.textContent=job.progress?"Rendering "+job.progress.frames_done+" / "+job.progress.frames_total:job.state;
+      await new Promise(resolve=>setTimeout(resolve,1000));
+      job=await request(url);
+    }
+    if(job.state!=="complete")throw Error(job.error||job.state);
+    status.textContent="Verified MP4 saved with the take.";
+    if(download.href?.startsWith("blob:"))URL.revokeObjectURL(download.href);
+    download.href=url+"/video";
+    download.download=job.result.file;
+    download.hidden=false;
+  }catch(error){status.textContent=error.message;}
+  finally{
+    play.disabled=master.disabled=index.disabled=angle.disabled=follow.disabled=sound.disabled=false;
+    save.disabled=!mime;
+  }
+};

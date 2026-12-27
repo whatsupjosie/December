@@ -4397,3 +4397,6 @@ When a rebuild history entry is damaged, the host keeps readable entries and cop
 ### Delayed first picture · ChatGPT (OpenAI), December 26, 2026
 
 Play from start and Save MP4 begin at take time zero. If the first Studio update arrives later, the picture stays black until that update. Take sound starts at the beginning so opening speech can be heard.
+
+### Studio MP4 masters · December 26, 2026 · ChatGPT (OpenAI)
+Open a stopped take in the Studio scene viewer. Select Program or a camera, enable Take sound for recorded audio, then choose Build MP4. This renders the whole take at 720p and 30 fps. Download MP4 retrieves the completed file. It also stays with the recording. Use Real-time preview MP4 only for a quick review because browser capture can drift. The default host uses Chromium. Linux operators with GTK3, WebKit2GTK 4.1, Python aiohttp and a running display can instead set PUBCAST_RENDER_BROWSER=webkitgtk before starting PubCast. Keep FFmpeg and ffprobe available. Rendering opens a temporary window.
