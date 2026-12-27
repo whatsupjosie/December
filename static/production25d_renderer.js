@@ -112,7 +112,7 @@ function projectVoxelProp(prop) {
  const minY=Math.min(...prop.blocks.map(block=>block.y));
  const occupied=new Set(prop.blocks.map(({x,y,z})=>[x,y,z].join(",")));
  const faces=[];
- let minX=Infinity,maxX=-Infinity,maxY=-Infinity;
+ let minX=Infinity,maxX=-Infinity,minScreenY=Infinity,maxY=-Infinity;
  for(const block of prop.blocks){
   for(const face of voxelFaces){
    const [nx,ny,nz]=face.normal,[viewX,viewZ]=rotate(nx,nz);
@@ -122,7 +122,7 @@ function projectVoxelProp(prop) {
    const points=face.corners.map(([dx,dy,dz])=>{
     const [x,z]=rotate(block.x+dx,block.z+dz);
     const px=x-z,py=(x+z)*.45-(block.y+dy-minY);
-    minX=Math.min(minX,px);maxX=Math.max(maxX,px);maxY=Math.max(maxY,py);
+    minX=Math.min(minX,px);maxX=Math.max(maxX,px);maxY=Math.max(maxY,py);minScreenY=Math.min(minScreenY,py);
     distance+=x+z+(block.y+dy)*.9;
     return [px,py];
    });
@@ -132,7 +132,7 @@ function projectVoxelProp(prop) {
   }
  }
  faces.sort((a,b)=>a.distance-b.distance);
- return {faces,center:(minX+maxX)/2,bottom:maxY,width:maxX-minX};
+ return {faces,center:(minX+maxX)/2,bottom:maxY,top:minScreenY,width:maxX-minX};
 }
 
 function drawVoxelProp(ctx,prop,shift,attachment){
@@ -143,7 +143,7 @@ function drawVoxelProp(ctx,prop,shift,attachment){
  ctx.save();
  ctx.translate(attachment?.x??(prop.x*W-shift*.65),attachment?.y??(prop.y*H));
  const scale=prop.size*W/model.width;
- ctx.scale(scale,scale);ctx.translate(-model.center,-model.bottom);
+ ctx.scale(scale,scale);ctx.translate(-model.center,-(attachment?.center?(model.top+model.bottom)/2:model.bottom));
  for(const face of model.faces){
   ctx.beginPath();
   ctx.moveTo(...face.points[0]);
@@ -170,6 +170,7 @@ function attachmentContact(state){
  if(!prop?.attachment_performer_id)return null;
  const actor=state.performers?.find(p=>p.id===prop.attachment_performer_id);
  if(!actor||!state.avatarBridge?.has?.(actor.id))return null;
+ if(prop.attachment_pose?.endsWith("_hand")&&!state.avatarBridge.hasStudioJoint?.(actor.id,prop.attachment_pose))return null;
  const pos=actor.position||[.5,.82];
  const dx=(pos[0]-prop.x)*W,dy=(pos[1]-prop.y)*H/.35;
  if(Math.hypot(dx,dy)>prop.size*W/2)return null;
@@ -194,16 +195,25 @@ function paintWorld(c,pkg,state,shot,dt,s,x0,y0,zoom){
     const x=pos[0]*W+(Number.isFinite(body[0])?body[0]:0)*metresToPixels;
     const y=pos[1]*H+(Number.isFinite(body[2])?body[2]:0)*metresToPixels*.35;
     if(!glb?.has?.(p.id)) continue; // no fake sprite fallback
-    // Contact is a stage blocking zone. Draw the overlay at the same projected
-    // foot anchor as the assigned avatar. The original placement stays saved.
     const attached=contact?.performer===p.id;
     const seated=attached&&contact.seatRequested;
-    if(attached){
-      const mountHeight=prop.attachment_height_m??0;
-      drawVoxelProp(c,prop,shift,{x,y:y-mountHeight*metresToPixels});
-    }
+    const hand=attached&&prop.attachment_pose?.endsWith("_hand");
+    const contactJoint=hand?prop.attachment_pose:seated&&glb.hasStudioJoint?.(p.id,"seat")?"seat":null;
+    const drawContact=point=>{
+      if(hand){
+        if(point)drawVoxelProp(c,prop,shift,{...point,center:true});
+        return;
+      }
+      const surface=y-(prop.attachment_height_m??0)*metresToPixels;
+      // Keep the measured height as the starting surface. Blend toward the
+      // pelvis as Sit_Idle takes over, allowing for soft tissue below the joint.
+      const w=point?.weight||0;
+      drawVoxelProp(c,prop,shift,{x:w?x+(point.x-x)*w:x,
+        y:w?surface+(point.y+.09*metresToPixels-surface)*w:surface});
+    };
+    if(attached&&!contactJoint)drawContact(null);
     try{if(glb.draw(c,p.id,x,y,height,{vx:p.vx||0,vy:p.vy||0,moving:!!p.moving,dt:dt||0,pxScale:(state.pixelScale||1)*zoom,
-      response:p.response,seated,cacheFrame:true,reuseFrame:state.reuseActorFrame===true,frameStamp:state.actorFrameStamp})===false)
+      response:p.response,seated,contactJoint,drawContact,cacheFrame:true,reuseFrame:state.reuseActorFrame===true,frameStamp:state.actorFrameStamp})===false)
         throw Error("renderer declined the actor frame");}
     catch(e){if(!state.avatarError)state.avatarError="3D actor render failed ("+p.id+"): "+e.message;}
  }

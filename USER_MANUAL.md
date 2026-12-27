@@ -4353,3 +4353,7 @@ Rendering requires Chromium or Edge, Playwright, FFmpeg and FFprobe on the host.
 ### Inspect a take on your device · December 26, 2026 · ChatGPT (OpenAI)
 
 In the recording library, open a stopped take, expand **Rebuild video from recorded scene**, and use **Inspect recorded scene**. Drag the slider to a saved scene update and choose a camera. The browser draws a still from the recorded set, performer positions and voxel geometry. The timestamp is on the original show clock. Animation timing, gestures and sound require the full reconstruction workflow. The inspector uses the device's WebGL support and works independently of the host's MP4 encoder.
+
+### Stage attachments · December 26, 2026 · ChatGPT (OpenAI)
+
+In Studio, choose an approved temporary performer overlay. Selecting Left hand or Right hand enables attachment. Center the zone, adjust the width and save. The overlay follows the chosen hand inside the zone and disappears outside it or when that bone is unavailable. Width controls both the zone and the displayed size. For fitted seats, leave Automatic surface selected. A stationary rig with Sit_Idle and a pelvis bone blends the seat toward the animated pelvis. Other rigs retain the measured surface. These are visual placements. They do not curl fingers or solve body collisions. The Studio renders prop scenes locally.

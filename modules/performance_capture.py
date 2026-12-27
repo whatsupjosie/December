@@ -207,7 +207,7 @@ class VoxelProp(BaseModel):
     size: float = Field(gt=0.0, le=1.0)
     angle: float = Field(ge=-360.0, le=360.0)
     attachment_performer_id: Optional[str] = Field(default=None, min_length=1, max_length=80)
-    attachment_pose: Optional[Literal["seat"]] = None
+    attachment_pose: Optional[Literal["seat", "left_hand", "right_hand"]] = None
     attachment_height_m: Optional[float] = Field(default=None, ge=0, le=8)
     blocks: List[VoxelBlock] = Field(min_length=1, max_length=MAX_VOXEL_BLOCKS)
 

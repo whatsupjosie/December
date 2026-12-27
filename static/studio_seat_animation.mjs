@@ -27,3 +27,30 @@ export function advanceStudioSeat(instance, seated, poseOwnsBody, dt) {
   }
   return seat.weight;
 }
+
+// Resolve only exact joints. A finger or upper leg is never a hand or pelvis.
+const jointMaps = new WeakMap();
+export function studioJoint(group, joint) {
+  let map = jointMaps.get(group);
+  if (!map) {
+    map = new Map();
+    group.traverse(node => {
+      if (!node.isBone) return;
+      const name = node.name.toLowerCase().replace(/[^a-z]/g,"").replace(/^mixamorig/,"");
+      const key = /^(hips|pelvis)$/.test(name) ? "seat"
+        : /^(lefthand|handl|lhand)$/.test(name) ? "left_hand"
+        : /^(righthand|handr|rhand)$/.test(name) ? "right_hand" : null;
+      if (key && !map.has(key)) map.set(key,node);
+    });
+    jointMaps.set(group,map);
+  }
+  return map.get(joint);
+}
+
+export function projectStudioJoint(group, joint, camera) {
+  const bone = studioJoint(group,joint);
+  if (!bone) return null;
+  const point = bone.getWorldPosition(bone.position.clone()).project(camera);
+  return [point.x,point.y,point.z].every(n=>Number.isFinite(n)&&Math.abs(n)<=1)
+    ? {x:point.x,y:point.y} : null;
+}

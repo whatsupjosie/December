@@ -52,3 +52,16 @@ state.performers = [];
 assert(!drawnAt(640, y));
 assert(!overlayDrawn());
 assert.equal(renderer.attachmentContact(state),null);
+state.performers=[performer];
+performer.id="fitted";
+prop.attachment_pose="right_hand";
+assert.equal(renderer.attachmentContact(state),null);
+state.avatarBridge.hasStudioJoint=(_,joint)=>joint==="right_hand"||joint==="seat";
+state.avatarBridge.draw=(_,id,x,y,h,opts)=>{
+  assert.equal(opts.contactJoint,prop.attachment_pose);
+  opts.drawContact({x:617,y:430,weight:1});
+  return true;
+};
+assert(drawnAt(617,430));
+prop.attachment_pose="seat";
+assert(drawnAt(617,430+.09*220/1.75));

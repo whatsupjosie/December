@@ -22,6 +22,14 @@ with TestClient(main.app) as c:
     source = req('POST', '/api/visual-patch/propose', dict(patch_kind='adaptive_extension', scene_id='pubworld_stage', performer_id=actor, object_id='seat', object_type='chair', prop_height=0.25, prop_width=0.5, prop_depth=0.5, performer_height=1.86, repair_effort='balanced', tail_clearance=True, surface_color='#aa4422'))
     source = req('POST', '/api/visual-patch/approve', dict(source, approval={'state': 'approved'}))['prop']
     api = '/api/studio25d/voxel-props/'
+    patch = req('POST', '/api/visual-patch/propose', dict(patch_kind='visual_patch', scene_id='pubworld_stage', performer_id=actor, description='Left shoulder clips through jacket', region=dict(x=.1,y=.2,width=.3,height=.4)))
+    overlay = req('POST', '/api/visual-patch/approve', dict(patch, approval={'state':'approved'}))['prop']
+    grip = dict(prop_id=overlay['prop_id'], attach_on_contact=True, grip='left_hand', x=.5,y=.8,size=.08,angle=0)
+    assert c.put(api+'late_night',json={'placement':dict(grip,prop_id=source['prop_id'])}).status_code == 422
+    req('PUT',api+'late_night',{'placement':grip})
+    placed=req('GET',api+'late_night')['placement']
+    assert placed['attachment_pose']=='left_hand' and placed['attachment_performer_id']==actor
+    req('PUT','/api/performance/frame',dict(package='late_night',performers=[dict(id=actor,avatar='female',position=[.5,.8])],voxelProp={k:v for k,v in placed.items() if k not in ('grip','label','geometry_sha256','block_count','attach_on_contact')}))
     url = api + 'assets/' + source['prop_id'] + '/refit'
     measure = dict(expected_updated_at=source['updated_at'], performer_height=1.87, prop_height=0.28, prop_width=0.51, prop_depth=0.49, resolution='source')
     review = req('POST', url, measure)

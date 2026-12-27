@@ -12,7 +12,7 @@ import * as THREE from "three";
 import { applyAlphaEnergyLook, createRearRingDriver, createLivingEnergyDriver } from "./alpha_energy_materials.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
-import { advanceStudioSeat } from "./studio_seat_animation.mjs";
+import { advanceStudioSeat, studioJoint, projectStudioJoint } from "./studio_seat_animation.mjs";
 import { bindLivePose } from "./studio_live_pose.js";
 import "./performance_influence.js";
 import "./glb_bind_pose_repair.js";
@@ -323,13 +323,23 @@ function draw(ctx, character, cx, fy, H, motion) {
   const wr = Math.round(hr * 2 * fr.half * fr.aspect);
   const fh = H * 2 * fr.half, fw = fh * fr.aspect;
   if (inst.alpha) fy -= H * (inst.alpha.hover / inst.alpha.diameter - .5);   // an Alpha floats at its hover height
-  const frameKey = `${raw.frameStamp}:${wr}:${hr}:${state.hologram}:${raw.seated === true}:${response ? JSON.stringify([response.hair_offset_m, response.face_offset_m]) : ""}`;
+  const composite = (image, anchor) => {
+    const seat = raw.contactJoint === "seat";
+    const drawProp = () => raw.drawContact?.(anchor && {
+      x:cx + anchor.x * fw / 2, y:fy + fr.feet * H - (1 + anchor.y) * fh / 2,
+      weight:anchor.weight
+    });
+    if (seat) drawProp();
+    ctx.drawImage(image, cx - fw / 2, fy + fr.feet * H - fh, fw, fh);
+    if (!seat && anchor) drawProp();
+  };
+  const frameKey = `${raw.contactJoint || ""}:${raw.frameStamp}:${wr}:${hr}:${state.hologram}:${raw.seated === true}:${response ? JSON.stringify([response.hair_offset_m, response.face_offset_m]) : ""}`;
   // Program and Preview crop the same actor pose in one animation frame. Reuse
   // those exact rendered pixels only on an explicit, matching zero-delta draw.
   // The frame stamp prevents stale poses surviving a failed or missing render.
   if (raw.reuseFrame === true && dt === 0 && Number.isFinite(raw.frameStamp) &&
       inst.frameCopy && inst.frameKey === frameKey) {
-    ctx.drawImage(inst.frameCopy, cx - fw / 2, fy + fr.feet * H - fh, fw, fh);
+    composite(inst.frameCopy,inst.cachedJoint);
     return true;
   }
   // turn to face where it walks: toward the viewer is +z (yaw 0), right is yaw +90 degrees, away is 180
@@ -442,6 +452,7 @@ function draw(ctx, character, cx, fy, H, motion) {
     camera.updateProjectionMatrix();
   }
   renderer.setPixelRatio(1); renderer.setSize(wr, Math.round(hr * 2 * fr.half), false);
+  let anchor = null;
   scene.add(inst.group);
   try {
     if (inst.liveFrame) {
@@ -451,6 +462,10 @@ function draw(ctx, character, cx, fy, H, motion) {
     inst.ringDriver?.orient(camera);
     inst.influence.apply(response);
     renderer.render(scene, camera);
+    if (raw.contactJoint) {
+      anchor = projectStudioJoint(inst.group,raw.contactJoint,camera);
+      if (anchor) anchor.weight = raw.contactJoint === "seat" ? seatW : 1;
+    }
   } finally {
     inst.influence.restore();
     inst.livePose?.restore();
@@ -465,8 +480,9 @@ function draw(ctx, character, cx, fy, H, motion) {
     copyContext.clearRect(0,0,copy.width,copy.height);
     copyContext.drawImage(renderer.domElement,0,0);
     inst.frameKey = frameKey;
-    ctx.drawImage(copy, cx - fw / 2, fy + fr.feet * H - fh, fw, fh);
-  } else ctx.drawImage(renderer.domElement, cx - fw / 2, fy + fr.feet * H - fh, fw, fh);
+    inst.cachedJoint = anchor;
+    composite(copy,anchor);
+  } else composite(renderer.domElement,anchor);
   return true;
 }
 
@@ -622,5 +638,9 @@ function info(character) {
 
 function hasPose(character, name) { const i = avatars.get(character); return !!(i && poseBones(i, String(name))); }
 
-window.PubCastGLB = { load, clear, has, draw, playClip, stopClip, act, hasPose, talk, quiet, setJaw, applyActorPerformance, clearActorPerformance, setHologram, info, state, liveCapabilities, setLiveFrame, liveApplied };
+function hasStudioJoint(id,joint) {
+  const inst = avatars.get(id);
+  return !!inst && !!studioJoint(inst.group,joint);
+}
+window.PubCastGLB = { hasStudioJoint, load, clear, has, draw, playClip, stopClip, act, hasPose, talk, quiet, setJaw, applyActorPerformance, clearActorPerformance, setHologram, info, state, liveCapabilities, setLiveFrame, liveApplied };
 document.dispatchEvent(new Event("pubcast-glb-ready"));

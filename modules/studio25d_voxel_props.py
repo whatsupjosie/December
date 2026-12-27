@@ -5,7 +5,7 @@ import math
 import time
 from threading import Lock
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi import Path as PathParameter
@@ -30,6 +30,7 @@ class Placement(BaseModel):
     size: float = Field(ge=0.02, le=0.5)
     angle: float = Field(ge=-180, le=180)
     attach_on_contact: StrictBool = False
+    grip: Literal["left_hand", "right_hand"] | None = None
 
 
 class PlacementChange(BaseModel):
@@ -77,15 +78,30 @@ def _attachment(prop: Prop) -> dict:
     return {}
 
 
+def _grip_target(prop: Prop) -> dict:
+    for variant in prop.variants:
+        performer = variant.get("performer_id")
+        if (variant.get("variant_id") == "live_overlay" and variant.get("temporary") is True
+                and isinstance(performer, str) and 1 <= len(performer.strip()) <= 80):
+            return {"grip_performer_id": performer}
+    return {}
+
+
 def _geometry(prop: Prop, placement: Placement) -> dict:
     _validate_production_prop(prop)
     attachment = _attachment(prop) if placement.attach_on_contact else {}
+    if placement.grip:
+        target = _grip_target(prop)
+        if not placement.attach_on_contact or not target or attachment:
+            raise HTTPException(422, "Select an approved performer overlay and enable contact for hand attachment.")
+        attachment = {"attachment_performer_id": target["grip_performer_id"],
+                      "attachment_pose": placement.grip, "attachment_height_m": 0}
     if placement.attach_on_contact and not attachment:
-        raise HTTPException(422, "Choose a temporary adaptive prop fitted to a performer.")
+        raise HTTPException(422, "Choose an adaptive fit or select a hand for a temporary performer overlay.")
     blocks = [{"x": block.x, "y": block.y, "z": block.z, "color": block.color} for block in prop.blocks]
     geometry_digest = hashlib.sha256(json.dumps(blocks, separators=(",", ":")).encode()).hexdigest()
     return {
-        **placement.model_dump(),
+        **placement.model_dump(exclude_none=True),
         "label": prop.label,
         **attachment,
         "blocks": blocks,
@@ -112,7 +128,7 @@ def create_voxel_placement_router(data_dir: Path) -> APIRouter:
     @router.get("/assets")
     def assets(identity: dict = Depends(require_role("mod"))):
         return {"props": [
-            {"prop_id": prop.prop_id, "label": prop.label, **_attachment(prop)}
+            {"prop_id": prop.prop_id, "label": prop.label, **_attachment(prop), **_grip_target(prop)}
             for prop in list_props(data_dir)
             if prop.retired_at is None and prop.visual_patch_approved and not _requires_remeasurement(prop) and 0 < len(prop.blocks) <= MAX_BLOCKS
         ]}

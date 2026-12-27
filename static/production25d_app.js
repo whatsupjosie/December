@@ -271,6 +271,8 @@ function showVoxelPlacement(placement){
  select.value=placement?.prop_id||"";
  if(placement?.attachment_performer_id&&select.selectedOptions[0])
    select.selectedOptions[0].dataset.performer=placement.attachment_performer_id;
+ if(placement?.grip)select.selectedOptions[0].dataset.grip="true";
+ $("voxelGrip").value=placement?.grip||"";
  $("voxelAttach").checked=!!placement?.attachment_performer_id;
  updateVoxelAttachment();
  $("voxelX").value=placement?Math.round(placement.x*100):35;
@@ -281,10 +283,14 @@ function showVoxelPlacement(placement){
 }
 function updateVoxelAttachment(){
  const performer=$("voxelProp").selectedOptions[0]?.dataset.performer;
+ const grip=$("voxelGrip");
+ grip.disabled=!performer||$("voxelProp").selectedOptions[0]?.dataset.grip!=="true";
+ if(grip.disabled)grip.value="";
  $("voxelAttach").disabled=!performer;
  $("voxelCenter").disabled=!performer;
  if(!performer)$("voxelAttach").checked=false;
- $("voxelAttachHelp").textContent=performer?
+ $("voxelAttachHelp").textContent=!grip.disabled?
+   `Choose a hand for ${performer} and enable attachment. A missing hand bone hides the overlay.`:performer?
    `Fitted performer: ${performer}. Set the zone center and width. The prop hides when the performer leaves.`:
    "Choose a temporary adaptive prop fitted to a performer to enable attachment.";
 }
@@ -299,6 +305,8 @@ async function loadVoxelPlacement(pkg){
    select.replaceChildren(new Option("None",""));
    for(const prop of assets.value.props){
      const option=new Option(prop.label,prop.prop_id);
+     option.dataset.grip=String(!!prop.grip_performer_id);
+     if(prop.grip_performer_id)option.dataset.performer=prop.grip_performer_id;
      if(prop.attachment_performer_id)option.dataset.performer=prop.attachment_performer_id;
      select.add(option);
    }
@@ -316,7 +324,8 @@ async function saveVoxelPlacement(){
  const pkg=state.pkg, prop_id=$("voxelProp").value;
  const placement=prop_id?{prop_id,x:Number($("voxelX").value)/100,y:Number($("voxelY").value)/100,
    size:Number($("voxelSize").value)/100,angle:Number($("voxelAngle").value),
-   attach_on_contact:$("voxelAttach").checked}:null;
+   attach_on_contact:$("voxelAttach").checked,grip:$("voxelAttach").checked&&$("voxelGrip").value||null}:null;
+ if(placement?.attach_on_contact&&!$("voxelGrip").disabled&&!placement.grip)throw Error("Select the left or right hand.");
  if(placement?.attach_on_contact&&!state.performers.some(p=>p.id===$("voxelProp").selectedOptions[0]?.dataset.performer))
    throw Error("The fitted performer is absent. Use the exact Studio performer ID in the PubWorld fit.");
  ++voxelRequestGeneration;
@@ -352,6 +361,9 @@ function openFitChannel(performer){
      if(!option){option=new Option(prop.label,prop.prop_id);select.add(option);}
      option.dataset.performer=performer;
      select.value=prop.prop_id;
+     option.dataset.grip=String(!!prop.grip_performer_id);
+     if(prop.grip_performer_id)option.dataset.performer=prop.grip_performer_id;
+     $("voxelGrip").value="";
      $("voxelAttach").checked=true;
      updateVoxelAttachment();
      centerVoxelZone();
@@ -1290,7 +1302,8 @@ function initializeControls(){
  $("scoreLeft").addEventListener("click",()=>safe(()=>{state.scores[0]++;cue("score",{contestant:0,value:state.scores[0]})}));
  $("scoreRight").addEventListener("click",()=>safe(()=>{state.scores[1]++;cue("score",{contestant:1,value:state.scores[1]})}));
  $("voxelPlacement").addEventListener("submit",event=>{event.preventDefault();safe(saveVoxelPlacement);});
- $("voxelProp").addEventListener("change",updateVoxelAttachment);
+ $("voxelProp").addEventListener("change",()=>{$("voxelGrip").value="";updateVoxelAttachment();});
+ $("voxelGrip").addEventListener("change",()=>{$("voxelAttach").checked=!!$("voxelGrip").value;});
  $("voxelCenter").addEventListener("click",()=>safe(centerVoxelZone));
  $("refreshVoxelProps").addEventListener("click",refreshVoxelPlacement);
  $("voxelFitDialog").addEventListener("close",()=>{
