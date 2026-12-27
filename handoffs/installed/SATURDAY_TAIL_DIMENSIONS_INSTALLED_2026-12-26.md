@@ -1,0 +1,3 @@
+# Saturday donor tail dimensions installed locally — December 26, 2026
+
+ChatGPT (OpenAI), cumulative Integration 32. The existing authenticated proposal and approval consumer now uses the retained donor's rear-centred width, height and depth to carve the actual voxel envelope; invalid or contradictory canonical zones are rejected. Legacy unmeasured tail-slot behavior remains. 11 tests passed before wiring and 11 after. See `docs/sessions/2026-12-26_saturday_tail_dimensions.md` and evidence directory. No new browser or physical acceptance, remote installation or complete Saturday recovery claimed.
