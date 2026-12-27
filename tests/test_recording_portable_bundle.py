@@ -254,3 +254,31 @@ def test_changed_source_after_restart_cannot_be_exported(tmp_path):
     with pytest.raises(ValueError, match="integrity"):
         reopened.export_session(session.session_id, container=ContainerFormat.WAV)
     assert not list(reopened.exports_dir.glob("*.zip"))
+
+
+def test_large_bundle_native_download_and_replay_denial(tmp_path):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from modules.auth import create_access_token
+    from modules.production_routes import create_production_router
+
+    service, session, source = recording(tmp_path)
+    data = source.parent / "large-track.bin"
+    with data.open("wb") as output:
+        output.truncate(257 * 1024 * 1024)
+    service.attach_data_file(session.session_id, data)
+    app = FastAPI()
+    app.include_router(create_production_router(service.cameras, service, None))
+    headers = {"Authorization": "Bearer " + create_access_token({"sub": "engineer", "role": "mod"}),
+               "X-PubCast-Delivery": "attachment"}
+    with TestClient(app) as client:
+        response = client.post("/api/recording/portable-take/export", headers=headers, json={"format": "wav"})
+        assert response.status_code == 200, response.text[:200]
+        grant = response.json()
+        assert grant["bytes"] > 256 * 1024 ** 2
+        route = "/api/recording-export/download"
+        form = {"ticket": grant["ticket"]}
+        saved = client.post(route, data=form)
+        assert saved.status_code == 200 and len(saved.content) == grant["bytes"]
+        assert hashlib.sha256(saved.content).hexdigest() == service._file_digest(next(service.exports_dir.glob("*.zip")))
+        assert client.post(route, data=form).status_code == 403

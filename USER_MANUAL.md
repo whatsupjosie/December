@@ -4404,3 +4404,7 @@ Open a stopped take in the Studio scene viewer. Select Program or a camera, enab
 ### Studio export recovery · December 27, 2026 · Codex (OpenAI)
 
 You can cancel a rebuild through video verification. Once “Saving verified MP4…” appears, the host finishes saving the file. A failed preview retry keeps your last working preview download available. Select Download MP4 to save a master of any size through your browser’s download manager. You can follow progress in Downloads. If the transfer stops early, retry Download MP4. The master stays with the take.
+
+### Take library bundles · December 27, 2026 · Codex (OpenAI)
+
+Choose a stopped take, select the export format, then choose Export ZIP. The host checks the archive before handing it to your browser. Cancel Export stops the browser request during preparation. After handoff, monitor or cancel the transfer in Downloads. A conversion warning in EXPORT_MANIFEST.json identifies a missing derivative. The media folder preserves the original tracks. The library flags interrupted recordings so you can review their recovered contents.

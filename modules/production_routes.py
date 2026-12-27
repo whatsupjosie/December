@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import math
 import re
+import secrets
 import asyncio
 import json
 import logging
@@ -29,8 +30,8 @@ from pathlib import Path
 from zipfile import BadZipFile
 from typing import Any, Awaitable, Callable, Dict, List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile, File
-from fastapi.responses import FileResponse
+from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile, File, Form
+from fastapi.responses import FileResponse, JSONResponse
 
 from modules.audio_input_spec import AudioInputError, parse_audio_input
 from modules.cameras import CameraManager, CameraSource, CameraTransport, public_endpoint
@@ -1038,6 +1039,21 @@ def create_production_router(
             raise HTTPException(404, str(exc))
         return {"ok": True, "timestamp": marker.timestamp, "label": marker.label}
 
+    # Only the authorized export route below can allocate a download.
+    # Redemption accepts no filesystem path or user-selected session.
+    pending_exports: Dict[str, tuple[float, Path]] = {}
+
+    @router.post("/api/recording-export/download")
+    async def download_export(ticket: str = Form(...)):
+        grant = pending_exports.pop(ticket, None)
+        if not grant or grant[0] <= time.monotonic():
+            raise HTTPException(403, "Download expired. Export the recording again.")
+        path = grant[1]
+        if path.is_symlink() or not path.is_file():
+            raise HTTPException(404, "Export unavailable")
+        return FileResponse(path, media_type="application/zip", filename=path.name,
+                            headers={"Cache-Control": "no-store"})
+
     @router.post("/api/recording/{session_id}/export")
     async def export_recording(session_id: str, request: Request, identity: Dict[str, Any] = Depends(require_role("mod"))):
         """Export a recording session as a zip bundle."""
@@ -1055,6 +1071,17 @@ def create_production_router(
         except (KeyError, ValueError) as exc:
             raise HTTPException(400, str(exc))
 
+        if request.headers.get("X-PubCast-Delivery") == "attachment":
+            now = time.monotonic()
+            for key, (deadline, _) in list(pending_exports.items()):
+                if deadline <= now:
+                    del pending_exports[key]
+            if len(pending_exports) >= 1024:
+                raise HTTPException(429, "Too many pending downloads")
+            ticket = secrets.token_urlsafe(32)
+            pending_exports[ticket] = (now + 60, export_path)
+            return JSONResponse({"ticket": ticket, "bytes": export_path.stat().st_size},
+                                headers={"Cache-Control": "no-store"})
         return FileResponse(
             export_path,
             media_type="application/zip",

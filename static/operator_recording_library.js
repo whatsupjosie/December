@@ -11,6 +11,7 @@
     const artifacts=Array.isArray(s.artifacts)?s.artifacts:[];
     const errors=Array.isArray(s.capture_errors)?s.capture_errors:[];
     const out=[(modes[s.mode]||s.mode||"Mode unknown")+" | "+String(s.state||"unknown"),"Sources: "+(Array.isArray(s.sources)?s.sources.join(", "):"unknown"),"Media artifacts: "+artifacts.length];
+    if (s.recovery?.interrupted) out.push("Interrupted recording. Review the recovered material before use.");
     for(const a of artifacts)out.push("  "+String(a.name||a.source_key||"Unnamed artifact")+" | "+formatBytes(a.size_bytes)+(a.synthetic?" | SYNTHETIC":""));
     for(const f of s.data_files||[])out.push("  Data: "+String(f));
     for(const e of errors)out.push("CAPTURE ERROR: "+String(e.source_id||"source")+" | "+String(e.error||"Unspecified error"));
@@ -52,49 +53,36 @@
     if(!["mp4","webm","wav","mov"].includes(format))throw Error("Unsupported export format");
     const signal=options.signal;
     if(signal?.aborted)return {canceled:true};
-    const name=filename(id);
-    let writable=null,reader=null,blobURL=null;
-    const maxBuffer=256*1024*1024;
-    // Ask for a destination during the user gesture, before awaiting server work.
-    if(typeof window.showSaveFilePicker==="function"){
-      try{const handle=await window.showSaveFilePicker({suggestedName:name,types:[{description:"Recording bundle",accept:{"application/zip":[".zip"]}}]});writable=await handle.createWritable();}
-      catch(error){if(error.name==="AbortError")return {canceled:true};if(error.name!=="SecurityError"&&error.name!=="NotSupportedError")throw error;}
-    }
-    try{
-      if(signal?.aborted){await writable?.abort();return {canceled:true};}
-      progress("Preparing server export...");
-      const response=await fetch(route(id)+"/export",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({format}),signal});
-      if(!response.ok)throw await failure(response);
-      if(!/^application\/(?:zip|x-zip-compressed)(?:;|$)/i.test(response.headers.get("content-type")||""))throw Error("Server did not return a ZIP bundle");
-      if(!response.body?.getReader)throw Error("Streaming download is unavailable in this browser");
-      const raw=response.headers.get("content-length"),encoding=response.headers.get("content-encoding"),expected=raw===null||encoding&&encoding!=="identity"?null:Number(raw);
-      if(expected!==null&&(!Number.isSafeInteger(expected)||expected<0))throw Error("Invalid export length");
-      if(!writable&&expected!==null&&expected>maxBuffer)throw Error("Bundle exceeds safe in-memory download size; use a desktop browser with streaming Save As");
-      reader=response.body.getReader();
-      let total=0,chunks=[],prefix=[],tail=new Uint8Array(0),verified=false,lastReport=0;
-      for(;;){
-        if(signal?.aborted)throw Error("Export canceled");
-        const {value,done}=await reader.read();if(done)break;
-        if(!value?.length)continue;total+=value.length;
-        if(!writable&&total>maxBuffer)throw Error("Bundle exceeds safe in-memory download size; use streaming Save As");
-        if(!verified){
-          for(let i=0;i<value.length&&prefix.length<4;i++)prefix.push(value[i]);
-          if(prefix.length===4){if(prefix[0]!==80||prefix[1]!==75||!((prefix[2]===3&&prefix[3]===4)||(prefix[2]===5&&prefix[3]===6)))throw Error("Invalid ZIP signature");verified=true;}
-        }
-        tail=appendTail(tail,value);
-        if(writable)await writable.write(value);else chunks.push(value);
-        if(Date.now()-lastReport>250){progress("Received "+formatBytes(total)+(expected!==null?" / "+formatBytes(expected):""));lastReport=Date.now();}
+    progress("Preparing and verifying recording bundle…");
+    try {
+      const response = await fetch(route(id) + "/export", {
+        method: "POST", signal,
+        headers: {"Content-Type": "application/json", "X-PubCast-Delivery": "attachment"},
+        body: JSON.stringify({format})
+      });
+      if (!response.ok) throw await failure(response);
+      const {ticket, bytes} = await response.json();
+      if (!ticket || !Number.isSafeInteger(bytes) || bytes <= 0) throw Error("Invalid export response");
+      if (signal?.aborted) return {canceled:true};
+      const form = document.createElement("form");
+      form.method = "post";
+      form.action = "/api/recording-export/download";
+      const input = document.createElement("input");
+      input.type = "hidden";
+      input.name = "ticket";
+      input.value = ticket;
+      form.append(input);
+      document.body.append(form);
+      try {
+        form.submit();
+      } finally {
+        form.remove();
       }
-      if(signal?.aborted)throw Error("Export canceled");
-      if(!verified||expected!==null&&total!==expected)throw Error("Incomplete or invalid export");
-      validateZipTail(tail,total);
-      if(writable){await writable.close();writable=null;return {saved:true,bytes:total};}
-      blobURL=URL.createObjectURL(new Blob(chunks,{type:"application/zip"}));
-      const anchor=document.createElement("a");anchor.href=blobURL;anchor.download=name;document.body.append(anchor);anchor.click();anchor.remove();
-      const release=blobURL;setTimeout(()=>URL.revokeObjectURL(release),60000);blobURL=null;
-      return {saved:false,bytes:total};
-    }catch(error){try{await reader?.cancel();}catch(_){}try{await writable?.abort();}catch(_){}if(signal?.aborted||error.name==="AbortError")return {canceled:true};throw error;}
-    finally{try{reader?.releaseLock();}catch(_){}if(blobURL)URL.revokeObjectURL(blobURL);}
+      return {saved:false, bytes};
+    } catch (error) {
+      if (signal?.aborted || error.name === "AbortError") return {canceled:true};
+      throw error;
+    }
   }
   function mountRebuild(panel, refresh){
     const section=document.createElement("details");
