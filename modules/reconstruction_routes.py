@@ -19,6 +19,7 @@ from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Request as HTTPRequest
 
 from modules.recording import RecordingState
+from modules.recording_modes import SHOW_DATA_FILE, iter_show_data
 from modules.reconstruction import (DEFAULT_SIZE, FPS_CHOICES, QUALITY, SIZES, ReconstructionError, Request,
                                     check_camera, find_browser, reconstruct)
 from modules.route_security import require_role
@@ -44,11 +45,48 @@ class ReconstructionService:
                 "size": {name: {"width": w, "height": h} for name, (w, h) in SIZES.items()},
                 "cameras": ["program", "p25d_<package>_<shot>", {"center": "[x, y] 0..1", "zoom": "1..4"}]}
 
+    def scene_summary(self, session_id: str) -> Dict[str, Any]:
+        session = self.recording.get_session(session_id)
+        if session.state not in (RecordingState.STOPPED, RecordingState.ARCHIVED):
+            raise ReconstructionError("Stop the take before inspecting its scene.")
+        path = self.recording._session_dir(session_id) / SHOW_DATA_FILE
+        if SHOW_DATA_FILE not in session.data_files or not path.is_file():
+            raise ReconstructionError("This take has no recorded scene file.")
+        cameras, packages, props = set(), set(), set()
+        frames = 0
+        complete = False
+        for item in iter_show_data(path):
+            if item.get("header"):
+                for camera in item.get("cameras", []):
+                    key = camera.get("source_id")
+                    if isinstance(key, str) and key.startswith("p25d_"):
+                        cameras.add(key)
+            elif item.get("footer"):
+                complete = True
+            elif item.get("kind") == "performance.frame":
+                stage = (item.get("data") or {}).get("stage")
+                if not isinstance(stage, dict) or not isinstance(stage.get("package"), str):
+                    continue
+                frames += 1
+                packages.add(stage["package"])
+                prop = stage.get("voxelProp")
+                if isinstance(prop, dict) and isinstance(prop.get("prop_id"), str):
+                    props.add(prop["prop_id"])
+        return {"performance_frames": frames, "closed_cleanly": complete,
+                "packages": sorted(packages), "prop_count": len(props),
+                "cameras": sorted(key for key in cameras if any(
+                    key.startswith(f"p25d_{package}_") for package in packages))}
+
     def submit(self, session_id: str, request: Request, *, actor: str) -> Dict[str, Any]:
         session = self.recording.get_session(session_id)          # KeyError -> 404
         if session.state not in (RecordingState.STOPPED, RecordingState.ARCHIVED):
             raise ReconstructionError("Stop the take before reconstructing it; its show data is still being written")
         request = request.checked()
+        caps = self.capabilities()
+        if not caps["browser"].get("available"):
+            raise ReconstructionError(caps["browser"].get("reason") or "No rendering browser is available.")
+        if not caps["ffmpeg"] or not caps["ffprobe"]:
+            raise ReconstructionError("Reconstruction needs both FFmpeg and FFprobe.")
         job_id = uuid.uuid4().hex[:16]
         job = {"job_id": job_id, "session_id": session_id, "state": "queued", "actor": actor,
                "request": {"camera": request.camera, "fps": request.fps, "quality": request.quality,
@@ -119,6 +157,17 @@ def create_reconstruction_router(service: ReconstructionService) -> APIRouter:
     @router.get("/api/reconstruction/capabilities")
     async def capabilities(identity: Dict[str, Any] = Depends(require_role("mod"))):
         return service.capabilities()
+
+    @router.get("/api/recording/{session_id}/scene-summary")
+    async def scene_summary(session_id: str, identity: Dict[str, Any] = Depends(require_role("mod"))):
+        try:
+            return await asyncio.to_thread(service.scene_summary, session_id)
+        except KeyError:
+            raise HTTPException(404, "Take not found") from None
+        except ReconstructionError as exc:
+            raise HTTPException(409, str(exc)) from None
+        except (OSError, ValueError, TypeError, AttributeError):
+            raise HTTPException(422, "Recorded scene data could not be read.") from None
 
     @router.post("/api/recording/{session_id}/reconstruct")
     async def submit(session_id: str, request: HTTPRequest, identity: Dict[str, Any] = Depends(require_role("mod"))):

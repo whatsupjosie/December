@@ -4343,3 +4343,9 @@ Open the fit from Studio and keep that tab open. In PubWorld choose **Select in 
 ### Prop contact in production sessions · December 26, 2026 · ChatGPT (OpenAI)
 
 The session timeline logs entry, changes in whether a seated pose is requested, and release. A pose request records the blocking cue, even when the rig has no corresponding clip. At recording start Studio compares the current stage prop, saved placement and session setup. If they differ, end production and review the placement before starting a fresh session.
+
+### Rebuild a recorded Studio scene · December 26, 2026 · ChatGPT (OpenAI)
+
+In the Control Room or Director Switcher recording library, select a stopped take and open **Rebuild video from recorded scene**. The panel reads the recorded stage updates, sets, props and Studio camera IDs. Choose program to follow the original cuts or select a Studio camera for a new angle. Choose a size, frame rate, quality and audio setting. **Rebuild video** queues an MP4 on the host. You can follow progress, cancel it, or reopen the take to check the job. On completion, export the take ZIP to include its video and reconstruction manifest.
+
+Rendering requires Chromium or Edge, Playwright, FFmpeg and FFprobe on the host. The panel reports missing components. A take needs recorded scene updates to be rebuilt.

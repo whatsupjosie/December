@@ -96,6 +96,136 @@
     }catch(error){try{await reader?.cancel();}catch(_){}try{await writable?.abort();}catch(_){}if(signal?.aborted||error.name==="AbortError")return {canceled:true};throw error;}
     finally{try{reader?.releaseLock();}catch(_){}if(blobURL)URL.revokeObjectURL(blobURL);}
   }
+  function mountRebuild(panel, refresh){
+    const section=document.createElement("details");
+    const summary=document.createElement("summary");
+    summary.textContent="Rebuild video from recorded scene";
+    const fields=document.createElement("fieldset");
+    fields.style.cssText="display:grid;gap:8px;min-width:0";
+    const message=document.createElement("output");
+    message.setAttribute("role","status");
+    function field(title,tag="select"){
+      const label=document.createElement("label"),control=document.createElement(tag);
+      label.textContent=title+" ";
+      label.append(control);
+      fields.append(label);
+      return control;
+    }
+    function choices(control,items,preferred){
+      control.replaceChildren(...items.map(value=>new Option(String(value),String(value))));
+      if(items.map(String).includes(String(preferred)))control.value=String(preferred);
+    }
+    const summaryText=document.createElement("p");
+    const camera=field("Camera","input");
+    const knownCameras=document.createElement("datalist");
+    knownCameras.id="recordedStudioCameras";
+    camera.setAttribute("list",knownCameras.id);
+    fields.append(knownCameras);
+    camera.value="program";
+    camera.placeholder="program or p25d_late_night_guest";
+    camera.maxLength=160;
+    const size=field("Output size"),fps=field("Frames per second"),quality=field("Quality"),audio=field("Audio");
+    const start=document.createElement("button"),stop=document.createElement("button");
+    start.type=stop.type="button";
+    start.textContent="Rebuild video";
+    stop.textContent="Cancel rebuild";
+    fields.append(start);
+    section.append(summary,summaryText,fields,stop,message);
+    panel.append(section);
+    let take=null,epoch=0,timer=null,ready=false,working=false,active=null;
+    function update(){
+      fields.disabled=!ready||working||!!active;
+      stop.hidden=!active;
+      stop.disabled=working||active?.state==="cancelling";
+    }
+    function show(job,token){
+      if(token!==epoch)return;
+      clearTimeout(timer);
+      active=job&&["queued","rendering","cancelling"].includes(job.state)?job:null;
+      update();
+      if(active){
+        const progress=job.progress;
+        message.textContent=job.state+(progress?" · "+progress.frames_done+" / "+progress.frames_total+" frames":"");
+        timer=setTimeout(()=>watch(job.job_id,token),1500);
+      }else if(job?.state==="complete"){
+        message.textContent="Saved "+job.result.file+" to this take. Export ZIP includes the video and manifest.";
+      }else if(job)message.textContent=job.error||job.state;
+    }
+    async function watch(id,token){
+      if(token!==epoch||!section.open||working)return;
+      try{
+        const job=await json("/api/reconstruction/jobs/"+encodeURIComponent(id));
+        if(token!==epoch||working)return;
+        show(job,token);
+        if(job.state==="complete")await refresh(take);
+      }catch(error){
+        if(token===epoch)message.textContent="Job status unavailable. Reopen to retry. "+error.message;
+      }
+    }
+    async function inspect(session){
+      const token=++epoch;
+      clearTimeout(timer);
+      if(take!==session?.session_id)camera.value="program";
+      take=closed(session)?session.session_id:null;
+      summaryText.textContent="";
+      knownCameras.replaceChildren();
+      section.hidden=!take;
+      ready=working=false;
+      active=null;
+      update();
+      if(!take||!section.open)return;
+      message.textContent="Checking this take…";
+      try{
+        const [caps,history,scene]=await Promise.all([
+          json("/api/reconstruction/capabilities"),json(route(take)+"/reconstructions"),
+          json(route(take)+"/scene-summary",{signal:AbortSignal.timeout(60000)}).catch(error=>({error:error.message}))
+        ]);
+        if(token!==epoch)return;
+        choices(size,Object.keys(caps.size),size.value||"720p");
+        choices(fps,caps.fps,fps.value||30);
+        choices(quality,caps.quality,quality.value||"standard");
+        choices(audio,caps.audio,audio.value||"take");
+        const missing=[];
+        if(!caps.browser.available)missing.push(caps.browser.reason);
+        if(!caps.ffmpeg)missing.push("FFmpeg is missing.");
+        if(!caps.ffprobe)missing.push("FFprobe is missing.");
+        if(scene.error)missing.push(scene.error);
+        else{
+          const parts=[scene.performance_frames+" scene updates",scene.prop_count+" props",...scene.packages];
+          if(!scene.closed_cleanly)parts.push("Incomplete take. Replay ends at the last readable event.");
+          summaryText.textContent=parts.join(" · ");
+          if(!scene.performance_frames)missing.push("This take contains no Studio frames.");
+          knownCameras.replaceChildren(...["program",...scene.cameras].map(id=>new Option(id,id)));
+        }
+        ready=!missing.length;
+        const jobs=history.jobs;
+        const job=jobs.find(j=>["queued","rendering","cancelling"].includes(j.state))||jobs.at(-1);
+        message.textContent="Use program for recorded cuts or enter a Studio camera ID.";
+        show(job,token);
+        if(!active&&missing.length)message.textContent=missing.join(" ");
+      }catch(error){if(token===epoch)message.textContent=error.message;}
+    }
+    async function submit(cancel){
+      if(working||!take||(cancel?!active:!ready||!!active))return;
+      const token=epoch;
+      working=true;
+      clearTimeout(timer);
+      update();
+      try{
+        const url=cancel?"/api/reconstruction/jobs/"+encodeURIComponent(active.job_id)+"/cancel":route(take)+"/reconstruct";
+        const body={camera:camera.value.trim()||"program",size:size.value,fps:Number(fps.value),quality:quality.value,audio:audio.value};
+        const job=await json(url,{method:"POST",headers:{"Content-Type":"application/json"},body:cancel?undefined:JSON.stringify(body)});
+        show(job,token);
+      }catch(error){if(token===epoch)message.textContent=error.message;}
+      finally{if(token===epoch){working=false;update();}}
+    }
+    start.onclick=()=>submit(false);
+    stop.onclick=()=>submit(true);
+    let current=null;
+    section.ontoggle=()=>inspect(current);
+    section.hidden=true;
+    return session=>{current=session;return inspect(session);};
+  }
   function mount(panel){
     let sessions=[],selected=null,modeReport=null,busy=false,revision=0,exportController=null;
     const select=document.createElement("select");select.setAttribute("aria-label","Recording session");select.style.maxWidth="100%";
@@ -106,10 +236,11 @@
     const refreshButton=button("REFRESH TAKES",()=>refresh()),exportButton=button("EXPORT ZIP",()=>work(async()=>{exportController=new AbortController();controls();try{const out=await download(selected.session_id,format.value,s=>status.textContent=s,{signal:exportController.signal});status.textContent=out.canceled?"Export canceled":out.saved?"Bundle saved ("+formatBytes(out.bytes)+")":"Bundle handed to browser downloads ("+formatBytes(out.bytes)+")";}finally{exportController=null;}})),assembleButton=button("ASSEMBLE PROGRAM",()=>work(async()=>{modeReport=await json(route(selected.session_id)+"/mode/assemble",{method:"POST"});details.textContent=reportLines(selected,modeReport).join("\n");status.textContent="Assembly response received; refresh to check resulting files.";}));
     const cancelButton=button("CANCEL EXPORT",()=>exportController?.abort());
     panel.append(select,refreshButton,format,exportButton,cancelButton,assembleButton,status,details);
+    const inspectRebuild=mountRebuild(panel,refresh);
     function controls(){cancelButton.hidden=!exportController;select.disabled=busy;refreshButton.disabled=busy;format.disabled=busy;exportButton.disabled=busy||!closed(selected);assembleButton.disabled=busy||!closed(selected)||selected?.mode!=="main_camera";}
     async function work(fn){if(busy)return;busy=true;controls();try{await fn();}catch(e){status.textContent="Failed: "+e.message;}finally{busy=false;controls();}}
-    async function inspect(){const generation=++revision;selected=sessions.find(x=>x.session_id===select.value)||null;modeReport=null;details.textContent=selected?reportLines(selected,null).join("\n"):"No take selected";controls();if(!selected)return;const id=selected.session_id;try{const report=await json(route(id)+"/mode");if(generation===revision){modeReport=report;details.textContent=reportLines(selected,report).join("\n");}}catch(e){if(generation===revision)status.textContent="Take metadata available; mode report unavailable: "+e.message;}}
-    async function refresh(preferred){await work(async()=>{const previous=preferred||select.value;revision++;selected=null;modeReport=null;details.textContent="Refreshing takes...";controls();sessions=ordered(await json("/api/recording/sessions"));select.replaceChildren();for(const session of sessions){const opt=document.createElement("option");opt.value=session.session_id;opt.textContent=session.session_id+" | "+(modes[session.mode]||session.mode||"unknown")+" | "+session.state;select.append(opt);}if(sessions.some(x=>x.session_id===previous))select.value=previous;status.textContent=sessions.length?sessions.length+" server recording(s)":"No recordings returned by server";await inspect();});}
+    async function inspect(){const generation=++revision;selected=sessions.find(x=>x.session_id===select.value)||null;modeReport=null;void inspectRebuild(selected);details.textContent=selected?reportLines(selected,null).join("\n"):"No take selected";controls();if(!selected)return;const id=selected.session_id;try{const report=await json(route(id)+"/mode");if(generation===revision){modeReport=report;details.textContent=reportLines(selected,report).join("\n");}}catch(e){if(generation===revision)status.textContent="Take metadata available; mode report unavailable: "+e.message;}}
+    async function refresh(preferred){await work(async()=>{const previous=preferred||select.value;revision++;selected=null;modeReport=null;void inspectRebuild(null);details.textContent="Refreshing takes...";controls();sessions=ordered(await json("/api/recording/sessions"));select.replaceChildren();for(const session of sessions){const opt=document.createElement("option");opt.value=session.session_id;opt.textContent=session.session_id+" | "+(modes[session.mode]||session.mode||"unknown")+" | "+session.state;select.append(opt);}if(sessions.some(x=>x.session_id===previous))select.value=previous;status.textContent=sessions.length?sessions.length+" server recording(s)":"No recordings returned by server";await inspect();});}
     select.addEventListener("change",inspect);controls();
     return {refresh,select(id){return refresh(id);}};
   }
