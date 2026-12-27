@@ -159,6 +159,8 @@ def _require_bridge_authority(
         authority_bridge.assert_authority_action_allowed(packet, action)
 
         if authority_store is not None:
+            if (packet.get("authority_review") or {}).get("authority_request_id") != request_id:
+                raise PermissionError("Current bridge approval belongs to another request")
             # Consume before mutation so a concurrent/replayed request cannot use
             # the same grant twice.  A failed mutation is recorded as a failed
             # execution and requires a fresh decision to retry.

@@ -132,6 +132,7 @@ class SystemAlexJudgment:
     data_class: str = DataClass.STANDARD.value
     limited_categories: tuple[str, ...] = field(default_factory=tuple)
     notes: tuple[str, ...] = field(default_factory=tuple)
+    source_turn_ids: tuple[str, ...] = field(default_factory=tuple)
 
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)
@@ -183,6 +184,8 @@ class SystemAlexAdjudicator:
         now = bundle.generated_at
         by_dimension: Dict[str, list[tuple[EmotionSignal, float]]] = {}
         for signal in self.latest_per_source(bundle.signals):
+            if signal.source.casefold() in {"summary", "assistant", "recall", "character", "performance", "performed"}:
+                continue
             age_ratio = max(0.0, min(1.0, (now - signal.observed_at) / signal.expires_after))
             credibility = signal.confidence * (1.0 - age_ratio * 0.65)
             if signal.clinical_hypothesis:
@@ -217,7 +220,9 @@ class SystemAlexAdjudicator:
             spread = max((abs(value - s.dimensions[name]) for s, _ in credible), default=0.0)
             norm_spread = min(1.0, spread / (2.0 if name == "valence" else 1.0))
             corroboration = max(
-                (c for s, c in credible if s is not sig and abs(value - s.dimensions[name]) <= (0.40 if name == "valence" else 0.20)),
+                (c for s, c in credible if s.event_id and sig.event_id
+                 and s.event_id != sig.event_id and not s.clinical_hypothesis
+                 and abs(value - s.dimensions[name]) <= (0.40 if name == "valence" else 0.20)),
                 default=0.0,
             )
             dimensions[name] = value
@@ -244,6 +249,7 @@ class SystemAlexAdjudicator:
         return SystemAlexJudgment(
             schema=self.JUDGMENT_SCHEMA, subject_id=bundle.subject_id, session_id=bundle.session_id,
             generated_at=now, event_id=event_id, dimensions=dimensions, confidence=confidence,
+            source_turn_ids=tuple(sorted({s.event_id for s in self.latest_per_source(bundle.signals) if s.event_id})),
             disagreement=disagreement, selected_source=selected_source, sources=bundle.sources,
             provenance=bundle.provenance, conversation_signals=conversation,
             performance_signals=performance,

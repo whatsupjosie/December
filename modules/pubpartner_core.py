@@ -733,6 +733,8 @@ class PubPartnerSpine:
         self.alex_bridge = alex_bridge
         self.cricket_keeper = cricket_keeper
         self.vessel_runtime = vessel_runtime
+        if hasattr(alex_bridge, "withdrawn_sources") and hasattr(getattr(vessel_runtime, "memory", None), "withdrawn_sources"):
+            alex_bridge.withdrawn_sources = vessel_runtime.memory.withdrawn_sources
         self.scoped_memory = scoped_memory
         self.companion_advisory_enabled = companion_advisory_enabled
         if docking_node is not None and docking_node.identity.role != "resident":
@@ -1072,6 +1074,11 @@ class PubPartnerSpine:
             companion = advisor.prepare(message, user_id=user_id, session_id=session_id,
                 friend_id=profile.friend_id, project_id=project_id, room_id=room_id,
                 audience=turn_audience, history=history or (), content_kind=source.kind)
+        withdrawn = set()
+        if hasattr(getattr(self.vessel_runtime, "memory", None), "withdrawn_sources"):
+            withdrawn = self.vessel_runtime.memory.withdrawn_sources(user_id)
+            if withdrawn and hasattr(self.alex_bridge, "withdraw_turns"):
+                self.alex_bridge.withdraw_turns(user_id, withdrawn)
         vessel_context: Dict[str, Any] = {}
         vessel_event_id = ""
         if self.vessel_runtime is not None:
@@ -1109,12 +1116,12 @@ class PubPartnerSpine:
         memories = await self._jeremy_memories(
             scope,
             message, history or [], max_memories=max_memories, problems=jeremy_problems,
-            exclude_source_ids=(source.source_id,),
+            exclude_source_ids=(source.source_id, *withdrawn),
         )
         memories, stones_status = self._stone_turn(
             user_id=user_id, friend_id=profile.friend_id, source=source, message=message,
             project_id=project_id, room_id=room_id, audience=turn_audience, history=history or [],
-            max_memories=max_memories, jeremy_refs=memories,
+            max_memories=max_memories, jeremy_refs=memories, withdrawn=withdrawn,
         )
         alex_packet = None
         whisper = ""
@@ -1193,6 +1200,9 @@ class PubPartnerSpine:
             if turn_audience == "private"
             else []
         )
+        if relationship_guidance and hasattr(getattr(self.vessel_runtime, "memory", None), "inactive_lessons"):
+            inactive = self.vessel_runtime.memory.inactive_lessons(user_id)
+            relationship_guidance = [g for g in relationship_guidance if g.get("id") not in inactive]
         # Relationship lessons are user-owned guidance derived from explicit
         # encounters. Keep their provenance visible in FCP1 rather than silently
         # blending them into generic profile text.
@@ -2208,7 +2218,7 @@ class PubPartnerSpine:
         audience: str,
         history: Sequence[Dict[str, Any]],
         max_memories: int,
-        jeremy_refs: List[MemoryRef],
+        jeremy_refs: List[MemoryRef], withdrawn=(),
     ) -> Any:
         """Recall stones for this message, merge them with Jeremy's list, then read this message into stones.
 
@@ -2236,6 +2246,7 @@ class PubPartnerSpine:
             scope = {"project_id": project_id, "room_id": room_id} if self.scoped_memory else {}
             history_text = [str(row.get("content") or "") for row in history if isinstance(row, dict)]
             recalled = store.recall(message, limit=max(0, max_memories), skip_if_in=history_text, **scope)
+            recalled = [item for item in recalled if item.source_id not in withdrawn]
             if recalled:
                 stone_items = [
                     FusionItem(key=item.excerpt, source_id=item.source_id, payload=MemoryRef(

@@ -317,6 +317,35 @@ async def vessel_claims(
     return {"ok": True, "user_id": user_id, "claims": [row.to_dict() for row in rows]}
 
 
+@router.post("/vessel/memory/events/{event_id}/withdraw")
+async def withdraw_vessel_source(event_id: str, request: Request,
+                                 identity: Dict[str, Any] = Depends(current_identity)):
+    """Withdraw from active memory. Original transcripts remain in the verbatim vault."""
+    if not identity.get("authenticated"):
+        raise HTTPException(401, "Sign in to withdraw a memory")
+    spine = get_spine()
+    if spine.vessel_runtime is None:
+        raise HTTPException(503, "PubPartner vessel is not mounted")
+    user_id = _scoped_user_id(request=request, identity=identity)
+    body = await _json_dict(request)
+    memory = spine.vessel_runtime.memory
+    verified_turn = ""
+    if body.get("identifier") == "source_turn_id":
+        if spine.alex_bridge is None or event_id not in spine.alex_bridge.alex_for(user_id).memory.known_turns:
+            raise HTTPException(404, "Memory turn not found")
+        verified_turn = event_id
+    try:
+        result = memory.withdraw_source(event_id, subject_id=user_id, verified_turn=verified_turn,
+                                        replacement=str(body.get("replacement") or ""))
+    except FileNotFoundError:
+        raise HTTPException(404, "Memory event not found")
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    if hasattr(spine.alex_bridge, "withdraw_turns"):
+        spine.alex_bridge.withdraw_turns(user_id, memory.withdrawn_sources(user_id))
+    return {"ok": True, **result}
+
+
 @router.post("/vessel/memory/claims/{claim_id}/corrections")
 async def correct_vessel_claim(
     claim_id: str,

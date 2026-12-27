@@ -4470,3 +4470,19 @@ The first command enrolls that cartridge and stages its memories. Omit the cartr
 Expand a record for the origin, ID, edit history and last verified copies. A previous confirmation is historical evidence. If a local entry is missing but its inventory survives, reconnect a device with the matching revision and sync. A mismatched revision leaves recovery pending. A damaged copy requires manual review. A conflict preserves competing changes for review. Deletion wins over a concurrent edit for recall.
 
 **Delete synced record** propagates a deletion during sync. It does not erase original conversations, cartridge memory, revision history or backups. **Turn off tracking** stops host docking capture and recall and retains saved copies. Local PubCast memory events keep their own installation tags independently. No general export of character banks, Jeremy case files or unrelated private stores is enabled.
+
+### Alex evidence and recovery (2026-12-27)
+
+A source turn can support a claim once. Reading it again, changing its evidence key or creating a summary gives it no extra weight. Alex's diary counts only distinct personal turns in its emotional summary. A personal turn and a room signal have separate roles. A claim can still be wrong. Use the existing claim correction operation for a particular interpretation.
+
+To withdraw an entire source from active memory, sign in as its owner. Send a JSON POST to `/api/pubpartner/vessel/memory/events/{event_id}/withdraw` with `{}` for withdrawal or `{"replacement":"I felt energetic."}` for a correction. For a diary turn, use its ID from `source_turn_ids` in `GET /api/alex/memory/recent` in the same URL and include `"identifier":"source_turn_id"` in the body. A replacement is a new statement. It does not automatically confirm an interpretation. There is no new UI button.
+
+A withdrawal clears dependent vessel content and discounts evidence. When a matching diary entry exists, Alex resets personal affect aggregates that cannot reliably subtract a single turn. This can temporarily reduce personalization. The original transcript, audit history, old backup files and independent device copies may still exist. This operation is for active recall and is not secure erasure.
+
+Keep backups private. Work on separate copies with the app stopped. Use new destinations and retain the originals until verification.
+
+- Run `python -m modules.pubpartner_vessel backup CURRENT.pubpartner SNAPSHOT.pubpartner` to make a verified copy.
+- Run `python -m modules.pubpartner_vessel recover OLD.pubpartner STAGED.pubpartner --decisions CURRENT.pubpartner` to carry newer withdrawals and claim decisions into an older snapshot of the same vessel. Verify with `python -m modules.pubpartner_vessel verify STAGED.pubpartner`. This does not merge every newer conversation. Keep a current decision-bearing copy. An older file alone cannot reconstruct later decisions.
+- Run `python -m modules.resident_backup DATA_DIRECTORY NEW_DIRECTORY` for verified SQLite copies of resident memory and system memory including Jeremy cases. The same command can stage those copies in another new directory. These files contain private data and installation identity. Keep them on the originating installation. This command does not copy the Alex diary or vessels. Alex's configured diary backup remains separate.
+
+Existing ambiguous bridge filenames are left alone. Starting a new session regenerates short-lived room guidance. Legacy diary entries with unknown sources do not count toward new emotional summaries.

@@ -249,6 +249,9 @@ async def send_message(request: MessageRequest, identity: Dict[str, Any] = Depen
     
     try:
         metadata = dict(request.context or {})
+        for key in ("session_id", "room_id", "project_id"):
+            if key in metadata and (not isinstance(metadata[key], str) or len(metadata[key]) > 160):
+                raise HTTPException(422, f"{key} must be a string up to 160 characters")
         care_active = _care_eq is not None and _care_eq.is_active(user_id)
         via_bridge = _alex_bridge is not None and hasattr(_alex_bridge, "process_user_turn")
         if via_bridge:
@@ -261,10 +264,10 @@ async def send_message(request: MessageRequest, identity: Dict[str, Any] = Depen
             response: Dict[str, Any] = {}
             await _alex_bridge.process_user_turn(
                 user_id=user_id,
-                session_id=str(metadata.get("session_id") or "default")[:120],
+                session_id=str(metadata.get("session_id") or "default"),
                 text=request.message,
-                project_id=str(metadata.get("project_id") or "default")[:120],
-                room_id=str(metadata.get("room_id") or "default")[:120],
+                project_id=str(metadata.get("project_id") or "default"),
+                room_id=str(metadata.get("room_id") or "default"),
                 typing_speed=float(request.typing_speed or 60.0),
                 metadata=metadata,
                 analysis_out=response,

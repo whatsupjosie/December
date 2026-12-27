@@ -96,6 +96,9 @@ JEREMY_COURSES = {
 }
 
 _SCHEMA = """
+CREATE TABLE IF NOT EXISTS case_origins (
+    kind TEXT NOT NULL, record_id TEXT NOT NULL, node TEXT NOT NULL, recorded REAL NOT NULL,
+    PRIMARY KEY(kind, record_id));
 CREATE TABLE IF NOT EXISTS cases (
     id TEXT PRIMARY KEY, source TEXT NOT NULL, ref TEXT NOT NULL, situation TEXT NOT NULL,
     summary TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'open', created REAL NOT NULL,
@@ -280,6 +283,9 @@ class JeremyCases:
         self._lock = threading.RLock()
         self._cleanup_lock = threading.Lock()
         self._cleanup_cursor = 0
+        from .memory_engine import local_node_id
+        root = self.path.parent
+        self._node = local_node_id(root.parent if root.name == "system" else root)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self._db() as db:
             from . import jeremy_curiosity
@@ -330,6 +336,18 @@ class JeremyCases:
             db = sqlite3.connect(self.path, timeout=10.0)
             db.row_factory = sqlite3.Row
             try:
+                # Connection-local triggers capture every intake path in the same
+                # transaction. A copied database never installs the sender's ID.
+                if db.execute("SELECT 1 FROM sqlite_master WHERE name='case_origins'").fetchone():
+                    db.create_function("resident_node", 0, lambda: self._node)
+                    db.executescript("""
+                        CREATE TEMP TRIGGER case_origin AFTER INSERT ON main.cases BEGIN
+                          INSERT INTO case_origins VALUES ('case', NEW.id, resident_node(), NEW.created);
+                        END;
+                        CREATE TEMP TRIGGER try_origin AFTER INSERT ON main.case_tries BEGIN
+                          INSERT INTO case_origins VALUES ('try', NEW.id, resident_node(), NEW.at);
+                        END;
+                    """)
                 with db:
                     yield db
             finally:

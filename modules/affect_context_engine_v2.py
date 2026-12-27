@@ -172,7 +172,7 @@ class AffectContextEngineV2(AffectContextEngine):
         self.filler = filler
         self.dials = dials
         self._readers: Dict[str, sr.SituationReader] = {}
-        self._recent: Dict[str, Deque[str]] = {}
+        self._recent: Dict[tuple, Deque[str]] = {}
 
     def reader_for(self, user_id: str) -> sr.SituationReader:
         return self._readers.setdefault(user_id, sr.SituationReader(self.dials))
@@ -190,7 +190,7 @@ class AffectContextEngineV2(AffectContextEngine):
     def evaluate(self, text: str, user_id: str, session_id: str = "default",
                  ts: Optional[float] = None) -> Dict[str, Any]:
         payload = super().evaluate(text, user_id, session_id, ts)      # style, exactly as v1
-        skey = f"{user_id}:{session_id}"
+        skey = (user_id, session_id)
         recent = self._recent.setdefault(skey, deque(maxlen=RECENT_TURNS))
         reader = self.reader_for(user_id)
 

@@ -114,6 +114,152 @@ class EvidenceMemory:
         self.store = store
         from .search import MemorySearch
         self.search = MemorySearch(store)
+        if not store.read_only:
+            self._review_existing_evidence()
+
+    def _review_existing_evidence(self):
+        """Quarantine prior duplicate or derivative votes without deleting audit history."""
+        with self.store.reader() as db:
+            if not db.execute("SELECT 1 FROM memory_evidence WHERE weight>0 AND "
+                              "json_extract(metadata_json,'$.source_turn_ids') IS NULL LIMIT 1").fetchone():
+                return
+        with self.store.transaction() as db:
+            affected = set()
+            seen = set()
+            links = db.execute("SELECT * FROM memory_evidence WHERE weight>0 ORDER BY rowid").fetchall()
+            for link in links:
+                event = db.execute("SELECT * FROM memory_events WHERE event_id=?", (link["event_id"],)).fetchone()
+                key = (link["claim_id"], event["source_ref"])
+                meta = _decode(link["metadata_json"], {})
+                eligible = (key not in seen and self._independent(event)
+                            and not any(meta.get(k) for k in ("source_event_ids", "derived_from", "performed")))
+                if eligible:
+                    seen.add(key)
+                else:
+                    affected.add(link["claim_id"])
+                    meta["discounted"] = True
+                meta["source_turn_ids"] = _decode(event["metadata_json"], {}).get("source_turn_ids", [event["source_ref"]])
+                db.execute("UPDATE memory_evidence SET metadata_json=?, weight=?, explicit_confirmation=? "
+                           "WHERE evidence_id=?", (_json(meta), link["weight"] if eligible else 0,
+                                                   link["explicit_confirmation"] if eligible else 0, link["evidence_id"]))
+                self.store._seal_record_tx(db, table="memory_evidence", record_id=link["evidence_id"])
+            for cid in affected:
+                if not db.execute("SELECT 1 FROM memory_corrections WHERE claim_id=? AND "
+                                  "action IN ('confirm','replace','narrow')", (cid,)).fetchone():
+                    self._recalculate_claim_tx(db, cid)
+            self.store._append_audit_tx(db, event_type="memory.evidence.reviewed", record_id="source_turn_ids",
+                                        payload={"links": len(links), "affected_claims": len(affected)})
+
+    @staticmethod
+    def _independent(event):
+        """Only firsthand turns and recorded case outcomes can support a claim."""
+        meta = _decode(event["metadata_json"], {})
+        if (meta.get("withdrawn") or meta.get("derived_from") or meta.get("performed")
+                or meta.get("silence") or meta.get("topic_change") or meta.get("recalled")
+                or meta.get("source_event_ids") or meta.get("role", "user") != "user"):
+            return False
+        if event["source_kind"] == "case":
+            return event["event_type"] == "case_result"
+        return (event["actor_id"] == event["subject_id"]
+                and event["event_type"] in {"conversation.user_turn", "experience"}
+                and event["source_kind"] in {"conversation", "verbatim_vault_reference"}
+                and event["literalness"] in {"literal", "uncertain"})
+
+    @staticmethod
+    def _lineage(connection, subject_id, parents):
+        if not isinstance(parents, (list, tuple)):
+            raise ValueError("source_event_ids must be a list")
+        roots = set()
+        for parent in parents:
+            row = connection.execute("SELECT * FROM memory_events WHERE event_id=? AND subject_id=?",
+                                     (parent, subject_id)).fetchone()
+            if not row or _decode(row["metadata_json"], {}).get("withdrawn"):
+                raise VesselConflictError("missing or withdrawn source")
+            roots.update(_decode(row["metadata_json"], {}).get("source_turn_ids", [row["source_ref"]]))
+        return sorted(roots)
+
+    def inactive_lessons(self, subject_id):
+        """A relationship lesson projected into a vessel follows its current decision."""
+        with self.store.reader() as db:
+            return {lesson for r in db.execute(
+                "SELECT metadata_json FROM memory_claims WHERE subject_id=? AND "
+                "(status NOT IN ('confirmed','corroborated') OR proactive_use=0 OR "
+                "EXISTS (SELECT 1 FROM memory_corrections c WHERE c.claim_id=memory_claims.claim_id "
+                "AND c.action IN ('replace','narrow')))", (subject_id,))
+                if (lesson := _decode(r[0], {}).get("legacy_lesson_id"))}
+
+    def withdrawn_sources(self, subject_id):
+        with self.store.reader() as db:
+            return {r[0] for r in db.execute(
+                "SELECT source_ref FROM memory_events WHERE subject_id=? AND event_type='source.withdrawn'",
+                (subject_id,))}
+
+    def withdraw_source(self, event_id: str, *, subject_id: str, replacement: str = "",
+                        verified_turn: str = ""):
+        """Invalidate a turn and all flattened descendants inside the sealed vessel."""
+        with self.store.transaction() as db:
+            if verified_turn:
+                # An ordinary diary turn may have no promoted lesson. Keep only a
+                # withdrawal marker in the existing vessel, never a transcript copy.
+                prior = db.execute("SELECT event_id FROM memory_events WHERE subject_id=? AND source_ref=?",
+                                   (subject_id, verified_turn)).fetchone()
+                if prior:
+                    event_id = prior[0]
+                else:
+                    event_id = "event_" + uuid.uuid4().hex
+                    db.execute("""INSERT INTO memory_events
+                        (event_id, observed_at, actor_id, subject_id, room_id, session_id, event_type,
+                         content, source_kind, literalness, visibility, sensitivity, source_ref, source_hash, metadata_json)
+                        VALUES (?, ?, ?, ?, '', '', 'diary.reference', '', 'diary', 'uncertain',
+                                'private_relationship', 'ordinary', ?, '', '{}')""",
+                        (event_id, _now(), subject_id, subject_id, verified_turn))
+            source = db.execute("SELECT * FROM memory_events WHERE event_id=? AND subject_id=?",
+                                (event_id, subject_id)).fetchone()
+            if not source:
+                raise FileNotFoundError(event_id)
+            ref = source["source_ref"]
+            if _decode(source["metadata_json"], {}).get("withdrawn"):
+                return {"source_ref": ref, "withdrawn": 0}
+            affected = set()
+            count = 0
+            rows = db.execute("SELECT * FROM memory_events WHERE subject_id=?", (subject_id,)).fetchall()
+            for row in rows:
+                meta = _decode(row["metadata_json"], {})
+                if ref != row["source_ref"] and ref not in meta.get("source_turn_ids", []):
+                    continue
+                eid = row["event_id"]
+                count += 1
+                db.execute("UPDATE memory_events SET content='', event_type='source.withdrawn', metadata_json=? WHERE event_id=?",
+                           (_json({"withdrawn": True, "source_turn_ids": meta.get("source_turn_ids", [ref])}), eid))
+                self.store._seal_record_tx(db, table="memory_events", record_id=eid)
+                for link in db.execute("SELECT * FROM memory_evidence WHERE event_id=?", (eid,)).fetchall():
+                    affected.add(link["claim_id"])
+                    db.execute("UPDATE memory_evidence SET weight=0, explicit_confirmation=0, "
+                               "source_excerpt='', metadata_json=? WHERE evidence_id=?",
+                               (_json({"withdrawn": True}), link["evidence_id"]))
+                    self.store._seal_record_tx(db, table="memory_evidence", record_id=link["evidence_id"])
+                affected.update(r[0] for r in db.execute(
+                    "SELECT claim_id FROM memory_corrections WHERE event_id=?", (eid,)))
+            for cid in affected:
+                self._recalculate_claim_tx(db, cid)
+            replacement_id = None
+            if replacement.strip():
+                if len(replacement) > MAX_EVENT_CONTENT:
+                    raise ValueError("replacement too long")
+                replacement_id = "event_" + uuid.uuid4().hex
+                db.execute("""INSERT INTO memory_events
+                    (event_id, observed_at, actor_id, subject_id, room_id, session_id, event_type,
+                     content, source_kind, literalness, visibility, sensitivity, source_ref, source_hash, metadata_json)
+                    SELECT ?, ?, subject_id, subject_id, room_id, session_id, 'conversation.user_turn',
+                    ?, 'conversation', 'literal', visibility, sensitivity, ?, ?, ?
+                    FROM memory_events WHERE event_id=?""",
+                    (replacement_id, _now(), replacement, replacement_id,
+                     hashlib.sha256(replacement.encode()).hexdigest(),
+                     _json({"corrects": event_id, "source_turn_ids": [replacement_id]}), event_id))
+                self.store._seal_record_tx(db, table="memory_events", record_id=replacement_id)
+            self.store._append_audit_tx(db, event_type="memory.source.withdrawn", record_id=event_id,
+                                        payload={"affected": count, "replacement_id": replacement_id})
+            return {"source_ref": ref, "withdrawn": count, "replacement_id": replacement_id}
 
     def record_event(
         self,
@@ -167,6 +313,18 @@ class EvidenceMemory:
             metadata=dict(metadata or {}),
         )
         with self.store.transaction() as connection:
+            parents = event.metadata.get("source_event_ids", [])
+            if event_type in {"summary", "link", "emotional_inference"} and not parents:
+                raise ValueError("derived events require source_event_ids")
+            if event_type == "source.withdrawn" or event.metadata.get("withdrawn"):
+                raise ValueError("use withdraw_source to withdraw evidence")
+            event.metadata["source_turn_ids"] = sorted({source_ref, *self._lineage(connection, subject_id, parents)})
+            for prior in connection.execute(
+                "SELECT metadata_json FROM memory_events WHERE subject_id=? AND source_ref=?",
+                (subject_id, source_ref),
+            ):
+                if _decode(prior[0], {}).get("withdrawn"):
+                    raise VesselConflictError("withdrawn source cannot be replayed")
             existing = connection.execute(
                 "SELECT * FROM memory_events WHERE subject_id=? AND actor_id=? "
                 "AND source_kind=? AND source_ref=? AND source_hash=? "
@@ -258,7 +416,8 @@ class EvidenceMemory:
                 """,
                 (subject_id, predicate, text, str(scope or "global")[:160]),
             ).fetchone()
-            if row is None:
+            new_claim = row is None
+            if new_claim:
                 claim_id = f"claim_{uuid.uuid4().hex}"
                 connection.execute(
                     """
@@ -281,9 +440,9 @@ class EvidenceMemory:
                 )
             else:
                 claim_id = str(row["claim_id"])
-                if str(row["status"]) == ClaimStatus.REJECTED.value:
+                if str(row["status"]) in {ClaimStatus.REJECTED.value, ClaimStatus.SUPERSEDED.value}:
                     raise VesselConflictError("rejected claim cannot be silently reactivated")
-            self._add_evidence_tx(
+            inserted = self._add_evidence_tx(
                 connection,
                 claim_id=claim_id,
                 event=event,
@@ -293,6 +452,9 @@ class EvidenceMemory:
                 explicit_confirmation=explicit_confirmation,
                 metadata=metadata,
             )
+            if not inserted and not new_claim:
+                current = connection.execute("SELECT * FROM memory_claims WHERE claim_id=?", (claim_id,)).fetchone()
+                return _row_claim(current, **self._evidence_counts_tx(connection, claim_id))
             updated = self._recalculate_claim_tx(connection, claim_id)
             self.store._append_audit_tx(
                 connection,
@@ -331,7 +493,7 @@ class EvidenceMemory:
                 raise VesselConflictError("claim or evidence event does not exist")
             if str(claim["subject_id"]) != str(event["subject_id"]):
                 raise VesselConflictError("claim and evidence subjects differ")
-            if str(claim["status"]) == ClaimStatus.REJECTED.value:
+            if str(claim["status"]) in {ClaimStatus.REJECTED.value, ClaimStatus.SUPERSEDED.value}:
                 raise VesselConflictError("rejected claim cannot be silently reactivated")
             inserted = self._add_evidence_tx(
                 connection,
@@ -343,6 +505,9 @@ class EvidenceMemory:
                 explicit_confirmation=explicit_confirmation,
                 metadata=metadata,
             )
+            if not inserted:
+                current = connection.execute("SELECT * FROM memory_claims WHERE claim_id=?", (claim_id,)).fetchone()
+                return _row_claim(current, **self._evidence_counts_tx(connection, claim_id))
             updated = self._recalculate_claim_tx(connection, claim_id)
             self.store._append_audit_tx(
                 connection,
@@ -369,6 +534,21 @@ class EvidenceMemory:
         if polarity not in {value.value for value in EvidencePolarity}:
             raise ValueError(f"unsupported evidence polarity: {polarity}")
         key = str(independence_key or event["source_ref"] or event["event_id"])[:300]
+        # A caller may group copies more tightly, never split a single source.
+        if event["source_kind"] == "case" and connection.execute(
+                "SELECT claim_type FROM memory_claims WHERE claim_id=?", (claim_id,)).fetchone()[0] != "case":
+            return False
+        if not self._independent(event):
+            return False
+        if connection.execute("""
+            SELECT 1 FROM memory_evidence e JOIN memory_events m ON m.event_id=e.event_id
+            WHERE e.claim_id=? AND m.source_ref=? LIMIT 1
+        """, (claim_id, event["source_ref"])).fetchone():
+            return False
+        metadata = dict(metadata or {})
+        if metadata.get("source_event_ids") or metadata.get("derived_from") or metadata.get("performed"):
+            return False
+        metadata["source_turn_ids"] = [event["source_ref"]]
         literal_multiplier = _LITERALNESS_WEIGHT.get(str(event["literalness"]), 0.20)
         effective_weight = max(0.0, min(5.0, float(weight))) * literal_multiplier
         if explicit_confirmation:
@@ -420,6 +600,7 @@ class EvidenceMemory:
         current_status = str(claim["status"])
         if current_status in {ClaimStatus.REJECTED.value, ClaimStatus.SUPERSEDED.value}:
             status = current_status
+            confidence = 0.0
         elif explicit:
             status = ClaimStatus.CONFIRMED.value
             confidence = max(confidence, 0.95)
@@ -431,7 +612,7 @@ class EvidenceMemory:
             status = ClaimStatus.TENTATIVE.value
         now = _now()
         last_supported = max(
-            (float(row["observed_at"]) for row in evidence if row["polarity"] == "support"),
+            (float(row["observed_at"]) for row in evidence if row["polarity"] == "support" and row["weight"] > 0),
             default=None,
         )
         connection.execute(
@@ -486,13 +667,15 @@ class EvidenceMemory:
             metadata_value = _decode(row["metadata_json"], {})
             if event_id is not None:
                 correction_event = connection.execute(
-                    "SELECT subject_id FROM memory_events WHERE event_id = ?",
+                    "SELECT * FROM memory_events WHERE event_id = ?",
                     (event_id,),
                 ).fetchone()
                 if correction_event is None:
                     raise VesselConflictError(
                         "correction event does not exist"
                     )
+                if not self._independent(correction_event):
+                    raise VesselConflictError("correction requires a firsthand event")
                 if str(correction_event["subject_id"]) != str(row["subject_id"]):
                     raise VesselConflictError(
                         "correction event subject does not match claim subject"
@@ -745,6 +928,13 @@ class EvidenceMemory:
         now = _now()
         for row in rows:
             event = _row_event(row)
+            if (event.metadata.get("withdrawn") or event.metadata.get("source_event_ids")
+                    or event.metadata.get("performed") or event.metadata.get("derived_from")):
+                continue
+            if event.event_type not in {"case_result", "case_try", "conversation.user_turn", "experience"}:
+                continue
+            if event.event_type not in {"case_result", "case_try"} and not self._independent(row):
+                continue
             if not self._visible(
                 visibility=event.visibility,
                 scope=f"room:{event.room_id}" if event.visibility == Visibility.ROOM_SCOPED.value else "global",

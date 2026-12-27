@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import hashlib
+import json
+import os
+import tempfile
 from pathlib import Path
 from typing import Any, Dict, Optional
 
@@ -92,6 +95,42 @@ class PubPartnerVesselRuntime:
         if target.exists():
             return cls.open(target)
         return cls.create(target, identity=identity)
+
+    def recover_to(self, destination, *, decisions):
+        """Stage a verified snapshot, carrying forward surviving corrections and withdrawals."""
+        destination = Path(destination)
+        if destination.exists():
+            raise FileExistsError(destination)
+        if self.store.validate()["vessel_id"] != decisions.store.validate()["vessel_id"]:
+            raise ValueError("recovery requires the same vessel identity")
+        with tempfile.TemporaryDirectory(dir=destination.parent) as folder:
+            stage = Path(folder) / "stage.pubpartner"
+            self.store.backup_to(stage)
+            target = type(self).open(stage)
+            with decisions.store.reader() as db, target.store.reader() as old:
+                withdrawals = db.execute(
+                    "SELECT event_id,subject_id,source_ref FROM memory_events WHERE event_type='source.withdrawn'").fetchall()
+                corrections = db.execute("SELECT * FROM memory_corrections ORDER BY created_at,rowid").fetchall()
+                known = {r[0] for r in old.execute("SELECT correction_id FROM memory_corrections")}
+                claims = {r[0] for r in old.execute("SELECT claim_id FROM memory_claims")}
+                events = {r[0] for r in old.execute("SELECT event_id FROM memory_events")}
+                replacements = {}
+                for row in db.execute("SELECT content,metadata_json FROM memory_events WHERE event_type='conversation.user_turn'"):
+                    parent = json.loads(row["metadata_json"]).get("corrects")
+                    if parent:
+                        replacements[parent] = row["content"]
+            for row in corrections:
+                if row["claim_id"] in claims and row["correction_id"] not in known:
+                    target.memory.correct_claim(row["claim_id"], action=row["action"], reason=row["reason"],
+                                                replacement_text=row["replacement_text"])
+            for row in withdrawals:
+                target.memory.withdraw_source(
+                    row["event_id"], subject_id=row["subject_id"],
+                    verified_turn="" if row["event_id"] in events else row["source_ref"],
+                    replacement=replacements.get(row["event_id"], ""))
+            check = target.store.validate()
+            os.link(stage, destination)
+            return {"ok": True, "path": str(destination), "vessel_id": check["vessel_id"]}
 
     def ensure_relationship(
         self,

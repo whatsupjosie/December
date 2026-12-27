@@ -17,6 +17,7 @@ import re
 import logging
 import os
 import tempfile
+import uuid
 import threading
 import time
 from abc import ABC, abstractmethod
@@ -97,6 +98,9 @@ class MemoryNode:
     last_accessed: datetime = field(default_factory=datetime.now)
     access_count: int = 0
     recall_scope: str = ""
+    origin: Dict = field(default_factory=dict)
+    source_turn_ids: list[str] = field(default_factory=list)
+    evidence_kind: str = "legacy"
 
 
 @dataclass
@@ -143,13 +147,33 @@ def memory_dir_name(user_id: str) -> str:
     return f"{cleaned}-{hashlib.sha256(raw.encode('utf-8', 'surrogatepass')).hexdigest()[:12]}"
 
 
+def diary_path(root: Path, user_id: str, *, create=False) -> Path:
+    """Bind a directory to its original subject even on case-folding volumes."""
+    folder = root / memory_dir_name(user_id)
+    if root.is_symlink() or folder.is_symlink():
+        raise ValueError("linked diary directory")
+    subject = str(user_id or "default")
+    marker = folder / ".subject"
+    if create:
+        folder.mkdir(parents=True, exist_ok=True)
+        try:
+            with marker.open("x", encoding="utf-8") as out:
+                json.dump(subject, out)
+        except FileExistsError:
+            pass
+    if marker.is_symlink() or (marker.exists() and json.loads(marker.read_text(encoding="utf-8")) != subject):
+        raise ValueError("diary subject mismatch")
+    return folder
+
+
 class MemoryCore:
     """Alex's persistent memory - diary + associative graph"""
     
     def __init__(self, user_id: str, data_dir: Path = Path("./data/alex")):
         self.user_id = user_id
-        self.data_dir = data_dir / memory_dir_name(user_id)
-        self.data_dir.mkdir(parents=True, exist_ok=True)
+        self.data_dir = diary_path(data_dir, user_id, create=True)
+        self._installation = data_dir.parent if data_dir.name == "alex" else data_dir
+        self._node = None
         
         # Diary layer - chronological organization
         self._diary: Dict[str, List[MemoryNode]] = defaultdict(list)
@@ -160,6 +184,7 @@ class MemoryCore:
         
         # Recent cache for fast access
         self._recent_memories: deque = deque(maxlen=50)
+        self.known_turns = set()
         
         # Load existing memories
         self._load_from_disk()
@@ -169,7 +194,10 @@ class MemoryCore:
     def store(self, content: str, emotional_state: Dict[str, float], 
               context: Dict[str, Any] = None) -> MemoryNode:
         """Store a new memory"""
-        memory_id = f"mem_{int(time.time() * 1000)}_{hashlib.md5(content.encode()).hexdigest()[:8]}"
+        from .memory_engine import local_node_id
+        if self._node is None:
+            self._node = local_node_id(self._installation)
+        memory_id = f"mem_{uuid.uuid4().hex}"
         
         # Classify memory type
         memory_type = self._classify_memory(content, emotional_state)
@@ -180,6 +208,9 @@ class MemoryCore:
         # Create memory node
         memory = MemoryNode(
             id=memory_id,
+            origin={"node": self._node, "app": "PubCast local", "system": "Alex"},
+            source_turn_ids=list(dict.fromkeys((context or {}).get("source_turn_ids") or [memory_id])),
+            evidence_kind=(context or {}).get("evidence_kind", "observation"),
             content=content[:1000],  # Limit content length
             memory_type=memory_type,
             timestamp=datetime.now(),
@@ -190,6 +221,11 @@ class MemoryCore:
             recall_scope=str((context or {}).get("recall_scope") or ""),
         )
         
+        # Make the entry durable before publishing it to the in-memory indices.
+        self._save_memory(memory)
+        if memory.evidence_kind == "user":
+            self.known_turns.update(memory.source_turn_ids)
+
         # Store in diary
         date_key = memory.timestamp.strftime("%Y-%m-%d")
         self._diary[date_key].append(memory)
@@ -205,10 +241,8 @@ class MemoryCore:
         # Add to recent cache
         self._recent_memories.append(memory)
         
-        # Persist to disk
-        self._save_memory(memory)
         
-        logger.debug(f"Stored memory {memory_id}: {content[:50]}...")
+        logger.debug("Stored memory %s", memory_id)
         return memory
     
     def recall(self, query: str = None, emotion: str = None, 
@@ -239,8 +273,8 @@ class MemoryCore:
             if memory and memory.recall_scope == recall_scope and (datetime.now() - memory.timestamp).days <= days_back:
                 memories.append(memory)
         
-        # Sort by relevance (recency + access count)
-        memories.sort(key=lambda m: (m.timestamp, m.access_count), reverse=True)
+        # Sort by recency alone. Retrieval frequency is not evidence.
+        memories.sort(key=lambda m: m.timestamp, reverse=True)
         
         # Update access counts
         for memory in memories[:limit]:
@@ -250,15 +284,40 @@ class MemoryCore:
         
         return memories[:limit]
     
+    def withdraw_turns(self, refs):
+        """Redact dependent entries in place, including files copied by incremental backup."""
+        changed = False
+        for day in self._diary.values():
+            for node in day:
+                if not set(node.source_turn_ids).isdisjoint(refs) and node.evidence_kind != "withdrawn":
+                    node.content = ""
+                    node.keywords = []
+                    node.emotional_tags = []
+                    node.emotional_intensity = node.emotional_valence = 0
+                    node.evidence_kind = "withdrawn"
+                    self._save_memory(node)
+                    changed = True
+        if changed:
+            self._diary.clear()
+            self._keyword_index.clear()
+            self._emotion_index.clear()
+            self._recent_memories.clear()
+            self._load_from_disk()
+        return changed
+
     def get_emotional_summary(self, days: int = 7) -> Dict[str, Any]:
         """Get emotional trends over time"""
         cutoff = datetime.now() - timedelta(days=days)
         recent_memories = []
         
+        seen = set()
         for date_key, memories in self._diary.items():
             for memory in memories:
-                if memory.timestamp >= cutoff:
-                    recent_memories.append(memory)
+                if memory.timestamp >= cutoff and memory.evidence_kind == "user" and len(memory.source_turn_ids) == 1:
+                    source = memory.source_turn_ids[0]
+                    if source not in seen:
+                        recent_memories.append(memory)
+                        seen.add(source)
         
         if not recent_memories:
             return {"message": "No recent memories to analyze"}
@@ -276,6 +335,7 @@ class MemoryCore:
         return {
             "period_days": days,
             "memory_count": len(recent_memories),
+            "source_turn_ids": sorted(seen),
             "avg_emotional_valence": avg_valence,
             "avg_emotional_intensity": avg_intensity,
             "top_emotions": sorted(emotion_counts.items(), key=lambda x: x[1], reverse=True)[:5]
@@ -363,8 +423,18 @@ class MemoryCore:
         date_dir.mkdir(parents=True, exist_ok=True)
         
         file_path = date_dir / f"{memory.id}.json"
-        with open(file_path, 'w') as f:
-            json.dump(self._memory_to_dict(memory), f, indent=2)
+        if date_dir.is_symlink():
+            raise ValueError("linked diary month")
+        out = tempfile.NamedTemporaryFile("w", dir=date_dir, delete=False, encoding="utf-8")
+        tmp = Path(out.name)
+        try:
+            with out:
+                json.dump(self._memory_to_dict(memory), out, indent=2)
+                out.flush()
+                os.fsync(out.fileno())
+            tmp.replace(file_path)
+        finally:
+            tmp.unlink(missing_ok=True)
 
     # ── Affect/context engine state — private, sovereign, lives HERE ─────────
     # Not a diary entry (doesn't fit MemoryNode's content/emotional_tags shape)
@@ -409,9 +479,9 @@ class MemoryCore:
         """Load memory from disk"""
         # Search through date directories
         for date_dir in self.data_dir.iterdir():
-            if date_dir.is_dir():
+            if date_dir.is_dir() and not date_dir.is_symlink():
                 file_path = date_dir / f"{memory_id}.json"
-                if file_path.exists():
+                if file_path.exists() and not file_path.is_symlink():
                     with open(file_path, 'r') as f:
                         data = json.load(f)
                         return self._dict_to_memory(data)
@@ -423,12 +493,18 @@ class MemoryCore:
             return
         
         for date_dir in self.data_dir.iterdir():
-            if date_dir.is_dir():
+            if date_dir.is_dir() and not date_dir.is_symlink():
                 for file_path in date_dir.glob("*.json"):
+                    if file_path.is_symlink():
+                        continue
                     try:
                         with open(file_path, 'r') as f:
                             data = json.load(f)
                             memory = self._dict_to_memory(data)
+                            if memory.evidence_kind in {"user", "withdrawn"}:
+                                self.known_turns.update(memory.source_turn_ids)
+                            if memory.evidence_kind == "withdrawn":
+                                continue
                             
                             # Rebuild diary
                             date_key = memory.timestamp.strftime("%Y-%m-%d")
@@ -453,6 +529,9 @@ class MemoryCore:
         """Convert memory to dict for JSON serialization"""
         return {
             'id': memory.id,
+            'origin': memory.origin,
+            'source_turn_ids': memory.source_turn_ids,
+            'evidence_kind': memory.evidence_kind,
             'content': memory.content,
             'memory_type': memory.memory_type.value,
             'timestamp': memory.timestamp.isoformat(),
@@ -469,6 +548,9 @@ class MemoryCore:
         """Convert dict to memory node"""
         return MemoryNode(
             id=data['id'],
+            origin=data.get('origin') or {},
+            source_turn_ids=data.get('source_turn_ids') or [],
+            evidence_kind=data.get('evidence_kind', 'legacy'),
             content=data['content'],
             memory_type=MemoryType(data['memory_type']),
             timestamp=datetime.fromisoformat(data['timestamp']),
@@ -744,7 +826,7 @@ class AlexCore:
         return self.data_dir.parent / "affect" / f"{self._safe_user_id()}.json"
 
     def _safe_user_id(self) -> str:
-        return ''.join(c if c.isalnum() or c in '-_.' else '_' for c in str(self.user_id or 'default'))[:120] or 'default'
+        return memory_dir_name(self.user_id)
 
     def _load_affect_state(self) -> None:
         """
@@ -823,6 +905,15 @@ class AlexCore:
             except (TypeError, ValueError):
                 pass
 
+        metadata = dict(metadata or {})
+        if (not text.strip() or metadata.get("role", "user") != "user"
+                or metadata.get("content_kind", "message") != "message"
+                or metadata.get("performed") or metadata.get("source_event_ids")
+                or metadata.get("speaker_id") not in (None, "", self.user_id)):
+            return {"ai_state": self._current_state.value, "evidence_withheld": True}
+        metadata["source_id"] = str(metadata.get("source_id") or metadata.get("message_id") or uuid.uuid4().hex)
+        if metadata["source_id"] in self.memory.known_turns:
+            return {"ai_state": self._current_state.value, "evidence_withheld": True}
         start_time = time.time()
         self._conversation_count += 1
         self._last_interaction = datetime.now()
@@ -858,6 +949,7 @@ class AlexCore:
                 baseline_before = _affect_engine.export_baseline(self.user_id)
                 self._last_affect_reading = _affect_engine.evaluate(
                     text, user_id=self.user_id, session_id=session_id)
+                self._last_affect_reading["turn_id"] = metadata["source_id"]
                 baseline_after = _affect_engine.export_baseline(self.user_id)
 
                 # Affect Dynamics intentionally does NOT run here. Raw appraisal
@@ -900,7 +992,8 @@ class AlexCore:
         # Recalled memory now reaches Alex's private prompt, so LIMITED turns are only
         # stored when their own policy allows persistent memory (invalid labels fail closed).
         if self._may_persist_text(metadata):
-            self.memory.store(text, emotional_state, context={"recall_scope": scope})
+            self.memory.store(text, emotional_state, context={"recall_scope": scope, "evidence_kind": "user",
+                                                              "source_turn_ids": [state_evidence.source_id]})
         self.save_state_snapshot()
         hook = self.after_turn_hook
         if hook is not None:
@@ -1375,6 +1468,8 @@ class AlexCore:
         return [
             {
                 'id': m.id,
+                'origin': dict(m.origin),
+                'source_turn_ids': list(m.source_turn_ids),
                 'content': m.content,
                 'memory_type': m.memory_type.value,
                 'timestamp': m.timestamp.isoformat(),
@@ -1386,6 +1481,18 @@ class AlexCore:
     async def grounding_check(self) -> Dict[str, Any]:
         anchor = self._check_grounding()
         return {'triggered': bool(anchor), 'message': anchor or ''}
+
+    def withdraw_turns(self, refs):
+        if not self.memory.withdraw_turns(refs):
+            return False
+        if _HAS_AFFECT_ENGINE and _affect_engine is not None:
+            _affect_engine.withdraw_user_state(self.user_id)
+        self._last_affect_reading = self._last_affect_dynamics = self._last_text_state_evidence = None
+        self._affect_dynamics_by_session.clear()
+        self._settled_turns = 0
+        self._turn_had_distress = False
+        self.reset()
+        return True
 
     def reset(self):
         self._current_state = AIState.GUIDE

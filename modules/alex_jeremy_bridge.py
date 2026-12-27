@@ -1,6 +1,10 @@
 from __future__ import annotations
 
 import json
+import hashlib
+import os
+import re
+from functools import wraps
 from dataclasses import dataclass
 import logging
 import tempfile
@@ -54,6 +58,14 @@ class LegacyBridgePacket:
     care_priority: str
     flags: List[str]
 
+def _serialized(method):
+    @wraps(method)
+    def locked(self, *args, **kwargs):
+        with self._io_lock:
+            return method(self, *args, **kwargs)
+    return locked
+
+
 class AlexJeremyBridge:
     """Permissioned bridge between Alex (personal) and Jeremy (PubCast space).
 
@@ -86,13 +98,14 @@ class AlexJeremyBridge:
         self.bridge_dir = self.data_dir / "alex_bridge"
         self.bridge_dir.mkdir(parents=True, exist_ok=True)
         self._alex_instances: Dict[str, AlexCore] = {}
+        self.withdrawn_sources = None
         self.alex_backup = None  # optional local and Google Drive backup engine
         self.care_eq = None  # one shared CARE session adapter, opt-in
         self._io_lock = threading.RLock()
         self._authority_reviewer = authority_reviewer
         self._blackbox_logger = blackbox_logger
         self._signal_cooldown_seconds = max(0, int(signal_cooldown_seconds))
-        self._last_signal_at: Dict[str, float] = {}
+        self._last_signal_at: Dict[tuple[str, str], float] = {}
         self._bridge_log_failures: List[Dict[str, Any]] = []
         self.emotional_orchestrator = EmotionalOrchestrator()
 
@@ -132,12 +145,20 @@ class AlexJeremyBridge:
     def _safe(self, value: str) -> str:
         return ''.join(c if c.isalnum() or c in '-_.' else '_' for c in str(value or 'anon'))[:120] or 'anon'
 
+    @staticmethod
+    def _key(value: str) -> str:
+        # Reserve underscores for field boundaries, and ~ for encoded IDs.
+        if re.fullmatch(r"[a-z0-9-]{1,100}", value):
+            return value
+        return "~" + hashlib.sha256(value.encode()).hexdigest()
+
     def _session_path(self, session_id: str) -> Path:
-        return self.bridge_dir / f"session_{self._safe(session_id)}.json"
+        return self.bridge_dir / f"session_{self._key(session_id)}.json"
 
     def _signals_path(self, session_id: str, user_id: str) -> Path:
-        return self.bridge_dir / f"signals_{self._safe(session_id)}_{self._safe(user_id)}.json"
+        return self.bridge_dir / f"signals_{self._key(session_id)}_{self._key(user_id)}.json"
 
+    @_serialized
     def alex_for(self, user_id: str) -> AlexCore:
         user_id = user_id or "default"
         alex = self._alex_instances.get(user_id)
@@ -150,6 +171,10 @@ class AlexJeremyBridge:
             alex = AlexCore(user_id=user_id, data_dir=self.data_dir / "alex")
             alex.after_turn_hook = self._notify_alex_backup
             self._alex_instances[user_id] = alex
+            if self.withdrawn_sources:
+                refs = self.withdrawn_sources(user_id)
+                if refs:
+                    self.withdraw_turns(user_id, refs)
         return alex
 
     def _notify_alex_backup(self, user_id: str) -> None:
@@ -200,6 +225,7 @@ class AlexJeremyBridge:
             save_snapshot()
         return packet
 
+    @_serialized
     def signal_from_jeremy(
         self,
         *,
@@ -211,6 +237,14 @@ class AlexJeremyBridge:
         payload: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
         payload = payload or {}
+        handling = payload.get("data_handling") or {}
+        if (label_from_mapping(handling).classification == DataClass.LIMITED
+                or str(payload.get("data_class", "")).lower() == "limited"):
+            reason = "[limited]"
+            if room_state not in ("stable", "tense", "destabilizing", "critical"):
+                room_state = "unknown"
+            if urgency not in ("low", "medium", "high"):
+                urgency = "low"
         alex = self.alex_for(user_id)
         now = time.time()
         signal = {
@@ -223,17 +257,18 @@ class AlexJeremyBridge:
             "payload": payload,
         }
         authority_review = self._review_authority(signal)
-        cooldown_key = f"{self._safe(session_id)}:{self._safe(user_id)}"
+        signal.pop("payload")
+        signal["room_id"] = payload.get("room_id") or ""
+        cooldown_key = (session_id, user_id)
+        tick = time.monotonic()
         urgent_signal = urgency == "high" or room_state == "critical" or bool(authority_review.get("requires_authority"))
         with self._io_lock:
-            elapsed = now - self._last_signal_at.get(cooldown_key, 0.0)
+            elapsed = tick - self._last_signal_at.get(cooldown_key, float("-inf"))
             suppress_for_cooldown = bool(
                 self._signal_cooldown_seconds
                 and elapsed < self._signal_cooldown_seconds
                 and not urgent_signal
             )
-            if not suppress_for_cooldown:
-                self._last_signal_at[cooldown_key] = now
 
         if suppress_for_cooldown:
             packet = self.current_packet(user_id=user_id, session_id=session_id)
@@ -264,9 +299,13 @@ class AlexJeremyBridge:
             return packet
 
         signals = self._load_json(self._signals_path(session_id, user_id), default=[])
+        signals = [{k: row[k] for k in signal if k in row} for row in signals
+                   if isinstance(row, dict) and row.get("session_id") == session_id
+                   and row.get("user_id") == user_id]
         signals.append(signal)
         signals = signals[-MAX_SIGNAL_HISTORY:]
         self._write_json(self._signals_path(session_id, user_id), signals)
+        self._last_signal_at[cooldown_key] = tick
 
         # A room signal is evidence about the room, not about this person. It used
         # to raise the user's own stress, lower their clarity and energy, and could
@@ -287,8 +326,12 @@ class AlexJeremyBridge:
         if callable(save_snapshot):
             save_snapshot()
 
-        base_packet = self._load_packet(session_id, user_id) or self._packet_from_alex(
-            alex, user_id=user_id, session_id=session_id, project_id="", room_id=""
+        base_packet = self._load_packet(session_id, user_id)
+        if base_packet and (self._packet_expired(base_packet) or
+                            (signal["room_id"] and base_packet.get("room_id") != signal["room_id"])):
+            base_packet = None
+        base_packet = base_packet or self._packet_from_alex(
+            alex, user_id=user_id, session_id=session_id, project_id="", room_id=signal["room_id"]
         )
         refreshed = self._apply_signal_overlay(dict(base_packet), signal)
         refreshed["authority_review"] = authority_review
@@ -382,6 +425,10 @@ class AlexJeremyBridge:
                 **dict(metadata or {}),
             },
         )
+        if analysis.get("evidence_withheld"):
+            if analysis_out is not None:
+                analysis_out.update(analysis)
+            return self.current_packet(user_id=user_id, session_id=session_id)
         packet = self._packet_from_alex(
             alex,
             user_id=user_id,
@@ -447,7 +494,7 @@ class AlexJeremyBridge:
         )
         packet["data_class"] = judgment_label.classification.value
         packet["user_fragility_level"] = packet.get("fragility_level", 0.0)
-        room_context = self._active_room_context(session_id=session_id, user_id=user_id)
+        room_context = self._active_room_context(session_id=session_id, user_id=user_id, room_id=room_id)
         if room_context:
             packet["room_context"] = room_context
         if analysis_out is not None:
@@ -498,6 +545,7 @@ class AlexJeremyBridge:
                 packet["alex_signals_suppressed"] = "care_mode_masked_input"
         return packet
 
+    @_serialized
     def current_packet(self, *, user_id: str, session_id: str) -> Dict[str, Any]:
         packet = self._load_packet(session_id, user_id)
         if packet and not self._packet_expired(packet):
@@ -506,6 +554,7 @@ class AlexJeremyBridge:
             self.clear_packet(session_id=session_id, user_id=user_id)
         return self.build_entry_packet(user_id=user_id, session_id=session_id, project_id="default", room_id="default")
 
+    @_serialized
     def clear_packet(self, *, session_id: str, user_id: str) -> bool:
         path = self._session_path(session_id)
         payload = self._load_json(path, default={"session_id": session_id, "packets": {}})
@@ -513,16 +562,41 @@ class AlexJeremyBridge:
         removed = packets.pop(user_id, None) is not None
         if removed:
             self._write_json(path, payload)
+        self._signals_path(session_id, user_id).unlink(missing_ok=True)
+        self._last_signal_at.pop((session_id, user_id), None)
+        self.emotional_orchestrator.clear_session(subject_id=user_id, session_id=session_id)
+        alex = self._alex_instances.get(user_id)
+        getattr(alex, "_affect_dynamics_by_session", {}).pop(session_id, None)
         return removed
 
+    @_serialized
+    def withdraw_turns(self, user_id, refs):
+        alex = self.alex_for(user_id)
+        if not alex.withdraw_turns(refs):
+            return
+        for path in self.bridge_dir.glob("session_*.json"):
+            state = self._load_json(path, {})
+            if user_id in state.get("packets", {}) and path == self._session_path(state["session_id"]):
+                self.clear_packet(session_id=state["session_id"], user_id=user_id)
+        if self.alex_backup is not None:
+            self.alex_backup.backup(user_id)
+
+    @_serialized
     def clear_session(self, *, session_id: str) -> None:
         path = self._session_path(session_id)
         if path.exists():
             path.unlink()
+        for history in self.bridge_dir.glob(f"signals_{self._key(session_id)}_*.json"):
+            if history.stem.count("_") == 2:
+                history.unlink(missing_ok=True)
+        for key in list(self._last_signal_at):
+            if key[0] == session_id:
+                del self._last_signal_at[key]
         self.emotional_orchestrator.clear_session_id(session_id=session_id)
         for alex in self._alex_instances.values():
             alex._affect_dynamics_by_session.pop(session_id, None)
 
+    @_serialized
     def downgrade_after_stabilization(self, *, user_id: str, session_id: str) -> Dict[str, Any]:
         packet = self.current_packet(user_id=user_id, session_id=session_id)
         packet["care_priority"] = "low" if packet.get("fragility_level", 0.0) < 0.35 else "medium"
@@ -726,6 +800,10 @@ class AlexJeremyBridge:
         rows = []
         seen = set()
         for mem in found:
+            if getattr(mem, "evidence_kind", "legacy") not in {"legacy", "user", "observation"}:
+                continue
+            if mem.content.startswith(("Jeremy signaled from room:", "Entered PubCast session ")):
+                continue
             if " ".join(_tokens(str(mem.content))) == current:
                 continue
             if not open_recall and not wanted.intersection(set(_tokens(" ".join(mem.keywords)))):
@@ -734,7 +812,7 @@ class AlexJeremyBridge:
             if text.casefold() in seen:
                 continue
             seen.add(text.casefold())
-            rows.append({"id": mem.id, "kind": getattr(getattr(mem, "memory_type", None), "value", "memory"),
+            rows.append({"id": mem.id, "source_turn_ids": list(getattr(mem, "source_turn_ids", [])), "kind": getattr(getattr(mem, "memory_type", None), "value", "memory"),
                          "text": text if len(text) <= max_chars else text[: max_chars - 1] + "…",
                          "at": mem.timestamp.isoformat(timespec="minutes"),
                          "intensity": round(float(mem.emotional_intensity), 2)})
@@ -792,12 +870,20 @@ class AlexJeremyBridge:
             parts.append(JEREMY_DRAINED_NOTE)
         return " ".join(parts)
 
+    @_serialized
     def assert_authority_action_allowed(self, packet: Dict[str, Any], action: str) -> None:
         """Raise if a downstream caller tries to execute an unapproved authority action."""
         action = _canonical_authority_action(action)
         if action not in AUTHORITY_ACTIONS:
             return
-        if packet.get("allowed_authority_action") == action:
+        uid, sid = packet.get("user_id"), packet.get("session_id")
+        current = self._load_packet(sid, uid) if uid and sid else None
+        review = (current or {}).get("authority_review") or {}
+        if (current and current == packet and not self._packet_expired(current)
+                and current.get("allowed_authority_action") == action
+                and current.get("blackbox_recorded") is True
+                and review.get("requested_action") == action
+                and review.get("approved") is True and review.get("action_allowed") is True):
             return
         raise PermissionError(f"Authority action {action!r} requires Pub Manager/Security approval")
 
@@ -897,21 +983,35 @@ class AlexJeremyBridge:
 
         return packet
 
+    @_serialized
     def _persist_packet(self, session_id: str, user_id: str, packet: Dict[str, Any]) -> None:
         path = self._session_path(session_id)
         payload = self._load_json(path, default={"session_id": session_id, "packets": {}})
+        if payload.get("session_id") != session_id:
+            raise ValueError("bridge session mismatch")
         payload.setdefault("packets", {})[user_id] = packet
         self._write_json(path, payload)
 
     def _load_packet(self, session_id: str, user_id: str) -> Optional[Dict[str, Any]]:
         payload = self._load_json(self._session_path(session_id), default={})
-        return (payload.get("packets") or {}).get(user_id)
+        if not isinstance(payload, dict) or payload.get("session_id") != session_id:
+            return None
+        packet = (payload.get("packets") or {}).get(user_id)
+        if isinstance(packet, dict) and packet.get("user_id") == user_id and packet.get("session_id") == session_id:
+            return packet
+        return None
 
     def _packet_expired(self, packet: Dict[str, Any], *, ttl_seconds: int = DEFAULT_PACKET_TTL_SECONDS) -> bool:
-        generated_at = float(packet.get("generated_at") or 0)
-        if generated_at <= 0:
-            return False
-        return (time.time() - generated_at) > ttl_seconds
+        now = time.time()
+        try:
+            if not 0 <= now - float(packet["generated_at"]) <= ttl_seconds:
+                return True
+            for field in ("latest_signal", "room_context"):
+                if packet.get(field) and not 0 <= now - float(packet[field]["ts"]) <= ROOM_SIGNAL_ACTIVE_SECONDS:
+                    return True
+        except (KeyError, TypeError, ValueError, OverflowError):
+            return True
+        return False
 
     def _apply_signal_overlay(self, packet: Dict[str, Any], signal: Dict[str, Any]) -> Dict[str, Any]:
         urgency = signal.get("urgency", "low")
@@ -976,17 +1076,21 @@ class AlexJeremyBridge:
             "ts": signal.get("ts"),
         }
 
-    def _active_room_context(self, *, session_id: str, user_id: str) -> Optional[Dict[str, Any]]:
+    def _active_room_context(self, *, session_id: str, user_id: str, room_id: str = "") -> Optional[Dict[str, Any]]:
         """Latest Jeremy room signal for this session, while it is still recent."""
         signals = self._load_json(self._signals_path(session_id, user_id), default=[])
         if not isinstance(signals, list) or not signals or not isinstance(signals[-1], dict):
             return None
         latest = signals[-1]
+        if latest.get("session_id") != session_id or latest.get("user_id") != user_id:
+            return None
+        if latest.get("room_id") and latest["room_id"] != room_id:
+            return None
         try:
             age = time.time() - float(latest.get("ts") or 0.0)
         except (TypeError, ValueError):
             return None
-        if age < 0 or age > ROOM_SIGNAL_ACTIVE_SECONDS:
+        if not 0 <= age <= ROOM_SIGNAL_ACTIVE_SECONDS:
             return None
         return self._room_context_from_signal(latest)
 
@@ -1007,8 +1111,9 @@ class AlexJeremyBridge:
                 external = self._authority_reviewer(signal)
                 if isinstance(external, dict):
                     review.update({
+                        "authority_request_id": external.get("authority_request_id"),
                         "reviewer": external.get("reviewer", "external"),
-                        "approved": bool(external.get("approved")),
+                        "approved": external.get("approved") is True,
                         "decision": external.get("decision"),
                     })
                     review["requires_authority"] = hard_authority_action or bool(external.get("requires_authority", requires_authority))
@@ -1077,11 +1182,17 @@ class AlexJeremyBridge:
         path.parent.mkdir(parents=True, exist_ok=True)
         data = json.dumps(payload, indent=2)
         with self._io_lock:
-            with tempfile.NamedTemporaryFile('w', delete=False, dir=str(path.parent), encoding='utf-8') as tmp:
-                tmp.write(data)
-                tmp.flush()
-                tmp_path = Path(tmp.name)
-            tmp_path.replace(path)
+            tmp_path = None
+            try:
+                with tempfile.NamedTemporaryFile("w", delete=False, dir=path.parent, encoding="utf-8") as tmp:
+                    tmp_path = Path(tmp.name)
+                    tmp.write(data)
+                    tmp.flush()
+                    os.fsync(tmp.fileno())
+                tmp_path.replace(path)
+            finally:
+                if tmp_path:
+                    tmp_path.unlink(missing_ok=True)
 
     def _load_json(self, path: Path, default: Any) -> Any:
         if path.exists():
@@ -1089,6 +1200,7 @@ class AlexJeremyBridge:
                 return json.loads(path.read_text(encoding="utf-8"))
             except Exception:
                 logger.exception("Failed reading bridge json: %s", path)
+                raise
         return default
 
 

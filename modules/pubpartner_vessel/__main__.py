@@ -38,6 +38,11 @@ def _parser() -> argparse.ArgumentParser:
     backup.add_argument("path", type=Path)
     backup.add_argument("destination", type=Path)
 
+    recover = commands.add_parser("recover", help="Recover a snapshot with later decisions to a new file.")
+    recover.add_argument("path", type=Path)
+    recover.add_argument("destination", type=Path)
+    recover.add_argument("--decisions", type=Path, required=True)
+
     claims = commands.add_parser(
         "claims", help="List reviewable memory claims for one user."
     )
@@ -86,7 +91,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             _emit({"ok": True, "path": str(args.path.absolute()), **runtime.status()})
             return 0
 
-        read_only = args.command in {"verify", "inspect", "claims"}
+        read_only = args.command in {"verify", "inspect", "claims", "recover"}
         runtime = PubPartnerVesselRuntime.open(args.path, read_only=read_only)
         if args.command == "verify":
             _emit(runtime.status())
@@ -99,6 +104,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                     "validation": runtime.store.validate(),
                 }
             )
+        elif args.command == "recover":
+            decisions = PubPartnerVesselRuntime.open(args.decisions, read_only=True)
+            _emit(runtime.recover_to(args.destination, decisions=decisions))
         elif args.command == "backup":
             _emit(runtime.store.backup_to(args.destination))
         elif args.command == "claims":

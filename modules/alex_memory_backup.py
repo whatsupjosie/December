@@ -21,6 +21,8 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import tempfile
+from .alex_core import diary_path, memory_dir_name
 import re
 import threading
 import time
@@ -65,6 +67,19 @@ def _check_backend_path(path: str) -> None:
         raise ValueError(f"unsafe backup path: {path!r}")
 
 
+def _atomic_save(target, data):
+    out = tempfile.NamedTemporaryFile(dir=target.parent, delete=False)
+    tmp = Path(out.name)
+    try:
+        with out:
+            out.write(data)
+            out.flush()
+            os.fsync(out.fileno())
+        os.replace(tmp, target)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
 class LocalFolderBackend:
     """Plain folder backend (e.g. a Google Drive for Desktop synced folder)."""
 
@@ -75,14 +90,16 @@ class LocalFolderBackend:
     def put_bytes(self, path: str, data: bytes) -> None:
         _check_backend_path(path)
         target = self.root / path
+        if target.resolve() != self.root.resolve() / path:
+            raise ValueError("linked backup path")
         target.parent.mkdir(parents=True, exist_ok=True)
-        tmp = target.with_name(target.name + f".tmp{os.getpid()}")
-        tmp.write_bytes(data)
-        os.replace(tmp, target)
+        _atomic_save(target, data)
 
     def get_bytes(self, path: str) -> Optional[bytes]:
         _check_backend_path(path)
         target = self.root / path
+        if target.resolve() != self.root.resolve() / path:
+            raise ValueError("linked backup path")
         return target.read_bytes() if target.is_file() else None
 
 
@@ -240,11 +257,23 @@ class AlexMemoryBackup:
     def local_users(self) -> List[str]:
         if not self.alex_root.is_dir():
             return []
-        return sorted(p.name for p in self.alex_root.iterdir()
-                      if p.is_dir() and not p.name.startswith("_") and p.name not in {"affect"})
+        users = []
+        for folder in self.alex_root.iterdir():
+            if not folder.is_dir() or folder.is_symlink():
+                continue
+            marker = folder / ".subject"
+            if marker.is_symlink():
+                continue
+            if marker.exists():
+                uid = json.loads(marker.read_text(encoding="utf-8"))
+                if memory_dir_name(uid) == folder.name:
+                    users.append(uid)
+            elif not folder.name.startswith("_") and folder.name != "affect":
+                users.append(folder.name)
+        return sorted(users)
 
     def _local_files(self, user_id: str) -> Dict[str, Path]:
-        base = self.alex_root / user_id
+        base = diary_path(self.alex_root, user_id)
         found: Dict[str, Path] = {}
         if not base.is_dir():
             return found
@@ -258,7 +287,7 @@ class AlexMemoryBackup:
 
     @staticmethod
     def _remote(user_id: str, rel: str) -> str:
-        return f"{safe_user(user_id)}/{rel}"
+        return f"{memory_dir_name(user_id)}/{rel}"
 
     def _manifest(self, user_id: str) -> Dict[str, Any]:
         raw = self.backend.get_bytes(self._remote(user_id, MANIFEST_NAME))
@@ -266,9 +295,11 @@ class AlexMemoryBackup:
             try:
                 data = json.loads(raw.decode("utf-8"))
                 if data.get("format") == FORMAT and isinstance(data.get("files"), dict):
-                    return data
+                    if data.get("user_id") == user_id:
+                        return data
             except (ValueError, UnicodeDecodeError):
                 pass
+            raise ValueError("invalid or mismatched Alex backup manifest")
         return {"format": FORMAT, "user_id": user_id, "contains_secrets": False, "files": {}}
 
     # -- backup --------------------------------------------------------------
@@ -344,9 +375,10 @@ class AlexMemoryBackup:
         if raw is None:
             return None
         expected = self._manifest(user_id)["files"].get(rel, {}).get("sha256")
-        if expected and expected != _sha(raw):
+        if not expected or expected != _sha(raw):
             raise ValueError(f"backup integrity check failed for {rel}")
-        return json.loads(raw.decode("utf-8"))
+        row = json.loads(raw.decode("utf-8"))
+        return None if row.get("evidence_kind") == "withdrawn" else row
 
     def search(self, user_id: str, query: str, *, limit: int = 5, max_chars: int = 280) -> List[Dict[str, Any]]:
         wanted = set(_TOKEN_RE.findall((query or "").lower()))
@@ -375,15 +407,18 @@ class AlexMemoryBackup:
     # -- restore -------------------------------------------------------------
     def restore(self, user_id: str, *, overwrite: bool = False) -> Dict[str, Any]:
         manifest = self._manifest(user_id)
-        base = self.alex_root / user_id
+        base = diary_path(self.alex_root, user_id)
         restored: List[str] = []
         skipped: List[str] = []
         errors: List[str] = []
         for rel, meta in sorted(manifest["files"].items()):
-            if not valid_relpath(rel):
+            if not valid_relpath(rel) or rel == MANIFEST_NAME:
                 errors.append(f"{rel}: invalid path in manifest")
                 continue
             target = base / rel
+            if target.parent.is_symlink() or target.is_symlink():
+                errors.append(f"{rel}: linked restore path")
+                continue
             if target.exists() and not overwrite:
                 skipped.append(rel)
                 continue
@@ -393,10 +428,9 @@ class AlexMemoryBackup:
             elif meta.get("sha256") != _sha(raw):
                 errors.append(f"{rel}: hash mismatch, not restored")
             else:
+                diary_path(self.alex_root, user_id, create=True)
                 target.parent.mkdir(parents=True, exist_ok=True)
-                tmp = target.with_name(target.name + f".tmp{os.getpid()}")
-                tmp.write_bytes(raw)
-                os.replace(tmp, target)
+                _atomic_save(target, raw)
                 restored.append(rel)
         return {"restored": restored, "skipped": skipped, "errors": errors}
 

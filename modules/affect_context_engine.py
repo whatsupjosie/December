@@ -2116,7 +2116,7 @@ class AffectContextEngine:
     def __init__(self):
         self._baselines: Dict[str, PersonalBaseline] = {}
         self._priors:    Dict[str, PersonalPrior] = {}
-        self._sessions:  Dict[str, SessionState] = {}
+        self._sessions:  Dict[tuple, SessionState] = {}
 
     # -- persistence hooks (wire to alex_memory) --
     def export_baseline(self, user_id: str) -> Dict[str, Any]:
@@ -2129,6 +2129,15 @@ class AffectContextEngine:
             return {}
         return {"outcomes": pr.outcomes, "centroid": pr.centroid,
                 "centroid_n": pr.centroid_n}
+
+    def withdraw_user_state(self, user_id: str) -> None:
+        """Discard aggregates that cannot subtract one corrected turn exactly."""
+        for cache in (self._priors, self._baselines, getattr(self, "_readers", {})):
+            cache.pop(user_id, None)
+        for cache in (self._sessions, getattr(self, "_recent", {})):
+            for key in list(cache):
+                if key[0] == user_id:
+                    cache.pop(key, None)
 
     def import_prior(self, user_id: str, data: Dict[str, Any]) -> None:
         if not data:
@@ -2154,7 +2163,7 @@ class AffectContextEngine:
         now = ts if ts is not None else time.time()
 
         baseline = self._baselines.setdefault(user_id, PersonalBaseline())
-        skey = f"{user_id}:{session_id}"
+        skey = (user_id, session_id)
         sess = self._sessions.setdefault(skey, SessionState())
 
         latency = (now - sess.prev_ts) if sess.prev_ts else None

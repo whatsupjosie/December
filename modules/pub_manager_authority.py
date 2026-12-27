@@ -151,6 +151,8 @@ class PubManagerAuthorityStore:
         requested_duration_seconds: Any = None,
         ai_advisory: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
+        if any(len(str(value or "")) > 160 for value in (session_id, packet_user_id, target_user_id, room_id)):
+            raise ValueError("authority identifiers cannot exceed 160 characters")
         canonical = _canonical_authority_action(action)
         action = canonical if canonical in AUTHORITY_ACTIONS else str(action or "").strip()
         if action not in ACTION_POLICIES:
@@ -563,6 +565,8 @@ def create_pub_manager_authority_router(store: PubManagerAuthorityStore, bridge:
             urgency=str(row.get("urgency") or body.get("urgency") or "medium"),
             reason=row.get("decision_reason") or row.get("reason") or f"{row['action']} requested",
             payload={
+                "data_handling": _dict(row.get("metadata")).get("data_handling"),
+                "data_class": _dict(row.get("metadata")).get("data_class"),
                 "requested_action": row["action"],
                 "authority_request_id": row["request_id"],
                 "target_user_id": row["target_user_id"],
