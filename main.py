@@ -5611,7 +5611,7 @@ def _jeremy_operating_context() -> Dict[str, Any]:
         "system_memory": system_memory is not None and getattr(system_memory, "_conn", None) is not None,
         "intake": jeremy_intake is not None, "case_library": jeremy_cases is not None,
         "authority": pub_manager_authority is not None, "audio": program_audio_state is not None,
-        "recording": recording is not None, "motion": mocap is not None,
+        "recording": recording is not None, "motion": mocap is not None or performer_manager is not None,
         "performance": performance_manager is not None, "storage": DATA_DIR.is_dir(),
     }
     rows = {name: {"system": name, "initialized": initialized,
@@ -5631,6 +5631,8 @@ def _jeremy_operating_context() -> Dict[str, Any]:
         return {"session_count": len(sessions), "active_session_count": sum(
             str(getattr(state, "value", state)).lower() in {"active", "recording", "countdown"} for state in states)}
     readers["recording"] = recording_state
+    if performer_manager is not None:
+        readers["motion"] = lambda: performer_manager.tracking_counts()
     for name, read in readers.items():
         if not owners[name]:
             continue

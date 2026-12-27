@@ -742,13 +742,22 @@
     });
   }
 
+  function motionDetail(row) {
+    const facts = row.facts;
+    if (row.system !== "motion" || !Number.isInteger(facts?.recent_frames)) return "";
+    if (!facts.recent_frames) return " No avatar frames in the preceding second.";
+    return " Avatar tracking applied " + facts.applied_segments + "/" + facts.expected_segments +
+      " segments. Dropped segments: " + facts.dropped_segments +
+      ". Invalid channels: " + facts.invalid_channels + ".";
+  }
+
   function contextView(context) {
     const time = new Date(context.observed_at * 1000).toLocaleString();
     const words = value => value === true ? 'yes' : value === false ? 'no' : 'not checked';
     return el('div', { className: 'cr-meta' },
       el('p', { textContent: `Observed ${time}. This describes system state; it does not authorize actions.` }),
       el('ul', {}, ...(context.systems || []).map(s => el('li', {
-        textContent: `${s.system.replaceAll('_', ' ')}: initialized ${words(s.initialized)}; available ${words(s.available)}; output verified ${words(s.output_verified)}.`
+        textContent: `${s.system.replaceAll('_', ' ')}: initialized ${words(s.initialized)}; available ${words(s.available)}; output verified ${words(s.output_verified)}.` + motionDetail(s)
       }))));
   }
 

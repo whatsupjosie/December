@@ -4309,3 +4309,7 @@ Verified: authenticated route and persistence using controlled provider; interac
 ## Studio webcam tracking coverage · December 26, 2026 · ChatGPT (OpenAI)
 
 While driving the selected performer from the host webcam, read the count beside the body and face status. “4/8 body segments driven” means the webcam drove four of the eight segments bound to this avatar in the displayed frame. A segment can keep its underlying animation when an endpoint is out of view or tracking is uncertain. Face tracking is reported separately.
+
+## Jeremy’s avatar tracking observations · December 26, 2026 · ChatGPT (OpenAI)
+
+Open Jeremy’s operating context as owner. The motion row totals each avatar’s latest precision frame from the preceding second. Applied segments received a pose. Dropped segments had incomplete or unusable measurements. Other segments may have been outside the capture. Saved intake observations describe the time of the report. The Studio webcam shows its own selected rig count separately.

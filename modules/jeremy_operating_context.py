@@ -20,6 +20,10 @@ REASONS = {"owner_absent", "owner_initialized", "state_read", "read_failed", "no
 FACTS = {"watcher_count", "active_session_count", "session_count", "mix_sequence", "profile"}
 
 
+MOTION_COUNTS = {"recent_frames", "expected_segments", "applied_segments",
+                 "dropped_segments", "invalid_channels"}
+
+
 def _truth(value: Any) -> bool | None:
     return value if type(value) is bool else None
 
@@ -58,6 +62,10 @@ def clean_context(value: Mapping[str, Any]) -> dict[str, Any]:
         facts = {}
         raw_facts = row.get("facts")
         for key, item in (raw_facts.items() if isinstance(raw_facts, dict) else []):
+            if key in MOTION_COUNTS and row["system"] == "motion":
+                if type(item) is int and 0 <= item <= 2**31 - 1:
+                    facts[key] = item
+                continue
             if key not in FACTS:
                 continue
             if key == "profile":
@@ -93,5 +101,11 @@ def summary(context: Mapping[str, Any]) -> str:
     initialized = sum(row.get("initialized") is True for row in rows)
     absent = sum(row.get("initialized") is False for row in rows)
     inspected = sum(row.get("reason") == "state_read" for row in rows)
+    motion = next((row.get("facts", {}) for row in rows if row.get("system") == "motion"), {})
+    detail = ""
+    if motion.get("recent_frames") and MOTION_COUNTS <= motion.keys():
+        detail = (f" Avatar tracking applied {motion['applied_segments']} of "
+                  f"{motion['expected_segments']} segments, with {motion['dropped_segments']} "
+                  f"dropped and {motion['invalid_channels']} invalid channels.")
     return (f"System check: {initialized} owners initialized, {absent} unavailable; "
-            f"{inspected} state reads. Output performance is not verified by this check.")
+            f"{inspected} state reads. Output performance is not verified by this check." + detail)

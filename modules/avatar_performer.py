@@ -874,6 +874,7 @@ class AvatarPerformer:
         self._frame_count = 0
         self._last_face = {}
         self._face_seen_at = None
+        self.tracking_sample = None
 
         logger.info(f"AvatarPerformer created: {avatar_id} [{preset}]")
 
@@ -887,7 +888,15 @@ class AvatarPerformer:
         confidence = mocap_frame.global_confidence
         self.stack.update(dt, has_live_mocap=bool(mocap_frame.joint_poses), mocap_confidence=confidence)
 
+        self.tracking_sample = None
         live_poses, motion_feedback = self.retargeter.retarget_with_feedback(mocap_frame)
+        # Capture the retargeting decision before asynchronous transport. Keep
+        # only aggregate counts, independent of the mutable HTTP response.
+        self.tracking_sample = (
+            now, motion_feedback["expected_segment_count"],
+            len(motion_feedback["applied_joints"]), len(motion_feedback["dropped_joints"]),
+            len(motion_feedback["invalid_channels"]),
+        )
         idle_poses = self.idle.get_pose()
         blended    = self._blend_layers(idle_poses, live_poses)
 
@@ -938,6 +947,7 @@ class AvatarPerformer:
 
     async def feed_dropout(self):
         """Call when mocap signal is completely lost for this frame."""
+        self.tracking_sample = None
         now = time.monotonic()
         dt  = now - self._last_update
         self._last_update = now
@@ -1061,6 +1071,8 @@ class AvatarPerformerManager:
 
     async def stop(self):
         self._running = False
+        for performer in list(self._performers.values()):
+            performer.tracking_sample = None
         if self._streamer:
             await self._streamer.close()
 
@@ -1104,6 +1116,23 @@ class AvatarPerformerManager:
         """
         for performer in list(self._performers.values()):
             await performer.feed_dropout()
+
+    def tracking_counts(self):
+        """Count each performer's most recent retargeting observation within one second."""
+        now = time.monotonic()
+        counts = dict(recent_frames=0, expected_segments=0, applied_segments=0,
+                      dropped_segments=0, invalid_channels=0)
+        for performer in list(self._performers.values()):
+            sample = performer.tracking_sample
+            if sample is None or not 0 <= now - sample[0] < 1.0:
+                continue
+            _, expected, applied, dropped, invalid = sample
+            counts["recent_frames"] += 1
+            counts["expected_segments"] += expected
+            counts["applied_segments"] += applied
+            counts["dropped_segments"] += dropped
+            counts["invalid_channels"] += invalid
+        return counts
 
     def get_performer(self, avatar_id: str) -> Optional[AvatarPerformer]:
         return self._performers.get(avatar_id)
