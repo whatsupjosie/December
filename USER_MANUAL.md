@@ -4357,3 +4357,7 @@ In the recording library, open a stopped take, expand **Rebuild video from recor
 ### Stage attachments · December 26, 2026 · ChatGPT (OpenAI)
 
 In Studio, choose an approved temporary performer overlay. Selecting Left hand or Right hand enables attachment. Center the zone, adjust the width and save. The overlay follows the chosen hand inside the zone and disappears outside it or when that bone is unavailable. Width controls both the zone and the displayed size. For fitted seats, leave Automatic surface selected. A stationary rig with Sit_Idle and a pelvis bone blends the seat toward the animated pelvis. Other rigs retain the measured surface. These are visual placements. They do not curl fingers or solve body collisions. The Studio renders prop scenes locally.
+
+### Room and production snapshot · December 26, 2026 · ChatGPT (OpenAI)
+
+Moderators can open Room and production snapshot in Studio and select Refresh snapshot. Choose a configured Bubble Stack room to see its observed actors. The remaining lines describe the whole host at refresh time, including the age of the last Studio update, Program and Preview source IDs and fresh audio levels. An unavailable meter means there is no current reading. Refreshing leaves cameras, audio and room simulation untouched.

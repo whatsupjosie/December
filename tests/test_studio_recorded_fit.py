@@ -41,6 +41,14 @@ with TestClient(main.app) as c:
     def frame(x):
         return req('PUT', '/api/performance/frame', dict(package='late_night', performers=[dict(id=actor, avatar='female', position=[x, 0.8])], voxelProp=frame_prop))
     frame(0.1)
+    room='/api/bubble-stack/studio_scene_fit'
+    req('POST',room+'/configure',dict(room_id='studio_scene_fit',dimensions=[2,2,2]))
+    live=req('GET',room+'/production')
+    assert live['studio']['performers']==[actor] and live['studio']['package']=='late_night'
+    assert live['room']['id']=='studio_scene_fit' and not live['audio']['fresh'] and live['audio']['rms_dbfs']=={}
+    assert live['audio']['mix_sequence']==main.program_audio_state.status()['mix_sequence']
+    program=main.app.state.studio_cameras.get_program_source()
+    assert live['program']==(program.source_id if program else None)
     sid = 'studio_scene_fit'
     req('POST', '/api/recording/start', dict(mode='data_only', sources=[], profile_id='web_stream', countdown_seconds=0, session_id=sid))
     assert frame(0.5)['takes_recording'] == 1
@@ -65,6 +73,7 @@ with TestClient(main.app) as c:
     assert summary['performance_frames'] == 3 and summary['prop_count'] == 1 and summary['closed_cleanly']
     assert c.get('/api/recording/' + sid + '/scene-update?index=3').status_code == 404
     c.headers['Authorization'] = 'Bearer ' + create_access_token({'sub': 'guest', 'role': 'viewer'})
+    assert c.get(room+'/production').status_code==403
     assert c.get(playback).status_code==403
     assert c.get('/api/recording/' + sid + '/scene-update?index=0').status_code == 403
 ''', tmp_path, timeout=90)

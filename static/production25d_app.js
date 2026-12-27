@@ -1224,7 +1224,38 @@ function frame(now){
   el.micMeter.value=Math.min(1,rms*4);
  }
 }
+async function inspectProduction(){
+ const rooms=$("productionRoom"),button=$("inspectProduction"),out=$("productionSnapshot");
+ const read=async path=>{
+   const response=await fetch("/api/bubble-stack"+path,{cache:"no-store",signal:AbortSignal.timeout(6000)});
+   const data=await response.json();
+   if(!response.ok)throw Error(data.detail||"Production snapshot unavailable");
+   return data;
+ };
+ button.disabled=rooms.disabled=true;
+ out.textContent="Reading current host state…";
+ try{
+   const selected=rooms.value,ids=Object.keys((await read("")).rooms);
+   rooms.replaceChildren(...ids.map(id=>new Option(id,id)));
+   if(!ids.length){out.textContent="No Bubble Stack rooms configured.";return;}
+   if(ids.includes(selected))rooms.value=selected;
+   const {room,studio,program,preview,audio}=await read("/"+encodeURIComponent(rooms.value)+"/production");
+   const levels=Object.entries(audio.rms_dbfs).filter(([,v])=>Number.isFinite(v))
+      .map(([key,v])=>key+" "+v.toFixed(1)+" dBFS").join(", ");
+   out.textContent=[
+     "Room "+room.id+" · "+room.state+" · "+(room.actors.join(", ")||"no actors observed"),
+     "Host stage "+(studio.package||"unavailable")+" · "+(studio.performers.join(", ")||"no performers"),
+     "Update "+studio.sequence+" · "+(studio.age_seconds==null?"no frame":studio.age_seconds+" s old at refresh"),
+     "Program "+(program||"unset")+" · Preview "+(preview||"unset"),
+     "Mix "+audio.mix_sequence+" · "+(levels||"no fresh measured levels")
+   ].join("\n");
+ }catch(error){out.textContent=error.message;}
+ finally{button.disabled=rooms.disabled=false;}
+}
+
 function initializeControls(){
+ $("inspectProduction").onclick=inspectProduction;
+ $("productionRoom").onchange=inspectProduction;
  const selectedCamera=role=>role==="program"?state.programId:state.previewId;
  const framingReason=role=>{
    if(!state.pkg)return "Load a studio set first";

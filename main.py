@@ -1510,6 +1510,8 @@ async def lifespan(application: FastAPI):
     application.include_router(create_blackbox_router(blackbox_witness))
     recording = create_recording_service(DATA_DIR, cameras, blackbox_witness=blackbox_witness)
     program_audio_state = ProgramAudioState()
+    application.state.studio_cameras = cameras
+    application.state.program_audio_state = program_audio_state
     production_router = create_production_router(
         cameras, recording, hub, blackbox=blackbox_witness,
         program_audio_state=program_audio_state, include_overlapping_compat_routes=False,

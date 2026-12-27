@@ -8,7 +8,7 @@ from __future__ import annotations
 from typing import Any, Dict, List, Tuple
 from math import isfinite
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
 from .bubble_stack import BUBBLE_STAT_SCHEMA, BubbleGridConfig, BubbleStack, serialize_bubble_stat
@@ -135,6 +135,37 @@ def sleep_room(
 @router.get("/{room_id}/stat")
 def get_bubble_stat(room_id: str):
     return get_bubble_summary(room_id)
+
+
+@router.get("/{room_id}/production")
+async def production_view(room_id: str, request: Request, response: Response,
+                          identity: Dict[str, Any] = Depends(require_role("mod"))):
+    """Inspect the selected room alongside host-wide production, without advancing either."""
+    host = request.app.state
+    stack = _require_stack(room_id)
+    if not all(hasattr(host, key) for key in ("studio_cameras", "program_audio_state", "performance_authority")):
+        raise HTTPException(503, "Studio production services are unavailable.")
+    with stack._lock:
+        room = serialize_bubble_stat(stack.build_stat())
+    frame = host.performance_authority.state()
+    stage = frame["stage"] or {}
+    program = host.studio_cameras.get_program_source()
+    preview = host.studio_cameras.get_preview_source()
+    audio = host.program_audio_state
+    meters = audio.meter_status()
+    fresh = bool(meters.get("measured") and not meters.get("stale"))
+    response.headers["Cache-Control"] = "no-store"
+    return {
+        "room": {"id": room_id, "state": room["state"], "actors": room["actors_seen"]},
+        "studio": {"package": stage.get("package"), "sequence": frame["sequence"],
+                   "age_seconds": frame["age_seconds"],
+                   "performers": [row["id"] for row in stage.get("performers", [])]},
+        "program": program.source_id if program else None,
+        "preview": preview.source_id if preview else None,
+        "audio": {"mix_sequence": audio.status()["mix_sequence"], "fresh": fresh,
+                  "rms_dbfs": {key: level.get("rms_dbfs") for key, level in meters["levels"].items()}
+                  if fresh else {}},
+    }
 
 
 @router.get("/{room_id}/ai-context")

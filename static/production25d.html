@@ -176,6 +176,12 @@ html.drag-scroll-active,html.drag-scroll-active *{cursor:grabbing!important;user
 <p id="influenceStatus" role="status" aria-live="polite">Wind is off. Starting states are saved on this PubCast host.</p>
 <small>Program video captures the visible result. For a replayable scene master, use the existing <a href="/static/control_room.html">Control Room</a> data-only or main-camera recording mode.</small>
 </section>
+<details>
+<summary>Room and production snapshot</summary>
+<label>Bubble Stack room <select id="productionRoom"></select></label>
+<button type="button" id="inspectProduction">Refresh snapshot</button>
+<output id="productionSnapshot" style="display:block;white-space:pre-wrap" aria-live="polite">Refresh to list configured rooms and inspect the host.</output>
+</details>
 <section style="margin-top:12px"><h2>VOXEL SET PROP</h2>
 <button id="voxelFitLink" type="button">Fit a prop for the selected performer</button>
 <dialog id="voxelFitDialog" style="width:94vw;height:90vh;padding:10px;background:#101923;color:white">
