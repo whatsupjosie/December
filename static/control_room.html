@@ -162,9 +162,15 @@ const recordingOptions=window.PubCastRecordingControls.mount('operatorRecordingO
 let recordingPaused=false;
 // The server lists each source that failed to record as {source_id, error, phase}.
 function captureFailures(list){return [...new Set((Array.isArray(list)?list:[]).map(item=>String(item?.source_id||'a source')))]}
-let pgm='',pvw='',isRec=false,recStart=0,mode='auto',ws=null,activeRecordingSessionId='';
+let pgm='',pvw='',isRec=false,takeSample=null,mode='auto',ws=null,activeRecordingSessionId='';
 const sessionTracker=window.PubCastRecordingSession.create({key:"image_console_take_v1",adapter:studioActions,prepare:recordingOptions.prepare,releaseArm:recordingOptions.releaseArm,onState:s=>{
-  activeRecordingSessionId=s.id;isRec=s.live;recordingPaused=s.state==="paused";recStart=Number(s.record?.started_at)*1000||Date.now();
+  activeRecordingSessionId=s.id;isRec=s.live;recordingPaused=s.state==="paused";
+  if(!s.live||!s.verified)takeSample=null;
+  else if(takeSample?.record!==s.record){
+    const record=s.record;
+    takeSample=Number.isFinite(record?.active_seconds)&&Number.isFinite(record?.take_age_seconds)
+      ? {record,received:performance.now()} : null;
+  }
   failedRecordingSources=[...new Set([...captureFailures(s.record?.capture_errors),...captureFailures((s.record?.capture_report||[]).filter(r=>r?.warnings?.length))])];
   recordingOptions.setLocked(s.locked);
   recordingOptions.observe(s);
@@ -323,10 +329,26 @@ document.addEventListener('keydown',e=>{
   if(e.repeat||e.target.closest?.('input,textarea,select,button,[contenteditable]'))return;
   switch(e.key){case'1':setPGM('cam1');break;case'2':setPGM('cam2');break;case'3':setPGM('cam3');break;case'4':setPGM('cam4');break;case'5':setPGM('cam5');break;case' ':e.preventDefault();cut();break;case'r':case'R':toggleRec();break;case'Escape':panic();break;case'm':case'M':muteAll();break;case'd':case'D':setMode(MODES[(MODES.indexOf(mode)+1)%MODES.length]);break}
 });
-setInterval(()=>{const now=new Date();const tc=`${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}:${String(now.getSeconds()).padStart(2,'0')}:${String(Math.floor(now.getMilliseconds()/1000*30)).padStart(2,'0')}`;document.getElementById('pgmTc').textContent=tc;document.getElementById('pvwTc').textContent=tc.slice(0,8);document.getElementById('chkTc').textContent=tc.slice(0,8);if(isRec&&sessionTracker.view().verified){const s=Math.max(0,Math.floor((Date.now()-recStart)/1000));document.getElementById('hudTime').textContent=`${String(Math.floor(s/3600)).padStart(2,'0')}:${String(Math.floor(s%3600/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`;document.getElementById('rec-active-timer').textContent='Take age '+document.getElementById('hudTime').textContent;}else{document.getElementById('rec-active-timer').textContent=sessionTracker.view().id?'Timing unverified':'';}},250);
+setInterval(()=>{const now=new Date();const tc=`${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}:${String(now.getSeconds()).padStart(2,'0')}:${String(Math.floor(now.getMilliseconds()/1000*30)).padStart(2,'0')}`;document.getElementById('pgmTc').textContent=tc;document.getElementById('pvwTc').textContent=tc.slice(0,8);document.getElementById('chkTc').textContent=tc.slice(0,8);updateTakeTimers();},250);
+function takeTime(seconds){
+  const s=Math.floor(seconds);
+  return [Math.floor(s/3600),Math.floor(s/60)%60,s%60].map(n=>String(n).padStart(2,"0")).join(":");
+}
+function updateTakeTimers(){
+  const hud=document.getElementById("hudTime"), timer=document.getElementById("rec-active-timer");
+  const delta=takeSample?(performance.now()-takeSample.received)/1000:Infinity;
+  if(!takeSample||delta>5){
+    hud.textContent=isRec?"--:--:--":"00:00:00";
+    timer.textContent=sessionTracker.view().id?"Timing unverified":"";
+    return;
+  }
+  const {active_seconds,take_age_seconds}=takeSample.record;
+  hud.textContent=takeTime(active_seconds+(recordingPaused?0:delta));
+  timer.textContent="Active "+hud.textContent+" · Take age "+takeTime(take_age_seconds+delta);
+}
 // These timecode digits are wall-clock estimates, not recorder synchronization.
 document.getElementById('pgmTc').title='Wall-clock estimate only; not embedded media timecode';
-document.getElementById('hudTime').title='Wall-clock take age, including pauses; not media duration or embedded timecode';
+document.getElementById('hudTime').title='Active take time excluding pauses, estimated between host updates';
 async function refreshProductionTruth(){
   try{
     const response=await fetch("/api/state/production",{cache:"no-store"});

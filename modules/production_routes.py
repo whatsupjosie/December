@@ -18,6 +18,7 @@ Rear View Foresight LLC — Feic Mo Chroí — 2026-03-24T08:00Z
 """
 from __future__ import annotations
 
+from modules import production_clock
 import math
 import re
 import secrets
@@ -428,7 +429,7 @@ def create_production_router(
                 "type": "recording_stopped",
                 "payload": {
                     "session_id": session_id,
-                    "duration": (session.ended_at or time.time()) - session.started_at,
+                    "duration": getattr(session, "active_seconds", None),
                     "artifacts": artifacts,
                     "capture_warnings": warnings,
                     "capture_errors": list(getattr(session, "capture_errors", []) or []),
@@ -734,7 +735,7 @@ def create_production_router(
     @router.get("/api/recording/sessions")
     async def list_sessions(identity: Dict[str, Any] = Depends(current_identity)):
         """List all recording sessions."""
-        return [s.to_dict() for s in recording.list_sessions()
+        return [{**s.to_dict(), **recording_modes.live_timing(s.session_id)} for s in recording.list_sessions()
                 if not getattr(s, "ingest", None) or (identity.get("authenticated") and identity.get("user_id") == s.operator)]
 
     @router.post("/api/recording/preflight")
@@ -932,6 +933,7 @@ def create_production_router(
             })
 
         response = session.to_dict()
+        response.update(recording_modes.live_timing(session.session_id))
         if getattr(session, "preflight", None):
             response["preflight"] = session.preflight
         if capture_paths:
@@ -1021,6 +1023,7 @@ def create_production_router(
         live = session.state in (RecordingState.ACTIVE, RecordingState.PAUSED)
         word = "paused" if paused else "resumed"
         problems: List[Dict[str, Any]] = []
+        requested_at = production_clock.media_time()
         engine_changed = False
         modes_changed = False
 
@@ -1041,7 +1044,7 @@ def create_production_router(
                 engine_changed = True
             # ... and what a data-only or main-camera take records itself, with every mode's show data.
             if live:
-                mode_problems = await recording_modes.set_paused(session_id, paused)
+                mode_problems = await recording_modes.set_paused(session_id, paused, at=requested_at)
                 if mode_problems is not None:
                     problems += mode_problems
                     modes_changed = True
@@ -1065,6 +1068,7 @@ def create_production_router(
                 logger.exception("Could not put the cameras of %s back after a failed pause", session_id)
             raise HTTPException(400, str(exc))
         reply = session.to_dict()
+        reply.update(recording_modes.live_timing(session_id))
         if problems:
             # Named here as well as kept with the take: a camera that did not come back after a pause is not recording.
             reply["pause_problems"] = problems

@@ -4439,3 +4439,11 @@ Play from start follows the recording clock even when the display misses a refre
 In Director or Control Room, select **Host microphone** before pressing Record. Record opens that input and waits for samples before showing the confirmation. Confirm within 60 seconds. Recording begins when the host accepts your confirmation. If the input cannot open, check the device and try again. Cancel releases the waiting microphone.
 
 **Pause keeps the selected host microphone open.** During confirmation and Pause the host discards incoming audio. Resume starts a new recording interval with the connected device. Stop or use emergency shutdown to release it. If you need the microphone physically off, use Stop. A muted or disconnected device and network delays can still cost audio. Check the input level before speaking. This workflow applies to the selected host mic in both operator consoles. Camera microphones and participant browser audio have their own connections.
+
+### Reading the clocks during a show · December 27, 2026 · Codex (OpenAI)
+
+Control Room shows **Active** and **Take age** in the recorder. Active counts recording time and freezes during Pause. Take age includes pauses. The red recording timer follows Active. After a reload the host supplies both readings. If the host stops confirming timing, the panel shows **Timing unverified**. Check recording status before acting. The clocks estimate elapsed time between host updates. Device startup, missing samples and encoder errors can still affect the saved media.
+
+The show clocks follow timeline playback. Pausing a recording leaves the show running. Seeking the timeline moves the show clocks and leaves the recording position alone. A looping show keeps its original timing after a delayed update. If the host misses entire cycles it skips those repetitions so old cues do not fire in a burst.
+
+Edit markers and cuts use active recording time. The show-data log retains the elapsed time including pauses so you can locate each pause and resume. Calendar timestamps are for identifying when events happened. Use the saved active duration for editing.

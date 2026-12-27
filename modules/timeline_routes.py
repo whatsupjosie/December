@@ -27,6 +27,7 @@ class TimelineStatus(BaseModel):
     progress: float
     timeline_name: Optional[str] = None
     duration: Optional[float] = None
+    loop: bool = False
     # The show clocks: how far in and, for a show with a set length, how much is left. See TimelinePlayer.clocks.
     frame_rate: Optional[int] = None
     set_length: Optional[float] = None
@@ -95,13 +96,15 @@ async def get_status():
     timeline_name = player._timeline.name if player._timeline else None
     duration = player._timeline.duration if player._timeline else None
     
-    clocks = player.clocks() or {}
+    elapsed = player.elapsed
+    clocks = player.clocks(elapsed) or {}
     return TimelineStatus(
         state=player.state.value,
-        elapsed=player.elapsed,
-        progress=player.progress,
+        elapsed=elapsed,
+        progress=min(1.0, elapsed / duration) if duration else 0,
         timeline_name=timeline_name,
         duration=duration,
+        loop=bool(player._timeline and player._timeline.loop),
         frame_rate=clocks.get("frame_rate"),
         set_length=clocks.get("set_length"),
         elapsed_time_code=clocks.get("elapsed_time_code"),
@@ -230,16 +233,18 @@ async def timeline_websocket(websocket: WebSocket):
     
     try:
         while True:
+            elapsed = player.elapsed
             status = {
                 "state": player.state.value,
-                "elapsed": player.elapsed,
-                "progress": player.progress,
+                "elapsed": elapsed,
+                "progress": min(1.0, elapsed / player._timeline.duration) if player._timeline else 0,
             }
             
             if player._timeline:
                 status["timeline"] = player._timeline.name
                 status["duration"] = player._timeline.duration
-                status["clocks"] = player.clocks()
+                status["loop"] = player._timeline.loop
+                status["clocks"] = player.clocks(elapsed)
             
             await websocket.send_json(status)
             await asyncio.sleep(0.1)  # 10Hz updates

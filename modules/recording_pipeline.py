@@ -3,6 +3,7 @@ modules/recording_pipeline.py — Server-Side Recording Pipeline
 Rear View Foresight LLC — Feic Mo Chroí — 2026-03-25
 """
 from __future__ import annotations
+from modules import production_clock
 import atexit, json, logging, time, threading
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -22,43 +23,75 @@ class ServerRecordingSession:
         self._events: List[RecordingEvent]=[]; self._cameras: List[Dict]=[]; self._markers: List[Dict]=[]
         self._chat: List[Dict]=[]; self._timeline_snaps: List[Dict]=[]
         self._started_at=time.time(); self._stopped_at: Optional[float]=None; self._is_recording=True
+        self._origin = production_clock.now()
+        self._take_position = None
+        self._accept_event = None
+        self._duration = None
         self._lock=threading.Lock()
         self._flush_lock=threading.Lock()  # Serialize timer, stop, and exit writes.
         self._flush_stop=threading.Event()
         self._flush_thread=threading.Thread(target=self._flush_loop,daemon=True,name=f"flush_{session_id}")
         self._flush_thread.start()
         atexit.register(self._shutdown_flush)
+    def bind_take(self, position, accept_event):
+        """Use the live take's pause map for edit decisions and event timestamps."""
+        with self._lock:
+            self._take_position = position
+            self._accept_event = accept_event
+
     @property
-    def duration(self): return (self._stopped_at or time.time())-self._started_at
+    def duration(self):
+        if self._duration is not None:
+            return self._duration
+        position = self._take_position
+        if position is not None:
+            return position()
+        return production_clock.now() - self._origin
+
     @property
     def is_recording(self): return self._is_recording
+
+    def _append(self, target, payload):
+        with self._lock:
+            if self._is_recording and (self._accept_event is None or self._accept_event()):
+                target.append({**payload, "t": self.duration})
+
     def record_event(self,etype,data=None):
-        if not self._is_recording: return
-        with self._lock: self._events.append(RecordingEvent(time.time()-self._started_at,etype,data or {}))
+        with self._lock:
+            if self._is_recording and (self._accept_event is None or self._accept_event()):
+                self._events.append(RecordingEvent(self.duration, etype, data or {}))
+
     def record_camera_switch(self,from_cam,to_cam,transition="cut"):
-        if not self._is_recording: return
-        with self._lock: self._cameras.append({"t":time.time()-self._started_at,"from":from_cam,"to":to_cam,"transition":transition})
+        self._append(self._cameras, {"from":from_cam,"to":to_cam,"transition":transition})
+
     def record_chat(self,user,text,user_id=""):
-        if not self._is_recording: return
-        with self._lock: self._chat.append({"t":time.time()-self._started_at,"user":user,"user_id":user_id,"text":text})
+        self._append(self._chat, {"user":user,"user_id":user_id,"text":text})
+
     def record_marker(self,label,operator=""):
-        if not self._is_recording: return
-        with self._lock: self._markers.append({"t":time.time()-self._started_at,"label":label,"operator":operator})
+        self._append(self._markers, {"label":label,"operator":operator})
+
     def snapshot_timeline(self,status):
-        if not self._is_recording: return
-        with self._lock: self._timeline_snaps.append({"t":time.time()-self._started_at,**status})
+        self._append(self._timeline_snaps, status)
+
+    def _freeze(self):
+        with self._lock:
+            if self._is_recording:
+                self._duration = self.duration
+                self._take_position = None
+                self._accept_event = None
+                self._is_recording = False
+                self._stopped_at = time.time()
+
     def _shutdown_flush(self):
         """At exit, stop the timer before the last write to avoid a temp-file race."""
-        if self._is_recording:
-            self._is_recording = False
-            self._stopped_at = time.time()
+        self._freeze()
         self._flush_stop.set()
         if self._flush_thread.is_alive():
             self._flush_thread.join(timeout=2.5)
         self._flush_to_disk()
 
     def stop(self):
-        self._is_recording=False; self._stopped_at=time.time()
+        self._freeze()
         self._flush_stop.set()
         if self._flush_thread.is_alive():
             self._flush_thread.join(timeout=2.5)

@@ -207,6 +207,7 @@
     if(!j||STATES.indexOf(j.state)<0||typeof j.elapsed!=="number"||!isFinite(j.elapsed)||j.elapsed<0)throw new Error("Invalid timeline sample");
     if(!isFinite(requestedAt)||!isFinite(receivedAt)||receivedAt<requestedAt||receivedAt-requestedAt>MAX_SAMPLE_AGE)throw new Error("Timeline sample delayed");
     return {state:j.state,loaded:typeof j.timeline_name==="string"&&!!j.timeline_name,
+      loopDuration:j.loop===true&&Number.isFinite(j.duration)&&j.duration>0?j.duration:null,
       elapsed:j.elapsed,remaining:typeof j.remaining==="number"&&isFinite(j.remaining)?j.remaining:null,
       rate:SUPPORTED_RATES.indexOf(j.frame_rate)>=0?j.frame_rate:DEFAULT_RATE,
       at:receivedAt,requestedAt:requestedAt};
@@ -214,6 +215,9 @@
   function display(s,now){
     if(!s||!s.loaded||now-s.requestedAt>MAX_SAMPLE_AGE||now<s.at)return {top:null,bottom:null};
     var delta=s.state==="running"?(now-s.at)/1000:0;
+    if(s.state==="running"&&s.loopDuration){
+      delta=(s.elapsed+delta)%s.loopDuration-s.elapsed;
+    }
     return {top:formatTimeCode(Math.max(0,s.elapsed+delta),s.rate),
       bottom:s.remaining===null?null:formatTimeCode(s.remaining-delta,s.rate)};
   }

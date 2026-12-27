@@ -11,4 +11,7 @@ assert.throws(()=>a.sample({state:"running",elapsed:5},0,2001));
 assert.throws(()=>a.sample({state:"?",elapsed:5},0,5));
 assert.throws(()=>a.sample({state:"running",elapsed:-1},0,5));
 assert.equal(a.formatTimeCode(360000,24),null);
-console.log("Show clock freshness: ten assertions passed");
+const loop=a.sample({state:"running",elapsed:1.75,remaining:.25,timeline_name:"loop",frame_rate:24,loop:true,duration:2},1000,1100);
+assert.deepEqual(a.display(loop,1600),{top:"00:00:00:06",bottom:"00:00:01:18"});
+assert.deepEqual(a.display({...loop,state:"paused"},1600),{top:"00:00:01:18",bottom:"00:00:00:06"});
+console.log("Show clock freshness and loop phase passed");

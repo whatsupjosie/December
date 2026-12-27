@@ -38,6 +38,7 @@ mode the microphone goes with the first camera (``FFmpegCaptureEngine.start``); 
 """
 from __future__ import annotations
 
+from modules import production_clock
 import asyncio
 import dataclasses
 import gzip
@@ -270,11 +271,11 @@ class ShowDataRecorder:
         self.paused = False           # while the take is paused nothing it receives is kept
         self.summary: Dict[str, Any] = {}
 
-    def open(self) -> None:
+    def open(self, *, origin=None) -> None:
         raw = open(self.path, "xb")       # a take never overwrites another take's data
         self._raw = raw
         self._gz = gzip.GzipFile(fileobj=raw, mode="wb", compresslevel=6, mtime=0)
-        self._t0 = time.monotonic()
+        self._t0 = production_clock.now() if origin is None else origin
         header = {"schema": SHOW_DATA_SCHEMA, "header": True, "utc_origin": time.time(), **self._header}
         with self._lock:
             self._write(header)
@@ -650,7 +651,8 @@ class ModeTake:
         # for sound is then a note, not an error at the start of the take.
         self.sources_named = bool(sources_named)
         self.dir = controller.recording._session_dir(self.session_id)
-        self.t0 = time.time()
+        self.t0 = production_clock.media_time()
+        self.utc_origin = time.time()
         self.stopped_at: Optional[float] = None
         self.data: Optional[ShowDataRecorder] = None
         self.segments: Dict[int, Segment] = {}
@@ -711,7 +713,7 @@ class ModeTake:
         program = cameras.get_program_source()
         preview = cameras.get_preview_source()
         header = {
-            "session_id": self.session_id, "mode": self.mode, "take_started_utc": self.t0,
+            "session_id": self.session_id, "mode": self.mode, "take_started_utc": self.utc_origin,
             "profile_id": self.session.profile_id, "sources": list(self.session.sources),
             "program": program.source_id if program else None, "preview": preview.source_id if preview else None,
             # Where every camera stood when the take began. Endpoints are left out: they can hold stream keys.
@@ -719,11 +721,12 @@ class ModeTake:
                          "position": list(c.position), "rotation": list(c.rotation), "fov": c.fov,
                          "focus": getattr(c, "focus", None), "tags": list(c.tags)} for c in cameras.list_sources()],
             "privacy": self.controller.recording.privacy_matrix(),
-            "clock": "t is seconds on a monotonic clock from the header; utc is wall time",
+            "utc_origin": self.utc_origin,
+            "clock": "t is monotonic seconds from take start including pauses, utc is wall time",
         }
         recorder = ShowDataRecorder(self.dir / SHOW_DATA_FILE, header)
         try:
-            recorder.open()
+            recorder.open(origin=production_clock.host_time(self.t0))
         except OSError as exc:
             self.notes.append(f"Show data could not be started: {exc}")
             logger.error("Show data for %s could not be started: %s", self.session_id, exc)
@@ -826,7 +829,7 @@ class ModeTake:
     async def _start_program(self) -> List[str]:
         cameras = self.controller.cameras
         program = cameras.get_program_source()
-        now = time.time()
+        now = production_clock.media_time()
         self.cuts.append({"requested_at": now, "from": None, "to": program.source_id, "kind": "start"})
         seg = await self._open_segment(program.source_id, role="program")
         if seg is None or seg.state == "failed":
@@ -859,7 +862,7 @@ class ModeTake:
         key = f"{self.session_id}~pgm{index:04d}"
         source = dataclasses.replace(camera, source_id=f"{PROGRAM_STEM}_{index:04d}_{safe}")
         profile = self.controller.recording.get_profile(self.session.profile_id)
-        spawned = time.time()
+        spawned = production_clock.media_time()
         seg = Segment(index=index, source_id=source_id, key=key,
                       file=self.dir / f"{source.source_id}.{profile.container.value}",
                       synthetic=camera.transport.value == "virtual", spawned_at=spawned, roles=[(role, spawned)])
@@ -902,7 +905,7 @@ class ModeTake:
         if seg is None or seg.state not in ("running", "closing", "failed"):
             return
         engine = self.controller.capture_engine
-        seg.stop_requested_at = seg.stop_requested_at or time.time()
+        seg.stop_requested_at = seg.stop_requested_at or production_clock.media_time()
         paths = await self._stop_encoder(seg.key, synthetic=seg.synthetic)
         # A failed start may have reserved a new name beside an existing original.
         if paths:
@@ -971,7 +974,9 @@ class ModeTake:
             self.data.record(kind, event)
         if self.mode == "main_camera" and hasattr(event, "destination") and self.state == "recording":
             # The camera manager may be driven from another thread; the queue belongs to the event loop.
-            self._loop.call_soon_threadsafe(self._queue.put_nowait, event)
+            queued = SimpleNamespace(destination=event.destination, source_id=event.source_id,
+                                     timestamp=production_clock.media_time())
+            self._loop.call_soon_threadsafe(self._queue.put_nowait, queued)
 
     async def _work(self) -> None:
         while True:
@@ -998,7 +1003,7 @@ class ModeTake:
 
     async def _cut(self, event) -> None:
         target = event.source_id
-        requested = float(event.timestamp or time.time())
+        requested = float(event.timestamp or production_clock.media_time())
         current = self.intervals[-1].source_id if self.intervals else None
         if target == current:
             return
@@ -1062,7 +1067,7 @@ class ModeTake:
         seg = self.segments.get(index) if index is not None else None
         if seg is None or seg.state != "running":
             return
-        seg.stop_requested_at = seg.stop_requested_at or time.time()
+        seg.stop_requested_at = seg.stop_requested_at or production_clock.media_time()
         seg.state = "closing"
 
         async def finish() -> None:
@@ -1109,14 +1114,18 @@ class ModeTake:
         for start, end in self.pauses:
             if start is None or t <= start:
                 break
-            stop = end if end is not None else (self.stopped_at or time.time())
+            stop = end if end is not None else (self.stopped_at or production_clock.media_time())
             if t < stop:
                 return start - removed
             removed += stop - start
         return t - removed
 
+    def active_seconds(self):
+        at = self.stopped_at or production_clock.media_time()
+        return max(0.0, self._clock(at) - self.t0)
+
     def paused_seconds(self) -> float:
-        now = self.stopped_at or time.time()
+        now = self.stopped_at or production_clock.media_time()
         return sum((end if end is not None else now) - start for start, end in self.pauses)
 
     def _engine_keys(self) -> Dict[str, str]:
@@ -1132,7 +1141,7 @@ class ModeTake:
             keys[self.microphone["key"]] = "microphone"
         return keys
 
-    async def set_paused(self, paused: bool) -> List[Dict[str, Any]]:
+    async def set_paused(self, paused: bool, *, at=None) -> List[Dict[str, Any]]:
         """Pause or resume everything this take records: picture, sound, microphone and show data.
 
         While paused nothing is written: each encoder has finished its piece, the show data keeps nothing it
@@ -1147,7 +1156,8 @@ class ModeTake:
                 return []
             engine = self.controller.capture_engine
             keys = self._engine_keys() if paused else dict(self._paused_keys)
-            at = time.time()
+            if at is None:
+                at = production_clock.media_time()
             cameras = self.controller.cameras
             program = cameras.get_program_source()
             if not paused and self.mode == "main_camera" and not self.arm_preview and self._program is not None:
@@ -1160,7 +1170,7 @@ class ModeTake:
             problems: List[Dict[str, Any]] = []
             # The pause window is the one the take record keeps: [when pause was asked, when resume was asked].
             # Show data uses the same instants, so picture, sound and performer data all agree on it.
-            mono_at = time.monotonic() - (time.time() - at)
+            mono_at = production_clock.host_time(at)
             if not paused and self.data is not None:
                 # Write resume and its baseline before any await. Frames arriving
                 # while encoders restart must follow that baseline on disk.
@@ -1169,6 +1179,7 @@ class ModeTake:
                 # Camera moves while paused were not kept, so the record says where every camera stands now.
                 self.data.record("take.resumed", at=mono_at, data={
                     "paused_seconds": round(self.paused_seconds(), 3),
+                    "active_seconds": round(self.active_seconds(), 6),
                     "program": program.source_id if program else None,
                     "preview": preview.source_id if preview else None,
                     "cameras": [{"source_id": c.source_id, "position": list(c.position), "rotation": list(c.rotation),
@@ -1243,7 +1254,7 @@ class ModeTake:
         if not key:
             return
         if microphone:
-            entry.setdefault("_stop_at", time.time())
+            entry.setdefault("_stop_at", production_clock.media_time())
         paths = await self._stop_encoder(key)
         report = self.controller.capture_engine.report(key)
         entry["report"] = report[0] if report else {}
@@ -1267,7 +1278,7 @@ class ModeTake:
         if self.state == "stopped":
             return list(self._pending_media.values())
         self.state = "stopping"
-        self.stopped_at = self.stopped_at or time.time()
+        self.stopped_at = self.stopped_at or production_clock.media_time()
         # Stop the show clock at the operator's request. Waiting for encoder
         # shutdown, probing and joins would append a frozen tail to the take.
         if self.data is not None:
@@ -1438,7 +1449,7 @@ class ModeTake:
         cmd = [ffmpeg, "-y", "-hide_banner", "-nostdin", *inputs, "-filter_complex_script", script.name,
                "-map", "[vout]", "-map", "[aout]", *args[:-1], tmp.name]
         log_path = self.dir / f"{out_path.name}.ffmpeg.log"
-        started = time.time()
+        started = production_clock.now()
         with open(log_path, "wb") as log:
             # Tied to the host: a host stopped mid-assembly left this encoder running on its own (found while
             # the endurance run was restarted, 2026-11-27). Started from a worker thread that waits for it, so
@@ -1468,7 +1479,7 @@ class ModeTake:
         late = [c.get("late_by_ms") for c in self.cuts if c.get("late_by_ms") is not None]
         return {"state": "complete", "file": out_path.name, "duration": info.get("duration"), "expected_duration": round(total, 4),
                 "origin": round(origin - self.t0, 4), "pieces": pieces, "audio": audio_note, "warnings": warnings,
-                "render_seconds": round(time.time() - started, 2), "log": log_path.name, "filter": script.name,
+                "render_seconds": round(production_clock.now() - started, 2), "log": log_path.name, "filter": script.name,
                 "largest_cut_delay_ms": max(late) if late else None}
 
     @classmethod
@@ -1476,6 +1487,7 @@ class ModeTake:
         """Rebuild a stopped take from its mode record, so its program can be joined after a restart."""
         take = cls(controller, session)
         take.t0 = float(record.get("take_started_utc") or session.started_at)
+        take.utc_origin = take.t0
         absolute = lambda value: None if value is None else take.t0 + float(value)
         take.pauses = [[absolute(p.get("paused_at")), absolute(p.get("resumed_at"))] for p in record.get("pauses") or []
                        if p.get("paused_at") is not None]
@@ -1540,12 +1552,13 @@ class ModeTake:
         return {
             "schema": MODE_RECORD_SCHEMA, "session_id": self.session_id, "mode": self.mode,
             "description": MODES[self.mode], "record_data": bool(self.session.record_data),
-            "arm_preview": self.arm_preview, "state": self.state, "take_started_utc": self.t0,
+            "arm_preview": self.arm_preview, "state": self.state, "take_started_utc": self.utc_origin,
             "stopped_at": rel(self.stopped_at),
-            "times": "seconds from take_started_utc, wall clock; a segment's media_offset and first_frame_at, and a "
+            "times": "monotonic seconds from take_started_utc; a segment's media_offset and first_frame_at, and a "
                      "started cut's effective_at, are take time: wall time with the pauses before them taken out",
             "pauses": [{"paused_at": rel(start), "resumed_at": rel(end)} for start, end in self.pauses],
             "paused_seconds": round(self.paused_seconds(), 3),
+            "active_seconds": round(self.active_seconds(), 6),
             "program": None if self.mode != "main_camera" else {
                 "cuts": [{**c, "requested_at": rel(c.get("requested_at")), "effective_at": rel(c.get("effective_at"))}
                          for c in self.cuts],
@@ -1595,6 +1608,7 @@ class RecordingModeController:
         # written as the take's first events so a take started mid-show begins with the show as it is.
         self.snapshot_providers: List[Callable[[], Optional[Tuple[str, Any]]]] = []
         self._meter_positions: Dict[str, int] = {}      # file -> frames already metered
+        self._meter_growth = {}
         self._meter_first_seen: Dict[str, float] = {}   # file -> when a meter first asked for it
 
     # -- wiring --------------------------------------------------------------------------------------------
@@ -1684,7 +1698,7 @@ class RecordingModeController:
         if engine is None or not hasattr(engine, "current_files"):
             return out
         live_files: set = set()
-        now = time.time()
+        now = production_clock.now()
         for take in list(self._takes.values()):
             entries = [(e.get("source_id"), e.get("key")) for e in take.sound if e.get("key")]
             if take.microphone and take.microphone.get("key"):
@@ -1705,7 +1719,14 @@ class RecordingModeController:
                         if levels and levels.get("frames") is not None:
                             self._meter_positions[key] = levels["frames"]
                         try:
-                            age = round(now - path.stat().st_mtime, 3)
+                            stat = path.stat()
+                            previous = self._meter_growth.get(key)
+                            if previous is None:
+                                changed = now - max(0, time.time() - stat.st_mtime)
+                            else:
+                                changed = now if previous[0] != stat.st_size else previous[1]
+                            self._meter_growth[key] = (stat.st_size, changed)
+                            age = round(now - changed, 3)
                         except OSError:
                             age = None
                     born = known_for
@@ -1723,6 +1744,7 @@ class RecordingModeController:
                                 "stale": state in ("stalled", "unreadable")})
         for gone in (set(self._meter_positions) | set(self._meter_first_seen)) - live_files:   # finished pieces
             self._meter_positions.pop(gone, None)
+            self._meter_growth.pop(gone, None)
             self._meter_first_seen.pop(gone, None)
         return out
 
@@ -1742,6 +1764,10 @@ class RecordingModeController:
             return []
         take = ModeTake(self, session, audio_input=audio_input, arm_preview=arm_preview, sources_named=sources_named)
         self._takes[session.session_id] = take
+        get_pipeline = getattr(self.recording, "get_pipeline_session", None)
+        pipeline = get_pipeline(session.session_id) if get_pipeline else None
+        if pipeline is not None:
+            pipeline.bind_take(take.active_seconds, lambda: take.state == "recording")
         self._subscribe()
         self._witness(session, "mode_started", record_data=bool(session.record_data), arm_preview=take.arm_preview)
         try:
@@ -1816,7 +1842,7 @@ class RecordingModeController:
                 self._assemblies.pop(done, None)
         return artifacts if take.mode != "camcorder" else None
 
-    async def set_paused(self, session_id: str, paused: bool) -> Optional[List[Dict[str, Any]]]:
+    async def set_paused(self, session_id: str, paused: bool, *, at=None) -> Optional[List[Dict[str, Any]]]:
         """Pause or resume what this take's mode records itself (and its show data, in every mode).
 
         None when no take of that id is recording here. Otherwise the sources that did not pause or resume
@@ -1824,7 +1850,7 @@ class RecordingModeController:
         take = self._takes.get(session_id)
         if take is None:
             return None
-        return await take.set_paused(paused)
+        return await take.set_paused(paused, at=at)
 
     def start_problems(self, session_id: str) -> List[Dict[str, Any]]:
         """Anything this mode could not start, in the same shape as the camcorder path's capture errors."""
@@ -1870,6 +1896,14 @@ class RecordingModeController:
         task.add_done_callback(_report_task_failure)
         self._assemblies[session_id] = task
         return await asyncio.shield(task)
+
+    def live_timing(self, session_id: str) -> Dict[str, float]:
+        take = self._takes.get(session_id)
+        if take is None:
+            return {}
+        at = take.stopped_at or production_clock.media_time()
+        return {"active_seconds": round(max(0.0, take._clock(at) - take.t0), 6),
+                "take_age_seconds": round(max(0.0, at - take.t0), 6)}
 
     def status(self, session_id: str) -> Dict[str, Any]:
         take = self._takes.get(session_id) or self._finished.get(session_id)

@@ -383,12 +383,37 @@ def test_control_room_recorded_audio_after_reload(tmp_path, production_browser, 
         expect(page.locator("#rec-active-id")).to_have_text(sid, timeout=15000)
         expect(meter).to_contain_text("dBFS", timeout=25000)
         expect(page.get_by_label("Host microphone")).to_be_disabled()
+        pause = page.locator("#operatorPause")
+        timer = page.locator("#rec-active-timer")
+        pause.click()
+        expect(pause).to_have_text("RESUME", timeout=15000)
+        expect(timer).to_contain_text("Active ")
+        page.wait_for_timeout(350)
+        frozen, age = timer.inner_text().split(" · ")
+        page.reload()
+        recorder.click()
+        expect(pause).to_have_text("RESUME", timeout=15000)
+        page.evaluate("() => {const original=Date.now.bind(Date); Date.now=()=>original()+3600000}")
+        expect(timer).to_contain_text(frozen)
+        expect(timer).not_to_contain_text(age, timeout=5000)
+        assert timer.inner_text().startswith(frozen + " · Take age 00:00:")
+        pause.click()
+        expect(pause).to_have_text("PAUSE", timeout=15000)
+        expect(timer).not_to_contain_text(frozen, timeout=5000)
+        expect(timer).to_contain_text("Active 00:00:")
         page.locator("#rec-active-panel").get_by_text("STOP", exact=True).click()
         with page.expect_response("**/api/studio/actions/recording.stop") as stop:
             page.locator("[data-confirm-ok]").click()
         assert stop.value.ok, stop.value.text()
         result = stop.value.json()["result"]
         assert result["session_id"] == sid and result["state"] == "stopped"
+        folder = tmp_path / "recordings" / sid
+        mode = json.loads((folder / MODE_RECORD_FILE).read_text())
+        edit = json.loads((folder / "session.json").read_text())
+        assert mode["paused_seconds"] > 0
+        assert mode["active_seconds"] == pytest.approx(mode["stopped_at"] - mode["paused_seconds"], abs=.002)
+        assert edit["duration"] == pytest.approx(mode["active_seconds"], abs=.001)
+        assert result["active_seconds"] == pytest.approx(edit["duration"], abs=.001)
         assert any(a["name"].endswith(".wav") and a["size_bytes"] > 48000 for a in result["artifacts"])
         expect(meter).to_have_text("")
         assert not errors

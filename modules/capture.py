@@ -20,6 +20,7 @@ Environment:
 """
 from __future__ import annotations
 
+from modules import production_clock
 import asyncio
 from .armed_microphone import ArmedMicrophone
 import logging
@@ -268,7 +269,7 @@ def _measure_pieces(cp: "_CaptureProcess") -> None:
 
 
 def _piece_timing(cp: "_CaptureProcess", pieces: List["_Piece"], end: float) -> List[dict]:
-    """Where each piece of this recording sits on the wall clock (time.time()), so files can be lined up.
+    """Where each piece of this recording sits on the shared media clock, so files can be lined up.
 
     Every piece is anchored at its end. A pause or stop asks FFmpeg to finish at a known moment (``stopped_at``),
     so the piece's first sample is that moment less its real length. When FFmpeg ended on its own before that
@@ -279,10 +280,12 @@ def _piece_timing(cp: "_CaptureProcess", pieces: List["_Piece"], end: float) -> 
     for index, piece in enumerate(pieces, 1):
         stop = piece.stopped_at or end
         media = cp.piece_seconds.get(piece.path.name)
-        exited = None
+        # Progress EOF and stop share a clock even across a system date change.
+        exited = piece.exited_at
         try:
-            if piece.log_path and piece.log_path.exists():
-                exited = piece.log_path.stat().st_mtime
+            if exited is None and piece.log_path and piece.log_path.exists():
+                age = time.time() - piece.log_path.stat().st_mtime
+                exited = max(piece.started_at, production_clock.media_time() - age)
         except OSError:
             exited = None
         ended_early = exited is not None and exited < stop - 1.0
@@ -387,6 +390,7 @@ class _Piece:
     stopped_at: Optional[float] = None
     returncode: Optional[int] = None
     content_start: Optional[float] = None     # measured: the wall time this piece's first sample was recorded
+    exited_at: Optional[float] = None
 
 
 class _ClockProbe:
@@ -409,6 +413,7 @@ class _ClockProbe:
 
     def __init__(self, spawned_at: float):
         self.spawned_at = spawned_at
+        self.exited_at: Optional[float] = None
         self.best: Optional[float] = None
         self.reports = 0
         self.task: Optional[asyncio.Task] = None
@@ -434,10 +439,11 @@ class _ClockProbe:
             while True:
                 line = await stream.readline()
                 if not line:
+                    self.exited_at = production_clock.media_time()
                     return
                 if line.startswith(b"out_time_us="):
                     try:
-                        self.observe(time.time(), int(line.split(b"=", 1)[1]) / 1_000_000)
+                        self.observe(production_clock.media_time(), int(line.split(b"=", 1)[1]) / 1_000_000)
                     except ValueError:
                         pass
         except (asyncio.CancelledError, ConnectionError, OSError):
@@ -468,7 +474,7 @@ class _CaptureProcess:
     source_id: str
     output_path: Path
     proc: asyncio.subprocess.Process
-    started_at: float = field(default_factory=time.time)
+    started_at: float = field(default_factory=production_clock.media_time)
     log_path: Optional[Path] = None
     stopped_at: Optional[float] = None
     cmd: List[str] = field(default_factory=list)     # the FFmpeg command; its last item is the file it writes
@@ -503,12 +509,13 @@ class _CaptureProcess:
         if not self.paused:
             pieces.append(_Piece(self.current_path, self.log_path, self.piece_started_at,
                                  self.stopped_at or at, self.proc.returncode,
-                                 self.feed.first_sample if self.feed else (self.clock.content_start if self.clock else None)))
+                                 self.feed.first_sample if self.feed else (self.clock.content_start if self.clock else None),
+                                  self.clock.exited_at if self.clock else None))
         return pieces
 
     def suspended_seconds(self, at: Optional[float] = None) -> float:
         """Seconds this source has been paused, counting a pause still in progress."""
-        current = ((at or time.time()) - self.paused_since) if self.paused_since is not None else 0.0
+        current = ((at or production_clock.media_time()) - self.paused_since) if self.paused_since is not None else 0.0
         return self.paused_seconds + max(0.0, current)
 
     async def _finish(self) -> None:
@@ -545,11 +552,12 @@ class _CaptureProcess:
         """Finish this source's current piece. False when there was nothing recording to pause."""
         if self.paused or (self.proc.returncode is not None and not self.ending_together):
             return False
-        at = time.time()
+        at = production_clock.media_time()
         await self._finish()
         await self._clock_done()
         self.pieces.append(_Piece(self.current_path, self.log_path, self.piece_started_at, at, self.proc.returncode,
-                                  self.feed.first_sample if self.feed else (self.clock.content_start if self.clock else None)))
+                                  self.feed.first_sample if self.feed else (self.clock.content_start if self.clock else None),
+                                  self.clock.exited_at if self.clock else None))
         self.paused, self.paused_since = True, at
         logger.info("Capture for %s paused (piece %d ended, rc=%s)", self.source_id, len(self.pieces),
                     self.proc.returncode)
@@ -560,7 +568,7 @@ class _CaptureProcess:
         # retaining its handle for artifact registration. That later stop must
         # not extend the capture window after the process finished.
         if self.stopped_at is None or self.proc.returncode is None:
-            self.stopped_at = time.time()
+            self.stopped_at = production_clock.media_time()
         if self.feed:
             await self.feed.close()
         if self.paused:
@@ -790,7 +798,7 @@ class FFmpegCaptureEngine:
         try:
             # FFmpeg's own output is kept next to the take: it is the only record of why an encode failed or lagged.
             with open(log_path, "wb") as log_file:
-                spawned = time.time()
+                spawned = production_clock.media_time()
                 proc = await asyncio.create_subprocess_exec(
                     *run,
                     stdin=asyncio.subprocess.PIPE,
@@ -880,7 +888,7 @@ class FFmpegCaptureEngine:
 
     def _report_for(self, cp: "_CaptureProcess") -> dict:
         """What this source's recording did, read from FFmpeg's own progress lines (every piece of it)."""
-        end = cp.stopped_at or time.time()
+        end = cp.stopped_at or production_clock.media_time()
         pieces = cp.all_pieces(end)
         speed, encoded, any_unopened, recorded = None, None, False, 0.0
         warnings: List[str] = []
@@ -1218,7 +1226,7 @@ class FFmpegCaptureEngine:
         if "-re" in cmd:
             # A file camera plays on while the take is paused, as a live one does: it comes back where it has got to.
             at = cmd.index("-re") + 1
-            cmd[at:at] = ["-ss", f"{time.time() - cp.started_at:.3f}"]
+            cmd[at:at] = ["-ss", f"{production_clock.media_time() - cp.started_at:.3f}"]
         if cp.feed:
             if not cp.feed.fresh():
                 return {"source_id": cp.source_id, "phase": "resume", "error": "Microphone stopped delivering samples"}
@@ -1229,7 +1237,7 @@ class FFmpegCaptureEngine:
                 cp.feed.detach()
             return {"source_id": cp.source_id, "phase": "resume",
                     "error": "FFmpeg could not be started again after the pause; see the server log"}
-        now = time.time()
+        now = production_clock.media_time()
         cp.proc, cp.log_path, cp.current_path, cp.piece_started_at = fresh.proc, fresh.log_path, path, fresh.started_at
         cp.clock = fresh.clock
         if cp.feed:

@@ -5,6 +5,7 @@ Rear View Foresight LLC — Feic Mo Chroí — 2026-03-25
 """
 from __future__ import annotations
 import asyncio, inspect, json, logging, math, time
+from modules import production_clock
 from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
@@ -102,6 +103,7 @@ class TimelinePlayer:
         self._timeline: Optional[TimelineDefinition]=None; self._state=TimelineState.IDLE
         self._start_time=0.0; self._pause_offset=0.0; self._pause_time=0.0
         self._position = 0.0
+        self._revision = 0
         self._skipped: Set[int] = set()
         self._tick_rate=tick_rate; self._handlers: Dict[EventType,List[Callable]]={}
         self._on_complete: List[Callable]=[]; self._on_error: List[Callable]=[]
@@ -110,19 +112,19 @@ class TimelinePlayer:
     def state(self): return self._state
     @property
     def elapsed(self):
-        if self._state==TimelineState.RUNNING: return time.monotonic()-self._start_time-self._pause_offset
+        if self._state==TimelineState.RUNNING: return production_clock.now()-self._start_time-self._pause_offset
         elif self._state==TimelineState.PAUSED: return self._pause_time-self._start_time-self._pause_offset
         return self._position
     @property
     def progress(self):
         return min(1.0,self.elapsed/self._timeline.duration) if self._timeline else 0
-    def clocks(self):
+    def clocks(self, elapsed=None):
         """The two show clocks, or None when no timeline is loaded.
 
         elapsed is how far into the show; remaining is how much is left to the show's set length, and is None for a
         show with no set length. Remaining goes negative, shown with a minus, once the show runs past its set length."""
         if not self._timeline: return None
-        tl=self._timeline; rate=tl.frame_rate; elapsed=max(0.0,self.elapsed)
+        tl=self._timeline; rate=tl.frame_rate; elapsed=max(0.0,self.elapsed if elapsed is None else elapsed)
         remaining=None if tl.set_length is None else tl.set_length-elapsed
         return {"frame_rate":rate,"set_length":tl.set_length,
                 "elapsed":round(elapsed,3),"elapsed_time_code":format_time_code(elapsed,rate),
@@ -151,7 +153,8 @@ class TimelinePlayer:
     def seek(self, position: float):
         if not self._timeline or not math.isfinite(position) or not 0 <= position <= self._timeline.duration:
             raise ValueError("Seek position outside the timeline")
-        now = time.monotonic()
+        self._revision += 1
+        now = production_clock.now()
         self._position = position
         self._start_time = now - position
         self._pause_offset = 0.0
@@ -177,21 +180,24 @@ class TimelinePlayer:
                 pass
             self._task = None
     async def pause(self):
-        if self._state==TimelineState.RUNNING: self._state=TimelineState.PAUSED; self._pause_time=time.monotonic()
+        if self._state==TimelineState.RUNNING: self._state=TimelineState.PAUSED; self._pause_time=production_clock.now()
     async def resume(self):
-        if self._state==TimelineState.PAUSED: self._pause_offset+=time.monotonic()-self._pause_time; self._state=TimelineState.RUNNING
+        if self._state==TimelineState.PAUSED: self._pause_offset+=production_clock.now()-self._pause_time; self._state=TimelineState.RUNNING
     def status(self):
+        elapsed = self.elapsed
+        progress = min(1.0, elapsed / self._timeline.duration) if self._timeline else 0
         return {"state":self._state.value,"timeline":self._timeline.name if self._timeline else None,
-                "elapsed":round(self.elapsed,2),"progress":round(self.progress,3),
+                "elapsed":round(elapsed,2),"progress":round(progress,3),
                 "duration":self._timeline.duration if self._timeline else 0,
                 "events_fired":sum(1 for e in (self._timeline.events if self._timeline else []) if e.fired),
                 "events_failed":sum(1 for e in (self._timeline.events if self._timeline else []) if e.error),
-                "clocks":self.clocks()}
+                "clocks":self.clocks(elapsed)}
     def get_log(self): return list(self._log)
     async def _run(self):
         try:
             while self._state in (TimelineState.RUNNING,TimelineState.PAUSED):
                 if self._state==TimelineState.PAUSED: await asyncio.sleep(0.1); continue
+                revision = self._revision
                 el=self.elapsed
                 for index, ev in enumerate(self._timeline.events):
                     if index not in self._skipped and not ev.fired and el >= ev.t:
@@ -199,8 +205,19 @@ class TimelinePlayer:
                         if self._state == TimelineState.FAILED:
                             self._position = el
                             return
+                        if self._state != TimelineState.RUNNING or revision != self._revision:
+                            break
+                if self._state != TimelineState.RUNNING or revision != self._revision:
+                    continue
                 if el>=self._timeline.duration:
-                    if self._timeline.loop: self._reset(); self._start_time=time.monotonic(); self._pause_offset=0
+                    if self._timeline.loop:
+                        # Keep the original phase across slow handlers and missed ticks.
+                        # Skip wholly missed cycles instead of replaying stale actions.
+                        duration = self._timeline.duration
+                        self._start_time += el - (el % duration)
+                        self._reset()
+                        await asyncio.sleep(0)
+                        continue
                     else:
                         self._position = self._timeline.duration
                         self._state=TimelineState.COMPLETE
@@ -246,7 +263,7 @@ class TimelinePlayer:
             "active": True,
             "timeline": self._timeline.name,
             "elapsed": round(elapsed, 2),
-            "progress": round(self.progress, 3),
+            "progress": round(min(1.0, elapsed / self._timeline.duration), 3),
             "fired_events": fired_events,
         }
 

@@ -119,6 +119,7 @@ class RecordingSession:
     # Sources that did not record properly, each {"source_id", "error", "phase"} with phase "start"
     # or "stop". Kept with the take so a reload still says which camera is missing from it.
     capture_errors: List[Dict[str, Any]] = field(default_factory=list)
+    active_seconds: Optional[float] = None
 
     def to_dict(self) -> Dict:
         return {
@@ -131,6 +132,7 @@ class RecordingSession:
             "countdown_seconds": self.countdown_seconds,
             "state": self.state.value,
             "started_at": self.started_at,
+            **({"active_seconds": self.active_seconds} if self.active_seconds is not None else {}),
             "updated_at": self.updated_at,
             "ended_at": self.ended_at,
             "recovery": self.recovery,
@@ -593,7 +595,10 @@ class RecordingService:
         if session.state == RecordingState.STOPPED:
             return session
         ended_at = time.time()
-        self._commit_metadata(session, state=RecordingState.STOPPED, ended_at=ended_at, updated_at=ended_at)
+        pipeline = self._pipeline_sessions.get(session_id)
+        duration = pipeline.duration if pipeline else None
+        self._commit_metadata(session, state=RecordingState.STOPPED, ended_at=ended_at, updated_at=ended_at,
+                              active_seconds=duration)
         
         # NEW: Stop pipeline session and log summary
         pipeline = self._pipeline_sessions.pop(session_id, None)
@@ -634,7 +639,7 @@ class RecordingService:
             except ImportError:
                 pass
         
-        self._blackbox_event("recording.state", actor=session.operator, data={"session_id": session.session_id, "state": "stopped", "duration_sec": round((session.ended_at or time.time()) - session.started_at, 3)})
+        self._blackbox_event("recording.state", actor=session.operator, data={"session_id": session.session_id, "state": "stopped", "duration_sec": round(duration, 3) if duration is not None else None})
         logger.info("Recording session %s stopped", session_id)
         return session
 
@@ -1326,6 +1331,11 @@ class RecordingService:
                 for name in data_files):
             raise ValueError("Invalid recording data file list")
         session.data_files = list(dict.fromkeys(data_files))
+        active = payload.get("active_seconds")
+        if active is not None:
+            if type(active) not in (int, float) or not math.isfinite(active) or active < 0:
+                raise ValueError("Invalid active recording duration")
+            session.active_seconds = active
         session.capture_errors = _capture_errors_from(payload.get("capture_errors"))
         session.artifacts = [
             RecordingArtifact(

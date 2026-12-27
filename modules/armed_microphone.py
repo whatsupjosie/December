@@ -1,4 +1,5 @@
 """One open device, separate PCM gates for each confirmed recording interval."""
+from modules import production_clock
 import asyncio
 import secrets
 import time
@@ -29,7 +30,7 @@ class ArmedMicrophone:
                 self.last = time.monotonic()
                 self.ready.set()
                 if self.started is not None and self.first_sample is None:
-                    self.first_sample = max(self.started, time.time() - 0.010)
+                    self.first_sample = max(self.started, production_clock.media_time() - 0.010)
                 if self.writer is not None:
                     self.writer.write(block)
                     await asyncio.wait_for(self.writer.drain(), 3)
@@ -58,7 +59,7 @@ class ArmedMicrophone:
     def begin(self):
         self.first_sample = None
         self.pending = bytearray()
-        self.started = time.time()
+        self.started = production_clock.media_time()
 
     def attach(self, cp):
         cp.feed = self
