@@ -737,6 +737,73 @@ class Request:
         return base if self.size == DEFAULT_SIZE else f"{base}_{self.size}"
 
 
+def _mix_command(cmd, sound, timeline, duration, *, first_input):
+    """Use identical piece boundaries, channel gains and pause handling for both outputs."""
+    video_map = ["-map", "0:v"] if first_input else []
+    placements: List[Dict[str, Any]] = []
+    sound_notes: List[str] = []
+    graph: List[str] = []
+    labels: List[str] = []
+    for i, track in enumerate(sound):
+        cmd += ["-i", str(track.path)]
+        placed, note = sound_placement(track, timeline)
+        if note:
+            sound_notes.append(note)
+        placements.append({"file": track.path.name, "pieces": placed})
+        steps = timeline.gain_steps(track.source_id)
+        volume = ""
+        if steps is not None:
+            # The intended Program mix: this source's channel level, step by step, on take time (the delayed
+            # stream's own clock starts at the take's start). g0 + (g1-g0)*gte(t,t1) + ...
+            expr = f"{steps[0][1]:.6f}" + "".join(f"+({g - steps[n][1]:.6f})*gte(t,{t:.6f})"
+                                                  for n, (t, g) in enumerate(steps[1:]) if g != steps[n][1])
+            volume = f",volume='{expr}':eval=frame"
+        placements[-1]["mix"] = None if steps is None else [{"at": round(t, 4), "gain": round(g, 6)} for t, g in steps]
+        if steps is None:
+            sound_notes.append(f"{track.path.name}: no Program channel names {track.source_id}, so it is at full level")
+        for k, piece in enumerate(placed):
+            label = f"s{i}_{k}"
+            trim = f"atrim=start={piece['from']:.6f}" + (f":duration={piece['length']:.6f}" if piece["length"] else "")
+            delay = int(round(piece["at"] * 1000))
+            graph.append(f"[{i + first_input}:a]{trim},asetpts=PTS-STARTPTS,aresample=48000,adelay={delay}:all=1{volume}[{label}]")
+            labels.append(f"[{label}]")
+    if labels:
+        # The placed pieces are mixed over silence exactly as long as the take, and the mix takes the silence's length:
+        # never shorter (a source that stopped early) and never longer. (An open-ended apad after a mix of delayed
+        # pieces never ends in FFmpeg 6.1; reproduced 2026-11-26.)
+        graph.append(f"anullsrc=channel_layout=stereo:sample_rate=48000:duration={duration:.6f}[bed]")
+        graph.append("[bed]" + "".join(labels) +
+                     f"amix=inputs={len(labels) + 1}:normalize=0:duration=first:dropout_transition=0[a]")
+        cmd += ["-filter_complex", ";".join(graph), *video_map, "-map", "[a]", "-c:a", "aac", "-b:a", "192k"]
+    else:
+        cmd += video_map
+    return placements, sound_notes, bool(labels)
+
+
+def preview_audio(take_dir: Path) -> bytes:
+    sound = take_sound(take_dir)
+    if not sound:
+        return b""
+    ffmpeg = _ffmpeg()
+    if not ffmpeg:
+        raise ReconstructionError("Preview sound needs FFmpeg.")
+    timeline = ShowTimeline.read(take_dir / SHOW_DATA_FILE)
+    if not 0 < timeline.duration <= 600:
+        raise ReconstructionError("Use Rebuild video for audio outside the ten-minute preview limit.")
+    if any(t.path.is_symlink() or t.path.suffix.lower() not in (".wav", ".flac", ".m4a", ".aac", ".ogg", ".mp3", ".webm", ".mkv", ".mp4") for t in sound):
+        raise ReconstructionError("Unsupported preview track.")
+    cmd = [ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error"]
+    _, _, audible = _mix_command(cmd, sound, timeline, timeline.duration, first_input=0)
+    if not audible:
+        return b""
+    cmd += ["-t", str(timeline.duration), "-movflags", "frag_keyframe+empty_moov", "-f", "mp4", "pipe:1"]
+    try:
+        result = subprocess.run(cmd, capture_output=True, timeout=90, check=True)
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise ReconstructionError("Could not mix this take’s preview audio.") from exc
+    return result.stdout
+
+
 async def reconstruct(take_dir: Path, request: Request, *, progress: Optional[Callable[[Dict[str, Any]], None]] = None,
                       cancelled: Optional[Callable[[], bool]] = None, browser: Optional[Dict[str, Any]] = None
                       ) -> Dict[str, Any]:
@@ -769,43 +836,7 @@ async def reconstruct(take_dir: Path, request: Request, *, progress: Optional[Ca
     cmd = [ffmpeg, "-hide_banner", "-loglevel", "error", "-n",
            "-f", "image2pipe", "-framerate", str(fps), "-c:v", "mjpeg" if settings["format"] == "jpeg" else "png",
            "-i", "pipe:0"]
-    placements: List[Dict[str, Any]] = []
-    sound_notes: List[str] = []
-    graph: List[str] = []
-    labels: List[str] = []
-    for i, track in enumerate(sound):
-        cmd += ["-i", str(track.path)]
-        placed, note = sound_placement(track, timeline)
-        if note:
-            sound_notes.append(note)
-        placements.append({"file": track.path.name, "pieces": placed})
-        steps = timeline.gain_steps(track.source_id)
-        volume = ""
-        if steps is not None:
-            # The intended Program mix: this source's channel level, step by step, on take time (the delayed
-            # stream's own clock starts at the take's start). g0 + (g1-g0)*gte(t,t1) + ...
-            expr = f"{steps[0][1]:.6f}" + "".join(f"+({g - steps[n][1]:.6f})*gte(t,{t:.6f})"
-                                                  for n, (t, g) in enumerate(steps[1:]) if g != steps[n][1])
-            volume = f",volume='{expr}':eval=frame"
-        placements[-1]["mix"] = None if steps is None else [{"at": round(t, 4), "gain": round(g, 6)} for t, g in steps]
-        if steps is None:
-            sound_notes.append(f"{track.path.name}: no Program channel names {track.source_id}, so it is at full level")
-        for k, piece in enumerate(placed):
-            label = f"s{i}_{k}"
-            trim = f"atrim=start={piece['from']:.6f}" + (f":duration={piece['length']:.6f}" if piece["length"] else "")
-            delay = int(round(piece["at"] * 1000))
-            graph.append(f"[{i + 1}:a]{trim},asetpts=PTS-STARTPTS,aresample=48000,adelay={delay}:all=1{volume}[{label}]")
-            labels.append(f"[{label}]")
-    if labels:
-        # The placed pieces are mixed over silence exactly as long as the take, and the mix takes the silence's length:
-        # never shorter (a source that stopped early) and never longer. (An open-ended apad after a mix of delayed
-        # pieces never ends in FFmpeg 6.1; reproduced 2026-11-26.)
-        graph.append(f"anullsrc=channel_layout=stereo:sample_rate=48000:duration={duration:.6f}[bed]")
-        graph.append("[bed]" + "".join(labels) +
-                     f"amix=inputs={len(labels) + 1}:normalize=0:duration=first:dropout_transition=0[a]")
-        cmd += ["-filter_complex", ";".join(graph), "-map", "0:v", "-map", "[a]", "-c:a", "aac", "-b:a", "192k"]
-    else:
-        cmd += ["-map", "0:v"]
+    placements, sound_notes, _ = _mix_command(cmd, sound, timeline, duration, first_input=1)
     # Colors: the frames are converted with the HD (BT.709) matrix and the file says so. Left to FFmpeg's default, the
     # older SD matrix is used and nothing is written down, players read it as HD, and greens and reds come out wrong
     # (a green of 30,140,60 played back as 19,123,56; measured 2026-12-06). The frames themselves are labelled too

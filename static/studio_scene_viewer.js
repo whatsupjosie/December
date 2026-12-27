@@ -1,3 +1,5 @@
+const follow = document.getElementById("program");
+let cut=null;
 const marker = document.getElementById("marker");
 const take = decodeURIComponent(location.hash.slice(1));
 const base = "/api/recording/" + encodeURIComponent(take);
@@ -7,6 +9,7 @@ const status = document.getElementById("status");
 const renderer = window.PubCastReconstruct;
 const packages = renderer.packages();
 const play = document.getElementById("play");
+const sound = document.getElementById("sound");
 const save = document.getElementById("export");
 const download = document.getElementById("download");
 const canvas = document.getElementById("out");
@@ -14,13 +17,16 @@ const mime = canvas.captureStream && window.MediaRecorder && ["video/mp4;codecs=
   .find(type=>MediaRecorder.isTypeSupported(type));
 if (!mime) save.title="This browser cannot record MP4. Use Rebuild video on a host with Chromium and FFmpeg.";
 let current, playback, signature;
-function beginExport(controller) {
+function beginExport(controller,audioTrack) {
+  const format=audioTrack?["video/mp4;codecs=avc1.42001f,mp4a.40.2","video/mp4"].find(t=>MediaRecorder.isTypeSupported(t)):mime;
+  if(!format)throw Error("MP4 with sound is unavailable in this browser.");
   const stream = canvas.captureStream(30);
+  if(audioTrack)stream.addTrack(audioTrack);
   const chunks = [];
   let recorder, failure, bytes = 0;
   const release = ()=>stream.getTracks().forEach(track=>track.stop());
   try {
-    recorder = new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:5000000});
+    recorder = new MediaRecorder(stream,{mimeType:format,videoBitsPerSecond:5000000});
     const done = new Promise(resolve=>{recorder.onstop=resolve;});
     recorder.onerror = e=>{failure=e.error||Error("MP4 encoding failed.");controller.abort();};
     recorder.ondataavailable = e=>{
@@ -40,7 +46,7 @@ function beginExport(controller) {
         if(!chunks.length)throw Error("The browser produced no MP4 frames.");
         if(download.href)URL.revokeObjectURL(download.href);
         download.href=URL.createObjectURL(new Blob(chunks,{type:"video/mp4"}));
-        download.download=take.replace(/[^a-z0-9_-]/gi,"_")+"-silent-preview.mp4";
+        download.download=take.replace(/[^a-z0-9_-]/gi,"_")+(audioTrack?"-preview.mp4":"-silent-preview.mp4");
         download.hidden=false;
       } finally {release();}
     };
@@ -67,10 +73,20 @@ async function read(path) {
   return data;
 }
 
-function draw(dt = 0, events = []) {
+function draw(dt = 0, events = [], seconds = current.seconds) {
   const cameras = packages[current.scene.package].cameras;
   const shot = cameras.find(camera => camera.id === angle.value);
   const frame = {animation_events:events,scene: current.scene, shot, stamp: Number(index.value), dt};
+  if(playback && follow.checked){
+    const find=id=>cameras.find(c=>"p25d_"+current.scene.package+"_"+c.id===id);
+    const next=find(cut?.source), previous=find(cut?.previous);
+    if(!next)frame.black_output=true;
+    else if(previous&&cut.duration>0&&seconds<cut.at+cut.duration){
+      frame.shot=previous;
+      frame.mix_to=next;
+      frame.mix=Math.max(0,(seconds-cut.at)/cut.duration);
+    }else frame.shot=next;
+  }
   renderer.inspectFrame(frame);
   status.textContent = "Update " + index.value + " of " + index.max +
     " · " + current.seconds.toFixed(2) + " s · " + current.scene.package + (playback?" · playing":" · still preview");
@@ -137,12 +153,31 @@ async function run(exportVideo) {
   const signal = controller.signal;
   save.disabled = index.disabled = angle.disabled = true;
   if(exportVideo)download.hidden=true;
-  let finish, completed=false;
+  cut=null;
+  follow.disabled=sound.disabled=true;
+  let finish, completed=false, context, player, track, url;
   play.textContent = "Stop";
   status.textContent = "Opening recording…";
   marker.textContent="";
   let count=0, clock=0, start;
   try {
+    if(sound.checked){
+      context=new AudioContext();
+      await context.resume();
+      status.textContent="Mixing recorded sound…";
+      const response=await fetch(base+"/scene-audio",{cache:"no-store",signal});
+      if(response.status===204)throw Error("No recorded sound. Uncheck Take sound to play silently.");
+      if(!response.ok)throw Error((await response.json()).detail||"Audio preview failed.");
+      url=URL.createObjectURL(await response.blob());
+      player=new Audio(url);
+      const node=context.createMediaElementSource(player);
+      node.connect(context.destination);
+      if(exportVideo){
+        const capture=context.createMediaStreamDestination();
+        node.connect(capture);
+        track=capture.stream.getAudioTracks()[0];
+      }
+    }
     // Clear any retained gesture and seat weights when restarting a take.
     for(const actor of current.scene.performers) window.PubCastGLB.clear(actor.id);
     signature = null;
@@ -153,13 +188,19 @@ async function run(exportVideo) {
         while (clock < target) {
           const now = await new Promise(resolve=>requestAnimationFrame(resolve));
           signal.throwIfAborted();
-          const next = Math.min(target,(now-start)/1000);
+          if(player?.error)throw Error("Playback of the recorded sound failed.");
+          const next = Math.min(target,player&&!player.ended?player.currentTime:(now-start)/1000);
           if(next<=clock)continue;
-          draw(Math.min(.1,next-clock));
+          draw(Math.min(.1,next-clock),[],next);
           clock = next;
         }
       }
       if (item.end != null) break;
+      if(item.switch){
+        cut={...item.switch,at:target};
+        if(count&&follow.checked)draw(0,[],target);
+        continue;
+      }
       if(item.marker){
         const {room,program,preview,audio,jeremy}=item.marker;
         const levels=Object.entries(audio.rms_dbfs).map(([k,v])=>k+" "+v+" dBFS").join(", ");
@@ -171,9 +212,14 @@ async function run(exportVideo) {
       signal.throwIfAborted();
       current = item;
       index.value = ++count;
-      angle.disabled = exportVideo;
+      angle.disabled = exportVideo||follow.checked;
       if(count===1) {
-        if(exportVideo)finish=beginExport(controller);
+        if(player)player.currentTime=target;
+        if(exportVideo)finish=beginExport(controller,track);
+        if(player){
+          signal.addEventListener("abort",()=>player.pause(),{once:true});
+          await player.play();
+        }
         clock = target;
         start = performance.now()-target*1000;
       }
@@ -185,11 +231,15 @@ async function run(exportVideo) {
   } catch(error) {
     status.textContent = signal.aborted ? "Stopped at update "+index.value : error.message;
   } finally {
+    player?.pause();
     if(finish){
       try {await finish(completed);}
       catch(error){status.textContent=error.message;}
     }
     controller.abort();
+    if(url)URL.revokeObjectURL(url);
+    if(context)await context.close().catch(()=>{});
+    follow.disabled=sound.disabled=false;
     playback = null;
     save.disabled = !mime;
     play.textContent = "Play from start";

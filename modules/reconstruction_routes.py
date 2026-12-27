@@ -18,14 +18,14 @@ import uuid
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request as HTTPRequest
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.responses import Response, FileResponse, JSONResponse, StreamingResponse
 from modules.performance_capture import PerformanceFrame
 from modules.persistence import read_json, write_json
 
 from modules.recording import RecordingState
 from modules.recording_modes import SHOW_DATA_FILE, iter_show_data
 from modules.reconstruction import (HOST_DIR, DEFAULT_SIZE, FPS_CHOICES, QUALITY, SIZES, ReconstructionError, Request,
-                                    check_camera, find_browser, reconstruct)
+                                    check_camera, find_browser, preview_audio, reconstruct)
 from modules.route_security import require_role
 
 logger = logging.getLogger("pubcast.reconstruction_routes")
@@ -109,6 +109,7 @@ class ReconstructionService:
                 for item in iter_show_data(path):
                     if item.get("header"):
                         origin = item.get("utc_origin")
+                        yield json.dumps({"seconds": 0, "switch": {"source": item.get("program")}}) + "\n"
                         continue
                     if item.get("footer"):
                         if origin is not None and item.get("closed_utc") is not None:
@@ -125,6 +126,14 @@ class ReconstructionService:
                     if paused is not None:
                         continue
                     elapsed = max(elapsed, stamp - offset)
+                    if kind == "camera.switch":
+                        cut = item.get("data") or {}
+                        if cut.get("destination") == "program":
+                            how = cut.get("transition") or {}
+                            length = float(how.get("duration_ms", 0))/1000 if how.get("type") == "dissolve" else 0
+                            yield json.dumps({"seconds": elapsed, "switch": {"source": cut.get("source_id"),
+                                "previous": cut.get("previous_source_id"), "duration": length}}, allow_nan=False) + "\n"
+                        continue
                     if kind == "bubble.production":
                         yield json.dumps({"seconds": elapsed, "marker": item.get("data")},
                                          allow_nan=False, separators=(",", ":")) + "\n"
@@ -281,6 +290,25 @@ def create_reconstruction_router(service: ReconstructionService) -> APIRouter:
     @router.get("/studio-replay-renderer.js", include_in_schema=False)
     async def preview_script():
         return FileResponse(HOST_DIR / "reconstruct.js", media_type="text/javascript")
+
+    audio_lock = asyncio.Lock()
+
+    @router.get("/api/recording/{session_id}/scene-audio")
+    async def scene_audio(session_id: str, identity: Dict[str, Any] = Depends(require_role("mod"))):
+        try:
+            path = service._scene_path(session_id)
+            if audio_lock.locked():
+                raise HTTPException(409, "Another preview mix is in progress.")
+            async with audio_lock:
+                data = await asyncio.to_thread(preview_audio, path.parent)
+            return Response(data, status_code=200 if data else 204, media_type="audio/mp4",
+                            headers={"Cache-Control":"no-store"})
+        except KeyError:
+            raise HTTPException(404, "Take not found") from None
+        except ReconstructionError as exc:
+            raise HTTPException(409, str(exc)) from None
+        except (OSError, ValueError, AttributeError, TypeError):
+            raise HTTPException(422, "Could not read recorded audio.") from None
 
     @router.get("/api/recording/{session_id}/scene-playback")
     async def scene_playback(session_id: str, identity: Dict[str, Any] = Depends(require_role("mod"))):

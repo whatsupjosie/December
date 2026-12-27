@@ -69,6 +69,9 @@ with TestClient(main.app) as c:
     req('POST', '/api/recording/start', dict(mode='data_only', sources=[], profile_id='web_stream', countdown_seconds=0, session_id=sid))
     assert frame(0.5)['takes_recording'] == 1
     main.program_audio_state.take_meters({'program':{'rms_dbfs':-18,'peak_dbfs':-6}},measured_by='studio')
+    assert main.app.state.production_router.recording_modes.record_event('camera.switch',dict(destination='program',
+        source_id='p25d_late_night_guest',previous_source_id='p25d_late_night_host',
+        transition=dict(type='dissolve',duration_ms=400)))==1
     marker=req('POST',room+'/production-marker')
     assert marker['takes']==1 and marker['snapshot']['audio']['rms_dbfs']=={'program':-18}
     assert frame(0.9)['takes_recording'] == 1
@@ -88,9 +91,32 @@ with TestClient(main.app) as c:
     assert restored.jobs['interrupted1']['state']=='interrupted' and not restored._tasks
     assert restored.jobs['interrupted1']['request']['camera']=='program'
     playback='/api/recording/'+sid+'/scene-playback'
+    sound_url='/api/recording/'+sid+'/scene-audio'
+    assert c.get(sound_url).status_code==204
+    import shutil, subprocess
+    if shutil.which('ffmpeg'):
+        from modules.recording_modes import MODE_RECORD_FILE
+        mode=data.parent/MODE_RECORD_FILE
+        original=mode.read_bytes()
+        sample=data.parent/'meter-fixture.wav'
+        subprocess.run(['ffmpeg','-loglevel','error','-f','lavfi','-i','sine=frequency=440:duration=1',str(sample)],check=True)
+        try:
+            mode.write_text(json.dumps({'sound':[{'file':sample.name,'source_id':'fixture'}]}))
+            mixed=c.get(sound_url)
+            assert mixed.status_code==200 and mixed.content[4:8]==b'ftyp'
+            decoded=subprocess.run(['ffmpeg','-loglevel','error','-i','pipe:0','-f','s16le','pipe:1'],
+                input=mixed.content,capture_output=True,check=True)
+            assert any(decoded.stdout)
+        finally:
+            mode.write_bytes(original)
+            sample.unlink()
     response=c.get(playback)
     assert response.status_code==200 and response.headers['cache-control']=='no-store'
     rows=[json.loads(line) for line in response.iter_lines()]
+    cuts=[row['switch'] for row in rows if 'switch' in row]
+    assert cuts[0]['source']==timeline.header.get('program') and cuts[-1]['duration']==.4
+    assert cuts[-1]['source']=='p25d_late_night_guest'
+    rows=[row for row in rows if 'switch' not in row]
     assert summary['production_markers']==1 and rows[2]['marker']==marker['snapshot']
     rows=[row for row in rows if 'marker' not in row]
     assert [row['scene'] for row in rows[:-1]]==timeline.stages
@@ -104,6 +130,7 @@ with TestClient(main.app) as c:
     c.headers['Authorization'] = 'Bearer ' + create_access_token({'sub': 'guest', 'role': 'viewer'})
     assert c.get(room+'/production').status_code==403
     assert c.post(room+'/production-marker').status_code==403
+    assert c.get(sound_url).status_code==403
     assert c.get(playback).status_code==403
     assert c.get('/api/recording/' + sid + '/scene-update?index=0').status_code == 403
 ''', tmp_path, timeout=90)
