@@ -109,7 +109,7 @@ function performanceSnapshot(){
      ...(url?{avatar_url:url}:{}),jaw:info?.jaw||0,influence:Influence.profile(p.influence),
      ...(p.response?{response:structuredClone(p.response)}:{})};
  }),influence:structuredClone(state.influence),assets,lowerThird:state.lowerThird,lowerText:state.lowerText,
- scores:state.scores.slice(),blackout:state.blackout,voxelProp:state.voxelProp?structuredClone(state.voxelProp):null};
+ scores:state.scores.slice(),blackout:state.blackout,voxelProp:stageVoxelProp(state.voxelProp)};
 }
 async function applyPerformanceStage(scene,command={}){
  const partial=command.scope==="selected",ids=new Set(command.performer_ids||[]);
@@ -232,6 +232,12 @@ function refreshCameraUI(){
  el.programShot.textContent="PGM: "+(state.remoteProgram||camera(state.programId)?.label||"—");
  el.previewShot.textContent="PVW: "+(state.remotePreview||camera(state.previewId)?.label||"—");
 }
+function stageVoxelProp(prop){
+ if(!prop)return null;
+ const {prop_id,x,y,size,angle,blocks,attachment_performer_id,attachment_height_m}=prop;
+ return {prop_id,x,y,size,angle,blocks,
+   ...(attachment_performer_id?{attachment_performer_id,attachment_height_m}:{})};
+}
 function voxelPlacementReceipt(placement){
  const {blocks,...receipt}=placement;
  return receipt;
@@ -253,11 +259,23 @@ function showVoxelPlacement(placement){
  if(placement?.prop_id&&![...select.options].some(option=>option.value===placement.prop_id))
    select.add(new Option(placement.label||placement.prop_id,placement.prop_id));
  select.value=placement?.prop_id||"";
+ if(placement?.attachment_performer_id&&select.selectedOptions[0])
+   select.selectedOptions[0].dataset.performer=placement.attachment_performer_id;
+ $("voxelAttach").checked=!!placement?.attachment_performer_id;
+ updateVoxelAttachment();
  $("voxelX").value=placement?Math.round(placement.x*100):35;
  $("voxelY").value=placement?Math.round(placement.y*100):76;
  $("voxelSize").value=placement?Math.round(placement.size*100):15;
  $("voxelAngle").value=placement?.angle??0;
  $("voxelStatus").textContent=placement?`Placed: ${placement.label||placement.prop_id}`:"No voxel prop placed.";
+}
+function updateVoxelAttachment(){
+ const performer=$("voxelProp").selectedOptions[0]?.dataset.performer;
+ $("voxelAttach").disabled=!performer;
+ if(!performer)$("voxelAttach").checked=false;
+ $("voxelAttachHelp").textContent=performer?
+   `Fitted performer: ${performer}. Set the zone center and width. The prop hides when the performer leaves.`:
+   "Choose a temporary adaptive prop fitted to a performer to enable attachment.";
 }
 let voxelRequestGeneration=0;
 async function loadVoxelPlacement(pkg){
@@ -268,7 +286,11 @@ async function loadVoxelPlacement(pkg){
  if(assets.status==="fulfilled"){
    const select=$("voxelProp");
    select.replaceChildren(new Option("None",""));
-   for(const prop of assets.value.props)select.add(new Option(prop.label,prop.prop_id));
+   for(const prop of assets.value.props){
+     const option=new Option(prop.label,prop.prop_id);
+     if(prop.attachment_performer_id)option.dataset.performer=prop.attachment_performer_id;
+     select.add(option);
+   }
  }
  if(saved.status==="fulfilled"){
    showVoxelPlacement(saved.value.placement);
@@ -282,7 +304,10 @@ async function saveVoxelPlacement(){
  if(state.session||state.startingProduction||state.voxelSaving)return;
  const pkg=state.pkg, prop_id=$("voxelProp").value;
  const placement=prop_id?{prop_id,x:Number($("voxelX").value)/100,y:Number($("voxelY").value)/100,
-   size:Number($("voxelSize").value)/100,angle:Number($("voxelAngle").value)}:null;
+   size:Number($("voxelSize").value)/100,angle:Number($("voxelAngle").value),
+   attach_on_contact:$("voxelAttach").checked}:null;
+ if(placement?.attach_on_contact&&!state.performers.some(p=>p.id===$("voxelProp").selectedOptions[0]?.dataset.performer))
+   throw Error("The fitted performer is absent. Use the exact Studio performer ID in the PubWorld fit.");
  ++voxelRequestGeneration;
  state.voxelSaving=true;setControls();
  try{
@@ -1205,6 +1230,7 @@ function initializeControls(){
  $("scoreLeft").addEventListener("click",()=>safe(()=>{state.scores[0]++;cue("score",{contestant:0,value:state.scores[0]})}));
  $("scoreRight").addEventListener("click",()=>safe(()=>{state.scores[1]++;cue("score",{contestant:1,value:state.scores[1]})}));
  $("voxelPlacement").addEventListener("submit",event=>{event.preventDefault();safe(saveVoxelPlacement);});
+ $("voxelProp").addEventListener("change",updateVoxelAttachment);
  $("refreshVoxelProps").addEventListener("click",refreshVoxelPlacement);
  $("backFile").addEventListener("change",e=>safe(()=>chooseImage(e.target,"back")));
  $("frontFile").addEventListener("change",e=>safe(()=>chooseImage(e.target,"front")));

@@ -135,13 +135,13 @@ function projectVoxelProp(prop) {
  return {faces,center:(minX+maxX)/2,bottom:maxY,width:maxX-minX};
 }
 
-function drawVoxelProp(ctx,prop,shift){
+function drawVoxelProp(ctx,prop,shift,attachment){
  if(!prop?.blocks?.length)return;
  let model=voxelGeometry.get(prop);
  if(!model){model=projectVoxelProp(prop);voxelGeometry.set(prop,model);}
  if(!model.width)return;
  ctx.save();
- ctx.translate(prop.x*W-shift*.65,prop.y*H);
+ ctx.translate(attachment?.x??(prop.x*W-shift*.65),attachment?.y??(prop.y*H));
  const scale=prop.size*W/model.width;
  ctx.scale(scale,scale);ctx.translate(-model.center,-model.bottom);
  for(const face of model.faces){
@@ -171,7 +171,8 @@ function paintWorld(c,pkg,state,shot,dt,s,x0,y0,zoom){
  const assets=state.assets||{};
  drawBack(c,pkg,assets,shift);
  drawMiddle(c,pkg,assets,shift);
- drawVoxelProp(c,state.voxelProp,shift);
+ const prop=state.voxelProp;
+ if(!prop?.attachment_performer_id)drawVoxelProp(c,prop,shift);
  const glb=state.avatarBridge;
  for(const p of state.performers||[]){
     const pos=p.position||[.5,.82];
@@ -183,6 +184,17 @@ function paintWorld(c,pkg,state,shot,dt,s,x0,y0,zoom){
     const x=pos[0]*W+(Number.isFinite(body[0])?body[0]:0)*metresToPixels;
     const y=pos[1]*H+(Number.isFinite(body[2])?body[2]:0)*metresToPixels*.35;
     if(!glb?.has?.(p.id)) continue; // no fake sprite fallback
+    // Contact is a stage blocking zone. Draw the overlay at the same projected
+    // foot anchor as the assigned avatar. The original placement stays saved.
+    if(prop?.attachment_performer_id===p.id){
+      const radius=prop.size*W/2;
+      const dx=(pos[0]-prop.x)*W;
+      const dy=(pos[1]-prop.y)*H/.35;
+      if(Math.hypot(dx,dy)<=radius){
+        const mountHeight=prop.attachment_height_m??0;
+        drawVoxelProp(c,prop,shift,{x,y:y-mountHeight*metresToPixels});
+      }
+    }
     try{if(glb.draw(c,p.id,x,y,height,{vx:p.vx||0,vy:p.vy||0,moving:!!p.moving,dt:dt||0,pxScale:(state.pixelScale||1)*zoom,
       response:p.response,cacheFrame:true,reuseFrame:state.reuseActorFrame===true,frameStamp:state.actorFrameStamp})===false)
         throw Error("renderer declined the actor frame");}

@@ -8,6 +8,7 @@ from modules.visual_patch_proposals import PropFitRequest, propose_visual_patch
 from modules.visual_patch_approval_bridge import submit_approved_visual_patch, VisualPatchApprovalError
 from modules.pubworld_blocks import create_prop
 from modules.auth import create_access_token
+from modules.performance_capture import PerformanceFrame
 from unittest.mock import patch
 import os
 
@@ -84,6 +85,16 @@ def test_saved_patch_refit_and_retirement():
             check(c.get(api + "assets/" + source["prop_id"] + "/glb"), 422)
             check(c.put(api + "studio", json={"placement": dict(placement["placement"], prop_id=refined["prop_id"])}))
             assert c.get(api + "assets/" + refined["prop_id"] + "/glb").content.startswith(b"glTF")
+            attached = dict(placement["placement"], prop_id=refined["prop_id"], attach_on_contact=True)
+            saved = check(c.put(api + "studio", json={"placement": attached}))["placement"]
+            assert check(c.get(api + "studio"))["placement"] == saved
+            assert saved["attachment_performer_id"] == "sample"
+            assert saved["attachment_height_m"] == measure["prop_height"]
+            frame_prop = {k: saved[k] for k in ("prop_id", "x", "y", "size", "angle", "blocks",
+                                                "attachment_performer_id", "attachment_height_m")}
+            frame = PerformanceFrame(package="studio", performers=[], voxelProp=frame_prop)
+            assert frame.stage()["voxelProp"] == frame_prop
+
 
 if __name__ == '__main__':
     test_saved_patch_refit_and_retirement()

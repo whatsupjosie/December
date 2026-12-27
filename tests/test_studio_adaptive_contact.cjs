@@ -1,0 +1,42 @@
+const assert = require("node:assert/strict");
+const renderer = require("../static/production25d_renderer.js");
+
+// Capture the prop's world translation from the genuine Studio compositor.
+const translations = [];
+const context = new Proxy({
+  translate(x, y) { translations.push([x, y]); },
+  createLinearGradient() { return {addColorStop() {}}; },
+}, {get(target, key) { return target[key] ?? (() => {}); }});
+const performer = {id: "fitted", position: [.5, .8]};
+const prop = {
+  attachment_performer_id: "fitted", attachment_height_m: .3,
+  x: .5, y: .8, size: .1, angle: 0, blocks: [{x: 0, y: 0, z: 0, color: "#998877"}],
+};
+const state = {performers: [performer], voxelProp: prop, avatarBridge: {
+  has() { return true; },
+  draw() { return true; },
+}};
+const stage = {theme: ["#112233", "#223344", "#334455"], furnishings: []};
+function drawnAt(x, y) {
+  translations.length = 0;
+  renderer.renderWorld(context, stage, state, {center: [.5, .5]}, 0);
+  return translations.some(([tx, ty]) => Math.abs(tx - x) < 1e-8 && Math.abs(ty - y) < 1e-8);
+}
+function overlayDrawn() {
+  return translations.some(([x, y]) => x > 100 && y > 100);
+}
+const y = .8 * 720 - .3 * 220 / 1.75;
+assert(drawnAt(640, y));
+performer.position[0] = .53;
+assert(drawnAt(.53 * 1280, y));
+performer.position[0] = .7;
+assert(!drawnAt(.7 * 1280, y));
+assert(!overlayDrawn());
+performer.position[0] = .5;
+assert(drawnAt(640, y));
+performer.id = "other";
+assert(!drawnAt(640, y));
+assert(!overlayDrawn());
+state.performers = [];
+assert(!drawnAt(640, y));
+assert(!overlayDrawn());

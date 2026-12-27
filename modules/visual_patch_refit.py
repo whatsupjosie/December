@@ -63,6 +63,8 @@ def refit(data_dir, source, body, actor, max_blocks):
     detail = {"live": "Live fit", "balanced": "Fine fit", "meticulous": "Extra-fine fit"}[effort]
     preview["label"] = (detail + " · " + source.label)[:64]
     variant["refit"] = {"source_prop_id": source.prop_id, "source_updated_at": source.updated_at}
+    if result["proposal"]["kind"] in ("seat_build_up", "surface_lift"):
+        variant["refit"]["attachment_height_m"] = request.prop_height
     # Solver IDs and timestamps are generated anew on each call.
     reviewed = {key: variant[key] for key in ("anchor", "offset", "voxel_size", "refit", "subtractive_cutouts")}
     reviewed.update(effort=effort, measurements_m=dimensions, blocks=preview["blocks"], label=preview["label"])

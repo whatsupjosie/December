@@ -29,6 +29,7 @@ class Placement(BaseModel):
     y: float = Field(ge=0, le=1)
     size: float = Field(ge=0.02, le=0.5)
     angle: float = Field(ge=-180, le=180)
+    attach_on_contact: StrictBool = False
 
 
 class PlacementChange(BaseModel):
@@ -59,13 +60,29 @@ def _validate_production_prop(prop: Prop) -> None:
 
 
 
+def _attachment(prop: Prop) -> dict:
+    overlay = next((v for v in prop.variants if v.get("variant_id") == "adaptive_overlay"), {})
+    performer = overlay.get("performer_id")
+    if overlay.get("temporary") is True and isinstance(performer, str) and 1 <= len(performer) <= 80:
+        refit_details = overlay.get("refit")
+        height = refit_details.get("attachment_height_m", 0) if isinstance(refit_details, dict) else 0
+        if not isinstance(height, (int, float)) or isinstance(height, bool) or not 0 <= height <= 8:
+            height = 0
+        return {"attachment_performer_id": performer, "attachment_height_m": float(height)}
+    return {}
+
+
 def _geometry(prop: Prop, placement: Placement) -> dict:
     _validate_production_prop(prop)
+    attachment = _attachment(prop) if placement.attach_on_contact else {}
+    if placement.attach_on_contact and not attachment:
+        raise HTTPException(422, "Choose a temporary adaptive prop fitted to a performer.")
     blocks = [{"x": block.x, "y": block.y, "z": block.z, "color": block.color} for block in prop.blocks]
     geometry_digest = hashlib.sha256(json.dumps(blocks, separators=(",", ":")).encode()).hexdigest()
     return {
         **placement.model_dump(),
         "label": prop.label,
+        **attachment,
         "blocks": blocks,
         "block_count": len(blocks),
         "geometry_sha256": geometry_digest,
@@ -90,7 +107,7 @@ def create_voxel_placement_router(data_dir: Path) -> APIRouter:
     @router.get("/assets")
     def assets(identity: dict = Depends(require_role("mod"))):
         return {"props": [
-            {"prop_id": prop.prop_id, "label": prop.label}
+            {"prop_id": prop.prop_id, "label": prop.label, **_attachment(prop)}
             for prop in list_props(data_dir)
             if prop.retired_at is None and prop.visual_patch_approved and not _requires_remeasurement(prop) and 0 < len(prop.blocks) <= MAX_BLOCKS
         ]}

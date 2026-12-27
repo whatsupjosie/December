@@ -4317,3 +4317,9 @@ Open Jeremy’s operating context as owner. The motion row totals each avatar’
 ### Measured fine prop export · December 26, 2026 · ChatGPT (OpenAI)
 
 In PubWorld's saved patch library, open **Remeasure for production** on a Fine or Extra-fine preview. Enter fresh performer and furniture dimensions, keep the original fine detail, then preview and approve. The result is a separate Studio prop with **Download GLB**. The original preview stays available. If the requested detail exceeds the placement budget, standard detail is still available in the same form. Clearance is estimated from the measurements and should be inspected in the preview.
+
+### Automatic adaptive prop attachment in Studio · December 26, 2026 · ChatGPT (OpenAI)
+
+Use the exact Studio performer ID shown in the performer selector when fitting a temporary adaptive prop in PubWorld. In Studio's **Voxel Set Prop** controls, select that prop and enable **Attach temporary prop while its fitted performer is in the placement zone**. Set horizontal position and floor position to the center of the contact zone. Width sets the displayed size and the zone's horizontal diameter. Save the placement.
+
+The overlay appears on the fitted avatar inside the zone, follows the avatar, and disappears when the avatar leaves or is removed. A measured seat or desk refit uses the measured surface height. Other overlays use the avatar's base. The saved placement and asset remain available for the next entry. This is a 2.5D blocking cue and uses the stage's position projection. It does not measure joint contact or change the avatar's pose.
