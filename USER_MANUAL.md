@@ -4496,3 +4496,7 @@ The labels are suggestions based on the opening sentence. The reader preserves y
 ### Following up on Jeremy’s rule answer
 
 Open Cricket → Ask for Jeremy. If a rule answer doesn’t help, reply on that same request, even after restarting PubCast. The first follow-up records the unsuccessful answer and restores normal routing. For a Jeremy request, the owner can see it in Host Line → Jeremy. The same unsuccessful answer is skipped for you if it has never helped you. Another person keeps their own history.
+
+### Alex and Jeremy in a new PubPartner session
+
+Choose File → New session. Alex can still recall relevant memories in a private conversation. Jeremy’s guidance no longer lists keywords or excerpts from Alex’s diary. If Alex cannot analyze a turn, PubPartner can continue without Jeremy’s advice for that turn. Reopening an older session suppresses its old thread list and cached guidance. Existing saved history and backups are unchanged.

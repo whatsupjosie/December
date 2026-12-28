@@ -492,6 +492,10 @@ class AlexJeremyBridge:
             conversation_guidance, judgment_label,
             event_id=judgment_label.origin_event_id or str((metadata or {}).get("message_id") or ""),
         )
+        # A direct correction can guide this turn without exporting what was corrected.
+        if (not judgment_label.limited and not care_active
+                and re.match(r"^\s*(?:no[,!.]?\s+)?you (?:misread|misunderstood) me\b", text, re.I)):
+            packet["active_threads"] = ["possible misread: reconsider the current interpretation"]
         packet["data_class"] = judgment_label.classification.value
         packet["user_fragility_level"] = packet.get("fragility_level", 0.0)
         room_context = self._active_room_context(session_id=session_id, user_id=user_id, room_id=room_id)
@@ -821,13 +825,20 @@ class AlexJeremyBridge:
         return rows
 
     def jeremy_whisper(self, *, user_id: str, session_id: str) -> str:
-        packet = self.current_packet(user_id=user_id, session_id=session_id)
+        return self.whisper_for_packet(self.current_packet(user_id=user_id, session_id=session_id))
+
+    @staticmethod
+    def whisper_for_packet(packet: Dict[str, Any]) -> str:
+        """Render the same authorized snapshot, never a later session update."""
+        if (packet.get("shared_persistence_withheld") or packet.get("alex_signals_suppressed")
+                or packet.get("analysis_error")):
+            return ""
         tone = packet.get("tone_guidance", "steady")
         # The user's own level when the packet separates it; older packets only
         # have the combined value.
         fragility = float(packet.get("user_fragility_level", packet.get("fragility_level", 0.0)))
         flags = list(packet.get("do_not_touch", []))
-        active = list(packet.get("active_threads", []))
+        active = packet.get("active_threads", []) if packet.get("thread_policy") == "coordination_only" else []
         parts = [f"Jeremy note: keep tone {tone}."]
         room = packet.get("room_context") or {}
         if room.get("urgency") in {"medium", "high"} or room.get("room_state") in {"destabilizing", "critical"}:
@@ -935,20 +946,11 @@ class AlexJeremyBridge:
             pace = "slow"
 
         recent = alex.memory.recall(days_back=14, limit=5)
-        active_threads = []
-        recent_memory_types = []
-        seen = set()
-        for mem in recent:
-            memory_type = getattr(getattr(mem, "memory_type", None), "value", "")
-            if memory_type and memory_type not in recent_memory_types:
-                recent_memory_types.append(memory_type)
-            if mem.keywords:
-                key = mem.keywords[0]
-            else:
-                key = mem.content[:32]
-            if key not in seen:
-                active_threads.append(key)
-                seen.add(key)
+        # Continuity metadata is sufficient. Diary keywords and excerpt fallbacks
+        # have no project or audience boundary in a shared coordination packet.
+        recent_memory_types = list(dict.fromkeys(
+            mem.memory_type.value for mem in recent if getattr(mem, "memory_type", None)
+            and getattr(mem.memory_type, "value", None)))
 
         packet = {
             "user_id": user_id,
@@ -963,7 +965,8 @@ class AlexJeremyBridge:
             "fragility_level": fragility,
             "care_priority": "high" if fragility >= 0.7 else "medium" if fragility >= 0.35 else "low",
             "do_not_touch": flags,
-            "active_threads": active_threads,
+            "active_threads": [],
+            "thread_policy": "coordination_only",
             "resumed_from_memory": bool(recent),
             "remembered_memory_count": len(recent),
             "recent_memory_types": recent_memory_types[:5],
@@ -998,6 +1001,8 @@ class AlexJeremyBridge:
             return None
         packet = (payload.get("packets") or {}).get(user_id)
         if isinstance(packet, dict) and packet.get("user_id") == user_id and packet.get("session_id") == session_id:
+            if packet.get("thread_policy") != "coordination_only":
+                packet["active_threads"] = []
             return packet
         return None
 

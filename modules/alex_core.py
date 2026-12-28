@@ -1414,15 +1414,6 @@ class AlexCore:
                 flags.append('avoid_complexity')
             pace = 'slow'
 
-        recent = self.memory.recall(days_back=14, limit=5)
-        active_threads = []
-        seen = set()
-        for mem in recent:
-            key = mem.keywords[0] if getattr(mem, 'keywords', None) else mem.content[:32]
-            if key not in seen:
-                active_threads.append(key)
-                seen.add(key)
-
         return {
             'user_id': user_id or self.user_id,
             'session_id': session_id,
@@ -1436,7 +1427,7 @@ class AlexCore:
             'fragility_level': fragility,
             'care_priority': 'high' if fragility >= 0.7 else 'medium' if fragility >= 0.35 else 'low',
             'do_not_touch': flags,
-            'active_threads': active_threads,
+            'active_threads': [],  # Diary text belongs only in scoped speaker recall.
         }
 
     def record_room_signal(self, *, room_state: str, urgency: str, reason: str) -> Dict[str, Any]:

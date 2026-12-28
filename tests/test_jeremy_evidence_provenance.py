@@ -259,3 +259,21 @@ def test_curiosity_revalidates_exact_context_revision_after_correction(memory, m
     messages = curiosity.messages(jc.JeremyCases(cases.path, cases.clock))
     assert any("Lead withdrawn" in r["text"] for r in messages)
     assert not any("A fix was recorded" in r["text"] for r in messages)
+
+
+def test_corrected_independence_changes_next_ranking_after_reopen(memory):
+    cases, _ = memory
+    situation = "e_pete: twin engine health"
+    reports = [observe(cases, str(i), str(i), course="First method")[1] for i in range(3)]
+    for i in ("four", "five"):
+        observe(cases, i, i, course="Second method")
+    assert cases.odds(situation)["courses"][0]["course"] == "First method"
+    for attempt in reports[1:]:
+        cases.correct_evidence(attempt["id"], by="owner", expected=0, reason="Same outage on two logs",
+                               incident_source="engine-observation", incident_ref="0")
+    reopened = jc.JeremyCases(cases.path, cases.clock)
+    winner, previous = reopened.odds(situation)["courses"]
+    assert winner["course"] == "Second method"
+    assert winner["current_evidence"]["known_incidents"] == 2
+    assert previous["current_evidence"]["known_incidents"] == 1
+    assert previous["worked"] == 3 and "only 1 result" in previous["how_sure"]

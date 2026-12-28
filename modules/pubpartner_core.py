@@ -912,9 +912,23 @@ class PubPartnerSpine:
                 return {}
             if payload.get("user_id") != user_id or payload.get("session_id") != session_id:
                 return {}
+            # Legacy whispers contain an inseparable mixture of room and diary terms.
+            packet = payload.get("alex_bridge")
+            if not isinstance(packet, dict) or packet.get("thread_policy") != "coordination_only":
+                if isinstance(packet, dict):
+                    packet["active_threads"] = []
+                payload["jeremy_whisper"] = ""
             return payload
         except Exception:
             return {}
+
+    def _turn_whisper(self, packet, user_id, session_id):
+        if not packet or packet.get("analysis_error"):
+            return ""
+        render = getattr(self.alex_bridge, "whisper_for_packet", None)
+        if callable(render):
+            return render(packet)
+        return self.alex_bridge.jeremy_whisper(user_id=user_id, session_id=session_id)
 
     async def create_session(
         self,
@@ -951,7 +965,7 @@ class PubPartnerSpine:
                 display_name=profile.display_name,
                 metadata={"presence_mode": "pubpartner", "availability": "friend_layer"},
             )
-            whisper = self.alex_bridge.jeremy_whisper(user_id=user_id, session_id=session_id)
+            whisper = self._turn_whisper(alex_packet, user_id, session_id)
         state = {
             "session_id": session_id,
             "user_id": user_id,
@@ -1137,13 +1151,11 @@ class PubPartnerSpine:
                               "recall_scope": diary_scope},
                 )
             except Exception as exc:
-                # A failed Alex analysis must not destroy the user's turn. Fall back
-                # to the last safe packet and make the failure visible in receipts.
-                alex_packet = self.alex_bridge.current_packet(user_id=user_id, session_id=session_id)
-                alex_packet = dict(alex_packet)
-                alex_packet["analysis_source"] = "fallback_current_packet"
-                alex_packet["analysis_error"] = f"{type(exc).__name__}: {exc}"[:240]
-            whisper = self.alex_bridge.jeremy_whisper(user_id=user_id, session_id=session_id)
+                # Preserve the turn without borrowing a prior room's response policy
+                # or copying exception text (which can contain private input).
+                alex_packet = {"analysis_source": "analysis_unavailable",
+                               "analysis_error": type(exc).__name__}
+            whisper = self._turn_whisper(alex_packet, user_id, session_id)
 
             # Alex's own remembered content reaches the model only on the user's private
             # audience (same rule as guidance below), selected by relevance to this message.
