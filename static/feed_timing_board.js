@@ -33,9 +33,22 @@ function mount(container,submit){
   edit.value=feed.correctionMs;
   const row={el,edit,mean,name:q('b'),reference:q('.ft-name small'),value:q('.ft-value'),time:q('.ft-time'),result:q('.ft-result'),dirty:false};
   edit.oninput=()=>{row.dirty=true;status.textContent='Unapplied changes';};
-  mean.onclick=()=>{
-   const measure=current.find(f=>f.id===feed.id)?.measurement;
-   if(!measure)return;
+  // A refresh between pointer-down and click must not replace the number
+  // the operator picked. Copying a number only edits the manual field.
+  const reading=()=>current.find(f=>f.id===feed.id)?.measurement;
+  const release=()=>{clearTimeout(row.releaseTimer);row.picked=null;};
+  mean.onpointerdown=e=>{
+   release();
+   if(!e.isPrimary||e.button!==0)return;
+   row.picked=reading();
+   row.releaseTimer=setTimeout(release,3000);
+  };
+  mean.onpointercancel=release;
+  mean.onpointerleave=e=>{if(e.buttons)release();};
+  mean.onclick=e=>{
+   const measure=(e.detail&&row.picked)||reading();
+   release();
+   if(!measure||pending)return;
    edit.value=measure.meanMs;edit.oninput();
   };
   list.appendChild(el);
@@ -57,8 +70,12 @@ function mount(container,submit){
    r.value.textContent=m?sign(m.offsetMs):'—';
    r.value.setAttribute('aria-label',m?f.label+' '+Math.abs(m.offsetMs)+' ms '+direction:f.label+' timing unavailable');
    r.time.textContent='Mean · '+(m?.seconds||0)+' s';
-   r.mean.textContent=m?sign(m.meanMs):'—';r.mean.disabled=!m;
-   r.mean.title=m?'Copy mean of '+m.count+' readings to Self delay':'Waiting for samples';
+   const displayed=r.picked||m;
+   const meanText=displayed?sign(displayed.meanMs):'—';
+   if(r.mean.textContent!==meanText)r.mean.textContent=meanText;
+   r.mean.disabled=!displayed||pending;
+   r.edit.readOnly=pending;
+   r.mean.title=displayed?'Copy mean of '+displayed.count+' readings to Self delay':'Waiting for samples';
    if(!r.dirty&&document.activeElement!==r.edit)r.edit.value=f.correctionMs;
    r.result.textContent=m?'Delay '+f.delayMs.toFixed(1)+' ms · After correction '+sign(Math.round((m.offsetMs+hold-f.delayMs)*10)/10)+' ms':
     'No fresh timing · delay '+f.delayMs.toFixed(1)+' ms';
@@ -75,6 +92,7 @@ function mount(container,submit){
   try{
    if(mode==='auto'&&!current.every(f=>f.measurement?.ready))throw Error('Wait for a complete minute on every feed.');
    clock.plan(values.map(v=>v.ms));pending=true;
+   render(current,hold);
    const result=await submit(values,mode);
    for(const [i,r] of values.entries()){
     const row=rows.get(r.id);if(!row)continue;

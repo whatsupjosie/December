@@ -78,3 +78,23 @@ test('a future render quantum cannot blank a valid reading or move the mean earl
  w.clear();
  assert.equal(w.read(60*48000+8800),null);
 });
+const post=require('../static/production25d_post_timing.js');
+test('post offsets account for late joins and advance without cutting off the head',()=>{
+ const take={id:'t',offsetMs:1700};
+ const voices=[1700,1710,5700].map(offsetMs=>({offsetMs,parentTakeId:'t',kind:'voice',preFader:true}));
+ assert.deepEqual(post.layout(take,voices,[0,-80,100]),{rate:48000,pictureStart:3360,starts:[3360,0,200160]});
+ assert.throws(()=>post.layout(take,voices,[-10000,0,0]));
+ assert.throws(()=>post.layout({id:'other',offsetMs:0},voices,[0,0,0]));
+ voices[2].kind='sync-reference';
+ assert.throws(()=>post.layout(take,voices,[0,0,0]));
+});
+test('WAV alignment preserves stereo, silence length, first and final frame',async()=>{
+ const wave=post.wav({numberOfChannels:2,length:2,sampleRate:48000,
+  getChannelData:i=>i?[.5,-.5]:[-1,1]},48);
+ const view=new DataView(await wave.arrayBuffer());
+ assert.equal(view.getUint16(22,true),2);
+ assert.equal(view.getUint32(24,true),48000);
+ assert.equal(view.getUint32(40,true),200);
+ const samples=Array.from(new Int16Array(view.buffer,44));
+ assert.deepEqual(samples,[...Array(96).fill(0),-32768,16384,32767,-16384]);
+});

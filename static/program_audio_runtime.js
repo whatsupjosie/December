@@ -407,6 +407,8 @@
         if (!response.ok) throw new Error('Audio commands HTTP ' + response.status);
         const result = await response.json();
         cursor = result.sequence;
+        if (result.watchFeedTiming && runtime.options.studioCapture)
+          global.dispatchEvent(new Event('pubcast:feed-timing-watch'));
         if (result.gap) {runtime.stopAll(); runtime.lastError = 'Audio command gap; stale playback stopped';}
         if (result.status) runtime.syncStatus(result.status);
         for (const event of result.events) {

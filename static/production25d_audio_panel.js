@@ -2,6 +2,7 @@
 const $=id=>document.getElementById(id),mixer=window.PubcastProgramAudio,rows=new Map();
 const desk=window.PubCastAudioDesk=new PubCastParticipantAudio({mixer,onState:message=>{$('participantAudioStatus').textContent=message;}});
 const clock=window.PubCastFeedClock;
+window.PubCastFeedRelay.host(mixer);
 const timing=window.PubCastTimingBoard.mount($('feedTiming'),(requests,mode)=>{
  const result=clock.apply(mixer,requests,mode);
  refreshTiming();

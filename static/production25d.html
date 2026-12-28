@@ -61,6 +61,7 @@ html.drag-scroll-active,html.drag-scroll-active *{cursor:grabbing!important;user
 <h3>INTERRUPTED RECORDINGS</h3>
 <div id="captureRecoveryList" aria-label="Interrupted recordings">No interrupted recordings found.</div>
 <video id="playback" controls playsinline></video>
+<details hidden id="postTiming" class="feed-timing"></details>
 <div class="row"><button id="download" disabled>Download selected media</button><button id="manifest" disabled>Download session manifest</button></div>
 <small>Local takes and event manifests remain in this browser. Server saving is optional and preserves the original encoded Program recording; it does not create a replayable scene master.</small>
 <div class="row"><button id="archiveSave" disabled>Save selected take on server / retry</button><button id="archivePause" disabled>Pause server transfer</button></div>
@@ -241,8 +242,10 @@ html.drag-scroll-active,html.drag-scroll-active *{cursor:grabbing!important;user
 <script src="./speech_client.js"></script>
 <script src="./participant_audio.js"></script>
 <script src="./production25d_sources.js"></script>
+<script src="./production25d_post_timing.js"></script>
 <script src="./production25d_clacker.js"></script>
 <script src="./feed_timing_board.js"></script>
+<script src="./feed_timing_relay.js"></script>
 <script src="./production25d_audio_panel.js"></script>
 <script type="importmap">{"imports":{"three":"./vendor/three-0.160.0/build/three.module.js","three/addons/":"./vendor/three-0.160.0/examples/jsm/"}}</script>
 <script type="module" src="./world_walk_glb.js"></script>

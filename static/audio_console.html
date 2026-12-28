@@ -5,6 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>PubCast Audio Console</title>
   <link rel="stylesheet" href="/static/console_hotspot_renderer.css">
+  <link rel="stylesheet" href="/static/feed_timing_board.css">
+  <style>
+    .pc-live{display:grid;grid-template-columns:minmax(0,1fr);align-items:start}
+    .pc-live aside{padding:8px 12px;font-size:13px;color:#b8c9dc}
+    .pc-live aside:has(#liveTiming:empty){grid-row:1}
+    @media(min-width:940px){
+      .pc-live:has(.ft-row){grid-template-columns:minmax(0,1fr) minmax(360px,31vw)}
+      .pc-live aside:has(.ft-row){max-height:calc(100dvh - 100px);overflow:auto}
+    }
+  </style>
 </head>
 <body class="pc-console-page">
   <main class="pc-console-shell">
@@ -12,13 +22,21 @@
       <h1 class="pc-console-title">Audio Console</h1>
       <div class="pc-console-meta" data-console-meta>audio_console map 1408 x 768</div>
     </header>
+    <div class="pc-live">
     <section class="pc-console-mount" data-console-manifest="/static/audio_console_hotspot_manifest.json"></section>
+    <aside><span id="liveTimingStatus" role="status">Looking for active Studio inputs…</span><div id="liveTiming"></div></aside>
+    </div>
     <footer class="pc-console-statusbar">
       <span data-console-status>Loading console...</span>
       <span>Studio actions live</span>
     </footer>
   </main>
+  <script src="/static/reach_auth.js"></script>
+  <script src="/static/program_audio_timing.js"></script>
+  <script src="/static/feed_timing_board.js"></script>
+  <script src="/static/feed_timing_relay.js"></script>
   <script src="/static/studio_console_hotspots.js"></script>
   <script src="/static/console_hotspot_renderer.js"></script>
+  <script>PubCastFeedRelay.consolePanel(document.getElementById('liveTiming'));</script>
 </body>
 </html>

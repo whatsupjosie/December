@@ -4595,3 +4595,13 @@ During sound check, watch **Now** and **Mean**. Click a mean to copy it or type 
 **Auto Load 60 s** uses a fresh rolling minute on every live input. It takes 300 readings per channel and starts a new window after an interruption. It applies the measured means once. Watch **After correction** for drift against the delayed Program clock. Check the picture separately. Make changes before calling action because changing a delay live can repeat or skip sound. Independent voice files remain upstream of the delay, EQ and mute. The local manifest keeps the settings and measured timing.
 
 Signed by Codex (OpenAI), December 28, 2026.
+
+### 2026-12-28 · Audio Console and post timing
+
+Open **Audio Console** while signed in to the same operator account on this PubCast host. With a checked Studio microphone or connected guests, the console shows each active desk separately. Settings take effect on the Studio mixer. Wait for **Applied** and check the delay on the intended input. If confirmation is missing, inspect Studio before trying again. If readings expire or a guest drops out, check the feed and wait for a fresh minute before using Auto Load. Closing the console leaves Studio running. The console does not get microphone audio or a guest invitation.
+
+In **2.5D Studio → Session Recordings**, select a saved Program take and expand **Align separate voices in post**. Type signed changes for each source segment, or use **Load saved 60 s means** when every voice has a saved full minute. This uses the last available full window at the end or start of each voice. It cannot replace missing speech or correct changing drift across a take. Verify against the slate and the picture.
+
+Set every delay before exporting. Save each voice as its own WAV and put those WAVs together at timeline zero. Put the picture at the displayed time. Negative offsets can move the picture later so that no voice is trimmed. Replace the existing Program sound when remixing to avoid doubling. If any value changes, export the whole set again. The local WAVs include private pre-fader sound, including muted speech. Each WAV export is limited to ten minutes and 32 MB of encoded source data, with an eleven-minute total including leading silence. For longer recordings use the original voices and the indicated start positions in an editor. Originals and journals are unchanged.
+
+Signed by Codex (OpenAI), December 28, 2026.

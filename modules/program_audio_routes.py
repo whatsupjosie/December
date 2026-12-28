@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 
 from .program_audio import ProgramAudioState, apply_audio_event, issue_recovery_actions, validate_audio_event
 from .route_security import require_role, current_identity
+from .program_audio_timing import wire_feed_timing
 from .auth import role_gte
 
 
@@ -27,6 +28,8 @@ def create_program_audio_router(state: Optional[ProgramAudioState] = None, *, bl
     audio_state = state or ProgramAudioState()
     router = APIRouter(prefix="/api/program-audio", tags=["Program Audio"])
 
+    timing_wanted = wire_feed_timing(router)
+
     def _record(action: str, actor: str, payload: Dict[str, Any]) -> None:
         if blackbox is not None:
             blackbox.record_event("audio.state", source="system", actor=actor, data={"action": action, **payload})
@@ -36,6 +39,8 @@ def create_program_audio_router(state: Optional[ProgramAudioState] = None, *, bl
         if not identity.get('authenticated'):
             raise HTTPException(401, 'Sign in to receive program audio commands')
         result = audio_state.events_after(after)
+        if timing_wanted(identity):
+            result['watchFeedTiming'] = True
         # An already-running studio's mix must be authoritative for newcomers;
         # the event queue deliberately does not replay past audio on first entry.
         if after < 0 or result.get('gap'):

@@ -1182,6 +1182,8 @@ async function selectSession(id,takeId){
  selectedServer=null;$("archiveBundle").disabled=true;
  if(state.playbackUrl){URL.revokeObjectURL(state.playbackUrl);state.playbackUrl=null;}
  state.selected=item;
+ window.PubCastPostTiming.show($("postTiming"),item,{save:downloadBlob,
+   busy:()=>!!(state.recorder||state.recordingStarting||state.selected!==item||selection!==selectionVersion)});
  if(item.blob){state.playbackUrl=URL.createObjectURL(item.blob);el.playback.src=state.playbackUrl;}
  else {el.playback.removeAttribute("src");el.playback.load();}
  el.download.disabled=!item.blob;el.manifest.disabled=false;
@@ -1200,6 +1202,7 @@ async function refreshServerTakes(){
   button.onclick=()=>safe(async()=>{
    if(state.recorder||state.recordingStarting)throw Error("Finish recording before opening server media");
    selectedServer=take;$("archiveBundle").disabled=true;
+   $("postTiming").hidden=true;$("postTiming").replaceChildren();
    selectionVersion++;
    state.selected=null;el.download.disabled=true;el.manifest.disabled=true;$("archiveSave").disabled=true;
    if(state.playbackUrl){URL.revokeObjectURL(state.playbackUrl);state.playbackUrl=null;}
