@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import hashlib
 import asyncio
+from . import horizon_handover
 import logging
 import json
 import os
@@ -1221,8 +1222,10 @@ class PubPartnerSpine:
         guidance = resolve_for_turn(relationship_guidance, guidance, message=message)[:16]
         if companion:
             guidance = [*guidance, *companion["guidance"][:6]]
-        docked_recall = None
-        if self.docking_node is not None and turn_audience == "private":
+        docked_recall = handover = None
+        node = self.docking_node
+        if node is not None and node.owner_id == user_id and turn_audience == "private":
+            handover = await asyncio.to_thread(horizon_handover.automatic, self, node, user_id)
             try:
                 docked_recall = self.docking_node.recall(owner_id=user_id,
                     friend_id=profile.friend_id, query=message)
@@ -1357,6 +1360,8 @@ class PubPartnerSpine:
             self._append_turn(user_id, session_id, result)
         elif companion is not None:
             result["companion_advisory"] = companion
+        if handover is not None:
+            result["horizon_handover"] = {"before": handover}
         if docked_recall is not None:
             result["docking_recall"] = {"complete": docked_recall["complete"], "count": len(docked_recall["items"]),
                                          **({"error": docked_recall["error"]} if "error" in docked_recall else {})}
@@ -1660,22 +1665,26 @@ class PubPartnerSpine:
             "vessel_claims": vessel_learning,
             "vessel_sync_errors": vessel_learning_errors,
         }
+        effective_project = (turn.get("fcp1") or {}).get("proj") or {}
+        effective_room = str(effective_project.get("room") or room_id)
         if (self.docking_node is not None and self.docking_node.owner_id == user_id
-                and _turn_audience(task, room_id) == "private" and provider_result.ok):
+                and _turn_audience(task, effective_room) == "private" and provider_result.ok):
             try:
-                experience_id = self.docking_node.record_experience(
+                node = self.docking_node
+                experience_id = node.record_experience(
                     user_text=message, reply_text=voice.friend_response,
                     session_id=session_id, friend_id=friend_id,
                     source_ref=str((turn.get("source") or {}).get("id") or ""),
                     review=live_result.get("companion_review"))
                 live_result["docking_capture"] = {"status": "recorded", "id": experience_id}
+                after = await asyncio.to_thread(horizon_handover.automatic, self, node, user_id)
+                if after is not None:
+                    live_result.setdefault("horizon_handover", {})["after"] = after
             except Exception as exc:
                 live_result["docking_capture"] = {"status": "failed", "error": type(exc).__name__}
         # Reuse ConversationArchive as the searchable exact-dialogue projection.
         # Original user text still belongs to VerbatimVault; shared rooms stay out.
         archive_result: Dict[str, Any] = {"status": "skipped", "reason": "not_successful_private_turn"}
-        effective_project = (turn.get("fcp1") or {}).get("proj") or {}
-        effective_room = str(effective_project.get("room") or room_id)
         if provider_result.ok and _turn_audience(task, effective_room) == "private":
             try:
                 archive_result = self.blackbox_light.capture_exchange(

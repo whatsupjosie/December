@@ -4500,3 +4500,9 @@ Open Cricket → Ask for Jeremy. If a rule answer doesn’t help, reply on that 
 ### Alex and Jeremy in a new PubPartner session
 
 Choose File → New session. Alex can still recall relevant memories in a private conversation. Jeremy’s guidance no longer lists keywords or excerpts from Alex’s diary. If Alex cannot analyze a turn, PubPartner can continue without Jeremy’s advice for that turn. Reopening an older session suppresses its old thread list and cached guidance. Existing saved history and backups are unchanged.
+
+### Automatic Horizon handover
+
+With your trusted Horizon folder mounted and its portable writer closed, open PubPartner → Memory → Memory devices. Enable tracking, choose **Enable automatic handover**, then confirm the installation ID. This immediately exchanges all tracked records for the enrolled owner. Each private turn (including previews) checks for changes before recall. Successful private replies also send their captured experience back. Shared rooms do neither. These are memory exchanges, never permission to operate controls.
+
+The host keeps working locally if the folder disappears. Pending revisions travel on the next eligible turn or manual sync. Reconnect the same installation. Stop automatic handover before switching devices. Stopping retains local tracking, recall and saved copies. Turn off tracking to stop those future captures too. Keep the device folder lock enabled and use only one writer. This requires a trusted local directory with working file locks. It does not pair phones over the network.

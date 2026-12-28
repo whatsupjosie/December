@@ -6,7 +6,7 @@ from zipfile import BadZipFile
 from yaml import YAMLError
 import asyncio
 import json
-import threading
+from . import horizon_handover as handover
 import os
 from contextvars import ContextVar
 from typing import Any, Dict, Optional
@@ -199,7 +199,7 @@ async def vessel_status() -> Dict[str, Any]:
     return {"ok": True, "vessel": vessel.status(), "friend": vessel.friend_profile()}
 
 
-_device_lock = threading.Lock()
+_device_lock = handover.device_lock
 
 
 def _device_owner(request, identity):
@@ -216,10 +216,13 @@ def _device_owner(request, identity):
 
 @router.get("/memory/devices")
 def memory_devices(request: Request, identity: Dict[str, Any] = Depends(require_role("owner"))):
-    _device_owner(request, identity)
-    node = get_spine().docking_node
-    return {"enabled": bool(node), "paired": bool(os.getenv("PUBPARTNER_HORIZON_DIR")),
-            **(node.inventory() if node else {})}
+    with _device_lock:
+        _device_owner(request, identity)
+        node = get_spine().docking_node
+        return {"enabled": bool(node), "paired": bool(os.getenv("PUBPARTNER_HORIZON_DIR")),
+                "available": handover.available_id() if node else "",
+                "automatic": handover.pinned(node) if node else "",
+                **(node.inventory() if node else {})}
 
 
 @router.post("/memory/devices")
@@ -243,7 +246,15 @@ def change_devices(request: Request, body: dict, identity: Dict[str, Any] = Depe
                 raise HTTPException(409, "Enable memory tracking first")
             if action == "enable":
                 return node.device()
+            if action == "auto_on":
+                peer = body.get("peer")
+                if not isinstance(peer, str) or not peer or peer != handover.available_id():
+                    raise HTTPException(409, "Check the connected Horizon identity")
+                return handover.authorize(node, peer)
+            if action == "auto_off":
+                return handover.authorize(node, "")
             if action == "disable":
+                handover.authorize(node, "")
                 (spine.data_dir / "pubpartner" / "docking" / "disabled").touch()
                 spine.docking_node = None
                 node.close()
@@ -255,17 +266,8 @@ def change_devices(request: Request, body: dict, identity: Dict[str, Any] = Depe
                 return {"status": "deleted"}
             if action != "dock":
                 raise HTTPException(400, "Unknown device action")
-            # The web client cannot select a filesystem path or enroll an arbitrary peer.
-            location = os.getenv("PUBPARTNER_HORIZON_DIR")
-            if not location or not all((Path(location) / f).is_file()
-                                       for f in ("identity.json", "owner.json", "sync.db")):
-                raise HTTPException(409, "Configured Horizon device is unavailable")
-            peer = DockingNode(location, owner_id=owner, role="portable")
-            try:
-                return node.dock(peer)
-            finally:
-                peer.close()
-        except (ValueError, RuntimeError, OSError, sqlite3.Error) as exc:
+            return handover.exchange(node, handover.pinned(node))
+        except (ValueError, TypeError, KeyError, RuntimeError, OSError, sqlite3.Error) as exc:
             raise HTTPException(409, "Check device identity, integrity and storage before retrying") from exc
 
 

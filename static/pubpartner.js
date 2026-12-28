@@ -1324,6 +1324,19 @@
       }
       $('deviceLabel').value = data.device.label;
       $('syncDevice').disabled = !data.paired;
+      const auto = $('autoHorizon');
+      auto.disabled = !data.automatic && !data.available;
+      auto.textContent = data.automatic ? 'Stop automatic handover' : 'Enable automatic handover';
+      $('handoverInfo').textContent = data.automatic
+        ? 'Automatic handover · ' + data.automatic + (data.available === data.automatic ? '' : ' · waiting for this device')
+        : 'Manual sync only';
+      auto.onclick = () => {
+        if (token !== authState.token) return;
+        if (data.automatic) return memoryDevices('auto_off');
+        if (confirm('Sync all tracked private records with ' + data.available +
+          ' now, before private turns and after successful replies? Recalled text may reach your selected AI provider.'))
+          memoryDevices('auto_on', {peer:data.available});
+      };
       $('deviceInfo').textContent = data.device.app+' · '+data.device.node+' · '+data.records.length+' records';
       status.textContent = !data.paired ? 'No Horizon folder configured on this host.' :
         action === 'dock' ? result.status.replaceAll('_',' ')+' · '+result.restored+' restored' :

@@ -215,6 +215,12 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.command == "chat" and bool(args.owner) != bool(args.device_dir):
         parser.error("--owner and --device-dir must be used together")
+    if getattr(args, "device_dir", None):
+        from modules.data_folder_lock import acquire
+        with acquire(args.device_dir, program="PubPartner Horizon") as guard:
+            if not guard.enabled:
+                parser.error("Horizon needs the device folder lock")
+            return args.func(args)
     return args.func(args)
 
 
