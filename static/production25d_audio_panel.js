@@ -1,6 +1,13 @@
 (function(){'use strict';
 const $=id=>document.getElementById(id),mixer=window.PubcastProgramAudio,rows=new Map();
 const desk=window.PubCastAudioDesk=new PubCastParticipantAudio({mixer,onState:message=>{$('participantAudioStatus').textContent=message;}});
+const clock=window.PubCastFeedClock;
+const timing=window.PubCastTimingBoard.mount($('feedTiming'),(requests,mode)=>{
+ const result=clock.apply(mixer,requests,mode);
+ refreshTiming();
+ return result;
+});
+function refreshTiming(){timing.render(clock.snapshot(mixer),mixer.holdMs);}
 function controls(){ $('audioOpen').disabled=!desk.closed;$('audioClose').disabled=desk.closed;if(desk.closed)$('audioInvite').value='';}
 $('audioOpen').onclick=async()=>{
  $('audioOpen').disabled=true;
@@ -33,7 +40,7 @@ const unsubscribe=mixer.onInput((type,input)=>{
  item.solo.textContent=input.solo?'CLEAR SOLO':'SOLO';item.solo.setAttribute('aria-pressed',String(input.solo));
  item.sliders.volume.value=input.volume*100;item.eq.forEach((e,i)=>e.value=input.eq[i]);
 });
-const timer=setInterval(()=>{controls();for(const item of rows.values()){
+const timer=setInterval(()=>{controls();refreshTiming();for(const item of rows.values()){
  item.input.analyser.getFloatTimeDomainData(item.data);item.meter.value=Math.sqrt(item.data.reduce((n,x)=>n+x*x,0)/item.data.length);
 }},200);
 window.addEventListener('pagehide',()=>{clearInterval(timer);unsubscribe();desk.close().catch(()=>{});});

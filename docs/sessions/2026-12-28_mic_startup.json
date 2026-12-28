@@ -1150,5 +1150,101 @@
         "render_elapsed_ms": 0.0
       }
     ]
+  },
+  "native_recovery_concurrent": {
+    "seconds": 300,
+    "input": "four admitted Chromium oscillators and one local oscillator",
+    "gaps_ms": [
+      1090.0,
+      1144.300048828125,
+      1135.7998046875,
+      1077.39990234375
+    ],
+    "playing": [
+      1782528,
+      1828992,
+      1879680,
+      1934592
+    ],
+    "checkpoints": [
+      {
+        "recording": true,
+        "inputs": 5,
+        "chunks": 25,
+        "bytes": 985153,
+        "gaps": [
+          null,
+          null,
+          null,
+          null
+        ],
+        "seconds": 30
+      },
+      {
+        "recording": true,
+        "inputs": 5,
+        "chunks": 48,
+        "bytes": 1823876,
+        "gaps": [
+          null,
+          null,
+          null,
+          null
+        ],
+        "seconds": 60
+      },
+      {
+        "recording": true,
+        "inputs": 5,
+        "chunks": 72,
+        "bytes": 2714117,
+        "gaps": [
+          null,
+          null,
+          null,
+          null
+        ],
+        "seconds": 90
+      },
+      {
+        "recording": true,
+        "inputs": 5,
+        "chunks": 95,
+        "bytes": 3636597,
+        "gaps": [
+          null,
+          null,
+          null,
+          null
+        ],
+        "seconds": 120
+      },
+      {
+        "recording": true,
+        "inputs": 5,
+        "chunks": 121,
+        "bytes": 4631840,
+        "gaps": [
+          null,
+          null,
+          null,
+          null
+        ],
+        "seconds": 150
+      },
+      {
+        "recording": false,
+        "inputs": 4,
+        "chunks": null,
+        "bytes": null,
+        "gaps": [
+          null,
+          null,
+          null,
+          null
+        ],
+        "seconds": 180
+      }
+    ]
   }
 }

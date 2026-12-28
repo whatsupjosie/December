@@ -206,9 +206,14 @@ class ParticipantAudio {
  receive(event){
   if(event.type==='error'){this.fail(Error(event.message));return;}
   if(!this.host)throw Error('Unexpected return audio');
+  if(event.type==='clock'){
+   this.peers.get(event.peer)?.input.timing?.observe(event.frame,event.source,this.mixer.context.sampleRate);
+   return;
+  }
   if(event.type==='playout'){
    const peer=this.peers.get(event.peer);if(!peer)return;
    peer.playing=event.gap.endFrame!==null;
+   peer.input.timing?.clear();
    peer.input.playoutGap=event.gap;
    this.mixer.notifyInputs('playout',peer.input);
    this.report(peer.playing?'Guest audio resumed. Review the interruption on the voice track.':
@@ -233,7 +238,7 @@ class ParticipantAudio {
   if(event.type!=='source'||this.peers.has(event.peer))throw Error('Invalid audio source');
   const ctx=this.mixer.context;
   const node=new AudioWorkletNode(ctx,'participant-pcm',{numberOfInputs:0,numberOfOutputs:1,outputChannelCount:[1],
-   processorOptions:{rate:event.sample_rate,reportReady:true,recoverStalls:true,studioCapture:this.mixer.options?.studioCapture===true}});
+   processorOptions:{rate:event.sample_rate,reportReady:true,reportClock:true,recoverStalls:true,studioCapture:this.mixer.options?.studioCapture===true}});
   const input=this.mixer.attachInput('participant-'+event.peer,node,{label:event.actor,
    onStop:()=>{if(this.peers.has(event.peer))this.worker?.postMessage({type:'drop',peer:event.peer});}});
   this.peers.set(event.peer,{input,node});

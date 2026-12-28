@@ -85,6 +85,11 @@
       this.context = this.options.studioCapture
         ? new AudioContextCtor({ latencyHint: 0.093 })
         : new AudioContextCtor();
+      this.context.addEventListener?.('statechange', () => {
+        if (this.context.state !== 'running') {
+          for (const input of this.inputs.values()) input.timing?.clear();
+        }
+      });
       this.master = this.context.createGain();
       this.master.gain.value = this.masterVolume;
       this.master.connect(this.context.destination);
@@ -124,13 +129,25 @@
         filter.frequency.value = [160, 1200, 6000][i]; filter.Q.value = .7; return filter;
       });
       const gain = ctx.createGain(), analyser = ctx.createAnalyser(); analyser.fftSize = 256;
-      source.connect(raw); source.connect(filters[0]); filters[0].connect(filters[1]);
+      const clocks = global.PubCastFeedClock;
+      const delay = clocks && ctx.createDelay ? ctx.createDelay(2 * clocks.LIMIT / 1000) : null;
+      if (delay) delay.delayTime.value = (this.holdMs || 0) / 1000;
+      source.connect(raw);
+      if (delay) { source.connect(delay); delay.connect(filters[0]); }
+      else source.connect(filters[0]);
+      filters[0].connect(filters[1]);
       filters[1].connect(filters[2]); filters[2].connect(gain); gain.connect(analyser); analyser.connect(bus.gain);
       const handle = { id, label: String(options.label || id), source, gain, analyser, filters,
+        delay, delayMs: this.holdMs || 0, correctionMs: 0, timing: clocks ? new clocks.Window() : null,
+        clockReference: localNode ? 'desk-first-packet' : 'local-mixer-input',
         busName: 'dialogue', stream, rawStream: raw.stream, volume: 1, muted: false, solo: false,
         eq: [0, 0, 0], connectedAt: Date.now(), stop: () => this.stopHandle(handle),
         onStop: () => {
+          handle.closed = true;
+          if (handle.clockProbe) { handle.clockProbe.port.close(); handle.clockProbe.disconnect(); }
+          delay?.disconnect();
           this.inputs.delete(id); this.updateInputs();
+          if (!this.inputs.size) this.holdMs = 0;
           for (const f of filters) f.disconnect(); analyser.disconnect();
           for (const track of stream.getAudioTracks()) track.removeEventListener('ended', handle.stop);
           try { options.onStop?.(); } catch (error) { this.lastError = error.message; }
@@ -139,6 +156,7 @@
         }};
       for (const track of stream.getAudioTracks()) track.addEventListener('ended', handle.stop);
       this.inputs.set(id, handle); this.active.add(handle); bus.sources.add(handle);
+      if (clocks && !localNode) clocks.watchLocal(ctx,handle);
       this.dialogueActive++; this.updateDucking(); this.notifyInputs('added', handle);
       return handle;
     }

@@ -94,6 +94,10 @@ onmessage=e=>{
   const peer=peers.get(message.peer);if(!peer||peer.rejected){message.port.close();return;}
   peer.port=message.port;peer.port.onmessage=event=>{
    if(peers.get(message.peer)!==peer||peer.rejected||stopped)return;
+   if(event.data?.type==='clock'){
+    postMessage({type:'clock',peer:message.peer,frame:event.data.frame,source:event.data.source});
+    return;
+   }
    if(event.data?.type==='playout'){
     postMessage({type:'playout',peer:message.peer,gap:event.data.gap});
     return;

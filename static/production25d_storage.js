@@ -127,6 +127,8 @@
    row.lastCheckpointAt=Date.now();row.leaseUntil=Date.now()+LEASE_MS;row.session=session;
    if(timing){row.startedAt=timing.startedAt;row.offsetMs=timing.offsetMs;}
    if(timing?.syncWindow)row.syncWindow=timing.syncWindow;
+   if(timing?.feedTiming)row.feedTiming=timing.feedTiming;
+   if(timing?.playoutGaps)row.playoutGaps=timing.playoutGaps;
    tx.objectStore("captures").put(row);done(row);
   }));
  }

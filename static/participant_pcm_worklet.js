@@ -45,6 +45,7 @@ class ParticipantPCM extends AudioWorkletProcessor {
   super();
   const studio=options.processorOptions.studioCapture===true;
   this.reportReady=options.processorOptions.reportReady===true;
+  this.reportClock=options.processorOptions.reportClock===true;
   this.recoverStalls=studio&&options.processorOptions.recoverStalls===true;
   this.gap=null;
   this.control=studio?STUDIO_CONTROL:ROOM_CONTROL;
@@ -61,7 +62,12 @@ class ParticipantPCM extends AudioWorkletProcessor {
    if(e.data==='stop'){this.done=true;return;}
    if(this.failed||this.done)return;
    const data=new Int16Array(e.data);
-   if(this.firstReceiveFrame===null)this.firstReceiveFrame=currentFrame;
+   if(this.firstReceiveFrame===null){
+    this.firstReceiveFrame=currentFrame;
+    // The packet ends at first desk ingress. Anchor once, then follow
+    // actual consumption including the fractional resampler phase.
+    this.sourceOrigin=currentFrame-data.length;
+   }
    if(this.lastReceiveFrame!==null)this.maxReceiveGapFrames=Math.max(this.maxReceiveGapFrames,currentFrame-this.lastReceiveFrame);
    this.lastReceiveFrame=currentFrame;this.receivedFrames+=data.length;
    if(this.count+data.length>this.capacity){this.fail('overflow',data.length);return;}
@@ -108,6 +114,13 @@ class ParticipantPCM extends AudioWorkletProcessor {
    }
    this.port.postMessage({type:'playout',gap:{...this.gap,endFrame:currentFrame}});
    this.gap=null;
+  }
+  if(this.reportClock){
+   const tick=Math.floor(currentFrame*5/sampleRate);
+   if(tick!==this.clockTick){
+    this.clockTick=tick;
+    this.port.postMessage({type:'clock',frame:currentFrame,source:this.sourceOrigin+this.consumedFrames+this.phase});
+   }
   }
   // Smooth the packet-sized sawtooth before making small playout adjustments.
   this.averageQueue+=(this.count-this.averageQueue)*Math.min(1,output.length/(sampleRate*QUEUE_AVERAGE_SECONDS));

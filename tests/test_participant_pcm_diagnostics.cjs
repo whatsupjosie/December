@@ -3,13 +3,13 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 
-function receiver(studioCapture=false,recoverStalls=false) {
+function receiver(studioCapture=false,recoverStalls=false,reportClock=false) {
  const messages=[];
  const context=vm.createContext({sampleRate:48000,currentFrame:0,Int16Array,
   AudioWorkletProcessor:class {constructor(){this.port={postMessage:value=>messages.push(value)};}},
   registerProcessor:(_,value)=>context.Processor=value});
  vm.runInContext(fs.readFileSync('static/participant_pcm_worklet.js','utf8'),context);
- const node=new context.Processor({processorOptions:{rate:48000,studioCapture,recoverStalls}});
+ const node=new context.Processor({processorOptions:{rate:48000,studioCapture,recoverStalls,reportClock}});
  return {node,messages,send(samples){node.port.onmessage({data:samples.buffer});},
   render(){const output=new Float32Array(128);node.process([],[[output]]);context.currentFrame+=128;return output;}};
 }
@@ -231,4 +231,25 @@ test('sustained absence remains an explicit terminal fault, privacy stop never r
   r.send(new Int16Array(4096).fill(8192));
   assert.ok(r.render().every(v=>v===0));
  }
+});
+
+test('the first packet anchors guest time and later clock readings follow fractional playout',()=>{
+ const r=receiver(true,true,true),packet=new Int16Array(4096).fill(4096);
+ for(let i=0;i<10;i++){
+  r.send(packet);
+  for(let j=0;j<32;j++)r.render();
+ }
+ const first=r.messages[0];
+ assert.equal(first.type,'clock');
+ assert.equal(first.source,-4096);
+ assert.equal(first.frame,8*4096);
+ for(let i=0;i<8;i++)r.send(packet);
+ for(let i=0;i<240;i++){
+  const source=-4096+r.node.consumedFrames+r.node.phase;
+  const count=r.messages.length;
+  r.render();
+  if(r.messages.length>count)assert.equal(r.messages.at(-1).source,source);
+ }
+ assert.ok(r.messages.length>=4);
+ assert.ok(r.node.phase>0);
 });

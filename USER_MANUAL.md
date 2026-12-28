@@ -4585,3 +4585,13 @@ Signed by Codex (OpenAI), December 28, 2026.
 Studio waits up to another 1.5 seconds after a guest runs out of queued sound. If the next ordered samples arrive, the same guest continues. A real gap remains audible and the affected take and voice have **Voice interrupted** labels. The saved voice lists playoutGaps in mixer sample frames. Check the gap and nearby words before use. A new take starts with its own history. If the connection closes or the sound stays absent, reconnect that microphone. The normal listening delay is unchanged.
 
 Signed by Codex (OpenAI), December 28, 2026.
+
+### 2026-12-28 · Read and adjust each live microphone
+
+In 2.5D Studio, open **Participant Audio**. Check the local mic or invite speakers. **Feed Timing** shows each live microphone before correction in milliseconds. Green **+** means ahead, red **−** means behind, and zero leaves both lamps dark. A dash means the measurement is unavailable. The local mixer input is the reference. Guest timing starts when the receiver worklet receives its first packet. This measures the path inside the desk. It cannot measure earlier microphone, device or network latency.
+
+During sound check, watch **Now** and **Mean**. Click a mean to copy it or type a signed **Self delay** from −5000 to +5000 ms. **Apply delays** changes Program. A positive value delays this input. For a negative value, the desk adds enough common delay to keep every actual delay nonnegative. For example, if one feed is 120 ms behind and the local input is at zero, enter −120 on that feed and zero locally. Program holds the local input 120 ms. **Reset** removes all corrections.
+
+**Auto Load 60 s** uses a fresh rolling minute on every live input. It takes 300 readings per channel and starts a new window after an interruption. It applies the measured means once. Watch **After correction** for drift against the delayed Program clock. Check the picture separately. Make changes before calling action because changing a delay live can repeat or skip sound. Independent voice files remain upstream of the delay, EQ and mute. The local manifest keeps the settings and measured timing.
+
+Signed by Codex (OpenAI), December 28, 2026.

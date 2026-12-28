@@ -20,6 +20,7 @@ class SourceRecordings {
     const gap=input.playoutGap;
     if(job.gaps.at(-1)?.startFrame===gap.startFrame)job.gaps[job.gaps.length-1]=gap;
     else job.gaps.push(gap);
+    job.timing.playoutGaps=job.gaps;
    }
    if(type==='removed')for(const job of this.jobs)if(job.input===input)job.stop();
   });
@@ -45,12 +46,14 @@ class SourceRecordings {
    timing.title=[Core.slateTitle(this.slate),input.label].filter(Boolean).join(" · ");
   }
   let resolve,reject,stopped=false,settling=false,failure=null,renewing=false;
+  const readTiming=()=>global.PubCastFeedClock.describe(this.mixer,input);
   const completion=new Promise((a,b)=>{resolve=a;reject=b;});completion.catch(()=>{});
   const job={input,timing,completion,gaps:[],ready:null,stop:()=>{
    if(stopped)return;
    stopped=true;
    if(job.cancel){job.cancel();return;}
    if(recorder.state!=='inactive'){
+    if(timing.feedTiming)timing.feedTiming.end=readTiming();
     job.audioInterruption=input.audioInterruption||(job.gaps.length?'underflow':undefined);
     job.durationMs=Math.round(performance.now()-job.origin);
     recorder.stop();
@@ -64,7 +67,11 @@ class SourceRecordings {
     if(renewing)return;renewing=true;
     try{await Store.renewCapture(id,this.owner);}catch(e){if(!settling)fail(e);}finally{renewing=false;}
    },2000);
-   recorder.ondataavailable=e=>{if(e.data?.size)writer.push(e.data,job.durationMs??Math.round(performance.now()-job.origin));};
+   recorder.ondataavailable=e=>{
+    if(!e.data?.size)return;
+    if(timing.feedTiming&&!stopped)timing.feedTiming.end=readTiming();
+    writer.push(e.data,job.durationMs??Math.round(performance.now()-job.origin));
+   };
    recorder.onerror=e=>fail(e.error||Error('Source audio encoder failed'));
    recorder.onstop=async()=>{
     if(settling)return;settling=true;
@@ -76,6 +83,7 @@ class SourceRecordings {
       mime:blob.type,bytes:blob.size,startedAt:timing.startedAt,offsetMs:timing.offsetMs,
        ...(job.audioInterruption?{audioInterruption:job.audioInterruption}:{}),
        ...(job.gaps.length?{playoutGaps:job.gaps}:{}),
+       ...(timing.feedTiming?{feedTiming:timing.feedTiming}:{}),
       ...(timing.slate?{slate:timing.slate,title:timing.title,timecode:Core.stageTimecode(timing.offsetMs)}:{}),
       durationMs:job.durationMs,preFader:true,incomplete:!!failure};
      await Store.saveSource(this.session,source,blob,{id,owner:this.owner});
@@ -92,6 +100,7 @@ class SourceRecordings {
     job.cancel();return;
    }
    job.start=()=>{
+    if(input.timing)timing.feedTiming={start:readTiming()};
     const now=Date.now();
     timing.startedAt=new Date(now).toISOString();timing.offsetMs=now-Date.parse(this.session.startedAt);
     job.origin=performance.now();

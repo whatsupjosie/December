@@ -981,6 +981,7 @@ async function startRecording(){
     log("REC STOPPED: "+reason);safe(stopRecording);
    });
    emit("recording.start",{mime:state.recordingMime,microphone:!!state.micStream,
+     feedTiming:window.PubCastFeedClock.snapshot(window.PubcastProgramAudio),
      sharedProgramMix:!!state.programMixSource,canvas:[Core.W,Core.H],journal:id,...(slate?{slate,title}:{})});
    $("captureStatus").textContent="Recording started; waiting for the first local checkpoint.";
    log("REC START "+state.recordingMime+" / microphone "+(state.micStream?"ON":"OFF"));syncSlateSetup();setControls();
@@ -1093,6 +1094,8 @@ async function recoverCapture(id){
    const sess=record.capture.session;
    if(capture.kind==='audio-source'){
      const source={id,parentTakeId:capture.parentTakeId,sourceId:capture.sourceId,label:capture.label,kind:capture.sourceKind||'voice',syncReferenceId:capture.syncReferenceId||null,
+       ...(capture.feedTiming?{feedTiming:capture.feedTiming}:{}),
+       ...(capture.playoutGaps?.length?{playoutGaps:capture.playoutGaps,audioInterruption:'underflow'}:{}),
        mime:blob.type,bytes:blob.size,startedAt:capture.startedAt,offsetMs:capture.offsetMs,
        ...(capture.slate?{slate:capture.slate,title:capture.title,timecode:Core.stageTimecode(capture.offsetMs)}:{}),
        durationMs:capture.durationMs,preFader:true,incomplete:true,recovered:true};
@@ -1591,6 +1594,8 @@ async function init(){
  window.addEventListener("pubcast:slate-change",event=>showStageSlate(event.detail));
  window.PubCastSlate?.read().then(data=>{if(data)showStageSlate(data.slate);}).catch(()=>{});
  window.PubcastProgramAudio?.onInput((type,input)=>{emit('audio.input.'+type,{id:input.id,label:input.label,
+   ...(type==='timing'?{journal:state.recorder?state.recordingId:null,
+     feedTiming:window.PubCastFeedClock.describe(window.PubcastProgramAudio,input)}:{}),
    ...(type==='playout'?{gap:input.playoutGap}:{}),
    volume:input.volume,muted:input.muted,solo:input.solo,eq:input.eq,connectedAt:input.connectedAt});setControls();});
  try{const db=await Store.open();db.close();state.storageReady=true;}catch(e){error("Persistent recording storage unavailable: "+e.message);}

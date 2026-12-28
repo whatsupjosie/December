@@ -32,6 +32,8 @@
    // The clock can advance again before the digest or an earlier write
    // completes. Bind the observed window to this exact dataavailable event.
    const checkpoint=timing&&{startedAt:timing.startedAt,offsetMs:timing.offsetMs,
+     ...(timing.feedTiming?{feedTiming:structuredClone(timing.feedTiming)}:{}),
+     ...(timing.playoutGaps?{playoutGaps:structuredClone(timing.playoutGaps)}:{}),
      ...(timing.syncWindow?{syncWindow:{...timing.syncWindow}}:{})};
    pending.push({index:nextIndex++,blob,durationMs,checkpoint});pendingBytes+=blob.size;
    // The event crossing the threshold and the final stop event are retained.

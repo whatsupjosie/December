@@ -1,0 +1,29 @@
+.feed-timing{background:#0d1724;border:1px solid #364a60;color:#e9f1ff;border-radius:8px;padding:12px;min-width:0;margin:10px 0;font:14px/1.4 system-ui,sans-serif}
+.ft-title,.ft-name,.ft-actions,.ft-read{display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap}
+.ft-title strong{color:#efd18b;letter-spacing:.04em}
+.feed-timing small,.ft-guide,.ft-status,.feed-timing details{font:12px/1.5 system-ui,sans-serif;color:#b8c9dc}
+.ft-guide{padding:4px 0 8px}
+.ft-plus,[data-offset=ahead] .ft-value{color:#7ff6b1}
+.ft-minus,[data-offset=behind] .ft-value{color:#ff909b}
+.ft-row{border-top:1px solid #30435a;padding:8px 0}
+.ft-name b{overflow-wrap:anywhere}
+.ft-fields{display:grid;grid-template-columns:1.15fr 1fr 1fr;gap:6px;align-items:end;font-variant-numeric:tabular-nums}
+.ft-fields>*{min-width:0}
+.ft-fields small{display:block;line-height:1.4;margin:3px 0}
+.ft-read{justify-content:flex-start;min-height:40px;gap:5px}
+.ft-value,.ft-fields .ft-mean,.ft-fields input{font:600 14px/1.25 ui-monospace,monospace}
+.ft-lamps{display:grid;gap:2px}
+.ft-lamps i{font:700 13px/16px system-ui;text-align:center;color:#9fb1c5;background:#26374a;width:16px;height:16px;border-radius:50%}
+[data-offset=ahead] .ft-lamps i:first-child{color:#09291a;background:#6bea9b;box-shadow:0 0 7px #62ed9950}
+[data-offset=behind] .ft-lamps i:last-child{color:#39080a;background:#ff7885;box-shadow:0 0 7px #ff788550}
+.ft-fields input,.ft-fields button,.ft-actions button{border:1px solid #4c637d;color:#edf1f7;background:#23334b;border-radius:5px;min-height:38px;padding:5px;box-sizing:border-box}
+.ft-fields input,.ft-fields button{width:100%;min-width:0}
+.ft-fields input{appearance:textfield;background:#080f19}
+.ft-fields input::-webkit-inner-spin-button{appearance:none}
+.ft-fields button,.ft-actions button{cursor:pointer}
+.ft-actions{justify-content:flex-start;margin:6px 0}
+.ft-actions button{font:13px system-ui;flex:auto}
+.ft-actions button:first-child:enabled{color:#12251e;background:#8be9bd}
+.feed-timing button:disabled{opacity:.55;cursor:default}
+.ft-status{display:block;margin:6px 0}
+.feed-timing summary{cursor:pointer}
