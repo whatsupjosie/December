@@ -169,13 +169,13 @@ test('Studio separates the monitoring lead from recovery capacity during a delay
  assert.equal(r.messages[0].diagnostic.capacityFrames,120000);
 });
 
-for(const sourceRate of [.99,1.01]){
- test('Studio keeps both clocks running at '+sourceRate+' with a 330 ms transport stall',()=>{
+for(const [sourceRate,delay] of [[.99,330],[1.01,330],[.99,575]]){
+ test('Studio keeps both clocks running at '+sourceRate+' with a '+delay+' ms transport stall',()=>{
   const r=receiver(true),packet=new Int16Array(4096).fill(4096);
   let accrued=0, sent=0, tested=false;
   for(let i=0;i<48000*130/128;i++){
    accrued+=128*sourceRate;
-   if(i<375*110||i>=375*110+124){
+   if(i<375*110||i>=375*110+Math.ceil(delay*375/1000)){
     while(accrued-sent>=packet.length){r.send(packet);sent+=packet.length;}
    }
    const block=r.render();
