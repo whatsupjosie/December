@@ -1040,14 +1040,17 @@ async function refreshSessions(){
    const btn=document.createElement("button");
    const title=take?.title||session.packageId+" · Take "+(index+1);
    const started=take?.startedAt||session.startedAt;
+   const interrupted=session.sourceTracks?.some(t=>t.parentTakeId===take?.id&&t.audioInterruption);
    btn.textContent=(session.endedAt?"✓ ":"● ")+(take?.incomplete?"INCOMPLETE · ":"")+(take?.syncWindow?.maxClockGapMs>=250?"CHECK SYNC · ":"")+title+" · "+started.slice(0,19).replace("T"," ")+(take?.timecode?" · "+take.timecode:"")+" · "+(take?.bytes||0)+" bytes";
    btn.addEventListener("click",()=>safe(()=>selectSession(session.id,take?.id)));
+   if(interrupted)btn.textContent="VOICE INTERRUPTED · "+btn.textContent;
    el.sessionList.appendChild(btn);
   }
   for(const source of session.sourceTracks||[]){
    const btn=document.createElement('button');
    btn.textContent=(source.kind==='sync-reference'?'SYNC: ':'VOICE: ')+(source.title||source.label)+' · '+(source.incomplete?'INCOMPLETE · ':'')+source.bytes+' bytes';
    btn.onclick=()=>safe(()=>selectSession(session.id,source.id));el.sessionList.appendChild(btn);
+   if(source.audioInterruption)btn.textContent+=" · VOICE INTERRUPTED ("+source.audioInterruption+")";
   }
  }
 }

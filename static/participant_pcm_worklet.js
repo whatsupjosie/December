@@ -4,6 +4,9 @@
  * independent clocks. Reconcile small rate differences at host playout.
  */
 const LEAD_SECONDS = .5;
+// A Studio desk must also cover bursts during concurrent recording work.
+// Reserve half of the existing 1.5 s ring for playout and half for catch-up.
+const STUDIO_LEAD_SECONDS = .75;
 const QUEUE_AVERAGE_SECONDS = 2;
 const QUEUE_TOLERANCE_SECONDS = .1;
 const MAX_RATE_CORRECTION = .005;
@@ -34,6 +37,7 @@ class ParticipantPCM extends AudioWorkletProcessor {
   this.receivedFrames=0;this.renderedFrames=0;this.firstReceiveFrame=null;this.lastReceiveFrame=null;this.startFrame=null;this.maxReceiveGapFrames=0;this.queueHistory=[];this.nextSnapshotFrame=currentFrame;
   this.nativeBoundaryBlocks=0;this.tailFrames=0;
   this.phase=0;this.consumedFrames=0;this.rate=1;this.averageQueue=0;this.targetQueue=0;
+  this.leadFrames=Math.ceil(sampleRate*(options.processorOptions.studioCapture===true?STUDIO_LEAD_SECONDS:LEAD_SECONDS));
   if(options.processorOptions.rate!==sampleRate)throw Error('Audio sample rate mismatch');
   this.port.onmessage=e=>{
    if(e.data==='stop'){this.done=true;return;}
@@ -68,10 +72,10 @@ class ParticipantPCM extends AudioWorkletProcessor {
    this.nextSnapshotFrame=currentFrame+sampleRate*5;
   }
   if(!this.started){
-   if(this.count<sampleRate*LEAD_SECONDS)return true;
+   if(this.count<this.leadFrames)return true;
    this.started=true;this.startFrame=currentFrame;
    // Use the nominal lead as the target. Packet boundaries can overshoot it.
-   this.averageQueue=this.targetQueue=sampleRate*LEAD_SECONDS;
+   this.averageQueue=this.targetQueue=this.leadFrames;
   }
   // Smooth the packet-sized sawtooth before making small playout adjustments.
   this.averageQueue+=(this.count-this.averageQueue)*Math.min(1,output.length/(sampleRate*QUEUE_AVERAGE_SECONDS));

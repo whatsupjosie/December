@@ -85,6 +85,9 @@ class ParticipantAudio {
   if(!this.host)throw Error('Unexpected return audio');
   if(event.type==='left'||event.type==='fault'){
    if(event.type==='fault'){
+    const input=this.peers.get(event.peer)?.input;
+    const reason=event.diagnostic?.reason;
+    if(input)input.audioInterruption=['underflow','overflow'].includes(reason)?reason:'delivery';
     this.lastFault={peer:event.peer,message:event.message,diagnostic:event.diagnostic||null,observedAt:new Date().toISOString()};
     console.warn('Participant audio fault',JSON.stringify({message:event.message,diagnostic:event.diagnostic||null}));
    }
@@ -92,7 +95,8 @@ class ParticipantAudio {
   }
   if(event.type!=='source'||this.peers.has(event.peer))throw Error('Invalid audio source');
   const ctx=this.mixer.context,destination=ctx.createMediaStreamDestination();
-  const node=new AudioWorkletNode(ctx,'participant-pcm',{numberOfInputs:0,numberOfOutputs:1,outputChannelCount:[1],processorOptions:{rate:event.sample_rate}});
+  const node=new AudioWorkletNode(ctx,'participant-pcm',{numberOfInputs:0,numberOfOutputs:1,outputChannelCount:[1],
+   processorOptions:{rate:event.sample_rate,studioCapture:this.mixer.options?.studioCapture===true}});
   node.connect(destination);
   const input=this.mixer.attachInput('participant-'+event.peer,destination.stream,{label:event.actor,
    onStop:()=>{if(this.peers.has(event.peer))this.worker?.postMessage({type:'drop',peer:event.peer});}});

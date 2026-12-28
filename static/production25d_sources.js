@@ -44,6 +44,7 @@ class SourceRecordings {
    stopped=true;
    if(job.cancel){job.cancel();return;}
    if(recorder.state!=='inactive'){
+    job.audioInterruption=input.audioInterruption;
     job.durationMs=Math.round(performance.now()-job.origin);
     recorder.stop();
    }
@@ -66,6 +67,7 @@ class SourceRecordings {
      const record=await Store.readCapture(id),blob=await Capture.assemble(record,pending.pending);
      const source={id,parentTakeId:this.parentTakeId,sourceId:input.id,label:input.label,kind:timing.sourceKind,syncReferenceId:timing.syncReferenceId,
       mime:blob.type,bytes:blob.size,startedAt:timing.startedAt,offsetMs:timing.offsetMs,
+       ...(job.audioInterruption?{audioInterruption:job.audioInterruption}:{}),
       ...(timing.slate?{slate:timing.slate,title:timing.title,timecode:Core.stageTimecode(timing.offsetMs)}:{}),
       durationMs:job.durationMs,preFader:true,incomplete:!!failure};
      await Store.saveSource(this.session,source,blob,{id,owner:this.owner});

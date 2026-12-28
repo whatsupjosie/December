@@ -259,3 +259,33 @@ def test_late_permission_after_cancel_cannot_close_new_participant_connection(st
         page.wait_for_function('PubcastProgramAudio.inputs.size===0')
         assert guest.evaluate("newStream.getTracks().every(t=>t.readyState==='ended')")
     finally:context.close()
+
+
+def test_input_clock_failure_marks_the_recorded_segment_and_keeps_program(studio, production_browser, production_server):
+    page, _ = studio
+    base, auth, _ = production_server
+    wait_for_actors(page)
+    page.click('#start')
+    page.click('#audioOpen')
+    page.wait_for_function("audioInvite.value.includes('room=')")
+    room = page.evaluate('PubCastAudioDesk.reservation.room')
+    context, peer = contributor(production_browser, base, auth, room, 440)
+    try:
+        meter(page)
+        page.wait_for_function('bands()[0] > -35')
+        page.click('#record')
+        page.wait_for_function('PubCast25DStudio.state().journal?.chunks >= 2')
+        peer.evaluate('PubCastAudioContribution.context.suspend()')
+        page.wait_for_function('PubcastProgramAudio.inputs.size === 0')
+        assert page.evaluate('PubCast25DStudio.state().recording')
+        page.click('#recordStop')
+        page.wait_for_function('!PubCast25DStudio.state().recording')
+        page.reload()
+        page.wait_for_function("document.documentElement.dataset.production25d==='ready'")
+        take = page.evaluate('async()=>(await PubCast25DStore.list())[0]')
+        voice, = [t for t in take['sourceTracks'] if t['kind'] == 'voice']
+        assert voice['audioInterruption'] == 'underflow'
+        assert voice['bytes'] > 0 and not take['media']['incomplete']
+        assert page.locator('#sessionList button').filter(has_text='VOICE INTERRUPTED').count() == 2
+    finally:
+        context.close()

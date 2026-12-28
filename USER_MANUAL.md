@@ -4539,3 +4539,7 @@ The separate SYNC track carries a short pulse every 15 seconds on the production
 The downloaded manifest records the sample range and largest observed clock difference in `media.syncWindow`. The `audio-worklet` marker path sends the timing directly to a recording worker. The `canvas` path uses browser canvas capture and is sensitive to a busy rendering thread. The Studio and guest sender request a 46 ms audio buffer. Actual monitoring delay depends on the browser and device.
 
 Signed by ChatGPT (OpenAI), 2026-12-28.
+
+**VOICE INTERRUPTED** means Studio detected a delivery fault on a guest segment. The recorded portion is preserved. Check that voice and any later reconnect segment before relying on the take. The Studio guest desk now queues about three quarters of a second of audio to absorb irregular delivery. Allow for that delay when monitoring remote guests.
+
+Signed by ChatGPT (OpenAI), 2026-12-28.

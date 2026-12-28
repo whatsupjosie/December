@@ -3,16 +3,39 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 
-function receiver() {
+function receiver(studioCapture=false) {
  const messages=[];
  const context=vm.createContext({sampleRate:48000,currentFrame:0,Int16Array,
   AudioWorkletProcessor:class {constructor(){this.port={postMessage:value=>messages.push(value)};}},
   registerProcessor:(_,value)=>context.Processor=value});
  vm.runInContext(fs.readFileSync('static/participant_pcm_worklet.js','utf8'),context);
- const node=new context.Processor({processorOptions:{rate:48000}});
+ const node=new context.Processor({processorOptions:{rate:48000,studioCapture}});
  return {node,messages,send(samples){node.port.onmessage({data:samples.buffer});},
   render(){const output=new Float32Array(128);node.process([],[[output]]);context.currentFrame+=128;return output;}};
 }
+
+test('Studio delivers real PCM across a 600 ms pause in packet delivery, then flags an actual stop',()=>{
+ const r=receiver(true), packet=new Int16Array(4096).fill(4096);
+ // Bound rounding at fractional filter phases to one float32 step at 1/8.
+ const block=()=>assert.ok(r.render().every(s=>Math.abs(s-.125)<=2**-26));
+ // Deliver 4096 samples every 32 real render quanta before the delay.
+ for(let i=0;i<20;i++){
+  r.send(packet);
+  for(let k=0;k<32;k++){
+   const output=r.render();
+   if(r.node.started)assert.ok(output.every(s=>s===.125));
+  }
+ }
+ assert.ok(r.node.started);
+ for(let i=0;i<225;i++)block();
+ for(let i=0;i<7;i++)r.send(packet);
+ for(let i=0;i<32;i++)block();
+ assert.equal(r.messages.length,0);
+ for(let i=0;i<600;i++)r.render();
+ assert.equal(r.messages.length,1);
+ assert.equal(r.messages[0].fault,'underflow');
+ assert.equal(r.messages[0].diagnostic.consumedFrames,27*4096);
+});
 
 test('diagnostics preserve exact FIFO samples and identify drained audio clock',()=>{
  const r=receiver(),samples=Int16Array.from({length:24576},(_,i)=>(i%65535)-32768);
