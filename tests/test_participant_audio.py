@@ -72,3 +72,71 @@ def test_socket_rejects_boundary_violations(case):
             if case in ('host_publish','oversize'):
                 assert ws.receive_json()=={'ok':True};ws.send_bytes(b'\0'* (20000 if case=='oversize' else 6))
             ws.receive_json()
+
+
+def start_step(client, peer, step='wait', ticket=''):
+    return client.post(endpoint(peer)+'/startup', headers={'X-Audio-Key': peer['key']},
+                       json={'step': step, 'ticket': ticket})
+
+
+def test_one_queue_survives_delayed_permission_blocks_socket_bypass_and_spaces_local():
+    client, _, now = fixture()
+    host = client.post('/api/participant-audio/rooms').json()
+    join = endpoint(host).rsplit('/', 1)[0]
+    with client.websocket_connect(endpoint(host)+'/media', headers=ws_headers()) as desk:
+        desk.send_json({'key': host['key'], 'sample_rate': 48000})
+        assert desk.receive_json()['ok']
+        first = client.post(join, json={'consent': True}).json()
+        ticket = start_step(client, host, 'local').json()['ticket']
+        last = client.post(join, json={'consent': True}).json()
+        assert start_step(client, last, 'status').status_code == 403
+        assert start_step(client, {**first, 'key': 'wrong'}).status_code == 404
+        assert start_step(client, host, 'status').json()['pending'] == 3
+        assert start_step(client, last).json() == {'granted': False}
+        assert start_step(client, first).json() == {'granted': True}
+        now[0] += 9
+        assert not start_step(client, host, ticket=ticket).json()['granted']
+        with client.websocket_connect(endpoint(last)+'/media', headers=ws_headers()) as rejected:
+            rejected.send_json({'key': last['key'], 'sample_rate': 48000})
+            with pytest.raises(WebSocketDisconnect):
+                rejected.receive_json()
+        with client.websocket_connect(endpoint(first)+'/media', headers=ws_headers()) as mic:
+            mic.send_json({'key': first['key'], 'sample_rate': 48000})
+            assert mic.receive_json()['ok']
+            assert desk.receive_json()['peer'] == first['peer']
+            now[0] = 109.999
+            assert not start_step(client, host, ticket=ticket).json()['granted']
+            now[0] = 110
+            assert start_step(client, host, ticket=ticket).json()['granted']
+            assert start_step(client, host, 'release', 'wrong').status_code == 409
+            assert not start_step(client, last).json()['granted']
+            assert start_step(client, host, 'release', ticket).json()['ok']
+            assert not start_step(client, last).json()['granted']
+            now[0] += 1
+            assert start_step(client, last).json()['granted']
+            assert start_step(client, host, 'status').json()['pending'] == 1
+
+
+def test_abandoned_or_cancelled_turn_expires_without_blocking_later_guests():
+    client, _, now = fixture()
+    host = client.post('/api/participant-audio/rooms').json()
+    join = endpoint(host).rsplit('/', 1)[0]
+    with client.websocket_connect(endpoint(host)+'/media', headers=ws_headers()) as desk:
+        desk.send_json({'key': host['key'], 'sample_rate': 48000})
+        assert desk.receive_json()['ok']
+        first, second, third = [client.post(join, json={'consent': True}).json() for _ in range(3)]
+        assert start_step(client, first).json()['granted']
+        for _ in range(2):
+            now[0] += 10
+            start_step(client, host, 'status')
+            assert not start_step(client, second).json()['granted']
+            assert not start_step(client, third).json()['granted']
+        assert start_step(client, first).status_code == 404
+        now[0] += 1
+        assert start_step(client, second).json()['granted']
+        assert client.delete(endpoint(second), headers={'X-Audio-Key': second['key']}).json()['ok']
+        assert not start_step(client, third).json()['granted']
+        now[0] += 1
+        assert start_step(client, third).json()['granted']
+        assert start_step(client, host, 'status').json() == {
+            'guests': [third['peer']], 'pending': 1, 'departures': 2}

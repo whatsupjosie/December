@@ -4,9 +4,30 @@
  */
 (function(global){
 'use strict';
+const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+// Browser prompts cannot be revoked once shown. Retire a late stream before
+// it reaches any mixer. Stop waiting well inside the relay's 20 s lease.
+async function microphone(check){
+ if(!navigator.mediaDevices?.getUserMedia)throw Error('Microphone capture unavailable');
+ const deadline=Date.now()+14000;
+ let retired=false,timer;
+ const request=navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true},video:false});
+ const validate=()=>{
+  check();
+  if(retired||Date.now()>=deadline)throw Error('Microphone permission timed out. Try connecting again.');
+ };
+ try{
+  return await Promise.race([request.then(stream=>{
+   try{validate();return stream;}catch(e){stream.getTracks().forEach(t=>t.stop());throw e;}
+  }),new Promise((_,reject)=>{
+   timer=setInterval(()=>{try{validate();}catch(e){reject(e);}},100);
+  })]);
+ }finally{retired=true;clearInterval(timer);}
+}
 class ParticipantAudio {
  constructor({mixer=global.PubcastProgramAudio,onState=()=>{}}={}){
   this.mixer=mixer;this.onState=onState;this.peers=new Map();this.closed=true;this.generation=0;this.lastFault=null;
+  this.localBusy=false;this.localAfter=0;
  }
  report(message){this.onState(message,{closed:this.closed});}
  async request(path,method='GET',body,key){
@@ -18,6 +39,77 @@ class ParticipantAudio {
   return response.json();
  }
  check(generation){if(this.closed||generation!==this.generation)throw new DOMException('Audio connection canceled','AbortError');}
+ startup(r,step,ticket){
+  return this.request('/rooms/'+r.room+'/peers/'+r.peer+'/startup','POST',{step,ticket},r.key);
+ }
+ async waitTurn(r,check,ticket){
+  const until=Date.now()+60000;
+  while(Date.now()<until){
+   check();
+   const sent=Date.now();
+   const turn=await this.startup(r,'wait',ticket);check();
+   if(Date.now()-sent>=5000)throw Error('Microphone startup response expired. Please retry.');
+   if(turn.granted===true)return;
+   if(turn.granted!==false)throw Error('Audio desk cannot sequence microphones');
+   await pause(180);
+  }
+  throw Error('Microphone queue timed out. Please reconnect.');
+ }
+ async localMicrophone(check){
+  if(this.localBusy)throw Error('Local microphone already starting');
+  const generation=this.generation,r=this.reservation;
+  const valid=()=>{
+   check();
+   if(generation!==this.generation||(!this.closed&&(!r||!this.host)))throw Error('Audio desk changed. Check microphones again.');
+  };
+  let ticket,stream;
+  this.localBusy=true;
+  try{
+   while(performance.now()<this.localAfter){valid();await pause(100);}
+   valid();
+   if(r){
+    ({ticket}=await this.startup(r,'local'));
+    if(!ticket)throw Error('Local microphone could not join the queue');
+    await this.waitTurn(r,valid,ticket);
+   }
+   try{
+    valid();stream=await microphone(valid);
+    if(!stream.getAudioTracks().some(t=>t.readyState==='live'))throw Error('No live local microphone');
+   }finally{this.localAfter=performance.now()+1000;}
+   if(ticket){await this.startup(r,'release',ticket);ticket=null;}
+   valid();return stream;
+  }catch(e){
+   stream?.getTracks().forEach(t=>t.stop());
+   if(ticket)await this.startup(r,'release',ticket).catch(()=>{});
+   throw e;
+  }finally{this.localBusy=false;}
+ }
+ // Capture the membership before opening the local mic. Losing a queued
+ // participant must not turn Record into a successful, smaller take.
+ async preflight(check){
+  const generation=this.generation,r=this.reservation;
+  const valid=()=>{
+   check();
+   if(this.generation!==generation||(!this.closed&&(!r||!this.host)))throw Error('Audio desk changed. Check microphones again.');
+  };
+  valid();
+  if(!r)return async()=>valid();
+  const snapshot=async()=>{valid();const s=await this.startup(r,'status');valid();return s;};
+  const initial=await snapshot(),until=Date.now()+60000;
+  let readyAfter=performance.now()+1000;
+  return async(final=false)=>{
+   do{
+    const s=await snapshot();
+    if(s.departures!==initial.departures)throw Error('A microphone left during setup. Check the desk and press Record again.');
+    const live=!s.pending&&s.guests.length===this.peers.size&&s.guests.every(id=>this.peers.get(id)?.playing);
+    if(live&&performance.now()>=readyAfter)return;
+    if(final)throw Error('Microphone lineup changed. Check the desk and press Record again.');
+    if(!live)readyAfter=performance.now()+250;
+    await pause(160);
+   }while(Date.now()<until);
+   throw Error('Waiting for live audio timed out. Check the microphone connections.');
+  };
+ }
  async socket(generation,rate=0){
   // The verified session cookie authenticates the socket; bearer tokens never
   // enter URLs. The capability is sent only after the same-origin handshake.
@@ -39,10 +131,12 @@ class ParticipantAudio {
  }
  async open(){
   if(!this.closed)throw Error('Close the current audio connection first');
+  if(this.localBusy)throw Error('Wait for the local microphone to finish starting');
   if(!this.mixer?.allowed())throw Error('Audio contributions are blocked in this room');
   const generation=++this.generation;this.closed=false;this.host=true;this.lastFault=null;
   try{
    await this.mixer.ensureContext().resume();this.check(generation);
+   while(performance.now()<this.localAfter){await pause(100);this.check(generation);}
    const r=await this.request('/rooms','POST');await this.adopt(r,generation);
    await this.mixer.context.audioWorklet.addModule('/static/participant_pcm_worklet.js');this.check(generation);
    await this.socket(generation,this.mixer.context.sampleRate);
@@ -60,11 +154,13 @@ class ParticipantAudio {
   if(/dressing/.test(location.pathname)||this.mixer?.room==='dressing')throw Error('Leave the dressing room before contributing audio');
   const generation=++this.generation;this.closed=false;this.host=false;this.senderTiming=null;
   try{
-   this.report('Requesting microphone permission…');
-   const media=stream||await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true},video:false});
+   this.report('Waiting for the audio desk to start your microphone…');
+   const r=await this.request('/rooms/'+encodeURIComponent(room)+'/peers','POST',{consent:true});await this.adopt(r,generation);
+   await this.waitTurn(r,()=>this.check(generation));this.check(generation);
+   this.report('Starting your microphone. Allow access within 14 seconds.');
+   const media=stream||await microphone(()=>this.check(generation));
    if(this.closed||generation!==this.generation){media.getTracks().forEach(t=>t.stop());this.check(generation);}
    this.stream=media;if(!media.getAudioTracks().some(t=>t.readyState==='live'))throw Error('No live microphone audio track');
-   const r=await this.request('/rooms/'+encodeURIComponent(room)+'/peers','POST',{consent:true});await this.adopt(r,generation);
    // Use the Studio's render budget at ingress too, before relay buffering.
    this.context=new AudioContext({sampleRate:r.sample_rate,latencyHint:0.093});await this.context.resume();this.check(generation);
    if(this.context.sampleRate!==r.sample_rate)throw Error('This device cannot match the production audio sample rate');
@@ -110,6 +206,11 @@ class ParticipantAudio {
  receive(event){
   if(event.type==='error'){this.fail(Error(event.message));return;}
   if(!this.host)throw Error('Unexpected return audio');
+  if(event.type==='playing'){
+   const peer=this.peers.get(event.peer);
+   if(peer){peer.playing=true;peer.startFrame=event.startFrame;this.report('Participant microphone live on the mixer.');}
+   return;
+  }
   if(event.type==='left'||event.type==='fault'){
    if(event.type==='fault'){
     const input=this.peers.get(event.peer)?.input;
@@ -123,12 +224,12 @@ class ParticipantAudio {
   if(event.type!=='source'||this.peers.has(event.peer))throw Error('Invalid audio source');
   const ctx=this.mixer.context;
   const node=new AudioWorkletNode(ctx,'participant-pcm',{numberOfInputs:0,numberOfOutputs:1,outputChannelCount:[1],
-   processorOptions:{rate:event.sample_rate,studioCapture:this.mixer.options?.studioCapture===true}});
+   processorOptions:{rate:event.sample_rate,reportReady:true,studioCapture:this.mixer.options?.studioCapture===true}});
   const input=this.mixer.attachInput('participant-'+event.peer,node,{label:event.actor,
    onStop:()=>{if(this.peers.has(event.peer))this.worker?.postMessage({type:'drop',peer:event.peer});}});
   this.peers.set(event.peer,{input,node});
   this.worker.postMessage({type:'receive',peer:event.peer,port:node.port},[node.port]);
-  this.report('Participant microphone connected.');
+  this.report('Participant connected. Checking audio at the mixer…');
  }
  // A Mute or Solo pressed on a participant's microphone is written in the security log (modules/participant_audio.py).
  async logPress(inputId,change){

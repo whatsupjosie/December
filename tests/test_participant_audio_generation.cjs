@@ -40,7 +40,7 @@ test('retired microphone ended event cannot close a replacement connection', asy
     setTimeout: fn => fn()
   });
   const audio = new window.PubCastParticipantAudio({ mixer: { inputSessionStops: new Set() } });
-  audio.request = async () => ({ room: 'r', peer: 'p', key: 'k', sample_rate: 48000 });
+  audio.request = async path => path.endsWith('/startup') ? {granted:true} : { room: 'r', peer: 'p', key: 'k', sample_rate: 48000 };
   audio.socket = async () => { audio.worker = { postMessage() {}, terminate() {} }; };
   await audio.join('r', { consent: true, stream: makeStream() });
   await audio.close();

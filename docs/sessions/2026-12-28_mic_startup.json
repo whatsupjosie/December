@@ -1,0 +1,451 @@
+{
+  "native_first": {
+    "seconds": 20,
+    "input": "four admitted Chromium oscillators and one local oscillator",
+    "gaps_ms": [
+      1178.300048828125,
+      1240.300048828125,
+      1073.599853515625,
+      1135.400146484375
+    ],
+    "playing": [
+      1774080,
+      1828992,
+      1883904,
+      1934592
+    ],
+    "fault": null,
+    "inputs_at_stop": 5,
+    "stems": 5,
+    "voice_offsets_ms": [
+      0,
+      0,
+      1,
+      1,
+      0
+    ],
+    "sha256": "949c82b0e68d782d8a0164453cf7d472b1e12d8b3becb38fb9287ba2eea80549",
+    "reopened_sha256": "949c82b0e68d782d8a0164453cf7d472b1e12d8b3becb38fb9287ba2eea80549",
+    "coverage": {
+      "400": {
+        "first": 0.06719375401735306,
+        "last": 0.07788776606321335,
+        "windows": 478,
+        "minimum": 0.07694465667009354,
+        "missing": []
+      },
+      "600": {
+        "first": 0.0676620751619339,
+        "last": 0.07842448353767395,
+        "windows": 478,
+        "minimum": 0.07632028311491013,
+        "missing": []
+      },
+      "800": {
+        "first": 0.06458734720945358,
+        "last": 0.0788067877292633,
+        "windows": 478,
+        "minimum": 0.07550275325775146,
+        "missing": []
+      },
+      "1000": {
+        "first": 0.06205061078071594,
+        "last": 0.07828650623559952,
+        "windows": 478,
+        "minimum": 0.07566776871681213,
+        "missing": []
+      },
+      "1200": {
+        "first": 0.06528519093990326,
+        "last": 0.07815306633710861,
+        "windows": 478,
+        "minimum": 0.07699581235647202,
+        "missing": []
+      }
+    },
+    "audio": {
+      "packets": 399,
+      "first_ms": 12,
+      "last_ms": 23862,
+      "durations_ms": [
+        60
+      ],
+      "discontinuities": 397,
+      "worst_packet_error_ms": 60
+    },
+    "reference": {
+      "packets": 400,
+      "first_ms": 0,
+      "last_ms": 23942,
+      "durations_ms": [
+        60
+      ],
+      "discontinuities": 399,
+      "worst_packet_error_ms": 59
+    },
+    "raw_seconds": [
+      0.958,
+      15.958
+    ],
+    "timed_seconds": [
+      0.958,
+      15.958
+    ],
+    "clacker": {
+      "reference_interval_seconds": 15.0,
+      "audio_detection_window_ms": 1,
+      "export_fps": 30,
+      "one_frame_ms": 33.333333333333336,
+      "matched": 2,
+      "outside_take": [],
+      "expected_in_manifest": 2,
+      "within_one_frame": 2,
+      "worst_absolute_offset_ms": 26.999999999993918,
+      "beginning_middle_end": [
+        {
+          "sequence": 3,
+          "expected_in_manifest": true,
+          "audio": [
+            45.056999999999995
+          ],
+          "video": [
+            45.03
+          ],
+          "video_minus_audio_ms": -26.999999999993918,
+          "audio_minus_timecode_ms": 56.999999999995055,
+          "video_minus_timecode_ms": 30.000000000001137
+        },
+        {
+          "sequence": 4,
+          "expected_in_manifest": true,
+          "audio": [
+            60.056999999999995
+          ],
+          "video": [
+            60.03
+          ],
+          "video_minus_audio_ms": -26.999999999993918,
+          "audio_minus_timecode_ms": 56.999999999995055,
+          "video_minus_timecode_ms": 30.000000000001137
+        },
+        {
+          "sequence": 4,
+          "expected_in_manifest": true,
+          "audio": [
+            60.056999999999995
+          ],
+          "video": [
+            60.03
+          ],
+          "video_minus_audio_ms": -26.999999999993918,
+          "audio_minus_timecode_ms": 56.999999999995055,
+          "video_minus_timecode_ms": 30.000000000001137
+        }
+      ],
+      "missing_audio": [],
+      "missing_video": [],
+      "duplicates": [],
+      "unexpected": [],
+      "unattributed_seconds": {
+        "audio": [],
+        "video": []
+      },
+      "attribution_limit_seconds": 3.75,
+      "measurements": [
+        {
+          "sequence": 3,
+          "expected_in_manifest": true,
+          "audio": [
+            45.056999999999995
+          ],
+          "video": [
+            45.03
+          ],
+          "video_minus_audio_ms": -26.999999999993918,
+          "audio_minus_timecode_ms": 56.999999999995055,
+          "video_minus_timecode_ms": 30.000000000001137
+        },
+        {
+          "sequence": 4,
+          "expected_in_manifest": true,
+          "audio": [
+            60.056999999999995
+          ],
+          "video": [
+            60.03
+          ],
+          "video_minus_audio_ms": -26.999999999993918,
+          "audio_minus_timecode_ms": 56.999999999995055,
+          "video_minus_timecode_ms": 30.000000000001137
+        }
+      ]
+    },
+    "actor": [
+      {
+        "target_frame": 2294988,
+        "sampled_frame": 2297856,
+        "target_ms": 4724.082,
+        "scene_ms": 4906.0,
+        "tone_ms": 4750.0,
+        "scene_minus_tone_ms": 156.0,
+        "scene_minus_sampled_ms": 116.884,
+        "tone_minus_target_ms": 25.918,
+        "sampled_minus_target_ms": 65.034,
+        "render_elapsed_ms": 95.782
+      },
+      {
+        "target_frame": 2515488,
+        "sampled_frame": 2517504,
+        "target_ms": 9724.082,
+        "scene_ms": 9994.0,
+        "tone_ms": 9750.0,
+        "scene_minus_tone_ms": 244.0,
+        "scene_minus_sampled_ms": 224.204,
+        "tone_minus_target_ms": 25.918,
+        "sampled_minus_target_ms": 45.714,
+        "render_elapsed_ms": 191.565
+      },
+      {
+        "target_frame": 2735988,
+        "sampled_frame": 2741376,
+        "target_ms": 14724.082,
+        "scene_ms": 15021.0,
+        "tone_ms": 14750.0,
+        "scene_minus_tone_ms": 271.0,
+        "scene_minus_sampled_ms": 174.741,
+        "tone_minus_target_ms": 25.918,
+        "sampled_minus_target_ms": 122.177,
+        "render_elapsed_ms": 191.565
+      },
+      {
+        "target_frame": 2956488,
+        "sampled_frame": 2956800,
+        "target_ms": 19724.082,
+        "scene_ms": 19775.0,
+        "tone_ms": 19750.0,
+        "scene_minus_tone_ms": 25.0,
+        "scene_minus_sampled_ms": 43.844,
+        "tone_minus_target_ms": 25.918,
+        "sampled_minus_target_ms": 7.075,
+        "render_elapsed_ms": 95.782
+      }
+    ]
+  },
+  "native_repeat": {
+    "seconds": 20,
+    "input": "four admitted Chromium oscillators and one local oscillator",
+    "gaps_ms": [
+      1206.0,
+      1180.800048828125,
+      1165.10009765625,
+      3199.0
+    ],
+    "playing": [
+      2593536,
+      2652672,
+      2703360,
+      2758272
+    ],
+    "fault": null,
+    "inputs_at_stop": 5,
+    "stems": 5,
+    "voice_offsets_ms": [
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "sha256": "4a1bb8f3c233390c3e4a8f63b207e0a7419ec846c82420fab3192357428c22f7",
+    "reopened_sha256": "4a1bb8f3c233390c3e4a8f63b207e0a7419ec846c82420fab3192357428c22f7",
+    "coverage": {
+      "400": {
+        "first": 0.06892984360456467,
+        "last": 0.07799593359231949,
+        "windows": 451,
+        "minimum": 0.07659785449504852,
+        "missing": []
+      },
+      "600": {
+        "first": 0.0705537274479866,
+        "last": 0.07816892117261887,
+        "windows": 451,
+        "minimum": 0.07685134559869766,
+        "missing": []
+      },
+      "800": {
+        "first": 0.06403839588165283,
+        "last": 0.07771836221218109,
+        "windows": 451,
+        "minimum": 0.07547634094953537,
+        "missing": []
+      },
+      "1000": {
+        "first": 0.06611990928649902,
+        "last": 0.07725709676742554,
+        "windows": 451,
+        "minimum": 0.07656680792570114,
+        "missing": []
+      },
+      "1200": {
+        "first": 0.0671069547533989,
+        "last": 0.07720721513032913,
+        "windows": 451,
+        "minimum": 0.07535726577043533,
+        "missing": []
+      }
+    },
+    "audio": {
+      "packets": 376,
+      "first_ms": 19,
+      "last_ms": 22524,
+      "durations_ms": [
+        60
+      ],
+      "discontinuities": 375,
+      "worst_packet_error_ms": 104
+    },
+    "reference": {
+      "packets": 376,
+      "first_ms": 0,
+      "last_ms": 22502,
+      "durations_ms": [
+        60
+      ],
+      "discontinuities": 375,
+      "worst_packet_error_ms": 106
+    },
+    "raw_seconds": [
+      13.076
+    ],
+    "timed_seconds": [
+      13.076
+    ],
+    "clacker": {
+      "reference_interval_seconds": 15.0,
+      "audio_detection_window_ms": 1,
+      "export_fps": 30,
+      "one_frame_ms": 33.333333333333336,
+      "matched": 1,
+      "outside_take": [],
+      "expected_in_manifest": 1,
+      "within_one_frame": 0,
+      "worst_absolute_offset_ms": 75.00000000000284,
+      "beginning_middle_end": [
+        {
+          "sequence": 5,
+          "expected_in_manifest": true,
+          "audio": [
+            75.027
+          ],
+          "video": [
+            75.102
+          ],
+          "video_minus_audio_ms": 75.00000000000284,
+          "audio_minus_timecode_ms": 27.000000000001023,
+          "video_minus_timecode_ms": 102.00000000000387
+        },
+        {
+          "sequence": 5,
+          "expected_in_manifest": true,
+          "audio": [
+            75.027
+          ],
+          "video": [
+            75.102
+          ],
+          "video_minus_audio_ms": 75.00000000000284,
+          "audio_minus_timecode_ms": 27.000000000001023,
+          "video_minus_timecode_ms": 102.00000000000387
+        },
+        {
+          "sequence": 5,
+          "expected_in_manifest": true,
+          "audio": [
+            75.027
+          ],
+          "video": [
+            75.102
+          ],
+          "video_minus_audio_ms": 75.00000000000284,
+          "audio_minus_timecode_ms": 27.000000000001023,
+          "video_minus_timecode_ms": 102.00000000000387
+        }
+      ],
+      "missing_audio": [],
+      "missing_video": [],
+      "duplicates": [],
+      "unexpected": [],
+      "unattributed_seconds": {
+        "audio": [],
+        "video": []
+      },
+      "attribution_limit_seconds": 3.75,
+      "measurements": [
+        {
+          "sequence": 5,
+          "expected_in_manifest": true,
+          "audio": [
+            75.027
+          ],
+          "video": [
+            75.102
+          ],
+          "video_minus_audio_ms": 75.00000000000284,
+          "audio_minus_timecode_ms": 27.000000000001023,
+          "video_minus_timecode_ms": 102.00000000000387
+        }
+      ]
+    },
+    "actor": [
+      {
+        "target_frame": 3148236,
+        "sampled_frame": 3151104,
+        "target_ms": 4340.952,
+        "scene_ms": 4501.0,
+        "tone_ms": 4360.0,
+        "scene_minus_tone_ms": 141.0,
+        "scene_minus_sampled_ms": 95.014,
+        "tone_minus_target_ms": 19.048,
+        "sampled_minus_target_ms": 65.034,
+        "render_elapsed_ms": 95.782
+      },
+      {
+        "target_frame": 3368736,
+        "sampled_frame": 3374976,
+        "target_ms": 9340.952,
+        "scene_ms": 9502.0,
+        "tone_ms": 9360.0,
+        "scene_minus_tone_ms": 142.0,
+        "scene_minus_sampled_ms": 19.551,
+        "tone_minus_target_ms": 19.048,
+        "sampled_minus_target_ms": 141.497,
+        "render_elapsed_ms": 0.0
+      },
+      {
+        "target_frame": 3589236,
+        "sampled_frame": 3590400,
+        "target_ms": 14340.952,
+        "scene_ms": 14420.0,
+        "tone_ms": 14360.0,
+        "scene_minus_tone_ms": 60.0,
+        "scene_minus_sampled_ms": 52.653,
+        "tone_minus_target_ms": 19.048,
+        "sampled_minus_target_ms": 26.395,
+        "render_elapsed_ms": 95.782
+      },
+      {
+        "target_frame": 3809736,
+        "sampled_frame": 3814272,
+        "target_ms": 19340.952,
+        "scene_ms": 19445.0,
+        "tone_ms": 19360.0,
+        "scene_minus_tone_ms": 85.0,
+        "scene_minus_sampled_ms": 1.19,
+        "tone_minus_target_ms": 19.048,
+        "sampled_minus_target_ms": 102.857,
+        "render_elapsed_ms": 0.0
+      }
+    ]
+  }
+}

@@ -41,6 +41,7 @@ class ParticipantPCM extends AudioWorkletProcessor {
  constructor(options){
   super();
   const studio=options.processorOptions.studioCapture===true;
+  this.reportReady=options.processorOptions.reportReady===true;
   this.control=studio?STUDIO_CONTROL:ROOM_CONTROL;
   this.clockBias=0;
   this.leadFrames=Math.ceil(sampleRate*(studio?STUDIO_LEAD_SECONDS:LEAD_SECONDS));
@@ -89,6 +90,7 @@ class ParticipantPCM extends AudioWorkletProcessor {
   if(!this.started){
    if(this.count<this.leadFrames)return true;
    this.started=true;this.startFrame=currentFrame;
+   if(this.reportReady)this.port.postMessage({type:'playing',startFrame:currentFrame});
    // Use the nominal lead as the target. Packet boundaries can overshoot it.
    this.averageQueue=this.targetQueue=this.leadFrames;
   }

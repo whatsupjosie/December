@@ -188,6 +188,7 @@ function setControls(){
  $("cut").disabled=$("fade").disabled=!active||!!state.endingProduction;
  for(const button of el.camera.children)button.disabled=state.startingProduction||!!state.endingProduction;
  el.recordStop.disabled=(!rec&&!starting)||stopping;
+ el.mic.disabled=rec||starting||stopping;
  el.recordStop.textContent=starting?"CANCEL RECORDING START":"STOP RECORDING";
  el.record.disabled=el.record.disabled||!!state.recovery;
  $("voxelPlacementControls").disabled=state.influenceBusy||!!state.session||state.startingProduction||!!state.voxelSaving;
@@ -716,17 +717,18 @@ async function startRecording(){
  if(typeof el.program.captureStream!=="function")throw Error("Canvas.captureStream is unsupported");
  // Guests can't record unless the host lets everyone (static/record_permission.js, modules/positions.py).
  if(state.askingToRecord)throw Error("Already asking PubCast whether you may record");
+ const requestedSession=state.session;
  state.askingToRecord=true;
  let permission;
  try{permission=await window.PubCastRecordPermission.check(RECORD_ROOM);}finally{state.askingToRecord=false;}
  if(!permission.allowed)throw Error(permission.reason);
- if(state.recorder||state.recordingPromise||state.recordingStarting||!state.session)throw Error("Recording changed while PubCast was asked; press Record again");
+ if(state.recorder||state.recordingPromise||state.recordingStarting||state.session!==requestedSession||state.endingProduction||state.panicActive)throw Error("Recording changed while PubCast was asked; press Record again");
  const mime=recordedMime(),sess=state.session,media={},op={cancelled:false,media};
  const slateApi=window.PubCastSlate;
  const slateLookup=slateApi?.read().catch(error=>({error}));
  state.recordingStarting=op;state.mediaError=null;state.recordingHasData=false;state.recordingStopImmediate=false;state.finalizingTake=false;setControls();
  const check=()=>{
-   if(op.cancelled||state.recordingStarting!==op||state.session!==sess)
+   if(op.cancelled||state.recordingStarting!==op||state.session!==sess||state.panicActive||state.endingProduction)
      throw new DOMException("Recording start canceled","AbortError");
    if(state.remoteProgram)throw Error("Program has no local video feed");
  };
@@ -741,6 +743,10 @@ async function startRecording(){
        throw Error("The saved voxel placement changed. End production and reload the set before recording.");
    }
    const programAudio=window.PubcastProgramAudio;
+   const desk=window.PubCastAudioDesk;
+   if(!desk)throw Error("Audio desk unavailable. Reload the Studio before recording.");
+   if(!desk.closed||el.mic.checked)$("captureStatus").textContent="Checking microphones. Waiting for the desk to bring each one live…";
+   const ready=await desk.preflight(check);check();
    if(programAudio?.captureOutputStream || el.mic.checked){
      const AC=window.AudioContext||window.webkitAudioContext;
      if(!AC)throw Error("Web Audio mix-to-record unavailable");
@@ -754,15 +760,29 @@ async function startRecording(){
        media.capturedAudioStream=liveMix.clone();
      }
      if(el.mic.checked){
-       if(!navigator.mediaDevices?.getUserMedia)throw Error("Microphone capture unavailable; deselect mic to record without microphone");
-       media.micStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true},video:false});check();
+       media.micStream=await desk.localMicrophone(check);check();
        media.micHandle=programAudio.attachInput('local-microphone',media.micStream,{label:'Local microphone',
          onStop:()=>media.micStream?.getTracks().forEach(t=>t.stop())});
        programAudio.configureInput(media.micHandle.id,{muted:state.microphoneMuted,volume:state.microphoneLevel});
        media.micGain=media.micHandle.gain;media.micAnalyser=media.micHandle.analyser;
+       const until=performance.now()+5000,start=media.audioContext.currentTime;
+       while(media.audioContext.currentTime-start<0.25||media.micStream.getAudioTracks()[0]?.muted){
+         check();
+         if(performance.now()>=until)throw Error("Local microphone did not become ready");
+         await new Promise(resolve=>setTimeout(resolve,50));check();
+       }
      }
    }
-   check();
+   await ready();check();
+   if(!desk.closed||media.micStream){
+     const current=await window.PubCastRecordPermission.check(RECORD_ROOM);check();
+     if(!current.allowed)throw Error(current.reason);
+   }
+   const checkLocal=()=>{
+     if(media.micStream&&!media.micStream.getAudioTracks().some(t=>t.readyState==="live"&&t.enabled&&!t.muted))
+       throw Error("Local microphone stopped before recording");
+   };
+   checkLocal();
    if(state.clacker?.failed){state.clacker.close();state.clacker=null;}
    if(!state.clacker){
      const reference=await window.PubCast25DClacker.create(programAudio.context,sess,e=>{
@@ -803,6 +823,7 @@ async function startRecording(){
        if(state.recorder)stopRecording({immediate:true}).catch(e=>error(e.message));
      }});
    await media.sourceRecordings.prepare();check();
+   await ready(true);check();checkLocal();
    if(state.mediaError)throw state.mediaError;
    // A running canvas track can queue frames during permission, slate and
    // storage waits. Create it in the same task that starts the encoders.
@@ -811,7 +832,7 @@ async function startRecording(){
      state.mediaError=state.mediaError||e;
      stopRecording({immediate:true}).catch(reason=>error(reason.message));
    });
-   check();
+   check();checkLocal();
    if(state.mediaError)throw state.mediaError;
    media.videoStream=media.programVideo?.stream||el.program.captureStream(30);
    if(!media.videoStream.getVideoTracks().length)throw Error("No video track from program canvas");
@@ -888,6 +909,7 @@ async function startRecording(){
    throw e;
  }finally{
    if(!adopted)cleanupMedia(media);
+   if(!adopted&&state.recordingStarting===op&&!op.cancelled)$("captureStatus").textContent="Recording did not start. Check the alert before trying again.";
    if(state.recordingStarting===op)state.recordingStarting=null;
    setControls();
  }

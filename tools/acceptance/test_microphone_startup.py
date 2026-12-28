@@ -1,0 +1,150 @@
+"""Five independent, consented Studio inputs. Only the microphone devices are virtual."""
+from contextlib import ExitStack
+import json
+import os
+
+import numpy as np
+
+from tests.test_production25d_browser import (production_browser, production_server,
+    production_data, production_password, wait_for_actors, GL_ARGS)
+from tests.test_participant_audio_browser import decode
+from tests.test_admitted_guest_recording_browser import admit_source
+from tools.acceptance.test_recording_endurance import studio, download_selected, digest
+from tools.acceptance.measure_recorded_clacker import measure, decoded_pulses
+from tools.acceptance.studio_scene_clock import (install_scene_probe, schedule_scene_events,
+    measure_scene, audio_packet_timing)
+
+
+def instrument(page, hz, delay=0):
+    page.evaluate("""([hz,delay])=>{
+      window.calls=[];
+      navigator.mediaDevices.getUserMedia=async()=>{
+        const mark={hz,at:performance.timeOrigin+performance.now()};calls.push(mark);
+        if(delay)await new Promise(r=>setTimeout(r,delay));
+        const c=new AudioContext({latencyHint:.093}),o=c.createOscillator(),g=c.createGain();
+        const d=c.createMediaStreamDestination();
+        o.frequency.value=hz;g.gain.value=.11;o.connect(g);g.connect(d);o.start();
+        await c.resume();window.device={c,o,d};
+        mark.live=performance.timeOrigin+performance.now();return d.stream;
+      };
+    }""", [hz, delay])
+
+
+def coverage(path, frequencies):
+    samples = decode(path)
+    # Preserve the two incomplete edge windows separately from the interior.
+    wins = samples[:len(samples)//2400*2400].reshape(-1, 2400)
+    levels = {}
+    for hz in frequencies:
+        wave = np.exp(-2j*np.pi*hz*np.arange(2400)/48000)/2400
+        power = np.hypot(wins @ wave.real.astype('f'), wins @ wave.imag.astype('f'))
+        levels[hz] = dict(first=float(power[0]), last=float(power[-1]),
+                          windows=len(power), minimum=float(power[1:-1].min()),
+                          missing=np.flatnonzero(power[1:-1] <= .01).tolist())
+    return levels
+
+
+def test_four_guests_and_director_press_together(studio, production_browser, production_server, tmp_path):
+    seconds = int(os.environ.get('PUBCAST_MIC_SECONDS', '20'))
+    assert 18 <= seconds <= 1800
+    page, _ = studio
+    base, auth, host = production_server
+    owner = {'Authorization': 'Bearer '+auth['access_token']}
+    report = {'seconds': seconds, 'input': 'four admitted Chromium oscillators and one local oscillator'}
+    path = tmp_path/'startup.json'
+
+    def save():
+        path.write_text(json.dumps(report, indent=2)+'\n')
+
+    wait_for_actors(page)
+    install_scene_probe(page, actor=True)
+    page.click('#start')
+    page.click('#audioOpen')
+    page.wait_for_function("audioInvite.value.includes('room=')")
+    url = page.input_value('#audioInvite')
+    frequencies = [400, 600, 800, 1000, 1200]
+    with ExitStack() as stack:
+        guests = []
+        for index, hz in enumerate(frequencies[:-1]):
+            with ExitStack() as home:
+                lease = admit_source(home, tmp_path, index, host, owner)
+            browser = production_browser.browser_type.launch(args=GL_ARGS, chromium_sandbox=True,
+                executable_path=os.environ.get('PLAYWRIGHT_CHROMIUM_EXECUTABLE') or None)
+            stack.callback(browser.close)
+            context = browser.new_context()
+            context.add_init_script("sessionStorage.setItem('pubcast_token',"+json.dumps(lease['access_token'])+");")
+            guest = context.new_page()
+            guest.goto(url)
+            identity = guest.evaluate("async()=>(await fetch('/api/profile/me')).json()")
+            assert identity['visiting'] and identity['user_id'] == lease['user_id']
+            instrument(guest, hz, 1250 if index == 0 else 0)
+            guest.check('#consent')
+            guests.append(guest)
+        instrument(page, frequencies[-1])
+        page.check('#mic')
+        # No wait for a socket, a turn or a signal between these clicks.
+        for guest in guests:
+            guest.evaluate("document.querySelector('#connect').click()")
+        page.evaluate("document.querySelector('#record').click()")
+        try:
+            page.wait_for_function('PubCast25DStudio.state().recording', timeout=30000)
+        finally:
+            report['status'] = page.locator('#captureStatus').inner_text()
+            report['alert'] = page.locator('#alert').inner_text()
+            report['guest_status'] = [g.locator('#status').inner_text() for g in guests]
+            calls = [p.evaluate('calls') for p in guests+[page]]
+            report['calls'] = calls
+            save()
+        assert all(len(c) == 1 for c in calls)
+        ordered = sorted((c[0] for c in calls), key=lambda c: c['at'])
+        report['gaps_ms'] = [b['at']-a['live'] for a,b in zip(ordered,ordered[1:])]
+        report['playing'] = page.evaluate('Array.from(PubCastAudioDesk.peers.values(),p=>p.startFrame)')
+        save()
+        assert min(report['gaps_ms']) >= 1000, report
+        assert len(report['playing']) == 4 and all(report['playing'])
+        print('STARTED', report['gaps_ms'], flush=True)
+        count = (seconds-5)//5+1
+        schedule_scene_events(page, count, 5, initial=3)
+        page.wait_for_timeout(seconds*1000)
+        report['fault'] = page.evaluate('PubCastAudioDesk.lastFault')
+        report['inputs_at_stop'] = page.evaluate('PubcastProgramAudio.inputs.size')
+        probe = page.evaluate('sceneProbe')
+        save()
+        page.click('#recordStop')
+        page.wait_for_function('!PubCast25DStudio.state().recording', timeout=45000)
+        page.click('#stop')
+        page.wait_for_function('!PubCast25DStudio.state().session')
+        assert page.evaluate("device.d.stream.getTracks().every(t=>t.readyState==='ended')")
+        for guest in guests:
+            guest.wait_for_function("device.d.stream.getTracks().every(t=>t.readyState==='ended')")
+    session = page.evaluate('async()=>(await PubCast25DStore.list())[0]')
+    take = session['media']
+    voices = [s for s in session['sourceTracks'] if s['kind']=='voice']
+    report['stems'] = len(voices)
+    report['voice_offsets_ms'] = [v['offsetMs']-take['offsetMs'] for v in voices]
+    video, ref = tmp_path/'program.webm', tmp_path/'ref.webm'
+    select = page.locator('#sessionList button')
+    download_selected(page, select.filter(has_text='Take 1'), video)
+    download_selected(page, select.filter(has_text='SYNC:'), ref)
+    report['sha256'] = digest(video)
+    page.reload()
+    page.wait_for_function("document.documentElement.dataset.production25d==='ready'")
+    restored = tmp_path/'reopened.webm'
+    download_selected(page, select.filter(has_text='Take 1'), restored)
+    report['reopened_sha256'] = digest(restored)
+    report['coverage'] = coverage(restored, frequencies)
+    report['audio'] = audio_packet_timing(restored)
+    report['reference'] = audio_packet_timing(ref)
+    report['raw_seconds'] = decoded_pulses(ref, packet_timing=False).tolist()
+    report['timed_seconds'] = decoded_pulses(ref, packet_timing=True).tolist()
+    report['clacker'] = measure(restored, ref, session, 30)
+    save()
+    report['actor'] = measure_scene(restored, take['syncWindow'], probe)
+    save()
+    assert not page.problems and not take['incomplete']
+    assert report['sha256'] == report['reopened_sha256']
+    assert len(voices) == 5 and all(v['bytes'] and not v.get('audioInterruption') and not v['incomplete'] for v in voices)
+    assert not report['fault'] and report['inputs_at_stop'] == 5
+    assert all(not v['missing'] for v in report['coverage'].values())
+    assert len(report['actor']) == count and all(abs(r['scene_minus_tone_ms']) < 250 for r in report['actor'])
+    assert report['clacker']['matched'] == report['clacker']['expected_in_manifest'] > 0

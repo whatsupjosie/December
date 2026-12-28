@@ -93,6 +93,8 @@ onmessage=e=>{
  }else if(message.type==='receive'){
   const peer=peers.get(message.peer);if(!peer||peer.rejected){message.port.close();return;}
   peer.port=message.port;peer.port.onmessage=event=>{
+   if(event.data?.type==='playing'&&peers.get(message.peer)===peer)
+    postMessage({type:'playing',peer:message.peer,startFrame:event.data.startFrame});
    if(!event.data?.fault)return;
    const reason=event.data.fault;
    drop(message.peer,'Participant audio clock stopped or exceeded its buffer ('+reason+'); reconnect that microphone.',{

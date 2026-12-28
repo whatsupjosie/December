@@ -12,6 +12,7 @@ import secrets
 import struct
 import time
 from dataclasses import dataclass, field
+from typing import Literal
 from fastapi import APIRouter, Depends, Header, HTTPException, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel
 from .auth import role_gte
@@ -20,6 +21,18 @@ from .route_security import current_identity, authorize_websocket
 
 class Join(BaseModel):
     consent: bool
+
+
+class Startup(BaseModel):
+    step: Literal['local', 'wait', 'release', 'status']
+    ticket: str = ''
+
+
+@dataclass
+class Turn:
+    expires: float
+    ticket: str = field(default_factory=lambda: secrets.token_hex(16))
+    granted: bool = False
 
 
 class MixerPress(BaseModel):
@@ -165,6 +178,27 @@ class Room:
     sample_rate: int = 0
     send_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     outbox: HostOutbox | None = None
+    # One FIFO per desk, owned by the relay loop. No network await inside
+    # grant/release. The interval begins AFTER acquisition, even on slow devices.
+    starts: dict[str, Turn] = field(default_factory=dict)
+    next_start: float = 0
+    departures: int = 0
+
+    def release(self, pid, now):
+        turn = self.starts.pop(pid, None)
+        if turn and turn.granted:
+            self.next_start = now + 1.0
+
+    def grant(self, pid, now):
+        if next(iter(self.starts), None) != pid or now < self.next_start:
+            return False
+        self.starts[pid].granted = True
+        return True
+
+    def remove_guest(self, pid, now):
+        self.release(pid, now)
+        if self.peers.pop(pid, None):
+            self.departures += 1
 
 
 def create_participant_audio_router(*, clock=time.monotonic):
@@ -182,9 +216,13 @@ def create_participant_audio_router(*, clock=time.monotonic):
             # Connected sockets manage their own receive deadlines. Unused
             # reservations expire; an abandoned invitation cannot fill the desk.
             else:
-                for pid, peer in list(room.peers.items()):
-                    if pid != room.host and peer.socket is None and clock() - peer.seen > lease:
-                        del room.peers[pid]
+                now = clock()
+                for pid, turn in list(room.starts.items()):
+                    if now >= turn.expires:
+                        if pid == room.host:
+                            room.release(pid, now)
+                        else:
+                            room.remove_guest(pid, now)
 
     def authenticated(identity):
         if not identity.get('authenticated'):
@@ -255,7 +293,35 @@ def create_participant_audio_router(*, clock=time.monotonic):
         pid = secrets.token_hex(16)
         peer = Peer(str(identity['user_id']), seen=clock())
         room.peers[pid] = peer
+        room.starts[pid] = Turn(clock() + lease)
         return {**reservation(rid, pid, peer), 'host': room.host, 'sample_rate': room.sample_rate}
+
+    @router.post('/rooms/{rid}/peers/{pid}/startup')
+    async def startup(rid: str, pid: str, body: Startup, x_audio_key: str = Header(default=''),
+                      identity=Depends(current_identity)):
+        room = get_room(rid)
+        peer = authorize(room, pid, x_audio_key, identity)
+        host = pid == room.host
+        if not room.peers[room.host].socket or (not host and body.step != 'wait'):
+            raise HTTPException(403, 'Only the listening desk can manage local startup')
+        now = clock()
+        if body.step == 'status':
+            return {'guests': [p for p in room.peers if p != room.host],
+                    'pending': len(room.starts), 'departures': room.departures}
+        if body.step == 'local':
+            if pid in room.starts:
+                raise HTTPException(409, 'Local microphone already queued')
+            turn = room.starts[pid] = Turn(now + lease)
+            return {'ticket': turn.ticket}
+        turn = room.starts.get(pid)
+        if not turn or (host and turn.ticket != body.ticket) or (not host and peer.socket):
+            raise HTTPException(409, 'Microphone startup expired or already used')
+        if body.step == 'release':
+            room.release(pid, now)
+            return {'ok': True}
+        if not turn.granted:
+            turn.expires = now + lease
+        return {'granted': room.grant(pid, now)}
 
     @router.delete('/rooms/{rid}/peers/{pid}')
     async def leave(rid: str, pid: str, x_audio_key: str = Header(default=''), identity=Depends(current_identity)):
@@ -266,7 +332,7 @@ def create_participant_audio_router(*, clock=time.monotonic):
         elif peer.socket:
             await peer.socket.close(code=1000)
         else:
-            del room.peers[pid]
+            room.remove_guest(pid, clock())
         return {'ok': True}
 
     @router.post('/rooms/{rid}/mixer')
@@ -317,8 +383,12 @@ def create_participant_audio_router(*, clock=time.monotonic):
                 room.sample_rate = rate
             elif rate != room.sample_rate:
                 raise ValueError('Microphone clock does not match production sample rate')
+            elif not room.grant(pid, clock()):
+                # Older socket clients may take only an immediately free turn.
+                raise ValueError('Wait for the microphone startup slot')
             peer.socket = ws
             if pid != room.host:
+                room.release(pid, clock())
                 await to_host(room, {'type':'source', 'peer':pid, 'actor':peer.actor, 'sample_rate':rate})
             await ws.send_json({'ok':True})
             sequence = 0
@@ -373,7 +443,7 @@ def create_participant_audio_router(*, clock=time.monotonic):
                 if pid == room.host:
                     await close_room(rid)
                 else:
-                    room.peers.pop(pid, None)
+                    room.remove_guest(pid, clock())
                     try:
                         await to_host(room, {'type':'left','peer':pid})
                     except (Exception, asyncio.CancelledError):

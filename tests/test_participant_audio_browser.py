@@ -289,3 +289,49 @@ def test_input_clock_failure_marks_the_recorded_segment_and_keeps_program(studio
         assert page.locator('#sessionList button').filter(has_text='VOICE INTERRUPTED').count() == 2
     finally:
         context.close()
+
+
+def test_queued_guest_leaving_aborts_start_without_capturing_any_microphone(studio, production_browser, production_server):
+    page, _ = studio
+    base, auth, _ = production_server
+    wait_for_actors(page)
+    page.click('#start')
+    page.click('#audioOpen')
+    page.wait_for_function("audioInvite.value.includes('room=')")
+    guests = []
+    try:
+        for _ in range(2):
+            ctx = production_browser.new_context()
+            ctx.add_init_script("sessionStorage.setItem('pubcast_token',"+json.dumps(auth['access_token'])+");")
+            guest = ctx.new_page()
+            guests.append(guest)
+            guest.goto(page.input_value('#audioInvite'))
+            guest.evaluate("""()=>{
+              window.requests=0;
+              navigator.mediaDevices.getUserMedia=()=>{
+                requests++;
+                return new Promise((resolve,reject)=>window.deny=()=>reject(new DOMException('Permission denied','NotAllowedError')));
+              };
+            }""")
+            guest.check('#consent')
+        first, second = guests
+        first.click('#connect')
+        first.wait_for_function('requests===1')
+        second.click('#connect')
+        second.wait_for_function('!!PubCastAudioContribution.reservation')
+        page.click('#record')
+        page.wait_for_function('PubCast25DStudio.state().recordingStarting')
+        page.wait_for_timeout(1350)
+        assert not page.evaluate('PubCast25DStudio.state().recording')
+        assert second.evaluate('requests') == 0
+        second.click('#leave')
+        page.wait_for_function("document.querySelector('#alert').textContent.includes('microphone left')")
+        first.evaluate('deny()')
+        first.wait_for_function('PubCastAudioContribution.closed')
+        page.wait_for_timeout(1100)
+        assert second.evaluate('requests') == 0
+        assert page.evaluate('async()=>!(await PubCast25DStore.listCaptures()).length && !PubCast25DStudio.state().recording')
+        assert page.evaluate('PubcastProgramAudio.inputs.size') == 0
+    finally:
+        for guest in guests:
+            guest.context.close()

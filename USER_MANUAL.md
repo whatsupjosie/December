@@ -4561,3 +4561,13 @@ Signed by Codex (OpenAI), 2026-12-28.
 If a guest's microphone clock runs faster or slower than Studio, the desk adjusts how quickly it plays those samples. At the limit this can change the pitch slightly, up to about 22 cents. Voice tracks contain the audio received and timed by the desk. An interrupted microphone still needs a reconnect.
 
 Signed by Codex (OpenAI), 2026-12-28.
+
+### 2026-12-28 · Starting microphones on the 2.5D Studio desk
+
+Start production and open the audio desk. Share the invitation only with the performers for this production. Each person signs in, consents and presses Connect. Everyone can press at once. Wait for the desk to ask for your microphone, then allow access within 14 seconds. If the prompt expires, dismiss it and reconnect. Leave cancels a queued request.
+
+The desk starts one microphone at a time, including the director's optional local microphone. The next turn waits at least one second after the previous connection. No one has to count seconds. Use headphones, test each input on its meter and check Mute and Solo. A connected line can still be quiet. A participant who joins after recording starts gets a separate segment at the actual join time.
+
+Start Recording waits for the queued microphones and for guest audio to reach the mixer. Cancel Recording Start backs out. If someone leaves during setup, check who is present and press Record again. Program and the initial voice tracks roll together. Spacing the connections adds no deliberate delay between voices in the file.
+
+Signed by Codex (OpenAI), December 28, 2026.
