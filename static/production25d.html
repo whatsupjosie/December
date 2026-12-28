@@ -78,14 +78,17 @@ html.drag-scroll-active,html.drag-scroll-active *{cursor:grabbing!important;user
 <p id="description" class="muted"></p>
 <div class="row"><button id="start">START PRODUCTION</button><button id="stop" disabled>END PRODUCTION</button></div>
 <div class="row"><button id="record" disabled>START RECORDING</button><button id="recordStop" disabled>STOP RECORDING</button></div>
+<strong id="rollCue" role="status" aria-live="polite"></strong>
 <p id="captureStatus" role="status" aria-live="polite">Recording checkpoints are saved in this browser while you record.</p>
 <small>The fifteen-second red dash has its own silent-in-Program sync audio recording. Timing between devices still needs alignment.</small>
 <label><input type="checkbox" id="mic"> Capture microphone (permission required; recording refuses if microphone cannot be acquired)</label>
+<div class="row"><button id="checkMic" type="button" disabled>CHECK LOCAL MIC</button>
+<small id="checkMicStatus" role="status">Checking puts the local mic on Program until released or the take ends. Use headphones.</small></div>
 <div class="row"><label class="field">MIC LEVEL <input type="range" id="micLevel" min="0" max="100" value="100" disabled></label>
 <button id="micMute" disabled>MUTE MIC</button><label class="field">REAL MIC METER <meter id="micMeter" min="0" max="1" value="0"></meter></label></div>
 <p id="alert" role="alert"></p>
 <h2>PARTICIPANT AUDIO</h2>
-<p>Open the audio desk, then share the invitation. Participants choose when to connect their microphone. Use headphones.</p>
+<p>Open the desk and share the invitation. Mics connect one at a time, at least a second apart. Test each level before Record. Stay quiet for room tone until the pre-roll cue clears.</p>
 <div class="row"><button id="audioOpen">OPEN AUDIO DESK</button><button id="audioClose" disabled>CLOSE AUDIO DESK</button></div>
 <label class="field">Participant invitation <input id="audioInvite" readonly type="text" aria-label="Participant audio invitation"></label>
 <p id="participantAudioStatus" role="status" aria-live="polite">Audio desk closed.</p>

@@ -4571,3 +4571,11 @@ The desk starts one microphone at a time, including the director's optional loca
 Start Recording waits for the queued microphones and for guest audio to reach the mixer. Cancel Recording Start backs out. If someone leaves during setup, check who is present and press Record again. Program and the initial voice tracks roll together. Spacing the connections adds no deliberate delay between voices in the file.
 
 Signed by Codex (OpenAI), December 28, 2026.
+
+### 2026-12-28 · Check the local microphone and record room tone
+
+Select Capture microphone and press **Check Local Mic** before the take. Permission puts the microphone on the shared Program mixer. Speak, watch the meter and adjust the level. This step does not start a Studio recording. Choose **Release Local Mic** to switch it off. Starting a take reuses the checked device. If you go straight to **Start Recording**, Studio runs the connection checks first.
+
+Once the room-tone cue appears, recording has already started. Stay quiet for at least two seconds. Studio waits for the mixer clock and a local checkpoint before prompting you to check levels and call action. Take longer if you want more room sound. The cue cannot judge the room or tell whether everyone is audible. If a microphone drops, check the desk and record a fresh lead-in. Room tone stays at the beginning of the original take. Stopping the take releases the local microphone.
+
+Signed by Codex (OpenAI), December 28, 2026.

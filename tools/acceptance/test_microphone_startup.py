@@ -32,7 +32,7 @@ def instrument(page, hz, delay=0):
 
 def coverage(path, frequencies):
     samples = decode(path)
-    # Preserve the two incomplete edge windows separately from the interior.
+    # Report both complete edge windows separately from the interior.
     wins = samples[:len(samples)//2400*2400].reshape(-1, 2400)
     levels = {}
     for hz in frequencies:
@@ -120,6 +120,7 @@ def test_four_guests_and_director_press_together(studio, production_browser, pro
     session = page.evaluate('async()=>(await PubCast25DStore.list())[0]')
     take = session['media']
     voices = [s for s in session['sourceTracks'] if s['kind']=='voice']
+    report['preroll'] = [e['payload'] for e in session['events'] if e['type']=='recording.preroll']
     report['stems'] = len(voices)
     report['voice_offsets_ms'] = [v['offsetMs']-take['offsetMs'] for v in voices]
     video, ref = tmp_path/'program.webm', tmp_path/'ref.webm'
@@ -145,6 +146,65 @@ def test_four_guests_and_director_press_together(studio, production_browser, pro
     assert report['sha256'] == report['reopened_sha256']
     assert len(voices) == 5 and all(v['bytes'] and not v.get('audioInterruption') and not v['incomplete'] for v in voices)
     assert not report['fault'] and report['inputs_at_stop'] == 5
-    assert all(not v['missing'] for v in report['coverage'].values())
+    assert all(v['first'] > .01 and v['last'] > .01 and not v['missing'] for v in report['coverage'].values())
+    assert max(map(abs, report['voice_offsets_ms'])) < 50
+    ready, = report['preroll']
+    assert ready['inputs']==5 and not ready['changed'] and ready['checkpointMs']>=2000
+    assert ready['cueFrame']-ready['startFrame'] >= 2*ready['sampleRate']
     assert len(report['actor']) == count and all(abs(r['scene_minus_tone_ms']) < 250 for r in report['actor'])
     assert report['clacker']['matched'] == report['clacker']['expected_in_manifest'] > 0
+
+
+def test_local_check_reuses_live_stream_and_saves_room_tone_before_cue(studio, tmp_path):
+    page, _ = studio
+    wait_for_actors(page)
+    page.click('#start')
+    instrument(page, 440)
+    page.check('#mic')
+    page.click('#checkMic')
+    page.wait_for_function("document.querySelector('#checkMic').textContent==='RELEASE LOCAL MIC' && micMeter.value>.01")
+    assert page.evaluate('PubCastAudioDesk.closed && calls.length===1')
+    assert page.evaluate('async()=>!(await PubCast25DStore.listCaptures()).length')
+    page.click('#micMute')
+    page.wait_for_function("PubcastProgramAudio.inputs.get('local-microphone').muted")
+    page.click('#micMute')
+    page.click('#record')
+    page.wait_for_function("rollCue.textContent.includes('ROOM TONE')")
+    assert page.evaluate("PubcastProgramAudio.inputs.get('local-microphone').stream===device.d.stream && calls.length===1")
+    page.wait_for_function("rollCue.textContent.includes('call action')")
+    assert page.evaluate('PubCast25DStudio.state().journal.chunks') > 0
+    page.click('#recordStop')
+    page.wait_for_function('!PubCast25DStudio.state().recording')
+    assert page.evaluate("!rollCue.textContent && device.d.stream.getTracks().every(t=>t.readyState==='ended')")
+    session = page.evaluate('async()=>(await PubCast25DStore.list())[0]')
+    mark, = [e['payload'] for e in session['events'] if e['type']=='recording.preroll']
+    assert mark['cueFrame']-mark['startFrame'] >= 2*mark['sampleRate']
+    assert mark['inputs']==1 and not mark['changed'] and mark['checkpointMs']>=2000
+    path = tmp_path/'room.webm'
+    download_selected(page, page.locator('#sessionList button').filter(has_text='Take 1'), path)
+    level = coverage(path, [440])[440]
+    assert level['windows'] >= 40 and level['first'] > .01 and not level['missing']
+    assert not page.problems
+
+
+def test_release_and_panic_end_checked_mic_before_record(studio, production_server):
+    page, _ = studio
+    wait_for_actors(page)
+    page.click('#start')
+    instrument(page, 440)
+    page.check('#mic')
+    for panic in (False, True):
+        page.click('#checkMic')
+        page.wait_for_function("document.querySelector('#checkMic').textContent==='RELEASE LOCAL MIC'")
+        if panic:
+            _, auth, api = production_server
+            result = api.post('/api/production/panic',headers={'Authorization':'Bearer '+auth['access_token']})
+            assert result.status_code == 200
+        else:
+            page.click('#checkMic')
+        page.wait_for_function("device.d.stream.getTracks().every(t=>t.readyState==='ended')")
+        assert page.evaluate('!PubcastProgramAudio.inputs.size && !PubCast25DStudio.state().recording')
+    first, second = page.evaluate('calls')
+    assert second['at'] - first['live'] >= 1000
+    assert page.evaluate('async()=>!(await PubCast25DStore.listCaptures()).length')
+    assert not page.problems

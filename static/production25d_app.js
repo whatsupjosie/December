@@ -185,6 +185,9 @@ function setControls(){
  framingControls?.refresh();
  el.start.disabled=state.influenceBusy||!!state.session||state.startingProduction||state.castingPete||!!state.voxelSaving;el.genre.disabled=el.start.disabled||!!Core.PACKAGES[state.slate?.packageId];el.stop.disabled=!active||stopping||state.endingProduction;
  el.record.disabled=!active||state.endingProduction||state.panicActive||!!state.remoteProgram||rec||stopping||starting||!state.storageReady;
+ el.record.disabled=el.record.disabled||!!state.checkingMic;
+ $("checkMic").disabled=!el.mic.checked||!active||state.endingProduction||state.panicActive||rec||starting||stopping;
+ $("checkMic").textContent=state.checkingMic?"CANCEL MIC CHECK":state.checkedMic?"RELEASE LOCAL MIC":"CHECK LOCAL MIC";
  $("cut").disabled=$("fade").disabled=!active||!!state.endingProduction;
  for(const button of el.camera.children)button.disabled=state.startingProduction||!!state.endingProduction;
  el.recordStop.disabled=(!rec&&!starting)||stopping;
@@ -201,8 +204,10 @@ function setControls(){
  $("archiveBundle").disabled=rec||starting||stopping||!selectedServer;
  el.recBadge.textContent=rec?"● REC "+(state.recordingTitle||state.recordingMime):starting?"PREPARING RECORDING":"REC OFF";
  el.recBadge.style.color=rec?"#ff7070":"";
- const microphoneLive=state.micStream?.getAudioTracks().some(t=>t.readyState==='live');
+ const microphoneLive=localInput().micStream?.getAudioTracks().some(t=>t.readyState==='live');
  el.audioBadge.textContent=microphoneLive?"MIC "+(state.microphoneMuted?"MUTED":"ACTIVE"):"MIC OFF";
+ if(!microphoneLive)el.micMeter.value=0;
+ el.micMute.textContent=state.microphoneMuted?"UNMUTE MIC":"MUTE MIC";
  el.micMute.disabled=!microphoneLive;
  el.micLevel.disabled=!microphoneLive;
  if(state.startingProduction)status("STARTING PRODUCTION");
@@ -549,6 +554,8 @@ async function syncServerVideoCues(){
    const panicSeq=Number(remote.panic_seq)||0;
    if(panicSeq>state.lastPanicSeq&&panicSeq>Date.parse(state.session.startedAt)/1000){
      state.lastPanicSeq=panicSeq;state.blackout=true;state.panicActive=true;
+     releaseMicCheck();
+     void window.PubCastAudioDesk?.close();
      void webcam.stop();
      window.PubcastSpeech?.stop();
      cue("remote_panic",{panicSeq});
@@ -650,6 +657,7 @@ async function stopProduction(){
  if(state.startingProduction||state.endingProduction||!state.session)return;
  state.endingProduction=true;setControls();
  try{
+  releaseMicCheck();
   void webcam.stop();
   window.PubcastSpeech?.stop();
   await window.PubCastAudioDesk?.close();
@@ -704,7 +712,90 @@ function captureLease(id,owner,onFailure=()=>{}){
  return ()=>{closed=true;clearInterval(timer);};
 }
 const RECORD_ROOM=new URLSearchParams(location.search).get("room")||"studio";
+function localInput(){
+ return state.checkedMic||state.recordingStarting?.media||state;
+}
+function releaseMicCheck(){
+ const media=state.checkedMic;
+ if(!media)return;
+ state.checkedMic=null;state.checkingMic=false;
+ cleanupMedia(media);el.micMeter.value=0;
+ $("checkMicStatus").textContent="Local microphone released.";
+ setControls();
+}
+function checkLocalTrack(media){
+ if(!media.micStream?.getAudioTracks().some(t=>t.readyState==="live"&&t.enabled&&!t.muted))
+   throw Error("Local microphone stopped before recording");
+}
+async function openLocalInput(media,check){
+ const programAudio=window.PubcastProgramAudio;
+ if(!programAudio.allowed())throw Error("Microphones are blocked in this room");
+ const stream=media.micStream=await window.PubCastAudioDesk.localMicrophone(check);check();
+ media.micHandle=programAudio.attachInput('local-microphone',stream,{label:'Local microphone',
+   onStop:()=>{
+     stream.getTracks().forEach(t=>t.stop());
+     if(state.checkedMic===media){
+       state.checkedMic=null;state.checkingMic=false;
+       $("checkMicStatus").textContent="Local microphone stopped. Check it again before recording.";
+     }
+   }});
+ programAudio.configureInput(media.micHandle.id,{muted:state.microphoneMuted,volume:state.microphoneLevel});
+ media.micGain=media.micHandle.gain;media.micAnalyser=media.micHandle.analyser;setControls();
+ const until=performance.now()+5000,start=media.audioContext.currentTime;
+ while(media.audioContext.currentTime-start<0.25||stream.getAudioTracks()[0]?.muted){
+   check();
+   if(performance.now()>=until)throw Error("Local microphone did not become ready");
+   await new Promise(resolve=>setTimeout(resolve,50));check();
+ }
+ checkLocalTrack(media);
+}
+async function checkMic(){
+ if(state.checkedMic){releaseMicCheck();return;}
+ const session=state.session,mixer=window.PubcastProgramAudio;
+ if(!session||!el.mic.checked||state.askingToRecord||state.recordingStarting||state.recorder||state.recordingPromise)return;
+ const media=state.checkedMic={};
+ const check=()=>{
+   if(state.checkedMic!==media||state.session!==session||state.endingProduction||state.panicActive||!el.mic.checked||!mixer.allowed())
+     throw new DOMException("Microphone check canceled","AbortError");
+ };
+ state.checkingMic=true;setControls();
+ $("checkMicStatus").textContent="Waiting for a microphone turn and permission…";
+ try{
+   const permission=await window.PubCastRecordPermission.check(RECORD_ROOM);check();
+   if(!permission.allowed)throw Error(permission.reason);
+   media.audioContext=mixer.ensureContext();await media.audioContext.resume();check();
+   await openLocalInput(media,check);check();
+   state.checkingMic=false;
+   $("checkMicStatus").textContent="Local mic connected to Program. Speak and check the meter. Recording is off.";
+   setControls();
+ }catch(e){
+   if(state.checkedMic===media)releaseMicCheck();
+   else cleanupMedia(media);
+   throw e;
+ }
+}
+// A cue for the director, never a second recorder or a shifted timeline.
+function beginPreroll(capture,mixer){
+ const inputs=Array.from(mixer.inputs.values());
+ const {startFrame,sampleRate}=capture.syncWindow;
+ state.preroll={id:capture.id,inputs,startFrame,sampleRate,announced:false};
+ $("rollCue").textContent=inputs.length?"RECORDING ROOM TONE · Keep quiet for at least two seconds.":"RECORDING PRE-ROLL · No microphone on the mixer.";
+}
+function updatePreroll(capture,progress){
+ const roll=state.preroll;
+ if(!roll||roll.id!==capture.id||roll.announced||state.recordingPromise||state.panicActive||state.mediaError)return;
+ const mixer=window.PubcastProgramAudio;
+ const frame=Math.round(mixer.context.currentTime*roll.sampleRate);
+ if(progress.durationMs<2000||frame-roll.startFrame<2*roll.sampleRate)return;
+ const changed=roll.inputs.some(input=>mixer.inputs.get(input.id)!==input);
+ roll.announced=true;
+ $("rollCue").textContent=changed?"HOLD · A microphone dropped during pre-roll. Check the desk.":
+   roll.inputs.length?"PRE-ROLL SAVED · Check levels, then call action.":"PRE-ROLL SAVED · No microphone was selected.";
+ emit("recording.preroll",{startFrame:roll.startFrame,cueFrame:frame,sampleRate:roll.sampleRate,
+   inputs:roll.inputs.length,changed,checkpointMs:progress.durationMs});
+}
 async function startRecording(){
+ if(state.checkingMic)throw Error("Finish the microphone check before recording");
  if(!state.session||state.startingProduction||state.endingProduction)throw Error("Recording requires an active production");
  if(state.panicActive)throw Error("Clear the PANIC blackout before recording");
  if(state.remoteProgram)throw Error("Choose a Program camera with a local video feed before recording");
@@ -723,7 +814,11 @@ async function startRecording(){
  try{permission=await window.PubCastRecordPermission.check(RECORD_ROOM);}finally{state.askingToRecord=false;}
  if(!permission.allowed)throw Error(permission.reason);
  if(state.recorder||state.recordingPromise||state.recordingStarting||state.session!==requestedSession||state.endingProduction||state.panicActive)throw Error("Recording changed while PubCast was asked; press Record again");
- const mime=recordedMime(),sess=state.session,media={},op={cancelled:false,media};
+ const mime=recordedMime(),sess=state.session,media=state.checkedMic||{},op={cancelled:false,media};
+ if(state.checkedMic){
+   state.checkedMic=null;
+   $("checkMicStatus").textContent="Using the checked microphone for this take.";
+ }
  const slateApi=window.PubCastSlate;
  const slateLookup=slateApi?.read().catch(error=>({error}));
  state.recordingStarting=op;state.mediaError=null;state.recordingHasData=false;state.recordingStopImmediate=false;state.finalizingTake=false;setControls();
@@ -759,29 +854,14 @@ async function startRecording(){
        media.programMixSource=liveMix;
        media.capturedAudioStream=liveMix.clone();
      }
-     if(el.mic.checked){
-       media.micStream=await desk.localMicrophone(check);check();
-       media.micHandle=programAudio.attachInput('local-microphone',media.micStream,{label:'Local microphone',
-         onStop:()=>media.micStream?.getTracks().forEach(t=>t.stop())});
-       programAudio.configureInput(media.micHandle.id,{muted:state.microphoneMuted,volume:state.microphoneLevel});
-       media.micGain=media.micHandle.gain;media.micAnalyser=media.micHandle.analyser;
-       const until=performance.now()+5000,start=media.audioContext.currentTime;
-       while(media.audioContext.currentTime-start<0.25||media.micStream.getAudioTracks()[0]?.muted){
-         check();
-         if(performance.now()>=until)throw Error("Local microphone did not become ready");
-         await new Promise(resolve=>setTimeout(resolve,50));check();
-       }
-     }
+     if(el.mic.checked&&!media.micStream)await openLocalInput(media,check);
    }
    await ready();check();
    if(!desk.closed||media.micStream){
      const current=await window.PubCastRecordPermission.check(RECORD_ROOM);check();
      if(!current.allowed)throw Error(current.reason);
    }
-   const checkLocal=()=>{
-     if(media.micStream&&!media.micStream.getAudioTracks().some(t=>t.readyState==="live"&&t.enabled&&!t.muted))
-       throw Error("Local microphone stopped before recording");
-   };
+   const checkLocal=()=>{if(el.mic.checked)checkLocalTrack(media);};
    checkLocal();
    if(state.clacker?.failed){state.clacker.close();state.clacker=null;}
    if(!state.clacker){
@@ -852,7 +932,10 @@ async function startRecording(){
      stopRecording({immediate:true}).catch(e=>error(e.message));
    };
    const writer=Capture.create({store:Store,id,owner:captureOwner,session:sess,timing:capture,onFailure:fail,
-     onProgress:p=>{if(!state.mediaError)$("captureStatus").textContent="Saved locally: "+p.bytes+" bytes in "+p.chunks+" checkpoints · checkpoint at "+(p.durationMs/1000).toFixed(1)+" seconds";}});
+     onProgress:p=>{
+       updatePreroll(capture,p);
+       if(!state.mediaError)$("captureStatus").textContent="Saved locally: "+p.bytes+" bytes in "+p.chunks+" checkpoints · checkpoint at "+(p.durationMs/1000).toFixed(1)+" seconds";
+     }});
    stopLease=captureLease(id,captureOwner,e=>{if(!finishing)fail(e);});
    state.captureWriter=writer;
    // The clacker continues across takes. Bound this take by the actual
@@ -890,6 +973,7 @@ async function startRecording(){
      if(rec.state!=="inactive")rec.stop();
    };
    state.sceneSampleFrame=capture.syncWindow.startFrame;
+   beginPreroll(capture,programAudio);
    media.programVideo?.submit(!state.blackout&&!state.panicActive&&!state.remoteProgram,capture.syncWindow.startFrame);
    state.permissionWatch=window.PubCastRecordPermission.watch(RECORD_ROOM,reason=>{
     $("captureStatus").textContent="Stopped: "+reason+" What was recorded until now is kept.";
@@ -909,6 +993,7 @@ async function startRecording(){
    throw e;
  }finally{
    if(!adopted)cleanupMedia(media);
+   if(!adopted&&state.recordingStarting===op&&el.mic.checked)$("checkMicStatus").textContent="Local mic off.";
    if(!adopted&&state.recordingStarting===op&&!op.cancelled)$("captureStatus").textContent="Recording did not start. Check the alert before trying again.";
    if(state.recordingStarting===op)state.recordingStarting=null;
    setControls();
@@ -943,6 +1028,8 @@ async function finishRecording(rec,writer,capture,sess){
    throw e;
  }finally{
    state.endEncoders=null;state.sourceRecordings=null;state.finalizingTake=false;
+   state.preroll=null;$("rollCue").textContent="";
+   if(state.micStream)$("checkMicStatus").textContent="Local mic off. Check it again for the next take.";
    cleanupMedia();state.recorder=null;state.recordingPromise=null;state.recordingComplete=null;state.captureWriter=null;syncSlateSetup();setControls();
  }
 }
@@ -960,6 +1047,7 @@ function waitForFirstData(rec,ms){
  });
 }
 async function stopRecording(options){
+ state.preroll=null;$("rollCue").textContent="";
  if(options?.immediate===true){
   state.recordingStopImmediate=true;
   // PANIC also stops the independent voice and reference encoders now. Without
@@ -968,6 +1056,7 @@ async function stopRecording(options){
  }
  if(state.recordingStarting){
    const op=state.recordingStarting;op.cancelled=true;state.recordingStarting=null;
+   if(el.mic.checked)$("checkMicStatus").textContent="Local mic off.";
    cleanupMedia(op.media);$("captureStatus").textContent="Recording start canceled.";setControls();return;
  }
  if(state.recordingPromise){
@@ -1308,8 +1397,9 @@ function frame(now){
   const elapsed=Math.max(0,Date.now()-Date.parse(state.session.startedAt));
   el.timecode.textContent=Core.stageTimecode(elapsed);
  }
- if(state.micAnalyser){
-  const data=new Uint8Array(state.micAnalyser.frequencyBinCount);state.micAnalyser.getByteTimeDomainData(data);
+ const analyser=(state.checkedMic||state.recordingStarting?.media||state).micAnalyser;
+ if(analyser){
+  const data=new Uint8Array(analyser.frequencyBinCount);analyser.getByteTimeDomainData(data);
   let power=0;for(const v of data){const n=(v-128)/128;power+=n*n;}
   const rms=Math.sqrt(power/data.length);
   el.micMeter.value=Math.min(1,rms*4);
@@ -1462,8 +1552,11 @@ function initializeControls(){
   for(const key of ["back","mid","front"]){const k=state.pkg.id+key;if(state.assetUrls[k]){URL.revokeObjectURL(state.assetUrls[k]);delete state.assetUrls[k];}delete state.assets[key];}
   el.assetInfo.textContent="Procedural fallback layers restored";emit("set.asset.reset",{});log("Placeholder scenery restored");
  }));
- el.micLevel.addEventListener("input",()=>{state.microphoneLevel=Number(el.micLevel.value)/100;if(state.micHandle)window.PubcastProgramAudio.configureInput(state.micHandle.id,{volume:state.microphoneLevel});});
- el.micMute.addEventListener("click",()=>{state.microphoneMuted=!state.microphoneMuted;if(state.micHandle)window.PubcastProgramAudio.configureInput(state.micHandle.id,{muted:state.microphoneMuted});setControls();emit("audio.mic_mute",{muted:state.microphoneMuted})});
+ $("checkMic").addEventListener("click",()=>safe(checkMic));
+ el.mic.addEventListener("change",()=>{if(!el.mic.checked)releaseMicCheck();setControls();});
+ window.addEventListener("pubcast:room",event=>{if(event.detail.room==="dressing")releaseMicCheck();});
+ el.micLevel.addEventListener("input",()=>{state.microphoneLevel=Number(el.micLevel.value)/100;const h=localInput().micHandle;if(h)window.PubcastProgramAudio.configureInput(h.id,{volume:state.microphoneLevel});});
+ el.micMute.addEventListener("click",()=>{state.microphoneMuted=!state.microphoneMuted;const h=localInput().micHandle;if(h)window.PubcastProgramAudio.configureInput(h.id,{muted:state.microphoneMuted});setControls();emit("audio.mic_mute",{muted:state.microphoneMuted})});
  el.download.addEventListener("click",()=>safe(()=>{
    const selected=state.selected;
    if(selected?.blob)downloadBlob(selected.blob,(selected.filename||Core.takeFilename(selected.take,selected.takeId))+"."+(/mp4/.test(selected.blob.type)?"mp4":"webm"));
@@ -1478,6 +1571,7 @@ function initializeControls(){
  }));
  el.manifest.addEventListener("click",()=>safe(()=>{if(state.selected?.session)downloadBlob(new Blob([JSON.stringify(state.selected.session,null,2)],{type:"application/json"}),Core.takeFilename(state.selected.take,state.selected.takeId)+".json")}));
  window.addEventListener("pagehide",()=>{
+   releaseMicCheck();
    state.mediaPublisher?.stop().catch(()=>{});
    state.sharedSwitcher?.detach();
    state.avatarGeneration++;
