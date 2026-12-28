@@ -2768,5 +2768,401 @@
         }
       }
     }
+  },
+  "guest_supply_trial": {
+    "status": "FAILED",
+    "reason": "Both guests drained before the second checkpoint.",
+    "checkpoints": [
+      {
+        "minute": 1,
+        "guests": 2,
+        "senders": [
+          {
+            "type": "sender-timing",
+            "path": "track",
+            "sampleRate": 44100,
+            "inputFrames": 3087441,
+            "packetsSent": 753,
+            "workerMs": 70656.90000000037
+          },
+          {
+            "type": "sender-timing",
+            "path": "track",
+            "sampleRate": 44100,
+            "inputFrames": 2866941,
+            "packetsSent": 699,
+            "workerMs": 65791.09999999963
+          }
+        ]
+      },
+      {
+        "minute": 2,
+        "guests": 0,
+        "senders": [
+          {
+            "type": "sender-timing",
+            "path": "track",
+            "sampleRate": 44100,
+            "inputFrames": 4851441,
+            "packetsSent": 1184,
+            "workerMs": 110895
+          },
+          {
+            "type": "sender-timing",
+            "path": "track",
+            "sampleRate": 44100,
+            "inputFrames": 4410441,
+            "packetsSent": 1076,
+            "workerMs": 101161.09999999963
+          }
+        ]
+      }
+    ],
+    "last_fault": {
+      "transport": {
+        "packets": 1205,
+        "firstPacketAtMs": 7658.5,
+        "lastPacketAtMs": 120376.30000000075,
+        "maxPacketGapMs": 335.20000000018626,
+        "faultAtMs": 120678
+      },
+      "receiver": {
+        "sampleRate": 44100,
+        "currentFrame": 5570816,
+        "queuedFrames": 0,
+        "capacityFrames": 110250,
+        "incomingFrames": 0,
+        "receivedFrames": 4935680,
+        "renderedFrames": 4954168,
+        "consumedFrames": 4935680,
+        "playoutRate": 0.995,
+        "averageQueue": 12350.008595636817,
+        "nativeBoundaryBlocks": 0,
+        "tailFrames": 56,
+        "firstReceiveFrame": 595584,
+        "lastReceiveFrame": 5554560,
+        "startFrame": 616704,
+        "maxReceiveGapFrames": 12672,
+        "queueHistory": [
+          {
+            "frame": 3021568,
+            "queuedFrames": 17518,
+            "receivedFrames": 2416640,
+            "renderedFrames": 2404864
+          },
+          {
+            "frame": 3242112,
+            "queuedFrames": 15165,
+            "receivedFrames": 2633728,
+            "renderedFrames": 2625408
+          },
+          {
+            "frame": 3462656,
+            "queuedFrames": 12811,
+            "receivedFrames": 2850816,
+            "renderedFrames": 2845952
+          },
+          {
+            "frame": 3683200,
+            "queuedFrames": 14554,
+            "receivedFrames": 3072000,
+            "renderedFrames": 3066496
+          },
+          {
+            "frame": 3903744,
+            "queuedFrames": 16297,
+            "receivedFrames": 3293184,
+            "renderedFrames": 3287040
+          },
+          {
+            "frame": 4124288,
+            "queuedFrames": 13944,
+            "receivedFrames": 3510272,
+            "renderedFrames": 3507584
+          },
+          {
+            "frame": 4344832,
+            "queuedFrames": 15686,
+            "receivedFrames": 3731456,
+            "renderedFrames": 3728128
+          },
+          {
+            "frame": 4565376,
+            "queuedFrames": 17429,
+            "receivedFrames": 3952640,
+            "renderedFrames": 3948672
+          },
+          {
+            "frame": 4785920,
+            "queuedFrames": 19172,
+            "receivedFrames": 4173824,
+            "renderedFrames": 4169216
+          },
+          {
+            "frame": 5006464,
+            "queuedFrames": 16818,
+            "receivedFrames": 4390912,
+            "renderedFrames": 4389760
+          },
+          {
+            "frame": 5227008,
+            "queuedFrames": 14465,
+            "receivedFrames": 4608000,
+            "renderedFrames": 4610304
+          },
+          {
+            "frame": 5447552,
+            "queuedFrames": 12112,
+            "receivedFrames": 4825088,
+            "renderedFrames": 4830848
+          }
+        ]
+      }
+    },
+    "voice_duration_ms": [
+      98273,
+      102583
+    ],
+    "clock": {
+      "markerPath": "audio-worklet",
+      "encoder": "webcodecs",
+      "startFrame": 1047552,
+      "sampleRate": 44100,
+      "maxClockGapMs": 70,
+      "baseLatencyMs": 96,
+      "stopFrame": 6521856,
+      "maxSceneGapMs": 804,
+      "sceneHolds": 121,
+      "lateScenes": 0,
+      "lateEdges": 0,
+      "coalesced": 0,
+      "submitted": 714,
+      "encoded": 714
+    },
+    "packets": {
+      "program": {
+        "packets": 6207,
+        "first_ms": -7,
+        "last_ms": 124113,
+        "durations_ms": [
+          20
+        ],
+        "discontinuities": 0,
+        "worst_packet_error_ms": 0
+      },
+      "reference": {
+        "packets": 6207,
+        "first_ms": -7,
+        "last_ms": 124113,
+        "durations_ms": [
+          20
+        ],
+        "discontinuities": 0,
+        "worst_packet_error_ms": 0
+      }
+    },
+    "markers": 8,
+    "expected": 8,
+    "max_playback_difference_ms": 8.0,
+    "max_video_pts_error_ms": 0.161,
+    "max_tone_error_ms": 1.161
+  },
+  "bounded_correction_trial": {
+    "status": "FAILED",
+    "reason": "One guest drained before the second checkpoint during extra CPU load.",
+    "checkpoints": [
+      {
+        "minute": 1,
+        "guests": 2,
+        "senders": [
+          {
+            "type": "sender-timing",
+            "path": "track",
+            "sampleRate": 44100,
+            "inputFrames": 3087441,
+            "packetsSent": 753,
+            "workerMs": 71014.39999999944
+          },
+          {
+            "type": "sender-timing",
+            "path": "track",
+            "sampleRate": 44100,
+            "inputFrames": 2866941,
+            "packetsSent": 699,
+            "workerMs": 65558.70000000019
+          }
+        ]
+      },
+      {
+        "minute": 2,
+        "guests": 1,
+        "senders": [
+          {
+            "type": "sender-timing",
+            "path": "track",
+            "sampleRate": 44100,
+            "inputFrames": 5292441,
+            "packetsSent": 1292,
+            "workerMs": 121933.20000000019
+          },
+          {
+            "type": "sender-timing",
+            "path": "track",
+            "sampleRate": 44100,
+            "inputFrames": 5512941,
+            "packetsSent": 1345,
+            "workerMs": 125898.60000000056
+          }
+        ]
+      }
+    ],
+    "last_fault": {
+      "transport": {
+        "packets": 1321,
+        "firstPacketAtMs": 8340.299999999814,
+        "lastPacketAtMs": 132906.2999999998,
+        "maxPacketGapMs": 351,
+        "faultAtMs": 133026.39999999944
+      },
+      "receiver": {
+        "sampleRate": 44100,
+        "currentFrame": 6116224,
+        "queuedFrames": 0,
+        "capacityFrames": 110250,
+        "incomingFrames": 0,
+        "receivedFrames": 5410816,
+        "renderedFrames": 5465758,
+        "consumedFrames": 5410816,
+        "playoutRate": 0.9875,
+        "averageQueue": 6000.966466495012,
+        "nativeBoundaryBlocks": 0,
+        "tailFrames": 30,
+        "firstReceiveFrame": 616704,
+        "lastReceiveFrame": 6107904,
+        "startFrame": 650496,
+        "maxReceiveGapFrames": 16896,
+        "queueHistory": [
+          {
+            "frame": 3483776,
+            "queuedFrames": 19801,
+            "receivedFrames": 2826240,
+            "renderedFrames": 2833280
+          },
+          {
+            "frame": 3704320,
+            "queuedFrames": 22813,
+            "receivedFrames": 3047424,
+            "renderedFrames": 3053824
+          },
+          {
+            "frame": 3924864,
+            "queuedFrames": 25629,
+            "receivedFrames": 3268608,
+            "renderedFrames": 3274368
+          },
+          {
+            "frame": 4145408,
+            "queuedFrames": 24279,
+            "receivedFrames": 3485696,
+            "renderedFrames": 3494912
+          },
+          {
+            "frame": 4365952,
+            "queuedFrames": 22540,
+            "receivedFrames": 3702784,
+            "renderedFrames": 3715456
+          },
+          {
+            "frame": 4586496,
+            "queuedFrames": 24893,
+            "receivedFrames": 3923968,
+            "renderedFrames": 3936000
+          },
+          {
+            "frame": 4807040,
+            "queuedFrames": 23152,
+            "receivedFrames": 4141056,
+            "renderedFrames": 4156544
+          },
+          {
+            "frame": 5027584,
+            "queuedFrames": 22390,
+            "receivedFrames": 4358144,
+            "renderedFrames": 4377088
+          },
+          {
+            "frame": 5248128,
+            "queuedFrames": 17595,
+            "receivedFrames": 4571136,
+            "renderedFrames": 4597632
+          },
+          {
+            "frame": 5468672,
+            "queuedFrames": 12800,
+            "receivedFrames": 4784128,
+            "renderedFrames": 4818176
+          },
+          {
+            "frame": 5689216,
+            "queuedFrames": 12100,
+            "receivedFrames": 5001216,
+            "renderedFrames": 5038720
+          },
+          {
+            "frame": 5909760,
+            "queuedFrames": 7305,
+            "receivedFrames": 5214208,
+            "renderedFrames": 5259264
+          }
+        ]
+      }
+    },
+    "voice_duration_ms": [
+      113119,
+      123655
+    ],
+    "clock": {
+      "markerPath": "audio-worklet",
+      "encoder": "webcodecs",
+      "startFrame": 1132032,
+      "sampleRate": 44100,
+      "maxClockGapMs": 84,
+      "baseLatencyMs": 96,
+      "stopFrame": 6585216,
+      "maxSceneGapMs": 923,
+      "sceneHolds": 132,
+      "lateScenes": 0,
+      "lateEdges": 0,
+      "coalesced": 0,
+      "submitted": 702,
+      "encoded": 702
+    },
+    "packets": {
+      "program": {
+        "packets": 6183,
+        "first_ms": -7,
+        "last_ms": 123633,
+        "durations_ms": [
+          20
+        ],
+        "discontinuities": 0,
+        "worst_packet_error_ms": 0
+      },
+      "reference": {
+        "packets": 6183,
+        "first_ms": -7,
+        "last_ms": 123633,
+        "durations_ms": [
+          20
+        ],
+        "discontinuities": 0,
+        "worst_packet_error_ms": 0
+      }
+    },
+    "markers": 8,
+    "expected": 8,
+    "max_playback_difference_ms": 8.0,
+    "max_video_pts_error_ms": 0.213,
+    "max_tone_error_ms": 1.213
   }
 }

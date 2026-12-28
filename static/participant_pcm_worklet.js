@@ -11,7 +11,12 @@ const STUDIO_LEAD_SECONDS = .75;
 const STUDIO_RECOVERY_SECONDS = 1.75;
 const QUEUE_AVERAGE_SECONDS = 2;
 const QUEUE_TOLERANCE_SECONDS = .1;
-const MAX_RATE_CORRECTION = .005;
+// With two active guests the source's measured sample supply can differ
+// from Program by 1% for over a minute. A larger queue alone only postpones
+// the failure. Keep the ordinary room profile and bound Studio adjustment
+// to 1.25% (about 22 cents), still using the measured FIFO and the same FIR.
+const ROOM_CONTROL = {gain:.04, limit:.005};
+const STUDIO_CONTROL = {gain:.08, limit:.0125};
 const FILTER_RADIUS = 24;
 const FILTER_PHASES = 256;
 const FILTER_TAPS = FILTER_RADIUS * 2;
@@ -37,6 +42,7 @@ class ParticipantPCM extends AudioWorkletProcessor {
  constructor(options){
   super();
   const studio=options.processorOptions.studioCapture===true;
+  this.control=studio?STUDIO_CONTROL:ROOM_CONTROL;
   this.leadFrames=Math.ceil(sampleRate*(studio?STUDIO_LEAD_SECONDS:LEAD_SECONDS));
   this.capacity=this.leadFrames+Math.ceil(sampleRate*(studio?STUDIO_RECOVERY_SECONDS:1));
   this.ring=new Int16Array(this.capacity+FILTER_RADIUS);
@@ -89,8 +95,8 @@ class ParticipantPCM extends AudioWorkletProcessor {
   // Smooth the packet-sized sawtooth before making small playout adjustments.
   this.averageQueue+=(this.count-this.averageQueue)*Math.min(1,output.length/(sampleRate*QUEUE_AVERAGE_SECONDS));
   const error=(this.averageQueue-this.targetQueue)/sampleRate;
-  const correction=Math.sign(error)*Math.max(0,Math.abs(error)-QUEUE_TOLERANCE_SECONDS)*.04;
-  this.rate=1+Math.max(-MAX_RATE_CORRECTION,Math.min(MAX_RATE_CORRECTION,correction));
+  const correction=Math.sign(error)*Math.max(0,Math.abs(error)-QUEUE_TOLERANCE_SECONDS)*this.control.gain;
+  this.rate=1+Math.max(-this.control.limit,Math.min(this.control.limit,correction));
   const end=this.phase+output.length*this.rate;
   const consumed=Math.floor(end);
   const passthrough=this.rate===1&&this.phase===0;

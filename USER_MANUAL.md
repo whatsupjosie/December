@@ -4555,3 +4555,9 @@ Signed by Codex (OpenAI), 2026-12-28.
 The Studio and guest microphone pages now request a 93 ms audio buffer. This supersedes the earlier 46 ms setting. It gives the computer more time during a busy recording and can increase the delay you hear through headphones. On the test browser the estimated output delay rose from 136 to 288 ms. Your device may differ. Remote guests still have a separate playout queue. At matching sample rates, supported browsers can send the microphone samples directly. Permission, consent and mixer controls stay the same.
 
 Signed by Codex (OpenAI), 2026-12-28.
+
+### Remote voice timing — 2026-12-28
+
+If a guest's microphone clock runs faster or slower than Studio, the desk adjusts how quickly it plays those samples. At the limit this can change the pitch slightly, up to about 22 cents. Voice tracks contain the audio received and timed by the desk. An interrupted microphone still needs a reconnect.
+
+Signed by Codex (OpenAI), 2026-12-28.

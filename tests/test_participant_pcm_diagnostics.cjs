@@ -168,3 +168,25 @@ test('Studio separates the monitoring lead from recovery capacity during a delay
  assert.equal(r.messages[0].fault,'overflow');
  assert.equal(r.messages[0].diagnostic.capacityFrames,120000);
 });
+
+for(const sourceRate of [.99,1.01]){
+ test('Studio keeps both clocks running at '+sourceRate+' with a 330 ms transport stall',()=>{
+  const r=receiver(true),packet=new Int16Array(4096).fill(4096);
+  let accrued=0, sent=0, tested=false;
+  for(let i=0;i<48000*130/128;i++){
+   accrued+=128*sourceRate;
+   if(i<375*110||i>=375*110+124){
+    while(accrued-sent>=packet.length){r.send(packet);sent+=packet.length;}
+   }
+   const block=r.render();
+   if(r.messages.length)assert.fail(r.messages[0].fault+' after '+i/375+' s');
+   if(!r.node.started)continue;
+   if(i%375===0)assert.ok(block.every(s=>Math.abs(s-.125)<1e-6));
+   assert.ok(Math.abs(r.node.rate-1)<=.012501);
+   assert.equal(r.node.consumedFrames+r.node.count,sent);
+   if(i===375*105){assert.ok(Math.abs(r.node.rate-sourceRate)<.0005);tested=true;}
+  }
+  assert.ok(tested);
+  assert.ok(r.node.count>0&&r.node.count<48000*1.1);
+ });
+}
