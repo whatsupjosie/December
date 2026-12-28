@@ -2,8 +2,52 @@
 'use strict';
 let socket,host=false,rate=0,timer,ready=false,sequence=0,stopped=false;
 const peers=new Map();
+let reader=null,ceased=false;
+function cease(){
+ ceased=true;
+ reader?.cancel().catch(()=>{});
+}
+function transmit(buffer){
+ if(stopped||ceased)return;
+ if(socket.readyState!==WebSocket.OPEN||socket.bufferedAmount>rate*.5){fail('Audio upload is too slow; reconnect your microphone.');return;}
+ const packet=new Uint8Array(4+buffer.byteLength);
+ new DataView(packet.buffer).setUint32(0,sequence++,true);
+ packet.set(new Uint8Array(buffer),4);
+ socket.send(packet);
+}
+async function sendTrack(stream){
+ reader=stream.getReader();
+ const packet=new Int16Array(4096);
+ let channel=new Float32Array(4096),used=0,frames=0,next=0;
+ try{
+  while(!stopped&&!ceased){
+   const {value:block,done}=await reader.read();
+   if(done)break;
+   try{
+    if(stopped||ceased)break;
+    if(block.sampleRate!==rate||!block.numberOfChannels||block.numberOfFrames>rate)
+     throw Error('Microphone format changed; reconnect your microphone.');
+    if(channel.length<block.numberOfFrames)channel=new Float32Array(block.numberOfFrames);
+    // Same first-channel mono samples, clipping and packet size as blackbox-pcm.
+    block.copyTo(channel,{planeIndex:0,format:'f32-planar'});
+    for(let i=0;i<block.numberOfFrames;i++){
+     packet[used++]=Math.round(Math.max(-1,Math.min(1,channel[i]))*32767);
+     if(used===packet.length){transmit(packet.buffer);used=0;}
+    }
+    frames+=block.numberOfFrames;
+    if(frames>=next){
+     postMessage({type:'sender-timing',path:'track',sampleRate:rate,inputFrames:frames,
+      packetsSent:sequence,workerMs:performance.now()});
+     next=frames+rate*5;
+    }
+   }finally{block.close();}
+  }
+  if(!stopped&&!ceased)fail('Microphone input ended; reconnect your microphone.');
+ }catch(e){if(!stopped&&!ceased)fail('Microphone sample transfer failed; reconnect your microphone.');}
+ finally{reader.releaseLock();reader=null;}
+}
 function release(peer){if(peer?.port){peer.port.postMessage('stop');peer.port.close();}}
-function fail(message){if(stopped)return;stopped=true;clearInterval(timer);socket?.close();for(const peer of peers.values())release(peer);postMessage({type:'error',message});}
+function fail(message){if(stopped)return;stopped=true;cease();clearInterval(timer);socket?.close();for(const peer of peers.values())release(peer);postMessage({type:'error',message});}
 function drop(id,message,diagnostic){
  const peer=peers.get(id);if(!peer||peer.rejected)return;
  peer.rejected=true;release(peer);peer.pending=[];
@@ -59,12 +103,13 @@ onmessage=e=>{
   };
   for(const pcm of peer.pending)peer.port.postMessage(pcm,[pcm]);peer.pending=[];peer.bytes=0;
  }else if(message.type==='drop'&&host){drop(message.peer,'Participant audio stopped by the director.');
+ }else if(message.type==='track'&&!host&&!reader){
+  void sendTrack(message.stream);
+ }else if(message.type==='cease'&&!host){cease();
  }else if(message.type==='send'){
   message.port.onmessage=event=>{
    if(event.data?.type==='sender-timing'){postMessage({...event.data,packetsSent:sequence,workerMs:performance.now()});return;}
-   if(stopped||!(event.data instanceof ArrayBuffer))return;
-   if(socket.readyState!==WebSocket.OPEN||socket.bufferedAmount>rate*.5){fail('Audio upload is too slow; reconnect your microphone.');return;}
-   const packet=new Uint8Array(4+event.data.byteLength);new DataView(packet.buffer).setUint32(0,sequence++,true);packet.set(new Uint8Array(event.data),4);socket.send(packet);
+   if(event.data instanceof ArrayBuffer)transmit(event.data);
   };
- }else if(message.type==='close'){stopped=true;clearInterval(timer);socket?.close();for(const peer of peers.values())release(peer);close();}
+ }else if(message.type==='close'){stopped=true;cease();clearInterval(timer);socket?.close();for(const peer of peers.values())release(peer);close();}
 };

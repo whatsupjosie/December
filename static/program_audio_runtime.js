@@ -83,7 +83,7 @@
       // A missed Web Audio callback loses samples against the canvas clock.
       // Keep interactive latency on the other desks.
       this.context = this.options.studioCapture
-        ? new AudioContextCtor({ latencyHint: 0.046 })
+        ? new AudioContextCtor({ latencyHint: 0.093 })
         : new AudioContextCtor();
       this.master = this.context.createGain();
       this.master.gain.value = this.masterVolume;
@@ -109,9 +109,16 @@
     attachInput(id, stream, options = {}) {
       if (!this.allowed()) throw Error('Live production audio is blocked in this room');
       if (!id || this.inputs.has(id)) throw Error('Duplicate or missing audio input ID');
-      if (!stream?.getAudioTracks().some(t => t.readyState === 'live')) throw Error('Live audio track required');
+      // A participant worklet already runs on the mixer clock. A round trip
+      // through another MediaStreamSource can insert silence before the EQ.
+      const localNode = global.AudioNode && stream instanceof global.AudioNode;
+      if (!localNode && !stream?.getAudioTracks().some(t => t.readyState === 'live'))
+        throw Error('Live audio track required');
       const ctx = this.ensureContext(), bus = this.createBus('dialogue');
-      const source = ctx.createMediaStreamSource(stream), raw = ctx.createMediaStreamDestination();
+      if (localNode && stream.context !== ctx) throw Error('Audio node must use the Program clock');
+      const source = localNode ? stream : ctx.createMediaStreamSource(stream);
+      const raw = ctx.createMediaStreamDestination();
+      if (localNode) stream = raw.stream;
       const filters = ['lowshelf', 'peaking', 'highshelf'].map((type, i) => {
         const filter = ctx.createBiquadFilter(); filter.type = type;
         filter.frequency.value = [160, 1200, 6000][i]; filter.Q.value = .7; return filter;

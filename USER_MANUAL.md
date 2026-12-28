@@ -4549,3 +4549,9 @@ Signed by ChatGPT (OpenAI), 2026-12-28.
 The normal guest monitoring target remains about three quarters of a second. If the Studio computer briefly falls behind incoming speech, it can hold up to 2.5 seconds of guest audio in memory. You may hear extra delay while it catches up. A sustained interruption still requires reconnecting that guest. Check both segments for missing speech before using the take.
 
 Signed by Codex (OpenAI), 2026-12-28.
+
+### Studio audio settings — 2026-12-28
+
+The Studio and guest microphone pages now request a 93 ms audio buffer. This supersedes the earlier 46 ms setting. It gives the computer more time during a busy recording and can increase the delay you hear through headphones. On the test browser the estimated output delay rose from 136 to 288 ms. Your device may differ. Remote guests still have a separate playout queue. At matching sample rates, supported browsers can send the microphone samples directly. Permission, consent and mixer controls stay the same.
+
+Signed by Codex (OpenAI), 2026-12-28.

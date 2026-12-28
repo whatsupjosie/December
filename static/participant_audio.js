@@ -66,13 +66,40 @@ class ParticipantAudio {
    this.stream=media;if(!media.getAudioTracks().some(t=>t.readyState==='live'))throw Error('No live microphone audio track');
    const r=await this.request('/rooms/'+encodeURIComponent(room)+'/peers','POST',{consent:true});await this.adopt(r,generation);
    // Use the Studio's render budget at ingress too, before relay buffering.
-   this.context=new AudioContext({sampleRate:r.sample_rate,latencyHint:0.046});await this.context.resume();this.check(generation);
+   this.context=new AudioContext({sampleRate:r.sample_rate,latencyHint:0.093});await this.context.resume();this.check(generation);
    if(this.context.sampleRate!==r.sample_rate)throw Error('This device cannot match the production audio sample rate');
    await this.context.audioWorklet.addModule('/static/blackbox_pcm_worklet.js');this.check(generation);
    await this.socket(generation,this.context.sampleRate);this.check(generation);
-   this.source=this.context.createMediaStreamSource(media);this.node=new AudioWorkletNode(this.context,'blackbox-pcm',{processorOptions:{measure:true}});
-   this.worker.postMessage({type:'send',port:this.node.port},[this.node.port]);
-   this.source.connect(this.node);this.node.connect(this.context.destination);
+   const track=media.getAudioTracks().find(t=>t.readyState==='live');
+   let direct;
+   // Native-rate input can go straight to the existing PCM socket worker.
+   // Keep browser resampling for devices with a differing or unknown rate.
+   if(global.MediaStreamTrackProcessor&&global.AudioData&&track?.getSettings?.().sampleRate===r.sample_rate){
+    try{
+     this.processor=new global.MediaStreamTrackProcessor({track,maxBufferSize:64});
+     direct=this.processor.readable;
+     this.worker.postMessage({type:'track',stream:direct},[direct]);
+    }catch(e){
+     if(direct?.locked)throw e;
+     await direct?.cancel();
+     this.processor=null;direct=null;
+     this.check(generation);
+    }
+   }
+   if(direct){
+    const ctx=this.context;
+    // Never silently join two parts of a microphone stream after suspension.
+    ctx.onstatechange=()=>{
+     if(ctx.state!=='running'&&generation===this.generation&&!this.closed)
+       this.worker?.postMessage({type:'cease'});
+    };
+    ctx.onstatechange();
+   }else{
+    this.source=this.context.createMediaStreamSource(media);
+    this.node=new AudioWorkletNode(this.context,'blackbox-pcm',{processorOptions:{measure:true}});
+    this.worker.postMessage({type:'send',port:this.node.port},[this.node.port]);
+    this.source.connect(this.node);this.node.connect(this.context.destination);
+   }
    media.getAudioTracks().forEach(t=>t.addEventListener('ended',()=>{
     // A queued event from a retired microphone must not close its replacement.
     if(!this.closed&&generation===this.generation&&this.stream===media)this.close().catch(()=>{});
@@ -94,13 +121,12 @@ class ParticipantAudio {
    this.drop(event.peer);this.report(event.message||'Participant disconnected; rejoin the invitation to reconnect.');return;
   }
   if(event.type!=='source'||this.peers.has(event.peer))throw Error('Invalid audio source');
-  const ctx=this.mixer.context,destination=ctx.createMediaStreamDestination();
+  const ctx=this.mixer.context;
   const node=new AudioWorkletNode(ctx,'participant-pcm',{numberOfInputs:0,numberOfOutputs:1,outputChannelCount:[1],
    processorOptions:{rate:event.sample_rate,studioCapture:this.mixer.options?.studioCapture===true}});
-  node.connect(destination);
-  const input=this.mixer.attachInput('participant-'+event.peer,destination.stream,{label:event.actor,
+  const input=this.mixer.attachInput('participant-'+event.peer,node,{label:event.actor,
    onStop:()=>{if(this.peers.has(event.peer))this.worker?.postMessage({type:'drop',peer:event.peer});}});
-  this.peers.set(event.peer,{input,destination,node});
+  this.peers.set(event.peer,{input,node});
   this.worker.postMessage({type:'receive',peer:event.peer,port:node.port},[node.port]);
   this.report('Participant microphone connected.');
  }
@@ -110,7 +136,7 @@ class ParticipantAudio {
   if(!this.host||!r||!id.startsWith('participant-'))return null;
   return this.request('/rooms/'+r.room+'/mixer','POST',{peer:id.slice('participant-'.length),...change},r.key);
  }
- drop(id){const peer=this.peers.get(id);if(!peer)return;this.peers.delete(id);peer.node.disconnect();peer.input.stop();peer.destination.stream.getTracks().forEach(t=>t.stop());}
+ drop(id){const peer=this.peers.get(id);if(!peer)return;this.peers.delete(id);peer.node.disconnect();peer.input.stop();}
  fail(error){if(this.closed)return;this.close().catch(()=>{});this.report(error.message);}
  async close(){
   if(this.closed)return;this.closed=true;this.generation++;
@@ -118,7 +144,9 @@ class ParticipantAudio {
   for(const id of Array.from(this.peers.keys()))this.drop(id);
   if(this.node){this.node.disconnect();this.node=null;}this.source?.disconnect();this.source=null;
   this.stream?.getTracks().forEach(t=>t.stop());this.stream=null;
-  const context=this.context;this.context=null;if(context&&context.state!=='closed')context.close().catch(()=>{});
+  this.processor=null;
+  const context=this.context;this.context=null;if(context)context.onstatechange=null;
+  if(context&&context.state!=='closed')context.close().catch(()=>{});
   const worker=this.worker;this.worker=null;if(worker){worker.onmessage=worker.onerror=null;worker.postMessage({type:'close'});setTimeout(()=>worker.terminate(),1000);}
   const r=this.reservation;this.reservation=null;this.report('Disconnected. Microphone contribution is off.');
   if(r){try{await this.request('/rooms/'+r.room+'/peers/'+r.peer,'DELETE',null,r.key);}catch(_){}}
