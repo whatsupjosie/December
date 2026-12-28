@@ -860,7 +860,7 @@ async function startRecording(){
    startedAt=Date.now();capture.startedAt=new Date(startedAt).toISOString();capture.offsetMs=startedAt-Date.parse(sess.startedAt);
    state.recordingStartedAt=startedAt;
    capture.origin=performance.now();
-   capture.syncWindow={markerPath:media.programVideo?"audio-worklet":"canvas",startFrame:frameNow(),maxClockGapMs:0,baseLatencyMs:Math.round(1000*media.audioContext.baseLatency)};
+   capture.syncWindow={markerPath:media.programVideo?"audio-worklet":"canvas",encoder:"media-recorder",sampleRate:media.audioContext.sampleRate,startFrame:frameNow(),maxClockGapMs:0,baseLatencyMs:Math.round(1000*media.audioContext.baseLatency)};
    media.sourceRecordings.start();
    rec.start(1000);
    state.endEncoders=()=>{
@@ -868,7 +868,8 @@ async function startRecording(){
      media.sourceRecordings.end();
      if(rec.state!=="inactive")rec.stop();
    };
-   media.programVideo?.submit(!state.blackout&&!state.panicActive&&!state.remoteProgram);
+   state.sceneSampleFrame=capture.syncWindow.startFrame;
+   media.programVideo?.submit(!state.blackout&&!state.panicActive&&!state.remoteProgram,capture.syncWindow.startFrame);
    state.permissionWatch=window.PubCastRecordPermission.watch(RECORD_ROOM,reason=>{
     $("captureStatus").textContent="Stopped: "+reason+" What was recorded until now is kept.";
     log("REC STOPPED: "+reason);safe(stopRecording);
@@ -1227,6 +1228,9 @@ const SAVE_FRAME_MS=250;
 function frame(now){
  window.requestAnimationFrame(frame);
  if(document.hidden||now-state.lastTick<(state.finalizingTake?SAVE_FRAME_MS:32))return;
+ const clock=state.recorder?.state==="recording"?state.audioContext:null;
+ const sample=clock?Math.round(clock.currentTime*clock.sampleRate):null;
+ state.sceneSampleFrame=sample;
  const dt=state.lastTick?Math.min(.1,(now-state.lastTick)/1000):0;state.lastTick=now;
  for(const p of state.performers)if(p.moving&&now>=p.motionUntil){p.moving=false;p.vx=0;p.vy=0;}
  const pkg=state.pkg;if(!pkg)return;
@@ -1238,23 +1242,10 @@ function frame(now){
   state.actorFrameStamp=now;
   Render.renderCamera(pr,pkg,effectiveShot(state.programId),state,world,dt);
   if(state.session&&!state.endingProduction)trackContact();
-  const previewState=Object.assign({},state,{blackout:false,lowerThird:false,reuseActorFrame:true});
-  webcam.renderStatus();
-  const poolIssue=poolSceneIssue();
-  if(poolIssue)window.PubCastCameraPool?.renderLocally?.(poolIssue);
-  const pooledPreview=!poolIssue&&window.PubCastCameraPool?.previewFor?.("p25d_"+pkg.id+"_"+state.previewId);
-  if(pooledPreview)pv.drawImage(pooledPreview,0,0,Core.W,Core.H);
-  else Render.renderCamera(pv,pkg,effectiveShot(state.previewId),previewState,world,0);
-  if(state.previewBars)drawPreviewBars(pv);
   if(state.remoteProgram){
     pr.fillStyle="#000";pr.fillRect(0,0,Core.W,Core.H);
     pr.fillStyle="#ff8b8b";pr.font="bold 28px system-ui";pr.textAlign="center";
     pr.fillText("EXTERNAL PROGRAM SOURCE — NO LOCAL VIDEO FEED",Core.W/2,Core.H/2);
-  }
-  if(state.remotePreview){
-    pv.fillStyle="#000";pv.fillRect(0,0,Core.W,Core.H);
-    pv.fillStyle="#ff8b8b";pv.font="bold 28px system-ui";pv.textAlign="center";
-    pv.fillText("EXTERNAL PREVIEW SOURCE — NO LOCAL VIDEO FEED",Core.W/2,Core.H/2);
   }
   if(state.blackout||state.panicActive){state.transition=null;pr.globalAlpha=1;pr.fillStyle="#000";pr.fillRect(0,0,Core.W,Core.H);}
   if(state.transition){
@@ -1264,7 +1255,20 @@ function frame(now){
   }
   // Send the clean Program frame before drawing the UI's independent dash.
   if(state.recorder?.state==="recording")
-    state.programVideo?.submit(!state.blackout&&!state.panicActive&&!state.remoteProgram);
+    state.programVideo?.submit(!state.blackout&&!state.panicActive&&!state.remoteProgram,state.sceneSampleFrame);
+  const previewState=Object.assign({},state,{blackout:false,lowerThird:false,reuseActorFrame:true});
+  webcam.renderStatus();
+  const poolIssue=poolSceneIssue();
+  if(poolIssue)window.PubCastCameraPool?.renderLocally?.(poolIssue);
+  const pooledPreview=!poolIssue&&window.PubCastCameraPool?.previewFor?.("p25d_"+pkg.id+"_"+state.previewId);
+  if(pooledPreview)pv.drawImage(pooledPreview,0,0,Core.W,Core.H);
+  else Render.renderCamera(pv,pkg,effectiveShot(state.previewId),previewState,world,0);
+  if(state.previewBars)drawPreviewBars(pv);
+  if(state.remotePreview){
+    pv.fillStyle="#000";pv.fillRect(0,0,Core.W,Core.H);
+    pv.fillStyle="#ff8b8b";pv.font="bold 28px system-ui";pv.textAlign="center";
+    pv.fillText("EXTERNAL PREVIEW SOURCE — NO LOCAL VIDEO FEED",Core.W/2,Core.H/2);
+  }
   if(state.clacker?.paint(el.program,!state.blackout&&!state.panicActive&&!state.remoteProgram))
     state.videoStream?.getVideoTracks()[0]?.requestFrame?.();
   state.clacker?.paint(el.preview,!state.remotePreview,false);

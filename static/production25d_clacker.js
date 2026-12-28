@@ -71,7 +71,7 @@
             worker.onerror = worker.onmessageerror = () => reject(Error('Recording compositor unavailable'));
             worker.onmessage = ({data}) => data.ready ? resolve() : reject(Error(data.error));
           });
-          worker.postMessage({output:output.writable, pulses:port1, width:canvas.width, height:canvas.height},
+          worker.postMessage({output:output.writable, pulses:port1, width:canvas.width, height:canvas.height,rate:context.sampleRate},
             [output.writable, port1]);
           await ready;
           clearTimeout(timer);
@@ -85,15 +85,15 @@
           };
           return {
             stream:new MediaStream([output]), close,
-            submit(visible) {
+            submit(visible,at=Math.round(context.currentTime*context.sampleRate)) {
               if (ended) return;
               let frame;
               try {
                 if (pending >= 8) throw Error('Program video encoder cannot keep up');
                 frame = visible ? new VideoFrame(canvas, {
-                  timestamp:Math.round(performance.now()*1000), alpha:'discard'
+                  timestamp:Math.round(at*1e6/context.sampleRate), alpha:'discard'
                 }) : null;
-                worker.postMessage({frame}, frame ? [frame] : []);
+                worker.postMessage({frame,at}, frame ? [frame] : []);
                 pending++;
               } catch (error) { frame?.close(); interrupt(error); }
             }

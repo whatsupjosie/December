@@ -44,7 +44,9 @@ class PubCastClackerProcessor extends AudioWorkletProcessor {
       const lit = elapsed >= this.interval && elapsed % this.interval < sampleRate * .5;
       if (lit !== this.lit) {
         this.lit = lit;
-        this.pulses.postMessage(lit);
+        const cycle=Math.floor(elapsed/this.interval);
+        const at=cycle<1?currentFrame:this.origin+cycle*this.interval+(lit?0:Math.round(sampleRate*.5));
+        this.pulses.postMessage({lit,at});
       }
     }
     return true;

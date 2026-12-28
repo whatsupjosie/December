@@ -58,6 +58,60 @@ test('the recording port gets both edges, mid-pulse reattachment and no audio sa
   tick(at+22050);
   tick(at+22178);
   processor.port.onmessage({data:'stop'});
-  assert.deepEqual(first,[false,true,'closed']);
-  assert.deepEqual(second,[true,false,'closed']);
+  const values=events=>events.map(m=>typeof m==='string'?m:[m.lit,m.at]);
+  assert.deepEqual(values(first),[[false,at-129],[true,at],'closed']);
+  assert.deepEqual(values(second),[[true,at],[false,at+22050],'closed']);
+});
+
+test('video worker delivers sampled timestamps through delayed messages and never relights a blackout',async()=>{
+  const saved=[], notices=[];
+  const scope=vm.createContext({
+    performance:{now:()=>{throw Error('worker receipt time used');}},
+    self:{postMessage:e=>notices.push(e)},
+    VideoFrame:class {
+      constructor(source,{timestamp}){this.timestamp=timestamp;this.pixels=source.pixels;}
+      close(){this.closed=true;}
+    },
+    OffscreenCanvas:class {
+      getContext(){return {
+        drawImage:frame=>{this.pixels=frame.pixels;},
+        fillRect:x=>{this.pixels=x?this.pixels+'+dash':'black';}
+      };}
+    }
+  });
+  vm.runInContext(fs.readFileSync('static/production25d_video_worker.js','utf8'),scope);
+  const pulses={},writer={write:async frame=>{saved.push([frame.timestamp,frame.pixels]);}};
+  const send=data=>scope.self.onmessage({data});
+  const edge=(lit,at)=>pulses.onmessage({data:{lit,at}});
+  send({output:{getWriter:()=>writer},rate:48000,width:1280,height:720,pulses});
+  send({frame:{pixels:'avatar',close(){}},at:48000});
+  edge(true,60000);
+  edge(false,84000);
+  send({frame:null,at:96000});
+  edge(true,108000);
+  edge(false,132000);
+  send({frame:{pixels:'set',close(){}},at:144000});
+  await Promise.resolve();
+  assert.deepEqual(saved,[[1000000,'avatar'],[1250000,'avatar+dash'],[1750000,'avatar'],[2000000,'black'],[3000000,'set']]);
+  assert.equal(notices.filter(n=>n.written).length,3);
+  assert.equal(notices.some(n=>n.error),false);
+});
+
+test('Studio samples before rendering and submits Program before drawing Preview',()=>{
+  const app=fs.readFileSync('static/production25d_app.js','utf8');
+  const source=app.slice(app.indexOf('function frame(now){'),app.indexOf('async function inspectProduction('));
+  const calls=[], clock={currentTime:3,sampleRate:44100};
+  const state={lastTick:100,performers:[],pkg:{},recorder:{state:'recording'},audioContext:clock,
+    programVideo:{submit:(visible,at)=>calls.push(['submit',visible,at])}};
+  const scope=vm.createContext({
+    window:{requestAnimationFrame(){}},document:{hidden:false},state,
+    updatePeteMouth(){},Influence:{advance(){}},influencePanel:null,webcam:{renderStatus(){}},
+    Render:{renderCamera(ctx,pkg,shot,frame){
+      calls.push([ctx,frame.sceneSampleFrame]);
+      clock.currentTime+=.4;
+    }},pr:'program',pv:'preview',world:{},effectiveShot:()=>null,
+    el:{},poolSceneIssue:()=>null,log:e=>{throw Error(e);}
+  });
+  vm.runInContext(source+';frame(170)',scope);
+  assert.deepEqual(calls,[['program',132300],['submit',true,132300],['preview',132300]]);
 });

@@ -2,7 +2,7 @@
  * changes on the sample clock even if drawing the successor takes too long.
  * Only composite the dash. No scene, Preview or audio is reconstructed here. */
 'use strict';
-let writer, canvas, ctx, held, lit = false, failed = false;
+let writer, rate, canvas, ctx, held, lit = false, failed = false;
 function fail(error) {
   if (failed) return;
   failed = true;
@@ -10,10 +10,12 @@ function fail(error) {
   self.postMessage({error: error.message || 'Program video output failed'});
 }
 
-function publish(ack) {
+function publish(at,ack) {
   if (failed) return;
   try {
-    const timestamp = Math.round(performance.now() * 1000);
+    if (!Number.isSafeInteger(at) || !Number.isFinite(rate) || rate <= 0)
+      throw Error('Missing Program sample clock');
+    const timestamp = Math.round(at * 1e6 / rate);
     let output;
     if (held && !lit) {
       output = new VideoFrame(held, {timestamp});
@@ -37,13 +39,14 @@ function publish(ack) {
 self.onmessage = ({data}) => {
   if (data.output) {
     try {
+      rate = data.rate;
       writer = data.output.getWriter();
       canvas = new OffscreenCanvas(data.width, data.height);
       ctx = canvas.getContext('2d', {alpha: false});
       if (!ctx) throw Error('No recording compositor');
       data.pulses.onmessage = event => {
-        lit = event.data;
-        if (held) publish(false);
+        lit = event.data.lit;
+        if (held) publish(event.data.at,false);
       };
       self.postMessage({ready: true});
     } catch (error) { fail(error); }
@@ -52,5 +55,5 @@ self.onmessage = ({data}) => {
   held?.close();
   // A blackout discards the image. No clock event may bring it back.
   held = data.frame;
-  publish(true);
+  publish(data.at,true);
 };
