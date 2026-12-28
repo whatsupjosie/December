@@ -1784,6 +1784,10 @@ async def lifespan(application: FastAPI):
     # What a Cricket can't answer, Jeremy Cricket reads: the host, security, the owner or Jeremy (modules/jeremy_queue.py).
     from modules.jeremy_queue import JeremyIntake
     jeremy_intake = JeremyIntake(DATA_DIR / "crickets" / "jeremy_intake.db", log=governance._audit)
+    from functools import partial
+    from modules.partner_delegation import delegate_issue
+    if alex_bridge is not None:
+        alex_bridge.issue_delegate = partial(delegate_issue, jeremy_intake, _jeremy_first_look)
     # Jeremy's case memory (modules/jeremy_cases.py): every try and how it turned out, and the odds from them. It lives
     # in Jeremy's own store, next to SystemMemory, not in a database of its own.
     from modules.jeremy_cases import JeremyCases, current_build
@@ -5641,7 +5645,7 @@ def _jeremy_operating_context() -> Dict[str, Any]:
     from modules.jeremy_operating_context import snapshot
     conductor = getattr(app.state, "room_conductor", None)
     owners = {
-        "runtime": True, "hub": hub is not None,
+        "runtime": True, "hub": hub is not None, "renderer": pete_enhanced is not None,
         "room_conductor": conductor is not None and not getattr(conductor, "_stopping", False),
         "system_memory": system_memory is not None and getattr(system_memory, "_conn", None) is not None,
         "intake": jeremy_intake is not None, "case_library": jeremy_cases is not None,
@@ -5655,6 +5659,7 @@ def _jeremy_operating_context() -> Dict[str, Any]:
             for name, initialized in owners.items()}
     rows["runtime"].update(available=True, reason="state_read")
     readers = {
+        "renderer": lambda: {"twin_health": pete_enhanced.get_twin_engine_status()["twin_engine_health"]},
         "room_conductor": lambda: {"watcher_count": conductor.get_stats()["rooms_watched"]},
         "audio": lambda: {"mix_sequence": program_audio_state.status()["mix_sequence"]},
         "performance": lambda: {"profile": performance_manager.active_profile},
@@ -6122,6 +6127,10 @@ async def _e_pete_to_jeremy(
     )
     if item.get("new") or item.get("urgency_raised") or item.get("summary_changed") or item.get("report_added"):
         await _jeremy_first_look(item)
+    elif item.get("status") == "waiting":
+        # A duplicate can be the first delivery after the case store recovered.
+        # Reconcile the durable item without sending another Host Line alert.
+        _remember_jeremy_intake_case(item)
     return True
 
 positions: Optional[Positions] = None

@@ -4506,3 +4506,18 @@ Choose File → New session. Alex can still recall relevant memories in a privat
 With your trusted Horizon folder mounted and its portable writer closed, open PubPartner → Memory → Memory devices. Enable tracking, choose **Enable automatic handover**, then confirm the installation ID. This immediately exchanges all tracked records for the enrolled owner. Each private turn (including previews) checks for changes before recall. Successful private replies also send their captured experience back. Shared rooms do neither. These are memory exchanges, never permission to operate controls.
 
 The host keeps working locally if the folder disappears. Pending revisions travel on the next eligible turn or manual sync. Reconnect the same installation. Stop automatic handover before switching devices. Stopping retains local tracking, recall and saved copies. Turn off tracking to stop those future captures too. Keep the device folder lock enabled and use only one writer. This requires a trusted local directory with working file locks. It does not pair phones over the network.
+
+### Alex, Jeremy and portable rule checks
+
+Ask Alex a direct PubCast rules question in a private PubPartner conversation, such as “How long does a day ban last?” PubPartner displays the resident rule and revision separately from the selected provider’s reply. Jeremy checks the current global protocol. An empty, ambiguous or unavailable result means there is no verified answer to use. This check gives nobody permission to enforce a rule. Use Cricket for a personal request, an appeal or a follow-up with staff.
+
+On Horizon, chat with tracking enabled queues recognized rule questions by topic. The queue holds one request per topic. Normal tracked chat still captures private exchanges. To request a check without a model or a conversation, use the first command below. Close the portable writer and sync with the trusted Base installation. Use the second command to inspect the result offline.
+
+```sh
+python -m pubpartner.cli device --device-dir ./travel-device --owner josie --request-rule day_ban
+python -m pubpartner.cli device --device-dir ./travel-device --owner josie --briefing
+```
+
+Replace the directory and owner with yours. Use device --help to see supported topics. Each successful conflict-free exchange refreshes the requested global rules. A briefing shows the last resident, check time (Unix seconds), revision and source IDs when available. Offline copies can become outdated. A later sync replaces retracted text. The normal inventory omits the briefing.
+
+On the full PubCast host, private live turns can send a technical review to Jeremy if Alex analysis or capture fails, or the device exchange is blocked or needs repair. Open Host Line → Jeremy to review it. The report contains a fixed system description and an opaque reference. A submitted review means Jeremy received it. It does not mean a repair ran. Ordinary offline operation waits for the next exchange. The standalone host reports unavailable when it has no Jeremy intake.

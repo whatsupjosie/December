@@ -250,7 +250,7 @@ def change_devices(request: Request, body: dict, identity: Dict[str, Any] = Depe
                 peer = body.get("peer")
                 if not isinstance(peer, str) or not peer or peer != handover.available_id():
                     raise HTTPException(409, "Check the connected Horizon identity")
-                return handover.authorize(node, peer)
+                return handover.authorize(node, peer, data_dir=spine.data_dir)
             if action == "auto_off":
                 return handover.authorize(node, "")
             if action == "disable":
@@ -266,7 +266,7 @@ def change_devices(request: Request, body: dict, identity: Dict[str, Any] = Depe
                 return {"status": "deleted"}
             if action != "dock":
                 raise HTTPException(400, "Unknown device action")
-            return handover.exchange(node, handover.pinned(node))
+            return handover.exchange(node, handover.pinned(node), data_dir=spine.data_dir)
         except (ValueError, TypeError, KeyError, RuntimeError, OSError, sqlite3.Error) as exc:
             raise HTTPException(409, "Check device identity, integrity and storage before retrying") from exc
 

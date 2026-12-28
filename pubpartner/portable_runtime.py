@@ -200,6 +200,17 @@ class PortableRuntime:
 
         user_text = self._sequencer.take_turn()
 
+        consultation = None
+        if self._docking_node is not None and self._capture_episodic_memory:
+            from companion_support.rule_checks import requested_topic, request_on_horizon
+            topic = requested_topic(user_text, content_kind)
+            if topic:
+                try:
+                    request_on_horizon(self._docking_node, topic)
+                    consultation = {"topic": topic, "status": "pending"}
+                except Exception as exc:
+                    consultation = {"topic": topic, "status": "failed", "error": type(exc).__name__}
+
         assembled = assemble_prompt(
             self._cartridge, query=user_text, token_budget=self._token_budget
         )
@@ -229,6 +240,8 @@ class PortableRuntime:
             except Exception as exc:
                 recalled = {"items": [], "complete": False}
                 docking_status = {"recall": {"complete": False, "error": type(exc).__name__}}
+            if consultation:
+                docking_status["consultation"] = consultation
             suffix = "\n\ndocked_evidence=" + json.dumps(recalled)
             docking_status["recall"]["included"] = count_tokens(system + suffix) <= self._token_budget
             if docking_status["recall"]["included"]:

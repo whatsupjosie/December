@@ -1234,6 +1234,18 @@ class PubPartnerSpine:
             memories.extend(MemoryRef(id="dock:" + row["id"], kind=row["kind"],
                 text=row["text"], importance=5, source="horizon_base_dock")
                 for row in docked_recall["items"])
+        consultation = None
+        if (turn_audience == "private" and profile.friend_id == "alex"
+                and alex_packet and not any(alex_packet.get(k) for k in (
+                    "analysis_error", "shared_persistence_withheld", "alex_signals_suppressed"))
+                and (task or {}).get("mode") != "provider_diagnostic"):
+            from .partner_delegation import consult, requested_topic
+            topic = requested_topic(message, source.kind)
+            if topic:
+                consultation = await asyncio.to_thread(consult, self.data_dir, topic)
+                # Owner-authored rules stay in the local result, outside the provider prompt.
+                guidance.append({"source": "jeremy_protocol", "text":
+                    "PubPartner displays the resident rule check separately. Do not guess policy or claim an action."})
         work_notes_block: Dict[str, Any] = {}
         work_notes_status: Dict[str, Any] = {"status": "not_private", "in_context": 0}
         if turn_audience == "private":
@@ -1352,6 +1364,8 @@ class PubPartnerSpine:
             "stones_status": stones_status,
             "meaning_state": meaning_block,
         }
+        if consultation:
+            result["protocol_consultation"] = consultation
         if eq_observation is not None:
             result["eq_observation"] = eq_observation
         if log_turn:
@@ -1698,6 +1712,17 @@ class PubPartnerSpine:
             except Exception as exc:
                 archive_result = {"status": "failed", "error": f"{type(exc).__name__}: {exc}"[:240]}
         live_result["blackbox_light"] = archive_result
+        if _turn_audience(task, effective_room) == "private" and not pin_provider and (task or {}).get("mode") != "provider_diagnostic":
+            delegate = getattr(self.alex_bridge, "delegate_system_review", None)
+            if delegate:
+                phases = live_result.get("horizon_handover") or {}
+                reviews = await delegate(
+                    turn_id=turn["turn_id"],
+                    analysis_failed=bool((turn.get("alex_bridge") or {}).get("analysis_error")),
+                    capture_failed=(live_result.get("docking_capture") or {}).get("status") == "failed",
+                    handover_status=(phases.get("after") or phases.get("before") or {}).get("status"))
+                if reviews:
+                    live_result["system_delegations"] = reviews
         # Same list object: a failure of the turn-log write below shows up in the returned result too.
         live_result["save_errors"] = save_errors
         try:

@@ -13,7 +13,7 @@ from typing import Any, Mapping
 
 
 SYSTEMS = {
-    "runtime", "hub", "room_conductor", "system_memory", "intake", "case_library",
+    "runtime", "hub", "renderer", "room_conductor", "system_memory", "intake", "case_library",
     "authority", "audio", "recording", "motion", "performance", "storage",
 }
 REASONS = {"owner_absent", "owner_initialized", "state_read", "read_failed", "not_probed"}
@@ -66,6 +66,10 @@ def clean_context(value: Mapping[str, Any]) -> dict[str, Any]:
                 if type(item) is int and 0 <= item <= 2**31 - 1:
                     facts[key] = item
                 continue
+            if key == "twin_health" and row["system"] == "renderer":
+                if item in ("perfect", "excellent", "good", "degraded", "critical", "emergency"):
+                    facts[key] = item
+                continue
             if key not in FACTS:
                 continue
             if key == "profile":
@@ -107,5 +111,9 @@ def summary(context: Mapping[str, Any]) -> str:
         detail = (f" Avatar tracking applied {motion['applied_segments']} of "
                   f"{motion['expected_segments']} segments, with {motion['dropped_segments']} "
                   f"dropped and {motion['invalid_channels']} invalid channels.")
+    renderer = next((r for r in rows if r.get("system") == "renderer"), None)
+    if renderer:
+        health = renderer.get("facts", {}).get("twin_health")
+        detail += (" E-Pete renderer monitor: " + (health or renderer["reason"].replace("_", " ")) + ".")
     return (f"System check: {initialized} owners initialized, {absent} unavailable; "
             f"{inspected} state reads. Output performance is not verified by this check." + detail)

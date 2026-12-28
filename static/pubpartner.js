@@ -899,6 +899,18 @@
         method: 'POST', body: JSON.stringify(body), signal: activeTurnController.signal
       });
       if (epoch !== chatEpoch || scope !== JSON.stringify([authState.token, ids().session_id, ids().friend])) return;
+      const rule = response.protocol_consultation;
+      if (rule) {
+        const label = rule.topic.replaceAll('_', ' ');
+        msg('sys', rule.status === 'active'
+          ? 'PubCast rule · ' + label + ' · revision ' + rule.revision + '\n' + rule.content
+          : 'No verified rule for ' + label + ' (' + rule.status + ').');
+      }
+      const sync = response.horizon_handover;
+      if (sync) msg('sys', 'Horizon · ' + (sync.after || sync.before).status.replaceAll('_', ' '));
+      for (const item of response.system_delegations || []) {
+        msg('sys', 'Jeremy · ' + item.task + ' review · ' + item.status);
+      }
       if (!response.ok || !response.provider_result?.ok || !response.friend_response) {
         throw new Error('No live reply: ' + (response.provider_result?.error || 'the selected model did not answer. Your message and Alex’s memory remain saved.'));
       }
@@ -1333,7 +1345,7 @@
       auto.onclick = () => {
         if (token !== authState.token) return;
         if (data.automatic) return memoryDevices('auto_off');
-        if (confirm('Sync all tracked private records with ' + data.available +
+        if (confirm('Sync requested rule checks and all tracked private records with ' + data.available +
           ' now, before private turns and after successful replies? Recalled text may reach your selected AI provider.'))
           memoryDevices('auto_on', {peer:data.available});
       };

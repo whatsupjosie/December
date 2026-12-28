@@ -142,6 +142,17 @@ async def writing_partner_engine(app: Any, data_dir: Path, *, host: str,
         scoped_memory=scoped_memory,
         ai_choice=True,
     )
+    # Use the same revision history as the studio, including withdrawals.
+    from .system_memory import SystemMemory
+    from .jeremy_protocols import seed_protocols
+    protocols = SystemMemory(data_dir=data_dir / "system")
+    try:
+        await protocols.init()
+        await seed_protocols(protocols)
+    except Exception:
+        logger.exception("Resident rule checks may be unavailable")
+    finally:
+        await protocols.close()
     # Memory self-check before the first request (stones, vessel copy, memory map); shared with main.py.
     started = start_memory(spine, vessel, data_dir, jeremy_open=cricket is not None, host=host)
 

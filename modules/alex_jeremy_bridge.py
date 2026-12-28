@@ -85,6 +85,7 @@ class AlexJeremyBridge:
         blackbox_logger: Any = None,
         signal_cooldown_seconds: int = DEFAULT_SIGNAL_COOLDOWN_SECONDS,
     ):
+        self.issue_delegate = None
         self._legacy_alex = alex
         self._legacy_jeremy = jeremy
         if (alex is None) != (jeremy is None):
@@ -108,6 +109,27 @@ class AlexJeremyBridge:
         self._last_signal_at: Dict[tuple[str, str], float] = {}
         self._bridge_log_failures: List[Dict[str, Any]] = []
         self.emotional_orchestrator = EmotionalOrchestrator()
+
+    async def delegate_system_review(self, *, turn_id, analysis_failed, capture_failed, handover_status):
+        """Alex sends only observed technical conditions to Jeremy, never dialogue."""
+        tasks = []
+        if analysis_failed:
+            tasks.append("analysis")
+        if capture_failed:
+            tasks.append("capture")
+        if handover_status in {"blocked", "recovery_pending", "health_failed_after_sync", "synced_with_conflicts"}:
+            tasks.append("handover")
+        results = []
+        for task in tasks:
+            receipt = {"task": task, "status": "unavailable"}
+            if self.issue_delegate:
+                try:
+                    receipt = await self.issue_delegate(task, turn_id)
+                except Exception:
+                    logger.exception("Could not confirm Jeremy system review for %s", task)
+                    receipt["status"] = "unconfirmed"
+            results.append(receipt)
+        return results
 
     async def handoff_to_jeremy(self, *, user_id: str) -> LegacyBridgePacket:
         """Compatibility seam for the pre-AlexCore async memory bridge."""

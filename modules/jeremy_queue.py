@@ -199,10 +199,13 @@ class JeremyIntake:
                 "operating_context": json.loads(row["operating_context"])}
 
     def raise_item(self, sender: str, subject: str, urgency: str, summary: str, report_id: str = "", *,
-                   incident_source: str = "", incident_ref: str = "", report_source: str = "") -> Dict[str, Any]:
+                   incident_source: str = "", incident_ref: str = "", report_source: str = "",
+                   once_per_report: bool = False) -> Dict[str, Any]:
         """Put something in front of Jeremy. Only the senders in DIRECT may. The same open subject from the same sender
         in the same producer namespace is counted again rather than added twice, so a part that keeps failing cannot
         fill the inbox. A report ID is local to its producer, not to its forwarding sender."""
+        if once_per_report and not report_id:
+            raise ValueError("A one-time delivery requires a stable report ID")
         if sender not in DIRECT:
             raise PermissionError("Only Jeremy Cricket, Alex, the Pub Manager and E-Pete talk to Jeremy directly.")
         urgency = urgency if urgency in URGENCIES else SMALL
@@ -239,7 +242,11 @@ class JeremyIntake:
                         raise ValueError("That report ID already belongs to a different incident binding.")
                     # An exact retransmission after closure is still the same
                     # report, never another successful physical occurrence.
-                    if replay["status"] == "done":
+                    # Some producers retry delivery of a single event. Preserve
+                    # the original revision even after another event was observed.
+                    if once_per_report and replay["subject"] != subject:
+                        raise ValueError("That report already identifies another subject")
+                    if once_per_report or replay["status"] == "done":
                         return dict(self._out(replay, db), new=False, summary_changed=False, urgency_raised=False)
             old = replay
             if old is None:
@@ -247,6 +254,12 @@ class JeremyIntake:
                 # report, but it cannot inherit an earlier bound occurrence.
                 condition = " AND incident_source=? AND incident_ref=? AND report_source=?"
                 params = (sender, subject, incident_source, incident_ref, report_source)
+                # Unknown producers cannot establish a shared order namespace.
+                # Exact report retries were resolved above. Qualified Cadet
+                # producers retain their existing grouping and receipt history.
+                if sender == "jeremy_cricket" and report_id and not report_source:
+                    condition += " AND report_id=?"
+                    params += (report_id,)
                 old = db.execute("SELECT * FROM intake WHERE status='waiting' AND sender=? AND subject=?" + condition
                                  + " ORDER BY created DESC,id LIMIT 1", params).fetchone()
             if old is not None:

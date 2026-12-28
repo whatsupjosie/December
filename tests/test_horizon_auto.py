@@ -67,19 +67,35 @@ def test_owner_handover_restart_disconnect_replacement_and_shared_room(tmp_path,
         offline = post("turns/live", session_id="desk", message="orion repair")
         assert offline["horizon_handover"]["after"]["status"] == "offline"
         with portable(phone) as other:
-            receipt = post("turns", session_id="desk", message="orion")
+            receipt = post("turns/live", session_id="desk", message="orion secret marker")
             assert receipt["horizon_handover"]["before"]["status"] == "blocked"
             assert not other.inventory()["records"]
+            delegated = receipt["system_delegations"][0]
+            assert delegated["task"] == "handover" and delegated["status"] == "submitted"
+            items = page.evaluate("""async () => (await (await fetch('/api/cricket/jeremy',
+                {headers:{Authorization:'Bearer '+sessionStorage.getItem('pubcast_token')}})).json()).items""")
+            routed = next(row for row in items if row["id"] == delegated["item_id"])
+            assert routed["sender"] == "alex" and "orion" not in json.dumps(routed).lower()
         phone.rename(tmp_path / "other")
         (tmp_path / "away").rename(phone)
         with acquire(phone, program="portable writer"):
             receipt = post("turns", session_id="desk", message="orion")
             assert receipt["horizon_handover"]["before"]["status"] == "blocked"
         retry = post("turns", session_id="desk", message="orion")
-        assert retry["horizon_handover"]["before"]["sent"] == 1
+        assert retry["horizon_handover"]["before"]["sent"] == 2
         with portable(phone) as h:
             assert h.store.get("experience", offline["docking_capture"]["id"])
         page.click("#autoHorizon")
         expect(page.locator("#handoverInfo")).to_have_text("Manual sync only")
         assert "horizon_handover" not in post("turns", session_id="desk", message="orion")
+        page.keyboard.press("Escape")
+        page.click("[data-menu=settings]")
+        page.get_by_text("Friend and provider setup", exact=True).click()
+        page.select_option("#provider", "mock")
+        page.fill("#message", "How long does a day ban last?")
+        with page.expect_response(lambda r: r.url.endswith("/turns/live")) as sent:
+            page.click("#send")
+        answer = sent.value.json()
+        assert answer["protocol_consultation"]["status"] == "active"
+        expect(page.locator("#messages")).to_contain_text("24 hours")
     page.close()

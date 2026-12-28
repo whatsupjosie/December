@@ -102,7 +102,14 @@ def _cmd_device(args):
             with load_cartridge(Path(args.cartridge)) as cartridge:
                 node.attach_cartridge(cartridge, cartridge.name.strip().casefold().replace(" ", "_"))
                 node.stage_cartridge()
-        print(json.dumps(node.inventory(), ensure_ascii=False, indent=2))
+        if args.request_rule:
+            from companion_support.rule_checks import request_on_horizon
+            request_on_horizon(node, args.request_rule)
+        inventory = node.inventory()
+        if args.briefing or args.request_rule:
+            from companion_support.rule_checks import briefings
+            inventory["last_checked_rules"] = briefings(node)
+        print(json.dumps(inventory, ensure_ascii=False, indent=2))
     finally:
         node.close()
     return 0
@@ -150,6 +157,9 @@ def _cmd_chat(args: argparse.Namespace) -> int:
             runtime.submit_input(user_input)
             result = runtime.run_turn()
             print(f"{cartridge.name}> {result.reply_text}")
+            check = (result.docking_status or {}).get("consultation")
+            if check:
+                print(f"Resident rule check: {check['status']}. After sync, use device --briefing.")
     finally:
         try:
             if node:
@@ -204,6 +214,9 @@ def build_parser() -> argparse.ArgumentParser:
     device.add_argument("--device-dir", required=True)
     device.add_argument("--owner", required=True)
     device.add_argument("--name")
+    from companion_support.rule_checks import TOPICS
+    device.add_argument("--request-rule", choices=sorted(TOPICS), help="Queue a resident rule check offline")
+    device.add_argument("--briefing", action="store_true", help="Include last resident rule checks, possibly stale offline")
     device.add_argument("--cartridge")
     device.set_defaults(func=_cmd_device)
 
@@ -216,7 +229,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "chat" and bool(args.owner) != bool(args.device_dir):
         parser.error("--owner and --device-dir must be used together")
     if getattr(args, "device_dir", None):
-        from modules.data_folder_lock import acquire
+        from companion_support.data_folder_lock import acquire
         with acquire(args.device_dir, program="PubPartner Horizon") as guard:
             if not guard.enabled:
                 parser.error("Horizon needs the device folder lock")

@@ -31,11 +31,11 @@ def pinned(node):
         return row[0] if row else ""
 
 
-def authorize(node, peer_id):
+def authorize(node, peer_id, *, data_dir=None):
     with device_lock:
         if peer_id:
             # Validate identity and complete the first exchange before enabling retries.
-            receipt = exchange(node, peer_id)
+            receipt = exchange(node, peer_id, data_dir=data_dir)
             if receipt["status"] != "synced":
                 raise RuntimeError("Review device recovery or conflicts first")
         with node.store.transaction():
@@ -43,7 +43,7 @@ def authorize(node, peer_id):
         return {"automatic": peer_id}
 
 
-def exchange(node, expected=""):
+def exchange(node, expected="", *, data_dir=None):
     from pubpartner.pubpartner_federation.docking import DockingNode
     with device_lock:
         folder = location()
@@ -54,7 +54,14 @@ def exchange(node, expected=""):
                 raise RuntimeError("Horizon requires exclusive access")
             peer = DockingNode(folder, owner_id=node.owner_id, role="portable", node_id=expected or None)
             try:
-                return node.dock(peer)
+                receipt = node.dock(peer)
+                if data_dir and receipt["status"] == "synced":
+                    from .partner_delegation import refresh
+                    try:
+                        receipt["consultations"] = refresh(node, peer, data_dir)
+                    except (sqlite3.Error, OSError, ValueError):
+                        receipt["consultations"] = "pending"
+                return receipt
             finally:
                 peer.close()
 
@@ -68,8 +75,8 @@ def automatic(spine, node, user):
             peer = pinned(node)
             if not peer:
                 return None
-            receipt = exchange(node, peer)
-            return {k: receipt[k] for k in ("status", "sent", "received", "restored")}
+            receipt = exchange(node, peer, data_dir=spine.data_dir)
+            return {k: receipt[k] for k in ("status", "sent", "received", "restored", "consultations") if k in receipt}
         except FileNotFoundError:
             return {"status": "offline"}
         except (ValueError, KeyError, TypeError, RuntimeError, OSError, sqlite3.Error):
