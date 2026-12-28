@@ -126,6 +126,7 @@
    row.nextIndex++;row.bytes+=piece.blob.size;row.durationMs=Math.max(row.durationMs,piece.durationMs);
    row.lastCheckpointAt=Date.now();row.leaseUntil=Date.now()+LEASE_MS;row.session=session;
    if(timing){row.startedAt=timing.startedAt;row.offsetMs=timing.offsetMs;}
+   if(timing?.syncWindow)row.syncWindow=timing.syncWindow;
    tx.objectStore("captures").put(row);done(row);
   }));
  }

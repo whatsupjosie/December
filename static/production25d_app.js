@@ -991,6 +991,7 @@ async function recoverCapture(id){
    if(!sess.recordings)sess.recordings=sess.media?[Object.assign({id:sess.id},sess.media)]:[];
    sess.media={id,mime:blob.type,bytes:blob.size,sourceId:capture.sourceId,syncReferenceId:capture.syncReferenceId||null,startedAt:capture.startedAt,
      offsetMs:capture.offsetMs,durationMs:record.capture.durationMs,incomplete:true,recovered:true,
+     ...(record.capture.syncWindow?{syncWindow:record.capture.syncWindow}:{}),
      ...(capture.slate?{slate:capture.slate,title:capture.title,timecode:Core.stageTimecode(capture.offsetMs)}:{}),
      journal:{chunks:record.chunks.length,bytes:blob.size,lastCheckpointAt:record.capture.lastCheckpointAt}};
    sess.recordings.push(sess.media);

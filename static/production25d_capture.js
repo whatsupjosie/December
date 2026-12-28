@@ -17,10 +17,10 @@
    if(task||error)return;
    task=(async()=>{
     while(pending.length&&!error){
-     const piece=pending[0];
+     const {checkpoint,...piece}=pending[0];
      try{
       piece.sha256=await digest(piece.blob);
-      await store.appendCapture(id,owner,piece,structuredClone(session),timing&&{startedAt:timing.startedAt,offsetMs:timing.offsetMs});
+      await store.appendCapture(id,owner,piece,structuredClone(session),checkpoint);
       pending.shift();pendingBytes-=piece.blob.size;durableBytes+=piece.blob.size;
       onProgress({bytes:durableBytes,chunks:piece.index+1,pendingBytes,durationMs:piece.durationMs});
      }catch(e){fail(e);}
@@ -29,7 +29,11 @@
   }
   function push(blob,durationMs){
    if(!blob?.size)return;
-   pending.push({index:nextIndex++,blob,durationMs});pendingBytes+=blob.size;
+   // The clock can advance again before the digest or an earlier write
+   // completes. Bind the observed window to this exact dataavailable event.
+   const checkpoint=timing&&{startedAt:timing.startedAt,offsetMs:timing.offsetMs,
+     ...(timing.syncWindow?{syncWindow:{...timing.syncWindow}}:{})};
+   pending.push({index:nextIndex++,blob,durationMs,checkpoint});pendingBytes+=blob.size;
    // The event crossing the threshold and the final stop event are retained.
    // Browser timeslices are advisory: a delayed event can itself be large.
    if(pendingBytes>maxPendingBytes||pending.length>maxPendingChunks)

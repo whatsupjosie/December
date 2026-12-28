@@ -35,3 +35,25 @@ test('recovery refuses corrupt or missing stored chunks while leaving originals 
  await assert.rejects(Capture.assemble({capture,chunks:[]}),/missing chunks/);
  assert.equal(await piece.blob.text(),'original');
 });
+
+test('a slow commit cannot move an earlier checkpoint to the next audio boundary',async()=>{
+ const snapshots=[];
+ const timing={startedAt:'2026-12-28T00:00:00Z',offsetMs:3500,
+   syncWindow:{markerPath:'audio-worklet',startFrame:4800,stopFrame:52800,maxClockGapMs:8}};
+ let resume;
+ const slow=new Promise(resolve=>{resume=resolve;});
+ const store={appendCapture:async(id,owner,chunk,session,stamp)=>{
+   if(!chunk.index)await slow;
+   snapshots.push([chunk.durationMs,stamp]);
+ }};
+ const writer=Capture.create({store,id:'take',owner:'page',session:{id:'session'},timing});
+ writer.push(new Blob(['first']),1000);
+ timing.syncWindow.stopFrame=100800;
+ timing.syncWindow.maxClockGapMs=19;
+ writer.push(new Blob(['second']),2000);
+ timing.syncWindow.stopFrame=148800;
+ resume();
+ assert.equal((await writer.settle()).error,null);
+ assert.deepEqual(snapshots.map(([ms,t])=>[ms,t.offsetMs,t.syncWindow?.stopFrame,t.syncWindow?.maxClockGapMs]),
+   [[1000,3500,52800,8],[2000,3500,100800,19]]);
+});

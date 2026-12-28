@@ -42,8 +42,10 @@ def test_actual_renderer_crash_recovers_committed_video_and_program_audio(studio
     fresh=context.new_page();fresh.goto(production_server[0]+'/static/production25d.html')
     fresh.wait_for_function("document.documentElement.dataset.production25d==='ready'")
     original=fresh.evaluate("""async id=>{const r=await PubCast25DStore.readCapture(id),b=await PubCast25DCapture.assemble(r);
-      return {bytes:b.size,sha256:await PubCast25DCapture.digest(b),chunks:r.chunks.length,startedAt:r.capture.startedAt};}""", pending['id'])
+      return {bytes:b.size,sha256:await PubCast25DCapture.digest(b),chunks:r.chunks.length,
+              startedAt:r.capture.startedAt,syncWindow:r.capture.syncWindow};}""", pending['id'])
     assert original['bytes'] >= pending['bytes']
+    assert original['syncWindow']['stopFrame'] > original['syncWindow']['startFrame']
     recovery=fresh.locator('[data-capture-id="'+pending['id']+'"]')
     recovery.wait_for()
     fresh.wait_for_function("Array.from(document.querySelectorAll('#captureRecoveryList button')).every(b=>!b.disabled)", timeout=25000)
@@ -61,6 +63,7 @@ def test_actual_renderer_crash_recovers_committed_video_and_program_audio(studio
     assert actual['bytes']==original['bytes'] and actual['sha256']==original['sha256']
     assert actual['take']['incomplete'] is True and actual['take']['recovered'] is True
     assert actual['take']['startedAt']==original['startedAt']
+    assert actual['take']['syncWindow']==original['syncWindow']
     assert actual['count']==1 and actual['pending']==0
     assert 'INCOMPLETE' in fresh.locator('#sessionList').inner_text()
     fresh.click('#archiveSave')
@@ -231,7 +234,12 @@ def test_full_browser_process_crash_preserves_take_in_reopened_profile(productio
         context,fresh=reopen()
         original=fresh.evaluate("""async id=>{const r=await PubCast25DStore.readCapture(id),b=await PubCast25DCapture.assemble(r);return {bytes:b.size,hash:await PubCast25DCapture.digest(b)};}""",before['id'])
         assert original['bytes']>=before['bytes']>1000
-        fresh.wait_for_function("document.querySelector('#captureRecoveryList button')&&!document.querySelector('#captureRecoveryList button').disabled",timeout=25000)
+        # Program and the source journals renew their own leases. The first
+        # button becoming available says nothing about its siblings.
+        fresh.wait_for_function("""() => {
+            const rows = Array.from(document.querySelectorAll('#captureRecoveryList button'));
+            return rows.length === 2 && rows.every(button => !button.disabled);
+        }""", timeout=25000)
         fresh.evaluate("async()=>{for(const row of await PubCast25DStore.listCaptures())if(row.kind==='audio-source')await PubCast25DStudio.recoverCapture(row.id);}")
         fresh.locator('[data-capture-id="'+before['id']+'"]').click()
         fresh.wait_for_function('playback.videoWidth===1280&&playback.readyState>=2')
