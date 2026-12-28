@@ -1,0 +1,86 @@
+"""Actual GLB pixels remain identical while duplicate same-frame draws are avoided."""
+from tests.test_production25d_browser import production_browser, production_server, production_data, production_password, studio, wait_for_actors
+
+
+def test_preview_reuses_exact_pose_pixels_and_new_frames_still_render(studio):
+    page, _ = studio
+    wait_for_actors(page)
+    result = page.evaluate("""async () => {
+      const originals=[];
+      let renders = 0;
+      const id='frame-reuse-probe', make=()=>{
+        const c=document.createElement('canvas');c.width=c.height=400;return c;
+      };
+      try {
+        await PubCastGLB.load(id,'./world/test_avatars/MakeHuman_Female.glb','Frame reuse');
+        for(const Type of [window.WebGLRenderingContext,window.WebGL2RenderingContext].filter(Boolean)) {
+          for(const name of ['drawElements','drawArrays','drawElementsInstanced','drawArraysInstanced']) {
+            const original=Type.prototype[name];if(!original)continue;
+            originals.push([Type.prototype,name,original]);
+            Type.prototype[name]=function(...args){renders++;return original.apply(this,args);};
+          }
+        }
+        const a=make(), b=make(), c=make();
+        PubCastGLB.draw(a.getContext('2d'),id,200,380,300,{dt:.1,cacheFrame:true,frameStamp:12345});
+        const afterProgram=renders;
+        PubCastGLB.draw(b.getContext('2d'),id,200,380,300,{dt:0,reuseFrame:true,frameStamp:12345});
+        const afterPreview=renders;
+        const x=a.getContext('2d').getImageData(0,0,400,400).data;
+        const y=b.getContext('2d').getImageData(0,0,400,400).data;
+        let differing=0;for(let i=0;i<x.length;i++)if(x[i]!==y[i])differing++;
+        PubCastGLB.draw(c.getContext('2d'),id,200,380,300,{dt:0,reuseFrame:true,frameStamp:12346});
+        return {afterProgram,afterPreview,afterNext:renders,differing};
+      } finally { for(const [proto,name,original] of originals)proto[name]=original; PubCastGLB.clear(id); }
+    }""")
+    assert result['afterProgram'] > 0
+    assert result['afterPreview'] == result['afterProgram']
+    assert result['afterNext'] > result['afterPreview']
+    assert result['differing'] == 0
+    assert page.problems == []
+
+
+def test_stationary_rig_can_skip_duplicate_gpu_draws_without_hiding_a_cue(studio):
+    page, _ = studio
+    wait_for_actors(page)
+    result = page.evaluate("""async () => {
+      const g=PubCastGLB, id='stationary-rig', restores=[];
+      const canvas=document.createElement('canvas');
+      canvas.width=canvas.height=400;
+      const ctx=canvas.getContext('2d',{willReadFrequently:true});
+      let renders=0,stamp=0;
+      const draw=(x=200,options={})=>{
+        ctx.clearRect(0,0,400,400);
+        g.draw(ctx,id,x,380,300,{recordedPlayback:true,dt:.08,cacheFrame:true,frameStamp:++stamp,...options});
+        return ctx.getImageData(0,0,400,400).data;
+      };
+      const differs=(a,b)=>a.some((v,i)=>v!==b[i]);
+      try {
+        await g.load(id,'./world/test_avatars/MakeHuman_Male.glb','Stationary rig');
+        for(const kind of [window.WebGLRenderingContext,window.WebGL2RenderingContext].filter(Boolean)){
+          for(const name of ['drawElements','drawArrays','drawElementsInstanced','drawArraysInstanced']){
+            const original=kind.prototype[name];
+            if(!original)continue;
+            restores.push(()=>{kind.prototype[name]=original});
+            kind.prototype[name]=function(...args){renders++;return original.apply(this,args)};
+          }
+        }
+        const a=draw(), initial=renders;
+        const b=draw(), same=renders, c=draw(170), shifted=renders;
+        const moved=draw(200,{moving:true,vx:1}),walking=renders;
+        const wave=g.playClip(id,'wave');
+        const d=draw(), triggered=renders;
+        let end;
+        for(let i=0;i<7;i++)end=draw();
+        return {initial,same,shifted,walking,triggered,wave,
+          opaque:a.some(v=>v),identical:!differs(a,b),changedPosition:differs(b,c),
+          changedWalk:differs(a,moved),changedCue:differs(d,end)};
+      } finally {
+        for(const restore of restores)restore();
+        g.clear(id);
+      }
+    }""")
+    assert result['opaque'] and result['identical'] and result['changedPosition'], result
+    assert 0 < result['initial'] == result['same'] == result['shifted'], result
+    assert result['walking'] > result['same'] and result['changedWalk'], result
+    assert result['triggered'] > result['walking'] and result['wave'] and result['changedCue'], result
+    assert page.problems == []

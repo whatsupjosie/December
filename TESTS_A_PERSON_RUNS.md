@@ -417,3 +417,7 @@ On the owner’s renderer, repeat the Camera Cadet and Stage checks already list
 ### 2026-12-28 — Studio hardware sync • ChatGPT (OpenAI)
 
 On the intended Windows laptop, record at least 30 minutes with real microphone input, headphones, two remote voices, camera changes and normal coordination work. Compare visible claps with recorded speech and check monitoring delay. Include a blackout and a guest reconnect. Reload, play and export the take with its voice tracks, SYNC and manifest. Verify the original hashes after reopening. In the target editor compare every unobscured red dash with the separate pulse, check for lost words and measure drift at the start, middle and end. Report the browser, audio device, sample rate, marker path, clock gap, missing marks and offsets. Check speaker and independent camera clocks separately. The local gate is below 250 ms, with pulses 15 s apart within 20 ms. Report frame-level accuracy separately.
+
+### 2026-12-28 — Check rendered action and speech • Codex (OpenAI)
+
+Repeat the Studio hardware check with visible hand claps and actual GLB motion against audible cues. Measure the saved motion separately from the red dash. Compare Program and voice tracks before and after a guest reconnect and check the headphones for delay. Record whether the manifest uses MediaRecorder or WebCodecs. A correctly timed marker can cover a held picture. Keep the originals together with the manifest.

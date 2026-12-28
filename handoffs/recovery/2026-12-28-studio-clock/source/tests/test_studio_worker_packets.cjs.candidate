@@ -1,0 +1,95 @@
+/* Exercise the actual WebM writer and clock worker with deterministic encoder
+ * adapters. This checks container times and ordering, not decodability or
+ * real hardware. Use the Chromium acceptance tests for actual media. */
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs'),vm=require('node:vm');
+
+function elements(buf,start=0,end=buf.length) {
+  let cursor=start;
+  const vint=strip=>{
+    let v=buf[cursor++],mask=128;
+    while(mask&&!(v&mask))mask>>=1;
+    if(!mask)throw Error('invalid element');
+    if(strip)v-=mask;
+    for(let i=128;i>mask;i>>=1)v=v*256+buf[cursor++];
+    return v;
+  };
+  const out=[];
+  while(cursor<end){
+    const id=vint(false),size=vint(true);
+    const until=id===0x18538067?end:cursor+size;
+    assert.ok(until<=end);
+    out.push({id,data:buf.subarray(cursor,until)});
+    cursor=until;
+  }
+  return out;
+}
+function readBlocks(bytes){
+  const blocks=[];
+  const walk=data=>{
+    for(const e of elements(data)){
+      if(e.id===0x18538067)walk(e.data);
+      if(e.id!==0x1f43b675)continue;
+      const [time,...items]=elements(e.data);
+      assert.equal(time.id,0xe7);
+      const base=time.data.reduce((n,v)=>n*256+v,0);
+      for(const b of items){
+        assert.equal(b.id,0xa3);
+        blocks.push([b.data[0]&127,base+b.data[1]*256+b.data[2]]);
+      }
+    }
+  };
+  walk(bytes);
+  return blocks;
+}
+
+for(const rate of [44100,48000]){
+  test('worker commits sample-relative cluster times at '+rate+' Hz',async()=>{
+    const messages=[],sent=[],pulses={},pcm={};
+    const description=new Uint8Array(19);
+    description.set(new TextEncoder().encode('OpusHead'));
+    description.set([1,2,56,1],8);
+    class Adapter {
+      constructor({output}){this.output=output;this.encodeQueueSize=0;}
+      configure(){}
+      async flush(){}
+      encode(frame){
+        this.output({type:'key',timestamp:frame.timestamp,duration:20000,
+          byteLength:1,copyTo:out=>out.set([1])},{decoderConfig:{description}});
+      }
+    }
+    const scope=vm.createContext({TextEncoder,importScripts(){},self:{postMessage:m=>messages.push(m)},
+      VideoEncoder:Adapter,AudioEncoder:Adapter,AudioData:class{constructor(o){Object.assign(this,o);}close(){}},
+      VideoFrame:class{constructor(source,{timestamp}){this.timestamp=timestamp;}close(){}},
+      OffscreenCanvas:class{getContext(){return {fillRect(){},drawImage(){}};}}});
+    const src=name=>fs.readFileSync('static/production25d_'+name+'.js','utf8');
+    vm.runInContext(src('webm')+'\n'+src('video_worker'),scope);
+    const send=data=>scope.self.onmessage({data});
+    const start=rate*13, n=rate/50;
+    send({init:true,video:{width:1280,height:720},audio:{sampleRate:rate},pulses,pcm});
+    send({start});
+    const picture=at=>send({at,frame:{close(){}}});
+    picture(start);
+    for(let i=0;i<130;i++){
+      const at=start+i*n;
+      if(i===35)send({sampling:at});
+      if(i===40)pulses.onmessage({data:{lit:true,at}});
+      if(i===65)pulses.onmessage({data:{lit:false,at}});
+      if(i===67)picture(start+35*n);
+      if(i===85)picture(at);
+      pcm.onmessage({data:{first:at,count:n,left:new Float32Array(n),right:new Float32Array(n)}});
+      sent.push(i*20);
+      await Promise.resolve();
+    }
+    send({stop:start+130*n});
+    for(let i=0;i<8;i++)await Promise.resolve();
+    assert.ok(!messages.some(m=>m.error));
+    assert.ok(messages.at(-1).stopped);
+    const chunks=messages.filter(m=>m.bytes);
+    assert.deepEqual(chunks.map(c=>c.stopFrame),[start+rate,start+2*rate,start+130*n]);
+    const blocks=chunks.flatMap(c=>readBlocks(c.bytes));
+    assert.deepEqual(blocks.filter(b=>b[0]===1).map(b=>b[1]),[0,700,800,1300,1700]);
+    assert.deepEqual(blocks.filter(b=>b[0]===2).map(b=>b[1]),sent);
+  });
+}

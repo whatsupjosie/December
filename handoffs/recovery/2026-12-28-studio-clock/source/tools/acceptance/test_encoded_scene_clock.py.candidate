@@ -1,0 +1,12 @@
+"""Exercise the sample-clock encoder separately from the native comparison."""
+import pytest
+
+from tests.test_production25d_browser import (production_browser, production_server,
+    production_data, production_password)
+from tools.acceptance.test_recording_endurance import studio
+from tools.acceptance.test_studio_scene_clock import check_recorded_scene
+
+
+@pytest.mark.parametrize('actor', [False, True], ids=['set','actor'])
+def test_encoded_scene_timing(studio, tmp_path, actor):
+    check_recorded_scene(studio, tmp_path, use_native=False, actor=actor)

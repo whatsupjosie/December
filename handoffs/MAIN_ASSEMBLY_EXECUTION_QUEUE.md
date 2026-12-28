@@ -7,7 +7,7 @@ User instruction, December 5, 2026 (Pacific): Treat the Main Assembly review as 
 | ID | Work package | State | Acceptance |
 |---|---|---|---|
 | 01 | Existing Rust renderer: continuous native Program video and recording | ACTIVE | Actual continuous rendered frames with canonical Program/Preview and timestamps; bounded buffering, measurable frame delivery, playable recording, source/build compatibility and graceful failure. Preserve PNG confidence route. |
-| 02 | Recording and synchronization | QUEUED | Complete 30-minute run: guest audio, camera cuts, supported recording modes, playable A/V, synchronized timestamps and no silent loss; preserve original media. |
+| 02 | Recording and synchronization | [IN PROGRESS](../docs/sessions/2026-12-28_studio_sync.md) | Complete 30-minute run: guest audio, camera cuts, supported recording modes, playable A/V, synchronized timestamps and no silent loss; preserve original media. |
 | 03 | Vision Camera Bot | QUEUED | Correct rotation/projection, actual occlusion and visibility proof; distinguish estimates from rendered evidence. |
 | 04 | Take Editor | QUEUED | Correct EDL intervals/timecodes and confirm edits resolve actual recorded media. |
 | 05 | Blackbox | QUEUED | Owner settings interface, read-only archive catalog, retention protections and revision-safe changes. |
