@@ -787,9 +787,10 @@ function updatePreroll(capture,progress){
  const mixer=window.PubcastProgramAudio;
  const frame=Math.round(mixer.context.currentTime*roll.sampleRate);
  if(progress.durationMs<2000||frame-roll.startFrame<2*roll.sampleRate)return;
- const changed=roll.inputs.some(input=>mixer.inputs.get(input.id)!==input);
+ const changed=roll.inputs.some(input=>mixer.inputs.get(input.id)!==input||
+   (input.playoutGap&&(input.playoutGap.endFrame===null||input.playoutGap.endFrame>=roll.startFrame)));
  roll.announced=true;
- $("rollCue").textContent=changed?"HOLD · A microphone dropped during pre-roll. Check the desk.":
+ $("rollCue").textContent=changed?"HOLD · Microphone interrupted during pre-roll. Check the desk.":
    roll.inputs.length?"PRE-ROLL SAVED · Check levels, then call action.":"PRE-ROLL SAVED · No microphone was selected.";
  emit("recording.preroll",{startFrame:roll.startFrame,cueFrame:frame,sampleRate:roll.sampleRate,
    inputs:roll.inputs.length,changed,checkpointMs:progress.durationMs});
@@ -1590,6 +1591,7 @@ async function init(){
  window.addEventListener("pubcast:slate-change",event=>showStageSlate(event.detail));
  window.PubCastSlate?.read().then(data=>{if(data)showStageSlate(data.slate);}).catch(()=>{});
  window.PubcastProgramAudio?.onInput((type,input)=>{emit('audio.input.'+type,{id:input.id,label:input.label,
+   ...(type==='playout'?{gap:input.playoutGap}:{}),
    volume:input.volume,muted:input.muted,solo:input.solo,eq:input.eq,connectedAt:input.connectedAt});setControls();});
  try{const db=await Store.open();db.close();state.storageReady=true;}catch(e){error("Persistent recording storage unavailable: "+e.message);}
  loadGenre(Core.PACKAGES[state.slate?.packageId]?state.slate.packageId:"news");setControls();await refreshSessions();

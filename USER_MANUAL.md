@@ -4579,3 +4579,9 @@ Select Capture microphone and press **Check Local Mic** before the take. Permiss
 Once the room-tone cue appears, recording has already started. Stay quiet for at least two seconds. Studio waits for the mixer clock and a local checkpoint before prompting you to check levels and call action. Take longer if you want more room sound. The cue cannot judge the room or tell whether everyone is audible. If a microphone drops, check the desk and record a fresh lead-in. Room tone stays at the beginning of the original take. Stopping the take releases the local microphone.
 
 Signed by Codex (OpenAI), December 28, 2026.
+
+### 2026-12-28 · Handling a late guest feed
+
+Studio waits up to another 1.5 seconds after a guest runs out of queued sound. If the next ordered samples arrive, the same guest continues. A real gap remains audible and the affected take and voice have **Voice interrupted** labels. The saved voice lists playoutGaps in mixer sample frames. Check the gap and nearby words before use. A new take starts with its own history. If the connection closes or the sound stays absent, reconnect that microphone. The normal listening delay is unchanged.
+
+Signed by Codex (OpenAI), December 28, 2026.

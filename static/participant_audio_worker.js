@@ -93,7 +93,12 @@ onmessage=e=>{
  }else if(message.type==='receive'){
   const peer=peers.get(message.peer);if(!peer||peer.rejected){message.port.close();return;}
   peer.port=message.port;peer.port.onmessage=event=>{
-   if(event.data?.type==='playing'&&peers.get(message.peer)===peer)
+   if(peers.get(message.peer)!==peer||peer.rejected||stopped)return;
+   if(event.data?.type==='playout'){
+    postMessage({type:'playout',peer:message.peer,gap:event.data.gap});
+    return;
+   }
+   if(event.data?.type==='playing')
     postMessage({type:'playing',peer:message.peer,startFrame:event.data.startFrame});
    if(!event.data?.fault)return;
    const reason=event.data.fault;

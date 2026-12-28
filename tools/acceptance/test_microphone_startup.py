@@ -105,7 +105,22 @@ def test_four_guests_and_director_press_together(studio, production_browser, pro
         print('STARTED', report['gaps_ms'], flush=True)
         count = (seconds-5)//5+1
         schedule_scene_events(page, count, 5, initial=3)
-        page.wait_for_timeout(seconds*1000)
+        for elapsed in range(0, seconds, 30):
+            page.wait_for_timeout(min(30, seconds-elapsed)*1000)
+            checkpoint = page.evaluate("""()=>{
+                const s=PubCast25DStudio.state();
+                return {recording:s.recording, inputs:PubcastProgramAudio.inputs.size,
+                        chunks:s.journal?.chunks, bytes:s.journal?.bytes,
+                        gaps:Array.from(PubCastAudioDesk.peers.values(),p=>p.input.playoutGap??null)};
+            }""")
+            checkpoint['seconds'] = min(seconds,elapsed+30)
+            report.setdefault('checkpoints', []).append(checkpoint)
+            save()
+            print('CHECKPOINT',checkpoint['seconds'],checkpoint['inputs'],checkpoint.get('chunks'),flush=True)
+            if not checkpoint['recording']:
+                report['alert'] = page.locator('#alert').inner_text()
+                save()
+                raise AssertionError('Recording stopped early, see startup.json')
         report['fault'] = page.evaluate('PubCastAudioDesk.lastFault')
         report['inputs_at_stop'] = page.evaluate('PubcastProgramAudio.inputs.size')
         probe = page.evaluate('sceneProbe')
@@ -122,6 +137,8 @@ def test_four_guests_and_director_press_together(studio, production_browser, pro
     voices = [s for s in session['sourceTracks'] if s['kind']=='voice']
     report['preroll'] = [e['payload'] for e in session['events'] if e['type']=='recording.preroll']
     report['stems'] = len(voices)
+    report['interruptions'] = [dict(reason=v.get('audioInterruption'),gaps=v.get('playoutGaps', []),
+                                    duration_ms=v.get('durationMs')) for v in voices]
     report['voice_offsets_ms'] = [v['offsetMs']-take['offsetMs'] for v in voices]
     video, ref = tmp_path/'program.webm', tmp_path/'ref.webm'
     select = page.locator('#sessionList button')
@@ -208,3 +225,75 @@ def test_release_and_panic_end_checked_mic_before_record(studio, production_serv
     assert second['at'] - first['live'] >= 1000
     assert page.evaluate('async()=>!(await PubCast25DStore.listCaptures()).length')
     assert not page.problems
+
+
+def test_studio_keeps_same_guest_after_transport_stall_and_marks_only_that_take(
+        studio, production_server, production_browser, tmp_path):
+    from tests.test_participant_audio_browser import contributor, bytes_for
+    from tools.acceptance.test_recording_endurance import minimum_tone_amplitude
+    page, _ = studio
+    base, auth, _ = production_server
+    wait_for_actors(page)
+    page.click('#start')
+    page.click('#audioOpen')
+    page.wait_for_function("audioInvite.value.includes('room=')")
+    room = page.evaluate('PubCastAudioDesk.reservation.room')
+    ctx, guest = contributor(production_browser, base, auth, room, 440)
+    try:
+        page.wait_for_function('Array.from(PubCastAudioDesk.peers.values())[0]?.playing')
+        peer_id = page.evaluate('Array.from(PubCastAudioDesk.peers.keys())[0]')
+        worker, = [w for w in page.workers if w.url.endswith('/participant_audio_worker.js')]
+        page.click('#record')
+        page.wait_for_function("rollCue.textContent.includes('call action')")
+        # Delay actual received messages once, including their original sequence
+        # numbers. Leave the physical socket and the receiver process running.
+        held = worker.evaluate("""() => new Promise(resolve=>{
+          const dispatch=socket.onmessage, pending=[];
+          socket.onmessage=e=>pending.push(e);
+          setTimeout(()=>{
+            socket.onmessage=dispatch;
+            for(const event of pending)dispatch.call(socket,event);
+            resolve(pending.filter(e=>e.data instanceof ArrayBuffer).length);
+          },1250);
+        })""")
+        assert held >= 5
+        page.wait_for_function("Array.from(PubCastAudioDesk.peers.values())[0]?.input.playoutGap?.endFrame")
+        assert page.evaluate('id=>PubCastAudioDesk.peers.get(id)?.playing', peer_id)
+        assert guest.evaluate('!PubCastAudioContribution.closed')
+        guest.evaluate('tone.osc.frequency.value=880')
+        page.wait_for_timeout(3000)
+        page.click('#recordStop')
+        page.wait_for_function('!PubCast25DStudio.state().recording')
+        page.click('#record')
+        page.wait_for_function("rollCue.textContent.includes('call action')")
+        page.click('#recordStop')
+        page.wait_for_function('!PubCast25DStudio.state().recording')
+        assert page.evaluate('id=>PubCastAudioDesk.peers.get(id)?.playing', peer_id)
+        page.reload()
+        page.wait_for_function("document.documentElement.dataset.production25d==='ready'")
+        session = page.evaluate('async () => (await PubCast25DStore.list())[0]')
+        voices = [s for s in session['sourceTracks'] if s['kind']=='voice']
+        assert len(voices)==2
+        voice, = [s for s in voices if s.get('audioInterruption')]
+        assert voice['audioInterruption']=='underflow'
+        gap, = voice['playoutGaps']
+        assert 0 < gap['endFrame']-gap['startFrame'] < 1.5*gap['sampleRate']
+        print('RECOVERED', held, gap, flush=True)
+        first, second = session['recordings']
+        assert first['id']==voice['parentTakeId']
+        assert not first['incomplete'] and not second['incomplete']
+        assert page.locator('#sessionList button').filter(has_text='VOICE INTERRUPTED').count()==2
+        for track in (first, voice):
+            path = tmp_path/(track['id']+'.webm')
+            path.write_bytes(bytes_for(page, session['id'], track['id']))
+            pcm = decode(path)
+            # A 100 ms projection cancels an 880 Hz source at the measured
+            # 1.0125 catch-up rate. Check *every* 50 ms window and also
+            # verify each independent one-second spectrum against that limit.
+            for segment, hz in [(pcm[:48000], 440), (pcm[-48000:], 880)]:
+                peak = np.abs(np.fft.rfft(segment)).argmax()
+                assert abs(peak-hz) <= hz*.0125+.5, (peak,hz)
+                assert minimum_tone_amplitude(segment, hz)>.01
+        assert not page.problems
+    finally:
+        ctx.close()

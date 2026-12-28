@@ -14,6 +14,13 @@ class SourceRecordings {
  async prepare(){
   this.unsubscribe=this.mixer.onInput((type,input)=>{
    if(type==='added'&&!this.closed)this.add(input).catch(this.onFailure);
+   if(type==='playout'&&this.rolling&&!this.closed){
+    const job=this.jobs.find(item=>item.input===input);
+    if(!job)return;
+    const gap=input.playoutGap;
+    if(job.gaps.at(-1)?.startFrame===gap.startFrame)job.gaps[job.gaps.length-1]=gap;
+    else job.gaps.push(gap);
+   }
    if(type==='removed')for(const job of this.jobs)if(job.input===input)job.stop();
   });
   await Promise.all([...this.mixer.inputs.values(),...this.references].map(input=>this.add(input)));
@@ -39,12 +46,12 @@ class SourceRecordings {
   }
   let resolve,reject,stopped=false,settling=false,failure=null,renewing=false;
   const completion=new Promise((a,b)=>{resolve=a;reject=b;});completion.catch(()=>{});
-  const job={input,timing,completion,ready:null,stop:()=>{
+  const job={input,timing,completion,gaps:[],ready:null,stop:()=>{
    if(stopped)return;
    stopped=true;
    if(job.cancel){job.cancel();return;}
    if(recorder.state!=='inactive'){
-    job.audioInterruption=input.audioInterruption;
+    job.audioInterruption=input.audioInterruption||(job.gaps.length?'underflow':undefined);
     job.durationMs=Math.round(performance.now()-job.origin);
     recorder.stop();
    }
@@ -68,6 +75,7 @@ class SourceRecordings {
      const source={id,parentTakeId:this.parentTakeId,sourceId:input.id,label:input.label,kind:timing.sourceKind,syncReferenceId:timing.syncReferenceId,
       mime:blob.type,bytes:blob.size,startedAt:timing.startedAt,offsetMs:timing.offsetMs,
        ...(job.audioInterruption?{audioInterruption:job.audioInterruption}:{}),
+       ...(job.gaps.length?{playoutGaps:job.gaps}:{}),
       ...(timing.slate?{slate:timing.slate,title:timing.title,timecode:Core.stageTimecode(timing.offsetMs)}:{}),
       durationMs:job.durationMs,preFader:true,incomplete:!!failure};
      await Store.saveSource(this.session,source,blob,{id,owner:this.owner});

@@ -3,13 +3,13 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 
-function receiver(studioCapture=false) {
+function receiver(studioCapture=false,recoverStalls=false) {
  const messages=[];
  const context=vm.createContext({sampleRate:48000,currentFrame:0,Int16Array,
   AudioWorkletProcessor:class {constructor(){this.port={postMessage:value=>messages.push(value)};}},
   registerProcessor:(_,value)=>context.Processor=value});
  vm.runInContext(fs.readFileSync('static/participant_pcm_worklet.js','utf8'),context);
- const node=new context.Processor({processorOptions:{rate:48000,studioCapture}});
+ const node=new context.Processor({processorOptions:{rate:48000,studioCapture,recoverStalls}});
  return {node,messages,send(samples){node.port.onmessage({data:samples.buffer});},
   render(){const output=new Float32Array(128);node.process([],[[output]]);context.currentFrame+=128;return output;}};
 }
@@ -190,3 +190,45 @@ for(const [sourceRate,delay] of [[.99,330],[1.01,330],[.99,575]]){
   assert.ok(r.node.count>0&&r.node.count<48000*1.1);
  });
 }
+
+test('ordered Studio audio resumes after starvation with the exact original tail and gap bounds',()=>{
+ const r=receiver(true,true);
+ const original=new Int16Array(36013).fill(4096);
+ r.send(original);
+ const result=[];
+ for(let i=0;i<400;i++)result.push(...r.render());
+ assert.equal(r.messages.length,1);
+ const gap=r.messages[0].gap;
+ // The receiver slows playout as the FIFO empties. Measure the first
+ // unwritten output sample independently of the consumed input count.
+ const firstSilent=result.findIndex(v=>v===0);
+ assert.ok(firstSilent>=36013&&firstSilent<=36013/0.9875+1);
+ assert.equal(gap.startFrame,firstSilent);
+ assert.equal(gap.endFrame,null);
+ assert.equal(gap.consumedFrames,36013);
+ assert.equal(result[firstSilent-1],.125);
+ assert.ok(result.slice(firstSilent).every(value=>value===0));
+ r.send(new Int16Array(4096).fill(8192));
+ const after=r.render();
+ assert.equal(r.messages.length,2);
+ assert.equal(r.messages[1].gap.startFrame,firstSilent);
+ assert.equal(r.messages[1].gap.endFrame,400*128);
+ assert.ok(Math.abs(after[64]-.25)<=2**-25);
+ assert.equal(r.node.receivedFrames,r.node.consumedFrames+r.node.count);
+ assert.equal(r.node.failed,false);
+});
+
+test('sustained absence remains an explicit terminal fault, privacy stop never resumes',()=>{
+ for(const stop of [true,false]){
+  const r=receiver(true,true);
+  r.send(new Int16Array(36000).fill(4096));
+  for(let i=0;i<300;i++)r.render();
+  assert.equal(r.messages.length,1);
+  if(stop)r.node.port.onmessage({data:'stop'});
+  for(let i=0;i<620;i++)assert.ok(r.render().every(v=>v===0));
+  assert.equal(r.messages.length,stop?1:2);
+  if(!stop)assert.equal(r.messages[1].fault,'underflow');
+  r.send(new Int16Array(4096).fill(8192));
+  assert.ok(r.render().every(v=>v===0));
+ }
+});

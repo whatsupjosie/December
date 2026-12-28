@@ -9,6 +9,9 @@ const LEAD_SECONDS = .5;
 // headroom does not increase nominal monitoring latency.
 const STUDIO_LEAD_SECONDS = .75;
 const STUDIO_RECOVERY_SECONDS = 1.75;
+// A short missed playout deadline does not mean the ordered socket ended.
+// Keep room for the catch-up burst without adding delay to a healthy line.
+const STUDIO_STALL_SECONDS = 1.5;
 const QUEUE_AVERAGE_SECONDS = 2;
 // With two active guests the source's measured sample supply can differ
 // from Program by 1% for over a minute. A larger queue alone only postpones
@@ -42,6 +45,8 @@ class ParticipantPCM extends AudioWorkletProcessor {
   super();
   const studio=options.processorOptions.studioCapture===true;
   this.reportReady=options.processorOptions.reportReady===true;
+  this.recoverStalls=studio&&options.processorOptions.recoverStalls===true;
+  this.gap=null;
   this.control=studio?STUDIO_CONTROL:ROOM_CONTROL;
   this.clockBias=0;
   this.leadFrames=Math.ceil(sampleRate*(studio?STUDIO_LEAD_SECONDS:LEAD_SECONDS));
@@ -54,7 +59,7 @@ class ParticipantPCM extends AudioWorkletProcessor {
   if(options.processorOptions.rate!==sampleRate)throw Error('Audio sample rate mismatch');
   this.port.onmessage=e=>{
    if(e.data==='stop'){this.done=true;return;}
-   if(this.failed)return;
+   if(this.failed||this.done)return;
    const data=new Int16Array(e.data);
    if(this.firstReceiveFrame===null)this.firstReceiveFrame=currentFrame;
    if(this.lastReceiveFrame!==null)this.maxReceiveGapFrames=Math.max(this.maxReceiveGapFrames,currentFrame-this.lastReceiveFrame);
@@ -94,6 +99,16 @@ class ParticipantPCM extends AudioWorkletProcessor {
    // Use the nominal lead as the target. Packet boundaries can overshoot it.
    this.averageQueue=this.targetQueue=this.leadFrames;
   }
+  if(this.gap){
+   // The missing output remains silent. Resume with the next real input.
+   // Late data still has to pass the worker's exact sequence check.
+   if(!this.count){
+    if(currentFrame-this.gap.startFrame>=sampleRate*STUDIO_STALL_SECONDS)this.fail('underflow');
+    return true;
+   }
+   this.port.postMessage({type:'playout',gap:{...this.gap,endFrame:currentFrame}});
+   this.gap=null;
+  }
   // Smooth the packet-sized sawtooth before making small playout adjustments.
   this.averageQueue+=(this.count-this.averageQueue)*Math.min(1,output.length/(sampleRate*QUEUE_AVERAGE_SECONDS));
   const error=(this.averageQueue-this.targetQueue)/sampleRate;
@@ -128,7 +143,11 @@ class ParticipantPCM extends AudioWorkletProcessor {
    }else{
     // Web Audio initializes the unwritten part of the quantum to silence.
     this.tailFrames=available;
-    this.fail('underflow');
+    if(this.recoverStalls){
+     this.phase=0;
+     this.gap={startFrame:currentFrame+available,endFrame:null,sampleRate,consumedFrames:this.consumedFrames};
+     this.port.postMessage({type:'playout',gap:this.gap});
+    }else this.fail('underflow');
    }
    return true;
   }
