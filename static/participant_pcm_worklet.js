@@ -4,9 +4,11 @@
  * independent clocks. Reconcile small rate differences at host playout.
  */
 const LEAD_SECONDS = .5;
-// A Studio desk must also cover bursts during concurrent recording work.
-// Reserve half of the existing 1.5 s ring for playout and half for catch-up.
+// A delayed delivery consumes lead. A delayed host callback instead needs
+// room for incoming real samples. Reserve these independently so recovery
+// headroom does not increase nominal monitoring latency.
 const STUDIO_LEAD_SECONDS = .75;
+const STUDIO_RECOVERY_SECONDS = 1.75;
 const QUEUE_AVERAGE_SECONDS = 2;
 const QUEUE_TOLERANCE_SECONDS = .1;
 const MAX_RATE_CORRECTION = .005;
@@ -33,11 +35,15 @@ for (let phase = 0; phase <= FILTER_PHASES; phase++) {
 
 class ParticipantPCM extends AudioWorkletProcessor {
  constructor(options){
-  super();this.ring=new Int16Array(Math.ceil(sampleRate*1.5)+FILTER_RADIUS);this.capacity=this.ring.length-FILTER_RADIUS;this.read=0;this.write=0;this.count=0;this.started=false;this.failed=false;
+  super();
+  const studio=options.processorOptions.studioCapture===true;
+  this.leadFrames=Math.ceil(sampleRate*(studio?STUDIO_LEAD_SECONDS:LEAD_SECONDS));
+  this.capacity=this.leadFrames+Math.ceil(sampleRate*(studio?STUDIO_RECOVERY_SECONDS:1));
+  this.ring=new Int16Array(this.capacity+FILTER_RADIUS);
+  this.read=0;this.write=0;this.count=0;this.started=false;this.failed=false;
   this.receivedFrames=0;this.renderedFrames=0;this.firstReceiveFrame=null;this.lastReceiveFrame=null;this.startFrame=null;this.maxReceiveGapFrames=0;this.queueHistory=[];this.nextSnapshotFrame=currentFrame;
   this.nativeBoundaryBlocks=0;this.tailFrames=0;
   this.phase=0;this.consumedFrames=0;this.rate=1;this.averageQueue=0;this.targetQueue=0;
-  this.leadFrames=Math.ceil(sampleRate*(options.processorOptions.studioCapture===true?STUDIO_LEAD_SECONDS:LEAD_SECONDS));
   if(options.processorOptions.rate!==sampleRate)throw Error('Audio sample rate mismatch');
   this.port.onmessage=e=>{
    if(e.data==='stop'){this.done=true;return;}
@@ -47,7 +53,10 @@ class ParticipantPCM extends AudioWorkletProcessor {
    if(this.lastReceiveFrame!==null)this.maxReceiveGapFrames=Math.max(this.maxReceiveGapFrames,currentFrame-this.lastReceiveFrame);
    this.lastReceiveFrame=currentFrame;this.receivedFrames+=data.length;
    if(this.count+data.length>this.capacity){this.fail('overflow',data.length);return;}
-   for(const sample of data){this.ring[this.write]=sample;this.write=(this.write+1)%this.ring.length;}
+   const first=Math.min(data.length,this.ring.length-this.write);
+   this.ring.set(data.subarray(0,first),this.write);
+   if(first<data.length)this.ring.set(data.subarray(first));
+   this.write=(this.write+data.length)%this.ring.length;
    this.count+=data.length;
   };
  }

@@ -306,5 +306,588 @@
       15.0,
       15.0
     ]
+  },
+  "six_packet_review": {
+    "opus": {
+      "packets": 6110,
+      "first_ms": 0,
+      "last_ms": 366503,
+      "durations_ms": [
+        60
+      ],
+      "discontinuities": 6097,
+      "worst_packet_error_ms": 131
+    },
+    "packet_indices_zero_based": [
+      3060,
+      3067
+    ],
+    "pts_ms": [
+      183581,
+      183772,
+      183812,
+      183816,
+      183818,
+      183962,
+      183965,
+      183999
+    ],
+    "delta_ms": [
+      191,
+      40,
+      4,
+      2,
+      144,
+      3,
+      34
+    ],
+    "between_measured_marks": [
+      12,
+      13
+    ],
+    "decoder_inserted_samples_at_48000_hz": 5376,
+    "decoder_discarded_samples_at_8000_hz": 1072,
+    "net_change_ms": -22,
+    "scope": "FFmpeg async resampling of the original reference. Uninterrupted PCM held its 15 s interval."
+  },
+  "chromium_delivery_experiment": {
+    "video": {
+      "columns": [
+        "frame",
+        "arrival_ms",
+        "assigned_ms",
+        "saved_ms"
+      ],
+      "observations": [
+        [
+          0,
+          66,
+          0,
+          0
+        ],
+        [
+          1,
+          132,
+          95,
+          65
+        ],
+        [
+          2,
+          197,
+          190,
+          130
+        ],
+        [
+          3,
+          263,
+          285,
+          196
+        ],
+        [
+          4,
+          328,
+          380,
+          261
+        ],
+        [
+          5,
+          393,
+          475,
+          327
+        ],
+        [
+          6,
+          459,
+          570,
+          392
+        ],
+        [
+          7,
+          524,
+          665,
+          458
+        ],
+        [
+          8,
+          1140,
+          760,
+          1074
+        ],
+        [
+          9,
+          1206,
+          855,
+          1139
+        ],
+        [
+          10,
+          1271,
+          950,
+          1204
+        ],
+        [
+          11,
+          1337,
+          1045,
+          1270
+        ],
+        [
+          12,
+          1402,
+          1140,
+          1336
+        ],
+        [
+          13,
+          1468,
+          1235,
+          1401
+        ],
+        [
+          14,
+          1533,
+          1330,
+          1467
+        ],
+        [
+          15,
+          1599,
+          1425,
+          1532
+        ],
+        [
+          16,
+          1664,
+          1520,
+          1598
+        ],
+        [
+          17,
+          1730,
+          1615,
+          1663
+        ]
+      ]
+    },
+    "av": {
+      "columns": [
+        "frame",
+        "arrival_ms",
+        "assigned_ms",
+        "saved_ms"
+      ],
+      "observations": [
+        [
+          0,
+          66,
+          0,
+          0
+        ],
+        [
+          1,
+          131,
+          95,
+          65
+        ],
+        [
+          2,
+          197,
+          190,
+          130
+        ],
+        [
+          3,
+          262,
+          285,
+          196
+        ],
+        [
+          4,
+          328,
+          380,
+          261
+        ],
+        [
+          5,
+          393,
+          475,
+          327
+        ],
+        [
+          6,
+          458,
+          570,
+          392
+        ],
+        [
+          7,
+          524,
+          665,
+          458
+        ],
+        [
+          8,
+          1139,
+          760,
+          1073
+        ],
+        [
+          9,
+          1205,
+          855,
+          1138
+        ],
+        [
+          10,
+          1270,
+          950,
+          1204
+        ],
+        [
+          11,
+          1336,
+          1045,
+          1269
+        ],
+        [
+          12,
+          1401,
+          1140,
+          1335
+        ],
+        [
+          13,
+          1467,
+          1235,
+          1400
+        ],
+        [
+          14,
+          1532,
+          1330,
+          1466
+        ],
+        [
+          15,
+          1598,
+          1425,
+          1531
+        ],
+        [
+          16,
+          1663,
+          1520,
+          1597
+        ],
+        [
+          17,
+          1728,
+          1615,
+          1662
+        ]
+      ]
+    }
+  },
+  "interrupted_two_guest_trial": {
+    "passed": false,
+    "reason": "Both guest inputs overflowed. The signed-in endurance check failed.",
+    "last_checkpoint": 4,
+    "last_guest_count": 0,
+    "clock": {
+      "markerPath": "audio-worklet",
+      "encoder": "webcodecs",
+      "startFrame": 1337344,
+      "sampleRate": 44100,
+      "maxClockGapMs": 1213,
+      "baseLatencyMs": 46,
+      "stopFrame": 12083200,
+      "maxSceneGapMs": 2188,
+      "sceneHolds": 306,
+      "lateScenes": 0,
+      "lateEdges": 0,
+      "coalesced": 0,
+      "submitted": 1146,
+      "encoded": 1146
+    },
+    "voice_duration_ms": [
+      186970,
+      186970
+    ],
+    "receiver": {
+      "sampleRate": 44100,
+      "queuedFrames": 65531,
+      "capacityFrames": 66150,
+      "incomingFrames": 4096,
+      "receivedFrames": 8544256,
+      "consumedFrames": 8474629,
+      "currentFrame": 9578496,
+      "firstReceiveFrame": 1099776
+    },
+    "matched": 17,
+    "expected": 17,
+    "video_pts_minus_sample_ms": [
+      -0.011,
+      -0.011,
+      -0.011,
+      -0.011,
+      -0.011,
+      -0.011,
+      -0.011,
+      -0.011,
+      -0.011,
+      -0.011,
+      -0.011,
+      -0.011,
+      -0.011,
+      -0.011,
+      -0.011,
+      -0.011,
+      -0.011
+    ],
+    "audio_pts_minus_sample_ms": [
+      0.989,
+      0.989,
+      0.989,
+      0.989,
+      0.989,
+      0.989,
+      0.989,
+      0.989,
+      0.989,
+      0.989,
+      0.989,
+      0.989,
+      0.989,
+      0.989,
+      0.989,
+      0.989,
+      0.989
+    ],
+    "timing": {
+      "program": {
+        "packets": 12184,
+        "first_ms": -7,
+        "last_ms": 243653,
+        "durations_ms": [
+          20
+        ],
+        "discontinuities": 0,
+        "worst_packet_error_ms": 0
+      },
+      "reference": {
+        "packets": 12184,
+        "first_ms": -7,
+        "last_ms": 243653,
+        "durations_ms": [
+          20
+        ],
+        "discontinuities": 0,
+        "worst_packet_error_ms": 0
+      }
+    },
+    "rendered_scene": [
+      {
+        "target_frame": 1905320,
+        "sampled_frame": 1908736,
+        "render_finished_frame": 1908736,
+        "scene_pts_ms": 12957,
+        "tone_ms": 12890,
+        "scene_minus_tone_ms": 67.0,
+        "scene_minus_sampled_ms": 0.265,
+        "tone_minus_target_ms": 10.726,
+        "sampled_minus_target_ms": 77.46,
+        "render_elapsed_ms": 0.0
+      },
+      {
+        "target_frame": 3228320,
+        "sampled_frame": 3235840,
+        "render_finished_frame": 3235840,
+        "scene_pts_ms": 43050,
+        "tone_ms": 42880,
+        "scene_minus_tone_ms": 170.0,
+        "scene_minus_sampled_ms": 0.204,
+        "tone_minus_target_ms": 0.726,
+        "sampled_minus_target_ms": 170.522,
+        "render_elapsed_ms": 0.0
+      },
+      {
+        "target_frame": 4551320,
+        "sampled_frame": 4554752,
+        "render_finished_frame": 4554752,
+        "scene_pts_ms": 72957,
+        "tone_ms": 72880,
+        "scene_minus_tone_ms": 77.0,
+        "scene_minus_sampled_ms": -0.098,
+        "tone_minus_target_ms": 0.726,
+        "sampled_minus_target_ms": 77.823,
+        "render_elapsed_ms": 0.0
+      },
+      {
+        "target_frame": 5874320,
+        "sampled_frame": 5877760,
+        "render_finished_frame": 5879168,
+        "scene_pts_ms": 102957,
+        "tone_ms": 102890,
+        "scene_minus_tone_ms": 67.0,
+        "scene_minus_sampled_ms": -0.279,
+        "tone_minus_target_ms": 10.726,
+        "sampled_minus_target_ms": 78.005,
+        "render_elapsed_ms": 31.927
+      },
+      {
+        "target_frame": 7197320,
+        "sampled_frame": 7200768,
+        "render_finished_frame": 7200768,
+        "scene_pts_ms": 132957,
+        "tone_ms": 132890,
+        "scene_minus_tone_ms": 67.0,
+        "scene_minus_sampled_ms": -0.46,
+        "tone_minus_target_ms": 10.726,
+        "sampled_minus_target_ms": 78.186,
+        "render_elapsed_ms": 0.0
+      },
+      {
+        "target_frame": 8520320,
+        "sampled_frame": 8527872,
+        "render_finished_frame": 8530816,
+        "scene_pts_ms": 163051,
+        "tone_ms": 162890,
+        "scene_minus_tone_ms": 161.0,
+        "scene_minus_sampled_ms": 0.478,
+        "tone_minus_target_ms": 10.726,
+        "sampled_minus_target_ms": 171.247,
+        "render_elapsed_ms": 66.757
+      },
+      {
+        "target_frame": 9843320,
+        "sampled_frame": 9846784,
+        "render_finished_frame": 9846784,
+        "scene_pts_ms": 192958,
+        "tone_ms": 192890,
+        "scene_minus_tone_ms": 68.0,
+        "scene_minus_sampled_ms": 0.177,
+        "tone_minus_target_ms": 10.726,
+        "sampled_minus_target_ms": 78.549,
+        "render_elapsed_ms": 0.0
+      },
+      {
+        "target_frame": 11166320,
+        "sampled_frame": 11173888,
+        "render_finished_frame": 11175936,
+        "scene_pts_ms": 223051,
+        "tone_ms": 222890,
+        "scene_minus_tone_ms": 161.0,
+        "scene_minus_sampled_ms": 0.116,
+        "tone_minus_target_ms": 10.726,
+        "sampled_minus_target_ms": 171.61,
+        "render_elapsed_ms": 46.44
+      }
+    ]
+  },
+  "realScene_before_pacing": {
+    "passed": false,
+    "measurements": [
+      {
+        "target_frame": 372872,
+        "sampled_frame": 374784,
+        "render_finished_frame": 380928,
+        "scene_pts_ms": 3808,
+        "tone_ms": 3770,
+        "scene_minus_tone_ms": 38.0,
+        "scene_minus_sampled_ms": -0.073,
+        "tone_minus_target_ms": 5.283,
+        "sampled_minus_target_ms": 43.356,
+        "render_elapsed_ms": 139.32
+      },
+      {
+        "target_frame": 461072,
+        "sampled_frame": 481280,
+        "render_finished_frame": 491520,
+        "scene_pts_ms": 6223,
+        "tone_ms": 5770,
+        "scene_minus_tone_ms": 453.0,
+        "scene_minus_sampled_ms": 0.052,
+        "tone_minus_target_ms": 5.283,
+        "sampled_minus_target_ms": 458.231,
+        "render_elapsed_ms": 232.2
+      },
+      {
+        "target_frame": 549272,
+        "sampled_frame": 550784,
+        "render_finished_frame": 557056,
+        "scene_pts_ms": 7799,
+        "tone_ms": 7770,
+        "scene_minus_tone_ms": 29.0,
+        "scene_minus_sampled_ms": -0.002,
+        "tone_minus_target_ms": 5.283,
+        "sampled_minus_target_ms": 34.286,
+        "render_elapsed_ms": 142.222
+      },
+      {
+        "target_frame": 637472,
+        "sampled_frame": 645120,
+        "render_finished_frame": 651264,
+        "scene_pts_ms": 9938,
+        "tone_ms": 9770,
+        "scene_minus_tone_ms": 168.0,
+        "scene_minus_sampled_ms": -0.141,
+        "tone_minus_target_ms": 5.283,
+        "sampled_minus_target_ms": 173.424,
+        "render_elapsed_ms": 139.32
+      }
+    ]
+  },
+  "rendered_before_pacing": {
+    "passed": false,
+    "measurements": [
+      {
+        "target_frame": 444552,
+        "sampled_frame": 446464,
+        "render_finished_frame": 452608,
+        "scene_pts_ms": 4040,
+        "tone_ms": 4000,
+        "scene_minus_tone_ms": 40.0,
+        "scene_minus_sampled_ms": -0.272,
+        "tone_minus_target_ms": 3.084,
+        "sampled_minus_target_ms": 43.356,
+        "render_elapsed_ms": 139.32
+      },
+      {
+        "target_frame": 532752,
+        "sampled_frame": 544768,
+        "render_finished_frame": 550912,
+        "scene_pts_ms": 6269,
+        "tone_ms": 6000,
+        "scene_minus_tone_ms": 269.0,
+        "scene_minus_sampled_ms": -0.388,
+        "tone_minus_target_ms": 3.084,
+        "sampled_minus_target_ms": 272.472,
+        "render_elapsed_ms": 139.32
+      },
+      {
+        "target_frame": 620952,
+        "sampled_frame": 628736,
+        "render_finished_frame": 634880,
+        "scene_pts_ms": 8173,
+        "tone_ms": 8000,
+        "scene_minus_tone_ms": 173.0,
+        "scene_minus_sampled_ms": -0.424,
+        "tone_minus_target_ms": 3.084,
+        "sampled_minus_target_ms": 176.508,
+        "render_elapsed_ms": 139.32
+      },
+      {
+        "target_frame": 709152,
+        "sampled_frame": 720896,
+        "render_finished_frame": 727040,
+        "scene_pts_ms": 10263,
+        "tone_ms": 10000,
+        "scene_minus_tone_ms": 263.0,
+        "scene_minus_sampled_ms": -0.22,
+        "tone_minus_target_ms": 3.084,
+        "sampled_minus_target_ms": 266.304,
+        "render_elapsed_ms": 139.32
+      }
+    ]
   }
 }

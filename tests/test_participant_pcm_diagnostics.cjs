@@ -145,3 +145,26 @@ test('missing filter lookahead cannot discard a complete voice block or a partia
   assert.equal(d.consumedFrames,d.receivedFrames);
  }
 });
+
+test('Studio separates the monitoring lead from recovery capacity during a delayed receiver callback',()=>{
+ const r=receiver(true),packet=new Int16Array(4096).fill(4096);
+ for(let i=0;i<20;i++){
+  r.send(packet);
+  for(let j=0;j<32;j++)r.render();
+ }
+ assert.equal(r.node.leadFrames,36000);
+ const before=r.node.consumedFrames;
+ // Guest time advances 1.28 s without a corresponding host render.
+ for(let i=0;i<15;i++)r.send(packet);
+ assert.equal(r.messages.length,0);
+ assert.equal(r.node.consumedFrames,before);
+ assert.equal(r.node.count+before,35*4096);
+ for(let i=0;i<480;i++)assert.ok(r.render().every(s=>Math.abs(s-.125)<=2**-26));
+ assert.equal(r.node.count+r.node.consumedFrames,35*4096);
+ assert.equal(r.messages.length,0);
+ // A sustained failure is still bounded and explicit.
+ for(let i=0;i<40;i++)r.send(packet);
+ assert.equal(r.messages.length,1);
+ assert.equal(r.messages[0].fault,'overflow');
+ assert.equal(r.messages[0].diagnostic.capacityFrames,120000);
+});

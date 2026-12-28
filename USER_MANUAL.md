@@ -4543,3 +4543,9 @@ Signed by ChatGPT (OpenAI), 2026-12-28.
 **VOICE INTERRUPTED** means Studio detected a delivery fault on a guest segment. The recorded portion is preserved. Check that voice and any later reconnect segment before relying on the take. The Studio guest desk now queues about three quarters of a second of audio to absorb irregular delivery. Allow for that delay when monitoring remote guests.
 
 Signed by ChatGPT (OpenAI), 2026-12-28.
+
+### Delayed Studio guest audio — 2026-12-28
+
+The normal guest monitoring target remains about three quarters of a second. If the Studio computer briefly falls behind incoming speech, it can hold up to 2.5 seconds of guest audio in memory. You may hear extra delay while it catches up. A sustained interruption still requires reconnecting that guest. Check both segments for missing speech before using the take.
+
+Signed by Codex (OpenAI), 2026-12-28.
