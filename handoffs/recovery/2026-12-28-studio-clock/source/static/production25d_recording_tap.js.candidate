@@ -1,0 +1,42 @@
+/* Capture only. No microphone or reference signal goes to this node's output. */
+'use strict';
+class RecordingTap extends AudioWorkletProcessor {
+  constructor() {
+    super();
+    this.count=0;
+    this.port.onmessage=({data})=>{
+      if(data==='stop'){
+        this.flush();
+        this.pcm?.postMessage({ended:true});
+        this.pcm?.close();
+        this.done=true;
+      }else this.pcm=data.pcm;
+    };
+  }
+  flush(){
+    if(!this.count)return;
+    const {first,count,left,right}=this;
+    this.pcm.postMessage({first,count,left,right},[left.buffer,right.buffer]);
+    this.count=0;
+  }
+  process(inputs){
+    if(this.done)return false;
+    if(!this.pcm)return true;
+    const [a,b]=inputs[0]||[];
+    const size=a?.length||128;
+    if(this.count && (this.first+this.count!==currentFrame||this.count+size>this.left.length))this.flush();
+    if(!this.count){
+      this.left=new Float32Array(Math.max(1024,size));
+      this.right=new Float32Array(this.left.length);
+      this.first=currentFrame;
+    }
+    if(a){
+      this.left.set(a,this.count);
+      this.right.set(b||a,this.count);
+    }
+    this.count+=size;
+    if(this.count===this.left.length)this.flush();
+    return true;
+  }
+}
+registerProcessor('pubcast-recording-tap',RecordingTap);

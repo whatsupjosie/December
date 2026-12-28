@@ -1,0 +1,138 @@
+/* Independent pre-fader voice recordings, using the same durable chunk journal
+ * and backpressure behavior as the program take. Late arrivals become separate
+ * clocked segments; a disconnected/rejoined source never overwrites a segment.
+ */
+(function(global){
+'use strict';
+const Store=global.PubCast25DStore,Capture=global.PubCast25DCapture,Core=global.PubCast25D;
+class SourceRecordings {
+ constructor({mixer,session,parentTakeId,owner,slate,references=[],clocked=false,onFailure=()=>{}}){
+  Object.assign(this,{mixer,session,parentTakeId,owner,slate,references,clocked,onFailure});this.jobs=[];this.closed=false;
+ }
+ // Reserve all initial journals before starting any encoder. A source that
+ // finishes admission later starts its own segment at its actual join time.
+ async prepare(){
+  this.unsubscribe=this.mixer.onInput((type,input)=>{
+   if(type==='added'&&!this.closed)this.add(input).catch(this.onFailure);
+   if(type==='removed')for(const job of this.jobs)if(job.input===input)job.stop();
+  });
+  await Promise.all([...this.mixer.inputs.values(),...this.references].map(input=>this.add(input)));
+ }
+ start(at,startedAt){
+  if(this.closed)throw Error('Source recording was cancelled');
+  this.rolling=true;this.startFrame=at;this.startedAt=startedAt;
+  for(const job of this.jobs)job.start?.(at);
+ }
+ async add(input){
+  if(this.closed)return;
+  const mime=['audio/webm;codecs=opus','audio/webm','audio/mp4'].find(m=>MediaRecorder.isTypeSupported(m));
+  if(!mime)throw Error('This browser cannot record independent audio sources');
+  const recorder=this.clocked?new global.PubCastClockRecorder(this.mixer.context,input.source):
+    new MediaRecorder(input.rawStream,{mimeType:mime,audioBitsPerSecond:128000});
+  const id=this.parentTakeId+'-voice-'+Capture.id().slice(0,16);
+  const timing={id,owner:this.owner,kind:'audio-source',parentTakeId:this.parentTakeId,
+   session:structuredClone(this.session),sourceId:input.id,label:input.label,sourceKind:input.kind||'voice',
+   syncReferenceId:input.syncReferenceId||null,mime:recorder.mimeType,
+   startedAt:new Date().toISOString(),offsetMs:Date.now()-Date.parse(this.session.startedAt)};
+  if(this.slate){
+   timing.slate=this.slate;
+   timing.title=[Core.slateTitle(this.slate),input.label].filter(Boolean).join(" · ");
+  }
+  let resolve,reject,stopped=false,settling=false,failure=null,renewing=false;
+  const completion=new Promise((a,b)=>{resolve=a;reject=b;});completion.catch(()=>{});
+  const job={input,timing,completion,ready:null,stop:at=>{
+   if(stopped)return;
+   stopped=true;
+   if(job.cancel){job.cancel();return;}
+   if(recorder.state!=='inactive'){
+    job.audioInterruption=input.audioInterruption;
+    job.durationMs=Math.round(performance.now()-job.origin);
+    if(this.clocked){
+     at??=recorder.nowFrame();
+     timing.syncWindow.stopFrame=at;
+     job.durationMs=Math.round((at-timing.syncWindow.startFrame)*1000/timing.syncWindow.sampleRate);
+    }
+    recorder.stop(at);
+   }
+  }};this.jobs.push(job);
+  const fail=e=>{failure=failure||e;this.onFailure(e);job.stop();};
+  job.ready=(async()=>{
+   await Store.beginCapture(timing);
+   if(this.clocked){
+    try{await recorder.prepare();}
+    catch(e){await Store.releaseCapture(id,this.owner);throw e;}
+   }
+   const writer=Capture.create({store:Store,id,owner:this.owner,session:this.session,timing,onFailure:fail});
+   const timer=setInterval(async()=>{
+    if(renewing)return;renewing=true;
+    try{await Store.renewCapture(id,this.owner);}catch(e){if(!settling)fail(e);}finally{renewing=false;}
+   },2000);
+   recorder.ondataavailable=e=>{
+    if(!e.data?.size)return;
+    if(this.clocked)job.lastEncodedFrame=e.stopFrame;
+    writer.push(e.data,job.durationMs??Math.round(performance.now()-job.origin),e.stopFrame);
+   };
+   recorder.onerror=e=>fail(e.error||Error('Source audio encoder failed'));
+   recorder.onstop=async()=>{
+    if(settling)return;settling=true;
+    job.durationMs??=Math.round(performance.now()-job.origin);
+    if(Number.isSafeInteger(job.lastEncodedFrame)){
+     timing.syncWindow.stopFrame=job.lastEncodedFrame;
+     job.durationMs=Math.round((job.lastEncodedFrame-timing.syncWindow.startFrame)*1000/timing.syncWindow.sampleRate);
+    }
+    try{
+     const pending=await writer.settle();failure=failure||pending.error||input.failure;
+     const record=await Store.readCapture(id),blob=await Capture.assemble(record,pending.pending);
+     const source={id,parentTakeId:this.parentTakeId,sourceId:input.id,label:input.label,kind:timing.sourceKind,syncReferenceId:timing.syncReferenceId,
+      mime:blob.type,bytes:blob.size,startedAt:timing.startedAt,offsetMs:timing.offsetMs,
+       ...(timing.syncWindow?{syncWindow:timing.syncWindow}:{}),
+       ...(job.audioInterruption?{audioInterruption:job.audioInterruption}:{}),
+      ...(timing.slate?{slate:timing.slate,title:timing.title,timecode:Core.stageTimecode(timing.offsetMs)}:{}),
+      durationMs:job.durationMs,preFader:true,incomplete:!!failure};
+     await Store.saveSource(this.session,source,blob,{id,owner:this.owner});
+     this.session.sourceTracks=[...(this.session.sourceTracks||[]).filter(s=>s.id!==id),source];
+     resolve(source);
+    }catch(e){await Store.releaseCapture(id,this.owner).catch(()=>{});this.onFailure(e);reject(e);}
+    finally{clearInterval(timer);}
+   };
+   job.cancel=()=>{
+    if(this.clocked)recorder.close();
+    clearInterval(timer);job.cancel=null;job.start=null;
+    Store.releaseCapture(id,this.owner).then(()=>resolve(null),reject);
+   };
+   if(stopped||this.closed||(!input.reference&&!this.mixer.inputs.has(input.id))){
+    job.cancel();return;
+   }
+   job.start=at=>{
+    let now=Date.now();
+    if(this.clocked){
+     at??=recorder.nowFrame();
+     const sampleRate=this.mixer.context.sampleRate;
+     timing.syncWindow={encoder:'webcodecs',sampleRate,startFrame:at};
+     now=this.startedAt+Math.round((at-this.startFrame)*1000/sampleRate);
+    }
+    timing.startedAt=new Date(now).toISOString();timing.offsetMs=now-Date.parse(this.session.startedAt);
+    job.origin=performance.now();
+    try{recorder.start(1000,at);}
+    catch(e){job.cancel();throw e;}
+    job.start=null;job.cancel=null;
+   };
+   if(this.rolling)job.start();
+  })();
+  try{await job.ready;}catch(e){reject(e);throw e;}
+ }
+ end(at){
+  if(this.closed)return;
+  this.closed=true;this.unsubscribe?.();
+  for(const job of this.jobs)job.stop(at);
+ }
+ async stop(){
+  this.end();
+  await Promise.allSettled(this.jobs.map(j=>j.ready));
+  const results=await Promise.allSettled(this.jobs.map(j=>j.completion));
+  const failure=results.find(r=>r.status==='rejected');if(failure)throw failure.reason;
+  return results.map(r=>r.value).filter(Boolean);
+ }
+}
+global.PubCast25DSourceRecordings=SourceRecordings;
+})(window);

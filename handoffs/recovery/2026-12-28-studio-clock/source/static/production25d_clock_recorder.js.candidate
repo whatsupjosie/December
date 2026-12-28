@@ -1,0 +1,132 @@
+/* WebCodecs Studio recorder. Sample-framed chunks use the existing ordered
+ * journal, Stop, recovery and archive paths. */
+(function(global) {
+  'use strict';
+  const videoConfig={codec:'vp8',width:1280,height:720,bitrate:3000000,framerate:30,latencyMode:'realtime'};
+  const audioConfig=rate=>({codec:'opus',sampleRate:rate,numberOfChannels:2,bitrate:128000});
+  class ClockRecorder extends EventTarget {
+    static async supported(context) {
+      if (!global.AudioEncoder || !global.VideoEncoder || !global.AudioData ||
+          !global.VideoFrame || !global.OffscreenCanvas || !global.Worker) return false;
+      try {
+        const [video,audio]=await Promise.all([VideoEncoder.isConfigSupported(videoConfig),
+          AudioEncoder.isConfigSupported(audioConfig(context.sampleRate))]);
+        return video.supported && audio.supported;
+      } catch { return false; }
+    }
+    constructor(context,source,canvas=null) {
+      super();
+      this.context=context;
+      this.source=source;
+      this.canvas=canvas;
+      this.mimeType=canvas?'video/webm;codecs=vp8,opus':'audio/webm;codecs=opus';
+      this.state='inactive';
+      this.pending=0;
+      this.stats={};
+      this.addEventListener('dataavailable',e=>this.ondataavailable?.(e));
+      this.addEventListener('stop',e=>this.onstop?.(e));
+      this.addEventListener('error',e=>this.onerror?.(e));
+    }
+    async prepare(pulses) {
+      const worker=this.worker=new Worker('/static/production25d_video_worker.js');
+      const {port1,port2}=new MessageChannel();
+      try {
+        const ready=new Promise((resolve,reject)=>{
+          this.timer=setTimeout(()=>reject(Error('Capture clock did not start')),8000);
+          this.reject=reject;
+          worker.onerror=worker.onmessageerror=()=>this.fail(Error('Studio encoding worker failed'));
+          worker.onmessage=({data})=>{
+            if (this.closed) return;
+            if (data.error) return this.fail(Error(data.error));
+            if (data.ready) { clearTimeout(this.timer); this.reject=null; resolve(); }
+            if (data.written) this.pending--;
+            if (data.bytes) {
+              Object.assign(this.stats,data.stats);
+              const event=new Event('dataavailable');
+              event.data=new Blob([data.bytes],{type:this.mimeType});
+              event.stopFrame=data.stopFrame;
+              this.dispatchEvent(event);
+            }
+            if (data.stopped) this.finish();
+          };
+        });
+        this.tap=new AudioWorkletNode(this.context,'pubcast-recording-tap',{
+          numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[1],
+          channelCount:2,channelCountMode:'explicit'
+        });
+        this.tap.onprocessorerror=()=>this.fail(Error('Recording audio tap failed'));
+        worker.postMessage({init:true,audio:audioConfig(this.context.sampleRate),
+          video:this.canvas?videoConfig:null,pcm:port1,pulses},pulses?[port1,pulses]:[port1]);
+        this.tap.port.postMessage({pcm:port2},[port2]);
+        this.source.connect(this.tap);
+        this.tap.connect(this.context.destination);
+        await ready;
+        return this;
+      } catch (e) { this.close(); throw e; }
+    }
+    nowFrame(){return Math.round(this.context.currentTime*this.context.sampleRate);}
+    start(slice,at=this.nowFrame()) {
+      if (this.closed||this.state!=='inactive'||this.error) throw this.error||Error('Recorder unavailable');
+      this.state='recording';
+      this.startFrame=at;
+      this.worker.postMessage({start:at});
+    }
+    beginScene(at) {
+      if (this.state==='recording') this.worker.postMessage({sampling:at});
+    }
+    abandonScene(at) {
+      if (this.state==='recording') this.worker.postMessage({abandoned:at});
+    }
+    submit(visible,at=this.nowFrame()) {
+      if (this.state!=='recording') return;
+      let frame;
+      try {
+        if (this.pending>=8) throw Error('Studio video input cannot keep up');
+        frame=visible?new VideoFrame(this.canvas,{
+          timestamp:Math.round((at-this.startFrame)*1e6/this.context.sampleRate),alpha:'discard'
+        }):null;
+        this.worker.postMessage({frame,at},frame?[frame]:[]);
+        this.pending++;
+      } catch(e) { frame?.close(); this.fail(e); }
+    }
+    requestData(){
+      if (this.state==='recording') this.worker.postMessage({request:true});
+    }
+    stop(at=this.nowFrame()){
+      if (this.state!=='recording') return;
+      this.state='inactive';
+      this.timer=setTimeout(()=>this.fail(Error('Studio encoder did not finish')),8000);
+      this.worker.postMessage({stop:at,interrupted:this.context.state!=='running'});
+      this.tap.port.postMessage('stop');
+    }
+    fail(error) {
+      if (this.closed||this.error) return;
+      this.error=error;
+      if (this.reject) { this.reject(error); return; }
+      if (this.startFrame===undefined) return;
+      this.dispatchEvent(new ErrorEvent('error',{error,message:error.message}));
+      this.finish();
+    }
+    finish(){
+      if (this.closed) return;
+      this.close();
+      this.dispatchEvent(new Event('stop'));
+    }
+    close(){
+      if (this.closed) return;
+      this.closed=true;
+      this.state='inactive';
+      clearTimeout(this.timer);
+      this.worker?.terminate();
+      if(this.tap){
+        this.tap.port.postMessage('stop');
+        this.tap.port.close();
+        try { this.source.disconnect(this.tap); } catch (e) {
+          if(e.name!=='InvalidAccessError') throw e;
+        }
+        this.tap.disconnect();
+      }
+    }
+  }
+  global.PubCastClockRecorder=ClockRecorder;
+})(window);

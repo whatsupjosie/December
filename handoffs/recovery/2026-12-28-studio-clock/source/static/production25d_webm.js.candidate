@@ -1,0 +1,93 @@
+/* Streaming WebM for Studio VP8/Opus. Complete clusters remain playable
+ * after interruption. File timestamps are in milliseconds. */
+'use strict';
+const PubCastWebM = (() => {
+  function uint(n) {
+    if (!Number.isSafeInteger(n) || n < 0) throw Error('Invalid unsigned WebM value');
+    const a = [];
+    do { a.unshift(n % 256); n = Math.floor(n / 256); } while (n);
+    return new Uint8Array(a);
+  }
+  function size(n) {
+    for (let width = 1; width <= 5; width++) {
+      const flag = 2 ** (width * 7);
+      if (n < flag - 1) return uint(flag + n);
+    }
+    throw Error('WebM element too large');
+  }
+  function join(...parts) {
+    const out = new Uint8Array(parts.reduce((n, p) => n + p.byteLength, 0));
+    let i = 0;
+    for (const p of parts) { out.set(p, i); i += p.byteLength; }
+    return out;
+  }
+  const text = new TextEncoder();
+  function element(id, ...parts) {
+    const data = join(...parts.map(p => typeof p === 'number' ? uint(p) :
+      typeof p === 'string' ? text.encode(p) : p));
+    return join(uint(id), size(data.length), data);
+  }
+  function header(video, opus) {
+    if (opus?.length < 19 || !opus || String.fromCharCode(...opus.slice(0,8)) !== 'OpusHead')
+      throw Error('Opus encoder did not supply its stream header');
+    const delay = Math.round((opus[10] + 256 * opus[11]) * 1e9 / 48000);
+    const freq = new Uint8Array(8);
+    new DataView(freq.buffer).setFloat64(0, 48000);
+    const tracks = [];
+    if (video) tracks.push(element(0xae, element(0xd7,1), element(0x73c5,1), element(0x83,1),
+      element(0x86, 'V_VP8'), element(0xe0, element(0xb0,video.width), element(0xba,video.height))));
+    const audio = video ? 2 : 1;
+    tracks.push(element(0xae, element(0xd7,audio), element(0x73c5,audio), element(0x83,2),
+      element(0x86,'A_OPUS'), element(0x63a2,opus), element(0x56aa,delay), element(0x56bb,80000000),
+      element(0xe1, element(0xb5,freq), element(0x9f,opus[9]))));
+    return join(
+      element(0x1a45dfa3,element(0x4286,1),element(0x42f7,1),element(0x42f2,4),element(0x42f3,8),
+        element(0x4282,'webm'),element(0x4287,4),element(0x4285,2)),
+      uint(0x18538067), new Uint8Array([1,255,255,255,255,255,255,255]),
+      element(0x1549a966,element(0x2ad7b1,1000000),element(0x4d80,'PubCast'),element(0x5741,'PubCast')),
+      element(0x1654ae6b,...tracks));
+  }
+  return class WebM {
+    constructor(video) {
+      this.video=video;
+      this.first=true;
+      this.packets=[];
+      this.committed=0;
+      this.audioThrough=0;
+      this.videoFrames=0;
+    }
+    packet(isVideo, chunk, metadata) {
+      const ms=Math.round(chunk.timestamp/1000);
+      if (ms<this.committed) throw Error('Encoder returned a packet behind the committed recording');
+      if (isVideo) this.videoFrames++;
+      else {
+        const config=metadata?.decoderConfig;
+        if (config?.description) this.opus=new Uint8Array(config.description);
+        this.audioThrough=Math.round((chunk.timestamp+chunk.duration)/1000);
+      }
+      const data=new Uint8Array(chunk.byteLength);
+      chunk.copyTo(data);
+      this.packets.push({ms,track:isVideo||!this.video?1:2,key:chunk.type==='key',data});
+    }
+    checkpoint(end, final=false) {
+      if (this.first && (!this.opus || (this.video && !this.videoFrames))) {
+        if (final) throw Error('Missing encoded Studio audio or video');
+        return;
+      }
+      const base=this.committed;
+      const packets=this.packets.filter(p=>final||p.ms<end).sort((a,b)=>a.ms-b.ms||a.track-b.track);
+      if (!packets.length) return;
+      const blocks=packets.map(p=>{
+        const dt=p.ms-base;
+        if (dt<0||dt>32767) throw Error('Recording timestamp outside WebM cluster');
+        return element(0xa3,new Uint8Array([0x80+p.track,dt>>8,dt&255,p.key?128:0]),p.data);
+      });
+      const cluster=element(0x1f43b675,element(0xe7,base),...blocks);
+      const bytes=this.first?join(header(this.video,this.opus),cluster):cluster;
+      this.first=false;
+      this.committed=end;
+      this.packets=final?[]:this.packets.filter(p=>p.ms>=end);
+      return bytes;
+    }
+  };
+})();

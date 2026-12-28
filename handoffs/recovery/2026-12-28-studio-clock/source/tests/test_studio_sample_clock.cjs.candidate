@@ -1,0 +1,142 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const vm=require('node:vm');
+const script=name=>fs.readFileSync('static/production25d_'+name+'.js','utf8');
+
+test('tap keeps the first frame, stereo samples and final partial block',()=>{
+  const messages=[];
+  const scope=vm.createContext({
+    AudioWorkletProcessor:class {constructor(){this.port={};}},
+    registerProcessor:(name,type)=>{scope.Tap=type;},currentFrame:4096
+  });
+  vm.runInContext(script('recording_tap'),scope);
+  const tap=new scope.Tap();
+  tap.port.onmessage({data:{pcm:{postMessage:value=>messages.push(value),close(){}}}});
+  const destination=new Float32Array(128);
+  for(let i=0;i<10;i++){
+    const left=new Float32Array(128).fill(i/10);
+    const right=new Float32Array(128).fill(-i/10);
+    tap.process([[left,right]],[[destination]]);
+    scope.currentFrame+=128;
+  }
+  tap.port.onmessage({data:'stop'});
+  assert.deepEqual(messages.map(b=>b.ended?'end':[b.first,b.count]),[[4096,1024],[5120,256],'end']);
+  assert.equal(messages[1].left[128],Math.fround(.9));
+  assert.equal(messages[1].right[128],Math.fround(-.9));
+  assert.ok(destination.every(value=>!value));
+  assert.equal(tap.process([],[[destination]]),false);
+});
+
+function compositor(){
+  const output=[],messages=[];
+  class Frame {
+    constructor(source,{timestamp}){this.timestamp=timestamp;this.surface=source.surface;}
+    close(){this.closed=true;}
+  }
+  const scope=vm.createContext({
+    self:{postMessage:m=>messages.push(m)},importScripts:()=>{},VideoFrame:Frame,
+    TextEncoder,OffscreenCanvas:class {
+      getContext(){
+        const target=this;
+        return {drawImage:image=>{target.surface=image.surface;},
+          fillRect(x){target.surface=x?target.surface+'+pulse':'black';}};
+      }
+    },save:f=>output.push([f.timestamp,f.surface])
+  });
+  vm.runInContext(script('webm')+'\n'+script('video_worker')+'\nself.run=source=>eval(source)',scope);
+  const run=scope.self.run;
+  run('start=48000;through=start;rate=48000;mux={committed:0,audioThrough:0};canvas=new OffscreenCanvas();ctx=canvas.getContext("2d");video={encode:save,encodeQueueSize:0}');
+  const scene=(at,surface)=>scope.self.onmessage({data:{at,frame:surface?new Frame({surface},{}):null}});
+  const edge=(at,lit)=>run('picture({at:'+at+',lit:'+lit+'})');
+  return {output,messages,scene,edge,run};
+}
+
+test('out-of-order scene and pulse ports produce sample PTS, including a same-sample edge',()=>{
+  const {output,scene,edge,run}=compositor();
+  scene(48000,'A');
+  edge(72000,true);
+  scene(60000,'B');
+  scene(84000,'C');
+  edge(96000,false);
+  scene(96000,'D');
+  run('renderUntil(96001)');
+  assert.deepEqual(output,[[0,'A'],[250000,'B'],[500000,'B+pulse'],[750000,'C+pulse'],[1000000,'D']]);
+});
+
+test('a late scene cannot replace a blackout or write behind the durable timeline',()=>{
+  const {output,scene,edge,run}=compositor();
+  scene(48000,'A');scene(54000,null);
+  edge(60000,true);
+  run('renderUntil(72000);mux.committed=1000');
+  scene(50000,'old');scene(84000,'stale');edge(93000,false);scene(96000,'B');
+  run('renderUntil(96001)');
+  assert.deepEqual(output,[[0,'A'],[125000,'black'],[1000000,'B']]);
+  assert.equal(run('stats.lateScenes'),2);
+  assert.equal(run('stats.lateEdges'),1);
+});
+
+test('old scenes inside a committed cluster cannot republish a held image',()=>{
+  const {output,scene,run}=compositor();
+  scene(48000,'A');
+  run('renderUntil(72000);mux.committed=1000');
+  scene(84000,'stale');
+  run('renderUntil(96001)');
+  assert.deepEqual(output,[[0,'A']]);
+  assert.equal(run('stats.lateScenes'),1);
+});
+
+test('a gap in the audio input is a recording fault',()=>{
+  const {messages,run}=compositor();
+  run('buffers.push({first:start+128,count:1024},{first:start+8192,count:1024})');
+  assert.throws(()=>run('consume()'),/sample discontinuity/);
+  assert.deepEqual(messages,[]);
+});
+
+test('WebM checks the encoder header and refuses timestamp regressions across commits',()=>{
+  const scope=vm.createContext({TextEncoder});
+  vm.runInContext(script('webm')+'\nthis.WebM=PubCastWebM',scope);
+  const mux=new scope.WebM();
+  const packet=ms=>({timestamp:ms*1000,duration:20000,byteLength:3,type:'key',copyTo:out=>out.set([1,2,3])});
+  mux.packet(false,packet(0),{decoderConfig:{description:new Uint8Array(19)}});
+  assert.throws(()=>mux.checkpoint(1000),/header/);
+  const description=new Uint8Array(19);
+  description.set(new TextEncoder().encode('OpusHead'));
+  description.set([1,2,56,1],8);
+  mux.packet(false,packet(20),{decoderConfig:{description}});
+  mux.packet(false,packet(1000),{});
+  const head=mux.checkpoint(1000);
+  assert.deepEqual(Array.from(head.slice(0,4)),[0x1a,0x45,0xdf,0xa3]);
+  assert.throws(()=>mux.packet(false,packet(999),{}),/behind/);
+  const cluster=mux.checkpoint(1020,true);
+  assert.deepEqual(Array.from(cluster.slice(0,4)),[0x1f,0x43,0xb6,0x75]);
+});
+
+test('an in-flight scene keeps its place ahead of the next pulse',async()=>{
+  const {output,run,scene,edge}=compositor();
+  scene(48000,'first');
+  run('self.onmessage({data:{sampling:52800}})');
+  edge(60000,true);
+  await run('through=94080;drain()');
+  assert.deepEqual(output,[[0,'first']]);
+  scene(52800,'second');
+  await run('drain()');
+  assert.deepEqual(output,[[0,'first'],[100000,'second'],[250000,'second+pulse']]);
+  assert.equal(run('stats.lateScenes'),0);
+});
+
+test('a hung or abandoned scene cannot pin the journal indefinitely',async()=>{
+  for(const abandoned of [true,false]){
+    const {output,run,scene,edge}=compositor();
+    scene(48000,'first');
+    run('self.onmessage({data:{sampling:52800}})');
+    edge(60000,true);
+    if(abandoned)run('self.onmessage({data:{abandoned:52800}})');
+    await run('through='+(abandoned?94080:148800)+';drain()');
+    assert.deepEqual(output,[[0,'first'],[250000,'first+pulse']]);
+    if(!abandoned)scene(52800,'late');
+    await run('drain()');
+    assert.equal(run('stats.lateScenes'),1);
+    assert.equal(output.length,2);
+  }
+});

@@ -1,0 +1,214 @@
+/* Studio encoder. The audio sample that produced the picture or reference
+ * edge determines its time. Receipt and draw completion are not clocks. */
+'use strict';
+importScripts('./production25d_webm.js');
+let writer, canvas, ctx, held, lit=false, failed=false;
+let video, audio, mux, rate, start, stop, pcmEnd=false, finished=false, draining=false;
+let sampling, requested=false, through, lastScene, nextEnd=1000, lastKey=-Infinity, lastPicture=-Infinity;
+const buffers=[], pictures=[];
+const stats={maxSceneGapMs:0,sceneHolds:0,lateScenes:0,lateEdges:0,coalesced:0,submitted:0,encoded:0};
+function fail(error) {
+  if(failed||finished)return;
+  failed=true;
+  held?.close();
+  for(const item of pictures)item.frame?.close();
+  self.postMessage({error:error.message||'Studio recording output failed'});
+}
+const us=at=>Math.round((at-start)*1e6/rate);
+function publish(at,edge) {
+  const timestamp=us(at);
+  let output;
+  if(held&&!lit)output=new VideoFrame(held,{timestamp});
+  else {
+    if(held){
+      ctx.drawImage(held,0,0);
+      ctx.fillStyle='#ff2020';
+      ctx.fillRect(34,28,42,8);
+    } else {
+      ctx.fillStyle='#000';
+      ctx.fillRect(0,0,canvas.width,canvas.height);
+    }
+    output=new VideoFrame(canvas,{timestamp,alpha:'discard'});
+  }
+  if(writer){
+    writer.write(output).then(()=>{if(!edge)self.postMessage({written:true});},fail).finally(()=>output.close());
+    return;
+  }
+  try {
+    if(video.encodeQueueSize>60)throw Error('Video encoder backlog');
+    const keyFrame=timestamp-lastKey>=2000000;
+    video.encode(output,{keyFrame});
+    stats.submitted++;
+    if(keyFrame)lastKey=timestamp;
+  } finally { output.close(); }
+}
+function picture(data) {
+  if(failed||finished){data.frame?.close();return;}
+  const edge='lit' in data;
+  if(!Number.isSafeInteger(data.at))throw Error('Missing picture sample clock');
+  if(writer){
+    if(edge)lit=data.lit;
+    else {held?.close();held=data.frame;}
+    if(held||!edge)publish(data.at,edge);
+    return;
+  }
+  if(!edge){
+    if(data.at===sampling)sampling=undefined;
+    self.postMessage({written:true});
+  }
+  if(pictures.length>=64){data.frame?.close();throw Error('Studio scene queue exceeded');}
+  pictures.push(data);
+}
+function renderUntil(exclusive) {
+  if(!video)return;
+  pictures.sort((a,b)=>a.at-b.at);
+  while(pictures.length && pictures[0].at<exclusive){
+    const at=pictures[0].at;
+    let scene=false;
+    const late=at<=lastPicture||(at>=start&&Math.round(us(at)/1000)<mux.committed);
+    // Merge only same-sample changes. Never backdate a stale picture.
+    do {
+      const item=pictures.shift();
+      if('lit' in item){
+        // The ordered edge port still determines the next picture after
+        // a missed deadline, including turning off a previously lit pulse.
+        lit=item.lit;
+        if(late)stats.lateEdges++;
+      } else if(late) {
+        item.frame?.close();
+        stats.lateScenes++;
+      } else {
+        if(scene)stats.coalesced++;
+        held?.close();held=item.frame;scene=true;
+      }
+    } while(pictures.length&&pictures[0].at===at);
+    if(!late&&at>=start&&(held||scene)){
+      if(scene){
+        const gap=Math.round((at-(lastScene??start))*1000/rate);
+        stats.maxSceneGapMs=Math.max(stats.maxSceneGapMs,gap);
+        if(gap>=250)stats.sceneHolds++;
+        lastScene=at;
+      }
+      publish(at,!scene);
+      lastPicture=at;
+    }
+  }
+}
+function output(end,final=false){
+  const bytes=mux.checkpoint(end,final);
+  if(bytes)self.postMessage({bytes,stopFrame:final?through:start+Math.round(end*rate/1000),stats},[bytes.buffer]);
+}
+async function drain(){
+  if(draining||failed||finished||start===undefined)return;
+  draining=true;
+  try{
+    while(!failed){
+      const final=stop!==undefined && (pcmEnd||through>=stop);
+      let until=final?Math.min(stop,through):through-Math.ceil(rate*.35);
+      // Allow an in-flight draw to return, but a hung page must not
+      // indefinitely block the journal.
+      if(!final&&sampling!==undefined&&through-sampling<2*rate)until=Math.min(until,sampling);
+      renderUntil(until);
+      const safeMs=Math.floor((until-start)*1000/rate);
+      if(final){
+        const truncated=through!==stop;
+        if(video){
+          const tail=Math.round((through-(lastScene??start))*1000/rate);
+          stats.maxSceneGapMs=Math.max(stats.maxSceneGapMs,tail);
+          if(tail>=250)stats.sceneHolds++;
+        }
+        await Promise.all([audio.flush(),video?.flush()]);
+        if(failed)return;
+        output(Math.round((through-start)*1000/rate),true);
+        if(truncated)throw Error('Recording end clock mismatch');
+        if(stats.encoded!==stats.submitted)throw Error('Video encoder lost recorded frames');
+        finished=true;
+        self.postMessage({stopped:true});
+        return;
+      }
+      const available=Math.min(safeMs,mux.audioThrough);
+      const boundary=available>=nextEnd?nextEnd:Math.floor(available/20)*20;
+      if(boundary<=mux.committed||(!requested&&boundary<nextEnd))break;
+      requested=false;
+      if(video)await video.flush();
+      if(failed)return;
+      output(boundary);
+      if(boundary===nextEnd)nextEnd+=1000;
+    }
+  }catch(e){fail(e);}
+  finally{draining=false;}
+}
+function consume(){
+  if(start===undefined||failed||finished)return;
+  while(buffers.length && (stop!==undefined || buffers.at(-1).first-buffers[0].first>rate*.12)){
+    const b=buffers.shift();
+    const first=Math.max(b.first,start),end=Math.min(stop??Infinity,b.first+b.count);
+    if(end<=first)continue;
+    if(through!==first)throw Error('Recording audio sample discontinuity');
+    if(audio.encodeQueueSize>100)throw Error('Audio encoder backlog');
+    const n=end-first,offset=first-b.first;
+    const data=new Float32Array(n*2);
+    data.set(b.left.subarray(offset,offset+n));
+    data.set(b.right.subarray(offset,offset+n),n);
+    const block=new AudioData({format:'f32-planar',sampleRate:rate,numberOfChannels:2,
+      numberOfFrames:n,timestamp:us(first),data});
+    try{audio.encode(block);}finally{block.close();}
+    through=end;
+  }
+  void drain();
+}
+function init(data) {
+  rate=data.audio?.sampleRate||data.rate;
+  const config=data.video||data.output&&data;
+  if(config){
+    canvas=new OffscreenCanvas(config.width,config.height);
+    ctx=canvas.getContext('2d',{alpha:false});
+    if(!ctx)throw Error('No recording compositor');
+    data.pulses.onmessage=({data})=>{try{picture(data);}catch(e){fail(e);}};
+  }
+  if(data.output){
+    writer=data.output.getWriter();start=0;
+    self.postMessage({ready:true});return;
+  }
+  mux=new PubCastWebM(data.video);
+  const encoder=isVideo=>({error:fail,output:(chunk,meta)=>{
+    try{mux.packet(isVideo,chunk,meta);if(isVideo)stats.encoded++;}
+    catch(e){fail(e);}
+  }});
+  if(data.video){
+    video=new VideoEncoder(encoder(true));
+    video.configure(data.video);
+  }
+  audio=new AudioEncoder(encoder(false));
+  audio.configure(data.audio);
+  let ready=false;
+  data.pcm.onmessage=({data:b})=>{
+    if(failed||finished)return;
+    try{
+      if(b.ended)pcmEnd=true;
+      else {
+        buffers.push(b);
+        if(start===undefined){
+          if(!ready){self.postMessage({ready:true});ready=true;}
+          while(buffers.length>2&&b.first-buffers[0].first>rate*.25)buffers.shift();
+        }
+      }
+      consume();
+    }catch(e){fail(e);}
+  };
+}
+self.onmessage=({data})=>{
+  if(failed||finished)return;
+  try {
+    if(data.init||data.output)init(data);
+    else if('start' in data){start=through=data.start;consume();}
+    else if('stop' in data){stop=data.stop;if(data.interrupted)pcmEnd=true;consume();}
+    else if(Number.isSafeInteger(data.sampling))sampling=data.sampling;
+    else if(Number.isSafeInteger(data.abandoned)&&sampling===data.abandoned){
+      sampling=undefined;
+      stats.lateScenes++;
+    }
+    else if(data.request){requested=true;void drain();}
+    else if('frame' in data)picture(data);
+  } catch(e){fail(e);}
+};
