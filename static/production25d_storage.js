@@ -164,6 +164,38 @@
    };
   });
  }
- return {open,save,saveSource,read,list,archive,saveArchive,beginCapture,renewCapture,appendCapture,
+ // The same transactions run in the worker and on browsers without Worker.
+ // Each capture writer keeps ownership of its pending bytes until strict
+ // commit is acknowledged. Never retry a write with an uncertain outcome.
+ const writerURL=typeof document!=="undefined" && document.currentScript?.src &&
+   typeof Worker==="function" && new URL("./production25d_journal_worker.js",document.currentScript.src);
+ let worker,serial=0;
+ const requests=new Map();
+ function journal(operation,local){
+  if(!writerURL)return local;
+  return (...args)=>new Promise((resolve,reject)=>{
+   if(!worker){
+    const channel=new Worker(writerURL);
+    worker=channel;
+    channel.onmessage=({data:{key,error}})=>{
+     const request=requests.get(key);
+     if(!request)return;
+     requests.delete(key);
+     if(error)request.reject(Error(error));else request.resolve();
+    };
+    channel.onerror=channel.onmessageerror=()=>{
+     if(worker!==channel)return;
+     channel.terminate();worker=null;
+     for(const request of requests.values())request.reject(Error("Local recording worker failed. Check the capture journal."));
+     requests.clear();
+    };
+   }
+   const key=++serial;
+   worker.postMessage({key,operation,args});
+   requests.set(key,{resolve,reject});
+  });
+ }
+ return {open,save,saveSource,read,list,archive,saveArchive,beginCapture,
+  renewCapture:journal('renew',renewCapture),appendCapture:journal('append',appendCapture),
   releaseCapture,listCaptures,claimCapture,readCapture,LEASE_MS};
 });

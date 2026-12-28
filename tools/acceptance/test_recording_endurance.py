@@ -13,8 +13,11 @@ from pathlib import Path
 from contextlib import contextmanager
 
 import numpy as np
+import pytest
 
-from tests.test_production25d_browser import production_browser,production_server,studio,wait_for_actors,GL_ARGS
+from tools.acceptance.measure_recorded_clacker import measure, decoded_pulses
+
+from tests.test_production25d_browser import production_browser,production_server,production_data,production_password,wait_for_actors,GL_ARGS
 from tests.test_human_profile_onboarding_browser import fresh_host
 from tests.test_independent_guest_hosts import setup
 from tests.test_guest_identity import CONSENTS
@@ -86,6 +89,25 @@ def download_selected(page, selection, destination):
     download.value.save_as(destination)
 
 
+@pytest.fixture
+def studio(production_server, production_browser, production_password):
+    base, _, _ = production_server
+    context = production_browser.new_context(viewport={"width": 1440, "height": 1000})
+    try:
+        page = context.new_page()
+        page.problems = []
+        page.on("pageerror", lambda error: page.problems.append(str(error)))
+        page.goto(base + "/login?next=%2Fstatic%2Fproduction25d.html")
+        page.fill("#loginUser", "engineer")
+        page.fill("#loginPass", production_password)
+        page.click("#loginBtn")
+        page.wait_for_url(base + "/static/production25d.html")
+        page.wait_for_function("document.documentElement.dataset.production25d === 'ready'")
+        yield page, context
+    finally:
+        context.close()
+
+
 def test_thirty_minute_program_two_admitted_peers_and_reload(studio,production_browser,production_server,tmp_path):
     page,context=studio;base,owner,host=production_server
     headers={'Authorization':'Bearer '+owner['access_token']}
@@ -109,7 +131,7 @@ def test_thirty_minute_program_two_admitted_peers_and_reload(studio,production_b
                 assert host.post('/api/guests/entries/'+entry+'/approve',headers=headers,json={'fingerprint':pending['fingerprint']}).status_code==200
                 lease=host.post('/api/guests/status',json={'poll_token':challenge['poll_token']}).json()
                 assert person['user_id']==lease['user_id']
-            browser=production_browser.browser_type.launch(args=GL_ARGS);browsers.append(browser)
+            browser=production_browser.browser_type.launch(args=GL_ARGS, executable_path=os.environ.get("PLAYWRIGHT_CHROMIUM_EXECUTABLE") or None, chromium_sandbox=True);browsers.append(browser)
             ctx,peer=contributor(browser,base,lease,room,frequency);peers.append((ctx,peer))
         page.wait_for_function('PubcastProgramAudio.inputs.size===2');meter(page)
         page.wait_for_function('bands().every(n=>n>-35)');page.click('#record')
@@ -190,7 +212,37 @@ def test_thirty_minute_program_two_admitted_peers_and_reload(studio,production_b
         reference=session['syncReferences'][0]
         audio={m['sequence'] for m in reference['audioMarks']};visual={m['sequence'] for m in reference['videoMarks']}
         report['sync_observations']={'audio_marks':len(audio),'video_marks':len(visual),'missing_visual_sequences':sorted(audio-visual),'encoded_pixel_alignment':'not inferred from paint timestamps'}
-        report['status']='PASS_FOR_'+str(target_seconds)+'_SECOND_PROGRAM_AUDIO_ENDURANCE_ONLY';save();print('ENDURANCE_REPORT',path,flush=True)
+        result = measure(video, tmp_path / 'clacker-reference.webm', session, 30)
+        report['encoded_sync'] = result
+        save()
+        # Also compare against raw PCM as imported by tools that concatenate
+        # samples without filling timestamp gaps. Never adjust the take.
+        stem, = [s for s in session['sourceTracks'] if s['kind'] == 'sync-reference']
+        pcm = decoded_pulses(tmp_path / 'clacker-reference.webm', packet_timing=False)
+        pcm += stem['offsetMs'] / 1000
+        video_times = [t for row in result['measurements'] for t in row['video']]
+        report['pcm_seconds'] = pcm.tolist()
+        assert len(pcm) == len(video_times)
+        offsets = (np.asarray(video_times) - pcm) * 1000
+        report['video_minus_pcm_ms'] = offsets.tolist()
+        save()
+        assert np.all(np.abs(np.diff(pcm) - 15) <= .02)
+        assert np.all(np.abs(offsets) < 250), offsets
+        assert session['media']['syncWindow']['maxClockGapMs'] < 250
+        origin = session['media']['offsetMs']
+        assert abs(stem['offsetMs'] - origin) < 50
+        initial = [voice for voice in voices if abs(voice['offsetMs'] - origin) < 50]
+        assert len(initial) == 2
+        if target_seconds >= 900:
+            rejoined, = [voice for voice in voices if voice not in initial]
+            assert report['explicit_rejoin'] and rejoined['offsetMs'] - origin >= 900_000
+        assert result['reference_interval_seconds'] == 15
+        assert result['matched'] >= target_seconds // 15
+        assert result['matched'] == result['expected_in_manifest']
+        assert not (result['unexpected'] or result['duplicates'] or any(result['unattributed_seconds'].values()))
+        assert result['worst_absolute_offset_ms'] < 250, result['measurements']
+        assert not page.problems
+        report['status']='PASS_FOR_'+str(target_seconds)+'_SECOND_LOCAL_RECORDING';save();print('ENDURANCE_REPORT',path,flush=True)
     finally:
         try:
             report['last_audio_reports']=page.evaluate('window.enduranceAudioReports||[]')

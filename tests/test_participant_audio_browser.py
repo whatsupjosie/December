@@ -14,7 +14,7 @@ from datetime import datetime
 import numpy as np
 from playwright.sync_api import Error as BrowserError
 
-from tests.test_production25d_browser import production_browser, production_server, studio, wait_for_actors
+from tests.test_production25d_browser import production_browser, production_server, production_data, production_password, studio, wait_for_actors
 
 
 def contributor(browser, base, auth, room, frequency):

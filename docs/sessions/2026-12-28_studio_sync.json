@@ -1,0 +1,310 @@
+{
+  "six": {
+    "seconds": 363.13622568000005,
+    "encoded_seconds": 366.589,
+    "bytes": 21726864,
+    "chunks": 336,
+    "clock": {
+      "markerPath": "audio-worklet",
+      "startFrame": 847872,
+      "maxClockGapMs": 49,
+      "baseLatencyMs": 46,
+      "stopFrame": 17026304
+    },
+    "checkpoints": [
+      {
+        "minute": 1,
+        "program": "wide",
+        "guest_count": 2,
+        "committed_bytes": 3165600,
+        "receiver_fault": false
+      },
+      {
+        "minute": 2,
+        "program": "anchor",
+        "guest_count": 2,
+        "committed_bytes": 7592308,
+        "receiver_fault": false
+      },
+      {
+        "minute": 3,
+        "program": "coanchor",
+        "guest_count": 2,
+        "committed_bytes": 11303013,
+        "receiver_fault": false
+      },
+      {
+        "minute": 4,
+        "program": "two",
+        "guest_count": 2,
+        "committed_bytes": 14073923,
+        "receiver_fault": false
+      },
+      {
+        "minute": 5,
+        "program": "presentation",
+        "guest_count": 2,
+        "committed_bytes": 17560930,
+        "receiver_fault": false
+      },
+      {
+        "minute": 6,
+        "program": "wide",
+        "guest_count": 2,
+        "committed_bytes": 21315024,
+        "receiver_fault": false
+      }
+    ],
+    "injected_stall_ms": 900,
+    "tracks": [
+      {
+        "kind": "program",
+        "durationMs": 366875,
+        "offsetMs": 16311,
+        "incomplete": false
+      },
+      {
+        "kind": "sync-reference",
+        "durationMs": 366876,
+        "offsetMs": 16311,
+        "incomplete": false
+      },
+      {
+        "kind": "voice",
+        "durationMs": 366875,
+        "offsetMs": 16311,
+        "incomplete": false
+      },
+      {
+        "kind": "voice",
+        "durationMs": 366875,
+        "offsetMs": 16311,
+        "incomplete": false
+      }
+    ],
+    "hashes": {
+      "media_sha256": "1ae5c29cd991d6f4168c931902f977e14d4b1512700a95f36b4a3357834ce3b7",
+      "reopened_sha256": "1ae5c29cd991d6f4168c931902f977e14d4b1512700a95f36b4a3357834ce3b7",
+      "clacker_sha256": "9c92d665ec08b01bca14c13ffde29cc6b6ec7e18bdd6ec984d22872c0a367204"
+    },
+    "decoded_audio": [
+      {
+        "at": 1,
+        "amplitudes": [
+          0.08481843652851809,
+          0.08509362357426234
+        ]
+      },
+      {
+        "at": 146.6356,
+        "amplitudes": [
+          0.07915620194937444,
+          0.05693041979469326
+        ]
+      },
+      {
+        "at": 364.589,
+        "amplitudes": [
+          0.08467206142434823,
+          0.060577487850889414
+        ]
+      }
+    ],
+    "markers": 24,
+    "worst_ms": 181.0,
+    "within_one_frame_at_30_fps": 5,
+    "video_minus_continuous_pcm_ms": [
+      24.0,
+      36.0,
+      108.0,
+      48.0,
+      61.0,
+      14.0,
+      30.0,
+      59.0,
+      28.0,
+      14.0,
+      49.0,
+      158.0,
+      80.0,
+      43.0,
+      159.0,
+      30.0,
+      80.0,
+      63.0,
+      68.0,
+      74.0,
+      31.0,
+      54.0,
+      28.0,
+      17.0
+    ],
+    "video_minus_reference_playback_ms": [
+      24.0,
+      36.0,
+      108.0,
+      48.0,
+      61.0,
+      14.0,
+      30.0,
+      59.0,
+      28.0,
+      14.0,
+      49.0,
+      158.0,
+      102.0,
+      65.0,
+      181.0,
+      52.0,
+      102.0,
+      85.0,
+      90.0,
+      96.0,
+      53.0,
+      76.0,
+      50.0,
+      39.0
+    ],
+    "pcm_interval_seconds": [
+      15.0,
+      15.0,
+      15.0,
+      15.0,
+      15.0,
+      15.0,
+      15.0,
+      15.0,
+      15.0,
+      15.0,
+      15.0,
+      15.0,
+      15.0,
+      15.0,
+      15.0,
+      15.0,
+      15.0,
+      15.0,
+      15.0,
+      15.0,
+      15.0,
+      15.0,
+      15.0
+    ]
+  },
+  "recheck": {
+    "seconds": 126.45417643000019,
+    "encoded_seconds": 131.861,
+    "bytes": 6325258,
+    "chunks": 116,
+    "clock": {
+      "markerPath": "audio-worklet",
+      "startFrame": 1656832,
+      "maxClockGapMs": 32,
+      "baseLatencyMs": 46,
+      "stopFrame": 7479296
+    },
+    "checkpoints": [
+      {
+        "minute": 1,
+        "program": "wide",
+        "guest_count": 2,
+        "committed_bytes": 2345358,
+        "receiver_fault": false
+      },
+      {
+        "minute": 2,
+        "program": "anchor",
+        "guest_count": 2,
+        "committed_bytes": 5746256,
+        "receiver_fault": false
+      }
+    ],
+    "injected_stall_ms": 0,
+    "tracks": [
+      {
+        "kind": "program",
+        "durationMs": 132031,
+        "offsetMs": 32244,
+        "incomplete": false
+      },
+      {
+        "kind": "voice",
+        "durationMs": 132031,
+        "offsetMs": 32245,
+        "incomplete": false
+      },
+      {
+        "kind": "sync-reference",
+        "durationMs": 132031,
+        "offsetMs": 32245,
+        "incomplete": false
+      },
+      {
+        "kind": "voice",
+        "durationMs": 132031,
+        "offsetMs": 32244,
+        "incomplete": false
+      }
+    ],
+    "hashes": {
+      "media_sha256": "5ce258f5d53616ca3188ced9cb1c59dd6e70b5dd247b73e7d24de7496d6551f3",
+      "reopened_sha256": "5ce258f5d53616ca3188ced9cb1c59dd6e70b5dd247b73e7d24de7496d6551f3",
+      "clacker_sha256": "2474ab9eb2e99482d5be2990308cec177409484edb82bc7620a7371393c1f1df"
+    },
+    "decoded_audio": [
+      {
+        "at": 1,
+        "amplitudes": [
+          0.08207588973628775,
+          0.038855531502484414
+        ]
+      },
+      {
+        "at": 52.7444,
+        "amplitudes": [
+          0.08358832126640717,
+          0.08337539498037849
+        ]
+      },
+      {
+        "at": 129.861,
+        "amplitudes": [
+          0.055847175203480856,
+          0.054917095414701106
+        ]
+      }
+    ],
+    "markers": 8,
+    "worst_ms": 124.0,
+    "within_one_frame_at_30_fps": 5,
+    "video_minus_continuous_pcm_ms": [
+      -28.0,
+      32.0,
+      69.0,
+      -31.0,
+      76.0,
+      124.0,
+      5.0,
+      1.0
+    ],
+    "video_minus_reference_playback_ms": [
+      -28.0,
+      32.0,
+      69.0,
+      -31.0,
+      76.0,
+      124.0,
+      5.0,
+      1.0
+    ],
+    "pcm_interval_seconds": [
+      15.0,
+      15.0,
+      15.0,
+      15.0,
+      15.0,
+      15.0,
+      15.0
+    ]
+  }
+}

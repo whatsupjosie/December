@@ -3,13 +3,15 @@ import array
 import hashlib
 import json
 import math
+import os
 import subprocess
 
 import numpy as np
+import psutil
 import pytest
 from playwright.sync_api import Error as BrowserError
 
-from tests.test_production25d_browser import production_browser, production_server, studio, wait_for_actors, GL_ARGS
+from tests.test_production25d_browser import production_browser, production_server, production_data, production_password, studio, wait_for_actors, GL_ARGS
 
 
 def start(page):
@@ -46,6 +48,11 @@ def test_actual_renderer_crash_recovers_committed_video_and_program_audio(studio
     recovery.wait_for()
     fresh.wait_for_function("Array.from(document.querySelectorAll('#captureRecoveryList button')).every(b=>!b.disabled)", timeout=25000)
     fresh.evaluate("async()=>{for(const row of await PubCast25DStore.listCaptures())if(row.kind==='audio-source')await PubCast25DStudio.recoverCapture(row.id);}")
+    # Keep the same recovery target through the periodic lease refresh. A
+    # replacement between pointer down and pointer up loses the operator's click.
+    recovery.focus()
+    fresh.wait_for_timeout(3600)
+    assert recovery.evaluate("button => document.activeElement === button"), original
     recovery.click()
     fresh.wait_for_function("playback.readyState>=2&&playback.videoWidth===1280", timeout=20000)
     fresh.evaluate('playback.play()');fresh.wait_for_function('playback.currentTime>.1')
@@ -197,7 +204,7 @@ def test_version_two_store_upgrade_preserves_completed_take_and_server_receipt(p
 def test_full_browser_process_crash_preserves_take_in_reopened_profile(production_browser, production_server, tmp_path):
     base,auth,_=production_server;profile=tmp_path/'browser-profile';contexts=[]
     def reopen():
-        ctx=production_browser.browser_type.launch_persistent_context(str(profile),args=GL_ARGS,viewport={'width':1280,'height':1000})
+        ctx=production_browser.browser_type.launch_persistent_context(str(profile),args=GL_ARGS,executable_path=os.environ.get("PLAYWRIGHT_CHROMIUM_EXECUTABLE") or None,chromium_sandbox=True,viewport={'width':1280,'height':1000})
         contexts.append(ctx)
         ctx.add_init_script("sessionStorage.setItem('pubcast_token',"+json.dumps(auth['access_token'])+");sessionStorage.setItem('pubcast_user',JSON.stringify({username:'engineer',role:'owner'}));")
         page=ctx.new_page();page.goto(base+'/static/production25d.html')
@@ -207,11 +214,20 @@ def test_full_browser_process_crash_preserves_take_in_reopened_profile(productio
         context,page=reopen();start(page);page.click('#record')
         page.wait_for_function('PubCast25DStudio.state().journal?.chunks>=2')
         before=page.evaluate('async()=>(await PubCast25DStore.listCaptures())[0]')
-        # This kills Chromium itself, rather than closing the recording page cleanly.
-        try:
-            context.new_cdp_session(page).send('Browser.crash')
-        except BrowserError:
-            pass
+        # Browser.crash can leave a synchronous CDP caller waiting for a
+        # reply from a dead browser. Kill only this test's disposable browser.
+        # A unique profile and direct process ancestry are both required.
+        targets = []
+        for child in psutil.Process().children(recursive=True):
+            try:
+                args = child.cmdline()
+            except psutil.NoSuchProcess:
+                continue
+            if f'--user-data-dir={profile}' in args and not any(a.startswith('--type=') for a in args):
+                targets.append(child)
+        browser_process, = targets
+        with context.expect_event('close', timeout=15000):
+            browser_process.kill()
         context,fresh=reopen()
         original=fresh.evaluate("""async id=>{const r=await PubCast25DStore.readCapture(id),b=await PubCast25DCapture.assemble(r);return {bytes:b.size,hash:await PubCast25DCapture.digest(b)};}""",before['id'])
         assert original['bytes']>=before['bytes']>1000
@@ -227,3 +243,51 @@ def test_full_browser_process_crash_preserves_take_in_reopened_profile(productio
         for context in contexts:
             try:context.close()
             except BrowserError:pass
+
+
+def test_storage_delays_cannot_stagger_initial_stems_or_extend_take(studio):
+    page, _ = studio
+    start(page)
+    page.evaluate("""async () => {
+      const audio = PubcastProgramAudio, ctx = audio.ensureContext();
+      await ctx.resume();
+      const osc = ctx.createOscillator(), dest = ctx.createMediaStreamDestination();
+      osc.connect(dest); osc.start();
+      audio.attachInput('timing-probe', dest.stream);
+      window.starts = []; window.stops = [];
+      for (const [method, observations] of [['start', starts], ['stop', stops]]) {
+        const native = MediaRecorder.prototype[method];
+        MediaRecorder.prototype[method] = function(...args) {
+          observations.push(performance.now());
+          return native.apply(this, args);
+        };
+      }
+      const store = PubCast25DStore, begin = store.beginCapture, read = store.readCapture;
+      store.beginCapture = async row => {
+        await begin(row);
+        if (row.sourceKind === 'sync-reference')
+          await new Promise(resolve => window.armReference = resolve);
+        if (row.sourceId === 'timing-probe') window.voiceReady = true;
+      };
+      store.readCapture = async id => {
+        await new Promise(resolve => setTimeout(resolve, 1000));
+        return read(id);
+      };
+    }""")
+    page.click('#record')
+    page.wait_for_function('window.armReference && window.voiceReady')
+    assert page.evaluate('starts') == []
+    page.evaluate('armReference()')
+    page.wait_for_function('PubCast25DStudio.state().journal?.chunks >= 2')
+    page.click('#recordStop')
+    page.wait_for_function('!PubCast25DStudio.state().recording')
+    starts, stops = page.evaluate('[starts, stops]')
+    assert len(starts) == len(stops) == 3
+    assert max(starts) - min(starts) < 50
+    assert max(stops) - min(stops) < 50
+    session = page.evaluate('async () => (await PubCast25DStore.list())[0]')
+    assert len(session['sourceTracks']) == 2
+    for track in [session['media'], *session['sourceTracks']]:
+        assert abs(track['durationMs'] - (stops[0] - starts[0])) < 100
+        assert track['bytes'] > 0 and not track['incomplete']
+    assert not page.problems

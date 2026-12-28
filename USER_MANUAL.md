@@ -4527,3 +4527,15 @@ On the full PubCast host, private live turns can send a technical review to Jere
 PubPartner checks both audience and visibility before using private memories. Public takes priority. Shared rooms, shared labels and unrecognized labels prevent private recall and automatic private capture. Spaces and capitalization are ignored. Setting `max_memories=0` clears the recalled memory list for that turn. It does not erase stored history, disable synchronization or clear other conversation context.
 
 If Horizon enrollment changes while a response is being generated, the old turn skips capture on the replacement device. The capture receipt reports `enrollment_changed`.
+
+### Studio recording and sync checks — 2026-12-28
+
+Use **START PRODUCTION**, **START RECORDING** and **STOP RECORDING** in the 2.5D Live Studio as usual. The recorder waits for the initial local files to be ready before it starts Program, the reference and any connected voice tracks. A guest who joins later gets a separate segment. Allow saving to finish before closing the page.
+
+The separate SYNC track carries a short pulse every 15 seconds on the production clock. The red dash belongs on the picture. Blackout keeps the picture black. On supported browsers the clock can mark the last visible Program frame while the stage is busy drawing the next one. This cannot restore motion that the renderer missed.
+
+**CHECK SYNC** beside a take means that elapsed recording time and the audio clock differed by at least 250 ms at a checkpoint. Keep the originals. Compare the recorded dash and SYNC pulse at several points before relying on the timing. The absence of a warning cannot certify the encoded picture, speakers or other devices.
+
+The downloaded manifest records the sample range and largest observed clock difference in `media.syncWindow`. The `audio-worklet` marker path sends the timing directly to a recording worker. The `canvas` path uses browser canvas capture and is sensitive to a busy rendering thread. The Studio and guest sender request a 46 ms audio buffer. Actual monitoring delay depends on the browser and device.
+
+Signed by ChatGPT (OpenAI), 2026-12-28.

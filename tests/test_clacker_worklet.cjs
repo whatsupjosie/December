@@ -29,3 +29,35 @@ test('audio-clock reference preserves exact fifteen-second samples while main th
   assert.equal(processor.process([],[[new Float32Array(128)]]),false);
   assert.throws(()=>new scope.Type({processorOptions:{originFrame:NaN}}),/Invalid clacker origin/);
 });
+
+test('the recording port gets both edges, mid-pulse reattachment and no audio samples', () => {
+  const scope = vm.createContext({sampleRate:44100, currentFrame:0, Math, Number,
+    AudioWorkletProcessor:class {constructor(){this.port={postMessage(){}};}},
+    registerProcessor:(_, Type)=>{scope.Type=Type;}
+  });
+  vm.runInContext(fs.readFileSync('static/production25d_clacker_worklet.js','utf8'), scope);
+  const processor = new scope.Type({processorOptions:{originFrame:0}});
+  const attach = () => {
+    const events = [];
+    processor.port.onmessage({data:{pulses:{
+      postMessage:value=>events.push(value),close:()=>events.push('closed')
+    }}});
+    return events;
+  };
+  const tick = frame => {
+    scope.currentFrame = frame;
+    processor.process([], [[new Float32Array(128)]]);
+  };
+  const at = 15*44100;
+  const first = attach();
+  tick(at-129);
+  tick(at-1);
+  tick(at+127);
+  const second = attach();
+  tick(at+255);
+  tick(at+22050);
+  tick(at+22178);
+  processor.port.onmessage({data:'stop'});
+  assert.deepEqual(first,[false,true,'closed']);
+  assert.deepEqual(second,[true,false,'closed']);
+});

@@ -561,6 +561,7 @@ async function syncServerVideoCues(){
      if(blackSeq>state.lastPanicSeq){
        state.blackout=remote.blackout===true;
        if(!state.blackout)state.panicActive=false;
+       if(state.blackout)state.programVideo?.submit(false);
        cue("remote_blackout",{enabled:state.blackout});
      }
    }
@@ -679,6 +680,7 @@ function recordedMime(){
  return types.find(x=>MediaRecorder.isTypeSupported?.(x))||"";
 }
 function cleanupMedia(media=state){
+ media.programVideo?.close();media.programVideo=null;
  media.micHandle?.stop();media.micHandle=null;
  for(const track of media.capturedAudioStream?.getTracks()||[])track.stop();
  for(const track of media.videoStream?.getTracks()||[])track.stop();
@@ -738,9 +740,6 @@ async function startRecording(){
         JSON.stringify(stageVoxelProp(placement))!==JSON.stringify(stageVoxelProp(state.voxelProp)))
        throw Error("The saved voxel placement changed. End production and reload the set before recording.");
    }
-   media.videoStream=el.program.captureStream(30);
-   if(!media.videoStream.getVideoTracks().length)throw Error("No video track from program canvas");
-   const combined=new MediaStream([...media.videoStream.getVideoTracks()]);
    const programAudio=window.PubcastProgramAudio;
    if(programAudio?.captureOutputStream || el.mic.checked){
      const AC=window.AudioContext||window.webkitAudioContext;
@@ -762,7 +761,6 @@ async function startRecording(){
        programAudio.configureInput(media.micHandle.id,{muted:state.microphoneMuted,volume:state.microphoneLevel});
        media.micGain=media.micHandle.gain;media.micAnalyser=media.micHandle.analyser;
      }
-     for(const track of media.capturedAudioStream.getAudioTracks())combined.addTrack(track);
    }
    check();
    if(state.clacker?.failed){state.clacker.close();state.clacker=null;}
@@ -777,7 +775,6 @@ async function startRecording(){
      try{check();}catch(e){reference.close();throw e;}
      state.clacker=reference;
    }
-   const rec=new MediaRecorder(combined,mime?{mimeType:mime,videoBitsPerSecond:3000000}:{videoBitsPerSecond:3000000});
    const slateResponse=await slateLookup;check();
    if(slateResponse?.error){
      if(state.slate)throw Error("Could not confirm the active slate. Reconnect before recording this take.");
@@ -794,7 +791,7 @@ async function startRecording(){
      if(!slateResponse.can_edit)throw Error("Ask the director to delegate slate editing before rolling this take.");
      await slateApi.logTake(slate,id);check();
    }
-   capture={id,owner:captureOwner,session:structuredClone(sess),mime:rec.mimeType||mime||"video/webm",syncReferenceId:state.clacker.input.syncReferenceId,
+   capture={id,owner:captureOwner,session:structuredClone(sess),mime:mime||"video/webm",syncReferenceId:state.clacker.input.syncReferenceId,
      sourceId:"p25d_"+sess.packageId+"_"+state.programId,startedAt:new Date(startedAt).toISOString(),
      offsetMs:startedAt-Date.parse(sess.startedAt),...(slate?{slate,title}:{})};
    await Store.beginCapture(capture);check();
@@ -805,8 +802,22 @@ async function startRecording(){
        $("captureStatus").textContent="Recording interrupted: "+e.message+". Available chunks are retained.";
        if(state.recorder)stopRecording({immediate:true}).catch(e=>error(e.message));
      }});
-   await media.sourceRecordings.start();check();
+   await media.sourceRecordings.prepare();check();
    if(state.mediaError)throw state.mediaError;
+   // A running canvas track can queue frames during permission, slate and
+   // storage waits. Create it in the same task that starts the encoders.
+   media.programVideo=await state.clacker.video(el.program,e=>{
+     if(state.recordingId!==id||!state.recorder)return;
+     state.mediaError=state.mediaError||e;
+     stopRecording({immediate:true}).catch(reason=>error(reason.message));
+   });
+   check();
+   if(state.mediaError)throw state.mediaError;
+   media.videoStream=media.programVideo?.stream||el.program.captureStream(30);
+   if(!media.videoStream.getVideoTracks().length)throw Error("No video track from program canvas");
+   const combined=new MediaStream([...media.videoStream.getVideoTracks()]);
+   for(const track of media.capturedAudioStream.getAudioTracks())combined.addTrack(track);
+   const rec=new MediaRecorder(combined,mime?{mimeType:mime,videoBitsPerSecond:3000000}:{videoBitsPerSecond:3000000});
    Object.assign(state,media);adopted=true;
    state.recordingSourceId=capture.sourceId;state.recordingMime=capture.mime;
    state.recordingStartedAt=startedAt;state.recordingId=id;
@@ -823,9 +834,23 @@ async function startRecording(){
      onProgress:p=>{if(!state.mediaError)$("captureStatus").textContent="Saved locally: "+p.bytes+" bytes in "+p.chunks+" checkpoints · checkpoint at "+(p.durationMs/1000).toFixed(1)+" seconds";}});
    stopLease=captureLease(id,captureOwner,e=>{if(!finishing)fail(e);});
    state.captureWriter=writer;
-   rec.ondataavailable=e=>{if(e.data?.size){state.recordingHasData=true;writer.push(e.data,Date.now()-startedAt);}};
+   // The clacker continues across takes. Bound this take by the actual
+   // shared sample clock, independent of delayed storage and Stop events.
+   const frameNow=()=>Math.round(media.audioContext.currentTime*media.audioContext.sampleRate);
+   function checkpoint(){
+     if(capture.durationMs!=null)return capture.durationMs;
+     const elapsed=Math.round(performance.now()-capture.origin);
+     const bounds=capture.syncWindow;
+     bounds.stopFrame=frameNow();
+     const audioMs=(bounds.stopFrame-bounds.startFrame)*1000/media.audioContext.sampleRate;
+     bounds.maxClockGapMs=Math.max(bounds.maxClockGapMs,Math.round(Math.abs(elapsed-audioMs)));
+     return elapsed;
+   }
+   rec.ondataavailable=e=>{if(e.data?.size){state.recordingHasData=true;writer.push(e.data,checkpoint());}};
    rec.onerror=e=>fail(e.error||Error("MediaRecorder error"));
    rec.onstop=()=>{
+    capture.durationMs??=checkpoint();
+    media.sourceRecordings.end();
     if(finishing)return;finishing=true;
     state.recordingPromise=completion;setControls();
     finishRecording(rec,writer,capture,sess).then(resolve,reject).finally(()=>stopLease());
@@ -834,7 +859,16 @@ async function startRecording(){
    // The durable reservation can take time: timestamp capture at actual start.
    startedAt=Date.now();capture.startedAt=new Date(startedAt).toISOString();capture.offsetMs=startedAt-Date.parse(sess.startedAt);
    state.recordingStartedAt=startedAt;
+   capture.origin=performance.now();
+   capture.syncWindow={markerPath:media.programVideo?"audio-worklet":"canvas",startFrame:frameNow(),maxClockGapMs:0,baseLatencyMs:Math.round(1000*media.audioContext.baseLatency)};
+   media.sourceRecordings.start();
    rec.start(1000);
+   state.endEncoders=()=>{
+     capture.durationMs??=checkpoint();
+     media.sourceRecordings.end();
+     if(rec.state!=="inactive")rec.stop();
+   };
+   media.programVideo?.submit(!state.blackout&&!state.panicActive&&!state.remoteProgram);
    state.permissionWatch=window.PubCastRecordPermission.watch(RECORD_ROOM,reason=>{
     $("captureStatus").textContent="Stopped: "+reason+" What was recorded until now is kept.";
     log("REC STOPPED: "+reason);safe(stopRecording);
@@ -867,7 +901,7 @@ async function finishRecording(rec,writer,capture,sess){
    emit("recording.stop",{bytes:blob.size,mime:blob.type,incomplete:!!captureError});
    if(!sess.recordings)sess.recordings=sess.media?[Object.assign({id:sess.id},sess.media)]:[];
    sess.media={id:capture.id,mime:blob.type,bytes:blob.size,sourceId:capture.sourceId,syncReferenceId:capture.syncReferenceId,
-     startedAt:capture.startedAt,offsetMs:capture.offsetMs,durationMs:Date.now()-Date.parse(capture.startedAt),
+     startedAt:capture.startedAt,offsetMs:capture.offsetMs,durationMs:capture.durationMs,syncWindow:capture.syncWindow,
      ...(capture.slate?{slate:capture.slate,title:capture.title,timecode:Core.stageTimecode(capture.offsetMs)}:{}),
      incomplete:!!captureError,journal:{chunks:record.chunks.length,bytes:record.capture.bytes}};
    sess.recordings.push(sess.media);
@@ -885,7 +919,7 @@ async function finishRecording(rec,writer,capture,sess){
    log("REC FAILED "+e.message+(state.recovery?"; unsaved media remains available for recovery":"; committed journal chunks are retained"));
    throw e;
  }finally{
-   state.sourceRecordings=null;state.finalizingTake=false;
+   state.endEncoders=null;state.sourceRecordings=null;state.finalizingTake=false;
    cleanupMedia();state.recorder=null;state.recordingPromise=null;state.recordingComplete=null;state.captureWriter=null;syncSlateSetup();setControls();
  }
 }
@@ -907,7 +941,7 @@ async function stopRecording(options){
   state.recordingStopImmediate=true;
   // PANIC also stops the independent voice and reference encoders now. Without
   // this they kept capturing until the program take's writer had settled.
-  for(const job of state.sourceRecordings?.jobs||[]){try{job.stop();}catch(_){}}
+  state.sourceRecordings?.end();
  }
  if(state.recordingStarting){
    const op=state.recordingStarting;op.cancelled=true;state.recordingStarting=null;
@@ -919,12 +953,12 @@ async function stopRecording(options){
   // onstop is guarded, so the waiting ordinary Stop finishes the same take once.
   if(options?.immediate===true&&state.recorder&&state.recorder.state==="recording"){
    const live=state.recorder;state.finalizingTake=true;
-   try{live.stop();}catch(e){state.mediaError=e;live.onstop();}
+   try{state.endEncoders();}catch(e){state.mediaError=e;live.onstop();}
   }
   return state.recordingPromise;
  }
  if(!state.recorder)return;
- const rec=state.recorder,completion=state.recordingComplete;
+ const rec=state.recorder,completion=state.recordingComplete,end=state.endEncoders;
  state.recordingPromise=completion;setControls();
  try{
   if(!state.recordingStopImmediate&&rec.state==="recording")await waitForFirstData(rec,3000);
@@ -932,7 +966,7 @@ async function stopRecording(options){
   // events. PANIC may already have stopped this encoder while ordinary Stop
   // waited; only the native stop event can finalize its complete journal.
   state.finalizingTake=true;
-  if(rec.state!=="inactive")rec.stop();
+  if(rec.state!=="inactive")end();
  }catch(e){state.mediaError=e;rec.onstop();}
  return completion;
 }
@@ -966,19 +1000,33 @@ async function recoverCapture(id){
    log("INTERRUPTED TAKE RECOVERED "+id);await refreshSessions();await selectSession(sess.id,id);
  }finally{stopLease();await Store.releaseCapture(id,captureOwner).catch(()=>{});}
 }
+let recoveryRefresh=0;
 async function refreshCaptureRecovery(){
  if(!state.storageReady)return;
- const rows=await Store.listCaptures(),list=$("captureRecoveryList");list.replaceChildren();
+ const refresh=++recoveryRefresh;
+ const rows=await Store.listCaptures(),list=$("captureRecoveryList");
+ if(refresh!==recoveryRefresh)return;
  const visible=rows.filter(r=>r.id!==state.recordingId||(!state.recorder&&!state.recordingStarting));
  if(!visible.length){list.textContent="No interrupted recordings found.";return;}
+ // Polling the lease must not remove a focused or pressed recovery target.
+ // The transaction in claimCapture still rechecks ownership at activation.
+ const existing=new Map(Array.from(list.children,button=>[button.dataset.captureId,button]));
+ if(!existing.size)list.textContent="";
  for(const row of visible){
-   const button=document.createElement("button");button.type="button";button.style.cssText="width:100%;min-height:44px;text-align:left;margin:4px 0";
-   button.dataset.captureId=row.id;
+   const id=row.id;
+   let button=existing.get(id);
+   if(!button){
+     button=document.createElement("button");button.type="button";button.style.cssText="width:100%;min-height:44px;text-align:left;margin:4px 0";
+     button.dataset.captureId=id;
+     button.onclick=()=>safe(()=>recoverCapture(id));list.appendChild(button);
+   }
+   existing.delete(id);
    const active=row.leaseUntil>Date.now();
-   button.textContent=(active?"Active in another tab / checking connection: ":"Recover incomplete take: ")+(row.title?row.title+" · ":"")+row.startedAt+" · "+row.bytes+" bytes saved";
+   const text=(active?"Active in another tab / checking connection: ":"Recover incomplete take: ")+(row.title?row.title+" · ":"")+row.startedAt+" · "+row.bytes+" bytes saved";
+   if(button.textContent!==text)button.textContent=text;
    button.disabled=active||!row.bytes||!!state.session;
-   button.onclick=()=>safe(()=>recoverCapture(row.id));list.appendChild(button);
  }
+ for(const button of existing.values())button.remove();
 }
 async function refreshSessions(){
  if(!state.storageReady)return;
@@ -991,7 +1039,7 @@ async function refreshSessions(){
    const btn=document.createElement("button");
    const title=take?.title||session.packageId+" · Take "+(index+1);
    const started=take?.startedAt||session.startedAt;
-   btn.textContent=(session.endedAt?"✓ ":"● ")+(take?.incomplete?"INCOMPLETE · ":"")+title+" · "+started.slice(0,19).replace("T"," ")+(take?.timecode?" · "+take.timecode:"")+" · "+(take?.bytes||0)+" bytes";
+   btn.textContent=(session.endedAt?"✓ ":"● ")+(take?.incomplete?"INCOMPLETE · ":"")+(take?.syncWindow?.maxClockGapMs>=250?"CHECK SYNC · ":"")+title+" · "+started.slice(0,19).replace("T"," ")+(take?.timecode?" · "+take.timecode:"")+" · "+(take?.bytes||0)+" bytes";
    btn.addEventListener("click",()=>safe(()=>selectSession(session.id,take?.id)));
    el.sessionList.appendChild(btn);
   }
@@ -1210,7 +1258,10 @@ function frame(now){
    if(f>0){pr.globalAlpha=Math.min(1,Math.max(0,f));pr.drawImage(lastFrame,0,0);pr.globalAlpha=1;}
    else state.transition=null;
   }
-  if(state.clacker?.paint(el.program,!state.blackout&&!state.remoteProgram))
+  // Send the clean Program frame before drawing the UI's independent dash.
+  if(state.recorder?.state==="recording")
+    state.programVideo?.submit(!state.blackout&&!state.panicActive&&!state.remoteProgram);
+  if(state.clacker?.paint(el.program,!state.blackout&&!state.panicActive&&!state.remoteProgram))
     state.videoStream?.getVideoTracks()[0]?.requestFrame?.();
   state.clacker?.paint(el.preview,!state.remotePreview,false);
   if(state.mediaPublisher&&state.sharedSwitcher?.connected()){
@@ -1346,6 +1397,7 @@ function initializeControls(){
      state.lastBlackoutSeq=Number(result.blackout_seq)||state.lastBlackoutSeq;
    }
    state.blackout=enabled;if(!enabled)state.panicActive=false;
+   if(enabled)state.programVideo?.submit(false);
    setControls();cue("blackout",{enabled,shared:!!state.sharedSwitcher?.connected()});
  }));
  $("scoreLeft").addEventListener("click",()=>safe(()=>{state.scores[0]++;cue("score",{contestant:0,value:state.scores[0]})}));

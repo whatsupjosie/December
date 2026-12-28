@@ -79,7 +79,12 @@
       if (this.context) return this.context;
       const AudioContextCtor = global.AudioContext || global.webkitAudioContext;
       if (!AudioContextCtor) throw new Error("Web Audio API unavailable");
-      this.context = new AudioContextCtor();
+      // Give the recording graph room to render through scheduling jitter.
+      // A missed Web Audio callback loses samples against the canvas clock.
+      // Keep interactive latency on the other desks.
+      this.context = this.options.studioCapture
+        ? new AudioContextCtor({ latencyHint: 0.046 })
+        : new AudioContextCtor();
       this.master = this.context.createGain();
       this.master.gain.value = this.masterVolume;
       this.master.connect(this.context.destination);
@@ -347,7 +352,7 @@
     }
   }
 
-  const runtime = new ProgramAudioRuntime();
+  const runtime = new ProgramAudioRuntime({studioCapture: global.document?.currentScript?.hasAttribute('data-studio-capture')});
   global.PubcastProgramAudio = runtime;
   if (global.HTMLMediaElement) {
     const nativePlay = global.HTMLMediaElement.prototype.play;

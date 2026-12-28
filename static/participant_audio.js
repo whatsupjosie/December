@@ -65,7 +65,8 @@ class ParticipantAudio {
    if(this.closed||generation!==this.generation){media.getTracks().forEach(t=>t.stop());this.check(generation);}
    this.stream=media;if(!media.getAudioTracks().some(t=>t.readyState==='live'))throw Error('No live microphone audio track');
    const r=await this.request('/rooms/'+encodeURIComponent(room)+'/peers','POST',{consent:true});await this.adopt(r,generation);
-   this.context=new AudioContext({sampleRate:r.sample_rate});await this.context.resume();this.check(generation);
+   // Use the Studio's render budget at ingress too, before relay buffering.
+   this.context=new AudioContext({sampleRate:r.sample_rate,latencyHint:0.046});await this.context.resume();this.check(generation);
    if(this.context.sampleRate!==r.sample_rate)throw Error('This device cannot match the production audio sample rate');
    await this.context.audioWorklet.addModule('/static/blackbox_pcm_worklet.js');this.check(generation);
    await this.socket(generation,this.context.sampleRate);this.check(generation);

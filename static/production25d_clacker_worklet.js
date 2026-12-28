@@ -9,7 +9,14 @@ class PubCastClackerProcessor extends AudioWorkletProcessor {
     this.duration = Math.round(sampleRate * .05);
     this.lastSequence = -1;
     this.active = true;
-    this.port.onmessage = event => { if (event.data === 'stop') this.active = false; };
+    this.port.onmessage = ({data}) => {
+      if (data === 'stop') this.active = false;
+      if (data === 'stop' || data?.pulses) {
+        this.pulses?.close();
+        this.pulses = data.pulses;
+        this.lit = undefined;
+      }
+    };
   }
   process(inputs, outputs) {
     if (!this.active) return false;
@@ -29,6 +36,16 @@ class PubCastClackerProcessor extends AudioWorkletProcessor {
         (this.duration - phase) / (sampleRate * .002));
       channel[i] = phase < this.duration ? .25 * Math.max(0, envelope) *
         Math.sin(2 * Math.PI * 1000 * phase / sampleRate) : 0;
+    }
+    // This private port carries only the two visual edges per interval.
+    // It bypasses the rendering thread entirely. Prime a new take mid-cycle.
+    if (this.pulses) {
+      const elapsed = currentFrame + channel.length - 1 - this.origin;
+      const lit = elapsed >= this.interval && elapsed % this.interval < sampleRate * .5;
+      if (lit !== this.lit) {
+        this.lit = lit;
+        this.pulses.postMessage(lit);
+      }
     }
     return true;
   }

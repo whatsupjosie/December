@@ -51,6 +51,55 @@
     context.addEventListener('statechange', clockChanged);
     reference = {
       input,
+      async video(canvas, onError) {
+        if (!global.MediaStreamTrackGenerator || !global.VideoFrame || !global.OffscreenCanvas || !global.Worker)
+          return null;
+        const output = new MediaStreamTrackGenerator({kind:'video'});
+        let worker, timer, pending = 0, ended = false;
+        const close = () => {
+          if (ended) return;
+          ended = true;
+          clearTimeout(timer);
+          worker?.terminate();
+          output.stop();
+        };
+        try {
+          worker = new Worker('/static/production25d_video_worker.js');
+          const {port1, port2} = new MessageChannel();
+          const ready = new Promise((resolve, reject) => {
+            timer = setTimeout(() => reject(Error('Recording compositor startup timed out')), 5000);
+            worker.onerror = worker.onmessageerror = () => reject(Error('Recording compositor unavailable'));
+            worker.onmessage = ({data}) => data.ready ? resolve() : reject(Error(data.error));
+          });
+          worker.postMessage({output:output.writable, pulses:port1, width:canvas.width, height:canvas.height},
+            [output.writable, port1]);
+          await ready;
+          clearTimeout(timer);
+          if (closed || input.failure) throw Error('Recording clock unavailable');
+          node.port.postMessage({pulses:port2}, [port2]);
+          const interrupt = error => { if (!ended) onError(error); };
+          worker.onerror = worker.onmessageerror = () => interrupt(Error('Recording compositor interrupted'));
+          worker.onmessage = ({data}) => {
+            if (data.error) interrupt(Error(data.error));
+            else if (data.written) pending--;
+          };
+          return {
+            stream:new MediaStream([output]), close,
+            submit(visible) {
+              if (ended) return;
+              let frame;
+              try {
+                if (pending >= 8) throw Error('Program video encoder cannot keep up');
+                frame = visible ? new VideoFrame(canvas, {
+                  timestamp:Math.round(performance.now()*1000), alpha:'discard'
+                }) : null;
+                worker.postMessage({frame}, frame ? [frame] : []);
+                pending++;
+              } catch (error) { frame?.close(); interrupt(error); }
+            }
+          };
+        } catch (error) { close(); throw error; }
+      },
       get failed() { return !!input.failure; },
       paint(canvas, visible=true, observeProgram=true) {
         if (closed || !visible || context.state !== 'running') return;

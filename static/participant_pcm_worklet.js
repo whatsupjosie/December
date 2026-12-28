@@ -32,6 +32,7 @@ class ParticipantPCM extends AudioWorkletProcessor {
  constructor(options){
   super();this.ring=new Int16Array(Math.ceil(sampleRate*1.5)+FILTER_RADIUS);this.capacity=this.ring.length-FILTER_RADIUS;this.read=0;this.write=0;this.count=0;this.started=false;this.failed=false;
   this.receivedFrames=0;this.renderedFrames=0;this.firstReceiveFrame=null;this.lastReceiveFrame=null;this.startFrame=null;this.maxReceiveGapFrames=0;this.queueHistory=[];this.nextSnapshotFrame=currentFrame;
+  this.nativeBoundaryBlocks=0;this.tailFrames=0;
   this.phase=0;this.consumedFrames=0;this.rate=1;this.averageQueue=0;this.targetQueue=0;
   if(options.processorOptions.rate!==sampleRate)throw Error('Audio sample rate mismatch');
   this.port.onmessage=e=>{
@@ -53,6 +54,7 @@ class ParticipantPCM extends AudioWorkletProcessor {
    queuedFrames:this.count,capacityFrames:this.capacity,incomingFrames,
    receivedFrames:this.receivedFrames,renderedFrames:this.renderedFrames,
    consumedFrames:this.consumedFrames,playoutRate:this.rate,averageQueue:this.averageQueue,
+   nativeBoundaryBlocks:this.nativeBoundaryBlocks,tailFrames:this.tailFrames,
    firstReceiveFrame:this.firstReceiveFrame,lastReceiveFrame:this.lastReceiveFrame,
    startFrame:this.startFrame,maxReceiveGapFrames:this.maxReceiveGapFrames,
    queueHistory:this.queueHistory}});
@@ -81,8 +83,25 @@ class ParticipantPCM extends AudioWorkletProcessor {
   const passthrough=this.rate===1&&this.phase===0;
   const needed=passthrough?output.length:
    Math.max(consumed,Math.floor(this.phase+(output.length-1)*this.rate)+FILTER_RADIUS+1);
-  if(this.count<needed){this.fail('underflow');return true;}
   const ring=this.ring;
+  if(this.count<needed){
+   // A symmetric filter needs future input beyond this render quantum.
+   // Without that lookahead, deliver the actual remaining PCM at native
+   // rate. Never read stale ring entries, extrapolate or discard a block.
+   const available=Math.min(this.count,output.length);
+   for(let i=0;i<available;i++)output[i]=ring[(this.read+i)%ring.length]/32768;
+   this.read=(this.read+available)%ring.length;
+   this.count-=available;this.consumedFrames+=available;this.renderedFrames+=available;
+   if(available===output.length){
+    this.nativeBoundaryBlocks++;
+    this.phase=0;
+   }else{
+    // Web Audio initializes the unwritten part of the quantum to silence.
+    this.tailFrames=available;
+    this.fail('underflow');
+   }
+   return true;
+  }
   for(let i=0;i<output.length;i++){
    if(passthrough){
     output[i]=ring[(this.read+i)%ring.length]/32768;

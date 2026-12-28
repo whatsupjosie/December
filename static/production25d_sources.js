@@ -9,12 +9,19 @@ class SourceRecordings {
  constructor({mixer,session,parentTakeId,owner,slate,references=[],onFailure=()=>{}}){
   Object.assign(this,{mixer,session,parentTakeId,owner,slate,references,onFailure});this.jobs=[];this.closed=false;
  }
- async start(){
+ // Reserve all initial journals before starting any encoder. A source that
+ // finishes admission later starts its own segment at its actual join time.
+ async prepare(){
   this.unsubscribe=this.mixer.onInput((type,input)=>{
    if(type==='added'&&!this.closed)this.add(input).catch(this.onFailure);
    if(type==='removed')for(const job of this.jobs)if(job.input===input)job.stop();
   });
   await Promise.all([...this.mixer.inputs.values(),...this.references].map(input=>this.add(input)));
+ }
+ start(){
+  if(this.closed)throw Error('Source recording was cancelled');
+  this.rolling=true;
+  for(const job of this.jobs)job.start?.();
  }
  async add(input){
   if(this.closed)return;
@@ -33,7 +40,13 @@ class SourceRecordings {
   let resolve,reject,stopped=false,settling=false,failure=null,renewing=false;
   const completion=new Promise((a,b)=>{resolve=a;reject=b;});completion.catch(()=>{});
   const job={input,timing,completion,ready:null,stop:()=>{
-   stopped=true;if(recorder.state!=='inactive')recorder.stop();
+   if(stopped)return;
+   stopped=true;
+   if(job.cancel){job.cancel();return;}
+   if(recorder.state!=='inactive'){
+    job.durationMs=Math.round(performance.now()-job.origin);
+    recorder.stop();
+   }
   }};this.jobs.push(job);
   const fail=e=>{failure=failure||e;this.onFailure(e);job.stop();};
   job.ready=(async()=>{
@@ -43,35 +56,51 @@ class SourceRecordings {
     if(renewing)return;renewing=true;
     try{await Store.renewCapture(id,this.owner);}catch(e){if(!settling)fail(e);}finally{renewing=false;}
    },2000);
-   recorder.ondataavailable=e=>{if(e.data?.size)writer.push(e.data,Date.now()-Date.parse(timing.startedAt));};
+   recorder.ondataavailable=e=>{if(e.data?.size)writer.push(e.data,job.durationMs??Math.round(performance.now()-job.origin));};
    recorder.onerror=e=>fail(e.error||Error('Source audio encoder failed'));
    recorder.onstop=async()=>{
     if(settling)return;settling=true;
+    job.durationMs??=Math.round(performance.now()-job.origin);
     try{
      const pending=await writer.settle();failure=failure||pending.error||input.failure;
      const record=await Store.readCapture(id),blob=await Capture.assemble(record,pending.pending);
      const source={id,parentTakeId:this.parentTakeId,sourceId:input.id,label:input.label,kind:timing.sourceKind,syncReferenceId:timing.syncReferenceId,
       mime:blob.type,bytes:blob.size,startedAt:timing.startedAt,offsetMs:timing.offsetMs,
       ...(timing.slate?{slate:timing.slate,title:timing.title,timecode:Core.stageTimecode(timing.offsetMs)}:{}),
-      durationMs:Date.now()-Date.parse(timing.startedAt),preFader:true,incomplete:!!failure};
+      durationMs:job.durationMs,preFader:true,incomplete:!!failure};
      await Store.saveSource(this.session,source,blob,{id,owner:this.owner});
      this.session.sourceTracks=[...(this.session.sourceTracks||[]).filter(s=>s.id!==id),source];
      resolve(source);
     }catch(e){await Store.releaseCapture(id,this.owner).catch(()=>{});this.onFailure(e);reject(e);}
     finally{clearInterval(timer);}
    };
+   job.cancel=()=>{
+    clearInterval(timer);job.cancel=null;job.start=null;
+    Store.releaseCapture(id,this.owner).then(()=>resolve(null),reject);
+   };
    if(stopped||this.closed||(!input.reference&&!this.mixer.inputs.has(input.id))){
-    clearInterval(timer);await Store.releaseCapture(id,this.owner);resolve(null);return;
+    job.cancel();return;
    }
-   timing.startedAt=new Date().toISOString();timing.offsetMs=Date.now()-Date.parse(this.session.startedAt);
-   recorder.start(1000);
+   job.start=()=>{
+    const now=Date.now();
+    timing.startedAt=new Date(now).toISOString();timing.offsetMs=now-Date.parse(this.session.startedAt);
+    job.origin=performance.now();
+    try{recorder.start(1000);}
+    catch(e){job.cancel();throw e;}
+    job.start=null;job.cancel=null;
+   };
+   if(this.rolling)job.start();
   })();
   try{await job.ready;}catch(e){reject(e);throw e;}
  }
- async stop(){
+ end(){
+  if(this.closed)return;
   this.closed=true;this.unsubscribe?.();
+  for(const job of this.jobs)job.stop();
+ }
+ async stop(){
+  this.end();
   await Promise.allSettled(this.jobs.map(j=>j.ready));
-  this.jobs.forEach(j=>j.stop());
   const results=await Promise.allSettled(this.jobs.map(j=>j.completion));
   const failure=results.find(r=>r.status==='rejected');if(failure)throw failure.reason;
   return results.map(r=>r.value).filter(Boolean);

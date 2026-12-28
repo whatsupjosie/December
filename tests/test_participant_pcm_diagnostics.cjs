@@ -98,3 +98,27 @@ test('fractional playout preserves high-band tone amplitude',()=>{
  }
  assert.ok(Math.sqrt(error/reference)<.01, '18 kHz fractional delay exceeded 1% RMS error');
 });
+
+test('missing filter lookahead cannot discard a complete voice block or a partial tail',()=>{
+ for(const tail of [0,17]){
+  const r=receiver(), samples=Int16Array.from({length:24576+tail},(_,i)=>i+1);
+  r.send(samples);
+  // A fractional position survives once the rate controller returns to unity.
+  r.node.phase=.5;
+  for(let i=0;i<191;i++)r.render();
+  assert.equal(r.node.count,128+tail);
+  assert.deepEqual([...r.render()],Array.from(samples.slice(191*128,192*128),s=>s/32768));
+  assert.equal(r.messages.length,0);
+  const end=r.render();
+  assert.deepEqual([...end.slice(0,tail)],Array.from(samples.slice(192*128),s=>s/32768));
+  assert.ok(end.slice(tail).every(x=>x===0));
+  assert.equal(r.messages.length,1);
+  const {fault,diagnostic:d}=r.messages[0];
+  assert.equal(fault,'underflow');
+  assert.equal(d.queuedFrames,0);
+  assert.equal(d.tailFrames,tail);
+  assert.equal(d.nativeBoundaryBlocks,1);
+  assert.equal(d.renderedFrames,samples.length);
+  assert.equal(d.consumedFrames,d.receivedFrames);
+ }
+});
