@@ -4492,3 +4492,7 @@ Existing ambiguous bridge filenames are left alone. Starting a new session regen
 In PubPartner, choose a friend and open **Memory → Meaning drafts**. This local review looks across sessions at up to 100 recently indexed private messages for that friend in the PubPartner phone room. Open a draft to see the source turn IDs. Matching excerpts appear together. Close and reopen to refresh after a withdrawal.
 
 The labels are suggestions based on the opening sentence. The reader preserves your words and skips ambiguous formats such as questions, quoted passages and multiline messages. It can miss a lesson or misread a phrase. Only verified originals appear. An unavailable index or vessel disables review. This action does not create a lesson, change confidence, train a model or share drafts with Jeremy or System Alex.
+
+### Following up on Jeremy’s rule answer
+
+Open Cricket → Ask for Jeremy. If a rule answer doesn’t help, reply on that same request, even after restarting PubCast. The first follow-up records the unsuccessful answer and restores normal routing. For a Jeremy request, the owner can see it in Host Line → Jeremy. The same unsuccessful answer is skipped for you if it has never helped you. Another person keeps their own history.

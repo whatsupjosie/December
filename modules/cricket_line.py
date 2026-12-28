@@ -252,6 +252,9 @@ class CricketLine:
                 CREATE TABLE IF NOT EXISTS desk_state (key TEXT PRIMARY KEY, value TEXT NOT NULL);
             """)
             columns = {c["name"] for c in db.execute("PRAGMA table_info(reports)")}
+            if "protocol_answer" not in columns:
+                # NULL means a report from before answer provenance was recorded.
+                db.execute("ALTER TABLE reports ADD COLUMN protocol_answer INTEGER")
             if "working" not in columns:      # added 2026-12-07; an older file gains the column, nothing else changes
                 db.execute("ALTER TABLE reports ADD COLUMN working TEXT NOT NULL DEFAULT ''")
             if "routed" not in columns:       # added 2026-12-13: whose Jeremy Cricket decided it is (host, security, owner)
@@ -362,7 +365,8 @@ class CricketLine:
                 return False
             db.execute("INSERT INTO messages (report_id, at, from_user, from_name, from_staff, text) VALUES (?,?,?,?,?,?)",
                        (report_id, now, MANUAL_SENDER, str(cricket)[:40], 1, text))
-            db.execute("UPDATE reports SET status = ?, updated = ?, working = '' WHERE id = ?", (ANSWERED, now, report_id))
+            db.execute("UPDATE reports SET status = ?, updated = ?, working = '', protocol_answer = ? WHERE id = ?",
+                       (ANSWERED, now, int(action == "CASE_PROTOCOL_ANSWER"), report_id))
         self._note(action, "cricket", row["concerning"] or None, f"request={report_id} {detail}")
         return True
 
@@ -853,9 +857,17 @@ def create_cricket_router(line: CricketLine, host: LineHost, manual: Optional[Cr
     # ---- A rule question that reaches Jeremy is answered from his protocols (2026-12-15) ---------------------------
     # The rule as he holds it, with no model, and the answer kept as a try in his case memory and the person's own book.
     # It counts as answered: writing back is a "didn't work" and sends it where Jeremy Cricket would have sent it;
-    # closing it themselves is a "worked" (the same as a manual answer). Kept in memory only: after a restart a write-back
-    # simply goes to people.
-    ruled: Dict[str, Dict[str, Any]] = {}
+    # Recover only from the authorized report and its own original attempt.
+    def protocol_answer(report: Dict[str, Any]) -> bool:
+        with line._db() as db:
+            marker = line._row(db, report["id"])["protocol_answer"]
+        if marker is not None:
+            return bool(marker)
+        if host.cases is None:
+            return False
+        case = host.cases.find("cricket", report["id"])
+        return any(t["action"] == "protocol" and t["by"] == "jeremy"
+                   for t in (case or {}).get("tries", []))
 
     async def jeremy_answers_rule(user: str, rid: str, kind: str, words: str, title: str) -> Optional[Dict[str, Any]]:
         """Only Help me and Ask for Jeremy, never a crash, and never one Jeremy Cricket would send to the host, security
@@ -879,8 +891,8 @@ def create_cricket_router(line: CricketLine, host: LineHost, manual: Optional[Cr
         situation, course = protocol_situation(topic), protocol_course(rule["content"])
         if host.person_cases is not None and course_key(course) in host.person_cases.failed_for(user):
             return None                                # it did not get this person there before: a person instead
-        line.answer_by_cricket(rid, "Jeremy", answer_text(rule), "CASE_PROTOCOL_ANSWER", f"protocol={topic}")
-        ruled[rid] = {"kind": kind, "words": words, "title": title}
+        if not line.answer_by_cricket(rid, "Jeremy", answer_text(rule), "CASE_PROTOCOL_ANSWER", f"protocol={topic}"):
+            return None
         if host.cases is not None:
             try:
                 case = host.cases.open_case("cricket", rid, situation,
@@ -1487,11 +1499,12 @@ def create_cricket_router(line: CricketLine, host: LineHost, manual: Optional[Cr
             # the first time a request the manual answered needs a person, the hosts hear of it as a new one
             first = asker and line.only_the_manual_answered(rid) and after.get("status") == WAITING
             if first:
-                asked = ruled.pop(rid, None)
+                by_rule = protocol_answer(after)
                 manual_result(rid, "red", "they wrote back for a person")
-                if asked is not None:                      # Jeremy's rule did not settle it: where it would have gone
+                if by_rule:
                     try:
-                        await jeremy_cricket_reads(user, rid, asked["kind"], asked["words"], asked["title"])
+                        await jeremy_cricket_reads(user, rid, after["kind"], after["messages"][0]["text"],
+                                                   host.in_charge(after["room"])["title"])
                     except Exception:
                         logger.exception("Jeremy Cricket could not read %s after the rule answer", rid)
             await host.on_change("new" if first else "message", rid, {})
@@ -1535,7 +1548,7 @@ def create_cricket_router(line: CricketLine, host: LineHost, manual: Optional[Cr
             after = line.get(report_id, viewer)
         except CricketLineError as exc:
             raise refused(exc) from None
-        by_rule = ruled.pop(report_id, None) is not None
+        by_rule = got_there and protocol_answer(after)
         if got_there:
             manual_result(report_id, "green", "they closed it themselves after Jeremy's rule" if by_rule
                           else "they closed it themselves after the manual's answer")

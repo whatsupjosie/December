@@ -7,6 +7,7 @@ privately and the host's answer reaches only the visitor.
 from __future__ import annotations
 
 import asyncio
+from contextlib import contextmanager
 import json
 import os
 import socket
@@ -34,7 +35,12 @@ def _free_port() -> int:
 
 @pytest.fixture(scope="module")
 def host(tmp_path_factory):
-    data = tmp_path_factory.mktemp("two_player")
+    with running_host(tmp_path_factory.mktemp("two_player")) as live:
+        yield live
+
+
+@contextmanager
+def running_host(data):
     port = _free_port()
     env = dict(os.environ, PUBCAST_DATA_DIR=str(data), PUBCAST_ENFORCE_AUTH="1", PUBCAST_JWT_SECRET=auth_module._SECRET_KEY, PYTHONUNBUFFERED="1")
     log = open(data / "host.log", "w", encoding="utf-8")
