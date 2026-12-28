@@ -146,15 +146,14 @@ PRIVATE_ROOMS = frozenset({"pubpartner", "phone", "private", "dressing_room"})
 
 
 def _turn_audience(task: Optional[Dict[str, Any]], room_id: str) -> str:
-    requested = str(
-        (task or {}).get("audience") or (task or {}).get("visibility") or ""
-    ).casefold()
-    # A client cannot turn a shared physical room into a private channel just
-    # by setting task.audience="private". That would expose personal memories.
-    if room_id not in PRIVATE_ROOMS:
-        return requested if requested in {"shared", "public"} else "shared"
-    if requested in {"shared", "public"}:
-        return requested
+    # Both legacy and current labels are constraints. Never downgrade a
+    # public/shared channel to private when callers disagree or send unknowns.
+    labels = {str(task[key]).strip().casefold() for key in ("audience", "visibility")
+              if task and key in task and task[key] is not None}
+    if "public" in labels:
+        return "public"
+    if room_id not in PRIVATE_ROOMS or labels - {"private"}:
+        return "shared"
     return "private"
 
 
@@ -1062,6 +1061,10 @@ class PubPartnerSpine:
         primer = UserPrimer.from_payload(user_id, user_primer)
         provider_profile = ProviderProfile.from_payload(provider)
         turn_audience = _turn_audience(task, room_id)
+        if task and ("audience" in task or "visibility" in task):
+            task = {**task, "audience": turn_audience}
+            if "visibility" in task:
+                task["visibility"] = turn_audience
         # Scope is derived by the host. Old diary entries without provenance stay
         # readable by their owner but cannot be assigned to a friend by guessing.
         scope = self.memory_scope(user_id, profile.friend_id, project_id, room_id)
@@ -1225,12 +1228,8 @@ class PubPartnerSpine:
         docked_recall = handover = None
         node = self.docking_node
         if node is not None and node.owner_id == user_id and turn_audience == "private":
-            handover = await asyncio.to_thread(horizon_handover.automatic, self, node, user_id)
-            try:
-                docked_recall = self.docking_node.recall(owner_id=user_id,
-                    friend_id=profile.friend_id, query=message)
-            except Exception as exc:
-                docked_recall = {"items": [], "complete": False, "error": type(exc).__name__}
+            handover, docked_recall = await asyncio.to_thread(
+                horizon_handover.recall, self, node, user_id, profile.friend_id, message, max_memories)
             memories.extend(MemoryRef(id="dock:" + row["id"], kind=row["kind"],
                 text=row["text"], importance=5, source="horizon_base_dock")
                 for row in docked_recall["items"])
@@ -1276,8 +1275,7 @@ class PubPartnerSpine:
             user_id=user_id, friend_id=profile.friend_id, message=message,
             limit=min(3, max(0, max_memories)), private=turn_audience == "private",
         )
-        if cartridge_memories:
-            memories = [*cartridge_memories, *memories][:max_memories]
+        memories = [*cartridge_memories, *memories][:max(0, max_memories)]
         # Only consider evidence still present after all private selection and budgets.
         if turn_audience == "private":
             choice = response_choice(guidance, memories, alex_packet)
@@ -1414,6 +1412,7 @@ class PubPartnerSpine:
         back to the offline provider without pretending the requested provider ran.
         """
         companion_advisor = CompanionAdvisor() if self.companion_advisory_enabled else None
+        enrolled = self.docking_node
         turn = await self.build_turn_packet(
             user_id=user_id,
             session_id=session_id,
@@ -1681,17 +1680,16 @@ class PubPartnerSpine:
         }
         effective_project = (turn.get("fcp1") or {}).get("proj") or {}
         effective_room = str(effective_project.get("room") or room_id)
-        if (self.docking_node is not None and self.docking_node.owner_id == user_id
+        if (enrolled is not None and enrolled.owner_id == user_id
                 and _turn_audience(task, effective_room) == "private" and provider_result.ok):
             try:
-                node = self.docking_node
-                experience_id = node.record_experience(
+                capture, after = await asyncio.to_thread(
+                    horizon_handover.capture, self, enrolled, user_id,
                     user_text=message, reply_text=voice.friend_response,
                     session_id=session_id, friend_id=friend_id,
                     source_ref=str((turn.get("source") or {}).get("id") or ""),
                     review=live_result.get("companion_review"))
-                live_result["docking_capture"] = {"status": "recorded", "id": experience_id}
-                after = await asyncio.to_thread(horizon_handover.automatic, self, node, user_id)
+                live_result["docking_capture"] = capture
                 if after is not None:
                     live_result.setdefault("horizon_handover", {})["after"] = after
             except Exception as exc:

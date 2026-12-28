@@ -4,7 +4,7 @@ import subprocess
 
 import numpy as np
 
-from tests.test_production25d_browser import production_browser, production_server, studio, wait_for_actors
+from tests.test_production25d_browser import production_browser, production_server, production_data, production_password, studio, wait_for_actors
 from tests.test_participant_audio_browser import bytes_for, decode
 
 

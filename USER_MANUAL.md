@@ -4521,3 +4521,9 @@ python -m pubpartner.cli device --device-dir ./travel-device --owner josie --bri
 Replace the directory and owner with yours. Use device --help to see supported topics. Each successful conflict-free exchange refreshes the requested global rules. A briefing shows the last resident, check time (Unix seconds), revision and source IDs when available. Offline copies can become outdated. A later sync replaces retracted text. The normal inventory omits the briefing.
 
 On the full PubCast host, private live turns can send a technical review to Jeremy if Alex analysis or capture fails, or the device exchange is blocked or needs repair. Open Host Line → Jeremy to review it. The report contains a fixed system description and an opaque reference. A submitted review means Jeremy received it. It does not mean a repair ran. Ordinary offline operation waits for the next exchange. The standalone host reports unavailable when it has no Jeremy intake.
+
+### Privacy during automatic Horizon handover
+
+PubPartner checks both audience and visibility before using private memories. Public takes priority. Shared rooms, shared labels and unrecognized labels prevent private recall and automatic private capture. Spaces and capitalization are ignored. Setting `max_memories=0` clears the recalled memory list for that turn. It does not erase stored history, disable synchronization or clear other conversation context.
+
+If Horizon enrollment changes while a response is being generated, the old turn skips capture on the replacement device. The capture receipt reports `enrollment_changed`.

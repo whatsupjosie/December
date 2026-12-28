@@ -81,3 +81,25 @@ def automatic(spine, node, user):
             return {"status": "offline"}
         except (ValueError, KeyError, TypeError, RuntimeError, OSError, sqlite3.Error):
             return {"status": "blocked"}
+
+
+def recall(spine, node, user, friend, query, limit):
+    """Serialize with disable/re-enrollment without waiting on the host event loop."""
+    with device_lock:
+        if spine.docking_node is not node or node.owner_id != user:
+            return None, {"items": [], "complete": False}
+        receipt = automatic(spine, node, user)
+        if limit <= 0:
+            return receipt, {"items": [], "complete": False}
+        try:
+            return receipt, node.recall(owner_id=user, friend_id=friend, query=query, limit=min(6, limit))
+        except Exception as exc:
+            return receipt, {"items": [], "complete": False, "error": type(exc).__name__}
+
+
+def capture(spine, node, user, **experience):
+    with device_lock:
+        if spine.docking_node is not node or node.owner_id != user:
+            return {"status": "skipped", "reason": "enrollment_changed"}, None
+        identity = node.record_experience(**experience)
+        return {"status": "recorded", "id": identity}, automatic(spine, node, user)
