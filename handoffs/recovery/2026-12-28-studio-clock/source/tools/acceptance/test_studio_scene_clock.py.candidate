@@ -1,0 +1,89 @@
+"""Explicit signed-in Studio checks. Run -k native for the MediaRecorder comparison."""
+import json
+import pytest
+
+from tests.test_production25d_browser import (production_browser, production_server,
+    production_data, production_password, wait_for_actors)
+from tests.test_participant_audio_browser import bytes_for
+from tools.acceptance.test_recording_endurance import studio, download_selected, digest, journal_encoder
+from tools.acceptance.studio_scene_clock import (install_scene_probe, schedule_scene_events,
+    measure_scene, verify_audio_window)
+
+
+@pytest.mark.parametrize('actor', [False, True], ids=['native-set','native-actor'])
+def test_native_scene_timing(studio, tmp_path, actor):
+    check_recorded_scene(studio, tmp_path, use_native=True, actor=actor)
+
+
+def check_recorded_scene(studio, tmp_path, use_native, actor):
+    page, _ = studio
+    wait_for_actors(page)
+    if use_native:
+        page.evaluate("Object.defineProperty(window,'VideoEncoder',{value:undefined})")
+    install_scene_probe(page, delay_ms=0 if use_native else 140, actor=actor)
+    page.click('#start')
+    page.click('#record')
+    page.wait_for_function('PubCast25DStudio.state().journal?.chunks >= 1')
+    assert journal_encoder(page)==('media-recorder' if use_native else 'webcodecs')
+    schedule_scene_events(page, 4, 2)
+    try:
+        page.wait_for_function('sceneProbe.samples.length===4 || !PubCast25DStudio.state().recording',
+                               timeout=18000)
+        assert page.evaluate('sceneProbe.samples.length===4 && PubCast25DStudio.state().recording')
+    except Exception as exc:
+        diagnostic=page.evaluate("""async()=>({
+          samples:sceneProbe.samples,targets:sceneProbe.targets,rate:sceneProbe.rate,
+          frames:sceneProbe.frames,clock:PubcastProgramAudio.context?.currentTime,
+          recording:PubCast25DStudio.state().recording,journal:PubCast25DStudio.state().journal,
+          alert:document.querySelector('#alert').innerText,status:document.querySelector('#captureStatus').innerText,
+          saved:(await PubCast25DStore.list())[0]?.media?.syncWindow
+        })""")
+        diagnostic['errors']=page.problems
+        (tmp_path/'scene-failure.json').write_text(json.dumps(diagnostic,indent=2))
+        raise AssertionError({k:v for k,v in diagnostic.items() if k!='frames'}) from exc
+    page.wait_for_timeout(1400)
+    page.click('#recordStop')
+    page.wait_for_function('!PubCast25DStudio.state().recording')
+    session = page.evaluate('async () => (await PubCast25DStore.list())[0]')
+    video = tmp_path / 'set-test.webm'
+    video.write_bytes(bytes_for(page, session['id'], session['media']['id']))
+    probe=page.evaluate('sceneProbe')
+    window=session['media']['syncWindow']
+    try:
+        rows=measure_scene(video,window,probe)
+    finally:
+        (tmp_path/'timing.json').write_text(json.dumps(dict(probe=probe,window=window)))
+    (tmp_path/'measurements.json').write_text(json.dumps(rows,indent=2))
+    assert not session['media']['incomplete'] and not page.problems
+    if use_native:
+        assert window['encoder']=='media-recorder'
+    else:
+        assert window['encoder']=='webcodecs'
+        stem,=session['sourceTracks']
+        assert stem['kind']=='sync-reference' and not stem['incomplete']
+        for key in ('encoder','startFrame','stopFrame','sampleRate'):
+            assert stem['syncWindow'][key]==window[key]
+        reference=tmp_path/'reference.webm'
+        reference.write_bytes(bytes_for(page,session['id'],stem['id']))
+        timing=verify_audio_window(video,window)
+        assert timing==verify_audio_window(reference,stem['syncWindow'])
+        page.click('#stop')
+        page.wait_for_function('PubCast25DStudio.state().session===null')
+        page.reload()
+        page.wait_for_function("document.documentElement.dataset.production25d==='ready'")
+        for label,original in [('Take 1',video),('SYNC:',reference)]:
+            restored=tmp_path/('reopened-'+original.name)
+            download_selected(page,page.locator('#sessionList button').filter(has_text=label),restored)
+            assert digest(restored)==digest(original)
+        (tmp_path/'verified.json').write_text(json.dumps(dict(packets=timing,
+            reloaded_program_and_reference_match=True),indent=2))
+        assert not page.problems
+        assert all(abs(r['scene_minus_sampled_ms'])<=1 for r in rows),rows
+        assert all(abs(r['tone_minus_target_ms'])<=12 for r in rows),rows
+        # AudioContext.currentTime advances in device quanta. Check the
+        # injected wall stall on every draw and measure clock progress separately.
+        assert all(r['render_wall_ms']>=140 and r['render_elapsed_ms']>0 for r in rows),rows
+        assert window['submitted']==window['encoded']==probe['frame_comparison']['encoded']
+        assert window['lateScenes']==window['lateEdges']==0
+    assert len(rows)==4
+    assert all(abs(r['scene_minus_tone_ms'])<250 for r in rows),rows

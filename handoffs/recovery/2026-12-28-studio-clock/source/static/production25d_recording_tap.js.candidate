@@ -3,10 +3,12 @@
 class RecordingTap extends AudioWorkletProcessor {
   constructor() {
     super();
+    this.cursor=new globalThis.PubCastSampleCursor();
     this.count=0;
     this.port.onmessage=({data})=>{
       if(data==='stop'){
-        this.flush();
+        if(this.cursor.pending)this.pcm?.postMessage({fault:'Unconfirmed recording sample clock at Stop'});
+        else this.flush();
         this.pcm?.postMessage({ended:true});
         this.pcm?.close();
         this.done=true;
@@ -16,26 +18,31 @@ class RecordingTap extends AudioWorkletProcessor {
   flush(){
     if(!this.count)return;
     const {first,count,left,right}=this;
-    this.pcm.postMessage({first,count,left,right},[left.buffer,right.buffer]);
+    this.pcm.postMessage({first,count,left,right,repeat:this.repeat},[left.buffer,right.buffer]);
+    this.repeat=undefined;
     this.count=0;
   }
-  process(inputs){
+  process(inputs,outputs){
     if(this.done)return false;
     if(!this.pcm)return true;
     const [a,b]=inputs[0]||[];
-    const size=a?.length||128;
-    if(this.count && (this.first+this.count!==currentFrame||this.count+size>this.left.length))this.flush();
+    const size=outputs[0][0].length;
+    const first=this.cursor.step(currentFrame,size);
+    // Start a new buffer on a repeated stamp. Keep it private until the
+    // following callback confirms its position, including at a batch edge.
+    if(this.count && (this.cursor.pending||this.count+size>this.left.length))this.flush();
+    if(this.cursor.pending)this.repeat=first;
     if(!this.count){
       this.left=new Float32Array(Math.max(1024,size));
       this.right=new Float32Array(this.left.length);
-      this.first=currentFrame;
+      this.first=first;
     }
     if(a){
       this.left.set(a,this.count);
       this.right.set(b||a,this.count);
     }
     this.count+=size;
-    if(this.count===this.left.length)this.flush();
+    if(!this.cursor.pending&&this.count===this.left.length)this.flush();
     return true;
   }
 }

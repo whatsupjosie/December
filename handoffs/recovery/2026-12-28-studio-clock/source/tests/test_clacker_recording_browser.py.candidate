@@ -220,6 +220,12 @@ def test_recorded_mark_survives_a_blocked_studio_render_thread(studio, tmp_path)
     row, = [r for r in result['measurements'] if r['sequence'] == blocked[2]]
     assert len(row['video']) == len(row['audio']) == 1, result
     assert abs(row['video_minus_audio_ms']) < 250
+    assert session['media']['syncWindow']['encoder']=='webcodecs'
+    assert abs(row['video_pts_minus_sample_ms'])<=1
+    assert abs(row['audio_pts_minus_sample_ms'])<=3
+    assert session['media']['syncWindow']['sceneHolds']>0
+    assert 'PICTURE HELD' in page.locator('#sessionList').inner_text()
+    (tmp_path/'blocked.json').write_text(json.dumps(row))
     assert not page.problems
 
 

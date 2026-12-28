@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>PubCast — 2.5D Television Studio & Control Room</title>
+<link rel="stylesheet" href="./feed_timing_board.css">
 <style>
 :root{color-scheme:dark;--bg:#0b1018;--pane:#182232;--edge:#364458;--ink:#edf1f7;--sub:#b2c4da;--gold:#efd18b;--red:#ff7070;--green:#79e9b0}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,sans-serif}
@@ -60,6 +61,7 @@ html.drag-scroll-active,html.drag-scroll-active *{cursor:grabbing!important;user
 <h3>INTERRUPTED RECORDINGS</h3>
 <div id="captureRecoveryList" aria-label="Interrupted recordings">No interrupted recordings found.</div>
 <video id="playback" controls playsinline></video>
+<details hidden id="postTiming" class="feed-timing"></details>
 <div class="row"><button id="download" disabled>Download selected media</button><button id="manifest" disabled>Download session manifest</button></div>
 <small>Local takes and event manifests remain in this browser. Server saving is optional and preserves the original encoded Program recording; it does not create a replayable scene master.</small>
 <div class="row"><button id="archiveSave" disabled>Save selected take on server / retry</button><button id="archivePause" disabled>Pause server transfer</button></div>
@@ -78,17 +80,21 @@ html.drag-scroll-active,html.drag-scroll-active *{cursor:grabbing!important;user
 <p id="description" class="muted"></p>
 <div class="row"><button id="start">START PRODUCTION</button><button id="stop" disabled>END PRODUCTION</button></div>
 <div class="row"><button id="record" disabled>START RECORDING</button><button id="recordStop" disabled>STOP RECORDING</button></div>
+<strong id="rollCue" role="status" aria-live="polite"></strong>
 <p id="captureStatus" role="status" aria-live="polite">Recording checkpoints are saved in this browser while you record.</p>
 <small>The fifteen-second red dash has its own silent-in-Program sync audio recording. Timing between devices still needs alignment.</small>
 <label><input type="checkbox" id="mic"> Capture microphone (permission required; recording refuses if microphone cannot be acquired)</label>
+<div class="row"><button id="checkMic" type="button" disabled>CHECK LOCAL MIC</button>
+<small id="checkMicStatus" role="status">Checking puts the local mic on Program until released or the take ends. Use headphones.</small></div>
 <div class="row"><label class="field">MIC LEVEL <input type="range" id="micLevel" min="0" max="100" value="100" disabled></label>
 <button id="micMute" disabled>MUTE MIC</button><label class="field">REAL MIC METER <meter id="micMeter" min="0" max="1" value="0"></meter></label></div>
 <p id="alert" role="alert"></p>
 <h2>PARTICIPANT AUDIO</h2>
-<p>Open the audio desk, then share the invitation. Participants choose when to connect their microphone. Use headphones.</p>
+<p>Open the desk and share the invitation. Mics connect one at a time, at least a second apart. Test each level before Record. Stay quiet for room tone until the pre-roll cue clears.</p>
 <div class="row"><button id="audioOpen">OPEN AUDIO DESK</button><button id="audioClose" disabled>CLOSE AUDIO DESK</button></div>
 <label class="field">Participant invitation <input id="audioInvite" readonly type="text" aria-label="Participant audio invitation"></label>
 <p id="participantAudioStatus" role="status" aria-live="polite">Audio desk closed.</p>
+<div id="feedTiming" class="feed-timing"></div>
 <div id="audioInputs" aria-label="Live audio inputs"></div>
 <small>Recording retains each voice before EQ, level, mute and solo. Muting the program does not erase its separate voice recording.</small>
 <div id="recoveryPanel" hidden role="alert"><p>The take is still in memory. Save it or download a recovery copy before closing this page.</p>
@@ -231,12 +237,16 @@ html.drag-scroll-active,html.drag-scroll-active *{cursor:grabbing!important;user
 <script src="./production25d_archive.js"></script>
 <script src="./production25d_switcher_bridge.js"></script>
 <script src="./production25d_frame_publisher.js"></script>
+<script src="./program_audio_timing.js"></script>
 <script src="./program_audio_runtime.js" data-studio-capture></script>
 <script src="./speech_client.js"></script>
 <script src="./participant_audio.js"></script>
 <script src="./production25d_sources.js"></script>
+<script src="./production25d_post_timing.js"></script>
 <script src="./production25d_clacker.js"></script>
 <script src="./production25d_clock_recorder.js"></script>
+<script src="./feed_timing_board.js"></script>
+<script src="./feed_timing_relay.js"></script>
 <script src="./production25d_audio_panel.js"></script>
 <script type="importmap">{"imports":{"three":"./vendor/three-0.160.0/build/three.module.js","three/addons/":"./vendor/three-0.160.0/examples/jsm/"}}</script>
 <script type="module" src="./world_walk_glb.js"></script>

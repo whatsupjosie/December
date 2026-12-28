@@ -63,11 +63,29 @@ const PubCastWebM = (() => {
       else {
         const config=metadata?.decoderConfig;
         if (config?.description) this.opus=new Uint8Array(config.description);
-        this.audioThrough=Math.round((chunk.timestamp+chunk.duration)/1000);
+        if(chunk.duration!==20000 || ms!==this.audioThrough)
+          throw Error('Opus packet discontinuity');
+        this.audioThrough+=20;
       }
       const data=new Uint8Array(chunk.byteLength);
       chunk.copyTo(data);
-      this.packets.push({ms,track:isVideo||!this.video?1:2,key:chunk.type==='key',data});
+      this.packets.push({ms,isVideo,track:isVideo||!this.video?1:2,key:chunk.type==='key',data});
+    }
+    // Opus pre-skip is always in 48 kHz samples, including a 44.1 kHz input.
+    // The worker supplies a silent tail to flush the codec lookahead. Keep
+    // only packets containing take audio, then trim the final packet once.
+    finishAudio(samples) {
+      if(!this.opus || this.opus.length<19 || !Number.isSafeInteger(samples) || samples<=0)
+        throw Error('Missing audio boundary');
+      const through=samples+this.opus[10]+256*this.opus[11];
+      const endMs=Math.ceil(through/960)*20;
+      if(endMs>this.audioThrough || endMs<=this.committed)
+        throw Error('Encoded audio does not cover the take');
+      this.packets=this.packets.filter(p=>p.isVideo || p.ms<endMs);
+      const last=this.packets.find(p=>!p.isVideo && p.ms===endMs-20);
+      if(!last)throw Error('Missing final Opus packet');
+      last.discardNs=Math.round((endMs*48-through)*1e9/48000);
+      this.audioThrough=endMs;
     }
     checkpoint(end, final=false) {
       if (this.first && (!this.opus || (this.video && !this.videoFrames))) {
@@ -80,7 +98,15 @@ const PubCastWebM = (() => {
       const blocks=packets.map(p=>{
         const dt=p.ms-base;
         if (dt<0||dt>32767) throw Error('Recording timestamp outside WebM cluster');
-        return element(0xa3,new Uint8Array([0x80+p.track,dt>>8,dt&255,p.key?128:0]),p.data);
+        const block=new Uint8Array([0x80+p.track,dt>>8,dt&255,0]);
+        if(p.discardNs){
+          // DiscardPadding is a signed integer in nanoseconds on a BlockGroup.
+          const padding=new Uint8Array(4);
+          new DataView(padding.buffer).setInt32(0,p.discardNs);
+          return element(0xa0,element(0xa1,block,p.data),element(0x75a2,padding));
+        }
+        if(p.key)block[3]=128;
+        return element(0xa3,block,p.data);
       });
       const cluster=element(0x1f43b675,element(0xe7,base),...blocks);
       const bytes=this.first?join(header(this.video,this.opus),cluster):cluster;

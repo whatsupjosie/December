@@ -1,0 +1,22 @@
+/* Loaded on the shared AudioWorkletGlobalScope before the clacker and taps.
+ * A render quantum can repeat the preceding currentFrame reading while its
+ * PCM advances. Accept that one reading only if the next quantum confirms the
+ * full sample count. Do not interpolate a gap, stretch PCM or drop samples. */
+globalThis.PubCastSampleCursor=class {
+  step(observed,size) {
+    const first=this.next??observed;
+    if(!Number.isSafeInteger(observed)||!Number.isSafeInteger(size)||size<=0)
+      throw Error('Invalid render clock');
+    if(observed===first){
+      this.pending=false;
+    }else if(!this.pending && observed===this.last && size===this.size){
+      this.pending=true;
+    }else{
+      throw Error('Render clock discontinuity at '+first+', received '+observed);
+    }
+    this.last=first;
+    this.size=size;
+    this.next=first+size;
+    return first;
+  }
+};

@@ -1,0 +1,475 @@
+{
+  "date": "2026-12-28",
+  "base": "601d9c981d97fa9be4dba32cd78c0e930560dcc1",
+  "scope": "Isolated local Studio, Chromium 158.0.8127.0, software WebGL, synthetic inputs. Short checks only. No sustained test started.",
+  "candidate_file_manifest_sha256": "ca09d100fee44b657808e6f0710ccaa677a7c6d01496d514145980ab0815d0cf",
+  "initial_opus_tail_extra_samples_at_48k": {
+    "set": 132,
+    "actor": 443
+  },
+  "pre_fix_clock_reading": {
+    "test_frequency_hz": 997,
+    "rate": 44100,
+    "block_size": 128,
+    "worklet_stamps": [
+      519552,
+      519680,
+      519680,
+      519936,
+      520064,
+      520192
+    ],
+    "expected_missing_stamp": 519808,
+    "max_absolute_boundary_prediction_errors": [
+      2.2102740859786252e-08,
+      2.645579866289438e-08
+    ]
+  },
+  "confirmed_repeat_before_warmup_change": {
+    "window": {
+      "markerPath": "audio-worklet",
+      "encoder": "webcodecs",
+      "sampleRate": 44100,
+      "startFrame": 88704,
+      "maxClockGapMs": 56,
+      "baseLatencyMs": 96,
+      "stopFrame": 582912,
+      "confirmedClockRepeats": 1,
+      "maxSceneGapMs": 192,
+      "sceneHolds": 0,
+      "lateScenes": 0,
+      "lateEdges": 0,
+      "coalesced": 0,
+      "submitted": 118,
+      "encoded": 118
+    },
+    "target_vs_render": [
+      {
+        "target_frame": 244488,
+        "sampled_frame": 244992,
+        "target_ms": 3532.517,
+        "scene_ms": 3544.0,
+        "tone_ms": 3540.0,
+        "scene_minus_tone_ms": 4.0,
+        "scene_minus_sampled_ms": 0.054,
+        "tone_minus_target_ms": 7.483,
+        "sampled_minus_target_ms": 11.429,
+        "render_wall_ms": 142.4,
+        "render_elapsed_ms": 95.782
+      },
+      {
+        "target_frame": 332688,
+        "sampled_frame": 333696,
+        "target_ms": 5532.517,
+        "scene_ms": 5555.0,
+        "tone_ms": 5540.0,
+        "scene_minus_tone_ms": 15.0,
+        "scene_minus_sampled_ms": -0.374,
+        "tone_minus_target_ms": 7.483,
+        "sampled_minus_target_ms": 22.857,
+        "render_wall_ms": 143,
+        "render_elapsed_ms": 95.782
+      },
+      {
+        "target_frame": 420888,
+        "sampled_frame": 422400,
+        "target_ms": 7532.517,
+        "scene_ms": 7567.0,
+        "tone_ms": 7540.0,
+        "scene_minus_tone_ms": 27.0,
+        "scene_minus_sampled_ms": 0.197,
+        "tone_minus_target_ms": 7.483,
+        "sampled_minus_target_ms": 34.286,
+        "render_wall_ms": 142.4,
+        "render_elapsed_ms": 95.782
+      },
+      {
+        "target_frame": 509088,
+        "sampled_frame": 511104,
+        "target_ms": 9532.517,
+        "scene_ms": 9578.0,
+        "tone_ms": 9540.0,
+        "scene_minus_tone_ms": 38.0,
+        "scene_minus_sampled_ms": -0.231,
+        "tone_minus_target_ms": 7.483,
+        "sampled_minus_target_ms": 45.714,
+        "render_wall_ms": 142.6,
+        "render_elapsed_ms": 95.782
+      }
+    ],
+    "frame_comparison": {
+      "checked": 101,
+      "encoded": 118,
+      "max_error_ms": 0.4966
+    },
+    "program": {
+      "packets": 561,
+      "first_ms": -7,
+      "last_ms": 11193,
+      "durations_ms": [
+        20
+      ],
+      "discontinuities": 0,
+      "worst_packet_error_ms": 0,
+      "decoded_48k_samples": 537913,
+      "streams": [
+        {
+          "codec_name": "vp8",
+          "width": 1280,
+          "height": 720
+        },
+        {
+          "codec_name": "opus",
+          "sample_rate": "48000",
+          "channels": 2
+        }
+      ],
+      "sha256": "253341c5c8718ec12c00ced92cfc7ecfc46bdfa1c8d1c1e08e7437286bcbbb1c"
+    },
+    "reference": {
+      "packets": 561,
+      "first_ms": -7,
+      "last_ms": 11193,
+      "durations_ms": [
+        20
+      ],
+      "discontinuities": 0,
+      "worst_packet_error_ms": 0,
+      "decoded_48k_samples": 537913,
+      "streams": [
+        {
+          "codec_name": "opus",
+          "sample_rate": "48000",
+          "channels": 2
+        }
+      ],
+      "sha256": "b6147904f94680617b20c1ea82a97b0fbf25f5e26e1d08d7ccb97b3e4008dca6"
+    },
+    "reopened_program_and_reference_match": true
+  },
+  "focused": {
+    "set": {
+      "window": {
+        "markerPath": "audio-worklet",
+        "encoder": "webcodecs",
+        "sampleRate": 44100,
+        "startFrame": 143616,
+        "maxClockGapMs": 70,
+        "baseLatencyMs": 96,
+        "stopFrame": 642048,
+        "confirmedClockRepeats": 1,
+        "maxSceneGapMs": 192,
+        "sceneHolds": 0,
+        "lateScenes": 0,
+        "lateEdges": 0,
+        "coalesced": 0,
+        "submitted": 120,
+        "encoded": 120
+      },
+      "target_vs_render": [
+        {
+          "target_frame": 303624,
+          "sampled_frame": 304128,
+          "target_ms": 3628.299,
+          "scene_ms": 3640.0,
+          "tone_ms": 3630.0,
+          "scene_minus_tone_ms": 10.0,
+          "scene_minus_sampled_ms": 0.272,
+          "tone_minus_target_ms": 1.701,
+          "sampled_minus_target_ms": 11.429,
+          "render_wall_ms": 141,
+          "render_elapsed_ms": 95.782
+        },
+        {
+          "target_frame": 391824,
+          "sampled_frame": 392832,
+          "target_ms": 5628.299,
+          "scene_ms": 5651.0,
+          "tone_ms": 5630.0,
+          "scene_minus_tone_ms": 21.0,
+          "scene_minus_sampled_ms": -0.156,
+          "tone_minus_target_ms": 1.701,
+          "sampled_minus_target_ms": 22.857,
+          "render_wall_ms": 140.8,
+          "render_elapsed_ms": 95.782
+        },
+        {
+          "target_frame": 480024,
+          "sampled_frame": 481536,
+          "target_ms": 7628.299,
+          "scene_ms": 7663.0,
+          "tone_ms": 7630.0,
+          "scene_minus_tone_ms": 33.0,
+          "scene_minus_sampled_ms": 0.415,
+          "tone_minus_target_ms": 1.701,
+          "sampled_minus_target_ms": 34.286,
+          "render_wall_ms": 140.8,
+          "render_elapsed_ms": 95.782
+        },
+        {
+          "target_frame": 568224,
+          "sampled_frame": 570240,
+          "target_ms": 9628.299,
+          "scene_ms": 9674.0,
+          "tone_ms": 9630.0,
+          "scene_minus_tone_ms": 44.0,
+          "scene_minus_sampled_ms": -0.014,
+          "tone_minus_target_ms": 1.701,
+          "sampled_minus_target_ms": 45.714,
+          "render_wall_ms": 140.8,
+          "render_elapsed_ms": 95.782
+        }
+      ],
+      "frame_comparison": {
+        "checked": 102,
+        "encoded": 120,
+        "max_error_ms": 0.4966
+      },
+      "program": {
+        "packets": 566,
+        "first_ms": -7,
+        "last_ms": 11293,
+        "durations_ms": [
+          20
+        ],
+        "discontinuities": 0,
+        "worst_packet_error_ms": 0,
+        "decoded_48k_samples": 542511,
+        "streams": [
+          {
+            "codec_name": "vp8",
+            "width": 1280,
+            "height": 720
+          },
+          {
+            "codec_name": "opus",
+            "sample_rate": "48000",
+            "channels": 2
+          }
+        ],
+        "sha256": "e3866ef8f8ffc0a830320264bc7dcad7a8b3a2ff242d063a2d286625b64990ca"
+      },
+      "reference": {
+        "packets": 566,
+        "first_ms": -7,
+        "last_ms": 11293,
+        "durations_ms": [
+          20
+        ],
+        "discontinuities": 0,
+        "worst_packet_error_ms": 0,
+        "decoded_48k_samples": 542511,
+        "streams": [
+          {
+            "codec_name": "opus",
+            "sample_rate": "48000",
+            "channels": 2
+          }
+        ],
+        "sha256": "75b531a9ebd0629d4aa9737f4fb3ecca7014aa80d904d63e9d9904876fb4f8a5"
+      },
+      "reopened_program_and_reference_match": true
+    },
+    "actor": {
+      "window": {
+        "markerPath": "audio-worklet",
+        "encoder": "webcodecs",
+        "sampleRate": 44100,
+        "startFrame": 109824,
+        "maxClockGapMs": 55,
+        "baseLatencyMs": 96,
+        "stopFrame": 608256,
+        "confirmedClockRepeats": 1,
+        "maxSceneGapMs": 192,
+        "sceneHolds": 0,
+        "lateScenes": 0,
+        "lateEdges": 0,
+        "coalesced": 0,
+        "submitted": 121,
+        "encoded": 121
+      },
+      "target_vs_render": [
+        {
+          "target_frame": 269832,
+          "sampled_frame": 270336,
+          "target_ms": 3628.299,
+          "scene_ms": 3640.0,
+          "tone_ms": 3630.0,
+          "scene_minus_tone_ms": 10.0,
+          "scene_minus_sampled_ms": 0.272,
+          "tone_minus_target_ms": 1.701,
+          "sampled_minus_target_ms": 11.429,
+          "render_wall_ms": 142.7,
+          "render_elapsed_ms": 95.782
+        },
+        {
+          "target_frame": 358032,
+          "sampled_frame": 359040,
+          "target_ms": 5628.299,
+          "scene_ms": 5651.0,
+          "tone_ms": 5630.0,
+          "scene_minus_tone_ms": 21.0,
+          "scene_minus_sampled_ms": -0.156,
+          "tone_minus_target_ms": 1.701,
+          "sampled_minus_target_ms": 22.857,
+          "render_wall_ms": 142.1,
+          "render_elapsed_ms": 95.782
+        },
+        {
+          "target_frame": 446232,
+          "sampled_frame": 447744,
+          "target_ms": 7628.299,
+          "scene_ms": 7663.0,
+          "tone_ms": 7630.0,
+          "scene_minus_tone_ms": 33.0,
+          "scene_minus_sampled_ms": 0.415,
+          "tone_minus_target_ms": 1.701,
+          "sampled_minus_target_ms": 34.286,
+          "render_wall_ms": 142.3,
+          "render_elapsed_ms": 95.782
+        },
+        {
+          "target_frame": 534432,
+          "sampled_frame": 536448,
+          "target_ms": 9628.299,
+          "scene_ms": 9674.0,
+          "tone_ms": 9630.0,
+          "scene_minus_tone_ms": 44.0,
+          "scene_minus_sampled_ms": -0.014,
+          "tone_minus_target_ms": 1.701,
+          "sampled_minus_target_ms": 45.714,
+          "render_wall_ms": 142.2,
+          "render_elapsed_ms": 95.782
+        }
+      ],
+      "frame_comparison": {
+        "checked": 100,
+        "encoded": 121,
+        "max_error_ms": 0.4966
+      },
+      "program": {
+        "packets": 566,
+        "first_ms": -7,
+        "last_ms": 11293,
+        "durations_ms": [
+          20
+        ],
+        "discontinuities": 0,
+        "worst_packet_error_ms": 0,
+        "decoded_48k_samples": 542511,
+        "streams": [
+          {
+            "codec_name": "vp8",
+            "width": 1280,
+            "height": 720
+          },
+          {
+            "codec_name": "opus",
+            "sample_rate": "48000",
+            "channels": 2
+          }
+        ],
+        "sha256": "fd861af4feb56b9c3be461309dc48639657972f9912655c0ab65a4fb8c364fa3"
+      },
+      "reference": {
+        "packets": 566,
+        "first_ms": -7,
+        "last_ms": 11293,
+        "durations_ms": [
+          20
+        ],
+        "discontinuities": 0,
+        "worst_packet_error_ms": 0,
+        "decoded_48k_samples": 542511,
+        "streams": [
+          {
+            "codec_name": "opus",
+            "sample_rate": "48000",
+            "channels": 2
+          }
+        ],
+        "sha256": "75b531a9ebd0629d4aa9737f4fb3ecca7014aa80d904d63e9d9904876fb4f8a5"
+      },
+      "reopened_program_and_reference_match": true
+    }
+  },
+  "blocked_renderer": {
+    "window": {
+      "markerPath": "audio-worklet",
+      "encoder": "webcodecs",
+      "sampleRate": 44100,
+      "startFrame": 118272,
+      "maxClockGapMs": 36,
+      "baseLatencyMs": 96,
+      "stopFrame": 781440,
+      "confirmedClockRepeats": 0,
+      "maxSceneGapMs": 1916,
+      "sceneHolds": 1,
+      "lateScenes": 0,
+      "lateEdges": 0,
+      "coalesced": 0,
+      "submitted": 146,
+      "encoded": 146
+    },
+    "marker": {
+      "sequence": 1,
+      "expected_in_manifest": true,
+      "audio": [
+        14.857000000000001
+      ],
+      "video": [
+        14.85
+      ],
+      "video_minus_audio_ms": -7.0000000000014495,
+      "audio_minus_timecode_ms": -142.99999999999892,
+      "video_minus_timecode_ms": -150.00000000000034,
+      "target_frame": 682422,
+      "video_pts_minus_sample_ms": 0.48299319727895806,
+      "audio_pts_minus_sample_ms": 0.48299319727895806
+    },
+    "program": {
+      "packets": 753,
+      "first_ms": -7,
+      "last_ms": 15033,
+      "durations_ms": [
+        20
+      ],
+      "discontinuities": 0,
+      "worst_packet_error_ms": 0,
+      "decoded_48k_samples": 721816,
+      "streams": [
+        {
+          "codec_name": "vp8",
+          "width": 1280,
+          "height": 720
+        },
+        {
+          "codec_name": "opus",
+          "sample_rate": "48000",
+          "channels": 2
+        }
+      ],
+      "sha256": "28838d1fe10d323b4c4b6c1c9e8850decb63bda9e877168e156339393155ad55"
+    },
+    "reference": {
+      "packets": 753,
+      "first_ms": -7,
+      "last_ms": 15033,
+      "durations_ms": [
+        20
+      ],
+      "discontinuities": 0,
+      "worst_packet_error_ms": 0,
+      "decoded_48k_samples": 721816,
+      "streams": [
+        {
+          "codec_name": "opus",
+          "sample_rate": "48000",
+          "channels": 2
+        }
+      ],
+      "sha256": "893bd5166605c95b8a48d575cf59dd25214376f3ed54f5a282dec8fe14a35599"
+    },
+    "warmup_resets": 1
+  }
+}

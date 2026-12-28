@@ -10,7 +10,7 @@ test('tap keeps the first frame, stereo samples and final partial block',()=>{
     AudioWorkletProcessor:class {constructor(){this.port={};}},
     registerProcessor:(name,type)=>{scope.Tap=type;},currentFrame:4096
   });
-  vm.runInContext(script('recording_tap'),scope);
+  vm.runInContext(script('sample_cursor')+'\n'+script('recording_tap'),scope);
   const tap=new scope.Tap();
   tap.port.onmessage({data:{pcm:{postMessage:value=>messages.push(value),close(){}}}});
   const destination=new Float32Array(128);
@@ -104,7 +104,8 @@ test('WebM checks the encoder header and refuses timestamp regressions across co
   description.set(new TextEncoder().encode('OpusHead'));
   description.set([1,2,56,1],8);
   mux.packet(false,packet(20),{decoderConfig:{description}});
-  mux.packet(false,packet(1000),{});
+  assert.throws(()=>mux.packet(false,packet(60),{}),/discontinuity/);
+  for(let i=40;i<=1000;i+=20)mux.packet(false,packet(i),{});
   const head=mux.checkpoint(1000);
   assert.deepEqual(Array.from(head.slice(0,4)),[0x1a,0x45,0xdf,0xa3]);
   assert.throws(()=>mux.packet(false,packet(999),{}),/behind/);
@@ -139,4 +140,70 @@ test('a hung or abandoned scene cannot pin the journal indefinitely',async()=>{
     assert.equal(run('stats.lateScenes'),1);
     assert.equal(output.length,2);
   }
+});
+
+test('a repeated render stamp is provisional until the next callback confirms continuous PCM',()=>{
+  const scope=vm.createContext({
+    AudioWorkletProcessor:class{constructor(){this.port={};}},
+    registerProcessor:(name,type)=>{scope.Tap=type;}
+  });
+  vm.runInContext(script('sample_cursor')+'\n'+script('recording_tap'),scope);
+  function fixture(){
+    const tap=new scope.Tap(),messages=[];
+    tap.port.onmessage({data:{pcm:{postMessage:m=>messages.push(m),close(){}}}});
+    const tick=(at,value)=>{
+      scope.currentFrame=at;
+      tap.process([[new Float32Array(128).fill(value)]],[[new Float32Array(128)]]);
+    };
+    const stop=()=>tap.port.onmessage({data:'stop'});
+    return {tick,stop,messages};
+  }
+  // An observed Chromium sequence. Every render contains different samples.
+  const {tick,stop,messages}=fixture();
+  tick(519552,1);tick(519680,2);tick(519680,3);
+  assert.equal(messages.length,1);
+  assert.equal(messages[0].count,256);
+  tick(519936,4);stop();
+  assert.equal(messages[1].first,519808);
+  assert.equal(messages[1].repeat,519808);
+  assert.equal(messages[1].count,256);
+  const pcm=messages.slice(0,2).flatMap(m=>Array.from(m.left.slice(0,m.count)));
+  assert.deepEqual(pcm,[1,2,3,4].flatMap(v=>Array(128).fill(v)));
+  const pending=fixture();
+  pending.tick(128,1);pending.tick(128,2);pending.stop();
+  assert.match(pending.messages[1].fault,/Unconfirmed/);
+  assert.equal(pending.messages.filter(m=>m.left).length,1);
+  for(const frames of [[0,256],[0,0,128],[0,0,0],[256,128]]){
+    const invalid=fixture();
+    assert.throws(()=>frames.forEach(at=>invalid.tick(at,1)),/discontinuity/);
+  }
+});
+
+test('a stale stamp on the pulse boundary leaves tone onset and both marker clocks intact',()=>{
+  const marks=[],edges=[];
+  const scope=vm.createContext({sampleRate:48000,AudioWorkletProcessor:class{
+    constructor(){this.port={postMessage:m=>marks.push(m)};}
+  },registerProcessor:(name,Type)=>{scope.Clacker=Type;}});
+  vm.runInContext(script('sample_cursor')+'\n'+script('clacker_worklet'),scope);
+  const clacker=new scope.Clacker({processorOptions:{originFrame:0}});
+  clacker.port.onmessage({data:{pulses:{postMessage:m=>edges.push(m),close(){}}}});
+  const at=15*48000,blocks=[];
+  for(const frame of [at-384-128-25344,at-384,at-256]){
+    scope.currentFrame=frame;
+    clacker.process([],[[new Float32Array(128)]]);
+  }
+  assert.equal(marks.length,0);
+  for(const frame of [at-128,at-128,at+128]){
+    scope.currentFrame=frame;
+    const samples=new Float32Array(128);
+    clacker.process([],[[samples]]);
+    blocks.push(samples);
+  }
+  assert.ok(blocks[0].every(x=>x===0));
+  assert.ok(blocks[1].some(x=>x!==0));
+  const ready=marks.shift();
+  assert.equal(ready.clockReady,true);
+  assert.equal(ready.resets,1);
+  assert.deepEqual(marks.map(m=>m.frame),[at]);
+  assert.deepEqual(edges.filter(m=>m.lit).map(m=>m.at),[at]);
 });

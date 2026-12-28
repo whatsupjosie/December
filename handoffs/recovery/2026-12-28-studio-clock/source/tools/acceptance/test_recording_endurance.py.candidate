@@ -18,13 +18,18 @@ import pytest
 
 from tools.acceptance.measure_recorded_clacker import measure, decoded_pulses
 from tools.acceptance.studio_scene_clock import (install_scene_probe, schedule_scene_events,
-    measure_scene, audio_packet_timing, guest_tone_coverage)
+    measure_scene, verify_audio_window, guest_tone_coverage)
 
 from tests.test_production25d_browser import production_browser,production_server,production_data,production_password,wait_for_actors,GL_ARGS
 from tests.test_human_profile_onboarding_browser import fresh_host
 from tests.test_independent_guest_hosts import setup
 from tests.test_guest_identity import CONSENTS
 from tests.test_participant_audio_browser import contributor,meter,amplitude
+
+
+def journal_encoder(page):
+    return page.evaluate('''async()=> (await PubCast25DStore.listCaptures())
+        .find(c=>c.kind!=='audio-source')?.syncWindow?.encoder''')
 
 
 def digest(path):
@@ -179,6 +184,11 @@ def test_thirty_minute_program_two_admitted_peers_and_reload(studio,production_b
         install_scene_probe(page)
         page.click('#record')
         page.wait_for_function('PubCast25DStudio.state().journal?.chunks>=2',timeout=20000)
+        # Refuse a native fallback at the first proven journal checkpoint.
+        encoder=journal_encoder(page)
+        report['encoder']=encoder
+        save()
+        assert encoder=='webcodecs',encoder
         schedule_scene_events(page, scene_count, 30, initial=10)
         started=time.monotonic();report['started_monotonic']=started;previous=0
         for minute in range(1,math.ceil(target_seconds/60)+1):
@@ -280,8 +290,9 @@ def test_thirty_minute_program_two_admitted_peers_and_reload(studio,production_b
         report['video_minus_pcm_ms'] = offsets.tolist()
         save()
         window=session['media']['syncWindow']
+        assert window['encoder']==encoder
         if window['encoder']=='webcodecs':
-            report['packets']={k:audio_packet_timing(f) for k,f in (
+            report['packets']={k:verify_audio_window(f,window) for k,f in (
                 ('program',video),('reference',tmp_path/'clacker-reference.webm'))}
             save()
             assert report['packets']['program']==report['packets']['reference']
@@ -298,7 +309,7 @@ def test_thirty_minute_program_two_admitted_peers_and_reload(studio,production_b
             assert all(abs(r['scene_minus_sampled_ms'])<=1 for r in rows)
             assert all(abs(r['tone_minus_target_ms'])<=12 for r in rows)
             assert window['lateScenes']==window['lateEdges']==0
-            assert window['coalesced']==0 and window['submitted']==window['encoded']
+            assert window['coalesced']==0 and window['submitted']==window['encoded']==report['scene_probe']['frame_comparison']['encoded']
             for mark in result['measurements']:
                 assert abs(mark['video_pts_minus_sample_ms'])<=1, mark
                 assert abs(mark['audio_pts_minus_sample_ms'])<=3, mark

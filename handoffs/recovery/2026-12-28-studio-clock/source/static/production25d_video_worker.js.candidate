@@ -6,7 +6,7 @@ let writer, canvas, ctx, held, lit=false, failed=false;
 let video, audio, mux, rate, start, stop, pcmEnd=false, finished=false, draining=false;
 let sampling, requested=false, through, lastScene, nextEnd=1000, lastKey=-Infinity, lastPicture=-Infinity;
 const buffers=[], pictures=[];
-const stats={maxSceneGapMs:0,sceneHolds:0,lateScenes:0,lateEdges:0,coalesced:0,submitted:0,encoded:0};
+const stats={confirmedClockRepeats:0,maxSceneGapMs:0,sceneHolds:0,lateScenes:0,lateEdges:0,coalesced:0,submitted:0,encoded:0};
 function fail(error) {
   if(failed||finished)return;
   failed=true;
@@ -117,8 +117,15 @@ async function drain(){
           stats.maxSceneGapMs=Math.max(stats.maxSceneGapMs,tail);
           if(tail>=250)stats.sceneHolds++;
         }
+        // Drain the Opus lookahead past Stop without reading or retaining
+        // another sample from the microphone. Never advance the take clock.
+        const n=Math.ceil(rate/50);
+        const tail=new AudioData({format:'f32-planar',sampleRate:rate,numberOfChannels:2,
+          numberOfFrames:n,timestamp:us(through),data:new Float32Array(n*2)});
+        try{audio.encode(tail);}finally{tail.close();}
         await Promise.all([audio.flush(),video?.flush()]);
         if(failed)return;
+        mux.finishAudio(Math.round((through-start)*48000/rate));
         output(Math.round((through-start)*1000/rate),true);
         if(truncated)throw Error('Recording end clock mismatch');
         if(stats.encoded!==stats.submitted)throw Error('Video encoder lost recorded frames');
@@ -144,7 +151,9 @@ function consume(){
     const b=buffers.shift();
     const first=Math.max(b.first,start),end=Math.min(stop??Infinity,b.first+b.count);
     if(end<=first)continue;
-    if(through!==first)throw Error('Recording audio sample discontinuity');
+    if(b.repeat>=first&&b.repeat<end)stats.confirmedClockRepeats++;
+    if(through!==first)throw Error('Recording audio sample discontinuity on '+(video?'Program':'source')+
+      ': expected frame '+through+', received '+first+' ('+(first-through)+' frames)');
     if(audio.encodeQueueSize>100)throw Error('Audio encoder backlog');
     const n=end-first,offset=first-b.first;
     const data=new Float32Array(n*2);
@@ -185,6 +194,7 @@ function init(data) {
   data.pcm.onmessage=({data:b})=>{
     if(failed||finished)return;
     try{
+      if(b.fault)throw Error(b.fault);
       if(b.ended)pcmEnd=true;
       else {
         buffers.push(b);

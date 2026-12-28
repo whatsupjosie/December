@@ -309,11 +309,21 @@ def test_storage_delays_cannot_stagger_initial_stems_or_extend_take(studio):
     assert not page.problems
 
 
-def test_subsecond_sample_clock_take_stops_at_operator_boundary(studio):
+def test_subsecond_sample_clock_take_stops_at_operator_boundary(studio, tmp_path):
+    from tools.acceptance.studio_scene_clock import verify_audio_window
+    from tests.test_participant_audio_browser import bytes_for
     page, _ = studio
     start(page)
+    page.evaluate('''()=>{
+      Object.defineProperty(window,'MediaRecorder',{value:undefined});
+      Object.defineProperty(HTMLCanvasElement.prototype,'captureStream',{value:undefined});
+    }''')
     page.click('#record')
-    page.wait_for_function("PubCast25DStudio.state().recording")
+    page.wait_for_function("""PubCast25DStudio.state().recording ||
+      /failed|unavailable|interrupted|unsupported|did not start|canceled/i.test(
+      document.querySelector('#alert').innerText+' '+document.querySelector('#captureStatus').innerText)""")
+    assert page.evaluate('PubCast25DStudio.state().recording'),page.evaluate("""()=>[
+      document.querySelector('#alert').innerText,document.querySelector('#captureStatus').innerText]""")
     page.wait_for_timeout(300)
     frame = page.evaluate("""()=>{
       const ctx=PubcastProgramAudio.context;
@@ -328,7 +338,11 @@ def test_subsecond_sample_clock_take_stops_at_operator_boundary(studio):
     assert timing['startFrame'] < frame
     assert abs(frame-timing['stopFrame']) < timing['sampleRate']*.12
     assert session['media']['bytes'] and not session['media']['incomplete']
-    for stem in session['sourceTracks']:
+    assert session['sourceTracks']
+    for i,stem in enumerate([session['media'],*session['sourceTracks']]):
+        path=tmp_path/f'track-{i}.webm'
+        path.write_bytes(bytes_for(page,session['id'],stem['id']))
+        verify_audio_window(path,stem['syncWindow'])
         assert stem['syncWindow']['stopFrame']==timing['stopFrame']
         assert stem['syncWindow']['startFrame']==timing['startFrame']
     assert not page.problems

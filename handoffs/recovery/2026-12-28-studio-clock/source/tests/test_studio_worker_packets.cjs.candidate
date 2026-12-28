@@ -35,8 +35,12 @@ function readBlocks(bytes){
       assert.equal(time.id,0xe7);
       const base=time.data.reduce((n,v)=>n*256+v,0);
       for(const b of items){
-        assert.equal(b.id,0xa3);
-        blocks.push([b.data[0]&127,base+b.data[1]*256+b.data[2]]);
+        const group=b.id===0xa0?elements(b.data):null;
+        const block=group?group[0]:b;
+        assert.equal(block.id,group?0xa1:0xa3);
+        if(group)assert.equal(group[1].id,0x75a2);
+        blocks.push([block.data[0]&127,base+block.data[1]*256+block.data[2],
+          group?Buffer.from(group[1].data).readInt32BE():0]);
       }
     }
   };
@@ -90,6 +94,10 @@ for(const rate of [44100,48000]){
     assert.deepEqual(chunks.map(c=>c.stopFrame),[start+rate,start+2*rate,start+130*n]);
     const blocks=chunks.flatMap(c=>readBlocks(c.bytes));
     assert.deepEqual(blocks.filter(b=>b[0]===1).map(b=>b[1]),[0,700,800,1300,1700]);
-    assert.deepEqual(blocks.filter(b=>b[0]===2).map(b=>b[1]),sent);
+    const packets=blocks.filter(b=>b[0]===2);
+    assert.deepEqual(packets.map(b=>b[1]),[...sent,2600]);
+    assert.ok(packets.slice(0,-1).every(p=>p[2]===0));
+    assert.equal(packets.at(-1)[2],13500000);
+    assert.equal(packets.length*960-312-packets.at(-1)[2]*48000/1e9,124800);
   });
 }

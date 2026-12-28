@@ -5,6 +5,7 @@
   'use strict';
   async function create(context, session, onFailure, onMark) {
     await context.resume();
+    await context.audioWorklet.addModule('/static/production25d_sample_cursor.js');
     await context.audioWorklet.addModule('/static/production25d_clacker_worklet.js');
     const originFrame = Math.round(context.sampleRate *
       (context.currentTime + (Date.parse(session.startedAt) - Date.now()) / 1000));
@@ -14,7 +15,6 @@
       originFrame, toneHz:1000, pulseUs:50000, videoPulseUs:500000, audioMarks:[], videoMarks:[],
       clockScope:'local-shared-audio-context', crossDeviceAlignment:'unmeasured'
     };
-    (session.syncReferences || (session.syncReferences=[])).push(metadata);
     const destination = context.createMediaStreamDestination();
     const node = new AudioWorkletNode(context, 'pubcast-clacker', {
       numberOfInputs:0, numberOfOutputs:1, outputChannelCount:[1],
@@ -28,8 +28,17 @@
       if (list.length >= 5761) { onFailure(Error('Clacker reference exceeds one day')); return; }
       list.push(mark);
     };
+    let acceptClock,rejectClock;
+    const ready=new Promise((resolve,reject)=>{acceptClock=resolve;rejectClock=reject;});
     node.port.onmessage = event => {
       if (closed) return;
+      if(event.data.clockReady){
+        metadata.clockReadyFrame=event.data.frame;
+        metadata.warmupResets=event.data.resets;
+        acceptClock();
+        return;
+      }
+      if(event.data.clockError){fail('Clacker clock failed: '+event.data.clockError);return;}
       record(metadata.audioMarks, {sequence:event.data.sequence, frame:event.data.frame,
         productionUs:event.data.sequence * 15000000});
       // A marker is a clock event, not a scene-render job. Paint it as soon as
@@ -44,9 +53,11 @@
       reference:true, syncReferenceId:referenceId, rawStream:destination.stream,source:node};
     const fail = message => {
       if (closed || input.failure) return;
-      input.failure = Error(message); onFailure(input.failure);
+      input.failure = Error(message);
+      if(metadata.clockReadyFrame===undefined)rejectClock(input.failure);
+      else onFailure(input.failure);
     };
-    node.onprocessorerror = () => fail('Clacker audio processor failed');
+    node.onprocessorerror = event => fail('Clacker audio processor failed'+(event?.message?': '+event.message:''));
     const clockChanged = () => { if (context.state !== 'running') fail('Recording audio clock stopped'); };
     context.addEventListener('statechange', clockChanged);
     reference = {
@@ -140,7 +151,14 @@
         node.port.close();
       }
     };
-    return reference;
+    const timeout=setTimeout(()=>rejectClock(Error('Clacker audio clock did not settle')),5000);
+    try{
+      await ready;
+      if(input.failure)throw input.failure;
+      (session.syncReferences || (session.syncReferences=[])).push(metadata);
+      return reference;
+    }catch(e){reference.close();throw e;}
+    finally{clearTimeout(timeout);}
   }
   global.PubCast25DClacker = {create};
 })(window);

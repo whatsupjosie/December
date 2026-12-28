@@ -1,0 +1,113 @@
+{
+  "base": "601d9c981d97fa9be4dba32cd78c0e930560dcc1",
+  "files": {
+    "static/production25d.html": {
+      "original": "70fe10a2d435a8cb7257f9479fcbf51241883d55",
+      "candidate": "daab9f00264be85f4a7f8ff15ff73404ab05b7da"
+    },
+    "static/production25d_app.js": {
+      "original": "31d01fead26a5d012aae8d890258d826f1e39d18",
+      "candidate": "d61f3558585f8797df7fa80c224ec147cbe6c988"
+    },
+    "static/production25d_capture.js": {
+      "original": "082759dc56784edc0ccc240308e946795ecb8341",
+      "candidate": "53b337f26a2aeac819c5967e62c4e610f497c0d0"
+    },
+    "static/production25d_clacker.js": {
+      "original": "50f75336ce89ae7c276446f02a8fdcedfb6afc24",
+      "candidate": "fe5742e25086538ce31e7dc80eae6f89636103e6"
+    },
+    "static/production25d_clacker_worklet.js": {
+      "original": "f08f64c2c934e00e31e8002da06f75e7b46b8442",
+      "candidate": "24ebb87a7261698a2cc599911f7f0b0a6f67ec62"
+    },
+    "static/production25d_clock_recorder.js": {
+      "original": null,
+      "candidate": "95b888b2c23470d0cca6b7891c32d6997714a092"
+    },
+    "static/production25d_recording_tap.js": {
+      "original": null,
+      "candidate": "dd5ffd226e67588c6e7fc3c3d118e23f737fdb85"
+    },
+    "static/production25d_sample_cursor.js": {
+      "original": null,
+      "candidate": "be80c5b61b8fef604da9a6db9be8c3dc0d96f07e"
+    },
+    "static/production25d_sources.js": {
+      "original": "312eaf441b961f70e867a0c607d51e50d6f2c3a6",
+      "candidate": "f809744c818077492a6b4e6b301309020a5326fe"
+    },
+    "static/production25d_video_worker.js": {
+      "original": "bb78b7d714e6bffbf74dff3341740ac50b4abbb6",
+      "candidate": "aedbd86c4abefae68d6e1feda122caed5a20605b"
+    },
+    "static/production25d_webm.js": {
+      "original": null,
+      "candidate": "ff2f6da5daf7836a5569c3b384e7df3c956b313a"
+    },
+    "static/world_walk_glb.js": {
+      "original": "5cade3517adaf3b059fad24503437f73748c75e7",
+      "candidate": "12c5fdd2c932973967e023e80a078efb06ffcb15"
+    },
+    "tests/test_clacker_recording_browser.py": {
+      "original": "ac09ab0057056684d81fbddbb3fc21d8b278d991",
+      "candidate": "2bd1ea4c4966224dbcf2211abf6b4e51052d3cc9"
+    },
+    "tests/test_clacker_worklet.cjs": {
+      "original": "6c2315230b41442b4502a5b8e150da2cad6f03c4",
+      "candidate": "cf9c2c5c2e559311eeb291d72d52135c4cb0dc98"
+    },
+    "tests/test_participant_audio_browser.py": {
+      "original": "c6ae1665f41700141c6d813543fa990208b3be70",
+      "candidate": "abad23f506a53e6499b2953e8ad174c5ed1b9ad1"
+    },
+    "tests/test_production25d_browser.py": {
+      "original": "aefebc0d3afa14630c8b2c26b9560a736af32a72",
+      "candidate": "bb682e2c56e5538c6849147161222ae1cca7aed0"
+    },
+    "tests/test_production25d_capture.cjs": {
+      "original": "33cf09d023e777639d1c2c0150ddeef08703c0ea",
+      "candidate": "c67709158fb5994469c234e28ac0008c9a7a284a"
+    },
+    "tests/test_studio25d_capture_browser.py": {
+      "original": "b430d52632e1c6697d068966656324d257c6b5a5",
+      "candidate": "74b0dd0f722cf4eec691a7241bc633549927378b"
+    },
+    "tests/test_studio_actor_frame_reuse_browser.py": {
+      "original": "f668c26ab9fdc4ea6c8453263da059421c969890",
+      "candidate": "40d0468810cdd0edbf59d3f35eab2fde49b93336"
+    },
+    "tests/test_studio_sample_clock.cjs": {
+      "original": null,
+      "candidate": "216d3056298ce7f71589c0e2b74bd2935b360cec"
+    },
+    "tests/test_studio_worker_packets.cjs": {
+      "original": null,
+      "candidate": "badbd3bf3bd94d825089b750d0e366e362380a9a"
+    },
+    "tools/acceptance/measure_recorded_clacker.py": {
+      "original": "0c067f97eac3593b1bd340de03794b791085f003",
+      "candidate": "67b2a0bb6896cce6ba4a854e159bcdf7c9f17ab0"
+    },
+    "tools/acceptance/studio_scene_clock.py": {
+      "original": "cc77d2a3ff1fd5438a871685573d5ef70fb58dff",
+      "candidate": "1d28a41535b297dc6ee7e366eb6807eee6456bcc"
+    },
+    "tools/acceptance/test_encoded_scene_clock.py": {
+      "original": null,
+      "candidate": "99da467527ae2cf1f5506fd432538a44bcc42dbc"
+    },
+    "tools/acceptance/test_measure_recorded_clacker.py": {
+      "original": "b4e655a83dd9ca2ccb4fb212db78fb063e2d164f",
+      "candidate": "a51ff304ad2380e0cfcfb454387ab3bfcf4a97c4"
+    },
+    "tools/acceptance/test_recording_endurance.py": {
+      "original": "173762801a222787230d70213dfedd2e08f71fdd",
+      "candidate": "21a78e24ca26ef1b59bda78a2f6645372fc6edca"
+    },
+    "tools/acceptance/test_studio_scene_clock.py": {
+      "original": "c3fb7b9e3b17573894d706dc015d80e06a912284",
+      "candidate": "6672c5e67e24d02d673b71eaa431ea589f21af1d"
+    }
+  }
+}
