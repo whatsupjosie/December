@@ -210,6 +210,14 @@ class StoneStore:
 
     # -- writing
 
+    def recent_source_refs(self, project_id: str, room_id: str):
+        """Use original turn pointers, never recall scores or surface counts."""
+        with closing(self._connect()) as conn:
+            return conn.execute(
+                "SELECT source_id, session_id, sha256 FROM sources WHERE project_id=? AND room_id=? "
+                "ORDER BY created_at DESC, source_id DESC LIMIT 100", (project_id, room_id)
+            ).fetchall()
+
     def has_source(self, source_id: str) -> bool:
         with closing(self._connect()) as conn:
             return conn.execute("SELECT 1 FROM sources WHERE source_id = ?", (source_id,)).fetchone() is not None

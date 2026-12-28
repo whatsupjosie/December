@@ -470,13 +470,13 @@ html[data-motion="reduced"] *,html[data-motion="reduced"] *::before,html[data-mo
 .panel.setup-dock:hover,
 .panel.setup-dock:focus-within { animation-play-state: paused; }
 
-#memoryDevices {
+#meaningDrafts, #memoryDevices {
   width: min(38rem, 88vw); max-height: 80vh; overflow: auto;
   color: var(--ink); background: var(--bg1); padding: 1.5rem;
   border: 1px solid var(--copper); border-radius: 14px; overflow-wrap: anywhere;
 }
-#memoryDevices::backdrop {background: #080910bc}
-#memoryDevices p {line-height: 1.5; color: var(--muted)}
-#memoryDevices summary {cursor: pointer; color: var(--gold); padding: .8rem 0}
-#memoryDevices details {border-top: 1px solid var(--copper)}
-#memoryDevices button {margin: .25rem}
+#meaningDrafts::backdrop, #memoryDevices::backdrop {background: #080910bc}
+#meaningDrafts p, #memoryDevices p {line-height: 1.5; color: var(--muted)}
+#meaningDrafts summary, #memoryDevices summary {cursor: pointer; color: var(--gold); padding: .8rem 0}
+#meaningDrafts details, #memoryDevices details {border-top: 1px solid var(--copper)}
+#meaningDrafts button, #memoryDevices button {margin: .25rem}

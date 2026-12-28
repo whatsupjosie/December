@@ -208,6 +208,36 @@ class MeaningExtractor:
         "i hope to", "i'm working toward", "eventually"
     ]
 
+    def draft_from_turn(self, text: str, source_id: str) -> Optional[dict]:
+        """A reviewable excerpt, never a vote or a synthesized fact about the speaker."""
+        import re
+        if not source_id or not text or len(text) > 4000:
+            return None
+        # Prefer missing a draft to attributing a script, quotation or question.
+        if any(mark in text for mark in ('"', '“', '”', '‘', '`', '?', '\n', '>')):
+            return None
+        first = self._split_sentences(text)
+        if not first or not text.strip().startswith(first[0].strip()):
+            return None
+        sentence = first[0].strip()
+        if len(sentence) > 360:
+            return None
+        lower = sentence.casefold().replace("’", "'")
+        if not re.match(r"^i(?:\s|'ve\s|'m\s)", lower):
+            return None
+        for category, signals in (
+            (MeaningCategory.LEARNED, self.LEARN_SIGNALS),
+            (MeaningCategory.LOST, self.LOSS_SIGNALS),
+            (MeaningCategory.ENDURES, self.ENDURE_SIGNALS),
+            (MeaningCategory.DIRECTION, self.DIRECTION_SIGNALS),
+            (MeaningCategory.GAINED, self.GAIN_SIGNALS),
+        ):
+            for phrase in signals:
+                if phrase == "i have" or not lower.startswith(phrase + " "):
+                    continue
+                return {"category": category.value, "excerpt": sentence, "source_turn_ids": [source_id]}
+        return None
+
     def extract_from_session(
         self,
         session_transcript: str,

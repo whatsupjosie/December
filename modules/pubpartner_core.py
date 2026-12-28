@@ -2438,6 +2438,44 @@ class PubPartnerSpine:
         tmp.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
         tmp.replace(path)
 
+    def meaning_drafts(self, user_id: str, friend_id: str):
+        """Private phone review across sessions. Recompute from live originals on each opening."""
+        from .wired.meaning_maker import MeaningExtractor
+        if not self.stones_enabled or self.vessel_runtime is None:
+            return {"available": False, "drafts": []}
+        if not self.stones.path_for(user_id, friend_id).is_file():
+            return {"available": True, "drafts": [], "skipped": 0}
+        reader = MeaningExtractor()
+        store = self.stones.store(user_id, friend_id)
+        withdrawn = self.vessel_runtime.memory.withdrawn_sources(user_id)
+        drafts = {}
+        skipped = 0
+        for ref, session, digest in store.recent_source_refs("pubpartner", "phone"):
+            if ref in withdrawn:
+                continue
+            try:
+                source = self.vault.load(user_id=user_id, session_id=session, source_id=ref)
+            except (OSError, ValueError, TypeError, KeyError):
+                skipped += 1
+                continue
+            if source.source_id != ref or source.sha256 != digest:
+                skipped += 1
+                continue
+            meta = source.metadata or {}
+            if source.kind != "message" or any(meta.get(k) != v for k, v in (
+                ("friend_id", friend_id), ("project_id", "pubpartner"),
+                ("room_id", "phone"), ("audience", "private"),
+            )):
+                continue
+            item = reader.draft_from_turn(source.text, ref)
+            if item:
+                key = item["excerpt"]
+                if key in drafts:
+                    drafts[key]["source_turn_ids"].append(ref)
+                else:
+                    drafts[key] = item
+        return {"available": True, "drafts": list(drafts.values()), "skipped": skipped}
+
     def _resolve_meaning(self, *, message: str, source: SourceRecord,
                          personal_notes: Sequence[Dict[str, Any]],
                          history: Optional[Sequence[Dict[str, Any]]],

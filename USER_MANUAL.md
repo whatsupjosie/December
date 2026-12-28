@@ -4486,3 +4486,9 @@ Keep backups private. Work on separate copies with the app stopped. Use new dest
 - Run `python -m modules.resident_backup DATA_DIRECTORY NEW_DIRECTORY` for verified SQLite copies of resident memory and system memory including Jeremy cases. The same command can stage those copies in another new directory. These files contain private data and installation identity. Keep them on the originating installation. This command does not copy the Alex diary or vessels. Alex's configured diary backup remains separate.
 
 Existing ambiguous bridge filenames are left alone. Starting a new session regenerates short-lived room guidance. Legacy diary entries with unknown sources do not count toward new emotional summaries.
+
+### Review private meaning drafts (2026-12-27)
+
+In PubPartner, choose a friend and open **Memory → Meaning drafts**. This local review looks across sessions at up to 100 recently indexed private messages for that friend in the PubPartner phone room. Open a draft to see the source turn IDs. Matching excerpts appear together. Close and reopen to refresh after a withdrawal.
+
+The labels are suggestions based on the opening sentence. The reader preserves your words and skips ambiguous formats such as questions, quoted passages and multiline messages. It can miss a lesson or misread a phrase. Only verified originals appear. An unavailable index or vessel disables review. This action does not create a lesson, change confidence, train a model or share drafts with Jeremy or System Alex.

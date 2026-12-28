@@ -317,6 +317,17 @@ async def vessel_claims(
     return {"ok": True, "user_id": user_id, "claims": [row.to_dict() for row in rows]}
 
 
+@router.get("/memory/meaning-drafts")
+async def meaning_drafts(request: Request, friend_id: str = Query(..., min_length=1, max_length=120),
+                         identity: Dict[str, Any] = Depends(current_identity)):
+    from fastapi.responses import JSONResponse
+    if not identity.get("authenticated") or not identity.get("user_id"):
+        raise HTTPException(401, "Sign in to review your own drafts")
+    user = str(identity["user_id"])
+    data = await asyncio.to_thread(get_spine().meaning_drafts, user, friend_id)
+    return JSONResponse(data, headers={"Cache-Control": "private, no-store"})
+
+
 @router.post("/vessel/memory/events/{event_id}/withdraw")
 async def withdraw_vessel_source(event_id: str, request: Request,
                                  identity: Dict[str, Any] = Depends(current_identity)):

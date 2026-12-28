@@ -1355,7 +1355,46 @@
     } catch(error) {status.textContent=error.message;}
   }
 
+  let draftRequest = 0;
+  async function showMeaningDrafts() {
+    const box = $('meaningDrafts'), rows = $('draftRows'), status = $('draftStatus');
+    const token = authState.token, friend = ids().friend, request = ++draftRequest;
+    const current = () => box.open && request === draftRequest && token === authState.token && friend === ids().friend;
+    rows.replaceChildren();
+    status.textContent = 'Reading original messages…';
+    if (!box.open) box.showModal();
+    try {
+      const data = await api('/api/pubpartner/memory/meaning-drafts?friend_id=' + encodeURIComponent(friend), {cache:'no-store'});
+      if (!current()) return;
+      if (!data.available) {
+        status.textContent = 'Review requires private memory indexing and an active vessel.';
+        return;
+      }
+      status.textContent = data.drafts.length ? 'Open a draft to see its source IDs.' : 'No draft lessons found.';
+      if (data.skipped) status.textContent += ' Some original messages could not be verified.';
+      const labels = {learned:'Learned', gained:'Gained', lost:'Lost', endures:'Still true', direction:'Next steps'};
+      for (const item of data.drafts) {
+        const section = document.createElement('details'), title = document.createElement('summary');
+        const source = document.createElement('p');
+        title.textContent = labels[item.category] + ' · ' + item.excerpt;
+        source.textContent = item.source_turn_ids.join(' · ');
+        section.append(title, source);
+        rows.append(section);
+      }
+    } catch (error) {
+      if (current()) status.textContent = 'Could not open private drafts. Please try again.';
+    }
+  }
+
   function configureCommands() {
+    registerCommand('meaning-drafts', showMeaningDrafts);
+    window.addEventListener('pubpartner-credentials-changed', () => $('meaningDrafts').close());
+    $('friendId').addEventListener('change', () => $('meaningDrafts').close());
+    $('meaningDrafts').onclose = () => {
+      draftRequest++;
+      $('draftRows').replaceChildren();
+      $('draftStatus').textContent = '';
+    };
     registerCommand('memory-devices',()=>memoryDevices());
     $('enableDevices').onclick=()=>memoryDevices('enable');
     $('disableDevices').onclick=()=>memoryDevices('disable');

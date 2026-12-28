@@ -119,6 +119,7 @@
           <button role="menuitem" data-command="focus-preview">Avatar preview</button><button role="menuitem" data-command="focus-setup">Companion selection</button><button role="menuitem" data-command="cartridge-avatar">Choose avatar…</button>
         </div></div>
         <div class="menu-root"><button type="button" data-menu="memory" aria-haspopup="menu" aria-expanded="false">Memory</button><div class="menu-pop" role="menu">
+          <button role="menuitem" data-command="meaning-drafts">Meaning drafts</button>
           <button role="menuitem" data-command="memory-devices">Memory devices</button>
           <button role="menuitem" data-command="focus-memory">What we’ve learned</button><button role="menuitem" data-command="focus-notes">Project notes</button><button role="menuitem" id="openCalibrationMenu">Calibrate PubPartner…</button><button role="menuitem" data-command="refresh-relationship">Refresh relationship</button><button role="menuitem" data-command="show-encounters">Evidence encounters</button><button role="menuitem" data-command="show-guidance">Guidance and corrections</button>
         </div></div>
@@ -375,6 +376,13 @@
       <button type="button" id="calibrationDismiss">Close window</button>
     </div>
   </div>
+  <dialog id="meaningDrafts" aria-labelledby="draftTitle">
+    <form method="dialog"><button style="float:right">Close</button></form>
+    <h2 id="draftTitle">Meaning drafts</h2>
+    <p>Possible lessons from your last 100 private messages with this friend. Only your words appear here. Reviewing a draft never confirms it or sends it to a model.</p>
+    <p id="draftStatus" role="status"></p>
+    <div id="draftRows"></div>
+  </dialog>
   <dialog id="memoryDevices" aria-labelledby="deviceTitle">
     <form method="dialog"><button style="float:right">Close</button></form>
     <h2 id="deviceTitle">Memory devices</h2>
