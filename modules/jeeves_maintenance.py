@@ -11,6 +11,7 @@ from typing import NamedTuple
 
 from .cricket_line import CRITICAL, IMPORTANT, URGENCIES
 from .jeremy_evidence import encode
+from .jeremy_queue import MAINTENANCE_REPORT_SOURCE
 from .jeeves import inspect_maintenance
 
 logger = logging.getLogger(__name__)
@@ -133,6 +134,31 @@ class Maintenance:
     def get(self, incident_id):
         with self.cases._db() as db:
             return self._view(db, self._row(db, incident_id))
+
+    def verification_for_case(self, item):
+        """Read the shared incident's closing evidence for its original escalation."""
+        incident_id = item.get("incident_ref")
+        if (not incident_id or item.get("incident_source") != MAINTENANCE_REPORT_SOURCE
+                or item.get("report_source") != MAINTENANCE_REPORT_SOURCE):
+            return None
+        if not any(report["source"] == MAINTENANCE_REPORT_SOURCE and report["ref"] == incident_id
+                   for report in item.get("reports", ())):
+            return None
+        with self.cases._db() as db:
+            closing = db.execute(
+                "SELECT i.closed, c.observation FROM maintenance_incidents i "
+                "JOIN maintenance_checkpoints c ON c.incident_id=i.id "
+                "WHERE i.id=? AND c.action='verify' AND c.revision=i.revision-1 AND c.at=i.closed",
+                (incident_id,),
+            ).fetchone()
+            if closing is None:
+                return None
+            symptoms = self._symptoms(db, incident_id)
+        observations = json.loads(closing["observation"])
+        if not symptoms or any(observations.get(key, {}).get("state") != "working" for key in symptoms):
+            return None
+        return {"incident_id": incident_id, "verified_at": closing["closed"],
+                "symptoms": [{"key": key, "evidence": observations[key]["evidence"]} for key in symptoms]}
 
     def _assignment(self, incident_id, revision=None):
         with self.cases._db() as db:

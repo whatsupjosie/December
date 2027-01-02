@@ -721,6 +721,14 @@
           (i.reports || []).map(r => `${r.source}: ${r.ref}`).join('; ') }));
       card.append(provenance);
       if (i.check) card.append(el('div', { className: 'cr-meta', textContent: i.check }));
+      if (i.maintenance_verification) {
+        const proof = i.maintenance_verification;
+        const when = new Date(proof.verified_at * 1000).toLocaleString();
+        card.append(el('div', { className: 'cr-meta' },
+          el('strong', { textContent: 'Maintenance recovery verified' }),
+          el('div', { textContent: `${proof.incident_id} · ${when}` }),
+          ...proof.symptoms.map(fact => el('div', { textContent: fact.evidence }))));
+      }
       if (i.operating_context && i.operating_context.snapshot_id) {
         const saved = el('details', {}, el('summary', { textContent: 'System observation when this case arrived' }));
         saved.append(contextView(i.operating_context));

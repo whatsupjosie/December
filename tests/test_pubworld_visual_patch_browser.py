@@ -5,7 +5,9 @@ import numpy as np
 
 from modules.avatar_likeness.gltf_io import read_glb
 
-from tests.test_production25d_browser import production_browser, production_server
+from tests.test_production25d_browser import (
+    production_browser, production_data, production_password, production_server,
+)
 
 
 def test_pubworld_preview_and_approval_from_mini_console(production_server, production_browser):

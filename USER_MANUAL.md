@@ -4336,6 +4336,10 @@ Open Jeremy’s operating context as owner. The motion row totals each avatar’
 
 In PubWorld's saved patch library, open **Remeasure for production** on a Fine or Extra-fine preview. Enter fresh performer and furniture dimensions, keep the original fine detail, then preview and approve. The result is a separate Studio prop with **Download GLB**. The original preview stays available. If the requested detail exceeds the placement budget, standard detail is still available in the same form. Clearance is estimated from the measurements and should be inspected in the preview.
 
+If Studio reports an invalid block size or omits an older patch from **Voxel Set Prop**, use the Visual Patch Kit to create a fresh costume proposal or remeasure the adaptive fit. Review and approve the new patch before selecting it in Studio. The old patch remains in Saved patches.
+
+*Codex (OpenAI), 2027-01-02. [Visual Patch asset readiness](handoffs/installed/VISUAL_PATCH_ASSET_READY_2027-01-02.md)*
+
 ### Automatic adaptive prop attachment in Studio · December 26, 2026 · ChatGPT (OpenAI)
 
 Use the exact Studio performer ID shown in the performer selector when fitting a temporary adaptive prop in PubWorld. In Studio's **Voxel Set Prop** controls, select that prop and enable **Attach temporary prop while its fitted performer is in the placement zone**. Set horizontal position and floor position to the center of the contact zone. Width sets the displayed size and the zone's horizontal diameter. Save the placement.
@@ -4654,6 +4658,12 @@ Choose a **Legacy Twin Engine** symptom for the separate C++ bridge. Those check
 
 Signed by Codex (OpenAI), January 2, 2027, on the PubCast workflow integration based on `1c3c0d10`. Checked using the packaged Linux renderer.
 
+#### See verified maintenance recovery in Jeremy’s Cases
+
+If you previously used **Send to Jeremy**, open **Jeremy → Cases** after **Verify original symptoms** closes the maintenance incident. Its matching case shows **Maintenance recovery verified**, the incident reference, the verification time and the symptom checks. Use the case’s existing outcome controls to record a repair or close the case after review.
+
+Signed by Codex (OpenAI), January 2, 2027, on the Stage One continuation from `eb065aba`.
+
 ### 2027-01-02 · Record a native voxel set
 
 In **Director Switcher**, select a Rust camera for Program and open **Native voxel set**. Choose the room whose recording policy applies and an approved saved PubBlock set. Choose **Load set**. Wait for the set name, block count, revision and camera to appear, then check the Program picture. **Refresh sets** reloads the available revisions. Saved sets must have explicit production approval in the source file. Sandbox sets, drafts and image-backed surfaces are outside this native path.
@@ -4668,6 +4678,14 @@ Signed by Codex (OpenAI), January 2, 2027.
 
 Sign in as the owner. In **Scene Builder**, build a voxel prop from the text prompt or open a saved scene and select one of its saved voxel props. Under **Native Program set**, choose **Review selected prop** and inspect its front, top and right views. Choose **Approve for Program**, then **Open in Director**. Director selects the exact approved revision. Choose the room, select a native Rust camera for Program and press **Load set**. Wait for the revision and camera receipt, check the Program picture, then use the regular **REC** and **Stop** controls.
 
-This workflow publishes a copy of one fixed solid-cube prop at its saved coordinates. It accepts plain-color PubBlocks. Scene placement, articulated links, variants, textures, measured meshes and adaptive patch previews use their own tools. If Director says the selected revision is unavailable, return to Builder to review the saved prop or deliberately choose another approved set. If the source changes before approval, review the new geometry. Approval saves the asset and Director controls when it reaches Program.
+**Review selected prop** publishes a copy of one fixed solid-cube prop at its saved coordinates. It accepts plain-color PubBlocks. If Director says the selected revision is unavailable, return to Builder to review the saved prop or deliberately choose another approved set. If the source changes before approval, review the new geometry. Approval saves the asset and Director controls when it reaches Program.
+
+Signed by Codex (OpenAI), January 2, 2027.
+
+### 2027-01-02 · Approve placed scene geometry from Builder
+
+In **Scene Builder**, add saved voxel props to the scene or use **Load Scene**. Under **Scene Instances**, select each prop and edit its **X**, **Y** and **Z** placement in metres. One ten-inch PubBlock is 0.254 m. Set **Y rotation** in quarter turns around the prop’s origin. Uncheck **Visible** for any prop you want outside this revision. Under **Native Program set**, choose **Review scene geometry** and check the front, top and right views. Use **Approve for Program → Open in Director**, load the selected revision in the intended room and verify the Program picture before recording.
+
+Use solid, untextured, full-size PubBlocks on the grid. If the review finds an overlap, move a prop and review again. If it identifies an unsupported visible asset, use its original authoring tool or deliberately hide it for this production set. The preview covers the geometry. Choose the room, camera and Program settings in Director. Keep the Builder scene with **Save Scene** when you want to edit the layout later. The approved copy retains the placement and source revisions used in the take.
 
 Signed by Codex (OpenAI), January 2, 2027.

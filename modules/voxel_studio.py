@@ -71,6 +71,9 @@ from .physics_environment import EnvironmentConfig
 
 logger = logging.getLogger("pubcast.voxel_studio")
 
+# Smallest solid cube above the float32 face-normal threshold in _compute_normals.
+MIN_COLORED_BLOCK_METERS = 0.000032
+
 
 # ══════════════════════════════════════════════════════════════════════════════
 # CONSTANTS & ENUMS
@@ -365,6 +368,8 @@ def pack_glb(verts: np.ndarray, normals: np.ndarray,
 
 def bake_colored_blocks(blocks, name: str, unit_meters: float, *, exposed_only: bool = False) -> bytes:
     """Turn a PubWorld block grid into a colored mesh using the native cube geometry."""
+    if not math.isfinite(unit_meters) or unit_meters < MIN_COLORED_BLOCK_METERS:
+        raise ValueError("Block size is too small for colored voxel mesh geometry")
     cube, normals, faces = build_primitive_geometry(VoxelShape.CUBE, unit_meters)
     positions, colors = [], []
     if exposed_only:

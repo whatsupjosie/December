@@ -336,7 +336,7 @@
     border-left: 1px solid var(--border);
     display: flex;
     flex-direction: column;
-    overflow: hidden;
+    overflow: auto;
   }
 
   .property-section {
@@ -511,8 +511,22 @@
   .status-value.ok { color: var(--green); }
   .status-value.warning { color: var(--orange); }
   .status-value.error { color: var(--accent3); }
-  #productionPreview { width: 100%; background: var(--bg); margin: 8px 0; }
+  #productionPreview, #productionScenePreview { width: 100%; background: var(--bg); }
+  #productionPreview { margin: 8px 0; }
+  #productionScenePreview { display: block; }
+  #productionScenePreview[hidden] { display: none; }
+  #placeInstance { border: 0; margin: 0 10px 10px; }
   #builderProduction [hidden] { display: none; }
+
+  @media (max-width: 820px) {
+    .topbar { position: static; height: auto; flex-wrap: wrap; gap: 8px; padding: 10px 12px; }
+    .topbar-actions { flex-wrap: wrap; gap: 6px; }
+    .builder-layout { grid-template-columns: minmax(0, 1fr); height: auto; overflow: visible; }
+    .asset-library { max-height: 320px; }
+    .scene-viewport { min-height: 240px; }
+    .viewport-toolbar { flex-wrap: wrap; gap: 8px; }
+    .scene-properties { overflow: visible; }
+  }
 </style>
 <script src="/static/reach_auth.js"></script>
 </head>
@@ -576,10 +590,11 @@
       </div>
       
       <div class="viewport-canvas" id="viewport">
-        <div class="canvas-placeholder">
+        <canvas id="productionScenePreview" width="960" height="340" aria-label="Front, top and right views of the placed scene geometry" hidden></canvas>
+        <div class="canvas-placeholder" id="scenePreviewHelp">
           <div class="icon">🎨</div>
-          <div>3D Viewport</div>
-          <div style="font-size:11px;margin-top:8px;">Drag assets from library to place in scene</div>
+          <div>Scene geometry</div>
+          <div style="font-size:11px;margin-top:8px;">Add and place saved voxel props, then review the scene geometry.</div>
         </div>
       </div>
     </div>
@@ -594,6 +609,7 @@
         <div class="section-header">Native Program set</div>
         <div class="section-content">
           <button type="button" class="btn" id="reviewProduction" onclick="SceneBuilder.requestProduction(false)" disabled>Review selected prop</button>
+          <button type="button" class="btn" id="reviewProductionScene" onclick="SceneBuilder.requestProduction(false, true)" disabled>Review scene geometry</button>
           <p class="prompt-status" id="productionStatus" role="status">Select a saved voxel prop to review.</p>
           <canvas id="productionPreview" width="360" height="136" aria-label="Front, top and right views of the saved voxel prop" hidden></canvas>
           <button type="button" class="btn primary" id="approveProduction" onclick="SceneBuilder.requestProduction(true)" hidden>Approve for Program</button>
@@ -627,6 +643,16 @@
           <span>▼</span>
         </div>
         <div class="instance-list" id="instanceList"></div>
+        <fieldset id="placeInstance" disabled>
+          <legend>Selected instance placement</legend>
+          <label class="property-row">X (m) <input class="property-input" id="placeX" type="number" step="0.254" onchange="SceneBuilder.editPlacement(this, 0)"></label>
+          <label class="property-row">Y (m) <input class="property-input" id="placeY" type="number" step="0.254" onchange="SceneBuilder.editPlacement(this, 1)"></label>
+          <label class="property-row">Z (m) <input class="property-input" id="placeZ" type="number" step="0.254" onchange="SceneBuilder.editPlacement(this, 2)"></label>
+          <div class="property-row"><label for="placeYaw">Y rotation</label><select class="property-input" id="placeYaw" onchange="SceneBuilder.rotatePlacement(this)">
+            <option value="0">0°</option><option value="90">90°</option><option value="180">180°</option><option value="270">270°</option>
+          </select></div>
+          <label class="property-row">Visible <input id="placeVisible" type="checkbox" onchange="SceneBuilder.setPlacementVisibility(this.checked)"></label>
+        </fieldset>
       </div>
       
       <!-- Environment -->
@@ -703,6 +729,9 @@ const SceneBuilder = {
   selectedInstance: null,
   productionReview: null,
   productionBusy: false,
+  productionEpoch: 0,
+  previewGrid: false,
+  previewCells: null,
   
   // Initialize
   init: async function() {
@@ -843,6 +872,7 @@ const SceneBuilder = {
   },
 
   generatePromptSet: async function() {
+    const scene = this.scene;
     const input = document.getElementById('voxelPrompt');
     const status = document.getElementById('promptStatus');
     const prompt = (input.value || '').trim();
@@ -858,12 +888,13 @@ const SceneBuilder = {
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({
           prompt,
-          scene_id: this.scene.scene_id,
+          scene_id: scene.scene_id,
           provider: 'pubworld_rules'
         })
       });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.detail || `HTTP ${response.status}`);
+      if (this.scene !== scene) return;
       const prop = payload.prop;
       const blocks = payload.blocks || [];
       this.scene.voxel_sets = this.scene.voxel_sets || [];
@@ -884,6 +915,7 @@ const SceneBuilder = {
       status.textContent = `Built ${blocks.length} blocks as ${prop.prop_id}`;
       input.value = '';
     } catch (error) {
+      if (this.scene !== scene) return;
       console.error('Prompt voxel build failed', error);
       status.textContent = `Prompt build failed. ${error.message}`;
     }
@@ -928,14 +960,13 @@ const SceneBuilder = {
     if (index !== -1) {
       const instance = this.scene.instances[index];
       this.scene.instances.splice(index, 1);
-      if (this.selectedInstance === instanceId) this.selectInstance(null);
       
       // Update required assets
       if (!this.scene.instances.find(i => i.asset_id === instance.asset_id)) {
         this.scene.required_assets.delete(instance.asset_id);
       }
       
-      this.renderInstanceList();
+      this.selectInstance(this.selectedInstance === instanceId ? null : this.selectedInstance);
       this.updateStatus();
     }
   },
@@ -943,46 +974,108 @@ const SceneBuilder = {
   selectInstance: function(instanceId) {
     this.selectedInstance = instanceId;
     this.renderInstanceList();
+    this.displayPlacement();
     this.resetProductionReview();
   },
 
+  getSelectedInstance: function() {
+    return this.scene.instances.find(item => item.instance_id === this.selectedInstance);
+  },
+
   selectedProp: function() {
-    const instance = this.scene.instances.find(item => item.instance_id === this.selectedInstance);
-    return this.scene.voxel_sets.find(prop => `voxel_set_${prop.prop_id}` === instance?.asset_id);
+    const instance = this.getSelectedInstance();
+    return this.scene.voxel_sets.find(prop => `voxel_set_${prop?.prop_id}` === instance?.asset_id);
+  },
+
+  displayPlacement: function() {
+    const instance = this.getSelectedInstance();
+    document.getElementById('placeInstance').disabled = !instance;
+    ['placeX', 'placeY', 'placeZ'].forEach((id, axis) => {
+      document.getElementById(id).value = instance ? (instance.position?.[axis] ?? 0) : '';
+    });
+    const [pitch, yaw, roll] = instance?.rotation || [0, 0, 0];
+    document.getElementById('placeYaw').value = instance && pitch === 0 && roll === 0
+      ? String((yaw % 360 + 360) % 360) : '';
+    document.getElementById('placeVisible').checked = Boolean(instance && instance.visible !== false);
+  },
+
+  editPlacement: function(field, axis) {
+    const instance = this.getSelectedInstance();
+    if (!instance) return;
+    if (!Number.isFinite(field.valueAsNumber)) {
+      this.displayPlacement();
+      return;
+    }
+    instance.position ||= [0, 0, 0];
+    instance.position[axis] = field.valueAsNumber;
+    this.resetProductionReview();
+  },
+
+  rotatePlacement: function(field) {
+    const instance = this.getSelectedInstance();
+    if (!instance || !field.value) return;
+    instance.rotation = [0, Number(field.value), 0];
+    this.resetProductionReview();
+  },
+
+  setPlacementVisibility: function(visible) {
+    const instance = this.getSelectedInstance();
+    if (!instance) return;
+    instance.visible = visible;
+    this.resetProductionReview();
+  },
+
+  productionScene: function() {
+    return {
+      scene_id: this.scene.scene_id,
+      name: this.scene.name,
+      instances: this.scene.instances.map(({instance_id, asset_id, position, rotation, scale, visible}) => ({
+        instance_id, asset_id, position, rotation, scale, visible
+      }))
+    };
   },
 
   resetProductionReview: function() {
+    this.productionEpoch += 1;
     this.productionReview = null;
+    this.previewCells = null;
     const selected = this.selectedProp();
     document.getElementById('reviewProduction').disabled = this.productionBusy || !selected;
+    document.getElementById('reviewProductionScene').disabled = this.productionBusy || !this.scene.instances.length;
     document.getElementById('productionPreview').hidden = true;
+    document.getElementById('productionScenePreview').hidden = true;
+    document.getElementById('scenePreviewHelp').hidden = false;
     document.getElementById('approveProduction').hidden = true;
     document.getElementById('openProductionDirector').hidden = true;
     document.getElementById('productionStatus').textContent = selected
-      ? 'Review this saved prop at its original coordinates.' : 'Select a saved voxel prop to review.';
+      ? 'Review this prop at its saved coordinates or review the scene with its placements.'
+      : 'Select a prop or review the scene with its placements.';
   },
 
-  requestProduction: async function(approve) {
+  requestProduction: async function(approve, reviewScene = false) {
     const selected = this.selectedProp();
     const review = this.productionReview;
-    const selectedInstance = this.selectedInstance;
-    if (!selected || this.productionBusy || (approve && !review)) return;
+    const scene = approve ? review?.scene : reviewScene;
+    if (this.productionBusy || (approve && !review) || (scene ? !this.scene.instances.length : !selected)) return;
+    const epoch = this.productionEpoch;
     const status = document.getElementById('productionStatus');
     const reviewButton = document.getElementById('reviewProduction');
+    const sceneButton = document.getElementById('reviewProductionScene');
     const approveButton = document.getElementById('approveProduction');
     this.productionBusy = true;
-    reviewButton.disabled = approveButton.disabled = true;
+    reviewButton.disabled = sceneButton.disabled = approveButton.disabled = true;
     status.textContent = approve ? 'Saving approval…' : 'Loading exact saved geometry…';
     try {
-      const url = `/api/pubworld/builder/props/${encodeURIComponent(selected.prop_id)}/production`;
-      const response = await fetch(url, approve ? {
+      const url = scene ? `/api/pubworld/builder/scene/production/${approve ? 'approve' : 'review'}`
+        : `/api/pubworld/builder/props/${encodeURIComponent(selected.prop_id)}/production`;
+      const response = await fetch(url, scene || approve ? {
         method: 'POST', headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({revision: review.revision})
+        body: JSON.stringify({scene: scene ? this.productionScene() : undefined, revision: approve ? review.set.revision : undefined})
       } : {cache: 'no-store'});
       const data = await response.json();
       if (!response.ok) throw new Error(data.detail || `HTTP ${response.status}`);
-      if (this.selectedInstance !== selectedInstance || this.selectedProp() !== selected) return;
-      this.productionReview = data.set;
+      if (this.productionEpoch !== epoch) return;
+      this.productionReview = {set: data.set, scene};
       if (approve) {
         const link = document.getElementById('openProductionDirector');
         link.href = '/director-switcher?' + new URLSearchParams({voxel: data.set.asset_id, revision: data.set.revision});
@@ -990,31 +1083,38 @@ const SceneBuilder = {
         approveButton.hidden = true;
         status.textContent = `Approved ${data.set.name} · ${data.set.block_count} PubBlocks.`;
       } else {
-        this.drawProductionPreview(data.cells);
+        document.getElementById('productionPreview').hidden = Boolean(scene);
+        document.getElementById('productionScenePreview').hidden = !scene;
+        document.getElementById('scenePreviewHelp').hidden = Boolean(scene);
+        this.previewCells = data.cells;
+        this.drawProductionPreview();
         document.getElementById('openProductionDirector').hidden = true;
         status.textContent = `${data.set.name} · ${data.set.block_count} ten-inch PubBlocks.`;
         approveButton.hidden = false;
       }
     } catch (error) {
-      if (this.selectedInstance === selectedInstance && this.selectedProp() === selected) {
+      if (this.productionEpoch === epoch) {
         this.resetProductionReview();
         status.textContent = error.message;
       }
     } finally {
       this.productionBusy = false;
       reviewButton.disabled = !this.selectedProp();
+      sceneButton.disabled = !this.scene.instances.length;
       approveButton.disabled = false;
     }
   },
 
-  drawProductionPreview: function(cells) {
-    const canvas = document.getElementById('productionPreview');
+  drawProductionPreview: function() {
+    const cells = this.previewCells;
+    if (!cells) return;
+    const canvas = document.getElementById(this.productionReview.scene ? 'productionScenePreview' : 'productionPreview');
     const context = canvas.getContext('2d');
     context.clearRect(0, 0, canvas.width, canvas.height);
     const views = [
       { label: 'Front', horizontal: 0, vertical: 1, depth: 2 },
-      { label: 'Top', horizontal: 0, vertical: 2, depth: 1 },
-      { label: 'Right', horizontal: 2, vertical: 1, depth: 0 },
+      { label: 'Top', horizontal: 0, vertical: 2, depth: 1, positiveDown: true },
+      { label: 'Right', horizontal: 2, vertical: 1, depth: 0, positiveLeft: true },
     ];
     const bounds = [0, 1, 2].map(axis => {
       const coordinates = cells.map(cell => cell[axis]);
@@ -1022,22 +1122,28 @@ const SceneBuilder = {
     });
     const viewWidth = canvas.width / views.length;
     const scale = Math.min(30, (viewWidth - 12) / Math.max(...bounds.map(axis => axis.max - axis.min + 1)));
-    views.forEach(({label, horizontal, vertical, depth}, index) => {
+    views.forEach(({label, horizontal, vertical, depth, positiveDown, positiveLeft}, index) => {
       const x = bounds[horizontal];
       const y = bounds[vertical];
       const offsetX = viewWidth * index + (viewWidth - (x.max - x.min + 1) * scale) / 2;
       const offsetY = (canvas.height - 22 - (y.max - y.min + 1) * scale) / 2;
       for (const cell of [...cells].sort((a, b) => a[depth] - b[depth])) {
+        const column = positiveLeft ? x.max - cell[horizontal] : cell[horizontal] - x.min;
+        const row = positiveDown ? cell[vertical] - y.min : y.max - cell[vertical];
+        const left = offsetX + column * scale;
+        const top = offsetY + row * scale;
         context.fillStyle = `rgb(${cell.slice(3).join(',')})`;
-        context.fillRect(offsetX + (cell[horizontal] - x.min) * scale,
-          offsetY + (y.max - cell[vertical]) * scale, scale, scale);
+        context.fillRect(left, top, scale, scale);
+        if (this.previewGrid && scale >= 4) {
+          context.strokeStyle = 'rgba(0, 0, 0, .4)';
+          context.strokeRect(left, top, scale, scale);
+        }
       }
       context.font = '14px sans-serif';
       context.fillStyle = '#a5b4cc';
       context.textAlign = 'center';
       context.fillText(label, viewWidth * (index + 0.5), canvas.height - 4);
     });
-    canvas.hidden = false;
   },
   
   renderInstanceList: function() {
@@ -1173,6 +1279,7 @@ const SceneBuilder = {
       };
       
       document.getElementById('sceneName').textContent = 'Untitled Scene';
+      document.getElementById('promptStatus').textContent = 'Ready for prompt-generated voxel props';
       this.selectInstance(null);
       this.updateStatus();
     }
@@ -1278,7 +1385,9 @@ const SceneBuilder = {
         try {
           const data = JSON.parse(event.target.result);
           const loaded = data.content || data;
-          if (!Array.isArray(loaded.instances) || (loaded.voxel_sets && !Array.isArray(loaded.voxel_sets))) {
+          if (!Array.isArray(loaded.instances) || loaded.instances.some(instance => !instance ||
+              typeof instance.instance_id !== 'string' || typeof instance.asset_id !== 'string') ||
+              (loaded.voxel_sets && !Array.isArray(loaded.voxel_sets))) {
             throw new Error('The scene file needs an instance list and a voxel set list when present.');
           }
           this.scene = {
@@ -1288,6 +1397,7 @@ const SceneBuilder = {
           };
           
           document.getElementById('sceneName').textContent = this.scene.name;
+          document.getElementById('promptStatus').textContent = 'Ready for prompt-generated voxel props';
           this.selectInstance(null);
           this.updateStatus();
           
@@ -1316,7 +1426,8 @@ const SceneBuilder = {
   },
   
   toggleGrid: function() {
-    console.log("⊞ Grid toggled");
+    this.previewGrid = !this.previewGrid;
+    this.drawProductionPreview();
   },
   
   // ─────────────────────────────────────────────

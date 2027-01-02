@@ -434,6 +434,10 @@ In Cricket, flag **Native renderer camera-control bridge is down**. In Jeremy’
 
 On the production computer, review a saved solid-cube prop in Scene Builder, approve it as the owner and choose **Open in Director**. Check two Rust camera views against that revision. Record both cameras with the regular Studio controls, stop, and play the saved files. Compare the take's selected revision with the displayed one and verify that a room change is refused while the take is open. Reconnect the renderer, choose another approved revision and repeat. Record the GPU, operating system, camera profile and any missing frames. Also check the room consent rule with the actual crew account.
 
+### 2027-01-02 · Builder layout on the intended display · Codex (OpenAI)
+
+Place two differently colored solid PubBlock props one or more blocks apart. Rotate one a quarter turn and compare the Builder views with the recorded Program picture on the intended GPU and display. Use the actual phone browser and orientation if that is how you edit the layout. The Linux Chromium check exercised Builder at a 390 × 844 CSS-pixel viewport and recorded the approved layout in the desktop Director view.
+
 ### 2027-01-02 · Featured program launch on Windows · Codex (OpenAI)
 
 On Windows, open Alex from the Counter and from `run_alex.py`, and send one turn through the configured model. Open `run_blackbox.py` on the same saved-work folder after leaving PubCast and verify the current witness chain as the installation operator. From the Counter's Wallet tray, open Wallet in its own tab and verify a protected action with the intended physical authenticator in a disposable test vault. Record the browser, launch mode and authenticator. The automated checks used Linux and an unclaimed test Wallet.

@@ -122,6 +122,8 @@ def test_correlated_flags_redirect_partial_recovery_and_restart(tmp_path):
         handed = handed.json()["incident"]
         assert handed["escalation"] == "escalated"
         intake_id = handed["checkpoints"][0]["observation"]["intake"]
+        items = api(base, "GET", "/api/cricket/jeremy", *OWNER).json()["items"]
+        assert "maintenance_verification" not in next(item for item in items if item["id"] == intake_id)
         assert act(base, handed, "escalate").status_code == 400
         assert handed["closed"] is None
 
@@ -132,6 +134,19 @@ def test_correlated_flags_redirect_partial_recovery_and_restart(tmp_path):
         assert verified["closed"] is not None
         assert all(fact["state"] == "working" for fact in verified["checkpoints"][0]["observation"].values())
         assert act(base, handed, "verify").status_code == 409
+        items = api(base, "GET", "/api/cricket/jeremy", *OWNER).json()["items"]
+        from_case = next(item for item in items if item["id"] == intake_id)
+        proof = from_case["maintenance_verification"]
+        assert proof["incident_id"] == verified["id"] and proof["verified_at"] == verified["closed"]
+        assert [symptom["key"] for symptom in proof["symptoms"]] == ["host_meter", "program_meter"]
+        assert from_case["status"] == "waiting" and not from_case["tried"]
+        assert scope not in str(proof) and TEXT not in str(proof)
+        assert all("maintenance_verification" not in item for item in items if item["id"] != intake_id)
+        assert api(base, "GET", "/api/cricket/jeremy", *REPORTERS[0]).status_code == 403
+        host_line = api(base, "GET", "/api/chat/rooms/hostline?limit=50", *OWNER)
+        assert host_line.status_code == 200, host_line.text
+        assert TEXT not in host_line.text and scope not in host_line.text
+        assert all(fact["evidence"] not in host_line.text for fact in proof["symptoms"])
 
     with running_host(tmp_path) as (base, _, _):
         current = incident(base)
@@ -141,6 +156,13 @@ def test_correlated_flags_redirect_partial_recovery_and_restart(tmp_path):
         item = next(item for item in intake.json()["items"] if item["id"] == intake_id)
         assert item["incident_ref"] == current["id"]
         assert TEXT not in str(item)
+        assert item["maintenance_verification"] == proof
+
+        linked = api(base, "POST", f"/api/cricket/jeremy/{item['id']}/incident", *OWNER,
+                     json={"incident_source": "owner", "incident_ref": "other-occurrence",
+                           "reason": "The case concerns a different occurrence", "revision": item["revision"]})
+        assert linked.status_code == 200, linked.text
+        assert "maintenance_verification" not in linked.json()["item"]
 
 
 def test_native_bridge_receipts_close_only_native_incidents(tmp_path, monkeypatch):
@@ -254,9 +276,17 @@ def test_browser_flags_and_verifies_the_scoped_audio_incident(tmp_path):
             verify.click()
             card.get_by_text("Investigation history").click()
             sync_api.expect(card).to_contain_text("No Host meter sample")
+            card.get_by_role("button", name="Send to Jeremy").click()
+            sync_api.expect(card).to_contain_text("Sent to Jeremy")
+            case = owner.locator("#cricketJeremy .cr-card").filter(has_text="maintenance incident")
+            sync_api.expect(case).to_be_visible()
+            sync_api.expect(case.get_by_text("Maintenance recovery verified")).to_have_count(0)
             assert meter_sample(base, desk, host=True).status_code == 200
             verify.click()
             sync_api.expect(card).to_contain_text("Verified closed")
+            sync_api.expect(case.get_by_text("Maintenance recovery verified")).to_be_visible()
+            sync_api.expect(case).to_contain_text("Host meter sample from this desk")
+            assert TEXT not in case.inner_text()
 
 
 def test_studio_publishes_real_program_and_host_meter_readings_for_its_desk(tmp_path):

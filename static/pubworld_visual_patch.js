@@ -165,7 +165,7 @@
     if (data?.selected === selectedFit) status.textContent = 'Selected in Studio. Return there to review and save placement.';
   };
   let selectedFit = null;
-  function showSavedProp(prop) {
+  function showSavedProp(prop, production) {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'mini-btn';
@@ -218,7 +218,12 @@
       library.append(note);
     }
     if (prop.visual_patch_approved && prop.variants.some(v=>v.variant_id==='adaptive_overlay')) addRefit(prop);
-    if (prop.visual_patch_approved && !requiresRemeasure && prop.blocks.length > 0 && prop.blocks.length <= 2048) {
+    if (prop.visual_patch_approved && !requiresRemeasure && production && !production.has(prop.prop_id)) {
+      const note = document.createElement('p');
+      note.textContent = 'This saved patch is outside the Studio production catalog.';
+      library.append(note);
+    }
+    if (production?.has(prop.prop_id)) {
       if (fitChannel && prop.variants.some(v => v.variant_id === 'adaptive_overlay' &&
           v.temporary && v.performer_id === studioPerformer)) {
         const send = document.createElement('button');
@@ -262,14 +267,26 @@
     }
   }
 
+  async function productionCatalog() {
+    if (window.ReachAuth && !window.ReachAuth.getToken() && (await window.ReachAuth.status()).auth_enforced) return null;
+    const response = await fetch('/api/studio25d/voxel-props/assets');
+    if (response.status === 403) return null;
+    if (!response.ok) throw new Error('Studio production eligibility is unavailable.');
+    const {props} = await response.json();
+    return new Set(props.map(prop => prop.prop_id));
+  }
+
   async function loadSavedPatches() {
-    const response = await fetch(`/api/pubworld/props?scene_id=${sceneId}`);
+    const [response, production] = await Promise.all([
+      fetch(`/api/pubworld/props?scene_id=${sceneId}`),
+      productionCatalog().catch(error => { status.textContent = error.message; return null; }),
+    ]);
     if (!response.ok) throw new Error('Saved patches could not be loaded.');
     const {props} = await response.json();
     library.replaceChildren();
     for (const prop of props) {
       if (prop.variants.some(variant => ['live_overlay', 'adaptive_overlay'].includes(variant.variant_id))) {
-        showSavedProp(prop);
+        showSavedProp(prop, production);
       }
     }
   }

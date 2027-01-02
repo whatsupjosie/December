@@ -16,10 +16,32 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple
 DEFAULT_SCENE_ID = "scene_default"
 DEFAULT_COLOR = "#888888"
 MAX_ADAPTER_BLOCKS = 50000
+DEFAULT_VOXEL_SIZE_METERS = 0.035
 
 
-class AdaptiveClearanceError(ValueError):
+class PatchGeometryError(ValueError):
+    """A patch's geometry cannot be used by its production consumers."""
+
+
+class AdaptiveClearanceError(PatchGeometryError):
     """A requested anatomical cutout cannot be represented by the voxel grid."""
+
+
+def patch_voxel_size(patch: Mapping[str, Any]) -> float:
+    """Read one physical block size for approval, placement, and mesh export."""
+    from .voxel_studio import MIN_COLORED_BLOCK_METERS
+
+    value = patch.get("voxel_size", DEFAULT_VOXEL_SIZE_METERS)
+    message = f"The visual patch has an invalid block size. Use {MIN_COLORED_BLOCK_METERS:g} to 8 metres."
+    if isinstance(value, bool):
+        raise PatchGeometryError(message)
+    try:
+        size = float(value)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise PatchGeometryError(message) from exc
+    if not MIN_COLORED_BLOCK_METERS <= size <= 8:
+        raise PatchGeometryError(message)
+    return size
 
 
 def _wing_relief_cells(cutouts, dimensions, voxel_size):
@@ -96,6 +118,7 @@ def visual_patch_to_pubworld_prop(
 ) -> Dict[str, Any]:
     """Translate a visual patch request into a PubWorld prop payload."""
 
+    voxel_size = patch_voxel_size(patch)
     patch_id = _text(patch.get("patch_id"), f"visual_patch_{int(time.time() * 1000)}")
     dimensions = _dimensions(patch.get("dimensions"), [3, 3, 1])
     color = _color_for_hint(_text(patch.get("color_hint"), "match_outfit"))
@@ -119,7 +142,7 @@ def visual_patch_to_pubworld_prop(
                 "anchor_joint": patch.get("anchor_joint"),
                 **({"screen_region": _mapping(patch["screen_region"])} if "screen_region" in patch else {}),
                 "offset": _float_vector(patch.get("offset"), [0.0, 0.0, 0.0]),
-                "voxel_size": _finite_float(patch.get("voxel_size"), 0.035),
+                "voxel_size": voxel_size,
                 "opacity": _finite_float(patch.get("opacity"), 0.92),
                 "blend_mode": _text(patch.get("blend_mode"), "soft_overlay"),
                 "bake_after_seconds": _finite_float(patch.get("bake_after_seconds"), 0.75),
@@ -156,7 +179,7 @@ def adaptive_extension_to_pubworld_prop(
         if not isinstance(surface_color, str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", surface_color):
             raise AdaptiveClearanceError("Surface color must be a six-digit hex color.")
         color = surface_color.lower()
-    voxel_size = _finite_float(voxel_patch.get("voxel_size"), 0.035)
+    voxel_size = patch_voxel_size(voxel_patch)
     wing_relief = _wing_relief_cells(subtractive_cutouts, dimensions, voxel_size)
     tail_relief = _tail_relief_cells(subtractive_cutouts, dimensions,
                                     _finite_float(voxel_patch.get("voxel_size"), 0))
@@ -187,7 +210,7 @@ def adaptive_extension_to_pubworld_prop(
                 "interaction": extension.get("interaction"),
                 "anchor": voxel_patch.get("anchor"),
                 "offset": _float_vector(voxel_patch.get("offset"), [0.0, 0.0, 0.0]),
-                "voxel_size": _finite_float(voxel_patch.get("voxel_size"), 0.035),
+                "voxel_size": voxel_size,
                 "repair_effort": _mapping(extension.get("repair_effort")),
                 "quality_assurance": _mapping(extension.get("quality_assurance")),
                 "dimensions_meters": _mapping(extension.get("dimensions_meters")),

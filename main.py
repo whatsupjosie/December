@@ -3992,9 +3992,7 @@ async def _builder_production_owner(identity=Depends(current_identity)) -> str:
     return identity["user_id"]
 
 
-def _builder_production_candidate(prop_id: str, actor: str):
-    from modules.native_voxel_stage import builder_candidate
-
+def _read_builder_prop(prop_id: str):
     if get_prop is None:
         raise HTTPException(503, "PubWorld block manager not available")
     if not re.fullmatch(r"prp_[a-f0-9]{10}", prop_id):
@@ -4003,7 +4001,7 @@ def _builder_production_candidate(prop_id: str, actor: str):
         prop = get_prop(DATA_DIR, prop_id)
         if prop.prop_id != prop_id:
             raise ValueError("The saved prop ID does not match its file")
-        return builder_candidate(prop, actor)
+        return prop
     except FileNotFoundError as exc:
         raise HTTPException(404, "Saved Builder prop not found") from exc
     except ValueError as exc:
@@ -4011,6 +4009,30 @@ def _builder_production_candidate(prop_id: str, actor: str):
     except OSError as exc:
         logger.warning("Could not read saved Builder prop %s", prop_id, exc_info=True)
         raise HTTPException(503, "Could not read the saved prop. Check the PubCast work folder.") from exc
+
+
+def _builder_production_candidate(prop_id: str, actor: str):
+    from modules.native_voxel_stage import builder_candidate
+
+    try:
+        return builder_candidate(_read_builder_prop(prop_id), actor)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+def _scene_production_candidate(body: dict, actor: str):
+    from modules.native_voxel_stage import BuilderSceneLayout, builder_scene_candidate
+    from pydantic import ValidationError
+
+    try:
+        scene = BuilderSceneLayout.model_validate(body.get("scene"))
+        return builder_scene_candidate(scene, actor, _read_builder_prop)
+    except ValidationError as exc:
+        issue = exc.errors(include_input=False, include_url=False)[0]
+        location = ".".join(map(str, issue["loc"])) or "scene"
+        raise HTTPException(422, f"Invalid Builder {location}. {issue['msg']}") from exc
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
 
 
 @app.get("/api/pubworld/builder/props/{prop_id}/production")
@@ -4021,12 +4043,28 @@ async def pw_review_builder_production(prop_id: str, actor: str = Depends(_build
 
 @app.post("/api/pubworld/builder/props/{prop_id}/production")
 async def pw_approve_builder_production(prop_id: str, request: Request, actor: str = Depends(_builder_production_owner)):
+    body = await _json_dict(request)
+    return _approve_builder_revision(_builder_production_candidate(prop_id, actor), body.get("revision"))
+
+
+@app.post("/api/pubworld/builder/scene/production/review")
+async def pw_review_builder_scene(request: Request, actor: str = Depends(_builder_production_owner)):
+    _, info, cells = _scene_production_candidate(await _json_dict(request), actor)
+    return JSONResponse({"set": info, "cells": cells}, headers={"Cache-Control": "no-store"})
+
+
+@app.post("/api/pubworld/builder/scene/production/approve")
+async def pw_approve_builder_scene(request: Request, actor: str = Depends(_builder_production_owner)):
+    body = await _json_dict(request)
+    return _approve_builder_revision(_scene_production_candidate(body, actor), body.get("revision"))
+
+
+def _approve_builder_revision(prepared: tuple[dict, dict, list], revision):
     from modules.native_voxel_stage import publish_builder_set
 
-    body = await _json_dict(request)
-    candidate, info, _ = _builder_production_candidate(prop_id, actor)
-    if body.get("revision") != info["revision"]:
-        raise HTTPException(409, "The saved prop revision changed. Review the set again.")
+    candidate, info, _ = prepared
+    if revision != info["revision"]:
+        raise HTTPException(409, "The Builder geometry changed. Review the set again.")
     try:
         approved = publish_builder_set(DATA_DIR, candidate, info)
     except ValueError as exc:

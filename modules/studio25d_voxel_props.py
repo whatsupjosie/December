@@ -1,7 +1,6 @@
 """Place an approved PubWorld voxel asset on a 2.5D production set."""
 import hashlib
 import json
-import math
 import time
 from threading import Lock
 from pathlib import Path
@@ -16,6 +15,7 @@ from .persistence import read_json, write_json
 from .pubworld_blocks import Prop, get_prop, list_props, save_prop
 from .route_security import require_role
 from .visual_patch_refit import Refit, refit
+from .visual_patch_voxel_adapter import PatchGeometryError, needs_remeasurement, patch_voxel_size
 
 Package = Annotated[str, PathParameter(pattern=r"^[a-z][a-z0-9_]{1,39}$")]
 PROP_ID = r"^prp_[a-f0-9]{10}$"
@@ -46,11 +46,10 @@ class RetirementChange(BaseModel):
 
 
 def _requires_remeasurement(prop: Prop) -> bool:
-    from .visual_patch_voxel_adapter import needs_remeasurement
     return not prop.measured_mesh_approved and needs_remeasurement(prop.variants)
 
 
-def _validate_production_prop(prop: Prop) -> None:
+def _validate_production_prop(prop: Prop) -> float:
     if prop.retired_at is not None:
         raise HTTPException(409, "Restore this patch before exporting or placing it")
     if not prop.visual_patch_approved:
@@ -59,7 +58,16 @@ def _validate_production_prop(prop: Prop) -> None:
         raise HTTPException(422, "Remeasure this finer adaptive preview before mesh export or production placement")
     if not 0 < len(prop.blocks) <= MAX_BLOCKS:
         raise HTTPException(422, f"A production prop must have 1 to {MAX_BLOCKS} voxels")
-
+    if any("variant_id" in variant and not isinstance(variant["variant_id"], str) for variant in prop.variants):
+        raise HTTPException(422, "The approved voxel prop has an invalid overlay identity")
+    if prop.measured_mesh_approved and len({(block.x, block.y, block.z) for block in prop.blocks}) != len(prop.blocks):
+        raise HTTPException(422, "The approved voxel prop contains duplicate cells")
+    overlay = next((variant for variant in prop.variants
+                    if variant.get("variant_id") in {"live_overlay", "adaptive_overlay"}), {})
+    try:
+        return patch_voxel_size(overlay)
+    except PatchGeometryError as exc:
+        raise HTTPException(422, str(exc)) from exc
 
 
 def _attachment(prop: Prop) -> dict:
@@ -128,11 +136,14 @@ def create_voxel_placement_router(data_dir: Path) -> APIRouter:
 
     @router.get("/assets")
     def assets(identity: dict = Depends(require_role("mod"))):
-        return {"props": [
-            {"prop_id": prop.prop_id, "label": prop.label, **_attachment(prop), **_grip_target(prop)}
-            for prop in list_props(data_dir)
-            if prop.retired_at is None and prop.visual_patch_approved and not _requires_remeasurement(prop) and 0 < len(prop.blocks) <= MAX_BLOCKS
-        ]}
+        ready = []
+        for prop in list_props(data_dir):
+            try:
+                _validate_production_prop(prop)
+            except HTTPException:
+                continue
+            ready.append({"prop_id": prop.prop_id, "label": prop.label, **_attachment(prop), **_grip_target(prop)})
+        return {"props": ready}
 
     @router.post("/assets/{prop_id}/refit")
     def refit_patch(prop_id: Annotated[str, PathParameter(pattern=PROP_ID)], body: Refit,
@@ -172,15 +183,10 @@ def create_voxel_placement_router(data_dir: Path) -> APIRouter:
             prop = get_prop(data_dir, prop_id)
         except FileNotFoundError as exc:
             raise HTTPException(404, "Approved voxel prop not found") from exc
-        _validate_production_prop(prop)
+        block_size = _validate_production_prop(prop)
         from .voxel_studio import bake_colored_blocks
 
-        overlay = next((variant for variant in prop.variants
-                        if variant.get("variant_id") in {"live_overlay", "adaptive_overlay"}), {})
-        value = overlay.get("voxel_size", 0.035)
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or not 0 < value <= 8:
-            raise HTTPException(422, "The approved voxel prop has an invalid block size")
-        blob = bake_colored_blocks(prop.blocks, prop.label, value, exposed_only=prop.measured_mesh_approved)
+        blob = bake_colored_blocks(prop.blocks, prop.label, block_size, exposed_only=prop.measured_mesh_approved)
         return Response(blob, media_type="model/gltf-binary",
                         headers={"Content-Disposition": f'attachment; filename="{prop_id}.glb"'})
 

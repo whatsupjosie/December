@@ -1271,6 +1271,10 @@ def create_cricket_router(line: CricketLine, host: LineHost, manual: Optional[Cr
         from .jeremy_cases import detail_for_intake, situation_for_intake
         case = host.cases.find("intake", item["id"])
         out = dict(item, tried=case["tries"] if case else [])
+        if maintenance is not None:
+            verification = maintenance.verification_for_case(item)
+            if verification is not None:
+                out["maintenance_verification"] = verification
         if item["status"] == "waiting":
             out["suggest"] = host.cases.suggest(situation_for_intake(item), case["id"] if case else "",
                                                 urgency=item.get("urgency") or "medium", up_to="you, the owner",

@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, Mapping, Optional
 
 from .visual_patch_voxel_adapter import (
-    AdaptiveClearanceError,
+    PatchGeometryError,
     needs_remeasurement,
     adaptive_extension_to_pubworld_prop,
     pubworld_prop_to_voxel_set,
@@ -64,11 +64,14 @@ def submit_approved_visual_patch(
         }
         try:
             prop_payload = adaptive_extension_to_pubworld_prop(proposal, scene_id=scene_id, label=label, max_blocks=max_blocks)
-        except AdaptiveClearanceError as exc:
+        except PatchGeometryError as exc:
             raise VisualPatchApprovalError(str(exc)) from exc
         stable_id = _text(proposal.get("extension_id"), f"adaptive_ext_{int(time.time() * 1000)}")
     else:
-        prop_payload = visual_patch_to_pubworld_prop(proposal, scene_id=scene_id, label=label, max_blocks=max_blocks)
+        try:
+            prop_payload = visual_patch_to_pubworld_prop(proposal, scene_id=scene_id, label=label, max_blocks=max_blocks)
+        except PatchGeometryError as exc:
+            raise VisualPatchApprovalError(str(exc)) from exc
         stable_id = _text(proposal.get("patch_id"), f"visual_patch_{int(time.time() * 1000)}")
 
     if target in {"voxel_set", "both"} and needs_remeasurement(prop_payload["variants"]):

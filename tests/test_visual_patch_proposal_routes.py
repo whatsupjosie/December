@@ -1,4 +1,13 @@
 """Exercise the real PubWorld preview, approval and storage routes."""
+import json
+import secrets
+import struct
+
+import httpx
+import pytest
+
+from modules.pubworld_blocks import create_prop
+from tests.test_data_checkpoint_host_recovery import Host
 from tests.host_lifespan_helpers import run_isolated_host
 
 
@@ -75,3 +84,72 @@ with TestClient(main.app) as client:
     assert rows[patch["label"]]["variants"][0]["screen_region"] == region
     assert rows[desk["label"]]["variants"][0]["object_id"] == "news-desk"
 """, tmp_path)
+
+
+def test_studio_catalog_placement_and_mesh_agree_on_physical_block_size(tmp_path):
+    data = tmp_path / "data"
+    variants = [{"variant_id": "live_overlay", "voxel_size": size} for size in (9.0, None, 1e-50)]
+    variants.append({"variant_id": [], "voxel_size": 0.05})
+    legacy_rows = [create_prop(
+        data, scene_id="scene_default", label=f"Legacy patch {index}", description="Saved before scale validation",
+        blocks=[{"x": 0, "y": 0, "z": 0}], variants=[variant], visual_patch_approved=True,
+    ) for index, variant in enumerate([*variants, {"variant_id": "live_overlay"}])]
+    props_dir = data / "pubworld" / "props"
+    originals = {path: path.read_bytes() for path in props_dir.glob("*.json")}
+    host = Host(data, tmp_path / "host.log")
+    host.start()
+    try:
+        password = secrets.token_urlsafe(24)
+        with httpx.Client(base_url=host.base, timeout=10, trust_env=False) as client:
+            owner = client.post("/api/auth/setup", json={
+                "username": "mesh-owner", "password": password, "confirm_password": password,
+            })
+            assert owner.status_code == 201
+            client.headers["Authorization"] = "Bearer " + owner.json()["access_token"]
+            approval = {
+                "patch_kind": "visual_patch", "approval": {"state": "approved"},
+                "proposal": {"dimensions": [2, 1, 1], "voxel_size": 9.0},
+            }
+            route = "/api/visual-patch/approve"
+            studio = "/api/studio25d/voxel-props"
+            for size in (9.0, None, 1e-50):
+                approval["proposal"]["voxel_size"] = size
+                rejected = client.post(route, json={**approval, "target": "both"})
+                assert rejected.status_code == 400
+                assert "invalid block size" in rejected.json()["detail"]
+            assert set(props_dir.glob("*.json")) == originals.keys()
+            assert not list((data / "pubworld" / "voxel_sets").glob("*.json"))
+
+            def placement(prop_id):
+                return {"placement": {"prop_id": prop_id, "x": 0.5, "y": 0.5, "size": 0.2, "angle": 0}}
+
+            eligible_legacy = legacy_rows[-1].prop_id
+            assert [row["prop_id"] for row in client.get(studio + "/assets").json()["props"]] == [eligible_legacy]
+            for legacy, reason in zip(legacy_rows[:-1], ["invalid block size"] * 3 + ["invalid overlay identity"]):
+                for result in (
+                    client.put(studio + "/news", json=placement(legacy.prop_id)),
+                    client.get(studio + f"/assets/{legacy.prop_id}/glb"),
+                ):
+                    assert result.status_code == 422, result.text
+                    assert reason in result.json()["detail"]
+            assert client.get(studio + f"/assets/{eligible_legacy}/glb").content[:4] == b"glTF"
+            assert all(path.read_bytes() == content for path, content in originals.items())
+
+            approval["proposal"]["voxel_size"] = 0.05
+            approved = client.post(route, json=approval)
+            assert approved.status_code == 200, approved.text
+            prop = approved.json()["prop"]
+            catalog = client.get(studio + "/assets").json()["props"]
+            assert {row["prop_id"] for row in catalog} == {prop["prop_id"], eligible_legacy}
+            placed = client.put(studio + "/news", json=placement(prop["prop_id"]))
+            assert placed.is_success
+            assert client.get(studio + "/news").json() == placed.json()
+            mesh = client.get(studio + f"/assets/{prop['prop_id']}/glb")
+            assert mesh.is_success and mesh.content[:4] == b"glTF"
+            json_size, = struct.unpack_from("<I", mesh.content, 12)
+            gltf = json.loads(mesh.content[20:20 + json_size])
+            accessor = gltf["accessors"][gltf["meshes"][0]["primitives"][0]["attributes"]["POSITION"]]
+            assert accessor["count"] == 72
+            assert [high - low for low, high in zip(accessor["min"], accessor["max"])] == pytest.approx([.1, .05, .05])
+    finally:
+        host.stop()

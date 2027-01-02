@@ -28,7 +28,7 @@ def _free_port() -> int:
         return server.getsockname()[1]
 
 
-def _green_frame_scores(artifact):
+def _frame_color_scores(artifact):
     pixels = subprocess.check_output(["ffmpeg", "-v", "error", "-i", str(artifact), "-vf", "scale=160:90",
                                        "-f", "rawvideo", "-pix_fmt", "rgb24", "-"])
     stride = 160 * 90 * 3
@@ -36,7 +36,9 @@ def _green_frame_scores(artifact):
     scores = []
     for offset in range(0, len(pixels), stride):
         image = Image.frombytes("RGB", (160, 90), pixels[offset:offset + stride])
-        scores.append(sum(g > max(r, b) + 30 for r, g, b in image.getdata()))
+        channels = image.getdata()
+        scores.append((sum(r > max(g, b) + 30 for r, g, b in channels),
+                       sum(g > max(r, b) + 30 for r, g, b in channels)))
     return scores
 
 
@@ -119,6 +121,32 @@ def test_selected_voxel_revision_reaches_program_and_recording(tmp_path):
                 assert unsupported.status_code == 422 and "untextured cubes" in unsupported.text
                 assert {row["asset_id"] for row in api.get(STAGE + "/voxel-sets").json()["sets"]} == {"red_set"}
 
+                red = api.post("/api/pubworld/props", json={"label": "Red set piece", "blocks": [
+                    {"x": x, "y": y, "z": z, "color": "#ef3028"}
+                    for x in range(3) for y in range(3) for z in range(2)]})
+                assert red.is_success, red.text
+                red_id = red.json()["prop"]["prop_id"]
+                scene_review = "/api/pubworld/builder/scene/production/review"
+                scene_approve = "/api/pubworld/builder/scene/production/approve"
+                green_instance = {"instance_id": "green", "asset_id": f"voxel_set_{prop_id}", "name": "Green"}
+                red_instance = {"instance_id": "red", "asset_id": f"voxel_set_{red_id}", "name": "Red set piece"}
+                layout = {"scene_id": prop["scene_id"], "name": "Two-piece layout", "instances": [
+                    green_instance, red_instance,
+                    {"instance_id": "hidden", "asset_id": "catalog_only", "name": "Hidden piece", "visible": False}],
+                    "voxel_sets": [{"prop_id": prop_id}, {"prop_id": red_id}]}
+                with httpx.Client(base_url=base, trust_env=False) as guest:
+                    assert guest.post(scene_review, json={"scene": layout}).status_code == 401
+                    assert guest.post(scene_approve, json={"scene": layout}).status_code == 401
+                overlapping = api.post(scene_review, json={"scene": layout})
+                assert overlapping.status_code == 422 and "overlap" in overlapping.text
+                earlier_layout = {**layout, "instances": [green_instance, {**red_instance, "position": [-0.762, 0, 0]}]}
+                earlier_review = api.post(scene_review, json={"scene": earlier_layout})
+                assert earlier_review.is_success, earlier_review.text
+                off_grid = {**layout, "instances": [green_instance, {**red_instance, "position": [-0.1, 0, 0]}]}
+                assert "ten-inch PubBlock grid" in api.post(scene_review, json={"scene": off_grid}).text
+                visible_catalog = {**layout, "instances": [{**layout["instances"][2], "visible": True}]}
+                assert "saved Builder voxel prop" in api.post(scene_review, json={"scene": visible_catalog}).text
+
                 with pw.sync_playwright() as playwright:
                     browser = playwright.chromium.launch(executable_path=os.environ.get("PLAYWRIGHT_CHROMIUM_EXECUTABLE"),
                                                         args=["--no-sandbox"])
@@ -131,6 +159,21 @@ def test_selected_voxel_revision_reaches_program_and_recording(tmp_path):
                         page.locator("#reviewProduction").click()
                         pw.expect(page.locator("#productionStatus")).to_contain_text("5 ten-inch PubBlocks")
                         pw.expect(page.locator("#productionPreview")).to_be_visible()
+                        pending = []
+                        generation_pattern = "**/api/pubworld/props/generate"
+                        page.route(generation_pattern, lambda route: pending.append(route))
+                        with page.expect_request(lambda request: request.url.endswith("/api/pubworld/props/generate")) as sent:
+                            page.locator("#voxelPrompt").fill("small stage")
+                            page.locator("#voxelPrompt").press("Enter")
+                        page.once("dialog", lambda dialog: dialog.accept())
+                        page.get_by_role("button", name="New Scene", exact=False).click()
+                        with page.expect_response(lambda response: response.url.endswith("/api/pubworld/props/generate")) as built:
+                            pending[0].continue_()
+                        assert built.value.ok
+                        assert built.value.json()["prop"]["scene_id"] == sent.value.post_data_json["scene_id"]
+                        pw.expect(page.locator("#instanceCount")).to_have_text("0 instances")
+                        pw.expect(page.locator("#promptStatus")).to_have_text("Ready for prompt-generated voxel props")
+                        page.unroute(generation_pattern)
                         imported_name = "Green <em>Builder</em> set"
                         saved_scene = {"content": {"scene_id": prop["scene_id"], "name": "Stage",
                                                    "instances": [{"instance_id": "green", "asset_id": f"voxel_set_{prop_id}",
@@ -190,19 +233,75 @@ def test_selected_voxel_revision_reaches_program_and_recording(tmp_path):
                                 }
                                 return matching > 100;
                             }""", arg=color_index, timeout=15000)
+
+                        page.goto(base + "/builder", wait_until="domcontentloaded")
+                        page.set_viewport_size({"width": 390, "height": 844})
+                        with page.expect_file_chooser() as chooser:
+                            page.get_by_role("button", name="Load Scene").click()
+                        chooser.value.set_files({"name": "layout.json", "mimeType": "application/json",
+                                                 "buffer": json.dumps({"content": layout}).encode()})
+                        page.get_by_text("Red set piece", exact=True).click()
+                        page.get_by_label("X (m)", exact=True).fill("-0.762")
+                        page.get_by_label("X (m)", exact=True).press("Tab")
+                        page.get_by_label("Y rotation", exact=True).select_option("90")
+                        with page.expect_response(lambda response: response.url.endswith(scene_review)) as reviewed:
+                            page.get_by_role("button", name="Review scene geometry").click()
+                        preview = reviewed.value.json()
+                        assert reviewed.value.ok, preview
+                        composed = preview["set"]
+                        assert composed["block_count"] == len(green_blocks) + len(red.json()["prop"]["blocks"])
+                        assert [-3, 0, -2, 239, 48, 40] in preview["cells"]
+                        assert [0, 0, 0, 44, 233, 71] in preview["cells"]
+                        pw.expect(page.locator("#productionScenePreview")).to_be_visible()
+                        correct_views = page.locator("#productionScenePreview").evaluate("""canvas => {
+                            const ctx = canvas.getContext('2d');
+                            const width = canvas.width / 3;
+                            function centers(panel, axis) {
+                                const data = ctx.getImageData(panel * width, 0, width, canvas.height).data;
+                                const counts = [0, 0], sums = [0, 0];
+                                for (let i = 0; i < data.length; i += 4) {
+                                    const color = data[i] === 239 ? 0 : data[i + 1] === 233 ? 1 : -1;
+                                    if (color < 0 || data[i + 3] !== 255) continue;
+                                    counts[color]++;
+                                    sums[color] += axis === 'x' ? (i / 4) % width : Math.floor(i / 4 / width);
+                                }
+                                return sums.map((sum, index) => sum / counts[index]);
+                            }
+                            const top = centers(1, 'y'), right = centers(2, 'x');
+                            return top[0] < top[1] && right[0] > right[1];
+                        }""")
+                        assert correct_views
+                        reviewed_layout = reviewed.value.request.post_data_json["scene"]
+                        assert api.post(scene_approve, json={"scene": reviewed_layout,
+                            "revision": earlier_review.json()["set"]["revision"]}).status_code == 409
+                        assert composed["asset_id"] not in {row["asset_id"] for row in api.get(STAGE + "/voxel-sets").json()["sets"]}
+                        page.locator("#approveProduction").click()
+                        page.set_viewport_size({"width": 1280, "height": 720})
+                        page.locator("#openProductionDirector").click()
+                        pw.expect(page.locator("#nativeVoxelAsset")).to_have_value(composed["asset_id"])
+                        assert api.get(STAGE).json()["stage"]["voxel"]["asset_id"] == green["asset_id"]
+                        page.locator("#nativeVoxelRoom").select_option("lobby/main")
+                        page.locator("#nativeVoxelLoad").click()
+                        pw.expect(page.locator("#nativeVoxelStatus")).to_contain_text(composed["revision"][:12])
+                        scene_path = data / "pubworld" / "voxel_sets" / f"{composed['asset_id']}.json"
+                        before = scene_path.read_bytes()
+                        assert json.loads(before)["builder_approval"]["scene"]["instances"][1]["rotation"] == [0, 90, 0]
+                        assert prop_path.read_bytes() == original_prop
+
                         options = {"sources": ["rust_cam_1"], "countdown_seconds": 0,
                                    "profile_id": "broadcast_mp4", "mode": "main_camera", "record_data": True}
                         changed = json.loads(before)
                         changed["safety"]["sandbox_only"] = True
-                        green_path.write_text(json.dumps(changed))
-                        assert api.post(review_url, json={"revision": green["revision"]}).status_code == 409
+                        scene_path.write_text(json.dumps(changed))
+                        assert api.post(scene_approve, json={"scene": reviewed_layout,
+                            "revision": composed["revision"]}).status_code == 409
                         revoked = api.post("/api/recording/start", json=options)
                         assert revoked.status_code == 409 and "production approval" in revoked.text
                         assert api.get("/api/recording/sessions").json() == []
-                        green_path.write_bytes(before)
+                        scene_path.write_bytes(before)
 
                         preflight = api.post("/api/recording/preflight", json=options)
-                        assert preflight.json()["native_stage"]["revision"] == green["revision"]
+                        assert preflight.json()["native_stage"]["revision"] == composed["revision"]
                         page.get_by_label("Recording mode", exact=True).select_option("main_camera")
                         page.locator("#recordBtn").click()
                         with page.expect_response(lambda response: response.url.endswith("/api/studio/actions/recording.start")) as rolling:
@@ -213,7 +312,7 @@ def test_selected_voxel_revision_reaches_program_and_recording(tmp_path):
                         assert receipt["ok"] is True
                         session = receipt["result"]
                         assert not session.get("capture_errors"), session
-                        assert session["native_stage"]["revision"] == green["revision"]
+                        assert session["native_stage"]["revision"] == composed["revision"]
                         assert api.delete(STAGE).status_code == 409
                         time.sleep(1.2)
                         take_id = session["session_id"]
@@ -227,7 +326,7 @@ def test_selected_voxel_revision_reaches_program_and_recording(tmp_path):
                         browser.close()
                 take_dir = data / "recordings" / take_id
                 persisted_take = json.loads((take_dir / f"{take_id}.json").read_text())
-                assert persisted_take["native_stage"]["revision"] == green["revision"]
+                assert persisted_take["native_stage"]["revision"] == composed["revision"]
                 deadline = time.monotonic() + 20
                 while True:
                     mode = api.get(f"/api/recording/{take_id}/mode")
@@ -240,11 +339,11 @@ def test_selected_voxel_revision_reaches_program_and_recording(tmp_path):
                 recorded_mode = json.loads((take_dir / "recording_mode.json").read_text())
                 segment, = recorded_mode["program"]["segments"]
                 padded = segment["report"]["renderer"]["missing_at_start"]
-                score = _green_frame_scores(take_dir / segment["file"])
-                assert score[:padded] == [0] * padded
-                assert len(score) > padded + 10 and min(score[padded:]) > 500
-                program = _green_frame_scores(take_dir / assembly["file"])
-                assert len(program) > 10 and min(program[-10:]) > 500
+                score = _frame_color_scores(take_dir / segment["file"])
+                assert score[:padded] == [(0, 0)] * padded
+                assert len(score) > padded + 10 and all(red > 50 and green > 500 for red, green in score[padded:])
+                program = _frame_color_scores(take_dir / assembly["file"])
+                assert len(program) > 10 and all(red > 50 and green > 500 for red, green in program[-10:])
                 assert api.delete(STAGE).is_success
         finally:
             host.terminate()
