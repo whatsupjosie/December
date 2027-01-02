@@ -31,6 +31,7 @@ import subprocess
 import time
 from pathlib import Path
 from typing import Any, Dict, Optional
+from urllib.parse import urlsplit
 
 logger = logging.getLogger("pubcast.voxel_webrtc_bridge")
 
@@ -64,14 +65,27 @@ class VoxelWebRTCBridge:
         port: Optional[int] = None,
         auto_start: bool = True,
         probe_avatar_id: str = "__epete_probe__",
+        renderer_url: Optional[str] = None,
         **_: Any,
     ) -> None:
-        self.host = host
-        self.port = int(port or os.getenv("PUBCAST_WS_PORT", "8765"))
+        scheme = "ws"
+        if renderer_url is not None:
+            endpoint = urlsplit(renderer_url)
+            if endpoint.scheme not in {"ws", "wss"} or not endpoint.hostname:
+                raise ValueError("The renderer owner must supply a WebSocket URL")
+            scheme = endpoint.scheme
+            self.host = endpoint.hostname
+            self.port = endpoint.port or (443 if scheme == "wss" else 80)
+        else:
+            self.host = host
+            self.port = int(port or os.getenv("PUBCAST_WS_PORT", "8765"))
+        address = f"[{self.host}]" if ":" in self.host else self.host
+        self._origin = f"{scheme}://{address}:{self.port}"
+        self._renderer_url = renderer_url or self._origin
         self.auto_start = auto_start
         self.probe_avatar_id = probe_avatar_id
         self.renderer_binary = Path(renderer_binary) if renderer_binary else self._find_renderer_binary()
-        self.available = self.renderer_binary.exists() if self.renderer_binary else False
+        self.available = renderer_url is not None or bool(self.renderer_binary and self.renderer_binary.exists())
 
         self._process: Optional[subprocess.Popen] = None
         self._owns_process = False
@@ -143,13 +157,13 @@ class VoxelWebRTCBridge:
             self._last_error = f"websockets dependency missing: {exc}"
             return False
 
-        uri = f"ws://{self.host}:{self.port}"
         try:
-            async with websockets.connect(uri, open_timeout=1.0, close_timeout=0.5) as ws:
+            async with websockets.connect(self._renderer_url, open_timeout=1.0, close_timeout=0.5) as ws:
                 await ws.send(json.dumps(self._build_probe_payload()))
                 response = await asyncio.wait_for(ws.recv(), timeout=1.0)
             data = json.loads(response) if isinstance(response, str) else {}
-            if data.get("ok") is True:
+            if (data.get("ok") is True and data.get("avatar_id") == self.probe_avatar_id
+                    and type(data.get("frame")) is int and data["frame"] > 0):
                 self._frames_read += 1
                 self._last_probe_at = time.time()
                 self._last_latency_us = int(data.get("latency_us", 0) or 0)
@@ -171,16 +185,18 @@ class VoxelWebRTCBridge:
             return False
 
     async def connect_renderer_websocket(self) -> bool:
-        """Start/connect to the real Rust renderer WebSocket and prove a frame."""
+        """Connect to the real Rust renderer and verify its motion receipt."""
         if not self.available:
             self._last_error = f"renderer binary missing: {self.renderer_binary}"
             return False
+        if not self.auto_start:
+            return await self._send_probe()
 
         switched_off = os.getenv("PUBCAST_ENABLE_RUST_CAMERA_CONTROL", "").strip() not in {"", "1"}
         # A renderer this bridge started earlier that is still running but not listening yet is waited for,
         # not joined by a second copy (e-PETE may ask again while it is still starting).
         still_starting = self._process is not None and self._owns_process and self._process.poll() is None
-        if not self._port_open() and self.auto_start and not switched_off and not still_starting:
+        if not self._port_open() and not switched_off and not still_starting:
             try:
                 env = os.environ.copy()
                 # The selected bridge port must win over an inherited environment.
@@ -243,7 +259,7 @@ class VoxelWebRTCBridge:
         }
         try:
             import websockets
-            async with websockets.connect(f"ws://{self.host}:{self.port}", open_timeout=1.0, close_timeout=0.5) as ws:
+            async with websockets.connect(self._renderer_url, open_timeout=1.0, close_timeout=0.5) as ws:
                 await ws.send(json.dumps(payload))
                 response = await asyncio.wait_for(ws.recv(), timeout=1.0)
             data = json.loads(response) if isinstance(response, str) else {}
@@ -264,7 +280,7 @@ class VoxelWebRTCBridge:
 
     def get_status(self) -> Dict[str, Any]:
         process_alive = self._process.poll() is None if self._process else None
-        if self._process is None and self._port_open():
+        if self._process is None and self._connected:
             process_alive = True
         return {
             "available": self.available,
@@ -272,7 +288,7 @@ class VoxelWebRTCBridge:
             "transport": self._transport,
             "renderer_binary": str(self.renderer_binary) if self.renderer_binary else None,
             "renderer_process_alive": process_alive,
-            "renderer_websocket_url": f"ws://{self.host}:{self.port}",
+            "renderer_websocket_url": self._origin,
             "motion_protocol_acknowledged": self._connected,
             "frame_path_proven": False,
             "webrtc_signaling_available": False,

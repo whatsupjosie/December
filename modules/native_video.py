@@ -133,7 +133,7 @@ def room_on_air() -> Optional[dict]:
     return info or None
 
 
-def check_room(host_override: bool) -> None:
+def check_room(host_override: bool) -> Optional[dict]:
     """Refuse a Rust camera take in a room that may not be recorded, or whose room is not known.
 
     Fails closed: no report of the room, a report that cannot be read, a room change the renderer did not
@@ -151,6 +151,9 @@ def check_room(host_override: bool) -> None:
         raise PermissionError(f"Recording is forbidden in {room}")
     if rule == WITH_PERMISSION and not host_override:
         raise PermissionError(f"Recording {room} requires consent")
+    if info.get("voxel") and not info.get("voxel_render"):
+        raise PermissionError("The renderer has not confirmed pixels for the selected voxel revision")
+    return info
 
 
 def _size_and_rate(profile: Any, limit: VideoProvider) -> tuple[int, int, int]:

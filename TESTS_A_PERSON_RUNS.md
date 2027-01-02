@@ -421,3 +421,11 @@ On the intended Windows laptop, record at least 30 minutes with real microphone 
 ### 2026-12-28 — Check rendered action and speech • Codex (OpenAI)
 
 Repeat the Studio hardware check with visible hand claps and actual GLB motion against audible cues. Measure the saved motion separately from the red dash. Compare Program and voice tracks before and after a guest reconnect and check the headphones for delay. Record whether the manifest uses MediaRecorder or WebCodecs. A correctly timed marker can cover a held picture. Keep the originals together with the manifest.
+
+### 2027-01-02 · Avatar capture and native Program · Codex (OpenAI)
+
+Connect the intended physical capture device, select the actual performer and watch Program through a short body and face performance. In Jeremy's **Operating context**, confirm tracking and renderer receipt while capture is live. Stop the renderer, reopen the observation to confirm the disconnect, and restart it. Check that new poses and facial channels return to the intended performer. The automated Linux path used supplied landmarks and verified native receipts, a decoded face weight, and Program readback. Physical device, Windows renderer, and visual correspondence to the performer's face remain owner checks.
+
+### 2027-01-02 — Native voxel production on the intended computer • Codex (OpenAI)
+
+On the production computer, load a production-approved saved PubBlock set in Director Switcher. Check two Rust camera views against the set. Record both cameras with the regular Studio controls, stop, and play the saved files. Compare the take's selected revision with the displayed one and verify that a room change is refused while the take is open. Reconnect the renderer, choose another approved revision and repeat. Record the GPU, operating system, camera profile and any missing frames. Also check the room consent rule with the actual crew account.

@@ -41,13 +41,14 @@ from .route_security import current_identity
 
 logger = logging.getLogger("pubcast.cricket_line")
 
-KINDS = ("help", "jeremy", "host", "owner", "password", "security")
+KINDS = ("help", "jeremy", "host", "owner", "password", "security", "maintenance")
 KIND_WORDS = {"help": "asked for help", "jeremy": "asked for Jeremy", "host": "asked for whoever is in charge",
-              "owner": "asked for the owner", "password": "has a password question", "security": "flagged security"}
+              "owner": "asked for the owner", "password": "has a password question", "security": "flagged security",
+              "maintenance": "flagged a system problem"}
 # Which authority lets someone other than the owner read and answer each kind. None: the owner alone.
 KIND_AUTHORITY: Dict[str, Optional[str]] = {
     "help": "answer_help", "jeremy": "answer_host", "host": "answer_host", "owner": None,
-    "password": "answer_passwords", "security": "answer_security",
+    "password": "answer_passwords", "security": "answer_security", "maintenance": None,
 }
 
 # A talking-to is a conversation the studio opens for someone in the waiting room. Nobody can send one as a report,
@@ -262,6 +263,26 @@ class CricketLine:
             if "address" not in columns:      # added 2026-12-13: the connection it was sent from, for the security log
                 db.execute("ALTER TABLE reports ADD COLUMN address TEXT NOT NULL DEFAULT ''")
 
+            if "maintenance_symptom" not in columns:
+                db.execute("ALTER TABLE reports ADD COLUMN maintenance_symptom TEXT NOT NULL DEFAULT ''")
+            if "maintenance_scope" not in columns:
+                db.execute("ALTER TABLE reports ADD COLUMN maintenance_scope TEXT NOT NULL DEFAULT ''")
+            if "maintenance_delivered" not in columns:
+                db.execute("ALTER TABLE reports ADD COLUMN maintenance_delivered INTEGER NOT NULL DEFAULT 0")
+            db.execute("CREATE INDEX IF NOT EXISTS cricket_maintenance_pending ON reports(created) "
+                       "WHERE maintenance_symptom<>'' AND maintenance_delivered=0")
+
+    def undelivered_maintenance(self):
+        with self._db() as db:
+            return [dict(row) for row in db.execute(
+                "SELECT id,created,maintenance_symptom,maintenance_scope FROM reports WHERE maintenance_symptom<>'' "
+                "AND maintenance_delivered=0 ORDER BY created LIMIT 24")]
+
+    def ack_maintenance(self, report_id):
+        with self._db() as db:
+            db.execute("UPDATE reports SET maintenance_delivered=1 WHERE id=? AND maintenance_symptom<>''",
+                       (report_id,))
+
     @contextmanager
     def _db(self) -> Iterator[sqlite3.Connection]:
         """One transaction: everything in it is written, or nothing is."""
@@ -338,6 +359,10 @@ class CricketLine:
             "messages": [{"at": m["at"], "from": m["from_name"], "staff": bool(m["from_staff"]), "text": m["text"],
                           "cricket": m["from_user"] == MANUAL_SENDER} for m in said],
         }
+        if row["maintenance_symptom"]:
+            out["maintenance_symptom"] = row["maintenance_symptom"]
+            out["maintenance_scope"] = row["maintenance_scope"]
+            out["maintenance_delivered"] = bool(row["maintenance_delivered"])
         if viewer is not None:            # who sent it, who it concerns and what is related are for staff alone
             related = []
             if row["incident"]:
@@ -474,12 +499,27 @@ class CricketLine:
     # ---- writing ----------------------------------------------------------------------------------------------
     def open(self, user: str, name: str, kind: Any, text: Any, room: Any = "", view: Any = "", request_id: Any = "",
              *, concerning: str = "", unclear: Sequence[str] = (), restricted: bool = False,
-             sessions: Sequence[str] = (), private_dialogue: bool = False) -> Dict[str, Any]:
+             sessions: Sequence[str] = (), private_dialogue: bool = False, maintenance_symptom: str = "", maintenance_scope: str = "") -> Dict[str, Any]:
         """A person tells their Cricket something. Returns {"report": their view, "new": bool, "grouped": count}.
         The same `request_id` sent twice (a retry after a dropped connection) is one report, not two."""
         if kind not in KINDS:
-            raise CricketLineError(400, "Choose help, Jeremy, whoever is in charge, the owner, a password or security.")
+            raise CricketLineError(400, "Choose help, Jeremy, whoever is in charge, the owner, a password, security or maintenance.")
         text = _text(text)
+        if kind == "maintenance":
+            from .jeeves_maintenance import AUDIO_DESK_REF, SYMPTOMS
+            if not isinstance(maintenance_symptom, str) or maintenance_symptom not in SYMPTOMS:
+                raise CricketLineError(400, "Choose a supported system symptom.")
+            signal = SYMPTOMS[maintenance_symptom]
+            if signal.dependency == "program_audio":
+                if not isinstance(maintenance_scope, str) or not AUDIO_DESK_REF.fullmatch(maintenance_scope):
+                    raise CricketLineError(400, "Enter the affected audio desk’s maintenance code.")
+            elif maintenance_scope:
+                raise CricketLineError(400, "A bridge flag does not take an audio desk code.")
+            urgency = signal.priority
+        elif maintenance_symptom or maintenance_scope:
+            raise CricketLineError(400, "A maintenance symptom requires a maintenance report.")
+        else:
+            urgency = SMALL if private_dialogue else first_urgency(kind, text)
         request_id = request_id if isinstance(request_id, str) and _ID.fullmatch(request_id) else ""
         room, view = (str(v or "")[:80] if isinstance(v, str) else "" for v in (room, view))
         key, now = user.casefold(), self.clock()
@@ -487,6 +527,8 @@ class CricketLine:
             if request_id:
                 old = db.execute("SELECT * FROM reports WHERE reporter_key = ? AND request_id = ?", (key, request_id)).fetchone()
                 if old is not None:
+                    if (old["maintenance_symptom"], old["maintenance_scope"]) != (maintenance_symptom, maintenance_scope):
+                        raise CricketLineError(409, "This request already identifies a different maintenance flag.")
                     return {"report": self._view(db, old, None), "new": False, "grouped": 0}
             security = kind == "security"
             same_queue = "kind = 'security'" if security else "kind NOT IN ('security', 'talk')"
@@ -505,15 +547,15 @@ class CricketLine:
                     raise CricketLineError(429, "One moment, then send that again.")
             report_id = "C-" + secrets.token_hex(6)
             db.execute("INSERT INTO reports (id, reporter_key, reporter, name, kind, room, view, status, created, updated,"
-                       " waiting_since, urgency, concerning, unclear, restricted, sessions, request_id, address)"
-                       " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                       " waiting_since, urgency, concerning, unclear, restricted, sessions, request_id, address, maintenance_symptom, maintenance_scope)"
+                       " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                        (report_id, key, user, str(name or user)[:40], kind, room, view, WAITING, now, now, now,
-                        SMALL if private_dialogue else first_urgency(kind, text), concerning, json.dumps(list(unclear)[:10]),
+                        urgency, concerning, json.dumps(list(unclear)[:10]),
                         int(restricted or private_dialogue),
-                        json.dumps(list(sessions)[:20]), request_id, current_address()))
+                        json.dumps(list(sessions)[:20]), request_id, current_address(), maintenance_symptom, maintenance_scope))
             db.execute("INSERT INTO messages (report_id, at, from_user, from_name, from_staff, text) VALUES (?,?,?,?,0,?)",
                        (report_id, now, user, str(name or user)[:40], text))
-            grouped = 0 if private_dialogue else self._relate(db, report_id, key, kind, text, now)
+            grouped = 0 if private_dialogue or maintenance_symptom else self._relate(db, report_id, key, kind, text, now)
             made = {"report": self._view(db, self._row(db, report_id), None), "new": True, "grouped": grouped}
         self.flush_log()
         return made
@@ -727,13 +769,14 @@ def went_to(kind: str, title: str) -> str:
         "owner": "Sent to the owner.",
         "password": "Sent to the owner. Never type a password here.",
         "security": "Sent to security and the owner.",
+        "maintenance": "The owner can read your report.",
     }[kind]
 
 
 def create_cricket_router(line: CricketLine, host: LineHost, manual: Optional[CricketManual] = None,
                           roster: Any = None, places: Any = None, intake: Any = None,
                           door_for: Optional[Callable[[str, Optional[str], str], str]] = None,
-                          investigate: Optional[Callable[[str], Awaitable[Any]]] = None) -> APIRouter:
+                          investigate: Optional[Callable[[str], Awaitable[Any]]] = None, maintenance=None) -> APIRouter:
     """``roster`` (modules/cricket_roster.CricketRoster) issues each person their own Cricket for the session they are
     in; ``places`` (modules/manual_map.ManualMap) is the manual's machine copy, for Show me and Take me there. Both are
     optional, so the line keeps working on its own.
@@ -745,6 +788,8 @@ def create_cricket_router(line: CricketLine, host: LineHost, manual: Optional[Cr
     ``investigate(report_id)`` is called when a new report is linked with others as the same problem; it opens the
     investigation once three different people have sent one (modules/investigation.py)."""
     router = APIRouter(prefix="/api/cricket", tags=["cricket"])
+    from .jeeves_maintenance import SYMPTOMS, TARGETS, IncidentChanged
+
     router.line = line  # type: ignore[attr-defined]
     manual = manual or CricketManual()
     router.manual = manual  # type: ignore[attr-defined]
@@ -1017,6 +1062,8 @@ def create_cricket_router(line: CricketLine, host: LineHost, manual: Optional[Cr
         issued = None if mine is None else {"session": mine["session_name"], "greeting": mine["greeting"],
                                             "skills": mine["skills"], "new": mine["new"]}
         return {"ok": True, "user": user, "name": name, "cricket": cricket_name(name), "staff": viewer.staff or bool(desk),
+                "maintenance_symptoms": {key: {"title": symptom.title, "desk": symptom.dependency == "program_audio"}
+                                         for key, symptom in SYMPTOMS.items()} if maintenance else {},
                 "in_charge": charge["title"], "cannot_send": host.may_send(user, role),
                 "mine": line.mine(user), "desk": desk, "issued": issued,
                 "jeremy": [with_library(i) for i in intake.items()] if intake is not None and viewer.is_owner else None}
@@ -1030,6 +1077,16 @@ def create_cricket_router(line: CricketLine, host: LineHost, manual: Optional[Cr
             raise HTTPException(403, why)
         room = body.get("room") if isinstance(body.get("room"), str) else ""
         words = body.get("text") if isinstance(body.get("text"), str) else ""
+        symptom, maintenance_scope = "", ""
+        if body.get("kind") == "maintenance":
+            if maintenance is None:
+                raise HTTPException(503, "Maintenance is unavailable.")
+            symptom = body.get("maintenance_symptom")
+            maintenance_scope = body.get("maintenance_scope", "")
+            if not isinstance(symptom, str) or symptom not in SYMPTOMS:
+                raise HTTPException(400, "Choose a supported system symptom.")
+            if not isinstance(maintenance_scope, str):
+                raise HTTPException(400, "Use the audio desk’s maintenance code.")
         cards_only = words.lower().startswith("dialogue cards:")
         dialogue_prefix = "dialogue cards:" if cards_only else "dialogue consult:"
         dialogue = body.get("kind") == "jeremy" and words.lower().startswith(dialogue_prefix)
@@ -1048,7 +1105,8 @@ def create_cricket_router(line: CricketLine, host: LineHost, manual: Optional[Cr
         try:
             made = line.open(user, await host.name_of(user), body.get("kind"), body.get("text"), room, body.get("view"),
                              body.get("request_id"), concerning=concerning, unclear=named if len(named) > 1 else (),
-                             restricted=senior_named, sessions=charge["sessions"], private_dialogue=dialogue)
+                             restricted=senior_named, sessions=charge["sessions"], private_dialogue=dialogue,
+                             maintenance_symptom=symptom, maintenance_scope=maintenance_scope)
         except CricketLineError as exc:
             raise refused(exc) from None
         told = went_to(made["report"]["kind"], charge["title"])
@@ -1056,6 +1114,17 @@ def create_cricket_router(line: CricketLine, host: LineHost, manual: Optional[Cr
             told = "Sent to the owner only, because of who it names."
         manual_title = ""
         rid = made["report"]["id"]
+        if symptom and not made["report"]["maintenance_delivered"]:
+            try:
+                await maintenance.accept(rid, symptom, maintenance_scope, made["report"]["created"])
+                await asyncio.to_thread(line.ack_maintenance, rid)
+                made["report"] = line.get(rid, Viewer(user))
+            except Exception:
+                logger.exception("Maintenance report %s awaits delivery", rid)
+        if symptom:
+            told = ("Your Cricket flagged Jeeves and reported the symptom to Jeremy Cricket."
+                    if made["report"]["maintenance_delivered"] else
+                    "Your report is saved. The maintenance flag is waiting for delivery.")
         # "How do I" goes to the manual first (Josie, 2026-12-04 and 2026-12-08). Never a crash, never a report that
         # names someone, never anything but Help me.
         place = None
@@ -1166,6 +1235,34 @@ def create_cricket_router(line: CricketLine, host: LineHost, manual: Optional[Cr
         if not viewer.is_owner:
             raise HTTPException(403, "Only the owner reads Jeremy's intake.")
         return viewer.user
+
+    @router.get("/maintenance")
+    async def maintenance_log(identity: Dict[str, Any] = Depends(current_identity)):
+        jeremy_reader(identity)
+        if maintenance is None:
+            raise HTTPException(404, "Maintenance is unavailable.")
+        return {"incidents": await asyncio.to_thread(maintenance.list), "targets": TARGETS,
+                "symptoms": {key: symptom.title for key, symptom in SYMPTOMS.items()}}
+
+    @router.post("/maintenance/{incident_id}")
+    async def maintenance_action(incident_id: str, request: Request, identity: Dict[str, Any] = Depends(current_identity)):
+        actor = jeremy_reader(identity)
+        if maintenance is None:
+            raise HTTPException(404, "Maintenance is unavailable.")
+        body = await body_of(request)
+        action, target, revision = body.get("action"), body.get("target"), body.get("revision")
+        if action not in ("diagnose", "redirect", "verify", "escalate") or type(revision) is not int or revision < 1:
+            raise HTTPException(400, "Choose a maintenance action and its current revision.")
+        if target is not None and not isinstance(target, str):
+            raise HTTPException(400, "Choose a documented diagnostic target.")
+        try:
+            return {"incident": await maintenance.act(incident_id, revision, action, actor, target=target)}
+        except KeyError:
+            raise HTTPException(404, "There is no such maintenance incident.") from None
+        except IncidentChanged as exc:
+            raise HTTPException(409, str(exc)) from None
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from None
 
     def with_library(item: Dict[str, Any]) -> Dict[str, Any]:
         """An intake item with its tries so far and, while it is open, what worked before for this kind of matter."""

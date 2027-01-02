@@ -195,8 +195,9 @@ impl StagePainter {
                frame: [f32; 2], seconds: f32, mocap: &Mocap) -> anyhow::Result<Vec<Batch>> {
         let home = stage.homes.get(&camera.camera_id).copied().unwrap_or([0.0, 1.65, 4.0]);
         let view = framing(stage, camera, home, frame)?;
-        let (width, height) = (stage.plate.width as f32, stage.plate.height as f32);
-        let plate = self.upload(device, queue, &stage.plate, false)?;
+        let picture = stage.plate.as_ref().ok_or_else(|| anyhow::anyhow!("stage has no painted room"))?;
+        let (width, height) = (picture.width as f32, picture.height as f32);
+        let plate = self.upload(device, queue, picture, false)?;
         // A point of the painting, painted as it is, at the given depth.
         let painted = |point: [f32; 2], depth: f32| {
             let ndc = view.to_ndc(point, frame);

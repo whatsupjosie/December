@@ -960,7 +960,7 @@ async def _stop_performer_link(application: FastAPI) -> None:
 
 
 @asynccontextmanager
-async def _jeremy_intake_recovery(cases, intake):
+async def _jeremy_intake_recovery(cases, intake, maintenance):
     cursor = ""
 
     def repair_missing_cases():
@@ -992,6 +992,10 @@ async def _jeremy_intake_recovery(cases, intake):
                 await asyncio.to_thread(cases.recover_crickets, positions, cricket_roster)
             except Exception:
                 logger.exception("Jeremy deferred Cricket housekeeping")
+        try:
+            await maintenance.recover(cricket_line)
+        except Exception:
+            logger.exception("Jeeves deferred maintenance diagnostics")
 
     stopping = asyncio.Event()
 
@@ -1100,21 +1104,6 @@ async def lifespan(application: FastAPI):
                 except Exception:
                     logger.warning("Re-entrant SystemMemory re-arm failed", exc_info=True)
 
-            rearmed_pete = getattr(application.state, "pete_enhanced", None)
-            if rearmed_pete is not None and hasattr(rearmed_pete, "initialize_twin_engine_system"):
-                try:
-                    await rearmed_pete.initialize_twin_engine_system()
-                    pete_enhanced_routes.set_pete_enhanced_instance(rearmed_pete)
-                except Exception:
-                    logger.warning("Re-entrant e-PETE runtime re-arm failed", exc_info=True)
-
-            rearmed_twin = getattr(application.state, "twin_engine", None)
-            if rearmed_twin is not None and hasattr(rearmed_twin, "startup"):
-                try:
-                    await rearmed_twin.startup()
-                except Exception:
-                    logger.warning("Re-entrant TwinEngineService re-arm failed", exc_info=True)
-
             rearmed_conductor = getattr(application.state, 'room_conductor', None)
             if rearmed_conductor is not None and bot_manager is not None:
                 for room in sorted({room for cfg in bot_manager.list_configs() for room in cfg.rooms}):
@@ -1143,6 +1132,21 @@ async def lifespan(application: FastAPI):
                     await rearmed_rust_camera.start()
                 except Exception:
                     logger.exception("Rust camera re-entry unavailable")
+            rearmed_pete = getattr(application.state, "pete_enhanced", None)
+            if rearmed_pete is not None and hasattr(rearmed_pete, "initialize_twin_engine_system"):
+                try:
+                    await rearmed_pete.initialize_twin_engine_system()
+                    pete_enhanced_routes.set_pete_enhanced_instance(rearmed_pete)
+                except Exception:
+                    logger.warning("Re-entrant e-PETE runtime re-arm failed", exc_info=True)
+
+            rearmed_twin = getattr(application.state, "twin_engine", None)
+            if rearmed_twin is not None and hasattr(rearmed_twin, "startup"):
+                try:
+                    await rearmed_twin.startup()
+                except Exception:
+                    logger.warning("Re-entrant TwinEngineService re-arm failed", exc_info=True)
+
             rearmed_performer = getattr(application.state, "avatar_performer_manager", None)
             if rearmed_performer is not None:
                 application.state.avatar_performer_connect_task = asyncio.create_task(rearmed_performer.start())
@@ -1163,7 +1167,7 @@ async def lifespan(application: FastAPI):
                     cadet_awareness.start()
                 if cadet_corps is not None:
                     cadet_corps.start()
-                async with _jeremy_intake_recovery(jeremy_cases, jeremy_intake):
+                async with _jeremy_intake_recovery(jeremy_cases, jeremy_intake, application.state.cricket_maintenance):
                     yield
             finally:
                 application.state._pubcast_lifespan_users = 0
@@ -1536,11 +1540,16 @@ async def lifespan(application: FastAPI):
     program_audio_state = ProgramAudioState()
     application.state.studio_cameras = cameras
     application.state.program_audio_state = program_audio_state
+    async def _verify_native_voxel_stage():
+        stage = getattr(application.state, "rust_stage", None)
+        return await stage.verify_selected_voxel() if stage is not None else None
+
     production_router = create_production_router(
         cameras, recording, hub, blackbox=blackbox_witness,
         program_audio_state=program_audio_state, include_overlapping_compat_routes=False,
         emergency_snapshot=_studio_emergency_snapshot,
         native_recorder=lambda: getattr(application.state, "rust_program_recorder", None),
+        verify_voxel_stage=_verify_native_voxel_stage,
     )
     application.include_router(production_router)
     # Kept so shutdown (first entry or a re-entry) can finish the files of takes still recording.
@@ -1649,6 +1658,8 @@ async def lifespan(application: FastAPI):
     rust_camera_runtime.recorder = rust_program_recorder
     from modules.rust_stage import StageDirector
     rust_stage = StageDirector(rust_camera_runtime, DATA_DIR, recording=recording, recorder=rust_program_recorder)
+    application.state.rust_stage = rust_stage
+    rust_program_recorder.verify_selected_voxel = rust_stage.verify_selected_voxel
     application.include_router(create_rust_camera_router(rust_camera_runtime, rust_program_recorder, rust_stage))
     try:
         await rust_camera_runtime.start()
@@ -1794,6 +1805,14 @@ async def lifespan(application: FastAPI):
     # Seed and review use the same cached identity. Keep archive I/O off the event loop.
     await asyncio.to_thread(current_build)
     jeremy_cases = JeremyCases(DATA_DIR / "system" / "system_memory.db")
+    from modules.jeeves import bridge_observation, meter_observation, resource_observation
+    from modules.jeeves_maintenance import Maintenance
+    maintenance = Maintenance(jeremy_cases, {
+        "twin_engine_bridge": lambda scope: bridge_observation(getattr(application.state, "twin_engine", None)),
+        "program_audio": lambda scope: meter_observation(production_router.maintenance_meters(scope)),
+        "host_resources": lambda scope: resource_observation(irm_controller),
+    }, escalate=_cricket_maintenance_to_jeremy)
+    application.state.cricket_maintenance = maintenance
     for queued_item in await asyncio.to_thread(jeremy_intake.waiting):
         await asyncio.to_thread(_remember_jeremy_intake_case, queued_item)
     # The starting library (modules/case_library.py, blueprint 9.3, 2026-12-15): the user manual's procedures, Jeremy's
@@ -1936,7 +1955,7 @@ async def lifespan(application: FastAPI):
         consult_alex_dialogue=_jeremy_dialogue_consult),
         roster=cricket_roster, places=ManualMap(Path(__file__).resolve().parent), intake=jeremy_intake,
         door_for=lambda user, role, room: pubworld_doors.room_status(user, role, room),
-        investigate=investigation_router.investigate))
+        investigate=investigation_router.investigate, maintenance=maintenance))
     # Asking to see one memory (the user, 2026-12-13): Jeremy raises it to the person, and only their yes opens it.
     global memory_access
     from modules.memory_access import MemoryAccess
@@ -2393,6 +2412,7 @@ async def lifespan(application: FastAPI):
                         asset_manager=voxel_asset_manager,
                         studio_control=studio_control,
                         pete=pete_enhanced,
+                        stage_director=rust_stage,
                     )
                     voxel_hooks_active = await voxel_studio.register_preflight_hooks()
                     if voxel_hooks_active:
@@ -2604,7 +2624,7 @@ async def lifespan(application: FastAPI):
     application.state.data_dir = DATA_DIR
     application.state._pubcast_lifespan_users = 1
 
-    async with _jeremy_intake_recovery(jeremy_cases, jeremy_intake):
+    async with _jeremy_intake_recovery(jeremy_cases, jeremy_intake, application.state.cricket_maintenance):
         yield
     application.state._pubcast_lifespan_users = 0
 
@@ -5672,7 +5692,7 @@ def _jeremy_operating_context() -> Dict[str, Any]:
             str(getattr(state, "value", state)).lower() in {"active", "recording", "countdown"} for state in states)}
     readers["recording"] = recording_state
     if performer_manager is not None:
-        readers["motion"] = lambda: performer_manager.tracking_counts()
+        readers["motion"] = performer_manager.tracking_status
     for name, read in readers.items():
         if not owners[name]:
             continue
@@ -6108,6 +6128,22 @@ async def _cadet_to_jeremy(order_id: str, subject: str, words: str) -> None:
                                     report_source=CADET_ORDER_SOURCE)
     if item.get("new") or item.get("urgency_raised") or item.get("summary_changed") or item.get("report_added"):
         await _jeremy_first_look(item)
+
+
+async def _cricket_maintenance_to_jeremy(incident_id: str, priority: str, evidence: Dict[str, Any]) -> str:
+    from modules.jeeves_maintenance import SYMPTOMS
+    from modules.jeremy_queue import MAINTENANCE_REPORT_SOURCE
+    symptoms = ", ".join(SYMPTOMS[key].title for key in evidence["symptoms"])
+    observed = ", ".join(f"{key}: {sample['state']}" for key, sample in evidence["last_observation"].items())
+    summary = (f"Symptoms: {symptoms}. Jeeves at revision {evidence['assignment_revision']}: {observed}. "
+               f"{evidence['finding']} See the current maintenance incident before proceeding.")
+    item = await asyncio.to_thread(
+        jeremy_intake.raise_item, "jeremy_cricket", f"maintenance incident {incident_id}", priority, summary, incident_id,
+        incident_source=MAINTENANCE_REPORT_SOURCE, incident_ref=incident_id, report_source=MAINTENANCE_REPORT_SOURCE,
+        once_per_report=True)
+    if item["new"]:
+        await _jeremy_first_look(item)
+    return item["id"]
 
 
 async def _e_pete_to_jeremy(

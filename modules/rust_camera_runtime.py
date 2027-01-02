@@ -71,6 +71,7 @@ class RustCameraRuntime:
         self.stage_error:Optional[str]="the renderer's room has not been confirmed; set or clear the room before recording"
         self.stage_rules:dict={}   # stage id -> recording rule, for the recorder
         self._stage_lock = asyncio.Lock()
+        self._voxel_change_uncertain = False
         self._registered_sources = {}
         self._mirrored_modes = {}
         self._mirrored_poses = {}
@@ -153,19 +154,21 @@ class RustCameraRuntime:
             async with self._state_lock:
                 await self._reconcile_cameras()
             await self._open_video()
-            if self._stage is not None:
-                # After a reconnect or a restarted renderer, put the room back on air.
-                try:
-                    await self._send_stage("set", self._stage)
+            async with self._stage_lock:
+                if self._stage is not None:
+                    # After a reconnect or a restarted renderer, put the room back on air.
+                    try:
+                        await self._install_stage(self._stage, self.stage_info)
+                        self.stage_error = None
+                        self._voxel_change_uncertain = False
+                    except Exception as exc:
+                        self.stage_error = f"the room could not be restored: {exc}"
+                elif spawned_here and self._renderer_process is not None and self._renderer_process.returncode is None:
+                    # This process starts without a stage. An already running renderer may still show a
+                    # private room from another host. Keep that attachment unconfirmed until set or cleared.
+                    self.stage_info = None
                     self.stage_error = None
-                except Exception as exc:
-                    self.stage_error = f"the room could not be restored: {exc}"
-            elif spawned_here and self._renderer_process is not None and self._renderer_process.returncode is None:
-                # This process starts without a stage. An already running renderer may still show a
-                # private room from another host, and the protocol has no read-only room query. Keep
-                # that attachment unconfirmed until an explicit set/clear, without changing its scene.
-                self.stage_info = None
-                self.stage_error = None
+                    self._voxel_change_uncertain = False
         except BaseException as start_failure:
             # A failed or cancelled handshake releases a renderer we just launched. If that
             # cleanup fails too, the start failure is still what is reported.
@@ -198,25 +201,70 @@ class RustCameraRuntime:
             native_video.clear_provider()
             self.video_error = f"camera video unavailable: {exc}"
 
-    async def _send_stage(self, action:str, stage:Optional[dict])->None:
+    async def _send_stage(self, action: str, stage: Optional[dict], *, stage_id: Optional[str] = None) -> dict:
         """One request on its own socket, so camera control is never disturbed."""
         import websockets
         request_id = uuid.uuid4().hex
         message = {"protocol":STAGE_PROTOCOL,"token":self.token,"request_id":request_id,"action":action}
         if stage is not None:
-            message["stage"] = stage
+            message["voxel_stage" if action == "set_voxel" else "stage"] = stage
+        if stage_id is not None:
+            message["stage_id"] = stage_id
         try:
             async with websockets.connect(self.url) as ws:
                 await asyncio.wait_for(ws.send(json.dumps(message,separators=(",",":"))), timeout=5)
                 reply = json.loads(await asyncio.wait_for(ws.recv(), timeout=20))
         except (OSError, asyncio.TimeoutError, websockets.WebSocketException, ValueError) as exc:
             raise RuntimeError(f"the renderer did not answer the room request: {type(exc).__name__}") from exc
+        if not isinstance(reply, dict):
+            raise RuntimeError("The renderer returned an invalid room receipt")
         if reply.get("protocol") != STAGE_PROTOCOL:
-            raise StageRefused("this renderer is an older build without rooms; rebuild it")
+            raise RuntimeError("the room protocol was not confirmed by the renderer; rebuild it if necessary")
         if reply.get("request_id") != request_id:
             raise RuntimeError("the renderer's answer was for another room request")
         if reply.get("ok") is not True:
-            raise StageRefused(reply.get("error") or "the renderer refused the room")
+            error = reply.get("error") or "the renderer refused the room"
+            if action in ("set_voxel", "verify_voxel") and error == "unsupported action":
+                error = "This renderer lacks native voxel stages. Rebuild it from the current Rust source."
+            raise StageRefused(error)
+        return reply
+
+    @staticmethod
+    def _voxel_receipt(reply: dict, info: dict) -> dict:
+        actual = reply.get("voxel") or {}
+        expected = info["voxel"]
+        digest = reply.get("frame_sha256")
+        if (not isinstance(actual, dict) or reply.get("stage_id") != info["id"]
+                or any(actual.get(key) != expected[key] for key in ("asset_id", "revision", "block_count"))
+                or not isinstance(digest, str) or len(digest) != 64
+                or any(character not in "0123456789abcdef" for character in digest)
+                or not reply.get("camera_id")):
+            raise RuntimeError("The renderer did not prove that it drew the selected voxel revision")
+        return {"camera_id": reply["camera_id"], "frame_sha256": digest}
+
+    async def _install_stage(self, stage: dict, info: dict) -> None:
+        if not stage.get("voxel"):
+            await self._send_stage("set", stage)
+            return
+        reply = await self._send_stage("set_voxel", stage)
+        info["voxel_render"] = self._voxel_receipt(reply, info)
+
+    async def verify_voxel_stage(self) -> Optional[dict]:
+        """Read fresh renderer proof for the currently selected revision before Roll."""
+        info = self.stage_info
+        if not info or not info.get("voxel"):
+            return None
+        if self.stage_error or self._stage_lock.locked() or not self.status().get("connected"):
+            raise RuntimeError(self.stage_error or "The selected native stage is not connected or confirmed")
+        async with self._stage_lock:
+            reply = await self._send_stage("verify_voxel", None, stage_id=info["id"])
+            if self.stage_error or self.stage_info is not info:
+                raise RuntimeError("The selected native voxel stage changed during preflight")
+            proof = self._voxel_receipt(reply, info)
+            return {"stage_id": info["id"], **info["voxel"], **proof}
+
+    def voxel_control_required(self) -> bool:
+        return self._voxel_change_uncertain or bool((self.stage_info or {}).get("voxel"))
 
     def room_on_air(self)->dict:
         """For the recorder (modules/native_video.py): the room the renderer shows, and whether that is in doubt.
@@ -237,19 +285,23 @@ class RustCameraRuntime:
             # Known before it can appear on a frame, so the recorder can never meet an unlabelled room.
             self.stage_rules[stage["id"]] = info["recording"]
             previous_doubt = self.stage_error
+            previous_voxel_doubt = self._voxel_change_uncertain
+            self._voxel_change_uncertain = previous_voxel_doubt or bool(stage.get("voxel"))
             pending = f"the change to {info.get('room') or stage.get('id')} was not confirmed"
             # A raw camera take must not start on the old room's permission while the renderer may already
             # show the new room. Serialize changes so one acknowledgement cannot clear another's doubt.
             self.stage_error = pending + " (waiting for the renderer)"
             try:
-                await self._send_stage("set", stage)
+                await self._install_stage(stage, info)
             except StageRefused:
                 self.stage_error = previous_doubt  # a definite no preserves the previous certainty, or doubt
+                self._voxel_change_uncertain = previous_voxel_doubt
                 raise
             except Exception as exc:
                 self.stage_error = f"{pending} ({exc})"
                 raise
             self._stage, self.stage_info, self.stage_error = stage, info, None
+            self._voxel_change_uncertain = False
 
     async def clear_stage(self)->None:
         if self._stage_lock.locked():
@@ -268,6 +320,7 @@ class RustCameraRuntime:
                 self.stage_error = f"clearing the room was not confirmed ({exc})"
                 raise
             self._stage = self.stage_info = self.stage_error = None
+            self._voxel_change_uncertain = False
 
     async def stop(self)->None:
         self._wanted = False

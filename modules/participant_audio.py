@@ -16,6 +16,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, Header, HTTPException, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel
 from .auth import role_gte
+from .program_audio import meter_levels
 from .route_security import current_identity, authorize_websocket
 
 
@@ -183,6 +184,8 @@ class Room:
     starts: dict[str, Turn] = field(default_factory=dict)
     next_start: float = 0
     departures: int = 0
+    maintenance_ref: str = field(default_factory=lambda: secrets.token_hex(12))
+    meters: dict | None = None
 
     def release(self, pid, now):
         turn = self.starts.pop(pid, None)
@@ -277,8 +280,36 @@ def create_participant_audio_router(*, clock=time.monotonic):
             raise HTTPException(429, 'Audio desk capacity reached')
         rid, pid = secrets.token_urlsafe(24), secrets.token_hex(16)
         peer = Peer(str(identity['user_id']), seen=clock())
-        rooms[rid] = Room(pid, {pid: peer})
-        return reservation(rid, pid, peer)
+        room = rooms[rid] = Room(pid, {pid: peer})
+        return {**reservation(rid, pid, peer), 'maintenance_ref': room.maintenance_ref}
+
+    def desk_for_maintenance(ref):
+        prune()
+        return next((room for room in rooms.values()
+                     if room.maintenance_ref == ref and room.peers[room.host].socket is not None), None)
+
+    def maintenance_meters(ref):
+        room = desk_for_maintenance(ref)
+        if room is None or room.meters is None:
+            return None
+        return {**room.meters, 'age_seconds': max(0.0, clock() - room.meters['monotonic'])}
+
+    router.maintenance_meters = maintenance_meters
+
+    @router.post('/rooms/{rid}/meters')
+    async def publish_meters(rid: str, body: dict, x_audio_key: str = Header(default=''),
+                             identity=Depends(current_identity)):
+        room = get_room(rid)
+        host = authorize(room, room.host, x_audio_key, identity)
+        if host.socket is None or not role_gte(identity['role'], 'mod'):
+            raise HTTPException(403, 'Only the listening desk can publish meter measurements')
+        try:
+            levels = meter_levels(body, {'host'})
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(400, str(exc)) from None
+        room.meters = {'levels': levels, 'sampled': time.time(), 'monotonic': clock()}
+        return {'ok': True}
+
 
     @router.post('/rooms/{rid}/peers', status_code=201)
     async def join(rid: str, body: Join, identity=Depends(current_identity)):

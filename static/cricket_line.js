@@ -16,9 +16,10 @@
     ['owner', 'Ask the owner'],
     ['password', 'Password help'],
     ['security', 'Flag security'],
+    ['maintenance', 'Flag a system problem'],
   ];
   const ROUTED = { host: 'whoever is in charge', security: 'security', owner: 'the owner' };
-  const KIND = { help: 'Help', jeremy: 'For Jeremy', host: 'For whoever is in charge', owner: 'For the owner', password: 'Password', security: 'Security', talk: 'Talking-to' };
+  const KIND = { help: 'Help', jeremy: 'For Jeremy', host: 'For whoever is in charge', owner: 'For the owner', password: 'Password', security: 'Security', maintenance: 'Maintenance', talk: 'Talking-to' };
   const SEEN_KEY = 'pubcast.cricket.seen';
 
   const css = `
@@ -105,10 +106,20 @@
   const words = el('textarea', { id: 'cricketWords', maxLength: 1000, placeholder: 'What’s going on?' });
   words.setAttribute('aria-label', 'Tell your Cricket');
   const send = el('button', { id: 'cricketSend', type: 'button', textContent: 'Send privately' });
+  const symptom = el('select', { id: 'cricketMaintenanceSymptom', hidden: true });
+  symptom.setAttribute('aria-label', 'System symptom');
+  const deskRef = el('input', { type: 'text', maxLength: 24, hidden: true,
+    placeholder: 'Audio desk maintenance code', autocapitalize: 'off', spellcheck: false });
+  deskRef.setAttribute('aria-label', 'Audio desk maintenance code');
+  function showDeskRef() {
+    deskRef.hidden = kind !== 'maintenance' || !state?.maintenance_symptoms[symptom.value]?.desk;
+  }
+  symptom.addEventListener('change', () => { requestId = newId(); showDeskRef(); });
+  deskRef.addEventListener('input', () => { requestId = newId(); });
   const receipt = el('div', { className: 'cr-note', id: 'cricketReceipt' });
   receipt.setAttribute('role', 'status');
   const charge = el('div', { className: 'cr-meta', id: 'cricketCharge' });
-  const compose = el('div', {}, charge, asks, words, el('div', { className: 'cr-row' }, send), receipt);
+  const compose = el('div', {}, charge, asks, symptom, deskRef, words, el('div', { className: 'cr-row' }, send), receipt);
   const boots = el('div', { className: 'cr-list', id: 'cricketBoots' });
   const people = el('details', { id: 'cricketPeople', hidden: true }, el('summary', { textContent: 'People here' }));
   const peopleList = el('div', { className: 'cr-list' });
@@ -133,6 +144,8 @@
   const memoryAsks = section('cricketMemory', 'Memory requests');           // asking to see one memory (2026-12-13)
   const curiosity = section("jeremyCuriosity", "Curiosity");
   const caseLibrary = section('jeremyCaseLog', 'Case log');
+  const maintenance = section('jeremyMaintenance', 'Maintenance');
+  maintenance.box.addEventListener('toggle', () => { if (maintenance.box.open) loadMaintenance(); });
   const operatingContext = section('jeremyOperatingContext', 'Operating context');
   const protocols = section('jeremyProtocols', 'Protocols');
   const jeremyButton = el('button', { id: 'jeremyBtn', type: 'button', textContent: 'Jeremy', hidden: true });
@@ -140,7 +153,7 @@
   const closeJeremy = el('button', { type: 'button', textContent: 'Close', autofocus: true });
   const jeremyPanel = el('dialog', { id: 'jeremyPanel' },
     el('header', {}, jeremyHeading, closeJeremy),
-    el('div', { className: 'cr-body' }, forJeremy.box, curiosity.box, operatingContext.box, protocols.box, caseLibrary.box));
+    el('div', { className: 'cr-body' }, forJeremy.box, maintenance.box, curiosity.box, operatingContext.box, protocols.box, caseLibrary.box));
   jeremyPanel.setAttribute('aria-labelledby', jeremyHeading.id);
   jeremyButton.setAttribute('aria-haspopup', 'dialog');
   jeremyButton.setAttribute('aria-controls', jeremyPanel.id);
@@ -148,6 +161,7 @@
     if (jeremyButton.hidden || jeremyPanel.open) return;
     jeremyPanel.showModal();
     forJeremy.box.open = !showLog;
+    maintenance.box.open = false;
     caseLibrary.box.open = showLog;
     if (showLog) caseLibrary.heading.focus();
     refresh();
@@ -232,6 +246,8 @@
     b.setAttribute('aria-pressed', String(key === kind));
     b.addEventListener('click', () => {
       kind = key; requestId = newId(); receipt.textContent = '';
+      symptom.hidden = key !== 'maintenance';
+      showDeskRef();
       words.placeholder = key === 'password' ? 'Which password do you need? Don’t type any password here.' : 'What’s going on?';
       for (const other of asks.children) other.setAttribute('aria-pressed', String(other === b));
       words.focus();
@@ -254,11 +270,22 @@
     if (!text) { receipt.textContent = 'Say what is going on first.'; words.focus(); return; }
     const where = (window.PubCastWhere && window.PubCastWhere()) || {};
     const sentAs = kind;
+    if (sentAs === 'maintenance' && !symptom.value) {
+      receipt.textContent = 'Choose the system symptom first.';
+      symptom.focus();
+      return;
+    }
+    if (sentAs === 'maintenance' && !deskRef.hidden && !/^[a-f0-9]{24}$/.test(deskRef.value.trim())) {
+      receipt.textContent = 'Enter the affected audio desk’s maintenance code.';
+      deskRef.focus();
+      return;
+    }
     send.disabled = true; receipt.textContent = 'Sending…';
     try {
-      const out = await call('POST', '/api/cricket/reports', { kind: sentAs, text, room: where.room || '', view: where.view || '', request_id: requestId });
+      const out = await call('POST', '/api/cricket/reports', { kind: sentAs, text, room: where.room || '', view: where.view || '', request_id: requestId,
+        ...(sentAs === 'maintenance' ? { maintenance_symptom: symptom.value, maintenance_scope: deskRef.hidden ? '' : deskRef.value.trim() } : {}) });
       words.value = ''; requestId = newId();
-      receipt.textContent = out.manual ? out.went_to : (out.went_to || 'Sent privately.') + ' It is kept until someone answers.';
+      receipt.textContent = out.manual || sentAs === 'maintenance' ? out.went_to : (out.went_to || 'Sent privately.') + ' It is kept until someone answers.';
       await refresh();
     } catch (error) { receipt.textContent = `Not sent: ${error.message}`; }       // the words stay, and so does the request id
     send.disabled = false;
@@ -572,12 +599,91 @@
     attemptSession = next;
   }
 
+  async function loadMaintenance() {
+    const session = window.ReachAuth?.getToken?.();
+    try {
+      const data = await call('GET', '/api/cricket/maintenance');
+      if (session !== window.ReachAuth?.getToken?.() || jeremyButton.hidden || !jeremyPanel.open || !maintenance.box.open) return;
+      rows(maintenance, data.incidents, 'No maintenance incidents.', incident => {
+        const target = data.targets[incident.target];
+        const symptomNames = incident.symptoms.map(key => data.symptoms[key]);
+        const card = el('div', { className: 'cr-card' },
+          el('strong', { textContent: symptomNames.join(' · ') }),
+          el('div', { className: 'cr-meta', textContent:
+            `${incident.id} · ${incident.priority} · ${incident.closed === null ? 'Open' : 'Verified closed'} · ${incident.reports.length} report(s)` }),
+          el('div', { textContent: `Jeeves assignment: ${target}` }));
+        if (incident.scope) card.append(el('div', { className: 'cr-meta', textContent:
+          `Audio desk ${incident.scope}` }));
+        if (incident.symptoms.length > 1) {
+          card.append(el('div', { className: 'cr-meta', textContent: 'The symptoms share a subsystem. The cause is unverified.' }));
+        }
+        const latest = incident.checkpoints[0];
+        if (latest) {
+          const evidence = el('details', {}, el('summary', { textContent: 'Investigation history' }));
+          for (const checkpoint of incident.checkpoints) {
+            const when = new Date(checkpoint.at * 1000).toLocaleString();
+            const details = value => [
+              Number.isFinite(value.cpu_percent) ? `CPU ${value.cpu_percent.toFixed(1)}%` : '',
+              Number.isFinite(value.memory_percent) ? `memory ${value.memory_percent.toFixed(1)}%` : '',
+              Number.isFinite(value.age_seconds) ? `sample age ${value.age_seconds.toFixed(2)} s` : '',
+            ].filter(Boolean).join(' · ');
+            const facts = Object.entries(checkpoint.observation).map(([key, value]) =>
+              typeof value === 'object' && !Array.isArray(value)
+                ? `${data.symptoms[key] || data.targets[key] || key} · ${value.state || ''} · ${value.evidence || ''}${details(value) ? ' · ' + details(value) : ''}`
+                : `${key}: ${data.targets[value] || value}`);
+            evidence.append(el('div', { className: 'cr-meta', textContent:
+              `${when} · ${checkpoint.action} · revision ${checkpoint.revision} · ${facts.join(' · ')}` }));
+          }
+          card.append(evidence);
+        }
+        if (incident.closed === null) {
+          const controls = el('div', { className: 'cr-row' });
+          const alternate = incident.target === 'host_resources' ? incident.dependency : 'host_resources';
+          if (incident.escalation) card.append(el('div', { className: 'cr-meta', textContent:
+            incident.escalation === 'escalated' ? 'Sent to Jeremy' : incident.escalation === 'escalation_superseded'
+              ? 'Verified before handoff' : 'Waiting for Jeremy’s intake' }));
+          const actions = [
+            ['diagnose', 'Run Jeeves check'],
+            ['redirect', `Check ${data.targets[alternate]} instead`, alternate],
+            ['verify', 'Verify original symptoms'],
+          ];
+          if (!incident.escalation && latest) actions.push(['escalate', 'Send to Jeremy']);
+          for (const [action, label, target] of actions) {
+            const button = el('button', { type: 'button', textContent: label });
+            button.addEventListener('click', async () => {
+              for (const control of controls.children) control.disabled = true;
+              try {
+                await call('POST', `/api/cricket/maintenance/${incident.id}`,
+                  { action, revision: incident.revision, ...(target ? { target } : {}) });
+                maintenance.note.textContent = '';
+                await loadMaintenance();
+                await refresh();
+              } catch (error) {
+                await loadMaintenance();
+                maintenance.note.textContent = error.message;
+                for (const control of controls.children) control.disabled = false;
+              }
+            });
+            controls.append(button);
+          }
+          card.append(controls);
+        }
+        return card;
+      });
+    } catch (error) {
+      maintenance.note.textContent = error.message;
+    }
+  }
+
   function renderJeremy() {
     syncAttemptSession();
     const items = state.jeremy;
     jeremyButton.hidden = cricketLogLink.hidden = memoryLogLink.hidden = !Array.isArray(items);
-    forJeremy.box.hidden = curiosity.box.hidden = caseLibrary.box.hidden = operatingContext.box.hidden = protocols.box.hidden = jeremyButton.hidden;
+    forJeremy.box.hidden = maintenance.box.hidden = curiosity.box.hidden = caseLibrary.box.hidden = operatingContext.box.hidden = protocols.box.hidden = jeremyButton.hidden;
     if (jeremyButton.hidden) {
+      maintenance.box.open = false;
+      maintenance.list.replaceChildren();
+      delete maintenance.list.dataset.shape;
       clearProtocolView();
       pendingTries.clear();
     }
@@ -587,6 +693,7 @@
     }
     if (jeremyButton.hidden && jeremyPanel.open) jeremyPanel.close();
     if (!Array.isArray(items)) return;
+    if (jeremyPanel.open && maintenance.box.open) loadMaintenance();
     const open = items.filter(i => i.status === 'waiting');
     forJeremy.heading.textContent = `Cases (${open.length} open)`;
     rows(forJeremy, items, 'Nothing for Jeremy.', i => {
@@ -745,10 +852,16 @@
   function motionDetail(row) {
     const facts = row.facts;
     if (row.system !== "motion" || !Number.isInteger(facts?.recent_frames)) return "";
-    if (!facts.recent_frames) return " No avatar frames in the preceding second.";
+    const receipt = {
+      accepted: " The renderer accepted recent avatar motion.",
+      rejected: " The renderer refused recent avatar motion.",
+      awaiting: " No recent avatar motion receipt from the renderer.",
+      disconnected: " The avatar motion channel is disconnected."
+    }[facts.renderer_receipt] || "";
+    if (!facts.recent_frames) return " No tracking samples in the preceding second." + receipt;
     return " Avatar tracking applied " + facts.applied_segments + "/" + facts.expected_segments +
       " segments. Dropped segments: " + facts.dropped_segments +
-      ". Invalid channels: " + facts.invalid_channels + ".";
+      ". Invalid channels: " + facts.invalid_channels + "." + receipt;
   }
 
   function contextView(context) {
@@ -1411,6 +1524,12 @@
     const holding = mine && mine.positions.length ? ` You are ${mine.positions.map(p => `${p.position.toLowerCase()} for ${p.session}`).join(', ')}.` : '';
     charge.textContent = (mine && mine.owner ? 'You are the owner.' : `In charge right now: the ${state.in_charge}.`) + holding;
     manage.hidden = !(mine && (mine.owner || mine.authorities.includes('read_log')));
+    const choices = Object.entries(state.maintenance_symptoms || {});
+    const maintenanceAsk = asks.querySelector('[data-kind="maintenance"]');
+    maintenanceAsk.hidden = choices.length === 0;
+    if (choices.length && !symptom.options.length) symptom.append(
+      el('option', { value: '', textContent: 'Choose a system symptom' }),
+      ...choices.map(([value, spec]) => el('option', { value, textContent: spec.title })));
     renderBoots();
     renderPeople();
     renderTalks();
@@ -1461,7 +1580,7 @@
     projectName.value = '';
     clearProtocolView();
     clearMemoryStores();
-    for (const part of [curiosity, forJeremy, caseLibrary, operatingContext]) {
+    for (const part of [curiosity, forJeremy, maintenance, caseLibrary, operatingContext]) {
       part.list.replaceChildren();
       delete part.list.dataset.shape;
       part.note.textContent = '';

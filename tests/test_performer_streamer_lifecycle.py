@@ -73,6 +73,38 @@ def test_a_socket_connected_after_close_is_closed_instead_of_reviving_the_sender
     asyncio.run(scenario())
 
 
+def test_a_late_send_failure_preserves_the_new_socket_and_the_buffered_frame():
+    async def scenario():
+        streamer = PerformerStreamer("ws://unused")
+        started = asyncio.Event()
+        fail = asyncio.Event()
+        sent = []
+
+        class OldSocket:
+            async def send(self, message):
+                started.set()
+                await fail.wait()
+                raise OSError("the old connection closed")
+
+        class NewSocket:
+            async def send(self, message):
+                sent.append(json.loads(message)["timestamp"])
+
+        streamer._ws = OldSocket()
+        streamer._connected = True
+        failed = asyncio.create_task(streamer.send_frame(frame(1)))
+        await started.wait()
+        streamer._ws = NewSocket()
+        fail.set()
+        await failed
+        assert streamer.receipt_status() == "awaiting"
+        assert streamer._reconnect_task is None
+        await streamer.send_frame(frame(2))
+        assert sent == [1, 2]
+
+    asyncio.run(scenario())
+
+
 def test_closed_sender_does_not_buffer_or_reconnect():
     async def scenario():
         streamer = PerformerStreamer("ws://unused")

@@ -2,6 +2,93 @@
 from tests.host_lifespan_helpers import run_isolated_host
 
 
+def test_jeremy_reads_live_renderer_receipt_from_mounted_performance_route(tmp_path):
+    run_isolated_host(r'''
+import os
+import socket
+import time
+from fastapi.testclient import TestClient
+
+with socket.socket() as listener:
+    listener.bind(('127.0.0.1', 0))
+    port = listener.getsockname()[1]
+os.environ['PUBCAST_RUST_CAMERA_CONTROL_URL'] = f'ws://127.0.0.1:{port}'
+os.environ['PUBCAST_ENABLE_RUST_CAMERA_CONTROL'] = '1'
+os.environ['PUBCAST_AUTO_START_RUST_RENDERER'] = '1'
+os.environ['PUBCAST_ENFORCE_AUTH'] = '1'
+os.environ['PUBCAST_MAX_AVATARS'] = '2'
+import main
+from modules.auth import create_access_token
+
+owner = {'Authorization': 'Bearer ' + create_access_token({'sub': 'owner', 'role': 'owner'})}
+crew = {'Authorization': 'Bearer ' + create_access_token({'sub': 'crew', 'role': 'mod'})}
+context = '/api/jeremy/operating-context'
+with TestClient(main.app) as client:
+    runtime = main.app.state.rust_camera_runtime
+    assert runtime.status()['renderer_process_owned'] is True
+    pete = main.app.state.pete_enhanced
+    assert pete.webrtc_bridge.get_status()['renderer_websocket_url'] == runtime.url
+    assert pete.get_twin_engine_status()['rust_engine']['motion_probe']['acknowledged'] is True
+    def motion():
+        reply = client.get(context, headers=owner)
+        assert reply.status_code == 200, reply.text
+        return next(row for row in reply.json()['context']['systems'] if row['system'] == 'motion')
+
+    def wait_for_receipt(state):
+        deadline = time.monotonic() + 8
+        while time.monotonic() < deadline:
+            row = motion()
+            if row['facts'].get('renderer_receipt') == state:
+                return row
+            time.sleep(.02)
+        raise AssertionError(row)
+
+    def send_motion(timestamp, face=None, actor='receipt_actor'):
+        result = client.post(f'/api/performance/avatar/{actor}/frame', headers=crew,
+                             json={'joints': {'Pelvis': [0, 1.2, 0]}, 'timestamp': timestamp,
+                                   'blendshapes': face or {}})
+        assert result.status_code == 200, result.text
+
+    assert client.get(context, headers=crew).status_code == 403
+    manager = main.app.state.avatar_performer_manager
+    deadline = time.monotonic() + 8
+    while not manager._running and time.monotonic() < deadline:
+        time.sleep(.05)
+    assert manager._running
+    assert motion()['facts'].get('renderer_receipt') == 'awaiting'
+    send_motion(1.0, {'jawOpen': .5})
+    row = wait_for_receipt('accepted')
+    assert row['output_verified'] is None
+    assert 'receipt_actor' not in str(row)
+
+    selected = client.post('/api/switcher/select', headers=owner,
+                           json={'program': 'rust_cam_1', 'preview': 'rust_cam_2'})
+    assert selected.status_code == 200, selected.text
+    rendered = client.get('/api/camera/rust-control/snapshot', headers=owner)
+    assert rendered.status_code == 200, rendered.text
+    frame = rendered.json()
+    assert frame['frame_path_proven'] is True
+    assert frame['frame']['instance_count'] > 0
+    actor = next(a for a in frame['render']['avatars'] if a['avatar_id'] == 'receipt_actor')
+    assert actor['blendshapes']['jawOpen'] == .5
+
+    send_motion(1.5, actor='over_capacity')
+    rejected = wait_for_receipt('rejected')
+    assert 'over_capacity' not in str(rejected)
+    assert 'Avatar capacity reached' not in str(rejected)
+    wait_for_receipt('awaiting')
+    client.portal.call(runtime.stop)
+    wait_for_receipt('disconnected')
+    client.portal.call(runtime.start)
+    wait_for_receipt('awaiting')
+    send_motion(2.0)
+    wait_for_receipt('accepted')
+with TestClient(main.app) as client:
+    assert main.app.state.rust_camera_runtime.status()['renderer_process_owned'] is True
+    assert main.app.state.pete_enhanced.get_twin_engine_status()['rust_engine']['motion_probe']['acknowledged'] is True
+''', tmp_path, timeout=60)
+
+
 def test_motion_feedback_tracks_real_retargeted_segments_and_not_idle(tmp_path):
     run_isolated_host(r'''
 import asyncio
@@ -50,6 +137,9 @@ with TestClient(main.app) as client:
         assert manager._running
         assert client.post(route, json=full).status_code == 401
         assert client.post(route, json=full, headers=viewer).status_code == 403
+        invalid_time = client.post(route, json={**full, 'timestamp': 'NaN'}, headers=headers)
+        assert invalid_time.status_code == 409
+        assert 'timestamp must be finite' in invalid_time.text
         result = client.post(route, json=full, headers=headers)
         assert result.status_code == 200, result.text
         feedback = result.json()['motion_feedback']
@@ -85,7 +175,7 @@ with TestClient(main.app) as client:
         frames = {p['timestamp']:p for p in received if p.get('avatar_id')=='feedback_actor'}
         assert set(frames)=={1000.0,1001.0,1002.0}, frames.keys()
         assert abs(frames[1000.0]['motion_data']['LowerArm_L']['rotation'][2]) > 0
-        assert frames[1002.0]['motion_data']['bs_jawOpen']['position']==[.5]
+        assert frames[1002.0]['motion_data']['bs_jawOpen']['position']==[.5,0.0,0.0]
         # The advisor cannot create a competing pose or change the renderer contract.
         assert all(set(p)=={'avatar_id','timestamp','motion_data','layer_info'} for p in frames.values())
         again = client.post(route, json={**full,'timestamp':1003.0}, headers=headers).json()['motion_feedback']
@@ -107,6 +197,16 @@ with TestClient(main.app) as client:
         client.portal.call(server.close)
         client.portal.call(server.wait_closed)
 ''', tmp_path)
+
+
+def test_invalid_face_weights_do_not_become_full_expression():
+    from modules.performance.avatar_adapter import AvatarPerformanceAdapter
+
+    packet = AvatarPerformanceAdapter().normalize({
+        'blendshapes': {'jawOpen': 'NaN', 'eyeBlinkLeft': 'Infinity',
+                        'eyeBlinkRight': {'score': .4}, 'mouthSmileRight': 1.1},
+    })
+    assert packet.blendshapes == {'eyeBlinkRight': .4, 'mouthSmileRight': 1.0}
 
 
 def test_partial_body_does_not_confuse_unobserved_with_dropped_or_idle():

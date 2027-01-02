@@ -18,7 +18,7 @@ use tracing::{info, warn};
 use wgpu::util::DeviceExt;
 
 use crate::camera_control::FrameCameraState;
-use crate::stage::Stage;
+use crate::stage::{Stage, VoxelReceipt, VoxelSet};
 use crate::stage_gpu::{Mocap, StagePainter};
 use crate::RenderTick;
 
@@ -43,6 +43,8 @@ pub struct NativeFrame {
     /// The 2.5D room this picture was drawn in, when a stage is set.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stage: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub voxel: Option<VoxelReceipt>,
 }
 
 #[repr(C)]
@@ -582,6 +584,18 @@ impl Gpu {
     }
 
     fn draw_stage(&self, camera: &FrameCameraState, stage: &Stage, seconds: f32, mocap: &Mocap) -> anyhow::Result<NativeFrame> {
+        if let Some(voxel) = &stage.voxel {
+            let instances = voxel_instances(voxel);
+            let framed = voxel_camera(camera, stage, voxel);
+            let projection = matrix_columns(&view_projection(&framed, FRAME_WIDTH, FRAME_HEIGHT)?);
+            let rgba = self.draw_blocks(projection, &instances)?;
+            anyhow::ensure!(rgba.chunks_exact(4).any(|pixel| pixel != &rgba[..4]),
+                            "the selected voxel set is outside the camera frame");
+            let mut frame = described(encode_png(&rgba)?, camera, 1, instances.len() as u32,
+                                      Some(stage.id.clone()), &self.report);
+            frame.voxel = Some(voxel.receipt.clone());
+            return Ok(frame);
+        }
         let turn = self.take_turn()?;
         let texture = self.frame_texture();
         let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
@@ -611,7 +625,10 @@ impl Gpu {
     }
 
     fn draw_video(&self, jobs: &[VideoJob], scene: &VideoScene) -> anyhow::Result<Vec<anyhow::Result<Vec<u8>>>> {
-        let instances = match scene { VideoScene::Blocks(tick) => instances_for(tick), VideoScene::Stage { .. } => Vec::new() };
+        let instances = match scene {
+            VideoScene::Blocks(tick) => instances_for(tick),
+            VideoScene::Stage { stage, .. } => stage.voxel.as_ref().map(voxel_instances).unwrap_or_default(),
+        };
         let instance_buffer = (!instances.is_empty()).then(|| self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("PubCast video instances"),
             contents: bytemuck::cast_slice(&instances),
@@ -632,16 +649,22 @@ impl Gpu {
                     "video size {width}x{height} is not an even size from 16x16 to 3840x2160");
                 let texture = self.sized_texture(width, height);
                 match scene {
-                    VideoScene::Stage { stage, seconds, mocap } => {
+                    VideoScene::Stage { stage, seconds, mocap } if stage.voxel.is_none() => {
                         self.stage.encode(&self.device, &self.queue, &mut encoder, &texture, stage, &job.camera, *seconds, mocap)?;
                     }
-                    VideoScene::Blocks(_) => {
+                    _ => {
                         let Some(instance_buffer) = instance_buffer.as_ref() else {
                             return Err(anyhow!("the admitted scene has no drawable objects or performer joints"));
                         };
                         // Its own uniform: a shared one would be overwritten by the next camera
                         // before this submission runs.
-                        let uniform = CameraUniform { view_proj: matrix_columns(&view_projection(&job.camera, width, height)?) };
+                        let camera = match scene {
+                            VideoScene::Stage { stage, .. } => stage.voxel.as_ref()
+                                .map(|voxel| voxel_camera(&job.camera, stage, voxel))
+                                .unwrap_or_else(|| job.camera.clone()),
+                            VideoScene::Blocks(_) => job.camera.clone(),
+                        };
+                        let uniform = CameraUniform { view_proj: matrix_columns(&view_projection(&camera, width, height)?) };
                         let buffer = self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
                             label: Some("PubCast video camera uniform"),
                             contents: bytemuck::bytes_of(&uniform),
@@ -808,6 +831,7 @@ fn described(png: Vec<u8>, camera: &FrameCameraState, draw_calls: u32, instance_
         sha256: format!("{:x}", Sha256::digest(&png)),
         base64: base64::engine::general_purpose::STANDARD.encode(png),
         stage,
+        voxel: None,
     }
 }
 
@@ -861,6 +885,44 @@ fn view_projection(camera: &FrameCameraState, width: u32, height: u32) -> anyhow
         0.0, 0.0, 0.0, 1.0,
     );
     Ok(depth * projection * view)
+}
+
+fn voxel_instances(voxel: &VoxelSet) -> Vec<Instance> {
+    let linear = |byte: u8| {
+        let srgb = f32::from(byte) / 255.0;
+        if srgb <= 0.04045 { srgb / 12.92 } else { ((srgb + 0.055) / 1.055).powf(2.4) }
+    };
+    voxel.cells.iter().map(|&(x, y, z, r, g, b)| {
+        let point = Vector3::new(x as f32, y as f32, z as f32) * voxel.size;
+        let model = Matrix4::new_translation(&point) * Matrix4::new_scaling(voxel.size);
+        instance(model, [linear(r), linear(g), linear(b), 1.0])
+    }).collect()
+}
+
+/// Frame the set's measured bounds at the camera's home position. Camera moves
+/// still apply in meters and the ordinary heading and field of view still apply.
+fn voxel_camera(camera: &FrameCameraState, stage: &Stage, voxel: &VoxelSet) -> FrameCameraState {
+    let mut minimum = [i32::MAX; 3];
+    let mut maximum = [i32::MIN; 3];
+    for &(x, y, z, ..) in &voxel.cells {
+        for (axis, coordinate) in [x, y, z].into_iter().enumerate() {
+            minimum[axis] = minimum[axis].min(coordinate);
+            maximum[axis] = maximum[axis].max(coordinate);
+        }
+    }
+    let size = f64::from(voxel.size);
+    let center = std::array::from_fn::<_, 3, _>(|i| f64::from(minimum[i] + maximum[i]) * size / 2.0);
+    let span = (0..3).map(|i| maximum[i] - minimum[i] + 1).max().unwrap_or(1);
+    let distance = (f64::from(span) * size * 1.7).max(0.35);
+    let home = stage.homes.get(&camera.camera_id).copied().unwrap_or([0.0, 1.65, 4.0]);
+    let mut framed = camera.clone();
+    framed.pose.position = camera.pose.position.map(|position| [
+        center[0] + position[0] - home[0],
+        center[1] + distance * 0.17632698 + position[1] - home[1],
+        f64::from(maximum[2]) * size + distance + position[2] - home[2],
+    ]);
+    framed.pose.rotation = camera.pose.rotation.map(|rotation| [rotation[0] - 10.0, rotation[1], rotation[2]]);
+    framed
 }
 
 fn instances_for(tick: &RenderTick) -> Vec<Instance> {

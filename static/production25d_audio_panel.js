@@ -9,7 +9,13 @@ const timing=window.PubCastTimingBoard.mount($('feedTiming'),(requests,mode)=>{
  return result;
 });
 function refreshTiming(){timing.render(clock.snapshot(mixer),mixer.holdMs);}
-function controls(){ $('audioOpen').disabled=!desk.closed;$('audioClose').disabled=desk.closed;if(desk.closed)$('audioInvite').value='';}
+function controls() {
+  $('audioOpen').disabled = !desk.closed;
+  $('audioClose').disabled = desk.closed;
+  const invitation = $('audioInvite');
+  if (desk.closed) invitation.value = '';
+  $('audioMaintenanceCode').value = invitation.value ? (desk.reservation?.maintenance_ref || '') : '';
+}
 $('audioOpen').onclick=async()=>{
  $('audioOpen').disabled=true;
  try{
@@ -44,5 +50,59 @@ const unsubscribe=mixer.onInput((type,input)=>{
 const timer=setInterval(()=>{controls();refreshTiming();for(const item of rows.values()){
  item.input.analyser.getFloatTimeDomainData(item.data);item.meter.value=Math.sqrt(item.data.reduce((n,x)=>n+x*x,0)/item.data.length);
 }},200);
-window.addEventListener('pagehide',()=>{clearInterval(timer);unsubscribe();desk.close().catch(()=>{});});
+// Observe the existing mixer output and local microphone. Send only levels, never samples.
+let programMeter = null;
+let publishingMeters = false;
+let meterRetryAfter = 0;
+
+function dbfs(value) {
+  return value > 0 ? Math.min(0, Math.max(-120, 20 * Math.log10(value))) : -120;
+}
+
+function readMeter(analyser, samples) {
+  analyser.getFloatTimeDomainData(samples);
+  let squares = 0;
+  let peak = 0;
+  for (const sample of samples) {
+    squares += sample * sample;
+    peak = Math.max(peak, Math.abs(sample));
+  }
+  return { rms_dbfs: dbfs(Math.sqrt(squares / samples.length)), peak_dbfs: dbfs(peak), clipped: peak >= 1 };
+}
+
+async function publishMeters() {
+  const reservation = desk.reservation;
+  const context = mixer.context;
+  if (desk.closed || !desk.host || !$('audioInvite').value || !reservation?.maintenance_ref || context?.state !== 'running' ||
+      publishingMeters || Date.now() < meterRetryAfter || !window.PubCast25DStudio?.state().session) return;
+  if (!programMeter) {
+    const analyser = context.createAnalyser();
+    mixer.master.connect(analyser);
+    programMeter = { analyser, samples: new Float32Array(analyser.fftSize) };
+  }
+  const host = rows.get('local-microphone');
+  const channels = {};
+  if (host?.input.stream.getAudioTracks().some(track => track.readyState === 'live' && !track.muted)) {
+    channels.host = readMeter(host.input.analyser, host.data);
+  }
+
+  publishingMeters = true;
+  try {
+    await desk.request('/rooms/' + reservation.room + '/meters', 'POST',
+      { program: readMeter(programMeter.analyser, programMeter.samples), channels }, reservation.key);
+  } catch (_) {
+    meterRetryAfter = Date.now() + 5000;
+  } finally {
+    publishingMeters = false;
+  }
+}
+
+const meterTimer = setInterval(publishMeters, 600);
+window.addEventListener('pagehide', () => {
+  clearInterval(timer);
+  clearInterval(meterTimer);
+  if (programMeter) mixer.master.disconnect(programMeter.analyser);
+  unsubscribe();
+  desk.close().catch(() => {});
+});
 })();

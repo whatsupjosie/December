@@ -18,7 +18,7 @@ Rear View Foresight LLC — Feic Mo Chroí — 2026-03-24T08:00Z
 """
 from __future__ import annotations
 
-from modules import production_clock
+from modules import native_video, production_clock
 import math
 import re
 import secrets
@@ -158,6 +158,7 @@ def create_production_router(
     include_overlapping_compat_routes: bool = True,
     emergency_snapshot: Optional[Callable[[], Awaitable[Dict[str, Any]]]] = None,
     native_recorder: Optional[Callable[[], Any]] = None,
+    verify_voxel_stage: Optional[Callable[[], Awaitable[Optional[dict]]]] = None,
 ) -> APIRouter:
     """Create the production API router."""
     async def protect_encoded_take(request: HTTPConnection):
@@ -197,7 +198,9 @@ def create_production_router(
     router.include_router(create_stage_compat_router(hub=hub, cameras=cameras, recording=recording, include_overlapping_routes=include_overlapping_compat_routes))
     program_audio_router = create_program_audio_router(program_audio_state, blackbox=blackbox, hub=hub)
     router.include_router(program_audio_router)
-    router.include_router(create_participant_audio_router())
+    participant_audio_router = create_participant_audio_router()
+    router.include_router(participant_audio_router)
+    router.maintenance_meters = participant_audio_router.maintenance_meters
 
     def _blackbox_event(event_type: str, *, source: str, actor: str = "SYS", data: Optional[Dict[str, Any]] = None) -> None:
         if blackbox is not None:
@@ -257,7 +260,44 @@ def create_production_router(
             if isinstance(microphone, ArmedMicrophone) and microphone.writer is None:
                 await microphone.close()
 
+    def _native_capture(sources, mode: str) -> bool:
+        if verify_voxel_stage is None or mode == "data_only":
+            return False
+        cameras_selected = (cameras.get(str(source_id)) for source_id in sources)
+        return any(camera and native_video.is_native(camera.transport, camera.endpoint) for camera in cameras_selected)
+
+    async def _verify_native_roll(sources, mode: str, host_override: bool, *, opening: bool = False) -> Optional[dict]:
+        if not _native_capture(sources, mode):
+            return None
+        try:
+            current = native_video.check_room(host_override)
+        except PermissionError as exc:
+            if opening:
+                raise HTTPException(409, str(exc)) from exc
+            return None  # The recording service reports room permission failures during admission.
+        if not current or not current.get("voxel"):
+            return None
+        try:
+            proof = await verify_voxel_stage()
+            if not proof or proof["stage_id"] != current["id"] or proof["revision"] != current["voxel"]["revision"]:
+                raise RuntimeError("The selected native voxel scene changed before Roll")
+            return proof
+        except RuntimeError as exc:
+            raise HTTPException(409, str(exc)) from exc
+
     async def _open_sources(session, microphone, mode_options) -> List[str]:
+        if session.state == RecordingState.ACTIVE:
+            try:
+                proof = await _verify_native_roll(session.sources, session.mode, session.host_override, opening=True)
+                if proof:
+                    recording.confirm_native_stage(session, proof)
+            except (HTTPException, OSError) as exc:
+                error = exc.detail if isinstance(exc, HTTPException) else str(exc)
+                _note_capture_errors(session.session_id, [
+                    {"source_id": source, "phase": "start", "error": error} for source in session.sources
+                ])
+                recording.stop_session(session.session_id)
+                raise HTTPException(409, error) from exc
         # The mode starts first: the show data needs no FFmpeg, and data-only and main-camera
         # takes decide their own picture and sound.
         if session.state == RecordingState.ACTIVE:
@@ -738,6 +778,19 @@ def create_production_router(
         return [{**s.to_dict(), **recording_modes.live_timing(s.session_id)} for s in recording.list_sessions()
                 if not getattr(s, "ingest", None) or (identity.get("authenticated") and identity.get("user_id") == s.operator)]
 
+    async def _refresh_native_preflight(report: dict) -> None:
+        selected = report.get("native_stage")
+        if not selected or verify_voxel_stage is None:
+            return
+        try:
+            proof = await verify_voxel_stage()
+            if not proof or (proof["stage_id"], proof["revision"]) != (selected["stage_id"], selected["revision"]):
+                raise RuntimeError("The selected voxel scene changed during preflight")
+            report["native_stage"] = proof
+        except RuntimeError as exc:
+            report.update(ready=False, ok=False, native_stage=None)
+            report["issues"].append({"code": "native_voxel_refused", "message": str(exc), "severity": "error"})
+
     @router.post("/api/recording/preflight")
     async def recording_preflight_route(request: Request, identity: Dict[str, Any] = Depends(require_role("mod"))):
         """Validate camera visibility, source policy, and profile availability before recording."""
@@ -752,6 +805,7 @@ def create_production_router(
         report = recording_preflight(cameras, recording, sources=sources, profile_id=profile_id, host_override=host_override,
                                      mode=mode, record_data=body.get("record_data", True), planned_minutes=planned,
                                      audio_input=_microphone_input(body))
+        await _refresh_native_preflight(report)
         _blackbox_event(
             "recording.preflight",
             source="recording",
@@ -801,6 +855,11 @@ def create_production_router(
                 if body.get("countdown_seconds"):
                     raise ValueError("Armed microphone requires immediate start")
                 mic_arms.check(actor, arm, microphone)
+            if action_id == "recording.start" and (body.get("confirm") is True
+                                                     or str(body.get("confirm") or "").strip().lower() == "yes"):
+                mode = str(body.get("mode") or "camcorder").strip().lower()
+                sources = body.get("sources") if isinstance(body.get("sources"), list) else []
+                await _verify_native_roll(sources or default_sources(recording, mode), mode, bool(body.get("host_override")))
             response = execute_studio_action(
                 action_id,
                 body,
@@ -814,6 +873,8 @@ def create_production_router(
         except KeyError as exc:
             raise HTTPException(404, str(exc)) from exc
 
+        if action_id == "recording.preflight":
+            await _refresh_native_preflight(response["result"])
         if response.get("ok") and action_id == "recording.start":
             session_data = response.get("result", {})
             session_id = session_data.get("session_id")
@@ -824,6 +885,8 @@ def create_production_router(
                 capture_paths = await _start_with_options(session, microphone, sources_named=bool(body.get("sources")))
                 if capture_paths:
                     session_data["capture_paths"] = capture_paths
+                if session.native_stage:
+                    session_data["native_stage"] = dict(session.native_stage)
                 start_errors = _start_errors(session)
                 if start_errors:
                     session_data["capture_errors"] = start_errors
@@ -897,6 +960,7 @@ def create_production_router(
         host_override = _bool_field(body, "host_override", default=False)
         microphone = _microphone_input(body)
 
+        await _verify_native_roll(sources, mode, host_override)
         try:
             session = recording.start_session(
                 session_id=session_id,
@@ -973,6 +1037,9 @@ def create_production_router(
     async def activate_recording(session_id: str, identity: Dict[str, Any] = Depends(require_role("mod"))):
         """Activate a recording session (transition from countdown to active)."""
         try:
+            waiting = recording.get_session(session_id)
+            if waiting.state in {RecordingState.REQUESTED, RecordingState.COUNTDOWN}:
+                await _verify_native_roll(waiting.sources, waiting.mode, waiting.host_override)
             session = recording.activate_session(session_id)
         except (KeyError, ValueError, PermissionError) as exc:
             raise HTTPException(400, str(exc))
@@ -1038,6 +1105,10 @@ def create_production_router(
                 # Validate before reopening media, not only when committing the
                 # resumed state. A paused native feed may have lost room certainty.
                 recording._validate_sources(session.sources, host_override=session.host_override, mode=session.mode)
+                if session.native_stage:
+                    proof = await _verify_native_roll(session.sources, session.mode, session.host_override)
+                    if not proof or (proof["stage_id"], proof["revision"]) != (session.native_stage["stage_id"], session.native_stage["revision"]):
+                        raise HTTPException(409, "The recording's native voxel revision could not be verified for resume")
             # The camcorder path's cameras (every chosen camera, for the whole take) ...
             if live and capture_engine is not None and capture_engine.is_capturing(session_id):
                 problems += await engine_pause(paused)

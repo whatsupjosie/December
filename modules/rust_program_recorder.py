@@ -87,12 +87,16 @@ class RustProgramRecorder:
         self._encoder: Optional[Any] = None  # retained until reaped, even after a failed recording task
         self._stop = asyncio.Event()
         self._summary: Optional[dict] = None
+        self.verify_selected_voxel = None
 
     def status(self) -> dict:
         active = self._task is not None and not self._task.done()
         pending = self._encoder is not None
         return {"recording": active or pending, "encoder_running": pending and self._encoder.returncode is None,
                 "finalization_pending": pending, "take": dict(self._summary) if self._summary else None}
+
+    def pins_stage(self) -> bool:
+        return self._lock.locked() or self.status()["recording"]
 
     def allows(self, rule: str) -> bool:
         """May a room with this recording rule be put on air right now?"""
@@ -118,6 +122,13 @@ class RustProgramRecorder:
             if not isinstance(fps, int) or not 1 <= fps <= 60:
                 raise ValueError("fps must be a whole number from 1 to 60")
             self._check_room(host_permission)
+            proof = None
+            if (getattr(self.runtime, "stage_info", None) or {}).get("voxel"):
+                if self.verify_selected_voxel is None:
+                    raise RuntimeError("Native voxel asset verification is unavailable")
+                proof = await self.verify_selected_voxel()
+                if proof is None:
+                    raise RuntimeError("The selected native voxel scene could not be verified")
             try:
                 ffmpeg = self._ffmpeg or _ffmpeg_bin()
             except OSError as exc:
@@ -164,6 +175,7 @@ class RustProgramRecorder:
                 "frame_log": str(self.output_dir / f"{take}.frames.jsonl"),
                 "frames_received": 0, "video_frames": 0, "repeated_frames": 0,
                 "black_frames": 0, "skipped_frames": 0, "cameras": [], "error": None,
+                **({"native_stage": proof} if proof else {}),
                 "audio": False, "host_permission": bool(host_permission), "private_frames": 0,
                 "preflight": {"warnings": preflight["warnings"], "issues": preflight["issues"],
                               "minutes_of_disk": machine.get("minutes_of_disk")},
@@ -324,6 +336,13 @@ class RustProgramRecorder:
                         private = not self._may_record(frame.get("stage"), summary)
                         program = self.runtime.cameras.get_program_source()
                         entry.update(camera_id=frame["camera_id"], camera_revision=frame["camera_revision"], sha256=frame["sha256"])
+                        pinned = summary.get("native_stage")
+                        if pinned and (frame.get("stage") != pinned["stage_id"]
+                                       or (frame.get("voxel") or {}).get("revision") != pinned["revision"]):
+                            entry.update(type="gap", reason="frame did not draw the selected voxel revision")
+                            pending_black, last, picture = True, None, None
+                        elif pinned:
+                            entry["voxel_revision"] = pinned["revision"]
                         if program is None or program.source_id != frame["camera_id"]:
                             # Drawn before the renderer heard of a cut: not Program any more.
                             entry["type"] = "superseded"

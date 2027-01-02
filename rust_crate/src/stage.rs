@@ -7,14 +7,15 @@
 //! reference: same orthographic 8 degree view of the avatar, same height in
 //! picture pixels, same cut-outs repainted from the same picture.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
 
 use anyhow::{anyhow, bail, Context};
 use nalgebra::{Quaternion, UnitQuaternion, Vector3};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use tokio::sync::RwLock;
 
 use crate::camera_control::FrameCameraState;
@@ -67,7 +68,10 @@ pub enum Shot {
 pub struct StageSpec {
     pub id: String,
     /// Absolute path of the room picture as a PNG on this machine.
-    pub plate: PathBuf,
+    #[serde(default)]
+    pub plate: Option<PathBuf>,
+    #[serde(default)]
+    pub voxel: Option<VoxelSpec>,
     pub performers: Vec<PerformerSpec>,
     /// Base framing per camera id; cameras not named are wide.
     #[serde(default)]
@@ -75,6 +79,56 @@ pub struct StageSpec {
     /// Each camera's resting position; moves are measured from here.
     #[serde(default)]
     pub homes: HashMap<String, [f64; 3]>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct VoxelSpec {
+    geometry: String,
+    revision: String,
+}
+
+#[derive(Deserialize)]
+struct VoxelManifest {
+    asset_id: String,
+    source_sha256: String,
+    subdivision: u32,
+    cells: Vec<(i32, i32, i32, u8, u8, u8)>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct VoxelReceipt {
+    pub asset_id: String,
+    pub revision: String,
+    pub block_count: usize,
+}
+
+pub struct VoxelSet {
+    pub receipt: VoxelReceipt,
+    pub size: f32,
+    pub cells: Vec<(i32, i32, i32, u8, u8, u8)>,
+}
+
+impl VoxelSet {
+    fn load(spec: VoxelSpec) -> anyhow::Result<Self> {
+        if format!("{:x}", Sha256::digest(spec.geometry.as_bytes())) != spec.revision {
+            bail!("voxel geometry does not match its selected revision");
+        }
+        let manifest: VoxelManifest = serde_json::from_str(&spec.geometry).context("voxel asset manifest")?;
+        if manifest.asset_id.is_empty() || manifest.asset_id.len() > 384
+            || manifest.source_sha256.len() != 64 || !manifest.source_sha256.bytes().all(|c| c.is_ascii_hexdigit())
+            || !matches!(manifest.subdivision, 1 | 2 | 4 | 64 | 128)
+            || !(1..=12_000).contains(&manifest.cells.len()) {
+            bail!("voxel asset manifest has an invalid ID, subdivision or block count");
+        }
+        let mut positions = HashSet::new();
+        for &(x, y, z, ..) in &manifest.cells {
+            if [x, y, z].iter().any(|v| !(-16_384..=16_384).contains(v)) || !positions.insert((x, y, z)) {
+                bail!("voxel asset has an invalid or repeated block position");
+            }
+        }
+        let receipt = VoxelReceipt { asset_id: manifest.asset_id, revision: spec.revision, block_count: manifest.cells.len() };
+        Ok(Self { receipt, size: 0.254 / manifest.subdivision as f32, cells: manifest.cells })
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -86,6 +140,10 @@ pub struct StageRequest {
     pub action: String,
     #[serde(default)]
     pub stage: Option<StageSpec>,
+    #[serde(default)]
+    pub voxel_stage: Option<StageSpec>,
+    #[serde(default)]
+    pub stage_id: Option<String>,
 }
 
 impl StageRequest {
@@ -105,7 +163,8 @@ pub struct Performer {
 
 pub struct Stage {
     pub id: String,
-    pub plate: Arc<Texture>,
+    pub plate: Option<Arc<Texture>>,
+    pub voxel: Option<VoxelSet>,
     /// Far to near.
     pub performers: Vec<Performer>,
     pub shots: HashMap<String, Shot>,
@@ -123,9 +182,16 @@ impl Stage {
         if spec.performers.len() > MAX_PERFORMERS {
             bail!("a stage holds at most {MAX_PERFORMERS} performers");
         }
-        let plate_bytes = std::fs::read(&spec.plate)
-            .with_context(|| format!("room picture {} cannot be read", spec.plate.display()))?;
-        let plate = Arc::new(decode_png(&plate_bytes).context("room picture")?);
+        let voxel = spec.voxel.map(VoxelSet::load).transpose()?;
+        let plate = match (spec.plate, &voxel) {
+            (Some(path), None) => {
+                let bytes = std::fs::read(&path)
+                    .with_context(|| format!("room picture {} cannot be read", path.display()))?;
+                Some(Arc::new(decode_png(&bytes).context("room picture")?))
+            }
+            (None, Some(_)) if spec.performers.is_empty() => None,
+            _ => bail!("select a painted room or a native voxel set"),
+        };
 
         let mut models: HashMap<PathBuf, Arc<Model>> = previous
             .map(|s| s.performers.iter().map(|p| (p.spec.model.clone(), p.model.clone())).collect())
@@ -157,7 +223,7 @@ impl Stage {
             performers.push(Performer { spec: p, model, cutouts });
         }
         performers.sort_by(|a, b| a.spec.y.total_cmp(&b.spec.y));
-        Ok(Stage { id: spec.id, plate, performers, shots: spec.shots, homes: spec.homes, since: Instant::now() })
+        Ok(Stage { id: spec.id, plate, voxel, performers, shots: spec.shots, homes: spec.homes, since: Instant::now() })
     }
 }
 
@@ -171,6 +237,10 @@ impl StageStore {
         self.inner.read().await.clone()
     }
 
+    pub async fn install_voxel(&self, stage: Arc<Stage>) {
+        *self.inner.write().await = Some(stage);
+    }
+
     /// `set` replaces the stage, `clear` removes it. A failed `set` keeps the old one.
     pub async fn apply(&self, action: &str, spec: Option<StageSpec>) -> anyhow::Result<()> {
         match action {
@@ -180,6 +250,7 @@ impl StageStore {
             }
             "set" => {
                 let spec = spec.ok_or_else(|| anyhow!("set needs a stage"))?;
+                if spec.voxel.is_some() { bail!("voxel assets require stage verification"); }
                 let previous = self.current().await;
                 let stage = tokio::task::spawn_blocking(move || Stage::load(spec, previous.as_deref()))
                     .await
@@ -222,7 +293,8 @@ pub fn framing(stage: &Stage, camera: &FrameCameraState, home: [f64; 3], frame: 
     if !(1.0..=179.0).contains(&fov) || !p.iter().chain(r.iter()).all(|v| v.is_finite()) {
         bail!("Program camera pose is not finite and renderable");
     }
-    let (w, h) = (stage.plate.width as f32, stage.plate.height as f32);
+    let plate = stage.plate.as_ref().ok_or_else(|| anyhow!("stage has no painted room"))?;
+    let (w, h) = (plate.width as f32, plate.height as f32);
     let fit = (frame[0] / w).min(frame[1] / h);
 
     let shot = stage.shots.get(&camera.camera_id).copied().unwrap_or(Shot::Wide);
@@ -400,7 +472,8 @@ mod tests {
         let model = Arc::new(Model::load(&spec.model).unwrap());
         Stage {
             id: "s".into(),
-            plate: Arc::new(Texture { width: 1586, height: 672, rgba: vec![0; 1586 * 672 * 4] }),
+            plate: Some(Arc::new(Texture { width: 1586, height: 672, rgba: vec![0; 1586 * 672 * 4] })),
+            voxel: None,
             performers: vec![Performer { spec, model, cutouts: vec![] }],
             shots: shots.iter().map(|(c, s)| (c.to_string(), *s)).collect(),
             homes: HashMap::new(),

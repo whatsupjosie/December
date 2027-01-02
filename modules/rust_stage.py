@@ -15,6 +15,7 @@ stage it may not record (or does not know).
 """
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import math
@@ -24,6 +25,7 @@ import uuid
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from . import native_video, native_voxel_stage
 from . import pubcast_world_placement as placement
 from .avatar_imports import AvatarImportStore, bundled_path
 from .studio_progress import StudioProgressStore
@@ -231,6 +233,23 @@ class StageDirector:
             raise StageError(f"{room['id']} has no picture {wanted!r} with a floor to stand on")
 
         key = f"{room['id']}/{view['id']}"
+        if request.get("voxel_asset") is not None:
+            if request.get("performers") or request.get("shots"):
+                raise StageError("Painted room performers and shots belong to the painted room stage")
+            try:
+                geometry, asset = native_voxel_stage.load_set(self.data_dir, request["voxel_asset"])
+            except (KeyError, ValueError, OSError, OverflowError) as exc:
+                raise StageError(f"Cannot load the selected voxel set: {exc}") from exc
+            if asset["revision"] != request.get("voxel_revision"):
+                raise StageError("The saved voxel revision changed. Refresh the list and select it again")
+            stage_id = f"{key}/{uuid.uuid4().hex[:8]}"
+            homes = {camera.source_id: list(camera.position) for camera in self.runtime.cameras.list_sources()
+                     if native_video.is_native(camera.transport, camera.endpoint)}
+            stage = {"id": stage_id, "voxel": geometry, "performers": [], "homes": homes}
+            info = {"id": stage_id, "room": room["id"], "view": view["id"], "performers": [],
+                    "recording": recording_rule(self.recording, room), "voxel": asset}
+            return stage, info
+
         record = self.progress.get(owner) or {}
         saved = record.get("progress") or {}
         tune = (saved.get("tune") or {}).get(key)
@@ -296,8 +315,25 @@ class StageDirector:
         return stage, info
 
     # ── acting ─────────────────────────────────────────────────────────────
+    async def verify_selected_voxel(self) -> Optional[dict]:
+        info = self.runtime.stage_info
+        if not info or not info.get("voxel"):
+            return None
+        asset = info["voxel"]
+        try:
+            _, current = await asyncio.to_thread(native_voxel_stage.load_set, self.data_dir, asset["asset_id"])
+        except (OSError, ValueError, OverflowError) as exc:
+            raise RuntimeError(f"The selected voxel set is unavailable for Roll: {exc}") from exc
+        if current["revision"] != asset["revision"] or self.runtime.stage_info is not info:
+            raise RuntimeError("The saved voxel revision changed. Refresh the list and load it again before Roll")
+        proof = await self.runtime.verify_voxel_stage()
+        if not proof or proof["stage_id"] != info["id"] or proof["revision"] != asset["revision"]:
+            raise RuntimeError("The selected voxel stage changed during verification")
+        return proof
+
     async def set(self, request: Any, owner: str = "local") -> dict:
         stage, info = self.build(request, owner)
+        self._check_voxel_take_change(incoming=bool(info.get("voxel")))
         if self.recorder is not None and not self.recorder.allows(info["recording"]):
             raise StageError(f"stop the recording first: {info['room']} may not be recorded by this take")
         take = self._rust_take_refusing(info["recording"])
@@ -305,6 +341,20 @@ class StageDirector:
             raise StageError(f"stop the recording first: {info['room']} may not be recorded by take {take}")
         await self.runtime.set_stage(stage, info)
         return self.status()
+
+    def _check_voxel_take_change(self, *, incoming: bool = False) -> None:
+        if not incoming and not (self.runtime.stage_info or {}).get("voxel"):
+            return
+        if self.recorder is not None and self.recorder.pins_stage():
+            raise StageError("Stop the native Program take before changing its voxel scene")
+        if self.recording is not None:
+            for session in self.recording.list_sessions():
+                if str(getattr(session.state, "value", session.state)) not in {"requested", "countdown", "active", "paused"}:
+                    continue
+                for source_id in session.sources:
+                    source = self.recording.cameras.get(source_id)
+                    if source and native_video.is_native(source.transport, source.endpoint):
+                        raise StageError(f"Stop or cancel take {session.session_id} before changing its voxel scene")
 
     def _rust_take_refusing(self, rule: str) -> Optional[str]:
         """A running studio take with a Rust camera that may not show a room with this rule, if there is one.
@@ -324,5 +374,6 @@ class StageDirector:
         return None
 
     async def clear(self) -> dict:
+        self._check_voxel_take_change()
         await self.runtime.clear_stage()
         return self.status()

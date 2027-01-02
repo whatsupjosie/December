@@ -120,6 +120,7 @@ class RecordingSession:
     # or "stop". Kept with the take so a reload still says which camera is missing from it.
     capture_errors: List[Dict[str, Any]] = field(default_factory=list)
     active_seconds: Optional[float] = None
+    native_stage: Optional[Dict[str, Any]] = None
 
     def to_dict(self) -> Dict:
         return {
@@ -140,6 +141,7 @@ class RecordingSession:
             "mode": self.mode,
             "record_data": self.record_data,
             "data_files": list(self.data_files),
+            **({"native_stage": dict(self.native_stage)} if self.native_stage else {}),
             # Only written when something failed, so takes that recorded cleanly keep their files as before.
             **({"capture_errors": [dict(item) for item in self.capture_errors]} if self.capture_errors else {}),
             "artifacts": [
@@ -1284,6 +1286,11 @@ class RecordingService:
         return self._pipeline_sessions.get(session_id)
 
     # ------------------------------------------------------------------
+    def confirm_native_stage(self, session: RecordingSession, proof: Dict[str, Any]) -> None:
+        if session.state != RecordingState.ACTIVE:
+            raise RuntimeError("The take ended while the native stage was being verified")
+        self._commit_metadata(session, native_stage=dict(proof))
+
     def _write_metadata(self, session: RecordingSession) -> None:
         metadata_path = self._session_dir(session.session_id) / f"{session.session_id}.json"
         write_json(metadata_path, session.to_dict())
@@ -1320,6 +1327,7 @@ class RecordingService:
             ended_at=payload.get("ended_at"),
             recovery=payload.get("recovery"),
             ingest=payload.get("ingest"),
+            native_stage=payload.get("native_stage") if isinstance(payload.get("native_stage"), dict) else None,
             mode=str(payload.get("mode") or "camcorder"),
             record_data=bool(payload.get("record_data", False)),
         )

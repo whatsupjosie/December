@@ -192,8 +192,8 @@ class PerformedFrame:
 
     motion_data contains both:
       - bone transforms: bone_name → {position, rotation, confidence}
-      - blendshapes: 'bs_<arkit_name>' → [weight_value]
-        (skeleton.rs apply_motion_capture_frame strips bs_ prefix)
+      - blendshapes: 'bs_<arkit_name>' → {position: [weight, 0, 0], rotation, confidence}
+        (the renderer strips the prefix and reads the first position value)
     """
     avatar_id:   str
     timestamp:   float
@@ -730,6 +730,7 @@ class PerformerStreamer:
     """
 
     MAX_BUFFER = 90   # ~3s at 30fps
+    RECEIPT_LIFETIME = 1.0
 
     def __init__(self, ws_url: str):
         self._url       = ws_url
@@ -738,6 +739,8 @@ class PerformerStreamer:
         self._connected = False
         self._reconnect_delay = 2.0
         self._reconnect_task: Optional[asyncio.Task] = None
+        self._receipt_task: Optional[asyncio.Task] = None
+        self._last_receipt: Optional[Tuple[float, str]] = None
         self._closed = False   # set by close(): no reconnect may start afterwards
         self._send_lock = asyncio.Lock()
 
@@ -756,6 +759,10 @@ class PerformerStreamer:
         attempt = 0
         while not self._closed:
             try:
+                previous = self._ws
+                if previous is not None:
+                    await previous.close()
+                    self._ws = None
                 socket = await websockets.connect(self._url)
                 if self._closed:
                     # A handshake may finish after stop() closed this sender.
@@ -763,6 +770,8 @@ class PerformerStreamer:
                     raise ConnectionError("PerformerStreamer closed while connecting")
                 self._ws = socket
                 self._connected = True
+                self._last_receipt = None
+                self._receipt_task = asyncio.create_task(self._read_receipts(socket))
                 logger.info(f"PerformerStreamer connected to {self._url}")
                 return
             except Exception as e:
@@ -782,6 +791,49 @@ class PerformerStreamer:
                 await asyncio.sleep(self._reconnect_delay)
         raise ConnectionError("PerformerStreamer was closed before it connected")
 
+    async def _read_receipts(self, socket):
+        """Drain the renderer's motion ACKs without pacing capture on replies."""
+        try:
+            async for message in socket:
+                if self._ws is not socket or not self._connected:
+                    break
+                try:
+                    receipt = json.loads(message)
+                except (ValueError, TypeError):
+                    continue
+                if not isinstance(receipt, dict):
+                    continue
+                if (receipt.get("ok") is False and set(receipt) == {"ok", "error"}
+                        and isinstance(receipt["error"], str)):
+                    # A malformed motion payload has no frame or avatar ID to echo.
+                    # This socket is used only for motion submissions.
+                    self._last_receipt = (time.monotonic(), "rejected")
+                    continue
+                number = receipt.get("frame")
+                avatar = receipt.get("avatar_id")
+                if not isinstance(avatar, str) or not avatar or type(number) is not int:
+                    continue
+                if receipt.get("ok") is True and number > 0:
+                    self._last_receipt = (time.monotonic(), "accepted")
+                elif receipt.get("ok") is False and number == 0:
+                    self._last_receipt = (time.monotonic(), "rejected")
+        except websockets.exceptions.ConnectionClosed:
+            pass
+        finally:
+            if self._ws is socket and not self._closed:
+                self._connected = False
+                self._schedule_reconnect()
+
+    def receipt_status(self) -> str:
+        """Report a recent reply on this connection without retaining avatar identity."""
+        if not self._connected or self._closed:
+            return "disconnected"
+        if self._last_receipt is not None:
+            observed, state = self._last_receipt
+            if 0 <= time.monotonic() - observed < self.RECEIPT_LIFETIME:
+                return state
+        return "awaiting"
+
     async def send_frame(self, frame: PerformedFrame):
         payload = {
             "avatar_id":   frame.avatar_id,
@@ -794,7 +846,8 @@ class PerformerStreamer:
         async with self._send_lock:
             if self._closed:
                 return
-            if not self._connected or self._ws is None:
+            socket = self._ws
+            if not self._connected or socket is None:
                 self._buf.append(msg)
                 return
 
@@ -802,24 +855,26 @@ class PerformerStreamer:
             # both send and remove the same buffered frame across an await.
             while self._buf and not self._closed:
                 try:
-                    await self._ws.send(self._buf[0])
+                    await socket.send(self._buf[0])
                 except Exception:
-                    self._connected = False
                     if not self._closed:
                         self._buf.append(msg)
-                        self._schedule_reconnect()
+                        if self._ws is socket:
+                            self._connected = False
+                            self._schedule_reconnect()
                     return
                 self._buf.popleft()
 
             if self._closed:
                 return
             try:
-                await self._ws.send(msg)
+                await socket.send(msg)
             except Exception:
-                self._connected = False
                 if not self._closed:
                     self._buf.append(msg)
-                    self._schedule_reconnect()
+                    if self._ws is socket:
+                        self._connected = False
+                        self._schedule_reconnect()
 
     def _schedule_reconnect(self) -> None:
         """One reconnect at a time, and none once closed."""
@@ -832,12 +887,14 @@ class PerformerStreamer:
         await self.connect()
 
     async def close(self):
-        """Close the socket and end any reconnect still trying, so shutdown leaves nothing running."""
+        """Close the socket and stop both connection tasks."""
         self._closed = True
-        task, self._reconnect_task = self._reconnect_task, None
-        if task is not None and not task.done() and task is not asyncio.current_task():
+        tasks = [task for task in (self._reconnect_task, self._receipt_task)
+                 if task is not None and task is not asyncio.current_task()]
+        self._reconnect_task = self._receipt_task = None
+        for task in tasks:
             task.cancel()
-            await asyncio.gather(task, return_exceptions=True)
+        await asyncio.gather(*tasks, return_exceptions=True)
         if self._ws:
             try:
                 await self._ws.close()
@@ -931,7 +988,7 @@ class AvatarPerformer:
             provenance = 0.0
         for bs_name, bs_weight in weights.items():
             motion_data[f"bs_{bs_name}"] = {
-                "position": [bs_weight],
+                "position": [bs_weight, 0.0, 0.0],
                 "rotation": [0.0, 0.0, 0.0, 1.0],
                 "confidence": provenance if bs_name in measured else 0.0,
             }
@@ -1133,6 +1190,11 @@ class AvatarPerformerManager:
             counts["dropped_segments"] += dropped
             counts["invalid_channels"] += invalid
         return counts
+
+    def tracking_status(self):
+        status = self.tracking_counts()
+        status["renderer_receipt"] = self._streamer.receipt_status() if self._streamer else "disconnected"
+        return status
 
     def get_performer(self, avatar_id: str) -> Optional[AvatarPerformer]:
         return self._performers.get(avatar_id)

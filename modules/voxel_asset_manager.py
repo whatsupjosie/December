@@ -663,7 +663,7 @@ class VoxelAssetManager:
         # here, not a preload failure.
         synced = await self.sync_with_rust_engine(scene)
         if synced:
-            logger.info(f"✅ Scene assets preloaded and synced to Rust engine: {scene.name}")
+            logger.info("Scene asset metadata preloaded and legacy handoff accepted: %s", scene.name)
         else:
             logger.info(
                 f"✅ Scene assets preloaded locally (Rust engine not connected — "
@@ -691,6 +691,10 @@ class VoxelAssetManager:
         bridge = self.config.get("bridge")
         if bridge is None and self.pete is not None:
             bridge = getattr(self.pete, "bridge", None)
+
+        if bridge is None:
+            logger.warning("No voxel receiver is connected for scene %s", scene.scene_id)
+            return False
 
         if bridge is not None:
             if hasattr(bridge, "load_scene"):

@@ -625,6 +625,15 @@ html.drag-scroll-active,html.drag-scroll-active *{cursor:grabbing!important;user
         <div style="height:10px"></div>
         <div class="button-grid cameras" id="programButtons"></div>
         <div style="height:14px"></div>
+        <details id="nativeVoxelStage" style="margin-bottom:12px">
+          <summary>Native voxel set</summary>
+          <label>Room <select id="nativeVoxelRoom" disabled></select></label>
+          <label>Approved set <select id="nativeVoxelAsset" disabled></select></label>
+          <button type="button" id="nativeVoxelLoad" disabled>Load set</button>
+          <button type="button" id="nativeVoxelClear" disabled>Clear set</button>
+          <button type="button" id="nativeVoxelRefresh">Refresh sets</button>
+          <div id="nativeVoxelStatus" role="status"></div>
+        </details>
         <div id="operatorRecordingOptions" style="margin-bottom:12px"></div><button id="recReconcile" type="button">CHECK TAKE STATUS</button><button id="recRelease" type="button" hidden>RELEASE MISSING TAKE</button>
         <div class="button-grid transport">
           <button class="switch cut-button" type="button" id="cutBtn">CUT</button>
@@ -805,6 +814,82 @@ async function getJSON(url) {
     return {available: false, error: err.message, endpoint: url};
   }
 }
+
+const nativeStageURL = "/api/camera/rust-control/stage";
+let nativeVoxelBusy = false;
+let nativeVoxelLoaded = false;
+function nativeVoxelControls() {
+  const locked = nativeVoxelBusy || sessionTracker.view().locked;
+  $("nativeVoxelRoom").disabled = locked || !$("nativeVoxelRoom").options.length;
+  $("nativeVoxelAsset").disabled = locked || !$("nativeVoxelAsset").options.length;
+  $("nativeVoxelLoad").disabled = $("nativeVoxelRoom").disabled || $("nativeVoxelAsset").disabled;
+  $("nativeVoxelClear").disabled = locked || !nativeVoxelLoaded;
+  $("nativeVoxelRefresh").disabled = nativeVoxelBusy;
+}
+function nativeVoxelOptions(select, rows, label, selected) {
+  const last = select.value;
+  const entries = rows.map(row => {
+    const option = new Option(label(row), row.asset_id || `${row.room}/${row.view}`);
+    if (row.revision) option.dataset.revision = row.revision;
+    return option;
+  });
+  select.replaceChildren(...entries);
+  if (entries.some(option => option.value === (last || selected))) select.value = last || selected;
+}
+function displayNativeStage(result) {
+  const stage = result.stage;
+  nativeVoxelLoaded = Boolean(stage?.voxel || result.error);
+  $("nativeVoxelStatus").textContent = result.error || (stage?.voxel
+    ? `${stage.voxel.name} · ${stage.voxel.block_count} blocks · ${stage.voxel.revision.slice(0, 12)} · ${stage.voxel_render.camera_id}`
+    : $("nativeVoxelAsset").options.length ? "Select a native Program camera and load an approved set." : "No production-approved voxel sets are saved.");
+}
+async function refreshNativeVoxel() {
+  if (nativeVoxelBusy) return;
+  nativeVoxelBusy = true;
+  nativeVoxelControls();
+  try {
+    const [rooms, assets, current] = await Promise.all([
+      getJSON(nativeStageURL + "/rooms"), getJSON(nativeStageURL + "/voxel-sets"), getJSON(nativeStageURL),
+    ]);
+    const failure = [rooms, assets, current].find(result => result.available === false);
+    if (failure) throw new Error(failure.error);
+    nativeVoxelOptions($("nativeVoxelRoom"), rooms.rooms, room => `${room.name} · ${room.view}`, `${current.stage?.room}/${current.stage?.view}`);
+    nativeVoxelOptions($("nativeVoxelAsset"), assets.sets, set => set.name, current.stage?.voxel?.asset_id);
+    displayNativeStage(current);
+  } catch (err) {
+    $("nativeVoxelStatus").textContent = err.message;
+  } finally {
+    nativeVoxelBusy = false;
+    nativeVoxelControls();
+  }
+}
+async function changeNativeVoxel(load) {
+  const button = $(load ? "nativeVoxelLoad" : "nativeVoxelClear");
+  if (button.disabled) return;
+  nativeVoxelBusy = true;
+  nativeVoxelControls();
+  $("nativeVoxelStatus").textContent = load ? "Waiting for native render confirmation…" : "Clearing native voxel set…";
+  try {
+    const [room, view] = $("nativeVoxelRoom").value.split("/");
+    const asset = $("nativeVoxelAsset").selectedOptions[0];
+    const result = await fetch(nativeStageURL, {
+      method: load ? "POST" : "DELETE", headers: headers(), signal: AbortSignal.timeout(24000),
+      ...(load ? {body: JSON.stringify({room, view, voxel_asset: asset.value, voxel_revision: asset.dataset.revision})} : {}),
+    });
+    const data = await result.json();
+    if (!result.ok) throw new Error(window.PubCastRecordingControls.errorText(data, result.status));
+    displayNativeStage(data);
+  } catch (err) {
+    $("nativeVoxelStatus").textContent = err.message;
+  } finally {
+    nativeVoxelBusy = false;
+    nativeVoxelControls();
+  }
+}
+$("nativeVoxelStage").addEventListener("toggle", () => { if ($("nativeVoxelStage").open) refreshNativeVoxel(); });
+$("nativeVoxelRefresh").addEventListener("click", refreshNativeVoxel);
+$("nativeVoxelLoad").addEventListener("click", () => changeNativeVoxel(true));
+$("nativeVoxelClear").addEventListener("click", () => changeNativeVoxel(false));
 
 async function runStudioAction(actionId, payload, options = {}) {
   try {
@@ -1058,6 +1143,7 @@ const sessionTracker=window.PubCastRecordingSession.create({key:"director_consol
   activeRecordingSessionId=s.id||s.last;recording=s.live;paused=s.state==="paused";
   failedRecordingSources=[...new Set([...startFailures(s.record),...stopFailures(s.record)])];
   recordingOptions.setLocked(s.locked);
+  if ($("nativeVoxelStage").open) nativeVoxelControls();
   recordingOptions.observe(s);
   $("recordBtn").disabled=s.identityBlocked||s.busy||s.panicPending||!!s.id&&!s.canStop;
   $("recordBtn").classList.toggle("live",s.live&&s.verified);

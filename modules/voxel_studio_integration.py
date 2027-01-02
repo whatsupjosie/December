@@ -57,11 +57,14 @@ class VoxelStudioIntegration:
         self,
         asset_manager: 'VoxelAssetManager',
         studio_control: 'StudioControl',
-        pete: Optional['PeteEnhanced'] = None
+        pete: Optional['PeteEnhanced'] = None,
+        *, stage_director=None,
     ):
         self.asset_manager = asset_manager
         self.studio_control = studio_control
         self.pete = pete
+        self.stage_director = stage_director
+        self._native_hook_registered = False
         
         # Integration state
         self._scene_preload_in_progress = False
@@ -70,10 +73,25 @@ class VoxelStudioIntegration:
         logger.info("🔗 Voxel Studio Integration initialized")
     
     async def register_preflight_hooks(self) -> bool:
-        """Report whether native voxel checks are connected to Studio Control."""
-        logger.info("Native voxel preflight and scene sync hooks are not connected")
-        return False
-    
+        """Register the Studio countdown check against the shared stage authority."""
+        if self.stage_director is None:
+            return False
+        self.studio_control.register_native_stage_preflight(self._check_native_stage)
+        self._native_hook_registered = True
+        return True
+
+    async def _check_native_stage(self):
+        from .studio_control import PreflightCheck
+
+        try:
+            proof = await self.stage_director.verify_selected_voxel()
+        except RuntimeError as exc:
+            return PreflightCheck("native_voxel", "Native Voxel Scene", False, str(exc))
+        if proof is None:
+            return None
+        detail = f"{proof['name']} · revision {proof['revision'][:12]} · {proof['block_count']} blocks"
+        return PreflightCheck("native_voxel", "Native Voxel Scene", True, detail)
+
     async def _preflight_validate_scene(self) -> 'PreflightCheck':
         """
         T-4 Preflight Check: Scene Validation
@@ -178,9 +196,9 @@ class VoxelStudioIntegration:
         
         if success:
             self._last_validated_scene = scene.scene_id
-            logger.info(f"✅ Scene synced: {scene.name}")
+            logger.info("Legacy scene handoff accepted: %s", scene.name)
         else:
-            logger.error(f"❌ Scene sync failed: {scene.name}")
+            logger.error("Legacy scene handoff failed: %s", scene.name)
         
         return success
     
@@ -213,9 +231,12 @@ class VoxelStudioIntegration:
     
     def get_integration_status(self) -> Dict[str, Any]:
         """Get current integration status"""
+        native = self.stage_director.runtime if self.stage_director is not None else None
+        current = native.stage_info if native is not None and not native.stage_error else None
         return {
-            "native_preflight_hooks_active": False,
-            "native_scene_sync_on_roll": False,
+            "native_preflight_hooks_active": self._native_hook_registered,
+            "native_scene_sync_on_roll": native is not None,
+            "native_selection_confirmed": bool(current and current.get("voxel_render")),
             "voxel_manager_connected": self.asset_manager is not None,
             "studio_control_connected": self.studio_control is not None,
             "pete_connected": self.pete is not None,

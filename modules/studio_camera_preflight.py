@@ -208,6 +208,7 @@ def recording_preflight(
 
     statuses = {status.source_id: status for status in cameras.list_status()}
     camera_reports: List[Dict[str, Any]] = []
+    native_stage = None
     for source_id in selected:
         camera = cameras.get(source_id)
         if camera is None:
@@ -224,7 +225,9 @@ def recording_preflight(
             # Native cameras draw the room on air, which can differ from their
             # registry location. Use the same fail-closed check as an actual start.
             try:
-                native_video.check_room(host_override)
+                room_on_air = native_video.check_room(host_override)
+                if room_on_air and room_on_air.get("voxel"):
+                    native_stage = {"stage_id": room_on_air["id"], **room_on_air["voxel"], **room_on_air["voxel_render"]}
             except PermissionError as exc:
                 issues.append(_issue("native_room_refused", str(exc)))
         policy = recording.room_policy(camera.location)
@@ -249,6 +252,7 @@ def recording_preflight(
         "profile": profile_payload,
         "host_override": bool(host_override),
         "camera_reports": camera_reports,
+        "native_stage": native_stage,
         "machine": machine,
         "gate": gate_findings(machine),
         "issues": issues,

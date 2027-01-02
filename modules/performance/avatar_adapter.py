@@ -83,13 +83,21 @@ class AvatarPerformanceAdapter:
         bs:Dict[str,float]={}
         if isinstance(face,Mapping):
             for k,v in face.items():
-                try: bs[str(k)]=max(0.0,min(1.0,float(v.get("score",v.get("value",0))) if isinstance(v,Mapping) else float(v)))
-                except (TypeError,ValueError): pass
+                reading = v.get("score", v.get("value", 0)) if isinstance(v, Mapping) else v
+                try:
+                    weight = float(reading)
+                except (TypeError, ValueError, OverflowError):
+                    continue
+                if math.isfinite(weight):
+                    bs[str(k)] = max(0.0, min(1.0, weight))
+        timestamp = float(timestamp or time.time())
+        if not math.isfinite(timestamp):
+            raise ValueError("performance timestamp must be finite")
         # Keep malformed numeric measurements available for the retargeter's
         # explicit invalid-channel report, but never report NaN confidence.
         conf = sum((j["confidence"] if all(math.isfinite(v) for v in j.values()) else 0.0
                     for j in joints.values()), 0.0) / max(1, len(joints))
-        return CanonicalPerformancePacket(avatar_id=avatar_id,timestamp=float(timestamp or time.time()),frame_index=frame_index,joints=joints,blendshapes=bs,source=source,global_confidence=conf)
+        return CanonicalPerformancePacket(avatar_id=avatar_id,timestamp=timestamp,frame_index=frame_index,joints=joints,blendshapes=bs,source=source,global_confidence=conf)
 
     @staticmethod
     def skeleton_points(joints:Mapping[str,Mapping[str,float]])->Dict[str,dict]:

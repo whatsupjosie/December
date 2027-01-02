@@ -6,12 +6,14 @@ and a Program camera cut changes the native pixels shown by the real page.
 """
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 import secrets
 import socket
 import subprocess
 import sys
+from threading import Event
 import time
 from pathlib import Path
 
@@ -125,13 +127,46 @@ def test_director_decodes_native_program_frame_and_cut_changes_pixels(tmp_path):
                           return img && !img.hidden && img.naturalWidth===640;
                         }""", timeout=30000)
                         assert problems == []
+
+                        second = api.get("/api/camera/rust-control/frame", headers=bearer)
+                        assert second.status_code == 200 and second.headers["x-pubcast-camera-id"] == "rust_cam_2"
+                        assert first.headers["x-pubcast-frame-sha256"] != second.headers["x-pubcast-frame-sha256"]
+                        assert first.content != second.content
+
+                        desk = context.new_page()
+                        desk.goto(base + "/host-line", wait_until="domcontentloaded")
+                        desk.locator("#jeremyBtn").click(timeout=20000)
+                        stop_motion = Event()
+
+                        def publish_motion():
+                            while not stop_motion.is_set():
+                                frame = api.post("/api/performance/avatar/receipt_actor/frame", headers=bearer,
+                                                 json={"joints": {"Pelvis": [0, 1.2, 0]}, "timestamp": time.time()})
+                                assert frame.is_success, frame.text
+                                stop_motion.wait(.08)
+
+                        # The owner opens a snapshot while capture is still live. A single frame
+                        # may expire before Chromium dispatches the toggle and reads the host.
+                        with ThreadPoolExecutor(max_workers=1) as pool:
+                            sender = pool.submit(publish_motion)
+                            try:
+                                deadline = time.monotonic() + 5
+                                while time.monotonic() < deadline:
+                                    observed = api.get("/api/jeremy/operating-context", headers=bearer).json()
+                                    motion = next(row for row in observed["context"]["systems"] if row["system"] == "motion")
+                                    if motion["facts"].get("renderer_receipt") == "accepted":
+                                        break
+                                    time.sleep(.02)
+                                assert motion["facts"]["renderer_receipt"] == "accepted"
+                                desk.locator("#jeremyOperatingContext > summary").click()
+                                pw.expect(desk.locator("#jeremyOperatingContext")).to_contain_text(
+                                    "The renderer accepted recent avatar motion."
+                                )
+                            finally:
+                                stop_motion.set()
+                            sender.result()
                     finally:
                         browser.close()
-
-                second = api.get("/api/camera/rust-control/frame", headers=bearer)
-                assert second.status_code == 200 and second.headers["x-pubcast-camera-id"] == "rust_cam_2"
-                assert first.headers["x-pubcast-frame-sha256"] != second.headers["x-pubcast-frame-sha256"]
-                assert first.content != second.content
         finally:
             process.terminate()
             try:

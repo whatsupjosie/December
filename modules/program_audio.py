@@ -231,27 +231,7 @@ class ProgramAudioState:
         body: {"program": {"rms_dbfs", "peak_dbfs"}, "channels": {id: {"rms_dbfs", "peak_dbfs"}}}; dBFS in -120..0,
         "clipped" optional. Unknown channels are refused, so a meter can never show a channel that is not there.
         """
-        if not isinstance(body, dict) or set(body) - {"program", "channels"}:
-            raise ValueError("meters: send program and channels")
-        def reading(value: Any, where: str) -> Dict[str, Any]:
-            if not isinstance(value, dict) or set(value) - {"rms_dbfs", "peak_dbfs", "clipped"}:
-                raise ValueError(f"{where}: rms_dbfs, peak_dbfs, clipped")
-            out: Dict[str, Any] = {}
-            for key in ("rms_dbfs", "peak_dbfs"):
-                v = value.get(key)
-                if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or not -120 <= v <= 0:
-                    raise ValueError(f"{where}.{key} must be a number of dBFS between -120 and 0")
-                out[key] = float(v)
-            if "clipped" in value:
-                out["clipped"] = _flag(value["clipped"], f"{where}.clipped")
-            return out
-        levels: Dict[str, Dict[str, Any]] = {}
-        if "program" in body:
-            levels["program"] = reading(body["program"], "program")
-        for cid, value in (body.get("channels") or {}).items():
-            if cid not in self.channels:
-                raise ValueError(f"no channel {cid}")
-            levels[cid] = reading(value, cid)
+        levels = meter_levels(body, self.channels)
         self.meters = MeterReading(levels, measured_by, time.monotonic() if now is None else now)
         return {"ok": True, "channels": len(levels)}
 
@@ -261,6 +241,34 @@ class ProgramAudioState:
         age = (time.monotonic() if now is None else now) - self.meters.received_at
         return {"measured": True, "measured_by": self.meters.measured_by, "age_seconds": round(age, 3),
                 "stale": age > stale_after, "levels": self.meters.levels}
+
+
+def meter_levels(body: Dict[str, Any], channels: Iterable[str]) -> Dict[str, Dict[str, Any]]:
+    if not isinstance(body, dict) or set(body) - {"program", "channels"}:
+        raise ValueError("meters: send program and channels")
+    def reading(value: Any, where: str) -> Dict[str, Any]:
+        if not isinstance(value, dict) or set(value) - {"rms_dbfs", "peak_dbfs", "clipped"}:
+            raise ValueError(f"{where}: rms_dbfs, peak_dbfs, clipped")
+        out: Dict[str, Any] = {}
+        for key in ("rms_dbfs", "peak_dbfs"):
+            v = value.get(key)
+            if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or not -120 <= v <= 0:
+                raise ValueError(f"{where}.{key} must be a number of dBFS between -120 and 0")
+            out[key] = float(v)
+        if "clipped" in value:
+            out["clipped"] = _flag(value["clipped"], f"{where}.clipped")
+        return out
+    levels: Dict[str, Dict[str, Any]] = {}
+    if "program" in body:
+        levels["program"] = reading(body["program"], "program")
+    reported = body.get("channels", {})
+    if not isinstance(reported, dict):
+        raise ValueError("meters: channels must be an object")
+    for cid, value in reported.items():
+        if cid not in channels:
+            raise ValueError(f"no channel {cid}")
+        levels[cid] = reading(value, cid)
+    return levels
 
 
 def clamp_volume(value: Any) -> float:

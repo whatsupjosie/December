@@ -49,3 +49,10 @@ Both binaries were rebuilt from the combined source (rooms, multicamera video, s
 feeds). `bin/ws_renderer` SHA-256 `86ab14134f297b57cc4355a7ddbe99641bb43f87577c386b0633801059f3a3c6`; `bin/ws_renderer.exe` SHA-256 `360638ec865ddf85fa978c3afbfd9206ac65486826896703eafecc233ca3de1c`. The checksums in
 the section above are of the earlier build of the same day and no longer match. Checked: 39 renderer tests on Linux
 and as the Windows build under Wine 11 (default and DirectX 12).
+
+## 2027-01-02 · Native voxel stage packages · Codex (OpenAI)
+
+Both release binaries were rebuilt from this source with Rust 1.90.0 and the existing `Cargo.lock`. The workspace build staged `Cargo.toml`, `Cargo.lock`, and `src/` in a scratch directory outside the partial vendoring override, fetched the locked crates once, then built with `cargo build --release --locked --offline --bin ws_renderer`. The Windows build added `--target x86_64-pc-windows-gnu` and used LLVM-MinGW 20250709 UCRT with the GCC 14.2 MinGW `libgcc.a` and `libgcc_eh.a` support archives. A fresh source build still needs the missing crates or a complete vendor cache.
+
+- Linux x86-64 `bin/ws_renderer`, SHA-256 `2e9fd35cc55d27b0cee4be128aa5025442c5dcf2b19dbebabab474de645291ce`. The executable requires glibc 2.34 or newer. The packaged binary passed native voxel load, frame readback, recording and exact revision restoration after the renderer restarted. Linux testing used software OpenGL.
+- Windows x86-64 `bin/ws_renderer.exe`, SHA-256 `1900674d47324f5f469840d68a59275dfb533df842ad8c9e3359224773aa3c5e`. The PE import table was inspected and includes the Windows Universal C Runtime, OpenGL and `d3dcompiler_47.dll`. Runtime behavior on Windows and graphics hardware remains to be checked.

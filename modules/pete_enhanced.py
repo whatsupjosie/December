@@ -529,7 +529,12 @@ class PeteEnhanced(BasePete):
             return False
         try:
             # With an owner (full PubCast), connect to its renderer only; never start a second, password-less copy.
-            self.webrtc_bridge = VoxelWebRTCBridge(auto_start=self.renderer_owner is None)
+            self.webrtc_bridge = VoxelWebRTCBridge(
+                auto_start=self.renderer_owner is None,
+                renderer_url=getattr(self.renderer_owner, "url", None),
+            )
+            self._runtime_components["rust_renderer_websocket_port"] = self.webrtc_bridge.port
+            self._runtime_components["renderer_websocket_path_available"] = self.webrtc_bridge.available
 
             if _PUBCAST_VOXEL_INTEGRATION_AVAILABLE:
                 self.voxel_integration = PubCastVoxelIntegration(
@@ -1047,8 +1052,8 @@ class PeteEnhanced(BasePete):
         try:
             logger.info("e-PETE: Testing current available renderer pipeline without claiming full WebRTC/SHM...")
             
-            # Test 1: Send test command via Bridge
-            bridge_test = self.bridge.send_command("LOAD_SCENE", {"scene": "test_scene"})
+            # Check the bridge without changing the scene chosen by Studio.
+            bridge_test = self.bridge.send_command("HEARTBEAT", {"from": "pete_enhanced", "test": True})
             if not bridge_test:
                 logger.warning("e-PETE: Bridge test failed")
                 return False

@@ -184,6 +184,7 @@ class StudioControl:
         self._state = StudioState.IDLE
         self._audio_matrix = AudioMatrix()
         self._preflight_checks: List[PreflightCheck] = []
+        self._native_stage_preflight = None
         self._recording_start_time: Optional[float] = None
         self._last_emergency_save: float = 0.0
         
@@ -216,6 +217,9 @@ class StudioControl:
         """Get current audio matrix state"""
         return self._audio_matrix
     
+    def register_native_stage_preflight(self, check) -> None:
+        self._native_stage_preflight = check
+
     async def run_preflight_sequence(self) -> bool:
         """
         Execute the 5-Second Countdown / Combat Check
@@ -251,6 +255,12 @@ class StudioControl:
             
             await asyncio.sleep(1.0)
         
+        if self._native_stage_preflight is not None:
+            native_check = await self._native_stage_preflight()
+            if native_check is not None:
+                self._preflight_checks.append(native_check)
+                await self._broadcast_check_result(native_check)
+
         # Evaluate all checks
         all_passed = all(check.passed for check in self._preflight_checks)
         

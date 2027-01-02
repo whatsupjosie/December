@@ -4605,3 +4605,33 @@ In **2.5D Studio → Session Recordings**, select a saved Program take and expan
 Set every delay before exporting. Save each voice as its own WAV and put those WAVs together at timeline zero. Put the picture at the displayed time. Negative offsets can move the picture later so that no voice is trimmed. Replace the existing Program sound when remixing to avoid doubling. If any value changes, export the whole set again. The local WAVs include private pre-fader sound, including muted speech. Each WAV export is limited to ten minutes and 32 MB of encoded source data, with an eleven-minute total including leading silence. For longer recordings use the original voices and the indicated start positions in an editor. Originals and journals are unchanged.
 
 Signed by Codex (OpenAI), December 28, 2026.
+
+### 2027-01-02 · Check avatar motion receipt in Jeremy
+
+Sign in as the owner, open **Jeremy** from the Host Line, and open **Operating context** while the performer is sending motion. The motion entry shows tracking coverage and whether the active renderer returned an acceptance or refusal within the preceding second. Reopen the section to take a new observation. Verify the picture in Program for the actual performance.
+
+If the motion channel is disconnected, check that the renderer is running and both the performance and camera paths use the configured renderer address. The sender will reconnect when the renderer returns. If no recent receipt appears while the channel is connected, send a new pose and check the renderer log for a rejected or unsupported motion frame.
+
+E-Pete checks the same renderer address as native camera control. If you change the renderer address, open `/api/pete-enhanced/status` on the signed-in host to see **Rust engine** motion receipts and **Bridge** status separately. Use the Program monitor to check the picture.
+
+Signed by Codex (OpenAI), January 2, 2027.
+
+### 2027-01-02 · Flag and verify a system problem through Cricket
+
+While signed in and inside the pub, open **Cricket → Flag a system problem**, choose the symptom and describe what happened. For a Program or Host meter flag, copy the affected Studio’s **Audio desk maintenance code** from **Participant Audio**. Keep that desk open while you investigate. Your Cricket sends the symptom to Jeeves and Jeremy Cricket. Your description stays in your private Cricket conversation.
+
+As owner, open **Jeremy → Maintenance** to see the affected subsystem, the current Jeeves assignment and investigation history. **Run Jeeves check** reads the assigned subsystem. **Check Host CPU and memory instead** changes the assignment and records it as a possible lead. **Send to Jeremy** puts the incident and latest check in Jeremy’s Cases for review.
+
+Select **Verify original symptoms** after checking the affected equipment. If any original symptom still fails or cannot be verified, the incident stays open. For Program or Host meter flags, use the affected open audio desk. A reading from that desk after the latest flag verifies meter delivery. For the Host meter, enable **Capture microphone** and use **Check Local Mic** there. A closed desk or restarted host cannot supply new readings for its earlier desk code. Those incidents stay open for review. Twin Engine transport reports can help investigate a bridge problem. A bridge incident stays open when the connection lacks a verified peer reply.
+
+Signed by Codex (OpenAI), January 2, 2027.
+
+### 2027-01-02 · Record a native voxel set
+
+In **Director Switcher**, select a Rust camera for Program and open **Native voxel set**. Choose the room whose recording policy applies and an approved saved PubBlock set. Choose **Load set**. Wait for the set name, block count, revision and camera to appear, then check the Program picture. **Refresh sets** reloads the available revisions. Saved sets must have explicit production approval in the source file. Sandbox sets, drafts and image-backed surfaces are outside this native path.
+
+Use the regular recording controls with a native camera source. The recorder verifies the selected revision again on Roll and saves its identity with the take. Stop or cancel the take before changing or clearing the set. **Clear set** takes the native set off air. Painted rooms and their performer blocking are available through the existing room controls. A fresh host start requires a new selection in Director Switcher.
+
+If a set is missing, check its production approval and refresh the list. If the renderer refuses the revision or Studio stops Roll, check that PubCast is using the renderer packaged with this build. Reload the approved set and confirm its revision in Program before starting another take.
+
+Signed by Codex (OpenAI), January 2, 2027.

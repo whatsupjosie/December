@@ -54,6 +54,7 @@ DESTINATIONS = (HOST, SECURITY, OWNER, JEREMY)
 DIRECT = {"jeremy_cricket": "Jeremy Cricket", "alex": "Alex", "pub_manager": "the Pub Manager", "e_pete": "E-Pete"}
 CRICKET_REQUEST_SOURCE = "jeremy_cricket.request"
 CADET_ORDER_SOURCE = "jeremy_cricket.cadet"
+MAINTENANCE_REPORT_SOURCE = "jeremy_cricket.maintenance"
 ROUTABLE = ("help", "jeremy")          # the kinds where the person left the choice to Jeremy Cricket
 
 _MIC = r"(?:mic|mics|mike|microphone|microphones|camera|cameras|cam|audio|sound|feed|stream)"
@@ -214,13 +215,17 @@ class JeremyIntake:
             raise ValueError("A report ID must be text of up to 160 characters.")
         if not isinstance(report_source, str) or (report_source and (
                 sender != "jeremy_cricket" or not report_id or report_source not in
-                (CRICKET_REQUEST_SOURCE, CADET_ORDER_SOURCE))):
+                (CRICKET_REQUEST_SOURCE, CADET_ORDER_SOURCE, MAINTENANCE_REPORT_SOURCE))):
             raise ValueError("An explicit report source must be a known Jeremy Cricket producer with a report ID.")
         if report_source == CRICKET_REQUEST_SOURCE and subject != f"request {report_id}":
             raise ValueError("A private-line report must identify its request in the subject.")
         if report_source == CADET_ORDER_SOURCE and not (subject.startswith("Cadet ") and
                                                         subject.endswith(" could not finish an order")):
             raise ValueError("A Cadet report must identify its failed order subject.")
+        if report_source == MAINTENANCE_REPORT_SOURCE and (
+                incident_source != MAINTENANCE_REPORT_SOURCE or incident_ref != report_id
+                or subject != f"maintenance incident {report_id}"):
+            raise ValueError("A maintenance escalation must identify its incident.")
         incident_source, incident_ref = incident_identity(incident_source, incident_ref)
         now = self.clock()
         with self._db() as db:

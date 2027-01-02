@@ -66,7 +66,8 @@ mod program_stream;
 use program_stream::{ProgramStream, StreamRequest};
 mod glb;
 mod stage;
-use stage::{StageRequest, StageStore, STAGE_PROTOCOL};
+use stage::{Stage, StageRequest, StageStore, STAGE_PROTOCOL};
+use anyhow::Context;
 mod stage_gpu;
 mod camera_video;
 use camera_video::VideoHub;
@@ -80,6 +81,7 @@ pub(crate) const MOCAP_FRESH: Duration = Duration::from_secs(1);
 pub struct Painter {
     pub(crate) renderer: Arc<NativeFrameRenderer>,
     pub(crate) stages:   StageStore,
+    stage_requests: Arc<tokio::sync::Mutex<()>>,
     pub(crate) registry: AvatarRegistry,
 }
 
@@ -109,6 +111,33 @@ impl Painter {
         }
         if !fleet.authorized(&request.token) {
             return reply(&id, Some("unauthorized".to_string()));
+        }
+        let _stage_request = self.stage_requests.lock().await;
+        if request.action == "set_voxel" || request.action == "verify_voxel" {
+            let result = async {
+                let camera = fleet.program_camera().await.context("select a native Program camera first")?;
+                if request.action == "verify_voxel" {
+                    let expected = request.stage_id.as_deref().context("stage ID required")?;
+                    let stage = self.stages.current().await.context("no native stage is loaded")?;
+                    anyhow::ensure!(stage.id == expected, "the selected native stage is no longer on air");
+                    return self.renderer.render_stage(&camera, stage, 0.0, Default::default()).await;
+                }
+                let spec = request.voxel_stage.context("voxel stage required")?;
+                let stage = tokio::task::spawn_blocking(|| Stage::load(spec, None)).await??;
+                anyhow::ensure!(stage.voxel.is_some(), "voxel manifest required");
+                let stage = Arc::new(stage);
+                let frame = self.renderer.render_stage(&camera, stage.clone(), 0.0, Default::default()).await?;
+                self.stages.install_voxel(stage).await;
+                Ok(frame)
+            }.await;
+            return match result {
+                Ok(frame) if frame.voxel.is_some() => serde_json::json!({
+                    "protocol": STAGE_PROTOCOL, "request_id": id, "ok": true, "stage_id": frame.stage,
+                    "voxel": frame.voxel, "camera_id": frame.camera_id, "frame_sha256": frame.sha256,
+                }).to_string(),
+                Ok(_) => reply(&id, Some("selected stage has no voxel asset".into())),
+                Err(error) => reply(&id, Some(format!("{error:#}"))),
+            };
         }
         let result = self.stages.apply(&request.action, request.stage).await;
         reply(&id, result.err().map(|error| format!("{error:#}")))
@@ -833,6 +862,7 @@ pub async fn run_server(cfg: RendererConfig) -> anyhow::Result<()> {
     let painter = Painter {
         renderer: Arc::new(NativeFrameRenderer::new().await?),
         stages:   StageStore::default(),
+        stage_requests: Arc::new(tokio::sync::Mutex::new(())),
         registry: registry.clone(),
     };
 

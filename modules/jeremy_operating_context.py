@@ -22,6 +22,12 @@ FACTS = {"watcher_count", "active_session_count", "session_count", "mix_sequence
 
 MOTION_COUNTS = {"recent_frames", "expected_segments", "applied_segments",
                  "dropped_segments", "invalid_channels"}
+MOTION_RECEIPTS = {
+    "accepted": "The renderer accepted recent avatar motion.",
+    "rejected": "The renderer refused recent avatar motion.",
+    "awaiting": "No recent avatar motion receipt from the renderer.",
+    "disconnected": "The avatar motion channel is disconnected.",
+}
 
 
 def _truth(value: Any) -> bool | None:
@@ -62,6 +68,10 @@ def clean_context(value: Mapping[str, Any]) -> dict[str, Any]:
         facts = {}
         raw_facts = row.get("facts")
         for key, item in (raw_facts.items() if isinstance(raw_facts, dict) else []):
+            if key == "renderer_receipt" and row["system"] == "motion":
+                if isinstance(item, str) and item in MOTION_RECEIPTS:
+                    facts[key] = item
+                continue
             if key in MOTION_COUNTS and row["system"] == "motion":
                 if type(item) is int and 0 <= item <= 2**31 - 1:
                     facts[key] = item
@@ -111,6 +121,9 @@ def summary(context: Mapping[str, Any]) -> str:
         detail = (f" Avatar tracking applied {motion['applied_segments']} of "
                   f"{motion['expected_segments']} segments, with {motion['dropped_segments']} "
                   f"dropped and {motion['invalid_channels']} invalid channels.")
+    receipt = MOTION_RECEIPTS.get(motion.get("renderer_receipt"))
+    if receipt:
+        detail += f" {receipt}"
     renderer = next((r for r in rows if r.get("system") == "renderer"), None)
     if renderer:
         health = renderer.get("facts", {}).get("twin_health")
