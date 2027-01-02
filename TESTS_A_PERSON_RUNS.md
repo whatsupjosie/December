@@ -426,6 +426,14 @@ Repeat the Studio hardware check with visible hand claps and actual GLB motion a
 
 Connect the intended physical capture device, select the actual performer and watch Program through a short body and face performance. In Jeremy's **Operating context**, confirm tracking and renderer receipt while capture is live. Stop the renderer, reopen the observation to confirm the disconnect, and restart it. Check that new poses and facial channels return to the intended performer. The automated Linux path used supplied landmarks and verified native receipts, a decoded face weight, and Program readback. Physical device, Windows renderer, and visual correspondence to the performer's face remain owner checks.
 
+### 2027-01-02 · Native renderer bridge on the intended computer · Codex (OpenAI)
+
+In Cricket, flag **Native renderer camera-control bridge is down**. In Jeremy’s Maintenance desk, check the incident while the renderer is unavailable, then verify again after it returns. Check that the first verification leaves the incident open and the fresh authenticated reply closes it. Compare with a separate legacy Twin Engine report and observe the actual Program picture. The Linux package and signed-in Chromium workflow passed. The Windows renderer and separate C++ legacy peer were unavailable for this check.
+
 ### 2027-01-02 — Native voxel production on the intended computer • Codex (OpenAI)
 
-On the production computer, load a production-approved saved PubBlock set in Director Switcher. Check two Rust camera views against the set. Record both cameras with the regular Studio controls, stop, and play the saved files. Compare the take's selected revision with the displayed one and verify that a room change is refused while the take is open. Reconnect the renderer, choose another approved revision and repeat. Record the GPU, operating system, camera profile and any missing frames. Also check the room consent rule with the actual crew account.
+On the production computer, review a saved solid-cube prop in Scene Builder, approve it as the owner and choose **Open in Director**. Check two Rust camera views against that revision. Record both cameras with the regular Studio controls, stop, and play the saved files. Compare the take's selected revision with the displayed one and verify that a room change is refused while the take is open. Reconnect the renderer, choose another approved revision and repeat. Record the GPU, operating system, camera profile and any missing frames. Also check the room consent rule with the actual crew account.
+
+### 2027-01-02 · Featured program launch on Windows · Codex (OpenAI)
+
+On Windows, open Alex from the Counter and from `run_alex.py`, and send one turn through the configured model. Open `run_blackbox.py` on the same saved-work folder after leaving PubCast and verify the current witness chain as the installation operator. From the Counter's Wallet tray, open Wallet in its own tab and verify a protected action with the intended physical authenticator in a disposable test vault. Record the browser, launch mode and authenticator. The automated checks used Linux and an unclaimed test Wallet.

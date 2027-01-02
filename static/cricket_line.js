@@ -859,9 +859,15 @@
       disconnected: " The avatar motion channel is disconnected."
     }[facts.renderer_receipt] || "";
     if (!facts.recent_frames) return " No tracking samples in the preceding second." + receipt;
+    const guidance = {
+      sanitize_or_reacquire_motion_frame: " Check the motion input or capture the frame again.",
+      use_primary_body_intent_only: " Use the main body movement until tracking returns."
+    };
+    const advice = Object.keys(guidance).filter(hint => facts.tracking_guidance?.includes(hint))
+      .map(hint => guidance[hint]).join("");
     return " Avatar tracking applied " + facts.applied_segments + "/" + facts.expected_segments +
       " segments. Dropped segments: " + facts.dropped_segments +
-      ". Invalid channels: " + facts.invalid_channels + "." + receipt;
+      ". Invalid channels: " + facts.invalid_channels + "." + receipt + advice;
   }
 
   function contextView(context) {

@@ -112,6 +112,8 @@ import main
 from modules.auth import create_access_token
 headers = {'Authorization': 'Bearer ' + create_access_token({'sub':'director','role':'mod'})}
 viewer = {'Authorization': 'Bearer ' + create_access_token({'sub':'viewer','role':'viewer'})}
+owner = {'Authorization': 'Bearer ' + create_access_token({'sub':'owner','role':'owner'})}
+context = '/api/jeremy/operating-context'
 received = []
 async def receiver():
     async def receive(ws):
@@ -189,10 +191,27 @@ with TestClient(main.app) as client:
         assert report['invalid_channels'] == ['Calf_R','Head']
         assert report['coverage'] == 16/19
         assert report['compensation_hints'] == ['use_primary_body_intent_only','sanitize_or_reacquire_motion_frame']
+        observed = client.get(context, headers=owner).json()
+        facts = next(row['facts'] for row in observed['context']['systems'] if row['system'] == 'motion')
+        assert set(facts['tracking_guidance']) == set(report['compensation_hints'])
+        assert 'capture the frame again' in observed['summary']
+        assert 'feedback_actor' not in str(observed) and 'Calf_R' not in str(observed)
+        assert client.get(context, headers=headers).status_code == 403
+        subject = 'Motion guidance visibility fixture'
+        client.portal.call(main._e_pete_to_jeremy, subject, 'critical', 'Fixture observation')
+        hostline = client.get('/api/chat/rooms/hostline?limit=200', headers=headers)
+        assert hostline.status_code == 200, hostline.text
+        message = next(item['text'] for item in hostline.json()['recent_messages'] if subject in item['text'])
+        assert 'Avatar tracking applied' in message
+        assert 'capture the frame again' not in message and 'main body movement' not in message
         deadline = time.monotonic()+4
         while not any(p['timestamp']==1004.0 for p in received) and time.monotonic()<deadline: time.sleep(.03)
         wire = next(p for p in received if p['timestamp']==1004.0)
         json.dumps(wire, allow_nan=False) # no invalid numbers reached the actual socket
+        time.sleep(1.05)
+        observed = client.get(context, headers=owner).json()
+        facts = next(row['facts'] for row in observed['context']['systems'] if row['system'] == 'motion')
+        assert facts['recent_frames'] == 0 and facts['tracking_guidance'] == []
     finally:
         client.portal.call(server.close)
         client.portal.call(server.wait_closed)

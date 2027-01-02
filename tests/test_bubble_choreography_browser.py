@@ -9,7 +9,12 @@ import json
 
 import pytest
 
-from tests.test_production25d_browser import production_browser, production_server
+from tests.test_production25d_browser import (
+    production_browser,
+    production_data,
+    production_password,
+    production_server,
+)
 
 
 def test_host_frame_reaches_actual_preview_pixels_and_recording(

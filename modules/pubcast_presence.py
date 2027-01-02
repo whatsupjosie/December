@@ -17,7 +17,7 @@ import urllib.request
 PUBCAST_PORT = 8000  # run_reach.py's default port
 
 # Headers the programs running on their own put on every answer (2i/standalone_host.py, pubpartner_app.py).
-STANDALONE_HOST_HEADERS = ("X-2i-Host", "X-PubPartner-Host")
+STANDALONE_HOST_HEADERS = ("X-2i-Host", "X-PubPartner-Host", "X-BlackBox-Host")
 
 
 def pubcast_running(port: int = PUBCAST_PORT, timeout: float = 1.5) -> bool:

@@ -1,5 +1,6 @@
 """Failure and concurrency checks for the real Cricket outbox and Jeeves incident store."""
 import asyncio
+import json
 import time
 from threading import Event
 
@@ -122,3 +123,33 @@ def test_bridge_queue_status_cannot_verify_live_transport():
     evidence = bridge_observation(FileFallback())
     assert evidence["bridge_primary"]["state"] == "failing"
     assert evidence["bridge_fallback"]["state"] == "unverified"
+
+
+@pytest.mark.asyncio
+async def test_native_bridge_rejects_a_status_reply_for_another_request(monkeypatch):
+    import websockets
+    from modules import native_video
+    from modules.cameras import CameraManager
+    from modules.jeeves import native_bridge_observation
+    from modules.rust_camera_runtime import PROTOCOL, RustCameraRuntime
+
+    class StaleStatus:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_):
+            pass
+
+        async def send(self, payload):
+            request = json.loads(payload)
+            assert request["action"] == "status" and request["request_id"] != "earlier"
+
+        async def recv(self):
+            return json.dumps({"protocol": PROTOCOL, "request_id": "earlier", "stage": 1,
+                               "frame_path_proven": False, "ok": True})
+
+    monkeypatch.setattr(websockets, "connect", lambda *_, **__: StaleStatus())
+    monkeypatch.setattr(native_video, "set_room_source", lambda _source: None)
+    runtime = RustCameraRuntime(CameraManager(), enabled=True, token="test")
+    evidence = await native_bridge_observation(runtime)
+    assert evidence["bridge_native"]["state"] == "unverified"

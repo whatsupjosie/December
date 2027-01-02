@@ -283,11 +283,8 @@ def test_calibration_clears_private_state_when_accounts_switch_in_the_same_tab(r
         executable_path=os.environ.get("PLAYWRIGHT_CHROMIUM_EXECUTABLE"), args=["--no-sandbox"],
     ) as browser:
         page = browser.new_page(viewport={"width": 1280, "height": 800})
-        page.add_init_script(
-            "sessionStorage.setItem('pubcast_token', %r); "
-            "sessionStorage.setItem('pubcast_user', "
-            "JSON.stringify({username:'josie-check',user_id:'josie-check',role:'owner'}));" % token
-        )
+        page.goto(base + "/health")
+        page.evaluate("token => sessionStorage.setItem('pubcast_token', token)", token)
         page.add_init_script("""(() => {
             const real = window.fetch;
             window.fetch = async function (input, init) {
@@ -310,23 +307,30 @@ def test_calibration_clears_private_state_when_accounts_switch_in_the_same_tab(r
         page.click("#calibrationDismiss")
         page.evaluate("window.holdCalibrationList = true")
         page.click("[data-menu=memory]")
-        page.click("#openCalibrationMenu")
+        with page.expect_response(lambda r: r.url.endswith("/calibration/interviews")) as first_list:
+            page.click("#openCalibrationMenu")
+        assert first_list.value.ok
+        assert first_list.value.json()["interviews"]
         page.wait_for_function("typeof window.releaseCalibrationList === 'function'")
         page.click("#calibrationDismiss")
-        page.click("#accountButton")
+        with page.expect_navigation(wait_until="domcontentloaded"):
+            page.click("#accountButton")
+        assert page.evaluate("typeof window.releaseCalibrationList") == "undefined"
+        assert page.evaluate("ReachAuth.getToken()") == ""
         page.fill("#authUsername", other_name)
         page.fill("#authPassword", password)
-        page.click("#authSubmit")
+        with page.expect_response(lambda r: r.url.endswith("/api/auth/login")) as other_login:
+            page.click("#authSubmit")
+        assert other_login.value.ok
+        assert other_login.value.json()["username"] == other_name
         sync_api.expect(page.locator("#accountName")).to_have_text(other_name)
         sync_api.expect(page.locator("#calibrationGate")).to_be_hidden()
         page.click("[data-menu=memory]")
         with page.expect_response(lambda r: r.url.endswith("/calibration/interviews")) as other_list:
             page.click("#openCalibrationMenu")
+        assert other_list.value.ok
+        assert other_list.value.request.headers.get("x-client-id") == other_name
         assert other_list.value.json()["interviews"] == []
-        page.evaluate("""async () => {
-            window.releaseCalibrationList();
-            await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-        }""")
         sync_api.expect(page.locator("#calibrationAnswer")).to_have_value("")
         sync_api.expect(page.locator("#calibrationResumeList option")).to_have_count(1)
         assert private_text not in page.locator("#calibrationGate").text_content()

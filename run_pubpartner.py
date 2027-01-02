@@ -67,8 +67,23 @@ def _open_when_ready(url: str, *, timeout: float = 45.0) -> None:
             time.sleep(0.25)
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description="Run the PubPartner local friend layer")
+def serve_program(app, *, host: str, port: int, browser_url: str | None) -> int:
+    """Open the browser only after this Uvicorn server owns its listener."""
+    import uvicorn
+
+    class ProgramServer(uvicorn.Server):
+        async def startup(self, sockets=None):
+            await super().startup(sockets=sockets)
+            if self.started and browser_url:
+                threading.Thread(target=webbrowser.open, args=(browser_url,), daemon=True).start()
+
+    server = ProgramServer(uvicorn.Config(app, host=host, port=port, reload=False))
+    server.run()
+    return 0 if server.started else 1
+
+
+def main(*, program: str = "PubPartner", page: str = "/pubpartner") -> int:
+    parser = argparse.ArgumentParser(description=f"Run {program} with the PubPartner friend layer")
     parser.add_argument("--host", default=os.environ.get("PUBPARTNER_HOST", "127.0.0.1"))
     parser.add_argument("--port", type=int, default=int(os.environ.get("PUBPARTNER_PORT", str(OWN_PORT))),
                         help=f"port for PubPartner on its own (default {OWN_PORT}; PubCast keeps 8000)")
@@ -88,6 +103,8 @@ def main() -> int:
         parser.error("Non-loopback binding requires --allow-network")
 
     root = Path(__file__).resolve().parent
+    default_folder = root / "reach_userdata"
+    data_dir = Path(args.data_dir or default_folder).expanduser().resolve()
     os.chdir(root)
 
     if not args.preflight:
@@ -98,15 +115,13 @@ def main() -> int:
 
         pubcast_port = args.pubcast_port or PUBCAST_PORT
         if pubcast_port != args.port and pubcast_running(pubcast_port):
-            inside = f"http://127.0.0.1:{pubcast_port}/pubpartner"
-            print(f"PubCast is running, so PubPartner is opening inside it: {inside}", flush=True)
+            inside = f"http://127.0.0.1:{pubcast_port}{page}"
+            print(f"PubCast is running, so {program} is opening inside it: {inside}", flush=True)
             print("Your PubCast sign-in and PubPartner's memories there are used. This window can be closed.", flush=True)
             if not args.no_browser:
                 webbrowser.open(inside)
             return 0
 
-    default_folder = root / "reach_userdata"
-    data_dir = Path(args.data_dir or default_folder).expanduser().resolve()
     earlier = root / "data" / "users.db"
     if not args.data_dir and earlier.is_file():
         # Before December 12, 2026 PubPartner on its own kept its accounts in the data folder inside this one.
@@ -117,7 +132,7 @@ def main() -> int:
     # Preflight, the standalone app and shared PubCast modules must agree.
     os.environ["PUBPARTNER_DATA_DIR"] = str(data_dir)
     os.environ["PUBCAST_DATA_DIR"] = str(data_dir)
-    os.environ.setdefault("PUBCAST_ENFORCE_AUTH", "0" if args.unsafe_no_auth else "1")
+    os.environ["PUBCAST_ENFORCE_AUTH"] = "0" if args.unsafe_no_auth else "1"
     os.environ.setdefault("PUBPARTNER_ONLY", "1")
 
     browser_host = "127.0.0.1" if args.host in {"0.0.0.0", "::"} else args.host
@@ -142,16 +157,11 @@ def main() -> int:
         print("\nPreflight found blocking issues. Fix them or run --preflight for details.", file=sys.stderr)
         return 2
 
-    url = f"{local_origin}/pubpartner"
-    print(f"\nPubPartner is open at {url} (on its own; PubCast is not running).", flush=True)
+    url = f"{local_origin}{page}"
+    print(f"\n{program} is open at {url} (on its own; PubCast is not running).", flush=True)
     print(f"Accounts and memories: {data_dir}", flush=True)
-    if not args.no_browser:
-        threading.Thread(target=_open_when_ready, args=(url,), daemon=True).start()
-
-    import uvicorn
-
-    uvicorn.run("pubpartner_app:app", host=args.host, port=args.port, reload=False)
-    return 0
+    return serve_program("pubpartner_app:app", host=args.host, port=args.port,
+                         browser_url=None if args.no_browser else url)
 
 
 if __name__ == "__main__":

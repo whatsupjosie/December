@@ -71,13 +71,12 @@ def _fsync_directory(directory: Path) -> None:
         os.close(fd)
 
 
-def write_json(path: Path, data: Dict[str, Any]) -> None:
+def write_json(path: Path, data: Dict[str, Any], *, overwrite: bool = True) -> None:
     """Durably and atomically write *data* to *path*.
 
     A unique sibling temp file prevents concurrent writers from clobbering one
-    another. The file is flushed and synced before ``os.replace``; the parent
-    directory is synced where supported. The previous file remains intact if
-    serialization or writing fails.
+    another. The file is flushed and synced before it is published. With
+    ``overwrite=False`` an existing destination raises ``FileExistsError``.
     """
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -89,6 +88,7 @@ def write_json(path: Path, data: Dict[str, Any]) -> None:
             dir=path.parent,
             prefix=f".{path.name}.",
             suffix=".tmp",
+            newline=None if overwrite else "\n",
             delete=False,
         ) as handle:
             tmp_path = Path(handle.name)
@@ -96,7 +96,11 @@ def write_json(path: Path, data: Dict[str, Any]) -> None:
             handle.write("\n")
             handle.flush()
             os.fsync(handle.fileno())
-        os.replace(tmp_path, path)
+        if overwrite:
+            os.replace(tmp_path, path)
+        else:
+            os.link(tmp_path, path)
+            tmp_path.unlink()
         _fsync_directory(path.parent)
     except Exception:
         if tmp_path is not None:

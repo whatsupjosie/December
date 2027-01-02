@@ -1,5 +1,6 @@
 """Closed-session housekeeping. No free-text commands or equipment authority."""
 from dataclasses import dataclass
+from inspect import isawaitable
 from .cricket_roster import STANDING
 
 
@@ -25,7 +26,8 @@ async def inspect_maintenance(probes, target, scope):
     import logging
 
     try:
-        return probes[target](scope)
+        result = probes[target](scope)
+        return await result if isawaitable(result) else result
     except Exception:
         logging.getLogger(__name__).exception("Jeeves diagnostic failed for %s", target)
         return {target: {"state": "unavailable", "evidence": "Diagnostic reader failed"}}
@@ -51,6 +53,14 @@ def bridge_observation(twin):
             "evidence": f"Twin Engine fallback transport: {state}. No current peer acknowledgement.",
         },
     }
+
+
+async def native_bridge_observation(runtime):
+    if runtime is None:
+        state, evidence = "unavailable", "Native renderer camera control is not installed"
+    else:
+        state, evidence = await runtime.probe_control_peer()
+    return {"bridge_native": {"state": state, "evidence": evidence}}
 
 
 def meter_observation(meter):

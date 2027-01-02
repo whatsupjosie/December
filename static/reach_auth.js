@@ -62,16 +62,18 @@
     window.dispatchEvent(new Event('pubcast:session-changed'));
   }
 
-  function redirectToLogin(next) {
+  function redirectToLogin(next, {replace = false} = {}) {
     if (loginRedirectPending) return;
     loginRedirectPending = true;
     const target = next || (location.pathname + location.search + location.hash);
     const url = '/login?next=' + encodeURIComponent(target || '/foresight');
     try {
-      if (window.top && window.top !== window) window.top.location.assign(url);
-      else window.location.assign(url);
+      const targetWindow = window.top && window.top !== window ? window.top : window;
+      if (replace) targetWindow.location.replace(url);
+      else targetWindow.location.assign(url);
     } catch (_) {
-      window.location.assign(url);
+      if (replace) window.location.replace(url);
+      else window.location.assign(url);
     }
   }
 
@@ -101,6 +103,7 @@
     const sameOrigin = !!url && url.origin === location.origin;
     if (!sameOrigin) return nativeFetch(input, init);
 
+    const requestToken = getToken();
     let nextInput = input;
     let nextInit = Object.assign({}, init || {});
     if (typeof Request !== 'undefined' && input instanceof Request) {
@@ -113,9 +116,11 @@
 
     const response = await nativeFetch(nextInput, nextInit);
     const authPath = url.pathname.startsWith('/api/' + 'auth/');
-    if (response.status === 401 && !authPath) {
+    if (response.status === 401 && !authPath && requestToken === getToken()) {
       clearSession();
-      redirectToLogin(location.pathname + location.search + location.hash);
+      if (window.dispatchEvent(new Event('pubcast:unauthorized', {cancelable: true}))) {
+        redirectToLogin(location.pathname + location.search + location.hash);
+      }
     }
     return response;
   };

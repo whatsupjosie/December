@@ -239,6 +239,7 @@ try:
         Tracker,
         create_prop,
         generate_from_prompt as pubworld_generate_from_prompt,
+        get_prop,
         list_builder_presets,
         list_prototypes,
         list_props,
@@ -249,7 +250,7 @@ try:
     _HAS_PUBWORLD_BLOCKS = True
 except ImportError:
     Block = Prop = Prototype = Tracker = None
-    create_prop = pubworld_generate_from_prompt = None
+    create_prop = get_prop = pubworld_generate_from_prompt = None
     list_builder_presets = list_props = save_builder_preset = None
     list_prototypes = save_prototype = recognize_prop = None
 
@@ -1805,10 +1806,11 @@ async def lifespan(application: FastAPI):
     # Seed and review use the same cached identity. Keep archive I/O off the event loop.
     await asyncio.to_thread(current_build)
     jeremy_cases = JeremyCases(DATA_DIR / "system" / "system_memory.db")
-    from modules.jeeves import bridge_observation, meter_observation, resource_observation
+    from modules.jeeves import bridge_observation, meter_observation, native_bridge_observation, resource_observation
     from modules.jeeves_maintenance import Maintenance
     maintenance = Maintenance(jeremy_cases, {
         "twin_engine_bridge": lambda scope: bridge_observation(getattr(application.state, "twin_engine", None)),
+        "native_renderer_bridge": lambda scope: native_bridge_observation(rust_camera_runtime),
         "program_audio": lambda scope: meter_observation(production_router.maintenance_meters(scope)),
         "host_resources": lambda scope: resource_observation(irm_controller),
     }, escalate=_cricket_maintenance_to_jeremy)
@@ -3982,6 +3984,59 @@ async def pw_list_builder_presets():
     return {"presets": [p.model_dump() for p in list_builder_presets(DATA_DIR)]}
 
 
+async def _builder_production_owner(identity=Depends(current_identity)) -> str:
+    if not identity.get("authenticated"):
+        raise HTTPException(401, "Sign in to review a Builder set for production")
+    if identity.get("role") != "owner":
+        raise HTTPException(403, "Only the owner can approve a Builder set for production")
+    return identity["user_id"]
+
+
+def _builder_production_candidate(prop_id: str, actor: str):
+    from modules.native_voxel_stage import builder_candidate
+
+    if get_prop is None:
+        raise HTTPException(503, "PubWorld block manager not available")
+    if not re.fullmatch(r"prp_[a-f0-9]{10}", prop_id):
+        raise HTTPException(404, "Saved Builder prop not found")
+    try:
+        prop = get_prop(DATA_DIR, prop_id)
+        if prop.prop_id != prop_id:
+            raise ValueError("The saved prop ID does not match its file")
+        return builder_candidate(prop, actor)
+    except FileNotFoundError as exc:
+        raise HTTPException(404, "Saved Builder prop not found") from exc
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except OSError as exc:
+        logger.warning("Could not read saved Builder prop %s", prop_id, exc_info=True)
+        raise HTTPException(503, "Could not read the saved prop. Check the PubCast work folder.") from exc
+
+
+@app.get("/api/pubworld/builder/props/{prop_id}/production")
+async def pw_review_builder_production(prop_id: str, actor: str = Depends(_builder_production_owner)):
+    _, info, cells = _builder_production_candidate(prop_id, actor)
+    return JSONResponse({"set": info, "cells": cells}, headers={"Cache-Control": "no-store"})
+
+
+@app.post("/api/pubworld/builder/props/{prop_id}/production")
+async def pw_approve_builder_production(prop_id: str, request: Request, actor: str = Depends(_builder_production_owner)):
+    from modules.native_voxel_stage import publish_builder_set
+
+    body = await _json_dict(request)
+    candidate, info, _ = _builder_production_candidate(prop_id, actor)
+    if body.get("revision") != info["revision"]:
+        raise HTTPException(409, "The saved prop revision changed. Review the set again.")
+    try:
+        approved = publish_builder_set(DATA_DIR, candidate, info)
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except OSError as exc:
+        logger.warning("Could not save Builder production set %s", info["asset_id"], exc_info=True)
+        raise HTTPException(503, "Could not save the approved set. Check the PubCast work folder.") from exc
+    return {"ok": True, "set": approved}
+
+
 @app.post("/api/pubworld/builder/presets")
 async def pw_save_builder_preset(request: Request, identity: Dict[str, Any] = Depends(require_role("mod"))):
     if save_builder_preset is None:
@@ -5703,9 +5758,10 @@ def _jeremy_operating_context() -> Dict[str, Any]:
     return snapshot(list(rows.values()))
 
 
-def _system_check_line(context: Optional[Dict[str, Any]] = None) -> str:
+def _system_check_line(context: Optional[Dict[str, Any]] = None, *, include_tracking_guidance: bool = False) -> str:
     from modules.jeremy_operating_context import summary
-    return summary(context if context is not None else _jeremy_operating_context())
+    return summary(context if context is not None else _jeremy_operating_context(),
+                   include_tracking_guidance=include_tracking_guidance)
 
 
 async def _jeremy_owner(identity: Dict[str, Any] = Depends(current_identity)) -> Dict[str, Any]:
@@ -5720,7 +5776,7 @@ async def _jeremy_owner(identity: Dict[str, Any] = Depends(current_identity)) ->
 @app.get("/api/jeremy/operating-context")
 async def jeremy_operating_context(identity: Dict[str, Any] = Depends(_jeremy_owner)):
     context = _jeremy_operating_context()
-    return {"ok": True, "context": context, "summary": _system_check_line(context)}
+    return {"ok": True, "context": context, "summary": _system_check_line(context, include_tracking_guidance=True)}
 
 
 @app.get("/api/jeremy/protocols")

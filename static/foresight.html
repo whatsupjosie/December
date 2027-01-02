@@ -361,7 +361,7 @@ const CONFIG = Object.assign({
   twoIUi: '/writers-room',
   // Iteration Wallet is a separate local product with its own server
   // (`iw serve` / START_ITERATION_WALLET.ps1, default port 7432).
-  iterationWalletUrl: 'http://127.0.0.1:7432/',
+  iterationWalletUrl: 'http://localhost:7432/',
 }, window.FORESIGHT_CONFIG || {});
 
 /*
@@ -381,6 +381,8 @@ const PROGRAMS = [
     persistent:true, autostart:true, portalKind:'chat'},
   {id:'pubpartner_workspace', label:'PubPartner · Alex & Cartridges', group:'Chat & Collaboration', kind:'iframe',
     url:'/pubpartner', w:1180, h:730, placement:'wide', singleton:true, portalKind:'room'},
+  {id:'alex', label:'Alex', group:'Programs', kind:'iframe',
+    url:'/pubpartner?friend=alex', w:1180, h:730, placement:'wide', singleton:true, portalKind:'room'},
   {id:'pubpartner_chat', label:'Character Chat', group:'Chat & Collaboration', kind:'iframe',
     url:'/pub-partner-chat', w:650, h:600, placement:'right', singleton:true, portalKind:'chat'},
   {id:'twoi', label:"2i Writer's Room", group:'Chat & Collaboration', kind:'iframe',
@@ -412,9 +414,9 @@ const PROGRAMS = [
 
   {id:'pubpartner',    label:'PubPartner Status', group:'Federation', kind:'status', service:'pubpartner', w:440, h:380, placement:'right', singleton:true, portalKind:'status'},
 
-  // Separate local program, opened in a tray when its own server is running.
+  // Wallet passkeys are used in a top-level tab on the Wallet's origin.
   {id:'iteration_wallet', label:'Iteration Wallet', group:'Programs', kind:'external',
-    url:()=>CONFIG.iterationWalletUrl, w:1120, h:720, placement:'wide', singleton:true, portalKind:'room'},
+    url:()=>CONFIG.iterationWalletUrl, w:430, h:350, placement:'right', singleton:true, portalKind:'tool'},
 
   // Media & web. These open new instances through their actions.
   {id:'browser_new', label:'Web Browser', group:'Trays', kind:'action', hint:'A browser in a tray',
@@ -849,7 +851,7 @@ function renderBlades(){
    PICKER — what the blank blade and File > Open both use
    ============================================================ */
 const PICKER_SECTIONS=[
-  {title:'Programs', ids:['pubpartner_workspace','twoi','iteration_wallet','pubpartner_chat','care_eq']},
+  {title:'Programs', ids:['pubpartner_workspace','alex','twoi','iteration_wallet','pubpartner_chat','care_eq']},
   {title:'Trays', ids:['browser_new','blank_new','import_file','video_url','recordings','new_chat']},
   {title:'Studio Rooms', group:'Studio Rooms'},
   {title:'Production Tools', group:'Production Tools'},
@@ -950,33 +952,13 @@ function panel(body, title, html, actions){
   (actions||[]).forEach(([label,fn])=>{const b=document.createElement('button');b.textContent=label;b.addEventListener('click',fn);acts.appendChild(b)});
 }
 
-// A cross-origin server cannot be inspected from here, but a no-cors request
-// resolves when the server answers and rejects when nothing is listening.
-async function reachable(url, ms=2500){
-  const ctl=new AbortController(); const timer=setTimeout(()=>ctl.abort(), ms);
-  try{ await fetch(url,{mode:'no-cors',cache:'no-store',signal:ctl.signal}); return true; }
-  catch(e){ return false; }
-  finally{ clearTimeout(timer); }
-}
-async function mountExternal(tray, body){
+function mountExternal(tray, body){
   const url=resolveUrl(tray.program);
-  panel(body, tray.program.label, 'Checking whether '+tray.program.label+' is running…', []);
-  const up=await reachable(url);
-  if(!document.body.contains(body) || !trays.includes(tray)) return;   // tray closed while checking
-  if(!up){
-    panel(body, tray.program.label+' is not running',
-      `It is a separate program with its own server. Start it on this computer, then press Retry.<br><br>
-       In PowerShell, from the Iteration Wallet folder:<br><code>.\\START_ITERATION_WALLET.ps1</code><br><br>
-       Expected address: <code></code>`,
-      [['Retry',()=>mountExternal(tray, body)],
-       ['Open in a new window',()=>window.open(url,'_blank','noopener')]]);
-    body.querySelectorAll('code')[1].textContent=url;
-    return;
-  }
-  body.className='tray-body'; body.innerHTML='';
-  const frame=document.createElement('iframe');
-  frame.src=url; frame.setAttribute('allow','clipboard-read; clipboard-write');
-  body.appendChild(frame); tray.frame=frame;
+  panel(body, tray.program.label,
+    `Wallet uses its own passkey at <code></code>.<br><br>
+     To start Wallet, run <code>.\\START_ITERATION_WALLET.ps1</code> from its folder.`,
+    [['Open Wallet in its own tab ↗',()=>window.open(url,'_blank','noopener,noreferrer')]]);
+  body.querySelector('code').textContent=url;
 }
 
 function mountBrowser(tray, body){
@@ -1160,7 +1142,7 @@ function showRoomList(tray, body, groups){
   const host=body.querySelector('.panel-msg'); host.querySelector('.reclist')?.remove();
   const list=document.createElement('div'); list.className='reclist';
   const programs = groups.includes('Programs')
-    ? ['pubpartner_workspace','twoi','iteration_wallet','pubpartner_chat','care_eq'].map(id=>PROGRAMS.find(p=>p.id===id))
+    ? ['pubpartner_workspace','alex','twoi','iteration_wallet','pubpartner_chat','care_eq'].map(id=>PROGRAMS.find(p=>p.id===id))
     : PROGRAMS.filter(p=>groups.includes(p.group));
   programs.forEach(p=>{
     const b=document.createElement('button'); b.className='recitem';

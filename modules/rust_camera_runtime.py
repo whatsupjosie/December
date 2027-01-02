@@ -105,6 +105,35 @@ class RustCameraRuntime:
     def _healthy(self)->bool:
         return self._ws is not None and self._sub is not None and self._control_fault is None
 
+    async def probe_control_peer(self) -> tuple[str, str]:
+        """Read the configured receiver without using or recovering the production socket."""
+        if not self.enabled:
+            return "unavailable", "Native renderer camera control is disabled"
+
+        import websockets
+
+        request_id = uuid.uuid4().hex
+        envelope = {"protocol": PROTOCOL, "token": self.token, "request_id": request_id, "action": "status"}
+        try:
+            # Use the same authenticated receiver as camera control. Give this read its own
+            # short-lived socket so a dead peer cannot interrupt an active camera or take.
+            async with asyncio.timeout(4):
+                async with websockets.connect(self.url, max_size=4096, close_timeout=0.5) as ws:
+                    await ws.send(json.dumps(envelope))
+                    reply = json.loads(await ws.recv())
+        except (OSError, TimeoutError, websockets.WebSocketException):
+            return "failing", "The native renderer status request went unanswered"
+        except ValueError:
+            return "unverified", "The native renderer returned an invalid status reply"
+
+        if (not isinstance(reply, dict) or reply.get("protocol") != PROTOCOL
+                or reply.get("request_id") != request_id or reply.get("stage") != 1
+                or reply.get("frame_path_proven") is not False):
+            return "unverified", "The native renderer status reply could not be matched to this check"
+        if reply.get("ok") is not True:
+            return "failing", "The native renderer refused the status request"
+        return "working", "The native renderer acknowledged this authenticated camera-control check"
+
     async def start(self)->dict:
         if not self.enabled: return self.status()
         async with self._lifecycle:

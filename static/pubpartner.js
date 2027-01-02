@@ -1,6 +1,7 @@
 (() => {
   const $ = (id) => document.getElementById(id);
   const desk = $('desk');
+  if (new URLSearchParams(location.search).get('friend') === 'alex') $('friendId').value = 'alex';
   // Legacy compatibility: pubpartner.lanternDesk.v2.cinematic
   const legacyStoreKey = 'pubpartner.lanternDesk.v5.prelaunchRelationship';
   const storeKey = 'pubpartner.workspace.v1';
@@ -25,6 +26,7 @@
   let applyingAIChoice = false;   // true while a saved choice is put into the menus, so it isn't re-saved
   let activeTurnController = null;
   let chatEpoch = 0;
+  let switchingAccount = false;
 
   function resetChat() {
     chatEpoch += 1;
@@ -48,6 +50,7 @@
   let authState = {
     token: window.ReachAuth ? window.ReachAuth.getToken() : '',
     user: sharedUser.username || sharedUser.user_id || '',
+    userId: sharedUser.user_id || '',
     role: sharedUser.role || '',
     enforced: false
   };
@@ -105,7 +108,35 @@
   }
 
 
+  function counterReturnPath() {
+    if (window.top === window) return '';
+    try {
+      const {origin, pathname, search, hash} = window.top.location;
+      if (origin === location.origin && ['/foresight-counter', '/foresight', '/counter'].includes(pathname)) {
+        return pathname + search + hash;
+      }
+    } catch (_) { /* This workspace cannot navigate a cross-origin host. */ }
+    return '';
+  }
+
+  function replaceAccountDocument() {
+    if (switchingAccount) return;
+    switchingAccount = true;
+    document.documentElement.style.display = 'none';
+    resetChat();
+    clearInterval(telemetryTimer);
+    // A browser may restore old form values on reload.
+    for (const input of document.querySelectorAll('input, textarea')) input.value = input.defaultValue;
+    const next = counterReturnPath();
+    if (next) window.ReachAuth.redirectToLogin(next, {replace: true});
+    else location.reload();
+  }
+
   function setAuthToken(result) {
+    if (switchingAccount) return false;
+    const wasAuthenticated = !!authState.token;
+    const priorUser = authState.user;
+    const priorUserId = authState.userId;
     if (authState.token !== (result.access_token || "") || authState.user !== (result.username || "")) {
       window.dispatchEvent(new Event('pubpartner-credentials-changed'));
       resetChat();
@@ -116,6 +147,7 @@
     }
     authState.token = result.access_token || '';
     authState.user = result.username || '';
+    authState.userId = result.user_id || '';
     authState.role = result.role || '';
     // An embedded PubPartner portal is the same signed-in Reach account.
     // Never send the old hard-coded display name as a different API actor.
@@ -127,22 +159,38 @@
       if (authState.token) window.ReachAuth.saveSession(result);
       else window.ReachAuth.clearSession();
     }
+    if (wasAuthenticated && (!authState.token || priorUser !== authState.user ||
+        (priorUserId && priorUserId !== priorUser && priorUserId !== authState.userId))) {
+      replaceAccountDocument();
+      return false;
+    }
     if ($('accountName')) $('accountName').textContent = authState.user || 'Pub Partner';
     if ($('accountButton')) $('accountButton').textContent = authState.token ? 'Sign out' : 'Sign in';
+    return true;
   }
 
   function syncSharedIdentity() {
     if (!window.ReachAuth) return;
     const token = window.ReachAuth.getToken() || '';
     const user = window.ReachAuth.getUser() || {};
-    if (token !== authState.token || (token && (user.username || user.user_id || '') !== authState.user)) {
-      setAuthToken({ access_token: token, username: user.username || user.user_id || '', role: user.role || '' });
-      if (!token && authState.enforced) showAuthGate('login');
+    if (token !== authState.token || (token && ((user.username || user.user_id || '') !== authState.user ||
+        (user.user_id || '') !== authState.userId))) {
+      const ready = setAuthToken({ access_token: token, username: user.username || user.user_id || '', user_id: user.user_id, role: user.role || '' });
+      if (ready && !token && authState.enforced) showAuthGate('login');
     }
   }
   window.addEventListener('storage', syncSharedIdentity);
+  window.addEventListener('pubcast:session-changed', syncSharedIdentity);
+  window.addEventListener('pageshow', event => { if (event.persisted) syncSharedIdentity(); });
+  window.addEventListener('pubcast:unauthorized', event => event.preventDefault());
 
   function showAuthGate(mode) {
+    if (switchingAccount) return;
+    const next = counterReturnPath();
+    if (next && window.ReachAuth) {
+      window.ReachAuth.redirectToLogin(next, {replace: true});
+      return;
+    }
     const gate = $('authGate');
     if (!gate) return;
     const setup = mode === 'setup';
@@ -228,7 +276,7 @@
       if (authState.token) {
         try {
           const verified = await api('/api/auth/verify');
-          setAuthToken({ access_token: authState.token, username: verified.username, role: verified.role });
+          if (!setAuthToken({ access_token: authState.token, username: verified.username, user_id: verified.user_id, role: verified.role })) return;
           hideAuthGate();
           startAppOnce();
           return;
@@ -256,7 +304,7 @@
     if (mode === 'setup') payload.confirm_password = $('authConfirm').value;
     try {
       const result = await api('/api/' + 'auth/' + mode, { method: 'POST', body: JSON.stringify(payload) });
-      setAuthToken(result);
+      if (!setAuthToken(result)) return;
       $('userId').value = result.username || $('userId').value;
       hideAuthGate();
       startAppOnce();
@@ -275,9 +323,6 @@
     if (authState.token) {
       try { await api('/api/auth/logout', { method: 'POST' }); } catch {}
       setAuthToken({ access_token: '', username: '', role: '' });
-      if (telemetryTimer) { clearInterval(telemetryTimer); telemetryTimer = null; }
-      appStarted = false;
-      showAuthGate('login');
       return;
     }
     showAuthGate('login');

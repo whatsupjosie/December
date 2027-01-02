@@ -82,6 +82,7 @@ async def _run_friend_layer(app: FastAPI):
     userdb._DB_PATH = DATA_DIR / "users.db"
     await userdb.init_db()
     await userdb.create_owner_if_not_exists()
+    app.state.check_owner_session = userdb.check_owner_session
     auth_routes.set_auth_instance(auth_module)
 
     spine_holder: dict[str, Any] = {}

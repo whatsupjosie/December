@@ -28,6 +28,10 @@ MOTION_RECEIPTS = {
     "awaiting": "No recent avatar motion receipt from the renderer.",
     "disconnected": "The avatar motion channel is disconnected.",
 }
+MOTION_GUIDANCE = {
+    "sanitize_or_reacquire_motion_frame": "Check the motion input or capture the frame again.",
+    "use_primary_body_intent_only": "Use the main body movement until tracking returns.",
+}
 
 
 def _truth(value: Any) -> bool | None:
@@ -72,6 +76,10 @@ def clean_context(value: Mapping[str, Any]) -> dict[str, Any]:
                 if isinstance(item, str) and item in MOTION_RECEIPTS:
                     facts[key] = item
                 continue
+            if key == "tracking_guidance" and row["system"] == "motion":
+                if isinstance(item, list):
+                    facts[key] = [name for name in MOTION_GUIDANCE if name in item]
+                continue
             if key in MOTION_COUNTS and row["system"] == "motion":
                 if type(item) is int and 0 <= item <= 2**31 - 1:
                     facts[key] = item
@@ -110,7 +118,7 @@ def snapshot(systems: list[dict[str, Any]], *, observed_at: float | None = None)
                           "systems": systems})
 
 
-def summary(context: Mapping[str, Any]) -> str:
+def summary(context: Mapping[str, Any], *, include_tracking_guidance: bool = False) -> str:
     rows = context.get("systems", [])
     initialized = sum(row.get("initialized") is True for row in rows)
     absent = sum(row.get("initialized") is False for row in rows)
@@ -124,6 +132,10 @@ def summary(context: Mapping[str, Any]) -> str:
     receipt = MOTION_RECEIPTS.get(motion.get("renderer_receipt"))
     if receipt:
         detail += f" {receipt}"
+    if include_tracking_guidance and motion.get("recent_frames"):
+        for hint in motion.get("tracking_guidance", []):
+            if hint in MOTION_GUIDANCE:
+                detail += " " + MOTION_GUIDANCE[hint]
     renderer = next((r for r in rows if r.get("system") == "renderer"), None)
     if renderer:
         health = renderer.get("facts", {}).get("twin_health")

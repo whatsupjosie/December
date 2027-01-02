@@ -23,14 +23,16 @@ class Symptom(NamedTuple):
 
 
 SYMPTOMS = {
-    "bridge_primary": Symptom("Twin Engine primary bridge is down", "twin_engine_bridge", CRITICAL),
-    "bridge_fallback": Symptom("Twin Engine has no working bridge transport", "twin_engine_bridge", CRITICAL),
+    "bridge_primary": Symptom("Legacy Twin Engine primary bridge is down", "twin_engine_bridge", CRITICAL),
+    "bridge_fallback": Symptom("Legacy Twin Engine has no working bridge transport", "twin_engine_bridge", CRITICAL),
+    "bridge_native": Symptom("Native renderer camera-control bridge is down", "native_renderer_bridge", CRITICAL),
     "program_meter": Symptom("Program audio meter is missing or stale", "program_audio", IMPORTANT),
     "host_meter": Symptom("Host audio meter is missing or stale", "program_audio", IMPORTANT),
 }
 AUDIO_DESK_REF = re.compile(r"[a-f0-9]{24}")
 TARGETS = {
-    "twin_engine_bridge": "Twin Engine bridge",
+    "twin_engine_bridge": "Legacy Twin Engine bridge",
+    "native_renderer_bridge": "Native renderer camera-control bridge",
     "program_audio": "Program and Host audio meters",
     "host_resources": "Host CPU and memory",
 }

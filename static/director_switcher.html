@@ -816,13 +816,17 @@ async function getJSON(url) {
 }
 
 const nativeStageURL = "/api/camera/rust-control/stage";
+const nativeVoxelParams = new URLSearchParams(location.search);
+const incomingVoxelId = nativeVoxelParams.get("voxel");
+let nativeVoxelChoice = incomingVoxelId
+  ? {asset_id: incomingVoxelId, revision: nativeVoxelParams.get("revision")} : null;
 let nativeVoxelBusy = false;
 let nativeVoxelLoaded = false;
 function nativeVoxelControls() {
   const locked = nativeVoxelBusy || sessionTracker.view().locked;
   $("nativeVoxelRoom").disabled = locked || !$("nativeVoxelRoom").options.length;
   $("nativeVoxelAsset").disabled = locked || !$("nativeVoxelAsset").options.length;
-  $("nativeVoxelLoad").disabled = $("nativeVoxelRoom").disabled || $("nativeVoxelAsset").disabled;
+  $("nativeVoxelLoad").disabled = $("nativeVoxelRoom").disabled || $("nativeVoxelAsset").disabled || !$("nativeVoxelAsset").value;
   $("nativeVoxelClear").disabled = locked || !nativeVoxelLoaded;
   $("nativeVoxelRefresh").disabled = nativeVoxelBusy;
 }
@@ -854,8 +858,17 @@ async function refreshNativeVoxel() {
     const failure = [rooms, assets, current].find(result => result.available === false);
     if (failure) throw new Error(failure.error);
     nativeVoxelOptions($("nativeVoxelRoom"), rooms.rooms, room => `${room.name} · ${room.view}`, `${current.stage?.room}/${current.stage?.view}`);
-    nativeVoxelOptions($("nativeVoxelAsset"), assets.sets, set => set.name, current.stage?.voxel?.asset_id);
+    const asset = $("nativeVoxelAsset");
+    nativeVoxelOptions(asset, assets.sets, set => `${set.name} · ${set.revision.slice(0, 12)}`);
+    nativeVoxelChoice ||= current.stage?.voxel || null;
+    const match = assets.sets.find(set => set.asset_id === nativeVoxelChoice?.asset_id && set.revision === nativeVoxelChoice.revision);
+    asset.value = match?.asset_id || "";
     displayNativeStage(current);
+    if (nativeVoxelChoice && !match) {
+      $("nativeVoxelStatus").textContent = "The selected revision is unavailable. Select an approved set to continue.";
+    } else if (match && current.stage?.voxel?.revision !== match.revision) {
+      $("nativeVoxelStatus").textContent = `${match.name} is selected. Choose a room and load it when ready.`;
+    }
   } catch (err) {
     $("nativeVoxelStatus").textContent = err.message;
   } finally {
@@ -888,6 +901,11 @@ async function changeNativeVoxel(load) {
 }
 $("nativeVoxelStage").addEventListener("toggle", () => { if ($("nativeVoxelStage").open) refreshNativeVoxel(); });
 $("nativeVoxelRefresh").addEventListener("click", refreshNativeVoxel);
+$("nativeVoxelAsset").addEventListener("change", event => {
+  const option = event.target.selectedOptions[0];
+  nativeVoxelChoice = option ? {asset_id: option.value, revision: option.dataset.revision} : null;
+  nativeVoxelControls();
+});
 $("nativeVoxelLoad").addEventListener("click", () => changeNativeVoxel(true));
 $("nativeVoxelClear").addEventListener("click", () => changeNativeVoxel(false));
 
@@ -1379,6 +1397,7 @@ function init() {
   log("switcher ready");
   setTruthCard("truthExport", "warn", "Check", "Backend not polled yet");
   refreshTruth();
+  if (incomingVoxelId) $("nativeVoxelStage").open = true;
   setInterval(refreshTruth, 10000);
   setInterval(refreshSwitcherState, 1000);
   confidenceGuard.poll();const confidencePoll=setInterval(()=>confidenceGuard.poll(),800);

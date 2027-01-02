@@ -456,6 +456,13 @@ html[data-motion="reduced"] *,html[data-motion="reduced"] *::before,html[data-mo
 #connections form { float:right; }
 #connectionStatus { margin:1rem 0; }
 
+@media (min-width: 761px) and (max-width: 1330px) {
+  .topbar { height: auto; min-height: 92px; flex-wrap: wrap; gap: 8px; clip-path: none; }
+  .topbar .menu-strip { order: 1; flex-basis: 100%; min-width: 0; justify-content: flex-start; }
+  .topbar .profile-chip { margin-left: auto; }
+  .desk { top: 120px; }
+}
+
 @media (max-width: 760px) {
   body { min-width: 0; }
   .topbar { clip-path: none; }

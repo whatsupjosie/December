@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Black Box Operator</title>
+  <style>
+    body { color-scheme: dark; color: #f6ecd9; background: #191610; font: 1rem system-ui, sans-serif; margin: 0; }
+    main { max-width: 34rem; margin: 10vh auto; padding: 1.5rem; }
+    label { display: block; margin: 1rem 0; }
+    input { display: block; width: min(100%, 20rem); margin-top: .35rem; }
+    input, button { padding: .6rem; font: inherit; }
+    button + button { margin-left: .5rem; }
+    #team { color: #e8c590; }
+    :focus-visible { outline: 2px solid #e8c590; outline-offset: 3px; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Black Box Operator</h1>
+  <form id="account" hidden>
+    <label>PubCast username <input id="username" autocomplete="username" required></label>
+    <label>Password <input id="password" type="password" required></label>
+    <label id="confirmation" hidden>Confirm password <input id="confirm" type="password" autocomplete="new-password"></label>
+    <button id="submit" type="submit">Sign in</button>
+  </form>
+  <section id="operator" hidden>
+    <p id="team"></p>
+    <button id="verify" type="button">Verify event chain</button>
+    <button id="logout" type="button">Sign out</button>
+  </section>
+  <p id="status" role="status">Connecting to Black Box…</p>
+</main>
+<script src="/static/reach_auth.js"></script>
+<script>
+  'use strict';
+  const byId = id => document.getElementById(id);
+  const status = byId('status');
+  const account = byId('account');
+  const operator = byId('operator');
+  let setup = false;
+
+  async function update() {
+    const state = await ReachAuth.status();
+    if (!state.auth_enforced) throw Error('Operator sign-in is unavailable.');
+    const user = await ReachAuth.verify();
+    if (user) {
+      byId('team').textContent = 'Signed in as ' + user.username;
+      account.hidden = true;
+      operator.hidden = false;
+      status.textContent = '';
+      return;
+    }
+    ReachAuth.clearSession();
+    setup = state.setup_required;
+    status.textContent = setup ? 'Create the PubCast owner account for this installation.' : '';
+    byId('confirmation').hidden = !setup;
+    byId('confirm').required = setup;
+    byId('password').autocomplete = setup ? 'new-password' : 'current-password';
+    byId('submit').textContent = setup ? 'Create owner account' : 'Sign in';
+    operator.hidden = true;
+    account.hidden = false;
+  }
+
+  account.addEventListener('submit', async event => {
+    event.preventDefault();
+    byId('submit').disabled = true;
+    try {
+      const body = {username: byId('username').value, password: byId('password').value};
+      if (setup) body.confirm_password = byId('confirm').value;
+      const response = await fetch('/api/auth/' + (setup ? 'setup' : 'login'), {
+        method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body),
+      });
+      const result = await response.json();
+      if (!response.ok) throw Error(typeof result.detail === 'string' ? result.detail : 'Check the account fields.');
+      ReachAuth.saveSession(result);
+      account.reset();
+      await update();
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      byId('submit').disabled = false;
+    }
+  });
+
+  byId('verify').addEventListener('click', async () => {
+    byId('verify').disabled = true;
+    byId('logout').disabled = true;
+    status.textContent = 'Verifying the current event chain…';
+    try {
+      const response = await fetch('/api/operator/blackbox/verify');
+      if (response.status === 403) throw Error('A PubCast operator role is required.');
+      if (!response.ok) throw Error('Black Box could not verify its event chain.');
+      const result = await response.json();
+      status.textContent = result.ok ? 'Event chain verified. Records checked: ' + result.checked
+        : 'Black Box found a problem in the event chain.';
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      byId('verify').disabled = false;
+      byId('logout').disabled = false;
+    }
+  });
+
+  byId('logout').addEventListener('click', async () => {
+    try {
+      const response = await fetch('/api/auth/logout', {method: 'POST'});
+      if (!response.ok) throw Error('Could not sign out.');
+      ReachAuth.clearSession();
+      await update();
+    } catch (error) {
+      status.textContent = error.message;
+    }
+  });
+
+  update().catch(error => { status.textContent = error.message; });
+</script>
+</body>
+</html>

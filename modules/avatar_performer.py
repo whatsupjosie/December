@@ -948,11 +948,12 @@ class AvatarPerformer:
         self.tracking_sample = None
         live_poses, motion_feedback = self.retargeter.retarget_with_feedback(mocap_frame)
         # Capture the retargeting decision before asynchronous transport. Keep
-        # only aggregate counts, independent of the mutable HTTP response.
+        # only bounded observations, independent of the mutable HTTP response.
         self.tracking_sample = (
             now, motion_feedback["expected_segment_count"],
             len(motion_feedback["applied_joints"]), len(motion_feedback["dropped_joints"]),
             len(motion_feedback["invalid_channels"]),
+            tuple(motion_feedback["compensation_hints"]),
         )
         idle_poses = self.idle.get_pose()
         blended    = self._blend_layers(idle_poses, live_poses)
@@ -1179,16 +1180,19 @@ class AvatarPerformerManager:
         now = time.monotonic()
         counts = dict(recent_frames=0, expected_segments=0, applied_segments=0,
                       dropped_segments=0, invalid_channels=0)
+        hints = set()
         for performer in list(self._performers.values()):
             sample = performer.tracking_sample
             if sample is None or not 0 <= now - sample[0] < 1.0:
                 continue
-            _, expected, applied, dropped, invalid = sample
+            _, expected, applied, dropped, invalid, observations = sample
             counts["recent_frames"] += 1
             counts["expected_segments"] += expected
             counts["applied_segments"] += applied
             counts["dropped_segments"] += dropped
             counts["invalid_channels"] += invalid
+            hints.update(observations)
+        counts["tracking_guidance"] = sorted(hints)
         return counts
 
     def tracking_status(self):

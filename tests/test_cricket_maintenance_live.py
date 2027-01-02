@@ -1,14 +1,18 @@
 """Cricket maintenance on the real signed-in host and its Program audio authority."""
 from contextlib import contextmanager
 import json
+import os
 from pathlib import Path
+import secrets
 import shutil
+import subprocess
 from threading import Event, Thread
+import time
 
 import pytest
 
 from tests.test_cricket_line_live import sign_in
-from tests.test_two_player_world import api, running_host, tok
+from tests.test_two_player_world import ROOT, _free_port, api, running_host, tok
 
 OWNER = ("josie", "owner")
 REPORTERS = (("robin", "guest"), ("avery", "guest"))
@@ -137,6 +141,86 @@ def test_correlated_flags_redirect_partial_recovery_and_restart(tmp_path):
         item = next(item for item in intake.json()["items"] if item["id"] == intake_id)
         assert item["incident_ref"] == current["id"]
         assert TEXT not in str(item)
+
+
+def test_native_bridge_receipts_close_only_native_incidents(tmp_path, monkeypatch):
+    from websockets.sync.client import connect
+
+    binary = ROOT / "bin" / ("ws_renderer.exe" if os.name == "nt" else "ws_renderer")
+    port = _free_port()
+    url = f"ws://127.0.0.1:{port}"
+    token = secrets.token_hex(32)
+    monkeypatch.setenv("PUBCAST_ENABLE_RUST_CAMERA_CONTROL", "1")
+    monkeypatch.setenv("PUBCAST_AUTO_START_RUST_RENDERER", "0")
+    monkeypatch.setenv("PUBCAST_RUST_CAMERA_CONTROL_URL", url)
+    monkeypatch.setenv("PUBCAST_CAMERA_CONTROL_TOKEN", token)
+
+    @contextmanager
+    def renderer(peer_token=token):
+        env = dict(os.environ, PUBCAST_WS_PORT=str(port), PUBCAST_WS_BIND="127.0.0.1",
+                   PUBCAST_VIDEO_PORT="0", PUBCAST_CAMERA_CONTROL_TOKEN=peer_token)
+        path = tmp_path / "renderer.log"
+        with path.open("w", encoding="utf-8") as log, subprocess.Popen(
+            [str(binary)], env=env, stdout=log, stderr=subprocess.STDOUT,
+        ) as process:
+            try:
+                deadline = time.monotonic() + 30
+                while time.monotonic() < deadline:
+                    assert process.poll() is None, path.read_text(encoding="utf-8")
+                    try:
+                        with connect(url, open_timeout=0.5, close_timeout=0.5):
+                            break
+                    except OSError:
+                        time.sleep(0.05)
+                else:
+                    pytest.fail(path.read_text(encoding="utf-8"))
+                yield
+            finally:
+                process.terminate()
+                try:
+                    process.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+
+    with running_host(tmp_path) as (base, _, _):
+        for reporter, symptom in zip(REPORTERS, ("bridge_native", "bridge_fallback"), strict=True):
+            invite(base, reporter[0])
+            response = report(base, reporter, symptom, "")
+            assert response.status_code == 200, response.text
+
+        def lookup(dependency):
+            response = api(base, "GET", MAINTENANCE, *OWNER)
+            assert response.status_code == 200, response.text
+            return next(row for row in response.json()["incidents"] if row["dependency"] == dependency)
+
+        def check(row, action, states):
+            response = act(base, row, action)
+            assert response.status_code == 200, response.text
+            row = response.json()["incident"]
+            evidence = row["checkpoints"][0]["observation"]
+            assert {key: value["state"] for key, value in evidence.items()} == states
+            assert token not in str(evidence)
+            return row
+
+        native = lookup("native_renderer_bridge")
+        legacy = lookup("twin_engine_bridge")
+        assert native["closed"] is None and legacy["closed"] is None
+        with renderer(secrets.token_hex(32)):
+            native = check(native, "verify", {"bridge_native": "failing"})
+            assert native["closed"] is None
+            assert "refused" in native["checkpoints"][0]["observation"]["bridge_native"]["evidence"]
+        with renderer():
+            native = check(native, "diagnose", {"bridge_native": "working"})
+            assert native["closed"] is None
+            legacy = check(legacy, "verify", {"bridge_fallback": "unverified"})
+            assert legacy["closed"] is None
+
+        native = check(native, "verify", {"bridge_native": "failing"})
+        assert native["closed"] is None
+        with renderer():
+            native = check(native, "verify", {"bridge_native": "working"})
+            assert native["closed"] is not None
+        assert lookup("twin_engine_bridge")["closed"] is None
 
 
 def test_browser_flags_and_verifies_the_scoped_audio_incident(tmp_path):

@@ -7,7 +7,7 @@
    (Josie, 2026-10-14.)
 
    The program list and the way each kind is mounted come from the earlier Foresight page (foresight.html, which is
-   kept as it was): the same addresses, the same live status polling, the same Iteration Wallet check, the same
+   kept as it was): the same addresses, the same live status polling, the same
    browser, video, recording and file handling, the same messages from the pages inside trays. What is new is that
    each content also says what it needs from its tray: its natural size, the smallest size at which it stays usable,
    and the general shape it reads best in.
@@ -57,10 +57,12 @@
      w: 440, h: 520, minW: 320, minH: 360, shape: 'chat', singleton: true},
     {id: 'pubpartner_workspace', title: 'PubPartner · Alex & Cartridges', short: 'PubPartner', group: 'Programs', kind: 'page', url: '/pubpartner',
      w: 1000, h: 640, minW: 640, minH: 440, shape: 'wide', singleton: true},
+    {id: 'alex', title: 'Alex', group: 'Programs', kind: 'page', url: '/pubpartner?friend=alex',
+     w: 800, h: 500, minW: 560, minH: 380, shape: 'wide', singleton: true},
     {id: 'twoi', title: "2i Writer's Room", short: '2i', group: 'Programs', kind: 'page', url: c => c.twoIUi,
      w: 980, h: 620, minW: 640, minH: 420, shape: 'wide', singleton: true},
     {id: 'iteration_wallet', title: 'Iteration Wallet', group: 'Programs', kind: 'external', url: c => c.iterationWalletUrl,
-     w: 980, h: 620, minW: 600, minH: 400, shape: 'wide', singleton: true},
+     w: 420, h: 330, minW: 330, minH: 260, shape: 'tool', singleton: true},
     {id: 'pubpartner_chat', title: 'Character Chat', group: 'Programs', kind: 'page', url: '/pub-partner-chat',
      w: 520, h: 560, minW: 360, minH: 380, shape: 'chat', singleton: true},
     {id: 'bella_faux_pas', title: 'Bella Faux Pas Studio', short: 'Studio', group: 'Programs', kind: 'page', url: '/walk', w: 980, h: 620, minW: 600, minH: 400, shape: 'room', singleton: true},
@@ -139,15 +141,6 @@
     if(mime.startsWith('text/') || /\.(txt|md|csv|json|log|py|js|ts|jsx|tsx|xml|html|css|yaml|yml|toml|ini|cfg|sh|ps1|sql|c|cpp|h|hpp|rs|docx|odt|pptx|xlsx|2i)$/i.test(name)) return 'text';
     return null;
   }
-  // A cross-origin server cannot be inspected from here, but a no-cors request resolves when the server answers
-  // and rejects when nothing is listening.
-  async function reachable(url, ms){
-    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), ms || 2500);
-    try{ await fetch(url, {mode: 'no-cors', cache: 'no-store', signal: ctl.signal}); return true; }
-    catch(e){ return false; }
-    finally{ clearTimeout(timer); }
-  }
-
   // ---------------------------------------------------------------- the provider
   function create(opts){
     opts = opts || {};
@@ -214,7 +207,7 @@
       const body = host.body; body.classList.add('fp-body');
       c.host = host;
       if(p.kind === 'page') frameFor(c, body, urlOf(p)+(c.type==='shell'&&c.data.scriptId?'?script='+encodeURIComponent(c.data.scriptId):''));
-      else if(p.kind === 'external') mountExternal(c, body, p);
+      else if(p.kind === 'external') mountExternal(body, p);
       else if(p.kind === 'status') mountStatus(c, body, p);
       else if(p.kind === 'browser') mountBrowser(c, body);
       else if(p.kind === 'video') mountVideo(c, body);
@@ -240,25 +233,12 @@
       c.stopped = true;
     }
 
-    async function mountExternal(c, body, p){
+    function mountExternal(body, p){
       const url = urlOf(p);
-      panel(body, p.title, 'Checking whether ' + p.title + ' is running…');
-      const up = await reachable(url);
-      if(c.stopped) return;
-      if(!up){
-        const code1 = el('code', {}, '.\\START_ITERATION_WALLET.ps1'), code2 = el('code', {}, url);
-        panel(body, p.title + ' is not running', [
-          'It is a separate program with its own server. Start it on this computer, then press Retry.',
-          el('p', {}, 'From the standalone Wallet UI folder (source_2.5.0a11_merged), run in PowerShell: ', code1),
-          el('p', {}, 'Expected address: ', code2)],
-          [['Retry', () => mountExternal(c, body, p)], ['Open in a new window', () => window.open(url, '_blank', 'noopener')]]);
-        return;
-      }
-      body.innerHTML = '';
-      frameFor(c, body, url, {allow: 'clipboard-read; clipboard-write'});
-      const launch = el('a', {href: url, target: '_blank', rel: 'noopener'}, 'Open Wallet for passkeys ↗');
-      Object.assign(launch.style, {position:'absolute',right:'8px',top:'8px',padding:'6px 10px',background:'#241d17',color:'#fff',zIndex:'2'});
-      body.appendChild(launch);
+      panel(body, p.title, [
+        el('p', {}, el('a', {href: url, target: '_blank', rel: 'noopener noreferrer'}, 'Open Wallet in its own tab ↗')),
+        'Wallet uses its own passkey at this address.',
+        el('p', {}, 'To start Wallet, run ', el('code', {}, '.\\START_ITERATION_WALLET.ps1'), ' from its folder.')]);
     }
 
     function mountStatus(c, body, p){
@@ -598,7 +578,7 @@
       else if(p.kind === 'page' && c.frame) c.frame.src=urlOf(p);
       else if(p.kind === 'chat' && c.frame) c.frame.src=c.frame.src;
       else if(p.kind === 'browser' && c.data.address && c.frame) c.frame.src=c.data.address;
-      else if(p.kind === 'external') mountExternal(c,c.body,p);
+      else if(p.kind === 'external') mountExternal(c.body,p);
       else if(p.kind === 'recordings') mountRecordings(c,c.body);
       else if(p.kind === 'video') mountVideo(c,c.body);
       else {toast('This tray refreshes itself');return false;}

@@ -53,6 +53,24 @@ Open your PubCast folder and double-click one of the start files:
 
 ---
 
+## Opening Alex from the Counter or on her own
+
+Open **Alex** in the Foresight Counter's program picker. Alex opens in the existing conversation workspace with your PubCast sign-in. To enlarge the selected tray, choose **View → Full screen**. Use **Sign out** in the account bar to return to the Counter sign-in. To start Alex from PowerShell in the installed PubCast folder, run `py -3 .\run_alex.py`. When PubCast is already running, the launcher opens Alex there. Otherwise it starts the local friend host. Sign in with the account for the same saved-work folder. If you launch PubCast on a custom port, pass `--pubcast-port` with that port to the Alex launcher.
+
+*Codex (OpenAI), 2027-01-02. [Featured program workflow](handoffs/installed/FEATURED_PROGRAM_WORKFLOW_2027-01-02.md)*
+
+## Opening Black Box on its own
+
+Close the PubCast or friend host using the saved-work folder before starting Black Box on that folder. From PowerShell in the installed PubCast folder, run `py -3 .\run_blackbox.py`. An operator page opens on this computer. Sign in with the PubCast operator account for the saved-work folder, then choose **Verify event chain** to check the current witness session. If you keep your work in a custom folder, pass `--data-dir` with that folder. Black Box status in the Counter continues to report the witness attached to the running PubCast.
+
+*Codex (OpenAI), 2027-01-02. [Featured program workflow](handoffs/installed/FEATURED_PROGRAM_WORKFLOW_2027-01-02.md)*
+
+## Opening Iteration Wallet from the Counter
+
+Start the installed Wallet using `START_ITERATION_WALLET.ps1` from its own folder. In the Counter's program picker, choose **Iteration Wallet**, then **Open Wallet in its own tab**. Use your Wallet passkey at `http://localhost:7432/`. If the tab cannot connect, check that the Wallet launcher is still running.
+
+*Codex (OpenAI), 2027-01-02. [Featured program workflow](handoffs/installed/FEATURED_PROGRAM_WORKFLOW_2027-01-02.md)*
+
 ## Talking in a room
 
 **How to reach it**
@@ -4614,6 +4632,8 @@ If the motion channel is disconnected, check that the renderer is running and bo
 
 E-Pete checks the same renderer address as native camera control. If you change the renderer address, open `/api/pete-enhanced/status` on the signed-in host to see **Rust engine** motion receipts and **Bridge** status separately. Use the Program monitor to check the picture.
 
+The owner’s **Operating context** also shows guidance when a recent sample drops enough body segments or contains invalid motion channels. Follow the displayed advice to check the input or use the main body movement while tracking returns. Reopen the section after sending a fresh frame. The observation clears when the last sample expires and makes no changes to the performer.
+
 Signed by Codex (OpenAI), January 2, 2027.
 
 ### 2027-01-02 · Flag and verify a system problem through Cricket
@@ -4626,6 +4646,14 @@ Select **Verify original symptoms** after checking the affected equipment. If an
 
 Signed by Codex (OpenAI), January 2, 2027.
 
+#### Checking the native renderer bridge
+
+Choose **Native renderer camera-control bridge is down** for the packaged Rust renderer. In **Jeremy → Maintenance**, **Run Jeeves check** asks the configured renderer for a fresh authenticated status reply. **Verify original symptoms** closes the native incident after that renderer acknowledges the new check. If the renderer fails to answer or refuses the request, check its configured address and whether camera control is enabled. The status check covers camera-control communication. Check the Program monitor for the picture and stage.
+
+Choose a **Legacy Twin Engine** symptom for the separate C++ bridge. Those checks report the legacy transport state and leave the incident open while that transport lacks a verified reply.
+
+Signed by Codex (OpenAI), January 2, 2027, on the PubCast workflow integration based on `1c3c0d10`. Checked using the packaged Linux renderer.
+
 ### 2027-01-02 · Record a native voxel set
 
 In **Director Switcher**, select a Rust camera for Program and open **Native voxel set**. Choose the room whose recording policy applies and an approved saved PubBlock set. Choose **Load set**. Wait for the set name, block count, revision and camera to appear, then check the Program picture. **Refresh sets** reloads the available revisions. Saved sets must have explicit production approval in the source file. Sandbox sets, drafts and image-backed surfaces are outside this native path.
@@ -4633,5 +4661,13 @@ In **Director Switcher**, select a Rust camera for Program and open **Native vox
 Use the regular recording controls with a native camera source. The recorder verifies the selected revision again on Roll and saves its identity with the take. Stop or cancel the take before changing or clearing the set. **Clear set** takes the native set off air. Painted rooms and their performer blocking are available through the existing room controls. A fresh host start requires a new selection in Director Switcher.
 
 If a set is missing, check its production approval and refresh the list. If the renderer refuses the revision or Studio stops Roll, check that PubCast is using the renderer packaged with this build. Reload the approved set and confirm its revision in Program before starting another take.
+
+Signed by Codex (OpenAI), January 2, 2027.
+
+### 2027-01-02 · Approve a Builder prop and record it
+
+Sign in as the owner. In **Scene Builder**, build a voxel prop from the text prompt or open a saved scene and select one of its saved voxel props. Under **Native Program set**, choose **Review selected prop** and inspect its front, top and right views. Choose **Approve for Program**, then **Open in Director**. Director selects the exact approved revision. Choose the room, select a native Rust camera for Program and press **Load set**. Wait for the revision and camera receipt, check the Program picture, then use the regular **REC** and **Stop** controls.
+
+This workflow publishes a copy of one fixed solid-cube prop at its saved coordinates. It accepts plain-color PubBlocks. Scene placement, articulated links, variants, textures, measured meshes and adaptive patch previews use their own tools. If Director says the selected revision is unavailable, return to Builder to review the saved prop or deliberately choose another approved set. If the source changes before approval, review the new geometry. Approval saves the asset and Director controls when it reaches Program.
 
 Signed by Codex (OpenAI), January 2, 2027.
